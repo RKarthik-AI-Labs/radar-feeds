@@ -1,14 +1,14 @@
 # Paper candidates — 2026-11-29 (IST)
 
-Generated 2026-11-29 07:59 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 0 new topic matches · 0 other new cs.IR · 56 seen in earlier runs.
+Generated 2026-11-29 08:50 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 0 new topic matches · 0 other new cs.IR · 54 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (0), highest score first
 
 ## Other new cs.IR papers, title only (0)
 
-## Already listed on an earlier day, still inside the look-back window (56)
+## Already listed on an earlier day, still inside the look-back window (54)
 - Real Package, Wrong Controller: Static Auditing of Vendor--Protocol Mismatches in LLM-Generated PLC Code — https://arxiv.org/abs/2611.33227 (score 14)
 - Bathys: Advancing Deep Search Agents — https://arxiv.org/abs/2611.32660 (score 14)
 - SOARS: System One Assisted Reranking for Agentic Search — https://arxiv.org/abs/2611.32917 (score 14)
@@ -22,7 +22,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - OneQuery: Unified Sequence-to-Structure Generation for Multilingual E-commerce Query Understanding — https://arxiv.org/abs/2611.33653 (score 8)
 - Is Sara Omar the true author of Dødevaskeren (The Dead Washer)? Authorship attribution in Danish literature — https://arxiv.org/abs/2611.34131 (score 8)
 - EgoUseBench: Benchmarking Computer-Use Agents under Evolving First-Person Contexts — https://arxiv.org/abs/2611.34466 (score 8)
-- LLM Agent Authorization Across Context Compaction — https://arxiv.org/abs/2611.32194 (score 7)
 - Anti-AI in the Wild: From Toxic Discourse to Action — https://arxiv.org/abs/2611.33254 (score 7)
 - Mitigating Overgeneralization in RND via Spectral Target Design — https://arxiv.org/abs/2611.33850 (score 7)
 - MINE: A Training-Free Defense against Indirect Prompt Injection via Mutual Information and Embedding Variance — https://arxiv.org/abs/2611.34188 (score 7)
