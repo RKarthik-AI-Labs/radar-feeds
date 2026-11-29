@@ -1,25 +1,22 @@
 # Paper candidates — 2026-11-29 (IST)
 
-Generated 2026-11-29 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 0 new topic matches · 0 other new cs.IR · 64 seen in earlier runs.
+Generated 2026-11-29 07:53 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 0 new topic matches · 0 other new cs.IR · 56 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (0), highest score first
 
 ## Other new cs.IR papers, title only (0)
 
-## Already listed on an earlier day, still inside the look-back window (64)
+## Already listed on an earlier day, still inside the look-back window (56)
 - Real Package, Wrong Controller: Static Auditing of Vendor--Protocol Mismatches in LLM-Generated PLC Code — https://arxiv.org/abs/2611.33227 (score 14)
 - Bathys: Advancing Deep Search Agents — https://arxiv.org/abs/2611.32660 (score 14)
 - SOARS: System One Assisted Reranking for Agentic Search — https://arxiv.org/abs/2611.32917 (score 14)
 - Brand Recall and Category Accuracy in Language Models: An Audit of 1,000 B2B SaaS Brands — https://arxiv.org/abs/2611.33322 (score 14)
 - Emerging International Best Practices for AI Model Specs — https://arxiv.org/abs/2611.32768 (score 10)
 - DRBench Pro: A Knowledge-Centric Benchmark for Professional Deep Research Agents — https://arxiv.org/abs/2611.34852 (score 10)
-- Marketing-Bench: Evaluating Frontier Models and Agents on Real-World Marketing Capabilities — https://arxiv.org/abs/2611.32012 (score 9)
 - Welfare-Enhancing Mechanism Design for Agent Ecosystems — https://arxiv.org/abs/2611.33627 (score 9)
 - When Every Rollout Fails: Splicing Learner-Conditioned Options into Long-Horizon Agent RL — https://arxiv.org/abs/2611.34777 (score 9)
-- Are Web Agents Still Detectable? Stress-Testing Bot Defenses with Coordinated Evasion — https://arxiv.org/abs/2611.31962 (score 8)
-- Audits Need Access, Data, and Compute. But How Much? — https://arxiv.org/abs/2611.31968 (score 8)
 - Learning the Platform, Not the Learner: Sequencing Shortcuts in the Offline Evaluation of Educational Recommender Systems and LLM Rankers — https://arxiv.org/abs/2611.33240 (score 8)
 - Onnx2TEE: Automated Graph-Aware Model Partitioning for TEE-based Edge AI Protection — https://arxiv.org/abs/2611.33262 (score 8)
 - OneQuery: Unified Sequence-to-Structure Generation for Multilingual E-commerce Query Understanding — https://arxiv.org/abs/2611.33653 (score 8)
@@ -30,7 +27,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Mitigating Overgeneralization in RND via Spectral Target Design — https://arxiv.org/abs/2611.33850 (score 7)
 - MINE: A Training-Free Defense against Indirect Prompt Injection via Mutual Information and Embedding Variance — https://arxiv.org/abs/2611.34188 (score 7)
 - SoK: When FL Clients Cannot Train -- Delegated Federated Learning for IoT — https://arxiv.org/abs/2611.34876 (score 7)
-- EffectWAM: Learning Action-Grounded Effects for Robot Manipulation — https://arxiv.org/abs/2611.32053 (score 6)
 - Boundary-Aware Policy Learning for Agent-Orchestrated Robot Manipulation — https://arxiv.org/abs/2611.32238 (score 6)
 - Sparse Poison, Strong Hijack: Efficient Trajectory-Level Backdoors in Vision-Language-Action Models with Only 1\% Poisoning — https://arxiv.org/abs/2611.32304 (score 6)
 - A comprehensive survey of deep face verification systems adversarial attacks and defense strategies — https://arxiv.org/abs/2611.33231 (score 6)
