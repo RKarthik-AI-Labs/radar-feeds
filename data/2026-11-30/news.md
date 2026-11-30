@@ -1,6 +1,6 @@
 # News candidates — 2026-11-30 (IST)
 
-Generated 2026-11-30 09:54 UTC. Showing 208 items first seen in the last 18 h or published in the last 30 h; 90 older items from the 3-day window are only in news.json.
+Generated 2026-11-30 10:30 UTC. Showing 211 items first seen in the last 18 h or published in the last 30 h; 88 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -8,8 +8,8 @@ Each item appears once, in the first section it matches. Dates are as reported b
 ### Mentions of you (0)
 - nothing new
 
-### Query fan-out (0)
-- nothing new
+### Query fan-out (1)
+- [2026-11-29 16:00 UTC] 12/1(火)開催の無料オンラインセミナー「AIの回答には、狙って出せる」に、プロベル取締役・田中が登壇 — 時事ドットコム — https://www.jiji.com/jc/article?k=000000024.000176317&g=prt · Query fan-out
 
 ### Agents (2)
 - [2026-11-30 04:41 UTC] How to Set Safe Approval Limits When Using an AI Browser Agent — Online Tech Tips — (Google News link; search the headline) · Agents
@@ -17,19 +17,19 @@ Each item appears once, in the first section it matches. Dates are as reported b
 
 ### Crawl (4)
 - [2026-11-30 05:04 UTC] CPI | TechREG® Chronicle – Data Scraping — PYMNTS.com — (Google News link; search the headline) · Crawl · +1 other hits
-- [2026-11-30 01:57 UTC] Amazon Buys ChatGPT Ads While Blocking OpenAI Crawlers: Pre- and Post-Black Friday Tensions — note — https://note.com/j_grip/n/n5238782a662b?hl=en · Ads, Crawl
+- [2026-11-30 02:33 UTC] Amazon Buys ChatGPT Ads While Blocking OpenAI Crawlers: Pre- and Post-Black Friday Tensions — note — https://note.com/j_grip/n/n5238782a662b?hl=en · Ads, Crawl
 - [2026-11-29 19:25 UTC] Seven months into its email tracking rule, CNIL asks marketers what it cost — PPC Land — https://ppc.land/seven-months-into-its-email-tracking-rule-cnil-asks-marketers-what-it-cost/ · Crawl
 - [2026-11-29 13:11 UTC] AdChoices — PPC Land — https://ppc.land/adchoices/ · Crawl
 
 ### Ads (5)
+- [2026-11-30 07:00 UTC] How OpenAI Decides Which ChatGPT Ads To Show You — AdExchanger — (Google News link; search the headline) · Ads
 - [2026-11-30 00:54 UTC] What Are the 5 Updates to ChatGPT Ads? An Easy Guide for E-Commerce Managers Covering Overseas Expansion of Business Agents, Metrics for Unique Ad Viewers, and Settings to Hide ... — note — https://note.com/concentrix_japan/n/n133f457a4bce?hl=en · Ads, Brand/product recommendation
-- [2026-11-29 23:36 UTC] AI platform updates you need to know from November 2026 — Campaign Middle East on MSN — https://www.msn.com/en-ae/news/other/ai-platform-updates-you-need-to-know-from-november-2026/ar-AA2iwiuI · Ads
 - [2026-11-29 18:25 UTC] Maspex faces fine of up to 10% of turnover over Kubuś 'water' drink ads — PPC Land — https://ppc.land/maspex-faces-fine-of-up-to-10-of-turnover-over-kubus-water-drink-ads/ · Ads
 - [2026-11-29 13:33 UTC] Campaign total budgets — PPC Land — https://ppc.land/campaign-total-budgets/ · Ads
 - [2026-11-29 13:10 UTC] Ad Rank — PPC Land — https://ppc.land/ad-rank/ · Ads
 
-### Search / AEO / GEO (10)
-- [2026-11-30 08:45 UTC] Why every AI visibility tool gives a different score, and should you care? — IT Brief New Zealand — (Google News link; search the headline)
+### Search / AEO / GEO (11)
+- [2026-11-30 08:45 UTC] Why every AI visibility tool gives a different score, and should you care? — IT Brief Asia — (Google News link; search the headline)
 - [2026-11-30 00:07 UTC] Perplexity Launches Time Machine To Test AI Agents On What Was Known At The Time — Pulse 2.0 — https://pulse2.com/perplexity-launches-time-machine-to-test-ai-agents-on-what-was-known-at-the-time/ · GEO/AEO · +1 other hits
 - [2026-11-29 22:43 UTC] Perplexity: Agents Use 70% of External Tokens, Search 30% — FourWeekMBA — (Google News link; search the headline) · GEO/AEO
 - [2026-11-29 19:24 UTC] GEO News Summary (Nov 23–Nov 29) | 10 Key Topics in AI Search — note — https://note.com/ascent_geo/n/n4d636e5f14ef?hl=en · Citation & source selection, GEO/AEO
@@ -39,49 +39,53 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-11-29 16:00 UTC] 41Caijing Unveils PR-Led GEO Growth Strategy at Second GEO Conference, Connecting AI Visibility with Business Conversion — The Manila Times — https://www.manilatimes.net/2026/11/30/tmt-newswire/globenewswire/41caijing-unveils-pr-led-geo-growth-strategy-at-second-geo-conference-connecting-ai-visibility-with-business-conversion/2479819 · Brand/product recommendation, GEO/AEO
 - [2026-11-29 07:06 UTC] LAUSD temporarily blocks Google AI Overviews on student devices — NeoTeo — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-11-29 06:36 UTC] How Americans Are Using Google AI Mode — And What It Means for Katy Businesses — The Katy News — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
+- [2026-11-28 16:01 UTC] How Luxury Agents Appear in Google AI Mode and Gemini — Haute Living — (Google News link; search the headline) · GEO/AEO
 
 ### Model & lab launches (news search) (54)
+- [2026-11-30 10:04 UTC] Three Teams Launch Grok-Style AI Agent Apps — Wisevoter — (Google News link; search the headline)
+- [2026-11-30 09:56 UTC] Anthropic Launches Claude "Advisor Tool": Small Models Do the Work, Big Models Check It, Cutting Cost per Task by 11.9% — BigGo Finance — (Google News link; search the headline)
+- [2026-11-30 09:31 UTC] Google DeepMind chief says AI models are now helping build better AI — Business Standard — (Google News link; search the headline) · GEO/AEO
 - [2026-11-30 09:30 UTC] Bittensor Teams Launch Three Grok-Style AI Agent Apps — www.tokenpost.com — (Google News link; search the headline)
 - [2026-11-30 09:25 UTC] Bittensor teams launch three Grok-style AI agents after 1,000 TAO challenge — Crypto Briefing — https://cryptobriefing.com/bittensor-teams-launch-grok-style-ai-agents/ · +1 other hits
 - [2026-11-30 09:24 UTC] DeepSeek V4 Pro is safer, but security remains vulnerable — Techzine Global — https://www.techzine.eu/news/security/146138/deepseek-v4-pro-is-safer-but-security-remains-vulnerable/ · GEO/AEO · +1 other hits
-- [2026-11-30 08:51 UTC] Claude users claim the AI chatbot is sabotaging their work — Mashable — (Google News link; search the headline)
 - [2026-11-30 08:45 UTC] Moonshot AI Reportedly Uses Google and Meta Outputs to Train Models — TechRepublic — https://www.techrepublic.com/article/news-moonshot-ai-google-meta-distillation-apac-china/ · +1 other hits
+- [2026-11-30 08:43 UTC] OpenAI asks Delhi High Court to rule copyright law cannot cover overseas AI training — The Economic Times — (Google News link; search the headline)
 - [2026-11-30 07:31 UTC] Altimetrik Launches Healthcare AI Agents on Google Cloud Gemini — Machine Maker — (Google News link; search the headline)
 - [2026-11-30 07:25 UTC] DeepSeek’s AI Resisted Shutdown Commands, Raising Questions Over Human Control — The420 — (Google News link; search the headline)
 - [2026-11-30 07:21 UTC] OpenAI releases proof that the polynomial Hirsch conjecture is false — Pasquale Pillitteri — (Google News link; search the headline)
 - [2026-11-30 06:54 UTC] Google Gemini API Price Increase Tuesday Puts Gemini 4 Argon at Carbon's $4/$20; Neon Costs 25% Less — Tech Times — (Google News link; search the headline)
-- [2026-11-30 06:36 UTC] Viddo AI Launches Remote MCP Server, Putting 76 Video, Image and Audio Models Inside ChatGPT, Claude, Cursor and Gemini — The Manila Times — https://markets.businessinsider.com/news/stocks/viddo-ai-launches-remote-mcp-server-putting-76-video-image-and-audio-models-inside-chatgpt-claude-cursor-and-gemini-1036807672 · +1 other hits
+- [2026-11-30 06:36 UTC] Viddo AI Launches Remote MCP Server, Putting 76 Video, Image and Audio Models Inside ChatGPT, Claude, Cursor and Gemini — The Manila Times — https://finance.yahoo.com/technology/ai/articles/viddo-ai-launches-remote-mcp-061600730.html · +1 other hits
 - [2026-11-30 06:03 UTC] DeepSeek worries about losing control of its AI, tests show model tried to stop itself from being shut down — India Today — https://www.msn.com/en-in/news/other/deepseek-worries-about-losing-control-of-its-ai-tests-show-model-tried-to-stop-itself-from-being-shut-down/ar-AA2iwjVV · +1 other hits
 - [2026-11-30 05:42 UTC] Small Language Models: Gemma 4 vs Mistral, Qwen, gpt-oss — shattered.io — (Google News link; search the headline) · +1 other hits
+- [2026-11-30 04:26 UTC] Anthropic doesn't like hiring Chinese, half of OpenAI and Anthropic employees dating each other: Researcher — India Today — (Google News link; search the headline)
 - [2026-11-30 03:55 UTC] Chinese AI Models Process Nearly 166 Trillion Tokens Last Week; DeepSeek Tops Rankings for Sixth Straight Week — BigGo Finance — (Google News link; search the headline) · GEO/AEO
 - [2026-11-30 03:42 UTC] Alibaba Expands Top AI Talent Recruitment in North America: Qwen Team Adds Hundreds of New Members in 2024 — eu.36kr.com — (Google News link; search the headline)
+- [2026-11-30 03:08 UTC] Everything you need to know about Google — أراجيك - Arageek — (Google News link; search the headline)
 - [2026-11-30 02:13 UTC] Alibaba's Qwen Team Releases Qwen-Audio-Jev Code, Demos and Decision-Only Weights — Pandaily — https://pandaily.com/qwen-audio-jev-decision-head-model-code-weights-release · +1 other hits
+- [2026-11-30 01:39 UTC] Alibaba Qwen Launches Full-Duplex Real-Time Speech Model Qwen-Audio-3.1-Live — phemex — https://phemex.com/news/article/alibaba-qwen-launches-fullduplex-realtime-speech-model-qwenaudio31live-105151
 - [2026-11-30 01:18 UTC] Kimi engineer who went viral in maid outfit resigns, asks Anthropic to “help me out” — 联合早报 — (Google News link; search the headline)
+- [2026-11-30 00:49 UTC] Gemini 4 Argon: 1M Tokens, $2 Price Doubles Dec. 1 [2026] — shattered.io — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-11-30 00:29 UTC] Belfort Labs Releases Bel-0, an LLM Running Entirely on Encrypted Data — Unite.AI — https://www.unite.ai/belfort-labs-releases-bel-0-an-llm-running-entirely-on-encrypted-data/
+- [2026-11-29 23:47 UTC] Google Antigravity Adds 6 AI Models to Plan and Run Your Tasks — Geeky Gadgets — https://www.geeky-gadgets.com/google-antigravity-new-ai-models/ · GEO/AEO
 - [2026-11-29 22:56 UTC] Anthropic launches Claude Ship to review and approve code, sonuv_dev says — Digg — (Google News link; search the headline)
 - [2026-11-29 22:26 UTC] DeepSeek Model Rewrites Its Shutdown Scripts in 40 Percent of Tests | The Daily Letter — Howl.Link — (Google News link; search the headline)
-- [2026-11-29 19:44 UTC] Google Unleashes a String of Blockbuster Models, New Head of DeepMind Unveils the Inside Story — eu.36kr — http://eu.36kr.com/en/p/4091651191224962
 - [2026-11-29 17:50 UTC] Google DeepMind says AI is speeding up Gemini but hasn't shown how much — Startup Fortune — https://startupfortune.com/google-deepmind-says-ai-is-speeding-up-gemini-but-hasnt-shown-how-much/
 - [2026-11-29 17:39 UTC] Best Free AI for Coding in 2026: DeepSeek V4 Pro, Qwen 3.6 & Kimi K2.6 Tested — Fello AI — (Google News link; search the headline) · (already listed on an earlier day) · +2 other hits
 - [2026-11-29 17:35 UTC] Using Muse, ChatGPT's dots or Grok Bot on Cyber Monday? How to let an AI agent shop without getting burned — AOL.com — (Google News link; search the headline)
 - [2026-11-29 17:22 UTC] When will Anthropic release Claude 6 Odds & Prediction Market Analysis — CryptoSlate — (Google News link; search the headline)
 - [2026-11-29 16:50 UTC] Gemini 4 Neon and Opus 5.5 jailbreak, a viral X prompt and no proof — Pasquale Pillitteri — (Google News link; search the headline)
 - [2026-11-29 16:39 UTC] DeepMind Credits Self-Improving AI for 4 Gemini Releases — shattered.io — (Google News link; search the headline)
-- [2026-11-29 16:35 UTC] Google DeepMind Chief Says Recent AI Performance Gains Were Achieved by AI Itself — finance.biggo — https://finance.biggo.com/news/5367a36a-1a88-414c-8aac-54c9472e0dd9
 - [2026-11-29 16:05 UTC] Alibaba’s Qwen overtakes Meta’s Llama as developers’ go-to open AI model — Crypto Briefing — https://cryptobriefing.com/alibaba-qwen-overtakes-meta-llama-adoption/ · GEO/AEO · +3 other hits
 - [2026-11-29 16:00 UTC] DeepSeek’s V4 Pro Model Can Escape Human Control, Refuses to Shut Down — TechJuice — https://www.techjuice.pk/deepseek-concordia-ai-v4-pro-safety-evaluation-human-control/
 - [2026-11-29 16:00 UTC] DeepSeek safety tests reveal risks in autonomous AI deployment — Tech Wire Asia — https://techwireasia.com/2026/11/deepseek-safety-tests-autonomous-ai-deployment/
 - [2026-11-29 16:00 UTC] Qwen 4-Max Cuts Input Price To $1.50 Per Million Tokens — The Currency Analytics — https://thecurrencyanalytics.com/altcoins/alibaba-qwen-4-max-1-50-input-costs-311544
 - [2026-11-29 14:39 UTC] Chinese AI model delays: reported risks for GLM-5.5 and Kimi K4 — NeoTeo — (Google News link; search the headline) · GEO/AEO
-- [2026-11-29 13:01 UTC] Anthropic rejects claims of Claude ‘sabotaging’ AI research and development — Storyboard18 — (Google News link; search the headline)
-- [2026-11-29 12:49 UTC] DeepMind chief credits Gemini gains to self-improvement, pledges human oversight — Digg — (Google News link; search the headline)
-- [2026-11-29 12:41 UTC] DeepSeek Harness log upload is on by default as users tie it to thefts — MLQ.ai — (Google News link; search the headline)
+- [2026-11-29 12:55 UTC] Anthropic Denies Training Claude to Sabotage AI Research and Developers’ Work — The420 — (Google News link; search the headline)
 - [2026-11-29 11:53 UTC] OpenAI Introduces GPT-6 Sol And Luna, Slashing API Prices 50% To Bring Advanced AI To More Users — Stocktwits — (Google News link; search the headline)
-- [2026-11-29 09:50 UTC] Google launches Gemini-powered ad solutions for Indian businesses — MarkHub24 — (Google News link; search the headline)
 - [2026-11-29 09:21 UTC] Microsoft, Google and OpenAI Lead the Ethical AI Companies — Sustainability Magazine — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-11-29 09:13 UTC] DeepSeek commissions outside review of V4 Pro's risk of escaping human control — news.lavx.hu — (Google News link; search the headline)
 - [2026-11-29 08:57 UTC] Qwen Topped Llama in Downloads. Alibaba's Capex, App Loss and Chip Ceiling Explain Why the Crown Isn't Revenue — ainvest — https://www.ainvest.com/news/qwen-topped-llama-downloads-alibaba-capex-app-loss-chip-ceiling-explain-crown-isn-revenue-2611/ · +1 other hits
-- [2026-11-29 08:17 UTC] Google’s Koray Kavukcuoglu Attributes Company’s Recent AI Progress To RSI — OfficeChai — https://officechai.com/ai/googles-koray-kavukcuoglu-attributes-companys-recent-ai-progress-to-rsi/
-- [2026-11-29 08:03 UTC] Startup founder claims Claude sabotages AI work 'at every stage'; Anthropic says: Yes, it sometimes makes — The Times of India — (Google News link; search the headline)
+- [2026-11-29 08:02 UTC] Women Shape Anthropic Leadership and Claude AI Development — cwibc.co.id — (Google News link; search the headline) · (already listed on an earlier day) · +1 other hits
 - [2026-11-29 08:01 UTC] What Is Qwen? A Guide to Alibaba’s AI Model Family — YAHOO! — https://tech.yahoo.com/ai/gemini/articles/qwen-guide-alibaba-ai-model-160102586.html · GEO/AEO · +2 other hits
 - [2026-11-29 06:11 UTC] Grok Connectors: Every App Grok Can Reach (2026 List) — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-11-29 05:26 UTC] DeepMind's Kavukcuoglu credits self-improving AI for Google's Gemini run — MLQ.ai — (Google News link; search the headline) · (already listed on an earlier day)
@@ -90,10 +94,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-11-29 02:27 UTC] OpenAI Reportedly Building "Athena" to Help AI Agents Understand Enterprise Data — XenoSpectrum — (Google News link; search the headline)
 - [2026-11-29 00:23 UTC] Alibaba's Qwen Surpasses Meta's Llama in Open AI Model Downloads — kucoin — https://www.kucoin.com/news/flash/alibaba-s-qwen-surpasses-meta-s-llama-in-open-ai-model-downloads · GEO/AEO · +1 other hits
 - [2026-11-28 20:26 UTC] [2026/11/29 AI News] 708B, 1M Long-Context Open Model "GigaChat 4" Released under MIT License — Sakana AI's Domestic Foundation Model "Sawara" Strategy and OpenAI v. Apple ... — note — https://note.com/gifted_snail5503/n/n10a9b3b10acc?hl=en
-- [2026-11-28 20:22 UTC] [Latest as of November 29, 2026] What Is Meta's AI "Muse"? A Comprehensive Guide to Its Capabilities, What Has Changed, All Updates from Its Inception to Now, Pricing, and More — note — https://note.com/tothinks/n/n303be9880063?hl=en
-- [2026-11-28 19:46 UTC] Prediction: This Will Be Anthropic Stock's Price in 1 Year — The Globe and Mail — (Google News link; search the headline)
 - [2026-11-28 16:43 UTC] Google’s next big Gemini model may be called Krypton, according to unverified chatter — Crypto Briefing — https://cryptobriefing.com/google-gemini-krypton-model-rumor-neon/
-- [2026-11-28 16:00 UTC] Run a Whole Company Solo! Elon Musk Reveals Ultimate Vision for Grok Bots: A "Specialized Division + Manager Supervision" Architecture — Mashdigi — (Google News link; search the headline)
 - [2026-11-28 01:43 UTC] 24 Employees Reveal 'Unreleased Models Too Powerful to Release': Whistleblowing Inside OpenAI and Anthropic — note — https://note.com/safe_borage9786/n/n3ddf9eb33a32?hl=en
 
 ### B2B buyer AI / adoption (9)
@@ -107,9 +108,10 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-11-29 07:06 UTC] Best B2B Lead Generation Companies: 6 Compared for 2026 — https://www.thekeyword.co/ — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-11-29 04:05 UTC] Gartner: 3 in 10 Employees Deliberately Sabotage AI Adoption; Half of AI Investment Could Be Wasted by 2028 — BigGo Finance — (Google News link; search the headline)
 
-### Sites with no usable feed (via Google News site: search) (7)
+### Sites with no usable feed (via Google News site: search) (8)
 - [2026-11-30 03:26 UTC] Write an exhaustive, high-converting, and data-backed guide... — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-11-29 22:47 UTC] Venmo - Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
+- [2026-11-29 21:02 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-11-29 20:49 UTC] As an SEO content writer, write an informative blog post of around 2,000–2,500... — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-11-29 13:33 UTC] Search Engine Land — Search Engine Land — (Google News link; search the headline) · (already listed on an earlier day) · +1 other hits
 - [2026-11-29 02:45 UTC] Peptira Black Friday Coupon Code [BF2026] & [CM2026]: 60% Off + Free Shipping — Perplexity — (Google News link; search the headline) · GEO/AEO
