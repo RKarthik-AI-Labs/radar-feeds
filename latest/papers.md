@@ -1,7 +1,7 @@
 # Paper candidates — 2026-11-30 (IST)
 
-Generated 2026-11-30 09:07 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 35 new topic matches · 17 other new cs.IR · 16 seen in earlier runs.
+Generated 2026-11-30 09:54 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 35 new topic matches · 17 other new cs.IR · 14 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (35), highest score first
@@ -365,7 +365,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Adaptable multimodal Key Information Extraction from Screenshots: Combining Vision and Language Information — https://arxiv.org/abs/2611.37351
 - A Comparative Reproducibility Study of Jev and Leading Reranking Models — https://arxiv.org/abs/2611.37664
 
-## Already listed on an earlier day, still inside the look-back window (16)
+## Already listed on an earlier day, still inside the look-back window (14)
 - Bathys: Advancing Deep Search Agents — https://arxiv.org/abs/2611.32660 (score 14)
 - DRBench Pro: A Knowledge-Centric Benchmark for Professional Deep Research Agents — https://arxiv.org/abs/2611.34852 (score 10)
 - When Every Rollout Fails: Splicing Learner-Conditioned Options into Long-Horizon Agent RL — https://arxiv.org/abs/2611.34777 (score 9)
@@ -373,6 +373,5 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - EgoUseBench: Benchmarking Computer-Use Agents under Evolving First-Person Contexts — https://arxiv.org/abs/2611.34466 (score 8)
 - MINE: A Training-Free Defense against Indirect Prompt Injection via Mutual Information and Embedding Variance — https://arxiv.org/abs/2611.34188 (score 7)
 - SoK: When FL Clients Cannot Train -- Delegated Federated Learning for IoT — https://arxiv.org/abs/2611.34876 (score 7)
-- Hijacking 3D Generation: Targeted Adversarial Attacks against Image-to-3D Models via Prefix Trajectory Alignment — https://arxiv.org/abs/2611.34075 (score 6)
 - Poisoning Attacks to Local Differential Privacy Protocols for Dynamic Graphs — https://arxiv.org/abs/2611.34340 (score 6)
 - VisualMontage: Manipulating the Beliefs of Vision-Language Agents with Authentic Image Sequences — https://arxiv.org/abs/2611.34603 (score 6)
