@@ -1,49 +1,26 @@
-# Paper candidates — 2026-11-29 (IST)
+# Paper candidates — 2026-11-30 (IST)
 
-Generated 2026-11-29 09:19 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 0 new topic matches · 0 other new cs.IR · 52 seen in earlier runs.
+Generated 2026-11-30 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 0 new topic matches · 0 other new cs.IR · 23 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (0), highest score first
 
 ## Other new cs.IR papers, title only (0)
 
-## Already listed on an earlier day, still inside the look-back window (52)
-- Bathys: Advancing Deep Search Agents — https://arxiv.org/abs/2611.32660 (score 14)
-- SOARS: System One Assisted Reranking for Agentic Search — https://arxiv.org/abs/2611.32917 (score 14)
-- Brand Recall and Category Accuracy in Language Models: An Audit of 1,000 B2B SaaS Brands — https://arxiv.org/abs/2611.33322 (score 14)
-- Emerging International Best Practices for AI Model Specs — https://arxiv.org/abs/2611.32768 (score 10)
+## Already listed on an earlier day, still inside the look-back window (23)
 - DRBench Pro: A Knowledge-Centric Benchmark for Professional Deep Research Agents — https://arxiv.org/abs/2611.34852 (score 10)
 - Welfare-Enhancing Mechanism Design for Agent Ecosystems — https://arxiv.org/abs/2611.33627 (score 9)
 - When Every Rollout Fails: Splicing Learner-Conditioned Options into Long-Horizon Agent RL — https://arxiv.org/abs/2611.34777 (score 9)
-- Learning the Platform, Not the Learner: Sequencing Shortcuts in the Offline Evaluation of Educational Recommender Systems and LLM Rankers — https://arxiv.org/abs/2611.33240 (score 8)
-- Onnx2TEE: Automated Graph-Aware Model Partitioning for TEE-based Edge AI Protection — https://arxiv.org/abs/2611.33262 (score 8)
 - OneQuery: Unified Sequence-to-Structure Generation for Multilingual E-commerce Query Understanding — https://arxiv.org/abs/2611.33653 (score 8)
 - Is Sara Omar the true author of Dødevaskeren (The Dead Washer)? Authorship attribution in Danish literature — https://arxiv.org/abs/2611.34131 (score 8)
 - EgoUseBench: Benchmarking Computer-Use Agents under Evolving First-Person Contexts — https://arxiv.org/abs/2611.34466 (score 8)
-- Anti-AI in the Wild: From Toxic Discourse to Action — https://arxiv.org/abs/2611.33254 (score 7)
 - Mitigating Overgeneralization in RND via Spectral Target Design — https://arxiv.org/abs/2611.33850 (score 7)
 - MINE: A Training-Free Defense against Indirect Prompt Injection via Mutual Information and Embedding Variance — https://arxiv.org/abs/2611.34188 (score 7)
 - SoK: When FL Clients Cannot Train -- Delegated Federated Learning for IoT — https://arxiv.org/abs/2611.34876 (score 7)
-- Sparse Poison, Strong Hijack: Efficient Trajectory-Level Backdoors in Vision-Language-Action Models with Only 1\% Poisoning — https://arxiv.org/abs/2611.32304 (score 6)
-- A comprehensive survey of deep face verification systems adversarial attacks and defense strategies — https://arxiv.org/abs/2611.33231 (score 6)
-- Gamification in the age of AI: surveying player perceptions of motivation, manipulation, and data protection — https://arxiv.org/abs/2611.32464 (score 6)
-- Next-Manip: On-Demand Agent-Policy Collaboration for Robotic Manipulation — https://arxiv.org/abs/2611.32533 (score 6)
-- MXI-MemICL: Towards In-Context Robot Manipulation through Self-Retrieved Interaction Memory — https://arxiv.org/abs/2611.32564 (score 6)
-- When "Neutral" Means Irrelevant: A Construct-Validity Audit of NormAd-ETI — https://arxiv.org/abs/2611.32614 (score 6)
-- ReFocus: Progress-Guided Adaptive Practice for Long-Horizon Robotic Manipulation Reinforcement Learning — https://arxiv.org/abs/2611.32639 (score 6)
-- DexWAC: A Unified World-Actor-Critic Model for Dexterous Robot Manipulation — https://arxiv.org/abs/2611.32654 (score 6)
-- MRBench: Benchmarking Physical Necessity Reasoning in Heterogeneous Multi-Robot Manipulation — https://arxiv.org/abs/2611.32803 (score 6)
-- RegionAlign: Manipulating Parameter Layouts for Localized Fault Injection on LLMs and VLMs — https://arxiv.org/abs/2611.33370 (score 6)
-- Poisoning Self-Evolving Security Policies in LLM Agents — https://arxiv.org/abs/2611.33385 (score 6)
-- RoboARC: Physical Puzzles for Robotic Manipulation under Spatial Constraints — https://arxiv.org/abs/2611.33390 (score 6)
 - WhatIf: Counterfactual World Models over Action-Grounded Causal Graphs for Robotic Manipulation — https://arxiv.org/abs/2611.33745 (score 6)
 - Aegis-VLA: Reliability-Gated Action Refinement via a Trajectory World Model for Dynamic Object Manipulation — https://arxiv.org/abs/2611.33993 (score 6)
 - Hijacking 3D Generation: Targeted Adversarial Attacks against Image-to-3D Models via Prefix Trajectory Alignment — https://arxiv.org/abs/2611.34075 (score 6)
 - Poisoning Attacks to Local Differential Privacy Protocols for Dynamic Graphs — https://arxiv.org/abs/2611.34340 (score 6)
 - VisualMontage: Manipulating the Beliefs of Vision-Language Agents with Authentic Image Sequences — https://arxiv.org/abs/2611.34603 (score 6)
-- Delegent: A Multi-Agent Harness That Reduces Cost without Sacrificing Performance — https://arxiv.org/abs/2611.33098 (score 5)
-- Towards Realistic Evaluation of Uncertainty Quantification for LLM-Based Recommender Systems — https://arxiv.org/abs/2611.33036 (score 4)
-- Unjamming Deferrals: Supporting Students Through JAMN Bot, a Mobile RAG-Grounded Policy Assistant — https://arxiv.org/abs/2611.32266 (score 2)
-- CA-RAG: Constraint-Aligned Retrieval for Structurally Faithful Long-Form Generation — https://arxiv.org/abs/2611.33497 (score 2)
 - Privacy-Aware Adaptive Client Selection for Federated Retrieval-Augmented Generation — https://arxiv.org/abs/2611.33890 (score 2)
