@@ -1,0 +1,2603 @@
+From Architectural Traces to Conditional Key-Recovery Bounds for Deterministic secp256k1 ECDSA
+https://arxiv.org/abs/2611.37502
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+From Architectural Traces to Conditional Key-Recovery Bounds for Deterministic secp256k1 ECDSA
+
+Ilia Prosianoi
+
+Affiliation: 
+Department of Computer Science, Higher School of Economics, Moscow, Russia
+
+November 2026
+
+Abstract
+
+RFC 6979 derives the ECDSA nonce from the signing key 
+ and the 32-byte digest 
+ via HMAC_DRBG. Earlier work (arXiv:2611.18449) isolated the assumption 
+ for multi-query unforgeability on 
+ and reduced 
+ in the ideal-compression model to discrete logarithm with a signing oracle. Here we ask when the instruction and memory-address trace 
+ of an AArch64 secp256k1 signer, observed with one low-
+ signature 
+ on a fixed digest 
+ under a prior 
+ on 
+—such as 
+, where 
+ and restriction from 
+ loses 
+—helps recover 
+. For a pinned AArch64 build of Bitcoin Core v0.14.0, SLEIGH p-code and Z3 proofs partition runs of at most 
+ attempts into 
+ trace templates (
+ when 
+). Under uniform nonces on secp256k1, 
+ is publicly simulable from 
+ up to 
+ at 
+. Relative to signature-free recovery 
+, we prove Lean 4 reductions for 
+-bit views of 
+, verification-point views 
+, and two-stage bounded-degree polynomial solvers; meta-reductions and a 
+ liftability test rule out random symmetric coordinate tables. Passing to HMAC_DRBG reduces to nonce-prefix indistinguishability (
+), which under ideal compression reduces to 
+ via 
+ key checks with no signing oracle and no 
+ loss, and after initialization splits into 
+- and 
+-query HMAC-PRF hybrids. Physical side channels, historical attribution, general full-
+ native reductions, and fixed-SHA-256 initialization bounds remain open.
+
+1 
+Introduction
+
+Deterministic ECDSA 
+[
+4
+]
+ computes the per-signature nonce from the signing key 
+ and the 32-byte digest 
+ with HMAC_DRBG. In 
+[
+1
+]
+, we showed that existential unforgeability of deterministic ECDSA in the standard model rests on signing-transcript indistinguishability 
+ at the public key 
+: 
+ follows neither from the PRF security of HMAC nor from auxiliary-input PRF security (
+), and with an ideal compression function 
+ reduces to discrete logarithm given a randomized-ECDSA signing oracle (
+), dropping that oracle only when the outer message hash is programmed as a random oracle.
+
+Different obstacles arise when a compiled signer runs once on a fixed digest 
+ under a prior 
+ on 
+:
+
+1.
+
+Control-flow and address traces.
+ Machine code branches on candidate rejections (
+, 
+, 
+, 
+) and low-
+ normalization (
+). Even when register and memory values remain hidden, does the full program-counter and memory-address trace 
+ reveal more about 
+ than the published signature 
+?
+
+2.
+
+Fixed digests and short-key priors.
+ When 
+ is fixed before signing, no message hash can be programmed. When 
+ is drawn from an interval 
+ of size 
+, 
+ determines 
+ uniquely, so 
+ and information-theoretic extraction fails; at the same time, restricting a bound from uniform 
+ to 
+ multiplies the error by 
+ (
+ at 
+).
+
+3.
+
+Actual curve coordinates.
+ Can one-signature key-recovery bounds be proved on secp256k1 itself, with 
+, relative to signature-free recovery 
+ under the same prior 
+, rather than under an idealized coordinate table?
+
+Short-key priors and historical signatures.
+
+Intervals 
+ appear in public discrete-logarithm challenges on secp256k1 such as the Bitcoin Puzzle transactions, where a public key and one spending signature are on chain. Replaying those 14 available signatures shows byte-for-byte agreement across Bitcoin Core 0.14.0–0.16.3 and several independent libraries under matching transaction versions, while the 2015 funding transaction predates Core 0.14.0. Throughout, 
+ is treated solely as a prior in a defined recovery game; nothing here attributes an on-chain signature to a specific binary, asserts that a trace was ever recorded, or recovers any live key.
+
+Contributions.
+
+1.
+
+We define the one-signature key-recovery game under an arbitrary prior 
+ on 
+ with public-key context generation (
+TimedPubKeyContextGen
+), and verify instruction- and p-code-level contracts for a pinned AArch64 build of the Bitcoin Core v0.14.0 signer (raw seed 
+, retry limit 
+), partitioning all runs of at most 
+ attempts into 
+ public trace templates (
+ when 
+; Sections 
+3
+–
+4
+).
+
+2.
+
+Under uniform nonces on secp256k1, we prove that the architectural trace 
+ is publicly simulable from 
+ up to tail 
+ at 
+ (Theorem 
+5.2
+). Relative to 
+, we prove Lean 4 reductions for 
+-bit views of 
+, verification-point views 
+ (
+ checks at 
+), and two-stage bounded-degree polynomial solvers (
+, with zero root-finding error 
+ in the affine case 
+). Against validity-gated black-box solvers, we prove key-oblivious and target-gated meta-reduction bounds and show that random symmetric coordinate tables are distinguishable from secp256k1 with advantage 
+ (Sections 
+5
+–
+6
+).
+
+3.
+
+We separate four regimes—native secp256k1 with fixed SHA-256, native secp256k1 with an ideal compression function (
+), an opaque generic group with a symmetric coordinate table, and conditional numerical examples—and reduce deterministic signing transfer to nonce-prefix indistinguishability at the public key (
+). Under public 
+-filtering (such as low-
+ grinding), we prove 
+ across any solver family with small ideal recovery 
+. In the 
+ model (
+), 
+ reduces to 
+ via 
+ key checks with no signing oracle and no 
+ loss; for fixed SHA-256, post-initialization rounds reduce to 
+- and 
+-query HMAC-PRF hybrids while the initialization bound 
+ remains open (Sections 
+7
+–
+8
+).
+
+All claims are tagged as kernel-checked in Lean 4.8.0 (
+import Lean
+ only, zero Mathlib, 
+trustLevel = 0
+; declaration map in Appendix 
+B
+) [M-Lean], checked via pinned SLEIGH p-code and Z3 4.15.4 [M-SMT], proved here [T], established by finite, emulator, or OS-CSPRNG tests [E], taken from the literature [L], or conditional/open [O]. In Lean, 
+#print axioms
+ checks logical derivation from a theorem’s stated premises, not the external premises themselves.
+
+2 
+Related work
+
+2.1 
+Relation to 
+[
+1
+]
+
+Sections 3–6 and 8 of 
+[
+1
+]
+ formulated 
+, separated 
+ from 
+ in both directions, proved an ideal-compression bound for 
+ relative to 
+, surveyed 31 secp256k1 libraries (including raw-digest seeding before libsecp256k1 0.2.0 and low-
+ grinding), and bounded the Fourier coefficients of the low-
+ nonce set. Those results serve as starting points here. Table 
+1
+ summarizes how the two settings differ, and Appendix 
+A
+ gives a theorem-by-theorem comparison.
+
+Table 1: 
+Comparison between 
+[
+1
+]
+ and this work.
+
+Aspect
+
+Prosianoi 
+[
+1
+]
+
+This work
+
+Security goal
+
+Multi-query 
+ unforgeability and transcript indistinguishability 
+ for uniform 
+
+Verifiable key recovery 
+ from one signature and architectural trace 
+ under arbitrary priors 
+ (e.g. 
+)
+
+Ideal-compression bound
+
+Thm. 6.1: 
+, using a Rand-ECDSA signing oracle unless outer 
+ is programmed
+
+ (
+): reduces to 
+ on a fixed digest via 
+ key checks, with no signing oracle and no 
+ factor
+
+Auxiliary-input notion
+
+Multi-query chosen-digest 
+ vs. 
+; low-
+ grinding preserves 
+ under 
+ (Thm. 8.1)
+
+Raw-prefix 
+ under 
+TimedPubKeyContextGen
+; 
+ under 
+-filtering when 
+
+Implementation scope
+
+Source audit of 31 libraries; 
+ test vectors
+
+Pinned AArch64 Mach-O binaries, SLEIGH p-code + Z3 proofs, Unicorn replay, 13-module Lean 4.8.0 formalization
+
+2.2 
+ECDSA reductions, conversion maps, and meta-reductions
+
+Brown 
+[
+13
+]
+ analyzed ECDSA in generic groups, and Fersch, Kiltz, and Poettering 
+[
+14
+]
+ decomposed the conversion map into algebraic shells around a bijective random oracle to prove existential unforgeability via forking; their TCC 2017 paper 
+[
+15
+]
+ studied one-per-message unforgeability of (EC)DSA variants. Proofs that reprogram a message hash or idealize the conversion map as a bijective oracle do not give polynomial-loss reductions for key recovery from one signature on a fixed digest under 
+.
+
+Hartmann and Kiltz 
+[
+16
+]
+ proved algebraic-group meta-reduction limits on ECDSA unforgeability when the conversion map is non-programmable. Section 
+6.3
+ studies fixed-digest restricted-domain key recovery against representation-invariant validity-gated solvers; Table 
+2
+ compares the tasks, oracle rules, 
+-access models, and quantifier orders. Partial-nonce lattice attacks (Boneh–Venkatesan 
+[
+8
+]
+, Nguyen–Shparlinski 
+[
+9
+, 
+10
+]
+, Minerva 
+[
+11
+]
+, LadderLeak 
+[
+12
+]
+) exploit leaked bits of the ephemeral nonce 
+; a short key 
+ paired with a 256-bit nonce is a different problem.
+
+2.3 
+HMAC-DRBG, extraction, and auxiliary-input security
+
+Ye et al. 
+[
+24
+]
+ verified in Coq the functional correctness and hybrid pseudorandomness of mbedTLS HMAC-DRBG compiled with CompCert, assuming high-entropy secret seed material. In RFC 6979 and Bitcoin Core v0.14.0, ‘Initialize‘ instead keys HMAC with 
+ and feeds 
+ as message blocks while 
+ is public, so 
+. Computational unpredictability when 
+ belongs to auxiliary-input cryptography (Dodis, Kalai, and Lovett 
+[
+19
+]
+; Dodis et al. 
+[
+20
+]
+). Bellare’s HMAC-PRF bound 
+[
+21
+]
+ (and dual-PRF bounds 
+[
+22
+]
+) applies to ‘Generate‘ once the HMAC key is uniform, whereas Krawczyk’s extract-then-expand analysis 
+[
+23
+, 
+7
+]
+ frames ‘Initialize‘ as a computational-extractor hypothesis that remains open for fixed SHA-256 given 
+.
+
+2.4 
+Binary noninterference, verified cryptography, and Lean formalizations
+
+Constant-time and relational verifiers such as 
+ct-verif
+ 
+[
+25
+]
+ (which allows public-output declassification) and 
+Binsec/Rel
+ 
+[
+26
+]
+ check secret-independence of control flow and memory addresses in LLVM IR or machine code. Verified implementations include HACL* 
+[
+27
+]
+, Fiat Cryptography 
+[
+28
+]
+, verified 
+safegcd
+ in libsecp256k1 
+[
+30
+]
+ (technical post), system-level cryptographic server verification 
+[
+29
+]
+, verified XMSS/XMSSMT implementations linked to security proofs 
+[
+31
+]
+, and machine-code/Lean verification of Signal 
+[
+32
+]
+ (technical report). Here the binary trace is not singleton: the ECDSA retry loop and low-
+ normalization branch on candidate outcomes, and our goal is to bound the resulting trace distribution in a restricted-domain key-recovery game.
+
+In generic groups, Shoup 
+[
+17
+]
+ and Mironov, Mityagin, and Nissim 
+[
+18
+]
+ give the 
+ lower bound on intervals, confined to opaque group encodings. In Lean 4, VCVio 
+[
+33
+]
+ and HOPSCOTCH 
+[
+34
+]
+ formalize monadic oracle games; our Lean 4.8.0 development instead works directly over a finite-support rational type (
+) using core 
+import Lean
+ (
+trustLevel = 0
+) for exact finite-horizon probability accounting.
+
+3 
+Model and definitions
+
+3.1 
+Curve, digests, and retry horizon
+
+Let 
+ be secp256k1 over 
+, with prime-order subgroup 
+ of order 
+ and word space 
+, 
+. Write 
+ for 
+. The signing key is 
+ with public key 
+.
+
+We distinguish the 32-byte digest 
+, its big-endian integer 
+, and the scalar 
+. Given candidates 
+ up to the 32-bit counter limit 
+, attempt 
+ is accepted iff
+
+(1)
+
+The condition 
+ is equivalent to 
+ and is publicly testable from 
+ without 
+ [M-Lean]. At the first accepted index 
+, the signer sets 
+ and outputs 
+ with 
+ (event 
+); if all 
+ candidates fail, nothing is output (
+).
+
+We compare two signer worlds on the same curve, limit 
+, and prior 
+:
+
+•
+
+Ideal-nonce world (
+):
+ 
+ are independent and uniform.
+
+•
+
+Fixed-SHA world (
+):
+ 
+ is the 
+-th 32-byte output of the Bitcoin Core v0.14.0 HMAC-SHA-256 DRBG seeded with 
+.
+
+3.2 
+Priors, context generation, and joint vs. conditional recovery
+
+Let 
+ be the public context (digest 
+ and advice 
+), and 
+ a finite-support probability distribution on 
+. For short-key intervals, 
+ is supported on 
+ of size 
+.
+
+Public-key context generation.
+
+Because 
+ is deterministic, conditional statistical independence 
+ holds trivially even when 
+, which reveals 
+ from 
+ in two curve checks (
+FixedSHABridge.advice_leakage_breaks_etaN
+) [M-Lean]. When 
+ is generated dynamically rather than fixed beforehand, we require 
+TimedPubKeyContextGen
+: from 
+, a randomized algorithm 
+ of cost 
+ outputs 
+ from 
+ without receiving 
+ [M-Lean].
+
+Joint mass and conditional probability.
+
+Write 
+ for the observation under world 
+ when 
+ occurs—for example 
+ alone, 
+ with 
+ bits of 
+, the full signature 
+, or 
+. Let 
+, where 
+ is the probability that the first 
+ candidates are rejected. For resource budget 
+ we track both
+
+(2)
+
+(3)
+
+against the signature-free baseline 
+. Proving bounds first on the joint mass (
+2
+) avoids hidden changes of measure when 
+; conditional bounds follow on dividing by a lower bound on 
+. Every candidate key 
+ in a reduction is checked via 
+ (
+ops.isPubKey
+).
+
+3.3 
+Architectural trace model 
+
+In a fixed public memory layout 
+ (stack, context table, output, key, and digest addresses), the trace 
+ of binary 
+ is the sequence of events
+
+recording every instruction address, next PC, memory read/write byte address and width, and final return PC. Register and memory values, cycle counts, wall-clock time, cache-line contention beyond byte addresses, branch-predictor or speculative state, power/EM leakage, and multi-execution state are outside 
+. The signature 
+ is given publicly alongside 
+.
+
+4 
+The compiled AArch64 signer
+
+4.1 
+Pinned binaries and trusted base
+
+We analyze AArch64 Mach-O binaries compiled from Bitcoin Core v0.14.0 commit 
+43a987c1cbcd04b9c59052606c3c31c56abc826e
+ (32 C/header files pinned in 
+upstream-sha256.json
+) with 
+clang -target arm64-apple-macos14.0 -O2 -fno-inline -fno-stack-protector -mgeneral-regs-only -std=c99
+ (Apple SDK 26.5, build 
+25F70
+):
+
+1.
+
+core-v0140.macho
+ (
+ bytes, SHA-256 
+7f5bb085…
+), containing the 
+-byte function 
+_nonce_function_rfc6979
+ (
+e75666b5…
+);
+
+2.
+
+drbg.macho
+ (
+ bytes, 
+c7b7e292…
+), linking the callback with HMAC-SHA-256 DRBG;
+
+3.
+
+retry/signer.macho
+ (
+ bytes, 
+6f1e17fc…
+), linking 
+_secp256k1_ecdsa_sign
+ with field, group, and scalar arithmetic;
+
+4.
+
+retry/context.bin
+ (
+ bytes, 
+326df2a9…
+), the precomputed signing context table (paired in the 6-file binary manifest with two archived OS-CSPRNG sample files; Section 
+8
+).
+
+Instruction lifting uses the Apache-2.0 Ghidra SLEIGH grammar 
+AARCH64:LE:64:v8A
+ (
+sleigh_ref/AARCH64.sla
+, SHA-256 
+ab7a9195…
+, checked for p-code agreement against the host 
+pypcode==3.3.3
+ wheel on all 
+ 32-bit words of the three Mach-O 
+__text
+ sections), a symbolic p-code interpreter, Z3 4.15.4, and the Lean 4.8.0 kernel. Python, the SLEIGH specification, and the hardware are part of the trusted base.
+
+4.2 
+Binary verification stages
+
+Five sets of Z3 bit-vector obligations (
+QF_ABV
+/
+QF_AUFBV
+) establish:
+
+1.
+
+Seed layout (
+arm64/obligations.smt2
+):
+ Under the standard call profile (
+algo16 = NULL
+, 
+ndata = NULL
+, 
+counter
+ 
+), a 15-instruction path writes 
+ to stack memory with one fixed trace (
+, secret branches 
+) [M-SMT][E].
+
+2.
+
+HMAC-SHA-256 DRBG (
+drbg/check_drbg.py
+, 
+functional/function.smt2
+):
+ Each fixed-counter call to 
+initialize
+ and 
+generate
+ has a singleton trace (
+) and matches the byte-level RFC 6979 §3.2 state machine on 
+ [M-SMT][E].
+
+3.
+
+Raw digest vs. 
+bits2octets
+ (
+FixedSHABridge.raw_vs_rfc6979_agree_below_n
+):
+ When 
+, 
+ and RFC 6979’s 
+ yield identical candidate streams and signatures at every horizon; at 
+ and 
+, C99 and OpenSSL checks confirm valid, distinct signatures [M-Lean][E].
+
+4.
+
+Candidate gate, retries, and arithmetic (
+nonce_gate/
+, 
+retry/
+, 
+restricted/obligations.smt2
+):
+ Across 34 bit-vector obligations, 256-bit words split into 
+, 
+, and 
+; field, scalar, and table routines follow fixed address schedules; each rejected attempt takes one of four public branches 
+, and an accepted attempt ends in 
+ [M-SMT].
+
+5.
+
+Trace templates (
+trace_refinement.smt2
+, 
+allTraceTemplates_length
+, 
+zeroDigestTemplates_spec
+):
+ In the pinned layout, the full trace 
+ of any run succeeding at attempt 
+ is fixed by its history word 
+. At 
+, the two traces have 
+ events (
+) and 
+ events (
+); in general 
+, and the number of successful templates up to 
+ attempts is
+
+(4)
+
+since 
+ for 
+ when 
+ [M-SMT][M-Lean][E].
+
+5 
+Simulating the architectural trace
+
+5.1 
+Curve fiber counts and rejection rates
+
+On secp256k1, at most two elements of 
+ reduce modulo 
+ to a given 
+, each with at most two square roots 
+. Checking the curve constants (
+functional/tail.smt2
+) gives 
+ and 
+ for all 
+ [M-SMT]. For 
+ with 
+ and 
+, a uniform word 
+ is rejected in (
+1
+) with probability
+
+(5)
+
+which equals 
+ when 
+ [M-SMT][M-Lean]. Over 
+ independent words the failure mass for fixed 
+ is 
+, with prior average 
+ (
+ at 
+).
+
+Proposition 5.1
+ 
+(public simulation at 
+)
+.
+
+If 
+ on the support of 
+ (for example 
+, or 
+ under raw seeding), then in world 
+ we have 
+, the published prior equals 
+, and for every 
+ and per-attempt simulation cost 
+,
+
+[T][M-SMT]
+
+Proof.
+
+For 
+, 
+ is a permutation of 
+ with 
+, 
+, and 
+ (the 
+ case of signature simulation 
+[
+14
+, 
+1
+]
+, keeping track of raw-word rejection 
+ and low-
+ orientation). Drawing 
+ and setting 
+ when 
+ reproduces the exact joint distribution of retry causes, 
+, and the normalization bit from 
+ alone; materializing the template (cost 
+) produces 
+ unless all 
+ draws are rejected (conditional probability 
+).
+∎
+
+5.2 
+Trace simulation given a signature at arbitrary digest
+
+For 
+, 
+ is no longer simulated from 
+ by Proposition 
+5.1
+, but in world 
+ the trace 
+ adds nothing beyond 
+ up to the retry tail:
+
+Theorem 5.2
+ 
+(conditional trace simulation)
+.
+
+Assume the trace-template contract of Section 
+4
+(5) with 
+-attempt materialization cost 
+. In world 
+, for any prior 
+ on 
+, any 
+, and any budget 
+:
+
+(6)
+
+(7)
+
+where 
+ is 
+ conditioned on 
+. 
+[T][M-SMT]
+
+Proof.
+
+Fix 
+. Conditioned on first acceptance at 
+, the first 
+ draws are i.i.d. from the rejected-word law of 
+ and independent of the accepted nonce 
+ given 
+. Using (
+1
+), a simulator given 
+ draws 
+ and tests 
+, 
+, 
+, and 
+; conditioning on rejection matches the 
+-conditioned prefix of retry causes without 
+. At the accepted step, 
+ and 
+ are both accepted (
+), give the same 
+, and swap 
+ (
+ odd), so given 
+ the outcome in 
+ is a fair coin. Emitting the template 
+ matches 
+ on 
+, while 
+. Averaging over 
+ gives (
+6
+), and dividing by 
+ gives (
+7
+).
+∎
+
+Template cover in the deterministic world.
+
+In world 
+, failed attempts are deterministic functions of 
+ and need not be independent of 
+. Because at most 
+ templates occur within 
+ attempts (
+4
+), any solver 
+ of cost 
+ yields a signature-only solver 
+ that precomputes shared trace segments (
+), runs 
+ on all 
+ templates, and checks each output against 
+ (
+FixedSHABridge.trace_template_cover_reduction
+, 
+end_to_end_fixed_sha_trace_bound
+) [M-Lean]:
+
+(8)
+
+At 
+, 
+ (
+ at 
+).
+
+6 
+Reductions and barriers on secp256k1
+
+6.1 
+Distinguishability of random symmetric coordinate tables
+
+Replacing 
+ by an independent uniform symmetric table 
+ over an opaque group gives a clean generic-group bound: in Lean 4.8.0 (
+AffineRoots.lean
+–
+ResourceAndJointPrior.lean
+, 57 declarations) we proved that any 
+-query adaptive signature-aided solver reduces to a pure-group algorithm testing at most 
+ affine roots,
+
+(9)
+
+where 
+ is the conditional mass of the 
+ heaviest keys given 
+. That bound does not carry over to secp256k1 by signature indistinguishability:
+
+Proposition 6.1
+ 
+(distinguishing 
+ from secp256k1)
+.
+
+Let 
+. Membership 
+ is decidable in polynomial time by testing whether 
+ lifts to 
+, and 
+. Hence one published 
+ under 
+ is publicly distinguishable from a uniform symmetric table 
+ with advantage at least 
+. 
+[T][M-SMT]
+
+6.2 
+Verification point and native reductions
+
+Lemma 6.2
+ 
+(verification point 
+[
+2
+, 
+13
+, 
+14
+]
+)
+.
+
+Let 
+ be a valid low-
+ signature for 
+ and 
+, with 
+. Put
+
+(10)
+
+Then 
+, 
+ for the signing nonce 
+, and 
+ satisfies 
+ and 
+ (
+AffineRoots.verification_point_equivalence
+, 
+NativeFullSig.verScalar_mem_pair
+). 
+[L][M-Lean]
+
+Lemma 
+6.2
+ equates finding 
+ and finding 
+ once 
+ is given, but does not sample 
+ from 
+ at fixed 
+: drawing 
+ at random until 
+ takes 
+ group operations in expectation. On the actual map 
+, polynomial-loss reductions hold for three restricted classes of solvers:
+
+Theorem 6.3
+ 
+(bounded-
+ and verification-point reductions)
+.
+
+Let 
+ and let 
+ on secp256k1. In world 
+:
+
+1.
+
+Full 
+ and 
+ adaptive bits of 
+ (
+NativeView.complete
+):
+ Any solver reading 
+ and at most 
+ adaptive bits of 
+ satisfies
+
+using at most 
+ key checks (exponential when 
+) 
+[M-Lean]
+.
+
+2.
+
+Verification-point view 
+ (
+NativeFullSig.native_ver_point_reduction
+):
+ Any solver reading 
+ and 
+ adaptive bits of 
+ reduces to 
+ via at most 
+ key checks across 
+, with 
+ at 
+:
+
+Two-stage bounded-degree polynomial solvers.
+
+For solvers reading all 255 bits of 
+, let 
+ be the class of two-stage algorithms (
+PublicTwoStageAlgAttack
+) in which Stage 1, given 
+, outputs 
+ polynomials 
+ with 
+, 
+, and 
+, and Stage 2, given 
+, recovers 
+ only when some emitted 
+ satisfies 
+.
+
+This class does not require Stage 1 to know 
+. Any hypothesis placing the verification scalar 
+ on bounded algebraic loci 
+, or predicting linear relations 
+ from curve data without computing 
+, lies in 
+ with 
+. Arbitrary lookup tables or non-algebraic functions of 
+ lie outside 
+.
+
+Theorem 6.4
+ 
+(two-stage polynomial reduction and template closure)
+.
+
+For any 
+ in 
+ over a prime-order group of order 
+ with fiber bound 
+, equipped with a univariate root-finder 
+ up to degree 
+ over 
+:
+
+1.
+
+Ideal-nonce bound (
+NativeFullSig.two_phase_full_probabilistic_reduction
+, 
+two_phase_normalized_qrat_bound
+):
+ Pairing an 
+-attempt Phase-1 simulation on 
+ (extracting 
+-probe 
+-roots when 
+ is 
+-constant, 
+ checks) with a Phase-2 simulation setting 
+ for 
+ and passing 
+-roots 
+ into Stage 2 (
+ checks; 
+ 
+isPubKey
+ checks in total) gives
+
+(11)
+
+where 
+ is the joint root-finding failure probability across queried slices 
+[M-Lean]
+.
+
+2.
+
+Affine root finding (
+FixedSHABridge.linearPolyRootFinder_complete
+):
+ For 
+, field inversion gives 
+ in 
+ field operations per polynomial; for 
+, 
+-round repetition reduces per-slice error exponentially (
+amplify_rf_failure_pow
+), with single-round Cantor–Zassenhaus splitting kept as an explicit algebraic premise 
+[M-Lean]
+.
+
+3.
+
+Trace-template closure (
+QuantitativeLRPRF.trace_cover_preserves_b1b_structure
+):
+ Wrapping 
+ across all 
+ templates of (
+4
+) preserves 
+ (so 
+ when 
+) and scales the list bound to 
+ 
+[M-Lean]
+.
+
+6.3 
+Black-box barriers against validity-gated solvers
+
+To see why Theorem 
+6.4
+ restricts polynomial degree, let 
+ (
+pureValiditySolver
+) be the oracle depending only on the group element 
+ (
+affineValidityOracle_repr_invariant
+) that checks 
+, 
+, and 
+, returning 
+ on valid inputs and 
+ otherwise; it recovers 
+ with probability 
+ on every valid signature for 
+ (
+validityGatedOracle_breaks_real_sig
+) [M-Lean].
+
+Theorem 6.5
+ 
+(barriers against validity-gated solvers)
+.
+
+Fix a prime-order group of order 
+ and map 
+ with fiber bound 
+ (
+ on secp256k1):
+
+1.
+
+Key-oblivious affine queries (
+, 
+key_oblivious_randomized_blackbox_barrier
+):
+ Any randomized reduction 
+ that accesses 
+ only through 
+ affine queries 
+ (
+) to 
+ and 
+ final checks against 
+ recovers 
+ with probability at most 
+ (
+ on uniform 
+) 
+[M-Lean]
+.
+
+2.
+
+Chosen digests or full key domain under native 
+ access (
+chosen_digest_native_forgery
+, 
+full_domain_fixed_digest_rerand
+):
+ If 
+ reads coordinates of 
+, then either allowing chosen digests 
+ (
+, 
+) or allowing 
+ at fixed 
+ (
+, 
+, 
+, 
+) recovers 
+ in 
+ query 
+[M-Lean]
+.
+
+3.
+
+Target-gated meta-reduction (
+, 
+native_full_pubkey_metareduction
+):
+ Against 
+ (answering known-key 
+ queries and target 
+ queries), any 
+-query reduction 
+ reading native 
+ has recovery mass at most oracle-free recovery 
+ (
+) plus oracle-free fixed-digest forgery 
+ (
+) 
+[M-Lean]
+.
+
+Table 2: 
+Comparison of ECDSA security and impossibility models with Section 
+6
+.
+
+Aspect
+
+FKP 
+[
+14
+, 
+15
+]
+
+Hartmann–Kiltz 
+[
+16
+]
+
+This work (§
+6
+)
+
+Task
+
+Existential / one-per-msg unforgeability
+
+AGM meta-reduction limits for ECDSA 
+
+One-signature key recovery on restricted priors
+
+Coordinate / hash
+
+Algebraic shells + bijective RO; prog. hash
+
+Fixed non-programmable conversion map in AGM
+
+Deterministic 
+; no RO
+
+Digest
+
+Chosen message (RO) or one-per-message
+
+Chosen-message forgery game
+
+Fixed digest 
+ (
+-query break if chosen 
+)
+
+Key domain
+
+Uniform 
+
+Uniform 
+
+Prior 
+ on 
+ (
+-query rerand if 
+)
+
+-access & quantifiers
+
+Standard adversary
+
+AGM representation-providing adversary
+
+ (
+) and native-
+ 
+ (
+)
+
+Theorem 
+6.5
+ shows that black-box reductions reading native 
+ cannot beat key recovery plus fixed-digest forgery against target-gated solvers; white-box reductions remain open.
+
+7 
+Passing to HMAC_DRBG
+
+7.1 
+Nonce-prefix indistinguishability 
+ and 
+ vs. 
+
+To pass from uniform nonces (
+) to the deterministic signer (
+) on a fixed digest without a signing oracle, we measure indistinguishability of the 
+-word candidate prefix given 
+:
+
+Definition 7.1
+ 
+(
+)
+.
+
+For a prior 
+ on 
+, horizon 
+, digest 
+, and distinguisher class 
+ of budget 
+ taking 
+ with 
+, put
+
+(12)
+
+Unlike 
+ in 
+[
+1
+]
+, 
+ sees a single 
+-word prefix on 
+ rather than multi-digest signing queries, and unlike continuous leakage models no side-channel oracle is queried after setup. Under 
+TimedPubKeyContextGen
+ of cost 
+, 
+ on 
+ reduces to single-key chosen-digest 
+ at budget 
+ (
+FixedSHABridge.pubkey_context_preserves_lr_prf
+) [M-Lean]. Since candidate rejection (
+1
+) is testable from 
+ in 
+ steps with zero 
+isPubKey
+ calls (
+timedRetryTailDist_spec
+), 
+ bounds the deterministic retry tail (
+lr_prf_retry_tail_bound
+) [M-Lean]:
+
+(13)
+
+Likewise, secret-free timed distinguishers with bounded 
+isPubKey
+ calls (
+timedVerPointDist_spec
+: 
+; 
+timedB1bLRPRFDist_spec
+: 
+) transfer both classes of Section 
+6
+ to 
+:
+
+(14)
+
+(15)
+
+(
+lr_prf_ver_point_transfer
+, 
+lr_prf_two_phase_b1b_transfer
+; 
+ when 
+, 
+) [M-Lean]. For unrestricted full-
+ solvers 
+, knowing 
+ on a valid signature yields 
+ in two curve checks (
+known_nonce_sig_equiv_secret_key
+), blocking black-box simulation of 
+ from 
+.
+
+Relation between 
+ and 
+.
+
+Let 
+ be one-signature indistinguishability between 
+ and 
+ (the one-query case of 
+), and 
+. Checking 
+ gives 
+ (
+co_ecdsa_sig_indist_implies_etaN
+) [M-Lean]. Under public 
+-filtering 
+ of ideal density 
+ (such as Core 0.17+ low-
+ grinding 
+[
+1
+]
+, 
+):
+
+•
+
+Testing 
+ gives 
+, yet for every solver 
+ in any family 
+,
+
+(
+lowR_grinding_class_separation_qrat
+) [M-Lean], so 
+ whenever 
+ and 
+ are small.
+
+•
+
+If 
+ contains 
+-gated wrappers of an ideal solver of success 
+, then 
+ (
+lowR_gated_solver_tightness
+) [M-Lean].
+
+7.2 
+Lower reduction and domain-restriction loss
+
+Proposition 7.2
+ 
+(lower bound and restriction factor)
+.
+
+1.
+
+Lower bound (
+keyCheckLRPRFDist_spec
+, 
+lr_prf_lower_bound_from_key_recovery
+):
+ Any solver 
+ with success 
+ and cost 
+ gives a distinguisher testing 
+ (
+ 
+isPubKey
+ call) and 
+, so for all 
+,
+
+(16)
+
+2.
+
+Restriction factor (
+full_to_interval_verifiable_transfer_qrat
+, 
+interval_blowup_sharpness
+):
+ For duplicate-free 
+ and 
+, 
+, with equality at 
+ 
+[M-Lean]
+. On 
+, 
+, turning 
+ on 
+ into 
+ on 
+.
+
+Inequality (
+16
+) requires an achievable lower bound 
+ (on uniform 
+, one fixed guess checked via 
+isPubKey
+ gives 
+); plugging an upper bound 
+ into 
+ does not bound 
+ from below.
+
+7.3 
+Ideal-compression prefix bound and post-
+Initialize
+ HMAC hybrids
+
+Table 
+3
+ lists the four model regimes tracked across our theorems and certificates; bounds from idealized regimes are never substituted silently into fixed-SHA-256 claims.
+
+Table 3: 
+Separation of curve and hash models.
+
+Regime
+
+Proved bound
+
+Open / assumed terms
+
+1. secp256k1 + fixed SHA-256
+
+Reductions (
+8
+), (
+13
+)–(
+15
+); post-
+Init
+ HMAC cascade (
+18
+)
+
+, 
+, general full-
+ 
+ (
+null
+)
+
+2. secp256k1 + ideal compression (
+)
+
+ bounds (
+17
+) without signing oracle (under DAG-oracle contract)
+
+ (
+null
+)
+
+3. Opaque GGM + symmetric 
+
+Bound (
+9
+) with 
+
+Fails on secp256k1 (Prop. 
+6.1
+)
+
+4. Conditional numerical examples
+
+Evaluates Regime-2 bounds under the hypothesis 
+
+Conditional calculation, not a native theorem
+
+Ideal-compression bound without a signing oracle.
+
+Model the SHA-256 compression function 
+ as a random function queried 
+ times by context generation and 
+ times by the distinguisher (
+). From 
+function_certificate.json
+, the compression call DAG has 18 nodes at 
+ (
+first_candidate.json
+: 2 public, 1 key-prefix node 
+v1
+ holding 
+, 15 hidden, 39 uniform-slice pairs) and 26 nodes at 
+ (
+two_candidate.json
+, exempting outputs 
+ and 
+ from hidden masks: 2 public, 1 key-prefix, 23 hidden, and full-tape collision mass 
+ at 
+) [M-SMT].
+
+Theorem 7.3
+ 
+(
+ in the ideal-compression model)
+.
+
+In Lean 4.8.0 we prove: (a) consistency of a shared lazy compression table (
+lookupIC_consistent
+); (b) identical-until-bad agreement and query additivity 
+ for composed trees (
+adaptiveCompTree_identical_until_bad
+); (c) 
+ without assuming post-conditioning independence (
+adaptive_ic_hidden_hit_bound_nat
+); and (d) 256-completion prefix testing using at most 
+ 
+ops.isPubKey
+ calls (
+expandPrefixes_spec
+, 
+ic_key_prefix_query_reduction
+) 
+[M-Lean]
+. Given the external DAG-to-oracle contract (
+h_oracle_agree
+ and 
+h_coll
+ linking the stateful table to functional maps 
+oracleReal
+/
+oracleSim
+ with the DAG counts above 
+[M-SMT][O]
+), 
+adaptive_ic_closed_coupling_bound_qrat
+ gives
+
+(17)
+
+where 
+, with zero signing queries and no 
+ factor.
+
+Post-
+Initialize
+ HMAC hybrids.
+
+For fixed SHA-256 (Regime 1), 
+ enters only 
+ and never re-enters 
+Generate
+. Using the state-machine identity 
+ (
+FunctionalDRBGBridge
+, checked on 100 test vectors), we construct bounded oracle distinguishers 
+round0HybridTree
+ (
+ queries of lengths 
+) and 
+rekeyStepHybridTree
+ (
+ queries per rekey round, with 
+ collision probability 
+ via 
+rf_rekey_round_coupling_nat
+) of declared cost 
+ (
+round0_and_rekey_hybrid_trees_spec
+; 
+TimedCoinLRPRFDist.timeCost
+ records declared distinguisher cost rather than a machine-code runtime proof) [M-Lean]:
+
+(18)
+
+(
+standard_model_multi_step_lr_prf_bound_qrat
+). Full-state 
+ pseudorandomness implies continuation security 
+ at cost 
+ (
+init_state_implies_cont_security_qrat
+) [M-Lean], while 
+ for fixed SHA-256 remains open (
+null
+) [O].
+
+8 
+Verification and experiments
+
+8.1 
+Comparison with relational binary analyzers
+
+Table 
+4
+ compares constant-time relational analysis (
+ct-verif
+ 
+[
+25
+]
+, 
+Binsec/Rel
+ 
+[
+26
+]
+) with our SLEIGH/Z3 and Lean checks on 
+_secp256k1_ecdsa_sign
+. On seed preparation and single-call HMAC-DRBG, 
+ is ordinary constant-time noninterference. Across the retry loop and low-
+ normalization, control flow branches on candidate checks (
+, 
+, 
+, 
+) and on 
+ (
+ events on attempt 1; 
+ per retry): relational noninterference rejects unless the history word 
+ is declassified, whereas Theorem 
+5.2
+ bounds the distribution of 
+ given 
+.
+
+Table 4: 
+Relational constant-time checking vs. trace-template game reductions on 
+_secp256k1_ecdsa_sign
+.
+
+Signer stage
+
+Relational constant-time (
+ct-verif
+ / 
+Binsec/Rel
+)
+
+SLEIGH/Z3 + Lean reductions (this work)
+
+Seed & single-step HMAC-DRBG
+
+Verifies 
+ per layout
+
+Proves 
+ on Mach-O + byte-level RFC 6979 §3.2 refinement
+
+Candidate gate & retries (
+)
+
+Rejects unless retry outcomes are declassified
+
+Classifies 4 public retry causes; tail 
+ (
+)
+
+Low-
+ branch (
+ events)
+
+Flags secret-dependent branch unless declassified
+
+Fair coin (
+) given 
+ in world 
+ (Thm. 
+5.2
+)
+
+Key recovery on 
+
+Outside trace-equivalence scope
+
+Reductions to 
+ and 
+ with explicit simulator budgets
+
+8.2 
+Reproduction profiles, runtimes, and mutation checks
+
+The verification runner (
+single_sig_cert/reproduce_end_to_end.py
+) separates a static SHA-256 manifest (
+end_to_end_manifest.json
+: 32 C/header files, 6 binary/sample files, 20 JSON certificates, 61 scripts, 19 
+.smt2
+ files with 
+ queries on Z3 4.15.4, and 13 Lean 4.8.0 modules with 129 declarations) from per-run 
+runtime_evidence.json
+ logs. On Apple Silicon (macOS arm64, Python 3.12.16, Z3 4.15.4, 
+pypcode
+ 3.3.3, 
+unicorn
+ 2.1.4, Lean 4.8.0), 
+--profile full
+ runs in 
+ min: 
+ci-smt
+ (
+ s, including 
+-word cross-wheel SLEIGH equivalence and isolated-context Z3 logical-equivalence checking on 
+restricted/obligations.smt2
+), 
+ci-lean
+ (
+ s, 129 declarations at 
+trustLevel = 0
+ plus 6 finite/Python checks), 
+emulator
+ (
+ s, 5 Unicorn suites over 
+ AArch64 events), and 
+darwin-rebuild-probe
+ (
+ s, checking 
+_nonce_function_rfc6979
+ and 
+context.bin
+ byte identity across Apple SDK versions).
+1
+1
+
+1
+
+              
+              
+              
+            Snapshot SHA 
+f12af51159dc465558fd78fc6be6aa38abd77c78
+: all profiles pass locally; on GitLab Runner, pipeline 
+#3120257330
+ (
+63b253c
+) verified Lean (122 declarations) and AArch64 Unicorn and surfaced a Z3 AST print-order difference on 
+restricted
+ and a 
+PATH
+ quoting bug, both fixed in 
+f12af51
+ (pipeline 
+#3120608708
+).
+
+Table 
+5
+ lists automated negative controls. Two archived 
+os.urandom
+ panels—
+tail_draws.bin
+ (
+ draws on 
+, 
+ first-attempt rejections, one-sided 
+ bound 
+) and 
+paired_draws.bin
+ (rejection-sampled disjoint 
+train
+/
+eval
+ Hoeffding panel, 
+)—test finite samples [E] and are never used as universal cryptographic bounds.
+
+Table 5: 
+Automated negative controls in the verification suite.
+
+Layer
+
+Injected fault
+
+Rejecting checker
+
+Lean 4.8.0 kernel
+
+sorryAx
+ or user 
+axiom
+
+AuditAxioms.lean
+ (
+trustLevel=0
+)
+
+Mach-O & SLEIGH
+
+1-bit flip in 
+AARCH64.sla
+/Mach-O; mutated opcode; unconstrained 
+X4
+; swapped seed halves
+
+sleigh_pin.py
+, 
+test_fragment.py
+
+Restricted SMT
+
+JSON edit; SAT/UNSAT-count-preserving SMT edit (
+(>= q 1)
+ 
+ 
+(>= q 2)
+) with updated hash
+
+check_restricted.py
+ (Z3 
+distinct -> unsat
+)
+
+Bound direction
+
+Substituting upper bound 
+ into 
+ when 
+; reversed 
+ rounding
+
+quantitative_lr_prf.py
+
+Unicorn & hygiene
+
+Altered differential run count; unapproved WIF/PEM key string
+
+reproduce_end_to_end.py
+
+8.3 
+Conditional numerical examples
+
+Table 
+6
+ evaluates our Regime-2 formulas on uniform 
+ and 
+ at 
+ under the added hypothesis that native key recovery satisfies the 3-generator (
+) generic bound 
+ together with Ideal Compression (
+17
+) [O]. Simulator budgets are substituted in full: 
+ for 
+; 
+ (
+ 
+isPubKey
+ checks) for traced 
+; and 
+ for traced affine 
+ (
+). Upper bounds use 
+ and lower bounds 
+ from exact rationals in 
+quantitative_lr_prf.json
+.
+
+Table 6: 
+Conditional 
+ bounds (
+, uncached templates) assuming 
+ and Ideal Compression (
+17
+). Multi-operation lower bounds and fixed-SHA 
+ are 
+null
+; not an unconditional secp256k1 bound. [O]
+
+Triv. LB 
+
+UB 
+
+UB 
+
+UB 
+
+Tr. 
+
+Tr. Aff. 
+
+9 
+Conclusion and open problems
+
+For the pinned AArch64 build of Bitcoin Core v0.14.0, instruction-level trace verification classifies every run of at most 
+ attempts into 
+ public templates (
+ when 
+). Under uniform nonces on secp256k1, the trace 
+ is publicly simulable from a published low-
+ signature up to 
+ at 
+. Relative to signature-free key recovery 
+ on the actual curve coordinate 
+, bounded-
+ views, verification-point views 
+, and two-stage bounded-degree polynomial solvers admit polynomial-loss reductions that carry over to HMAC_DRBG via 
+, which in the ideal-compression model reduces to 
+ with 
+ key checks, no signing oracle, and no 
+ restriction loss, and after initialization decomposes into 
+- and 
+-query HMAC-PRF hybrids.
+
+Scope and hygiene.
+
+These bounds apply only to the pinned binary, fixed public memory layout, PC/address trace 
+, and stated solver classes; they do not cover physical timing, cache contention, power, EM, or speculative leakage, nor do they identify the historical binary behind any on-chain signature. No vulnerability in deployed software is reported. All tests use synthetic scalars or the 14 publicly solved (
+, 
+-bit) benchmark keys, checked by a working-tree rule scan (covering present text files and suffixes rather than Git history or arbitrary binary blobs); reproduction instructions are in 
+single_sig_cert/BUILD_MANIFEST.md
+ and 
+ARTIFACT.md
+.
+
+Open problems.
+
+Open: a polynomial-loss reduction (or refutation) for unrestricted white-box native solvers reading all 255 bits of 
+ on a fixed digest (
+); a standard-model bound on 
+ for fixed FIPS SHA-256 given 
+ on 
+; mechanizing in Lean 4 the link from the stateful lazy compression table to the 18- and 26-node SHA-256 call DAGs in Theorem 
+7.3
+, as well as single-round Cantor–Zassenhaus splitting for 
+; and non-trivial unconditional bounds on 
+ for secp256k1.
+
+Appendix A 
+Theorem-by-theorem comparison with 
+arXiv:2611.18449v1
+
+Table 
+7
+ relates each technical result here to 
+[
+1
+]
+.
+
+Table 7: 
+Comparison of results with Prosianoi 
+[
+1
+]
+ (
+arXiv:2611.18449v1
+).
+
+This work
+
+In 
+[
+1
+]
+
+Difference
+
+Premises & obligations
+
+Sec. 
+4
+ (AArch64 contracts, 
+)
+
+Sec. 8.2 & App. B (source audit, 
+ vectors)
+
+Lifts compiled AArch64 Mach-O code via SLEIGH/Z3 and partitions 
+-attempt traces into 
+ templates
+
+Pinned Mach-O/SLEIGH TCB; 19 
+.smt2
+ files; 
+raw_vs_rfc6979_agree_below_n
+
+Thm. 
+5.2
+ & Eq. (
+8
+)
+
+None (no trace model)
+
+Conditional independence of retry causes and fairness of low-
+ bit given 
+ on secp256k1
+
+Trace model 
+; tail 
+; 
+ cover
+
+Prop. 
+6.1
+ & Eq. (
+9
+)
+
+None (Sec. 7 studies 
+ bias only)
+
+ curve-liftability distinguisher against symmetric 
+; 
+ bound confined to opaque GGM
+
+57 Lean decls (
+WholeGame
+–
+ResourceAndJointPrior
+); 
+coord_bounds.smt2
+
+Thms. 
+6.3
+–
+6.5
+ (native reductions & barriers)
+
+Eq. (3) in Sec. 5.2 (chosen-digest simulation)
+
+Fixed-digest native reductions for 
+ and 
+ (
+ for 
+), plus fixed-
+ restricted-
+ meta-reductions
+
+NativeFullSig.lean
+ (21 decls); 
+linearPolyRootFinder_complete
+
+Sec. 
+7
+ (
+ vs. 
+ under 
+-filtering)
+
+Thm. 8.1 & Prop. 8.2 (low-
+ 
+ & Fourier bound)
+
+ across solver families when 
+, with 
+ tightness
+
+lowR_grinding_class_separation_qrat
+, 
+lowR_gated_solver_tightness
+
+Thm. 
+7.3
+ (
+, 
+)
+
+Thm. 6.1 (
+ in 
+ via 
+)
+
+Challenges on raw candidate prefix before signing: drops the signing oracle of Thm. 6.1 and avoids 
+ loss
+
+adaptive_ic_closed_coupling_bound_qrat
+ + 18-/26-node DAGs
+
+Eq. (
+18
+) (HMAC hybrids & 
+Init
+)
+
+Sec. 4.1 & Sec. 7 (block layout & 
+)
+
+Explicit 
+-/
+-query post-
+Init
+ HMAC hybrids with 
+ rekey collision; 
+ state vs. continuation games
+
+FunctionalDRBGBridge
+, 
+standard_model_multi_step_lr_prf_bound_qrat
+
+Appendix B 
+Mapping of theorems to artifacts and premises
+
+Table 
+8
+ maps each statement in Sections 
+4
+–
+8
+ to its Lean 4.8.0 declarations, SMT/Python verifiers in 
+single_sig_cert/
+, and imported premises.
+
+Table 8: 
+Lean 4.8.0 declarations, SMT/Python verifiers, and external premises.
+
+Statement
+
+Lean 4.8.0 declaration(s)
+
+SMT / Python verifier
+
+External premises / open terms
+
+Sec. 
+4
+
+FixedSHABridge.raw_vs_rfc6979_agree_below_n
+, 
+allTraceTemplates_length
+, 
+zeroDigestTemplates_spec
+
+check_fragment.py
+, 
+check_drbg.py
+, 
+check_restricted.py
+, 
+trace_refinement.smt2
+
+Pinned Mach-O & 
+sleigh_ref/AARCH64.sla
+; public layout ABI
+
+Thm. 
+5.2
+ & Eq. (
+8
+)
+
+FixedSHABridge.trace_template_cover_reduction
+, 
+end_to_end_fixed_sha_trace_bound
+
+concrete/sim_invariants.smt2
+, 
+tail.smt2
+
+Independent nonces (Thm. 
+5.2
+); template cover completeness
+
+Eq. (
+9
+) & Prop. 
+6.1
+
+WholeGame.whole_game_horizon_bound
+, 
+ResourceAndJointPrior.joint_prior_normalized_qrat_bound
+
+concrete/coord_check.py
+, 
+audit_tables.py
+
+Opaque injective labels + uniform symmetric 
+ (Regime 3 only)
+
+Thm. 
+6.3
+
+NativeView.complete
+, 
+NativeFullSig.native_ver_point_reduction
+
+observation_bounds.py
+, 
+full_sig_native.py
+
+ parameter
+
+Thm. 
+6.4
+
+NativeFullSig.two_phase_normalized_qrat_bound
+, 
+FixedSHABridge.linearPolyRootFinder_complete
+, 
+QuantitativeLRPRF.trace_cover_preserves_b1b_structure
+
+full_sig_native.py
+, 
+fixed_sha_game.py
+
+Polynomial root premise (
+h_alg
+); 
+ proved for 
+, symbolic for 
+
+Thms. 
+6.5
+–
+6.5
+
+NativeFullSig.key_oblivious_randomized_blackbox_barrier
+, 
+chosen_digest_native_forgery
+, 
+full_domain_fixed_digest_rerand
+, 
+native_full_pubkey_metareduction
+
+full_sig_native.py
+
+Prime-order group; 
+ from 
+tail.smt2
+
+Sec. 
+7
+ (
+, 
+)
+
+FixedSHABridge.pubkey_context_preserves_lr_prf
+, 
+lr_prf_retry_tail_bound
+, 
+lr_prf_two_phase_b1b_transfer
+, 
+lowR_grinding_class_separation_qrat
+
+fixed_sha_game.py
+, 
+end_to_end_certification.smt2
+
+ premise (Regime 1); 
+TimedPubKeyContextGen
+
+Prop. 
+7.2
+
+QuantitativeLRPRF.lr_prf_lower_bound_from_key_recovery
+, 
+interval_blowup_sharpness
+
+quantitative_lr_prf.py
+, 
+quantitative_lr_prf.smt2
+
+Requires achievable 
+ (not upper bound 
+)
+
+Thm. 
+7.3
+ & Eq. (
+18
+)
+
+QuantitativeLRPRF.adaptive_ic_closed_coupling_bound_qrat
+, 
+round0_and_rekey_hybrid_trees_spec
+, 
+init_state_implies_cont_security_qrat
+, 
+standard_model_multi_step_lr_prf_bound_qrat
+
+first_candidate_dag.py
+, 
+two_candidate_dag.py
+, 
+quantitative_lr_prf.py
+
+External DAG-oracle contract (
+h_oracle_agree
+, 
+h_coll
+) in 
+; 
+ open in Regime 1
+
+Declaration of Generative AI Use
+
+During the preparation of this work, the author used generative AI tools such as ChatGPT 6.2 Astra and Gemini 4 Carbon to assist with Lean 4 mechanization, verification scripts, grammar checks, and phrasing. After using these tools, the author manually reviewed and edited all text, proofs, and code and takes full responsibility for the content of the publication.
+
+References
+
+[1]
+
+ I. Prosianoi. Deterministic ECDSA on secp256k1: the RFC 6979 assumption, a counterexample, and the state of deployed implementations. Preprint, 13 Nov 2026, arXiv:2611.18449v1. 
+https://arxiv.org/abs/2611.18449
+
+[2]
+
+ Standards for Efficient Cryptography Group. SEC 1: Elliptic Curve Cryptography, Version 2.0, 2009. 
+https://www.secg.org/sec1-v2.pdf
+
+[3]
+
+ Standards for Efficient Cryptography Group. SEC 2: Recommended Elliptic Curve Domain Parameters, Version 2.0, 2010. 
+https://www.secg.org/sec2-v2.pdf
+
+[4]
+
+ T. Pornin. Deterministic Usage of the Digital Signature Algorithm (DSA) and Elliptic Curve Digital Signature Algorithm (ECDSA). RFC 6979, 2013. 
+https://www.rfc-editor.org/rfc/rfc6979
+
+[5]
+
+ National Institute of Standards and Technology. Secure Hash Standard (SHS). FIPS PUB 180-4, 2015.
+
+[6]
+
+ H. Krawczyk, M. Bellare, R. Canetti. HMAC: Keyed-Hashing for Message Authentication. RFC 2104, 1997.
+
+[7]
+
+ H. Krawczyk, P. Eronen. HMAC-based Extract-and-Expand Key Derivation Function (HKDF). RFC 5869, 2010.
+
+[8]
+
+ D. Boneh, R. Venkatesan. Hardness of Computing the Most Significant Bits of Secret Keys in Diffie–Hellman and Related Schemes. CRYPTO 1996, LNCS 1109, pp. 129–142.
+
+[9]
+
+ P. Q. Nguyen, I. E. Shparlinski. The Insecurity of the Digital Signature Algorithm with Partially Known Nonces. J. Cryptology 15(3), pp. 151–176, 2002.
+
+[10]
+
+ P. Q. Nguyen, I. E. Shparlinski. The Insecurity of the Elliptic Curve Digital Signature Algorithm with Partially Known Nonces. Designs, Codes and Cryptography 30(2), pp. 201–217, 2003.
+
+[11]
+
+ J. Jancar, V. Sedlacek, P. Svenda, M. Sys. Minerva: The curse of ECDSA nonces. TCHES 2020(4), pp. 281–308.
+
+[12]
+
+ D. F. Aranha, F. R. Novaes, A. Takahashi, M. Tibouchi, Y. Yarom. LadderLeak: Breaking ECDSA with Less than One Bit of Nonce Leakage. ACM CCS 2020, pp. 225–242.
+
+[13]
+
+ D. R. L. Brown. Generic Groups, Collision Resistance, and ECDSA. Designs, Codes and Cryptography 35(1), pp. 119–152, 2005.
+
+[14]
+
+ M. Fersch, E. Kiltz, B. Poettering. On the Provable Security of (EC)DSA Signatures. ACM CCS 2016, pp. 1651–1662. 
+https://doi.org/10.1145/2976749.2978413
+
+[15]
+
+ M. Fersch, E. Kiltz, B. Poettering. On the One-Per-Message Unforgeability of (EC)DSA and Its Variants. TCC 2017, LNCS 10677, pp. 519–534.
+
+[16]
+
+ D. Hartmann, E. Kiltz. Limits in the Provable Security of ECDSA Signatures. TCC 2023; IACR ePrint 2023/914. 
+https://eprint.iacr.org/2023/914
+
+[17]
+
+ V. Shoup. Lower Bounds for Discrete Logarithms and Related Problems. EUROCRYPT 1997, LNCS 1233, pp. 256–266.
+
+[18]
+
+ I. Mironov, A. Mityagin, K. Nissim. Hard Instances of the Constrained Discrete Logarithm Problem. ANTS-VII, LNCS 4076, pp. 582–598, 2006; arXiv:math/0606771.
+
+[19]
+
+ Y. Dodis, Y. T. Kalai, S. Lovett. On Cryptography with Auxiliary Input. STOC 2009, pp. 621–630. 
+https://doi.org/10.1145/1536414.1536498
+
+[20]
+
+ Y. Dodis, S. Goldwasser, Y. T. Kalai, C. Peikert, V. Vaikuntanathan. Public-Key Encryption Schemes with Auxiliary Inputs. TCC 2010, LNCS 5978, pp. 361–381.
+
+[21]
+
+ M. Bellare. New Proofs for NMAC and HMAC: Security without Collision-Resistance. CRYPTO 2006, LNCS 4117, pp. 602–619; J. Cryptology 28(4), 2015.
+
+[22]
+
+ M. Backendal, M. Bellare, F. Günther, M. Scarlata. When Messages are Keys: Is HMAC a dual-PRF? CRYPTO 2023; IACR ePrint 2023/861.
+
+[23]
+
+ H. Krawczyk. Cryptographic Extraction and Key Derivation: The HKDF Scheme. CRYPTO 2010, LNCS 6223, pp. 631–648; IACR ePrint 2010/264.
+
+[24]
+
+ K. Q. Ye, M. Green, N. Sanguansin, L. Beringer, A. Petcher, A. W. Appel. Verified Correctness and Security of mbedTLS HMAC-DRBG. ACM CCS 2017, pp. 2007–2020; arXiv:1708.08542.
+
+[25]
+
+ J. B. Almeida, M. Barbosa, G. Barthe, F. Dupressoir, M. Emmi. Verifying Constant-Time Implementations. USENIX Security 2016, pp. 53–70.
+
+[26]
+
+ L.-A. Daniel, S. Bardin, T. Rezk. Binsec/Rel: Symbolic Binary Analyzer for Security with Applications to Constant-Time and Secret-Erasure. ACM Trans. Program. Lang. Syst. 45(1), 2023; arXiv:2209.01129.
+
+[27]
+
+ J.-K. Zinzindohoué, K. Bhargavan, J. Protzenko, B. Beurdouche. HACL*: A Verified Modern Cryptographic Library. ACM CCS 2017, pp. 1789–1806.
+
+[28]
+
+ A. Erbsen, J. Philipoom, J. Gross, R. Sloan, A. Chlipala. Simple High-Level Code for Cryptographic Arithmetic—With Proofs, Without Compromises. IEEE S&P 2019, pp. 1202–1219.
+
+[29]
+
+ A. Erbsen et al. Foundational Integration Verification of a Cryptographic Server. Proc. ACM Program. Lang. 8(PLDI), 2024. 
+https://doi.org/10.1145/3656446
+
+[30]
+
+ R. O’Connor, P. Wuille. Formal Verification of the safegcd Implementation. Blockstream Research technical post, 2021. 
+https://blog.blockstream.com/formal-verification-of-the-safegcd-implementation/
+
+[31]
+
+ M. Barbosa et al. Completing the Chain: Verified Implementations of Hash-Based Signatures and Their Security. IACR ePrint 2026/134, 2026.
+
+[32]
+
+ Google DeepMind. AlphaProof Code: Verifying Signal’s Security at the Machine-Code Level. Technical report, 2026. 
+https://google-deepmind.github.io/code-verification/
+
+[33]
+
+ D. Tuma, Q. Dao, J. Waters, A. Hicks, N. Hopper. VCVio: Verified Cryptography in Lean via Oracle Effects and Handlers. IACR ePrint 2026/899, 2026.
+
+[34]
+
+ Game Hopping in Lean (HOPSCOTCH). Preprint, 2026, arXiv:2608.06261. 
+https://arxiv.org/abs/2608.06261
+

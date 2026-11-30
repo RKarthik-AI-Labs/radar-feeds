@@ -1,0 +1,2072 @@
+MAS4BE: An LLM-Driven Multi-Agent Sandbox for B2B Ecosystem Simulation
+https://arxiv.org/abs/2611.36894
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+MAS4BE: An LLM-Driven Multi-Agent Sandbox for B2B Ecosystem Simulation
+
+Conference: 
+The 33rd ACM SIGKDD Conference on Knowledge Discovery and Data Mining; August 1–5, 2027; San Jose, CA, USA
+CCS: 
+Computing methodologies Multi-agent systems
+CCS: 
+Computing methodologies Agent / discrete models
+CCS: 
+Information systems Decision support systems
+CCS: 
+Computing methodologies Machine learning
+
+Zeyu Wang
+
+Note: 
+Both authors contributed equally to this research.
+
+Affiliation: 
+Zhejiang University
+, 
+Hangzhou
+, 
+China
+
+Alternate Affiliation: 
+Alibaba Group
+, 
+Hangzhou
+, 
+China
+
+email: 
+zywang03@zju.edu.cn
+
+, 
+
+Yao Zhao
+
+Note: 
+Corresponding authors.
+
+Affiliation: 
+Alibaba Group
+, 
+Hangzhou
+, 
+China
+
+email: 
+zhaoyao.zhao@taobao.com
+
+ and 
+
+Tengyue Ma
+
+Affiliation: 
+Alibaba Group
+, 
+Hangzhou
+, 
+China
+
+email: 
+xianyue.mty@taobao.com
+
+2027
+
+Abstract.
+
+B2B e-commerce platforms sell services such as paid memberships and advertising to large merchant populations, making the allocation of limited sales resources a central planning problem. Existing approaches typically rank merchants by predicted purchase propensity to prioritize outreach. Although effective at merchant ranking, these models learn only static associations from historically observed sales actions; they struggle to capture the state evolution and interaction processes underlying purchase propensity, let alone simulate the outcomes of alternative resource allocations before execution.
+
+To address these limitations, we present MAS4BE, an LLM-driven multi-agent sandbox that recasts B2B resource allocation as ecosystem simulation. It transforms longitudinal operational logs into an executable environment in which stateful merchant and sales agents co-evolve through repeated interactions, linking individual decisions to population dynamics. This design makes population trajectories traceable, enables interpretable, model-based what-if analysis of alternative resource allocations, and generates transferable population signals for downstream tasks.
+
+MAS4BE has been deployed for daily decision support in a real B2B sales environment. Results from offline experiments and a randomized field experiment show that it faithfully reproduces daily conversion trajectories, responds coherently to contact-budget interventions, and generates population signals that improve the mean AUC-ROC of downstream prediction models. These results demonstrate MAS4BE’s cross-product generalization, ability to explore resource allocations under controlled interventions, and downstream utility.
+
+Keywords: 
+large language models, multi-agent simulation, B2B e-commerce, resource allocation, what-if analysis, decision support systems
+
+1. 
+Introduction
+
+B2B e-commerce platforms sell services such as paid memberships and advertising to large merchant populations 
+(
+Lilien, 2016
+)
+. In the production setting we study, a sales team serves tens of thousands of merchants, yet each representative can only contact a small fraction of their portfolio on any given day. Planners must decide which merchants to reach out to and how to spread limited outreach across the team. A standard approach is to predict each merchant’s purchase propensity from historical data and rank accordingly 
+(
+D’Haen and Van den Poel, 2013
+; 
+Chapelle et al., 2014
+)
+. This works well for the narrow question of who should be contacted first under the current workflow, but planning also needs to answer harder ones. How would the population evolve under a different allocation, and what happens when the contact budget changes? In practice each such question requires its own model, an uplift model for causal effects 
+(
+Radcliffe and Surry, 2011
+; 
+Athey and Imbens, 2016
+)
+ or a forecasting model for trajectories, each with its own data pipeline, assumptions, and upkeep. As products and scenarios multiply, these siloed pipelines become expensive to extend, and they cannot share state or adapt to plans they were not built for.
+
+Instead of adding more models, we recast the problem as 
+ecosystem simulation
+. We present MAS4BE (Multi-Agent Sandbox for B2B Ecosystem), an LLM-driven sandbox in which stateful merchant and sales agents co-evolve through day-by-day, capacity-constrained interactions, connecting individual decisions to population dynamics. The architecture is hybrid, with LLMs handling context-sensitive simulation while deterministic code manages state transitions, guardrails, and fallbacks. It combines ideas from generative agents 
+(
+Park et al., 2023
+; 
+Gao et al., 2024
+)
+, agent-based modeling 
+(
+Bass, 1969
+; 
+Rand and Rust, 2011
+)
+, and digital twins 
+(
+Barricelli et al., 2019
+; 
+Tao et al., 2019
+; 
+Fuller et al., 2020
+)
+ into a system that planners use daily to compare scenarios before finalizing outreach decisions (§
+3
+).
+
+From one simulation run, planning teams get three outputs. First, 
+population trajectories
+ with full event-level provenance show planners how daily conversion is expected to evolve. Second, 
+what-if replay
+ lets planners compare scenarios side by side from identical starting conditions without building a separate model. Third, 
+population signals
+ feed simulated dynamics into existing prediction models, boosting their accuracy.
+
+MAS4BE has been deployed and validated through extensive offline experiments and a randomized online field experiment. Simulated trajectories closely track observed conversion, reaching Pearson 
+ up to 
+, and the deployed workflow yields a 
+ relative lift in first-purchase rate at 
+, with ablation confirming the gain traces to sandbox-derived signals.
+
+To our knowledge, MAS4BE is among the first LLM-driven multi-agent simulations deployed for daily B2B sales allocation and validated through both offline replay and a randomized online experiment; our emphasis is on this combination of production deployment and dual validation, not on novelty alone. We make four contributions:
+
+•
+
+Deployed ecosystem simulation for B2B sales planning.
+ We design and deploy MAS4BE, a daily-running multi-agent simulation in which merchant and sales agents co-evolve under production constraints, serving as the core decision-support tool for sales planning (§
+2
+, §
+3
+).
+
+•
+
+Unified capabilities from a single simulation.
+ Trajectory forecasting, scenario comparison, and downstream signal generation all arise from one stateful execution; no per-task model is needed, and the sandbox complements the existing downstream ranker. Products introduced at evaluation time achieve high fidelity from the shared agent design and product context under pre-evaluation calibration alone, using only a product-level threshold and market-coefficient calibration, with no product-specific tuning or retraining of the shared framework (§
+3
+, §
+4
+).
+
+•
+
+Comprehensive offline and online validation.
+ We validate MAS4BE through four complementary protocols spanning trajectory fidelity, what-if coherence, signal transfer, and a randomized field experiment, demonstrating both offline accuracy and real-world business impact (§
+4
+).
+
+•
+
+Operational design lessons.
+ Role-specific model assignment, temporal auditing of grouping features, and guardrail-based state management offer practical guidance for deploying LLM-agent systems in production. Although developed for B2B sales, the design principles are domain-agnostic and extend naturally to other resource-constrained allocation settings (§
+5
+).
+
+2. 
+Problem Setting
+
+A B2B platform sells paid services (products) through sales representatives. Each representative manages a merchant portfolio with limited daily contact capacity. Unlike propensity ranking, which scores merchants independently from a static snapshot, the sandbox advances the joint state of all agents day by day: each day’s contacts, responses, and outcomes shape the next day’s state. MAS4BE therefore evaluates how a population evolves under a specified plan; it does not predict individual purchase outcomes or search for optimal policies.
+
+Let 
+ indicate whether merchant 
+ first purchases product 
+ on day 
+. The at-risk population 
+ consists of merchants who have not yet purchased 
+ before day 
+, and the daily conversion rate 
+ is the fraction of at-risk merchants who purchase on that day. Target-day labels are evaluation data, not simulation inputs. A daily allocation 
+ specifies per-representative contact capacities and a selection rule; each representative 
+ selects contacts from at-risk merchants in their portfolio, subject to
+
+(1)
+
+For horizon 
+, 
+ is a scenario sequence.
+Throughout, 
+what-if
+ and 
+counterfactual
+ refer to model-based comparisons between sandbox trajectories initialized from the same state, not identified causal effects.
+
+The sandbox advances the joint state 
+ of all agents one day at a time using only planning-time information: contacts are selected, sales agents act, merchant agents respond, and validated events update persistent state before day 
+. Each step produces the population trajectory 
+, an event trace 
+, and downstream signals 
+ (§
+3.5
+).
+
+The framework is product-agnostic by design: agent architectures, state dimensions, population mechanisms, and transition logic are shared across products; only product descriptors, penetration rates, and calibration parameters provide product-specific context. To validate this generality, we deploy MAS4BE on four anonymized products (A–D) within the pilot business unit. Products A and B undergo 46 days of development-time profile evolution; Products C and D are introduced at evaluation time with the agent design, schema, prompts, and shared settings frozen from A/B, testing within-platform transfer of a single framework instance to new products. This is a cold-start setting in which target-product 
+individual
+ training labels are unavailable and only pre-evaluation calibration, fit from product-level aggregate history, is used.
+
+3. 
+System Design
+
+MAS4BE turns longitudinal records into a merchant–sales ecosystem that advances daily. Throughout, a 
+merchant agent
+ denotes the in-sandbox simulated counterpart of a real-world 
+merchant
+: the entity, its data, and the unit of randomization. LLMs generate context-sensitive decisions; deterministic code validates, clips, advances state, and provides complete fallbacks. Figure 
+1
+ maps the resulting architecture to its runtime stages and three outputs. We describe data initialization (§
+3.1
+), the daily execution loop (§
+3.2
+), hybrid interaction design (§
+3.3
+), population dynamics (§
+3.4
+), output interface (§
+3.5
+), and deployment safeguards (§
+3.6
+).
+
+The multi-agent topology mirrors the operational structure. Each sales agent is linked to a disjoint merchant portfolio, forming a bipartite assignment graph. Merchants in the same industry or region share aggregate context (peer purchase events, penetration trends, and market signals), so one merchant’s outcome can shift the landscape for nearby agents. Sales agents share a collective strategy memory that propagates effective action–response patterns across the team without direct inter-agent communication. This layered connectivity (portfolio-constrained dyadic interactions (§
+3.3
+), region-scoped population dynamics (§
+3.4
+), and team-wide strategy diffusion) mirrors the real organizational topology. We adopt it as a design choice and do not claim empirical superiority over alternatives.
+
+Figure 1. 
+MAS4BE architecture and information boundary. Planning-time records initialize stateful merchant and sales agents; constrained daily interactions and population mechanisms produce trajectories, what-if replays, and transferable population signals. Target-day and future outcomes are hidden from all agent prompts; only lagged outcomes enter eligibility and aggregate context.
+Three-part architecture diagram. Left: merchant snapshots, CRM histories, and market context feed a deterministic adapter. Center: sales and merchant agents interact under budget constraints, bounded state, population mechanisms, and event tracing, with target-day outcomes hidden. Right: three outputs—trajectories, what-if replays, and population signals.
+
+3.1. 
+Planning-Time Data and State Initialization
+
+The deployed path joins three sources: daily merchant snapshots, sanitized CRM interaction histories, and first-purchase labels across all products in the pilot business unit. A deterministic adapter produces (i) observed profiles, behavioral states, and bounded memories; (ii) sales portfolios, capacities, and strategy memory; and (iii) industry, region, market, and product aggregates. Raw records remain outside the agent loop while assignment and group structure are preserved.
+
+For a run on day 
+, the adapter uses the operational snapshot available at recommendation time. Transaction-derived eligibility and product penetration are truncated at 
+; 
+ and all future outcomes are hidden from both agent types and enter only the explicitly stated offline calibration and evaluation procedures. All runtime fields pass the same temporal cutoff and an allowlist; identifiers are hashed and CRM text is reduced to sanitized summaries.
+
+3.2. 
+Daily Stateful Execution
+
+Let 
+ contain all persistent merchant and sales states, memories, eligibility, assignments, and population statistics. One daily tick advances 
+ under fixed settings 
+ and seed-controlled draws 
+. Algorithm 
+1
+ specifies the order: profile and market refresh precede background dynamics; all contact sets are selected before any contact executes, preventing within-day ordering effects. Different representatives run concurrently on disjoint portfolios. Accepted transitions are appended to the event log before state carries to day 
+.
+
+Algorithm 1
+ 
+ One-day sandbox execution loop for a single product.
+
+0:
+
+              
+              
+             Product 
+, state 
+, planning data 
+, scenario 
+
+1:
+
+              
+              
+             Refresh profiles and planning-time market context from 
+
+2:
+
+              
+              
+             Apply decay, peer and market effects, and triggered autonomous updates
+
+3:
+
+              
+              
+             Select all feasible contact sets 
+
+4:
+
+              
+              
+             
+for
+ each selected merchant–sales pair 
+ 
+do
+
+5:
+
+              
+              
+              Retrieve eligible anonymous social proof and generate a sales action
+
+6:
+
+              
+              
+              Generate and validate the merchant response and bounded state changes
+
+7:
+
+              
+              
+              Update merchant and sales state; draw outcomes using 
+
+8:
+
+              
+              
+              Append the action, response, transition, and outcome events
+
+9:
+
+              
+              
+             
+end
+ 
+for
+
+10:
+
+              
+              
+             Synchronize aggregate sales-team patterns and recompute population summaries
+
+11:
+
+              
+              
+             
+return
+ 
+, 
+, 
+, and 
+
+The event log preserves each execution as an ordered trace. For a paired comparison, fixing model, prompts, initial state, planning data, exogenous context, and seed holds conditions constant; only 
+ changes.
+
+3.3. 
+Hybrid Merchant–Sales Interaction
+
+Each daily contact pairs one sales agent with one merchant agent. The division of labor is strict: the LLM generates context-sensitive responses (objections, commitment signals, propensity estimates), while deterministic code validates every proposed state change, computes calibrated outcome probabilities, and provides complete fallback when LLM output is malformed or unavailable. The LLM therefore influences persistent state only through validated, bounded transition inputs.
+
+Merchant agents.
+
+Each agent combines its observed profile, a behavioral state vector, and four bounded memory layers inspired by the layered memory architecture of generative agents 
+(
+Park et al., 2023
+)
+. The state spans readiness, beliefs and constraints, relationship history, and outcome risks; dimensions are included only when they can be initialized from planning-time data, changed by an interaction, and given an operational interpretation. For a contact, the merchant LLM sees allowlisted state, bounded memory, the sales action and pitch template, peer context, and market context. It returns a schema-constrained response with objections, commitment, propensity, and proposed state changes.
+
+Because raw LLM outputs can be arbitrarily noisy, all state changes pass through a bounded update that constrains their magnitude. Each validated delta 
+ is applied as 
+, where 
+ for 
+ and 
+ otherwise. Positive changes thus saturate near the upper bound, while 
+ amplifies negative shifts for dimensions like trust and relationship warmth. When the LLM returns propensity 
+, purchase intent blends the rule-updated value with the LLM output: 
+. The weight 
+ lets the LLM estimate dominate this single intent dimension, but its influence stays bounded: intent affects outcomes only through the calibrated function (Eq. 
+2
+), never firing events directly.
+
+For outcome 
+, the runtime computes
+
+(2)
+
+where 
+ combines outcome-relevant state and decision-model likelihood, 
+ is the calibrated threshold, 
+ the sigmoid slope, and 
+ discount repeated contacts and prior events. The event fires when 
+ exceeds a deterministic threshold obtained by hashing the (merchant, day, seed) tuple. We route outcomes through this calibrated function instead of letting the LLM emit a binary purchase decision directly, because a continuous probability supports both per-merchant calibration and smooth population-level trajectories. Malformed or unavailable responses use deterministic fallback; free-form model text never writes directly to persistent state.
+
+Sales agents.
+
+Each agent maintains its portfolio, strategy profile, and bounded memory. The selection rule 
+ ranks eligible merchants using state, economic context, recency, and optionally the propensity score, returning only contacts satisfying Eq. 
+1
+. The sales LLM chooses a whitelisted action; failures fall back to a score-based rule. End-of-day synchronization shares aggregate action–response patterns across the team, so merchant reactions change later sales behavior and the two agent types co-evolve.
+
+3.4. 
+Population Dynamics
+
+On any given day most merchant agents are not contacted, yet their states still evolve. Four bounded mechanisms capture this background evolution and connect local events to population trajectories 
+(
+Bass, 1969
+; 
+Rand and Rust, 2011
+)
+. All four read the pre-update state of day 
+ and write to day 
+.
+
+Temporal evolution.
+
+Between contacts, intent and negative memory decay toward dimension-specific baselines at per-day rates; fatigue subsides symmetrically. An autonomous purchase fires only when a qualifying operational change pushes the outcome probability (Eq. 
+2
+) above the deterministic threshold without a sales contact.
+
+Peer influence.
+
+Each selected state dimension moves toward the mean of its industry or region group: 
+, with coefficients 
+. All deltas are computed from the same pre-update snapshot and applied in batch, so results do not depend on iteration order. A richer alternative would let each merchant agent decide via the LLM whether to initiate a peer exchange, propagating influence through generated interactions instead of a fixed coefficient; we prototyped this during development but dropped it, as it gave no measurable fidelity gain while substantially multiplying LLM calls and batch cost. We therefore keep the clipped mean-reversion form, which is bounded, easy to calibrate, and consistent with reserving LLM calls for roles where they add measurable value (§
+5
+).
+
+Social proof.
+
+Each contact draws anonymous success cases from a bank populated by simulation-generated outcomes, matched by representative, product awareness, and time-decayed cosine similarity above a fixed threshold. Real purchase labels never enter this bank. The bank is snapshotted at the start of each day and within-day outcomes are appended only at end-of-day synchronization, so all contacts on a given day draw from the same frozen bank and the within-day processing order does not affect social proof.
+
+Market context.
+
+Planning-time industry heat indices and product activity trends modulate readiness and intent dimensions through additive adjustments scaled by market-level coefficients frozen at calibration time.
+
+These mechanisms never use realized day-
+ conversions; only product descriptors, penetration through 
+, and calibration parameters from the development period provide product-specific context. CRM-initialized memory shapes early interactions. The individual contribution of peer influence, social proof, market context, and initial memory is examined in the component ablation (Table 
+1
+); temporal evolution is excluded from individual ablation because decay and fatigue are structural prerequisites of multi-day simulation.
+
+3.5. 
+Outputs and Downstream Interface
+
+Daily calibrated purchase mappings yield 
+ for all eligible merchants; the event trace 
+ records contacts, responses, and outcomes; and a leak-safe postprocessor produces population signals 
+. By design, 
+ may augment a downstream prediction model without feedback into the generating trajectory, keeping the sandbox and the predictor causally separated. These three outputs map directly to the evaluation questions defined in Section 
+4
+.
+
+3.6. 
+Deployment and Runtime Safeguards
+
+MAS4BE runs as an internal daily batch serving the full at-risk population of the pilot business unit. A scheduler dispatches each product-day run to concurrent workers on disjoint portfolios; workers execute Algorithm 
+1
+, and the orchestrator collects validated events and writes trajectories, replay traces, and population signals to the planning dashboard before the next business day. Each product-day completes in 2–3 minutes with ten concurrent workers, well within the overnight batch window. The primary model is LLM-Large (Qwen3.7-Max); two smaller tiers are used for ablation. Fewer than 1% of structured LLM calls fail parsing; all failures route to deterministic fallback. Prompts receive only allowlisted state and bounded memory; a schema whitelist constrains responses to supported actions and bounded deltas. These controls, together with fixed memory capacity limits and seed-controlled execution, keep each run inspectable, bounded, and reproducible.
+
+4. 
+Evaluation
+
+We evaluate MAS4BE along four dimensions matched to the three sandbox outputs 
+ of §
+3.5
+: trajectory fidelity and cross-product transfer (§
+4.2
+), controlled what-if analysis (§
+4.3
+), population-signal transfer to a downstream predictor (§
+4.4
+), and a randomized field experiment measuring deployed impact (§
+4.5
+). All four dimensions test the 
+framework
+, not product-specific models: the same agent design runs unchanged on Products A–D, with C and D serving as within-platform design-transfer tests to new products (Section 
+2
+).
+
+4.1. 
+Evaluation Protocol
+
+Data and holdout.
+
+All comparisons use real post-deployment logs with a chronological split: 46 days for development and Product A/B profile evolution, then a frozen 28-day holdout on A–D (all four paid services in the pilot business unit) with schemas, prompts, transitions, and shared settings locked. The 28-day window matches one complete business planning cycle. C/D have no prior product-specific evolution; their result tests common-design transfer. Each product-day simulates the full at-risk population (approximately 20,000 merchants served by 30 representatives), not a down-sampled subset, with controlled random seeds; target-day and future conversions remain hidden. A Product A sub-sampling analysis confirms that trajectory correlation converges above 1,000 merchants (
+); the full population operates well above this threshold.
+
+Metrics.
+
+For trajectory fidelity (§
+4.2
+), the primary metric is Pearson correlation (
+) between the simulated daily mean propensity (the unweighted mean of the calibrated purchase propensity across all at-risk merchants, not only those contacted) and the observed daily first-purchase rate over the 28-day holdout. This captures temporal movement, i.e., whether simulated high- and low-propensity days align with observed high- and low-conversion days, instead of raw level match; mean daily observed rates range from 
+ to 
+. The correlation therefore tests the population trajectory carried by agent state, not the discrete outcome mechanism (Eq. 
+2
+); the latter is exercised indirectly through the what-if event counts (§
+4.3
+) and the downstream signal transfer (§
+4.4
+). Correlations are macro-averaged (unweighted mean) across Products A–D. Because 
+ is invariant to level, it measures temporal co-movement, whereas absolute level requires the separate calibration on which the what-if magnitudes (§
+4.3
+) depend. Offline confidence intervals use 400 paired bootstrap resamples; temporal nulls use 10,000 permutations.
+
+Baselines.
+
+GBDT aggregate
+ averages merchant-level scoring-model outputs into a daily population prediction. 
+Persistence
+ (
+ rate) uses the previous day’s observed rate. 
+ARIMA(1,1,1)
+ and 
+Prophet
+ 
+(
+Taylor and Letham, 2018
+)
+ are univariate time-series forecasters; we omit neural forecasters (e.g., N-BEATS 
+(
+Oreshkin et al., 2020
+)
+) because 28 daily points are too few for deep sequence models. 
+Exogenous-feature GBDT
+ is a supervised same-information baseline that regresses the daily conversion rate on the planning-time exogenous signals the sandbox also ingests—day-of-week and holiday indicators, industry market-heat and product-activity indices, product penetration through 
+, and the day’s realized team contact volume—so that the sandbox’s margin over it reflects modeled population dynamics beyond same-day exogenous information. The time-series baselines are fit on the 46-day prefix and refit with a rolling origin; the GBDT aggregate refreshes its features daily, so its low correlation reflects an individual-scoring aggregation ceiling, not stale inputs. 
+Det. sandbox
+ is the pre-existing rule-based simulation without LLM reasoning. Within the MAS4BE family, 
+Rules only
+ replaces all LLM calls with deterministic rules, while 
+LLM-Small
+/
+Medium
+/
+Large
+ test capacity scaling (the primary system is LLM-Large).
+
+4.2. 
+Population Fidelity and Cross-Product Transfer
+
+Table 1. 
+Population trajectory fidelity (Pearson 
+, 28-day holdout) and component ablation. Best in 
+bold
+, runner-up 
+underlined
+.
+
+Method
+
+A
+
+B
+
+C
+
+D
+
+Macro
+
+Baselines
+
+GBDT aggregate
+
+0.12
+
+0.22
+
+0.08
+
+0.05
+
+0.12
+
+Persistence (
+ rate)
+
+0.32
+
+0.28
+
+0.17
+
+0.12
+
+0.22
+
+ARIMA(1,1,1)
+
+0.38
+
+0.45
+
+0.31
+
+0.22
+
+0.34
+
+Prophet
+
+0.33
+
+0.48
+
+0.27
+
+0.18
+
+0.32
+
+Exogenous-feature GBDT
+
+0.65
+
+0.61
+
+0.57
+
+0.52
+
+0.59
+
+Simulation
+
+Det. sandbox
+
+0.42
+
+0.69
+
+0.51
+
+0.43
+
+0.51
+
+MAS4BE – Rules only
+
+0.67
+
+0.81
+
+0.69
+
+0.63
+
+0.70
+
+MAS4BE – LLM-Small
+
+0.71
+
+0.81
+
+0.72
+
+0.70
+
+0.74
+
+MAS4BE – LLM-Medium
+
+0.78
+
+0.83
+
+0.77
+
+0.73
+
+0.78
+
+MAS4BE – LLM-Large (Ours)
+
+0.82
+
+0.89
+
+0.85
+
+0.80
+
+0.84
+
+Ablation (Prod. A, 46-day dev, LLM-Small)
+
+Full sandbox
+
+0.643
+
+—
+
+w/o peer influence
+
+0.633
+
+0.010
+
+w/o social proof
+
+0.632
+
+0.012
+
+w/o market context
+
+0.636
+
+0.007
+
+w/o initial memory
+
+0.632
+
+0.012
+
+w/o all population dynamics
+
+0.625
+
+0.019
+
+Note.
+ Top: seed-averaged 
+ on the 28-day holdout; LLM-Large 95% block-bootstrap CIs: 
+, 
+, 
+, 
+ for A–D; A/B are development products, C/D test design transfer. Bottom: one-at-a-time removal; component contributions measured at a lower tier provide a conservative bound. 
+ is computed from unrounded correlations and can differ from the rounded column differences by up to 
+.
+
+As shown in Table 
+1
+, MAS4BE (LLM-Large) achieves correlations of 
+–
+ across all four products (macro 
+). The GBDT aggregate and persistence baselines perform poorly (macro 
+), confirming that individual scoring models and naive extrapolation cannot capture population-level dynamics that emerge from heterogeneous agent interactions. ARIMA and Prophet improve to 
+ by modeling temporal structure, but univariate forecasting still misses the multi-agent mechanisms that drive daily variation. The strongest non-simulation competitor is the exogenous-feature GBDT (macro 
+): because it is fit on the same planning-time exogenous signals the sandbox ingests, it captures much of the calendar- and market-driven co-movement and even exceeds the deterministic sandbox (macro 
+). Crucially, it still falls well short of the MAS4BE family; Rules-only already reaches 
+ and LLM-Large 
+. In variance-explained terms, this raises 
+ from 
+ (exogenous GBDT) to 
+ (LLM-Large), roughly doubling the variance captured beyond shared exogenous signals and countering the concern that fidelity merely nowcasts those inputs.
+
+Within the simulation family, the MAS4BE architecture with deterministic rules alone reaches macro 
+, a 
+ gain over the pre-existing sandbox, demonstrating that population dynamics, CRM memory, and structured state management contribute substantial value even without LLM reasoning. Adding LLM-driven responses raises correlation monotonically across tiers: 
+ (Small), 
+ (Medium), 
+ (Large), with consistent gains on every product. The component ablation (Table 
+1
+, bottom) shows every population mechanism contributing in the same direction (all 
+ on removal), with the aggregate removal of all dynamics producing the largest single drop (
+). Because the individual-component drops (
+ to 
+) fall within the cross-seed SD (
+), we read these as a directional diagnostic, not per-component significance.
+
+A day- and seed-paired difference bootstrap sharpens these estimates: pairing cancels shared trajectory variance, so LLM-Large exceeds Rules-only significantly on macro average (
+, 95% CI 
+) and on all four products, including Product D, whose paired gain (
+, CI 
+) is significant even though its marginal interval overlaps Rules-only. Adjacent-tier steps are weaker: Large–Medium and Medium–Small remain significant at the macro level, but the Small–Rules gap, equal in point estimate to Medium–Small (
+) yet with a wider paired interval, is only directional (
+). We therefore claim a significant overall LLM benefit while treating the fine-grained tier ordering as directional.
+
+Products C and D, introduced at evaluation time with the framework frozen from A/B, reach 
+ and 
+ respectively, confirming within-platform transfer of the shared design to new products under their own pre-evaluation calibration. Because A–D share merchants and market context, we quantify this homology and isolate product-specific fidelity from the shared temporal component; the product-specific residual correlation (macro 
+) stays well above the 
+ reachable from other products’ trajectories alone, so the transfer reflects modeled product dynamics beyond a common time factor. All four trajectories exceed temporal-null baselines (random-permutation and block-shuffle 
+; 10,000 draws), with low cross-seed variance (SD 
+) and Product D’s conservative lower bound (
+) exceeding every non-simulation point estimate.
+
+Temporal agreement is complemented by a group-level check: the full sandbox obtains Spearman 
+ across the ten largest industries on one Product A day, versus 
+ from initialized state alone.
+
+4.3. 
+Controlled What-if Analysis
+
+Table 2. 
+Contact-budget sweep on Product A (five-day sandbox outcomes, single seed).
+
+Contacts/day
+
+Sim. conv./day
+
+Conv. gain
+
+3
+
+78.2
+
+35.4
+
+—
+
+5
+
+106.4
+
+39.2
+
+10
+
+140.0
+
+40.6
+
+20
+
+146.0
+
+40.6
+
+Note.
+ 
+ is the daily cap per representative; counts are team-wide daily averages; gain is relative to 
+. All entries are uncalibrated model outputs (Product A observes 
+/day), so the reading rests on relative gain, not absolute counts.
+
+We vary the per-representative daily contact budget 
+ while fixing the initial state, exogenous replay sequence, and seed, and run five-day paired replays. Table 
+2
+ reports team-wide daily contacts, simulated conversions, and the gain relative to the lowest budget (
+); all entries are sandbox outputs, not observed or causal effects.
+
+As shown in Table 
+2
+, contacts and conversions grow sub-linearly and saturate at 
+ (
+); doubling the budget to 20 adds nothing. This plateau is not the at-risk pool running out (team-wide contacts barely move, 
+ to 
+, far below the nominal 
+ capacity) but reflects the selection rule 
+ admitting few additional eligible, non-fatigued, high-scoring contacts beyond 
+. The marginal value of extra budget is thus small: only 
+–
+ of daily conversions are contact-attributable and respond to 
+; the rest arises from autonomous and peer/market dynamics held fixed. The apparent implication (that representative time may be better spent on retention or cross-sell 
+(
+Ascarza, 2018
+)
+) is a hypothesis, not a finding: the uncalibrated base flow (
+/day) already exceeds Product A’s observed total (
+/day), so the contact-attributable 
+fraction
+ is not yet trustworthy in absolute terms. Compliance and provenance are verified via append-only event logs, but no ground-truth counterfactual exists for unexecuted budgets, so these remain model-predicted, not causal, estimates.
+
+4.4. 
+Population-Signal Transfer
+
+Each sandbox run produces an industry-day mean propensity for every product; because a day-
+ run uses only information through 
+ (§
+3.1
+), this date-
+ signal is a forecast built from lagged inputs, not an ingestion of day-
+ outcomes. We add this single scalar to an unchanged 52-feature merchant-level GBDT predictor and compare the resulting AUC-ROC against the baseline model alone (Panel A) and against an oracle source, the same industry’s trailing 28-day real conversion rate through 
+, with industry membership frozen before evaluation to prevent leakage (Panel B). The enhanced prediction is not fed back into the generating trajectory.
+
+Table 3. 
+Downstream transfer: adding a sandbox-derived industry-day scalar to the merchant GBDT. Panel A: AUC-ROC gain (macro 
+). Panel B: sandbox versus real trailing rate.
+
+Panel A. AUC-ROC improvement
+
+Product
+
+Base ML
+
++ sandbox
+
+AUC [95% CI]
+
+A
+
+0.770
+
+0.787
+
+ 
+
+B
+
+0.802
+
+0.810
+
+ 
+
+C
+
+0.731
+
+0.739
+
+ 
+
+D
+
+0.684
+
+0.731
+
+ 
+
+Macro
+
+0.747
+
+0.767
+
+ 
+
+Panel B. Sandbox recovery of real-history gain
+
+Product
+
+Recov.
+
+95% CI
+
+A
+
++0.034
+
++0.030
+
+88%
+
+%
+
+B
+
++0.018
+
++0.015
+
+83%
+
+%
+
+C
+
++0.025
+
++0.022
+
+88%
+
+%
+
+D
+
++0.014
+
++0.013
+
+93%
+
+%
+
+Macro
+
++0.023
+
++0.020
+
+88%
+
+%
+
+Note.
+ Panel A: common 28-day holdout; 400 paired bootstrap resamples. Panel B: matched 28-day source-ablation protocol (the real-history comparator is constrained to the same industry-day-scalar form as the sandbox signal); 
+ is the gain from real segment history, 
+ from sandbox signals; recovery 
+. Panel A adds the single deployed industry-day scalar (
+ for Product A), whereas Panel B and the source-isolation analysis use the richer sandbox population signal (
+); the two differ by signal definition, not evaluation window; both use the same 28-day holdout. Consequently the two panels report 
+different signals
+ answering 
+different questions
+ (Panel A the deployed single-scalar lift, Panel B the matched recovery of a richer multi-component signal), so their per-product magnitudes are not directly comparable; they agree in sign but not scale, most visibly on Product D.
+
+Sandbox signals improve AUC-ROC by 
+ on macro average (Table 
+3
+, Panel A), with a maximum gain of 
+ on Product D (Panel A’s deployed single scalar; the richer signal under Panel B’s matched protocol gives a smaller 
+, consistent with a parsimonious scalar transferring better than a higher-variance multi-component signal on D’s sparse labels; the two panels report different signals and are not directly comparable). Product D is its weakest base model, and a leakage and collinearity audit attributes the gain to genuine incremental signal, not same-day leakage; all four product-level confidence intervals exclude zero. In a matched 28-day source ablation (Panel B), sandbox propensities recover 88% of the real-history gain (macro CI 
+), whereas rule-generated propensities add no measurable AUC in our tests, indicating the downstream signal originates from LLM-driven simulation, not surface-level heuristics. Trajectory fidelity and downstream AUC probe different things (population-level co-movement versus individual-merchant discrimination), so the rules-only variant can track the aggregate trajectory yet carry little incremental ranking signal. Complementary sparse-label metrics move in the same direction: macro AUC-PR, Precision@
+, and Recall@
+ improve by 
+, 
+, and 
+.
+
+4.5. 
+Randomized Field Evaluation
+
+The pilot compares three arms under the same eligibility, safeguards, and capacity constraints. Control ranks merchants by the existing propensity score. The full MAS4BE arm uses 
+, which augments that score with the sandbox-derived industry-day population signal (§
+4.4
+, the same signal evaluated offline) and then adjusts the ranking by persistent agent state and contact recency. A third, no-sandbox arm keeps the production propensity and contact recency but removes 
+all
+ sandbox-derived signals, i.e., both the industry-day scalar and the persistent agent state. The arms thus differ only in sandbox content, so the full-vs-no-sandbox contrast attributes the effect to the sandbox 
+as a whole
+ (scalar and agent state jointly), consistent with the offline transfer but not isolating the scalar alone. Merchants are randomized 1:1:1 within product and portfolio; because representatives retain discretion, the estimand is the intention-to-treat (ITT) effect 
+(
+Rubin, 2005
+)
+ on first purchase within 28 days, with sales-representative-clustered standard errors 
+(
+Cameron and Miller, 2015
+)
+. The sandbox addresses a question complementary to uplift modeling 
+(
+Radcliffe and Surry, 2011
+; 
+Athey and Imbens, 2016
+)
+, namely how the population evolves under a plan, instead of per-merchant effects; a causal-forest pilot gave unstable estimates spanning zero under limited historical treatment variation. Because only 30 clusters are available, asymptotic inference may be anti-conservative; Table 
+4
+ Panel B therefore cross-checks the cluster-robust estimate with covariate-adjusted, randomization-inference, small-cluster 
+, and descriptive per-protocol analyses.
+
+Table 4. 
+Randomized 28-day field experiment (
+): primary ITT effect (
+ pp, 
+) and inference robustness.
+
+Panel A. Primary result and implementation diagnostics
+
+Measure
+
+Control
+
+MAS4BE
+
+Diff. (pp)
+
+95% CI
+
+First purchase, % (ITT)
+
+1.85
+
+2.43
+
+Assignment compliance, %
+
+90.8
+
+92.6
+
+—
+
+Contact completion, %
+
+22.4
+
+23.1
+
+Panel B. Inference robustness for overall ITT
+
+Analysis
+
+Diff. (pp)
+
+95% CI
+
+Primary cluster-robust
+
+0.018
+
+Covariate-adjusted
+
+0.013
+
+Randomization inference
+
+0.021
+
+Small-cluster 
+
+0.027
+
+Per-protocol (descriptive)
+
+0.009
+
+Panel C. Signal-attribution arm (same-period three-arm randomization)
+
+Arm
+
+Rate %
+
+Diff. (pp)
+
+95% CI
+
+Control
+
+1.85
+
+—
+
+—
+
+—
+
+MAS4BE (full)
+
+2.43
+
+0.018
+
+MAS4BE (no sandbox)
+
+1.89
+
+0.86
+
+Note.
+ Panel A: primary ITT 
+; relative lift 
+ is computed from unrounded rates (the displayed 
+ rounds to 
+); equal-allocation 1:1:1 randomization within product and portfolio across the three arms of Panel C (9,842 merchants each). Panel B: per-protocol is descriptive because compliance is post-assignment; the small-cluster row uses a 
+ reference. Panel C isolates the sandbox contribution: removing only the sandbox-derived signals collapses the lift to 
+ pp (CI spanning zero), and the full-vs-no-sandbox contrast is 
+ pp (CI 
+, 
+), attributing the effect to population simulation, not the surrounding workflow.
+
+As shown in Table 
+4
+, the sandbox-guided workflow achieves a 
+ pp ITT effect (95% CI 
+, 
+, relative lift 
+). The pre-registered MDE was 
+ pp (80% power, simple binomial SE); accounting for the 30 clusters (design effect 
+, SE
+ pp) raises it to 
+ pp, so the effect is adequately powered under the simple calculation but modestly under-powered once clustering is included, and all four Panel B methods yield 
+ between 
+ and 
+. To attribute the gain, the same-period no-sandbox arm retained all ranking features but removed the sandbox-derived signals (Panel C): its lift over control was near zero (
+ pp), while the full-vs-no-sandbox contrast (
+ pp, 
+) confirms the effect is driven by population simulation, not workflow differences. Contact completion is comparable across arms (
+ pp, CI spanning zero), arguing against a novelty effect.
+
+5. 
+Deployment Lessons
+
+Division of labor across model types.
+
+Direct LLM scoring and feature engineering underperform structured ML in our data. However, LLM-Large improves trajectory correlation over Rules by 
+, 
+, 
+, and 
+ on A–D. We therefore use the GBDT for individual ranking, deterministic code for constraints and transitions, and LLMs for context-sensitive simulation responses where they add consistent value.
+
+Batch cost and latency.
+
+Each product-day run covers roughly 20,000 merchants and averages 1,238 LLM calls totaling approximately 1.6M tokens. At current Qwen3.7-Max commercial rates, the daily inference cost for all four products is under $25, comparable to minutes of a single representative’s time and negligible relative to the revenue at stake. The sandbox runs as a daily batch for plan-level what-if analysis; the sub-second ML ranker remains the real-time scoring path.
+
+Auditing grouping and state transitions.
+
+Tiers changed for 19.6% of merchants during evaluation; a post-evaluation snapshot therefore made all four products appear to improve. Freezing pre-evaluation industry membership removes this leakage. Malformed LLM output can likewise contaminate later agents. Every persistent update therefore passes schema, allowlist, bounded-delta, and PII checks with deterministic fallback; fewer than 1% of structured calls fail JSON parsing, and all fall back.
+
+Advisory deployment with human discretion.
+
+Representatives retain full discretion over whom to contact, so the sandbox must earn trust through interpretability. The field pilot supports this. Comparable contact completion across arms and the near-zero lift of the no-sandbox arm (§
+4.5
+) indicate the gain comes from better targeting of who appears on the list, not from representatives working harder. We therefore position the sandbox as a planning instrument whose trajectories and scenarios inform daily prioritization; the proprietary data and proxy variables involved require continued human review before action.
+
+From trajectories to allocation decisions.
+
+The sandbox altered concrete allocation decisions. In one mid-May cycle it flagged a projected readiness rise for a mid-sized industry cohort as market-heat climbed 
+, and the regional planner reallocated roughly fifteen daily contact slots from cohorts the sandbox reported as saturated to the rising one; that cohort’s first-purchase rate subsequently rose from 
+ to 
+ while donor cohorts held steady. Planners said the day-level event traces, showing which peer and market signals drove a projected uptick, were what made them willing to act, and seven of nine reported the trajectory view changed at least one weekly decision. These observations are qualitative and uncontrolled, drawn from a single episode and a small interview rather than a causal evaluation, so we report them as deployment experience, not evidence of effect.
+
+Limitations.
+
+Fidelity is a group-level temporal correlation measured in a rolling replay that ingests planning-time exogenous signals, so it is not an open-loop forecast, and raw levels require a prefix-fitted calibration on which the what-if magnitudes depend. The what-if projections are internally coherent but lack an external causal criterion. Evaluation covers one platform, one region, 28 days, and four homologous products, providing within-platform evidence, not cross-domain evidence. Component-level attribution across statefulness and topology is directional, and the online lift, robust across estimators, remains a single, borderline-significant confirmatory result.
+
+6. 
+Related Work
+
+Industrial targeting ranks merchants by predicted response 
+(
+McMahan et al., 2013
+; 
+Chapelle et al., 2014
+; 
+Chen and Guestrin, 2016
+)
+, and uplift/heterogeneous-treatment-effect methods estimate incremental effects under causal assumptions 
+(
+Radcliffe and Surry, 2011
+; 
+Athey and Imbens, 2016
+; 
+Wager and Athey, 2018
+; 
+Künzel et al., 2019
+)
+; neither generates counterfactual trajectories under novel plans, which is the gap MAS4BE fills alongside the conventional ranker. Diffusion models 
+(
+Bass, 1969
+)
+ and marketing ABMs 
+(
+Epstein and Axtell, 1996
+; 
+Rand and Rust, 2011
+; 
+Axtell and Farmer, 2025
+)
+ make population mechanisms explicit but rely on hand-written rules, while digital twins 
+(
+Barricelli et al., 2019
+; 
+Tao et al., 2019
+; 
+Fuller et al., 2020
+)
+ target physical systems, not behavioral ones; we retain bounded, auditable diffusion mechanisms but use LLMs for context-sensitive decisions, and adopt the conservative term 
+sandbox
+. Building on generative and social/economic LLM-agent simulators 
+(
+Park et al., 2023
+; 
+Gao et al., 2023
+; 
+Yang et al., 2024
+; 
+Piao et al., 2026
+; 
+Horton et al., 2023
+; 
+Li et al., 2024
+; 
+Yang et al., 2025
+; 
+Wang et al., 2025
+)
+, our contribution is operational: structured models remain the stronger individual rankers 
+(
+Hegselmann et al., 2023
+; 
+Hollmann et al., 2023
+)
+, while the LLM provides context-sensitive population simulation (statefulness vs. single-turn conditioning is not separately identified), grounded in longitudinal production profiles and validated through deployed trajectory tracking, controlled scenarios, and a randomized field experiment.
+
+7. 
+Conclusion
+
+MAS4BE recasts B2B resource allocation as ecosystem simulation: a hybrid sandbox in which LLM-driven agents and deterministic safeguards co-evolve stateful merchant and sales populations under production constraints. Offline evaluation shows close tracking of daily conversion-rate variation, coherent responses to contact-budget interventions, and transferable population signals that improve a downstream predictor; a 28-day randomized field experiment shows a statistically significant first-purchase lift driven by sandbox-derived signals. The system runs daily in production as a planning instrument, and its design principles (LLM population simulation with bounded state management and advisory deployment) extend to other resource-constrained settings where counterfactual planning over behavioral ecosystems is valuable.
+
+Future work includes longer horizons and more products, additional regions for statistical power, other B2B verticals, external validation of the what-if predictions against natural budget shifts, and learned transition functions. Code, evaluation scripts, figure data, and a synthetic schema-compatible generator will be released for functional reproduction.
+
+References
+
+Ascarza (2018)
+
+E. Ascarza
+
+Retention futility: targeting high-risk customers might be ineffective
+.
+
+Journal of Marketing Research
+ 
+55
+ (
+1
+), 
+pp. 80–98
+.
+
+External Links: 
+Document
+
+Cited by: 
+§4.3
+.
+
+Athey and Imbens (2016)
+
+S. Athey and G. Imbens
+
+Recursive partitioning for heterogeneous causal effects
+.
+
+Proceedings of the National Academy of Sciences
+ 
+113
+ (
+27
+), 
+pp. 7353–7360
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§4.5
+,
+
+§6
+.
+
+Axtell and Farmer (2025)
+
+R. L. Axtell and J. D. Farmer
+
+Agent-based modeling in economics and finance: past, present, and future
+.
+
+Journal of Economic Literature
+ 
+63
+ (
+1
+), 
+pp. 197–287
+.
+
+External Links: 
+Document
+
+Cited by: 
+§6
+.
+
+Barricelli 
+et al.
+ (2019)
+
+B. R. Barricelli, E. Casiraghi, and D. Fogli
+
+A survey on digital twin: definitions, characteristics, applications, and design implications
+.
+
+IEEE Access
+ 
+7
+, 
+pp. 167653–167671
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+Bass (1969)
+
+F. M. Bass
+
+A new product growth model for consumer durables
+.
+
+Management Science
+ 
+15
+ (
+5
+), 
+pp. 215–227
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§3.4
+,
+
+§6
+.
+
+Cameron and Miller (2015)
+
+A. C. Cameron and D. L. Miller
+
+A practitioner’s guide to cluster-robust inference
+.
+
+Journal of Human Resources
+ 
+50
+ (
+2
+), 
+pp. 317–372
+.
+
+External Links: 
+Document
+
+Cited by: 
+§4.5
+.
+
+Chapelle 
+et al.
+ (2014)
+
+O. Chapelle, E. Manavoglu, and R. Rosales
+
+Simple and scalable response prediction for display advertising
+.
+
+ACM Transactions on Intelligent Systems and Technology
+ 
+5
+ (
+4
+), 
+pp. 1–34
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+Chen and Guestrin (2016)
+
+T. Chen and C. Guestrin
+
+XGBoost: a scalable tree boosting system
+.
+
+In 
+Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining
+,
+
+New York, NY, USA
+, 
+pp. 785–794
+.
+
+External Links: 
+Document
+
+Cited by: 
+§6
+.
+
+D’Haen and Van den Poel (2013)
+
+J. D’Haen and D. Van den Poel
+
+Model-supported Business-to-Business prospect prediction based on an iterative customer acquisition framework
+.
+
+Industrial Marketing Management
+ 
+42
+ (
+4
+), 
+pp. 544–551
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+Epstein and Axtell (1996)
+
+J. M. Epstein and R. Axtell
+
+Growing artificial societies: social science from the bottom up
+.
+
+ 
+MIT Press
+, 
+Cambridge, MA, USA
+.
+
+Cited by: 
+§6
+.
+
+Fuller 
+et al.
+ (2020)
+
+A. Fuller, Z. Fan, C. Day, and C. Barlow
+
+Digital twin: enabling technologies, challenges and open research
+.
+
+IEEE Access
+ 
+8
+, 
+pp. 108952–108971
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+Gao 
+et al.
+ (2024)
+
+C. Gao, X. Lan, N. Li, Y. Yuan, J. Ding, Z. Zhou, F. Xu, and Y. Li
+
+Large language models empowered agent-based modeling and simulation: a survey and perspectives
+.
+
+Humanities and Social Sciences Communications
+ 
+11
+ (
+1
+), 
+pp. 1259
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+Gao 
+et al.
+ (2023)
+
+C. Gao, X. Lan, Z. Lu, J. Mao, J. Piao, H. Wang, D. Jin, and Y. Li
+
+S
+: social-network simulation system with large language model-empowered agents
+.
+
+Note: 
+arXiv preprint arXiv:2307.14984
+
+External Links: 
+Document
+
+Cited by: 
+§6
+.
+
+Hegselmann 
+et al.
+ (2023)
+
+S. Hegselmann, A. Buendia, H. Lang, M. Agrawal, X. Jiang, and D. Sontag
+
+TabLLM: few-shot classification of tabular data with large language models
+.
+
+In 
+Proceedings of the 26th International Conference on Artificial Intelligence and Statistics
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+206
+, 
+Valencia, Spain
+, 
+pp. 5549–5581
+.
+
+Cited by: 
+§6
+.
+
+Hollmann 
+et al.
+ (2023)
+
+N. Hollmann, S. Müller, and F. Hutter
+
+Large language models for automated data science: introducing caafe for context-aware automated feature engineering
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+36
+, 
+Red Hook, NY, USA
+, 
+pp. 44753–44775
+.
+
+Cited by: 
+§6
+.
+
+Horton 
+et al.
+ (2023)
+
+J. J. Horton, A. Filippas, and B. S. Manning
+
+Large language models as simulated economic agents: what can we learn from homo silicus?
+.
+
+Technical report
+
+Technical Report 
+31122
+,  
+National Bureau of Economic Research
+.
+
+Note: 
+Revised February 2026
+
+External Links: 
+Document
+
+Cited by: 
+§6
+.
+
+Künzel 
+et al.
+ (2019)
+
+S. R. Künzel, J. S. Sekhon, P. J. Bickel, and B. Yu
+
+Metalearners for estimating heterogeneous treatment effects using machine learning
+.
+
+Proceedings of the National Academy of Sciences
+ 
+116
+ (
+10
+), 
+pp. 4156–4165
+.
+
+External Links: 
+Document
+
+Cited by: 
+§6
+.
+
+Li 
+et al.
+ (2024)
+
+N. Li, C. Gao, M. Li, Y. Li, and Q. Liao
+
+EconAgent: large language model-empowered agents for simulating macroeconomic activities
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+Bangkok, Thailand
+, 
+pp. 15523–15536
+.
+
+External Links: 
+Document
+
+Cited by: 
+§6
+.
+
+Lilien (2016)
+
+G. L. Lilien
+
+The B2B knowledge gap
+.
+
+International Journal of Research in Marketing
+ 
+33
+ (
+3
+), 
+pp. 543–556
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+McMahan 
+et al.
+ (2013)
+
+H. B. McMahan, G. Holt, D. Sculley, M. Young, D. Ebner, J. Grady, L. Nie, T. Phillips, E. Davydov, D. Golovin, S. Chikkerur, D. Liu, M. Wattenberg, A. M. Hrafnkelsson, T. Boulos, and J. Kubica
+
+Ad click prediction: a view from the trenches
+.
+
+In 
+Proceedings of the 19th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining
+,
+
+New York, NY, USA
+, 
+pp. 1222–1230
+.
+
+External Links: 
+Document
+
+Cited by: 
+§6
+.
+
+Oreshkin 
+et al.
+ (2020)
+
+B. N. Oreshkin, D. Carpov, N. Chapados, and Y. Bengio
+
+N-BEATS: neural basis expansion analysis for interpretable time series forecasting
+.
+
+In 
+International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+.
+
+Park 
+et al.
+ (2023)
+
+J. S. Park, J. C. O’Brien, C. J. Cai, M. R. Morris, P. Liang, and M. S. Bernstein
+
+Generative agents: interactive simulacra of human behavior
+.
+
+In 
+Proceedings of the 36th Annual ACM Symposium on User Interface Software and Technology
+,
+
+New York, NY, USA
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§3.3
+,
+
+§6
+.
+
+Piao 
+et al.
+ (2026)
+
+J. Piao, Y. Yan, J. Zhang, N. Li, J. Yan, X. Lan, Z. Lu, Z. Zheng, J. Y. Wang, D. Zhou, C. Gao, F. Xu, F. Zhang, K. Rong, J. Su, and Y. Li
+
+AgentSociety: large-scale simulation of LLM-driven generative agents advances understanding of human behaviors and society
+.
+
+iFuture
+.
+
+External Links: 
+Document
+
+Cited by: 
+§6
+.
+
+Radcliffe and Surry (2011)
+
+N. J. Radcliffe and P. D. Surry
+
+Real-world uplift modelling with significance-based uplift trees
+.
+
+Technical report
+
+Technical Report 
+TR-2011-1
+,  
+Stochastic Solutions
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§4.5
+,
+
+§6
+.
+
+Rand and Rust (2011)
+
+W. Rand and R. T. Rust
+
+Agent-based modeling in marketing: guidelines for rigor
+.
+
+International Journal of Research in Marketing
+ 
+28
+ (
+3
+), 
+pp. 181–193
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§3.4
+,
+
+§6
+.
+
+Rubin (2005)
+
+D. B. Rubin
+
+Causal inference using potential outcomes: design, modeling, decisions
+.
+
+Journal of the American Statistical Association
+ 
+100
+ (
+469
+), 
+pp. 322–331
+.
+
+External Links: 
+Document
+
+Cited by: 
+§4.5
+.
+
+Tao 
+et al.
+ (2019)
+
+F. Tao, H. Zhang, A. Liu, and A. Y. C. Nee
+
+Digital twin in industry: state-of-the-art
+.
+
+IEEE Transactions on Industrial Informatics
+ 
+15
+ (
+4
+), 
+pp. 2405–2415
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+Taylor and Letham (2018)
+
+S. J. Taylor and B. Letham
+
+Forecasting at scale
+.
+
+The American Statistician
+ 
+72
+ (
+1
+), 
+pp. 37–45
+.
+
+External Links: 
+Document
+
+Cited by: 
+§4.1
+.
+
+Wager and Athey (2018)
+
+S. Wager and S. Athey
+
+Estimation and inference of heterogeneous treatment effects using random forests
+.
+
+Journal of the American Statistical Association
+ 
+113
+ (
+523
+), 
+pp. 1228–1242
+.
+
+External Links: 
+Document
+
+Cited by: 
+§6
+.
+
+Wang 
+et al.
+ (2025)
+
+L. Wang, J. Zhang, H. Yang, Z. Chen, J. Tang, Z. Zhang, X. Chen, Y. Lin, H. Sun, R. Song, X. Zhao, J. Xu, Z. Dou, J. Wang, and J. Wen
+
+User behavior simulation with large language model-based agents
+.
+
+ACM Transactions on Information Systems
+ 
+43
+ (
+2
+).
+
+External Links: 
+Document
+
+Cited by: 
+§6
+.
+
+Yang 
+et al.
+ (2025)
+
+Y. Yang, Y. Zhang, M. Wu, K. Zhang, Y. Zhang, H. Yu, Y. Hu, and B. Wang
+
+TwinMarket: a scalable behavioral and social simulation for financial markets
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+38
+, 
+Red Hook, NY, USA
+.
+
+Cited by: 
+§6
+.
+
+Yang 
+et al.
+ (2024)
+
+Z. Yang, Z. Zhang, Z. Zheng, Y. Jiang, Z. Gan, Z. Wang, Z. Ling, J. Chen, M. Ma, B. Dong, P. Gupta, S. Hu, Z. Yin, G. Li, X. Jia, L. Wang, B. Ghanem, H. Lu, C. Lu, W. Ouyang, Y. Qiao, P. Torr, and J. Shao
+
+OASIS: open agent social interaction simulations with one million agents
+.
+
+Note: 
+arXiv preprint arXiv:2411.11581
+
+External Links: 
+Document
+
+Cited by: 
+§6
+.
+

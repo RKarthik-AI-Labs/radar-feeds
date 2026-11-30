@@ -1,0 +1,4919 @@
+Decision Models as Rerankers: Matching Commercial Rerank APIs at a Fraction of the Cost
+https://arxiv.org/abs/2611.35121
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Decision Models as Rerankers:
+
+Matching Commercial Rerank APIs at a Fraction of the Cost
+
+Jakob Gruber
+
+Affiliation: 
+Swietelsky AG, Linz, Austria
+
+November 25, 2026
+
+Abstract
+
+Chatbots and AI agents often answer from the few passages that a search puts on top, so the order of the search results decides what they can use. Rerankers set this order. Decision models are AI models built for one type of task: given a question about some input, they answer yes or no, pick one of several options or give a score, with a probability for each answer. Because they write no text, they are fast and cheap, typically $0.01 to $0.10 per million input tokens. This makes them suitable for reranking. This paper tests two variants, one yes/no question per passage or one multiple-choice question per query with the candidates as options. It compares 22 such setups, built on 19 decision models from 12 vendors, with nine dedicated rerankers on 35 test sets from four benchmarks. The best decision models, Perplexity Decider v1.2 and v1.3, score as well as the best commercial rerankers tested, at 20 to 45% of their cost. Averaged over six families of test sets, Perplexity v1.2 with one question per passage reaches an nDCG@10 of 0.540 (ranking quality, 0 to 1), as do Voyage Rerank 3 and Cohere Rerank 4 Pro. Decision models lead on reasoning-heavy queries, where 17 of the 22 setups score above the best dedicated reranker. On BEIR, dedicated rerankers lead by 0.02. Three findings matter in practice. First, with multiple choice, some models score lower when the candidates arrive shuffled, so the candidates should keep the first-stage order. Second, a high position on a public leaderboard gives no assurance. 
+With multiple choice, the top decision model of the Artificial Analysis Decision Index on 13 November 2026 is the weakest reranker
+ of 14 indexed models, but third per passage. Third, some providers refuse or block queries. Google’s content filter blocks 6.8% of all queries to Gemini Decision 1, and GPT-6 Luna refuses 2.4%.
+
+1 
+Introduction
+
+Chatbots and AI agents often answer from documents that a search finds for them, which is known as retrieval-augmented generation (RAG) 
+[
+32
+]
+. The language model reads only the few passages that the search puts on top. If a relevant passage is not among them, the answer cannot use it. Sending more passages instead costs tokens and time. Language models also use information in the middle of a long input less well than information at its start or end 
+[
+38
+]
+. The order of the search results therefore decides much of what the model can answer. Setting this order is the job of a reranker, and it runs for every single query, so its cost matters as much as its quality.
+
+Many search pipelines, including those for RAG, work in two stages 
+[
+36
+]
+. A fast first stage, such as the lexical search BM25 
+[
+65
+]
+, an embedding-based semantic search or a hybrid of both, returns tens or hundreds of candidates. A reranker then compares the search query with all candidates and puts the best ones on top. Many rerankers are cross-encoders, which read the query together with one candidate at a time 
+[
+41
+, 
+42
+]
+. They are offered as open models 
+[
+5
+, 
+64
+, 
+44
+]
+ or as commercial APIs 
+[
+11
+, 
+78
+, 
+24
+]
+. Large language models can also be used for reranking 
+[
+72
+, 
+62
+]
+, but most of them return their judgement as generated text, which is slow and expensive 
+[
+72
+]
+. The search pipeline then has to parse this text, and language models do not always follow the required output format 
+[
+72
+]
+. Even a failure rate of 0.1% means tens of failed queries a day for a search pipeline that serves tens of thousands of queries.
+
+In September 2026, TypeSafe AI introduced a new class of models that write no text at all, which it calls 
+System One models
+ 
+[
+1
+]
+. Models of this class are also called 
+decision models
+, the name used in TypeSafe’s documentation and by OpenRouter, which serves such models from many vendors through one request format 
+[
+75
+, 
+51
+, 
+53
+]
+. A decision model is built for one type of task. Given a question about some input, it answers yes or no, picks one of several options or gives a score on a scale, with a probability for each answer. The first one, TypeSafe’s Jev, was announced on 15 September 2026, and Jev 1.13 became the first decision model on OpenRouter three days later 
+[
+1
+, 
+51
+, 
+49
+]
+. About seven weeks after that, on 5 November, OpenRouter listed at least 29 decision models. Only eight days later, on 13 November, there were already 35, from vendors such as OpenAI, Google, Microsoft, Perplexity and Nace 
+[
+49
+, 
+58
+, 
+19
+, 
+25
+]
+.
+1
+1
+
+1
+
+            
+            
+            
+          Counted on OpenRouter’s listing of decision models, each model once, without “latest” aliases or free copies of paid models.
+ The decision models I tested have list prices of $0.01 to $0.10 per million input tokens, and eight of them have open weights, six of these under a permissive licence (Apache 2.0 or MIT).
+
+Judging relevance fits the question types of decision models directly. “Is this passage relevant to this query?” is a yes/no question, and “Which of these passages is the most relevant?” is a multiple-choice question. The probability that comes back serves as the relevance score. No text has to be parsed and no model has to be trained. On OpenRouter, one request format works for most decision models, so switching to another model is mostly a matter of changing its name. Some providers need small adjustments (Section 
+4.3
+). Some tools already use decision models in this way. A preview of LiteLLM’s JevRank, which builds on the pilot of this work, serves the decision models of Perplexity and TypeSafe behind LiteLLM’s rerank interface 
+[
+37
+]
+. Open WebUI can use a decision model to rank the tools for its tool search 
+[
+47
+, 
+46
+]
+. Blog posts, code repositories and preprints have also compared decision models with dedicated rerankers since the first weeks after Jev’s release, but none of them tested more than four decision models through an API (Section 
+2
+).
+
+I compare 22 decision-model 
+setups
+ against nine dedicated rerankers (seven hosted ones as well as two small ones that I ran on my own hardware). A setup combines one of 19 decision models with one of the two variants, A (one yes/no question per passage) or C (one multiple-choice question per query), so only decision models have setups. Three of the 19 ran in both variants, which gives 22 setups. Google’s semantic ranker, a tenth dedicated reranker, was tested on only 14 of the test sets, so it is not among the nine. The 35 test sets come from four public benchmarks and contain 3,315 distinct queries. They fall into six families. These are TREC Deep Learning, BEIR, the reasoning-heavy BRIGHT, full documents, long German documents and chunks of 2,000 tokens as used in RAG. Every system reranks the same candidates. Each difference between two systems is tested with a paired bootstrap. Every request is priced at the model’s public list price where one exists. A single pass of all 31 systems, the 22 setups plus the nine dedicated rerankers, over all 35 test sets costs $489 at list prices. Of this, $60 ran without a fee, on free tiers, a free starting credit, a free launch offer or my own hardware.
+
+The main findings are:
+
+1.
+
+The best decision models are as good as the best commercial rerankers tested, at a fraction of the cost.
+ Averaged over the six families (the 
+family mean
+), Perplexity Decider v1.2, asked one yes/no question per passage, reaches an nDCG@10 of 0.540 (the standard measure of ranking quality, on a scale from 0 to 1), the same as Voyage Rerank 3 and Cohere Rerank 4 Pro to three decimals. Its successor Perplexity Decider v1.3, asked one multiple-choice question per query, reaches 0.538, which is level with them, and it has the highest average over all 35 test sets. Averaged over the 35 sets, reranking 1,000 queries costs $1.27 with Perplexity v1.2 and $0.99 with v1.3. The same queries cost $2.84 with Voyage Rerank 3 and $5.05 with Cohere Rerank 4 Pro (Section 
+5
+).
+
+2.
+
+Each kind of system has its strength.
+ Decision models lead on the reasoning-heavy BRIGHT benchmark, where 17 of the 22 setups score above the best dedicated reranker. Dedicated rerankers lead on BEIR by about 0.02, as well as on long German documents read up to 8,192 tokens, by a similar margin. Microsoft Decision 1, a decision model, leads on TREC DL. On chunks of 2,000 tokens the best systems of both kinds are level. On full documents, Perplexity v1.2 with one question per passage is ahead of the best dedicated reranker by a small margin (Section 
+5
+).
+
+3.
+
+On long German documents, a reranker has to read far into each document.
+ With only the first 1,024 tokens of documents of about 8,400 tokens, every system ranked them worse than a good first stage, whether BM25 or an embedding model. With the first 8,192 tokens, 23 of the 31 systems did significantly better than the first stage with the embedding model (Section 
+5
+). Google’s semantic ranker, which reads 1,024 tokens per document, beat none of these good first stages (Section 
+5.6
+).
+
+4.
+
+The prompt matters little, at least for Perplexity v1.2 and Perplexity Flash v1.2.
+ Five other prompts for the multiple-choice question change their result by about 0.01 or less (Section 
+6.3
+).
+
+5.
+
+With multiple choice, some models lean on the order in which the candidates arrive.
+ With the candidates of SciFact shuffled, Perplexity v1.2 loses 0.130, its successor v1.3 only 0.049. Drex Max v1.1, a decision model from Nace, loses 
+two thirds
+ of its result there (0.525 to 0.180). Gemini Decision 1, in contrast, barely changes (Section 
+6.1
+). In a search pipeline, leaning on the order does no harm, because the first stage already sorts the candidates. A decision model can therefore be added behind it without changes.
+
+6.
+
+A high position on a public leaderboard gives no assurance.
+ Drex Max v1.1, the top decision model of the Artificial Analysis Decision Index on 13 November 2026, was the weakest reranker of the 14 indexed models tested when asked with multiple choice, the cheaper variant that needs one request per query. Asked one yes/no question per passage instead, it ranked third of the 14, but cost about 27% more than with multiple choice (Section 
+6.5
+).
+
+7.
+
+Some providers refuse or block queries.
+ GPT-6 Luna refuses 2.4% of the queries, while Google’s content filter blocks 6.8% of all queries to Gemini Decision 1 because of words in the candidates, although these come from public, harmless and well-known benchmarks. Both models were asked with multiple choice, so all candidates of a query went into one request. A refusal or block therefore loses the whole query, which scores 0 in all main results (Section 
+6.4
+).
+
+8.
+
+The field of decision models moves very fast.
+ Perplexity released new versions of both its models while the experiments were running. Perplexity Decider Flash v1.3 gained 0.022 over Perplexity Flash v1.2, while Perplexity v1.3 changed only by a small margin (Section 
+5
+).
+
+2 
+Background and related work
+
+Rerankers.
+
+A cross-encoder reads the query together with one candidate, then outputs a relevance score. For a list of candidates, it repeats this for each one. With pretrained transformers, this line of models starts with BERT 
+[
+41
+]
+, followed by sequence-to-sequence models 
+[
+42
+]
+. It continues with small models such as MiniLM-L6 
+[
+80
+, 
+67
+]
+, multilingual models such as bge-reranker-v2-m3 
+[
+5
+]
+ (which starts from the M3 encoder 
+[
+9
+]
+) and rerankers built on language models with several billion parameters 
+[
+83
+, 
+64
+, 
+44
+]
+. Commercial rerankers take a query with a list of candidates and return the candidates sorted by relevance 
+[
+11
+, 
+78
+, 
+24
+]
+. The model stays behind the API, so its size is not public. All of these models are trained for relevance.
+
+Language models as rerankers.
+
+Large language models can also rerank, either zero-shot or after fine-tuning for ranking. Pointwise methods score one candidate at a time, for example by the likelihood that the model answers yes to a relevance question 
+[
+34
+]
+, or by the expected relevance over several graded labels 
+[
+85
+]
+. Listwise methods show the model several candidates and let it write out a ranking, with a sliding window for long lists 
+[
+72
+, 
+39
+]
+. RankVicuna and RankZephyr are open models with 7B parameters, fine-tuned on MS MARCO queries to reproduce rankings written by GPT-3.5. RankZephyr then also learned from rankings written by GPT-4 
+[
+61
+, 
+62
+]
+. FIRST is a listwise model fine-tuned for ranking. In each window, the candidates carry labels, and FIRST ranks them by the score the model gives each label as the first token of its answer 
+[
+22
+]
+. Pairwise methods compare two candidates at a time 
+[
+63
+]
+. Setwise methods ask for the most relevant candidate of a small set 
+[
+87
+]
+. For reasoning-heavy queries, rerankers such as Rank1 first write out their reasoning 
+[
+81
+]
+. All of these methods trade quality against the number of model calls and the amount of text the model writes. Compared with cross-encoders, rerankers built on large language models can be slower and more costly 
+[
+18
+]
+. Through an API they are also costly, for example $0.596 per query for RankGPT with GPT-4 
+[
+72
+]
+, and their text output is not always well formed 
+[
+72
+]
+.
+
+The two variants in this paper map onto this line of work. The yes/no question is pointwise, since the probability of yes is the score of a candidate. The multiple-choice question is closest to the setwise idea, applied once to the whole candidate list. The probability of each option is the score of that candidate. One listwise method of the Setwise paper 
+[
+87
+]
+ scores candidates the same way, with the probability that the model writes the label of each candidate. What is new is where this probability comes from. A general decision model returns this probability as its normal output for any question, whether through an API or on local hardware, so no access to the token probabilities of the model is needed. Several of the methods above read the internal probabilities that a model assigns to certain words, for example to “yes” 
+[
+34
+, 
+85
+, 
+63
+, 
+87
+, 
+22
+]
+. Pairwise and setwise prompting can also work from the generated answer, which then has to be parsed 
+[
+63
+, 
+87
+]
+. With the decision models tested here, nothing is generated or parsed, and every one of them with an API price charges only for reading the input.
+
+Position effects.
+
+Language models do not treat all parts of a long input alike. For example, they often use information at the start or the end of a long input better than information in its middle 
+[
+38
+]
+. They prefer certain option labels in multiple-choice questions 
+[
+84
+]
+. Their listwise rankings depend on the input order 
+[
+73
+]
+. A multiple-choice question with 100 options invites all three effects. Section 
+6.1
+ tests how much the candidate order changes the result.
+
+Benchmarks.
+
+TREC Deep Learning 
+[
+14
+, 
+15
+]
+ and BEIR 
+[
+74
+]
+ are standard retrieval benchmarks 
+[
+68
+]
+. As in RankGPT 
+[
+72
+]
+, this paper reranks the BM25 top 100. BRIGHT 
+[
+71
+]
+ adds queries whose relevant documents are hard to find by keyword or semantic matching alone, with reproducible baselines in 
+[
+68
+]
+. MLDR 
+[
+9
+]
+ provides long documents in 13 languages, of which this paper uses German.
+
+Decision models.
+
+OpenRouter serves decision models from many vendors through one request format 
+[
+53
+, 
+51
+]
+. Several decision models are documented in model cards and papers 
+[
+58
+, 
+56
+, 
+88
+, 
+19
+]
+. Artificial Analysis, an independent benchmarking company, publishes the Artificial Analysis Decision Index, a public leaderboard that ranks decision models by general decision benchmarks 
+[
+3
+]
+. Two tools already use decision models for retrieval-like tasks. A preview of LiteLLM serves the models of two vendors through its rerank interface 
+[
+37
+]
+, and Open WebUI can use one to pick which tools to hand to the agent (tool search) 
+[
+47
+]
+. Both rely on the assumption that a decision model judges relevance well, which LiteLLM checked for Jev on SciFact.
+
+Decision models as rerankers.
+
+Within weeks of Jev’s release, blog posts and code repositories compared Jev with cross-encoders or commercial rerankers on sets from BEIR, TREC DL or BRIGHT. There, its average came within about 0.01 of the best of them or beat it 
+[
+6
+, 
+27
+, 
+29
+, 
+76
+, 
+79
+, 
+28
+]
+. On multilingual queries from MIRACL, it trailed the best by about 0.06, while on Japanese queries from JQaRA it beat the best of the four rerankers run there by about 0.07 
+[
+77
+]
+. A preprint then found that Jev as well as Perplexity Decider v1.1 rank ahead of three open cross-encoders on average over eight BEIR sets 
+[
+86
+]
+. Another found that up to 9B parameters, a dedicated reranker ranks 0.05 to 0.29 higher in nDCG@10 than a decision model built on the same open base model, while at 27B the two tie 
+[
+20
+]
+. Two more ran decision models against dedicated rerankers on TREC DL, BEIR or BRIGHT 
+[
+82
+, 
+33
+]
+. In one of them 
+[
+33
+]
+, Perplexity v1.1 on local hardware failed on more than half of the BRIGHT queries unless each candidate was shortened. Each of these studies tested at most four decision models through an API. Two of the preprints ran 10 and 12 decision models, all of them open except Jev in the first 
+[
+20
+, 
+33
+]
+. This paper tests 18 through an API as well as one on my own hardware, all on the same 35 test sets. I began this work in September 2026, independently of these studies.
+
+3 
+Using a decision model as a reranker
+
+A decision model takes two inputs. The first is a 
+state
+, usually any JSON object, and the second is one or more 
+questions
+ about that state. For each question it returns an answer with a probability. The common question types are yes/no, multiple choice and a score on a scale. Some providers add others, such as image bounding boxes or text spans 
+[
+53
+, 
+55
+]
+. This paper uses the first two. A yes/no question returns the probability of yes, a number between 0 and 1. A multiple-choice question lists named options and returns one probability per option.
+
+Reranking fits this directly. A first stage returns candidates 
+ for a query 
+. The reranker needs one relevance score 
+ per candidate, then sorts the candidates by it. The paper tests two variants of the request, shown in Figure 
+1
+. In the tables, variant A is the yes/no question per passage and variant C the multiple-choice question per query. Variants B and D were dropped after a pilot, as the end of this section explains.
+
+Variant A (one yes/no question per passage).
+
+The state holds the query and one candidate. The question is 
+“Is the passage relevant to the query, meaning it contains information that answers, supports or contradicts it?”
+ The probability of yes is the score 
+. A reranking task with 
+ candidates therefore sends 
+ requests to the decision model. They are independent of each other, so they can be sent in parallel. A score depends neither on the other candidates nor on their order.
+
+Variant C (one multiple-choice question per query).
+
+The state holds the query and all 
+ candidates, labelled 
+p0
+ to 
+p
+n-1
+ in first-stage order. The question is 
+“Which passage is the most relevant to the query?”
+, with one option per label. The probability of option 
+p
+i-1
+ is the score 
+. A query needs only one request, so the query text is paid for once. If the provider rejects the request, in most cases because it is too large, that query falls back to one question per passage.
+
+Variant A
+ (one request per passage)
+
+model: <decision model>
+state:
+  query: <query>
+  passage: <one passage>
+questions:
+  rel:
+    type: noul        # yes/no
+    instructions: >
+      Is the passage relevant to
+      the query, meaning ...?
+
+Variant C
+ (one request per query)
+
+model: <decision model>
+state:
+  query: <query>
+  passages:
+    p0: <first passage>
+    p1: <second passage>
+    ...
+questions:
+  best:
+    type: choice
+    instructions: >
+      Which passage is the most
+      relevant to the query?
+    criteria:
+      p0: null
+      p1: null
+      ...
+
+Figure 1: 
+The two request formats, written as YAML for readability. The API receives the same structure as JSON. In variant A, the probability of yes is the score of the candidate. In variant C, the probability of each option is the score of that candidate. 
+noul
+ is the API’s name for a yes/no question. The 
+criteria
+ list the options, and 
+null
+ means an option has no description beyond its label.
+
+In both variants the candidates are then sorted by 
+, highest first. Ties keep the first-stage order. Ties are common in practice. Some providers round their probabilities. In variant C, the probabilities of all options add up to 1. With many options, a few take most of the probability, so some models give many candidates the same score close to zero. Section 
+6.1
+ measures how much the tie rule adds with multiple choice.
+
+Two dropped variants.
+
+A pilot also tested two further variants, B as well as D, with the top 20 candidates of a separate BM25 run on SciFact (300 queries, passages not cut) and on 100 queries with long German documents. Like variant C, both send one request per query, but like variant A, they ask a yes/no question for each candidate (Figure 
+2
+). In variant B, each question carries the text of its candidate. In variant D, the state holds all candidates, labelled as in variant C, and each question names one label. In these tests, variant B scored at most level with variant C and was slower. GPT-6 Luna refused 19 of the 300 SciFact queries with it, against none with A or C, although SciFact is a public set of scientific claims. The refusals repeated on every retry. Variant D was never better than variant C for Perplexity v1.2. For GPT-6 Luna it was ahead only on the German documents cut to 1,024 tokens. There it gave the 20 candidates of a query only about two different scores on average, so the first-stage order decided most of its ranking. In the pilot, variant D cost 4 to 45% more than C, because its one question per candidate adds input tokens.
+
+Variant B
+ (one request per query)
+
+model: <decision model>
+state:
+  query: <query>
+questions:
+  d0:
+    type: noul        # yes/no
+    instructions: >
+      Is the passage relevant to
+      the query, meaning ...?
+      Passage: <first passage>
+  d1:
+    type: noul
+    instructions: >
+      ... Passage: <second passage>
+  ...
+
+Variant D
+ (one request per query)
+
+model: <decision model>
+state:
+  query: <query>
+  passages:
+    p0: <first passage>
+    p1: <second passage>
+    ...
+questions:
+  d0:
+    type: noul        # yes/no
+    instructions: >
+      Is passage p0 relevant to
+      the query, meaning ...?
+  d1:
+    type: noul
+    instructions: >
+      Is passage p1 relevant ...?
+  ...
+
+Figure 2: 
+The two request formats that the pilot dropped, written as YAML like Figure 
+1
+. Both send one request per query with one yes/no question per candidate. Each question returns the probability of yes, which is the score of its candidate.
+
+Both prompts were fixed before the experiments and never tuned. Section 
+6.3
+ tests five other prompts for the multiple-choice question. They change the result by about 0.01 nDCG@10 or less.
+
+What the variants cost.
+
+Every tested decision model with an API price is priced per input token. Variant A repeats the query and the question with every candidate. Variant C sends them only once. On TREC DL, DBPedia and Signal-1M, whose passages are the shortest, this makes variant A about twice as expensive or more, while on the other six of the eight BEIR sets it costs 1.2 to 1.3 times as much. On BRIGHT, whose queries are often long, it costs 1.4 to 3.2 times as much, because the query is repeated with every candidate. On TREC DL 2019, with 100 passages of at most 512 tokens per query, Perplexity v1.2 reads 20,138 input tokens per query in variant A and 9,966 in variant C. That is $0.40 against $0.20 per 1,000 queries. On Signal-1M, whose passages are short posts, variant A costs about four times as much (4.1 times with Perplexity v1.2, 3.8 with v1.3). On long documents the difference nearly disappears. On the German sets cut at 8,192 tokens and on the full documents, variant A costs only 1 to 7% more, while on the German sets cut at 1,024 tokens it still costs 10 to 18% more. Over all German sets, Perplexity v1.2 costs $1.63 per 1,000 queries with one question per passage and $1.59 with multiple choice. Multiple choice is thus never the more expensive variant, and on the shortest passages it costs about half as much or less.
+
+The variants also differ in how they run. Variant A needs 
+ requests per query, so it reaches a provider’s limit on requests per minute sooner than variant C. Its latency is the time until the last of the 
+ requests is answered, which is the slowest request when all of them are sent at once. Variant C needs a single request, whose latency grows with the total input. It also needs an input limit large enough for all candidates at once.
+
+4 
+Experimental design
+
+4.1 
+Test sets
+
+The 35 test sets fall into six families (Table 
+1
+). A set is a list of queries, each with a fixed list of candidates from a first stage. Every system reranks exactly the same candidates. The one exception is Google’s semantic ranker, which received the German documents in full length (Section 
+5.6
+). Together the sets hold 6,003 queries. Many of them appear in more than one set, for example once with short and once with long documents, so only 3,315 of them are different from each other.
+
+Family
+
+Sets
+
+Queries
+
+Content
+
+First stage
+
+Cut (tokens)
+
+TREC DL
+
+2
+
+97
+
+English web passages
+
+BM25, top 100
+
+512
+
+BEIR
+
+8
+
+1,510
+
+English, six domains
+
+BM25, top 100
+
+512
+
+BRIGHT
+
+12
+
+1,384
+
+English, reasoning-heavy
+
+BM25, top 100
+
+512
+
+Full documents
+
+2
+
+306
+
+English news articles
+
+BM25, top 100
+
+none
+
+Long German documents
+
+8
+
+2,000
+
+German, median 8,390 tokens
+
+BM25 and two embedding models, top 20
+
+1,024 / 8,192
+
+Chunks
+
+3
+
+706
+
+German and English
+
+embedding model, top 20 chunks
+
+2,000
+
+Table 1: 
+The 35 test sets in six families. Queries are counted once per set, so the German family counts its queries once per first stage and cut. Cut: maximum tokens kept per candidate.
+
+TREC DL and BEIR.
+
+The setup follows the protocol of RankGPT 
+[
+72
+]
+, with the passage ranking tasks of TREC Deep Learning 2019 and 2020 
+[
+14
+, 
+15
+]
+ on MS MARCO 
+[
+4
+]
+, plus the same eight BEIR sets 
+[
+74
+]
+. These are TREC-COVID, NFCorpus, Touché-2020, DBPedia, SciFact, Signal-1M, TREC-News and Robust04. The first stage is BM25 
+[
+65
+]
+ as implemented in Pyserini, a standard toolkit for search experiments 
+[
+35
+]
+, with its default parameters (
+, 
+). It runs on the ready-made Pyserini indexes and returns the top 100 documents. For BEIR, these are the flat indexes, which put the title and text of a document into one field. Every candidate is cut to its first 512 tokens, counted with the 
+o200k_base
+ tokenizer. The BM25 results over all queries are within 0.01 of the values published for Pyserini on every set 
+[
+8
+, 
+7
+]
+. TREC DL 2019 has 43 judged queries and TREC DL 2020 has 54. On NFCorpus, BM25 returns no candidate for 15 of the 323 queries. They are left out for every system, which raises the BM25 result of the set from 0.322 to 0.337.
+
+BRIGHT.
+
+The BRIGHT family uses all twelve sets of BRIGHT 
+[
+71
+]
+, where finding the relevant document takes reasoning beyond shared words or shared meaning. As for BEIR, BM25 returns the top 100 documents, each cut to its first 512 tokens. AoPS, LeetCode and TheoremQA-Questions exclude certain documents for each query, as the benchmark requires, so most of their queries have fewer than 100 candidates. In total, 525 of the 2,991 queries of TREC DL, BEIR and BRIGHT have fewer than 100 candidates. Of these, 415 belong to the three sets above and 110 to BEIR (108 of them to NFCorpus). The BM25 first stage reaches a mean of 0.137, the same as the plain BM25 baseline published by Sharifymoghaddam et al. 
+[
+68
+]
+. Here the first stage limits what any reranker can reach. On the two TheoremQA sets, the BM25 top 100 contains a relevant document for only 18 to 20% of the queries. The two sets share their queries, since all 76 of TheoremQA-Theorems also belong to TheoremQA-Questions, with different candidates.
+
+Full documents.
+
+TREC-News and Robust04 consist of long news articles. Both sets run a second time with the same BM25 candidates but without the cut, so each system reads as much of every document as its input limit allows (Section 
+4.3
+).
+
+Long German documents.
+
+The German part of MLDR 
+[
+9
+]
+ has 10,000 documents with a median length of 8,390 tokens. Of these, 78% are longer than 1,024 tokens, while 52% are longer than 8,192. The sets use the 400 queries of the test and development splits. Their queries were generated from paragraphs anywhere in a document 
+[
+9
+]
+, so the answer can lie far from the start. The 1,847 training queries are left out, because their labels do not fit the corpus. For 992 of them, the labelled document ID does not occur in it. For the other 855, the ID does occur, but it belongs to a document with a different text, so the label points to the wrong document. Four first stages each return the top 20 documents. BM25 with German stemming and stop words runs on two disjoint samples of 100 queries (recall@20 of 0.700 for the first, 0.730 for the second). Two embedding models run on all 400 queries. The first, mistral-embed, has an input limit of 8,192 tokens of its own tokenizer and had to cut 7,131 of the 10,000 documents to it (recall@20 of 0.368). The second, Qwen3 Embedding 8B 
+[
+83
+]
+, was run with documents cut at 30,000 tokens, below its input limit of 32K tokens, which affected only 239 documents (recall@20 of 0.705). Every candidate list is reranked twice, once with the documents cut to their first 1,024 tokens and once to their first 8,192. These eight sets show how much of a long document a reranker has to read, and whether reranking still helps when the first stage is already good.
+
+Chunks.
+
+This family models the input of a RAG pipeline. The documents of MLDR German, TREC-News and Robust04 are split into chunks of 2,000 tokens. For each query, Qwen3 Embedding 8B ranks the chunks of its candidate documents, which are the 20 documents of the Qwen3 Embedding 8B first stage for MLDR and the top 30 BM25 documents for the two English sets. The top 20 chunks go to the rerankers. A chunk inherits the relevance label of its document, because the benchmarks label whole documents.
+
+4.2 
+Systems
+
+Decision models.
+
+Table 
+2
+ lists all systems. The decision models come from the OpenRouter listing of 5 November 2026 
+[
+49
+]
+. Twelve of them went through a pilot on SciFact, which reranked the top 20 candidates of a separate BM25 run with uncut passages. A model entered the main runs only if it improved on BM25 alone (0.686 nDCG@10) by at least 0.05. Nine models did, while Upstage Solar Decide (0.651), Cloudflare Clef (0.710) and Respan Span 02 (0.719) did not. Five models that were not part of the pilot entered without screening, namely Liquid d1.1, Baseten joey-1, Baseten elephant-1, Upstage Solar Decide Flash and Morph Reflex. Models that do not accept a free-form state were left out, and seven other listed models were not run.
+
+Vendor
+
+Model
+
+Variant
+
+Weights
+
+Parameters
+
+Access
+
+$/1k (DL19)
+
+Latency (s)
+
+Decision models
+
+Perplexity
+
+Decider v1.3
+
+C
+
+open, Apache 2.0
+
+26.1B
+
+OpenRouter, free launch offer
+
+0.20
+
+1.20
+
+Perplexity
+
+Decider v1.3
+
+A
+
+open, Apache 2.0
+
+26.1B
+
+OpenRouter, free launch offer
+
+0.38
+
+–
+
+Perplexity
+
+Decider Flash v1.3
+
+C
+
+open, Apache 2.0
+
+4.54B
+
+OpenRouter, free launch offer
+
+0.10
+
+0.39
+
+Perplexity
+
+Decider v1.2
+
+C
+
+open, Apache 2.0
+
+26.1B
+
+OpenRouter
+
+0.20
+
+0.61
+
+Perplexity
+
+Decider v1.2
+
+A
+
+open, Apache 2.0
+
+26.1B
+
+OpenRouter
+
+0.40
+
+–
+
+Perplexity
+
+Decider Flash v1.2
+
+C
+
+open, Apache 2.0
+
+4.54B
+
+OpenRouter
+
+0.10
+
+0.42
+
+OpenAI
+
+GPT-6 Luna (Decisions)
+
+C
+
+closed
+
+–
+
+OpenRouter
+
+0.93
+
+0.42
+
+Liquid
+
+d1.1
+
+C
+
+closed
+
+–
+
+OpenRouter
+
+0.19
+
+0.63
+
+Liquid
+
+d1-ultra
+
+A
+
+closed
+
+–
+
+OpenRouter
+
+0.63
+
+–
+
+Liquid
+
+d1
+
+A
+
+closed
+
+–
+
+OpenRouter
+
+0.30
+
+–
+
+TypeSafe
+
+Jev 1.14
+
+A
+
+closed
+
+–
+
+OpenRouter
+
+1.67
+
+–
+
+Microsoft
+
+Decision 1
+
+A
+
+closed
+
+–
+
+OpenRouter
+
+0.57
+
+–
+
+Inception
+
+Mercury Decide
+
+A
+
+closed
+
+–
+
+OpenRouter
+
+0.69
+
+–
+
+Morph
+
+Reflex
+
+A
+
+closed
+
+–
+
+OpenRouter
+
+0.88
+
+–
+
+Baseten
+
+elephant-1
+
+A
+
+open, MIT
+
+9.41B
+
+OpenRouter
+
+0.78
+
+–
+
+Baseten
+
+joey-1
+
+A
+
+open, MIT
+
+2.72B
+
+OpenRouter
+
+0.22
+
+–
+
+Nace
+
+Drex v2.0
+
+A
+
+open, Open RAIL-M
+
+35.1B (MoE)
+
+OpenRouter
+
+0.78
+
+–
+
+Nace
+
+Drex Max v1.1
+
+C
+
+closed
+
+–
+
+vendor API, free starting credit
+
+0.30
+
+0.87
+
+Nace
+
+Drex Max v1.1
+
+A
+
+closed
+
+–
+
+vendor API, free starting credit
+
+0.60
+
+–
+
+Google
+
+Gemini Decision 1
+
+C
+
+closed
+
+–
+
+Google AI Studio, OpenRouter
+
+0.96
+
+0.41
+
+Upstage
+
+Solar Decide Flash
+
+A
+
+closed
+
+–
+
+OpenRouter
+
+4.85
+
+–
+
+StartLux
+
+StartLux-Decision v1.1 9B Instant
+§
+
+A
+
+open, CC BY-NC 4.0
+
+9.65B
+
+self-hosted
+
+0.00
+
+–
+
+Dedicated rerankers
+
+Cohere
+
+Rerank 4 Pro
+
+–
+
+closed
+
+–
+
+OpenRouter
+
+2.50
+
+0.70
+
+Cohere
+
+Rerank 4 Fast
+
+–
+
+closed
+
+–
+
+OpenRouter
+
+2.00
+
+0.79
+
+Cohere
+
+Rerank 3.5
+
+–
+
+closed
+
+–
+
+OpenRouter
+
+1.00
+
+0.67
+
+Voyage AI
+
+Rerank 3
+
+–
+
+closed
+
+–
+
+OpenRouter
+
+0.45
+
+0.52
+
+Voyage AI
+
+Rerank 2.5
+
+–
+
+closed
+
+–
+
+OpenRouter
+
+0.45
+
+0.42
+
+Alibaba
+
+Qwen3 Reranker 8B
+
+–
+
+open, Apache 2.0
+
+8.19B
+
+OpenRouter
+
+3.32
+
+1.71
+
+NVIDIA
+
+Nemotron 3.5 Rerank 8B
+
+–
+
+open, OpenMDW 1.1
+
+8.38B
+
+OpenRouter, free tier
+
+0.50
+
+1.95
+
+BAAI
+
+bge-reranker-v2-m3
+
+–
+
+open, Apache 2.0
+
+568M
+
+self-hosted
+
+0.11
+
+–
+
+–
+
+MiniLM-L6 cross-encoder
+§
+
+–
+
+open, Apache 2.0
+
+22.7M
+
+self-hosted
+
+0.00
+
+–
+
+Google
+
+semantic-ranker-default (v005)
+
+–
+
+closed
+
+–
+
+Vertex AI, via a proxy
+
+1.00
+
+0.43
+
+Table 2: 
+The systems, grouped by kind and by vendor. Variant: C is one multiple-choice question per query, A is one yes/no question per passage (Section 
+3
+). Perplexity Decider v1.2 and v1.3 as well as Drex Max v1.1 ran in both. Weights: licence of the published weights, or closed when none was found in November 2026. $/1k is the cost per 1,000 queries on TREC DL 2019 (100 passages of at most 512 tokens per query) at list price. Latency is the median time per query on the same set for systems that need one request per query, measured from one client in Europe without control of load or region. Google’s semantic ranker ran on 14 of the 35 sets. 
+§
+ self-hosted, no known public price.
+
+Five more models were added later. Nace Drex Max v1.1 is a closed model that the Drex technical report mentions without saying how it was built 
+[
+19
+]
+. It led the decision models on the Artificial Analysis Decision Index on 13 November 2026 
+[
+3
+]
+ and ran through the vendor’s own API. StartLux-Decision v1.1 9B Instant 
+[
+88
+, 
+70
+]
+ ran on my own hardware. Google released Gemini Decision 1 
+[
+25
+]
+ on 11 November 2026 
+[
+26
+]
+, and it ran through Google AI Studio as well as through OpenRouter. For the same request, the two routes return the same probabilities. Perplexity released Decider v1.3 together with Decider Flash v1.3 
+[
+59
+, 
+57
+, 
+55
+]
+ in November 2026, with the same sizes, licence and list prices as their predecessors 
+[
+58
+, 
+56
+, 
+59
+, 
+57
+, 
+60
+]
+. OpenRouter listed both on 12 November 2026 
+[
+49
+]
+, and both ran there. This gives 19 models from 12 vendors. The main grid ran from 3 to 6 November 2026. StartLux v1.1 9B followed from 8 to 10 November, Drex Max v1.1 on 9 November, Gemini Decision 1 on 11 November, Perplexity v1.3 and Perplexity Flash v1.3 on 13 November. All listings, prices and leaderboard positions in this paper are as of 13 November 2026, the last day of the main runs. Only the per-passage run of Drex Max v1.1 came later.
+
+In the main runs, eight models ran with multiple choice (variant C) and the other eleven with one yes/no question per passage (variant A), which every decision model supports. The eight are Perplexity v1.2, Perplexity Flash v1.2, GPT-6 Luna, Perplexity v1.3, Perplexity Flash v1.3, Liquid d1.1, Drex Max v1.1 as well as Gemini Decision 1. For the first three, the pilot had compared variants A to C, plus variant D for Perplexity v1.2 and GPT-6 Luna. Multiple choice was the best variant or level with the best for Perplexity v1.2 as well as Perplexity Flash v1.2. GPT-6 Luna scored higher with it than with one question per passage on SciFact (0.773 against 0.751), but slightly lower on German at 1,024 tokens (0.516 against 0.523), where four of its multiple-choice queries were refused. For Gemini Decision 1, a check on SciFact confirmed the choice, with 0.800 for multiple choice against 0.772 for one question per passage (difference 0.028 [0.009, 0.048]). Perplexity v1.3 as well as Perplexity Flash v1.3 ran like their predecessors, while Liquid d1.1 and Drex Max v1.1 ran with multiple choice without a check of the variants. Perplexity v1.2 and v1.3 also ran with one question per passage on all 35 sets, which allows a direct comparison of the two variants. After its weak result with multiple choice, Drex Max v1.1 ran with one question per passage as well, from 16 to 18 November. This gives 22 setups in total.
+
+Dedicated rerankers.
+
+Seven rerankers ran through hosted APIs. Five of them are the commercial products Cohere Rerank 4 Pro, Cohere Rerank 4 Fast, Cohere Rerank 3.5 
+[
+11
+]
+, Voyage Rerank 3 and Voyage Rerank 2.5 
+[
+78
+]
+. The other two are the open-weight models Qwen3 Reranker 8B 
+[
+64
+]
+ and NVIDIA Nemotron 3.5 Rerank 8B 
+[
+44
+]
+. OpenRouter also listed Voyage Rerank 3 Lite and Rerank 2.5 Lite at $0.02 per million tokens, two fifths of the price of Voyage Rerank 3 
+[
+52
+]
+. They were not tested. Two small open rerankers ran on my own hardware, bge-reranker-v2-m3 
+[
+5
+]
+ and the MiniLM-L6 reranker trained on MS MARCO 
+[
+80
+, 
+67
+]
+. Google’s semantic ranker 
+[
+24
+]
+ was available to me only through a LiteLLM proxy. It ran on 14 of the 35 sets, so it is reported separately (Section 
+5.6
+).
+
+Prices.
+
+Every system with a public API price is shown at that list price, also where the runs used a free offer or my own hardware. The tables therefore compare what each system costs to use. Models that ran through OpenRouter are shown at OpenRouter’s price, even where the same model has a lower price elsewhere. DeepInfra, for example, lists Qwen3 Reranker 8B at $0.05 per million tokens, a quarter of OpenRouter’s $0.20 
+[
+17
+]
+. Solar Decide Flash as well as Mercury Decide ran at a 50% discount on OpenRouter 
+[
+54
+, 
+50
+]
+. They are shown at their 
+undiscounted
+ prices of $0.10 and $0.04 per million input tokens 
+[
+54
+, 
+30
+]
+. Perplexity v1.3 and Perplexity Flash v1.3 ran on a free launch offer of OpenRouter. They are shown at Perplexity’s list prices of $0.02 for Perplexity v1.3 and $0.01 for Perplexity Flash v1.3 per million input tokens 
+[
+60
+]
+. Drex Max v1.1 ran on the vendor’s free starting credit and is shown at its list price of $0.03 per million input tokens 
+[
+40
+]
+. Part of the requests to Gemini Decision 1 went to the free tier of Google AI Studio. Nemotron 3.5 Rerank 8B ran on the free tier of OpenRouter, which allows 20 requests per minute and, for an account that has bought at least 10 credits, 1,000 requests per day. It works only with the account setting that lets providers of free models train on the submitted data. OpenRouter offers no paid endpoint for it, so it is shown at $0.05 per million tokens, the list price of the same model at DeepInfra 
+[
+16
+]
+, with the token counts that OpenRouter reported. StartLux v1.1 9B ran on one consumer graphics card, an AMD Radeon RX 7900 XTX with 24 GB. The bge-reranker-v2-m3 and MiniLM-L6 models ran on the same card or, for part of the sets, on the CPU. On 13 November 2026, Novita AI listed the bge-reranker-v2-m3 model as an API at $0.01 per million input tokens 
+[
+43
+]
+, so its runs are priced at that rate, with the tokens of every query-candidate pair counted by its own tokenizer. StartLux v1.1 9B ran as the vendor’s 8-bit GGUF build under llama.cpp, with the server settings its model card asks for 
+[
+70
+]
+ and one yes/no question per passage. StartLux v1.1 9B and MiniLM-L6 have no public API price that I could find. All tables mark them with 
+§
+ and show them at $0, which leaves the cost of hardware or power unpriced.
+
+4.3 
+Protocol
+
+In every setup and on every set, the decision model gets the question of its variant exactly as given in Section 
+3
+. The question stays in English for the German documents as well. Hosted rerankers receive the query with the candidate texts, but not the definition of relevance that the yes/no question gives. Voyage Rerank 2.5 accepts instructions added to the query 
+[
+78
+]
+. They were not used. A multiple-choice request that the provider rejects, in most cases for its size, falls back to one question per passage for that query. This happened for 60 of the 6,003 queries with each Perplexity model, for 59 with Gemini Decision 1 and for 31 with Drex Max v1.1, but never with GPT-6 Luna. These queries are still answered, one passage at a time, so the fallback changes the means very little. On OpenRouter, the Perplexity models as well as Gemini Decision 1 read up to 262,144 tokens per request, GPT-6 Luna up to 1,050,000 
+[
+49
+]
+. Drex Max v1.1 accepted requests of about 160,000 tokens on the German sets at 8,192 tokens. Yet at least 17 of its 31 fallbacks came on BRIGHT and the German chunks, whose requests were far shorter. It therefore also rejected requests for reasons other than size. Liquid d1.1, which reads up to 65,536 tokens, fell back for 1,209 queries (20%). These include every query of the two full-document sets. On the German sets at 8,192 tokens, the fallbacks cover every query of three sets and 210 of the 400 queries of the fourth. On these six sets, the row of Liquid d1.1 therefore mostly shows one question per passage. Google’s API sorts the option labels alphabetically before the model sees them, which would put 
+p10
+ before 
+p2
+. For Gemini Decision 1, the labels were therefore zero-padded (
+p00
+ to 
+p99
+), so their alphabetical order is the first-stage order. Google’s API and Liquid d1.1 both reject a multiple-choice question with a single option, so the 13 NFCorpus queries with a single candidate were sent to both models as one yes/no question.
+
+On the full-document sets, a system whose input limit cannot hold a document reads the longest beginning of it that fits. When a request did not fit, the query was sent again with the documents cut to a shorter length. For Qwen3 Reranker 8B and the Voyage models, a few queries still failed (Section 
+6.4
+). Unlike a rejected multiple-choice request, a rerank request above Voyage’s token limit per request got no fallback to smaller requests. Each Voyage model lost three queries this way, which could have added at most 0.0005 to its family mean. Refusals and blocked requests were final. GPT-6 Luna, for example, refused again on each of four retries. If the request for a single candidate still failed, that candidate is ranked below all scored candidates of its query.
+
+A query that the model refuses, that the provider blocks or that still fails after the retries counts as a task not done and 
+scores 0
+. This follows 
+trec_eval
+ with its 
+-c
+ option, which scores a query without a ranking as 0. Two alternatives were considered and rejected. Dropping such queries would grade each system on its own subset of the queries. A system that answers everything would be measured on all queries, one that refuses some only on the rest, so the two results would no longer measure the same thing. Dropping refused queries would also reward a model for refusing. A model that refused exactly its hardest queries would raise its average, because the queries it would have ranked worst no longer count. Refusals also cluster on certain topics and sets (Section 
+6.4
+), so a result over the answered queries alone is biased in a direction nobody can measure. Keeping the first-stage order for such queries would credit the system for a ranking the model never produced. It also assumes that a prior order exists, which is not the case in uses such as tool search or the selection of memories (Section 
+7
+). The fair comparison is therefore between results that count every query, with the refused ones at 0. Table 
+3
+ reports the share of such queries for each system, while Table 
+12
+ lists the refusals as well as the blocks on the sets most affected. Section 
+6.4
+ gives the result that Gemini Decision 1 would reach if the first-stage order were kept for such queries.
+
+4.4 
+Scoring and statistics
+
+The measure is nDCG@10 
+[
+31
+]
+, the normalised discounted cumulative gain of the ten highest-ranked candidates, as computed by 
+trec_eval
+. The gain is the relevance grade, and the discount is 
+ at every rank. The original definition with base 2 divides by 
+ from rank 2 on, so the two differ at every rank after the first. The result of a family is the mean of its sets. The paper reports two overall means, because they do not rank the systems in the same order. The 
+family mean
+ gives each of the six families one sixth of the weight. The 
+set mean
+ is the plain mean of the 35 sets, in which BRIGHT alone accounts for 12 sets but TREC DL for only two.
+
+To check whether a difference between two systems could be due to chance, the paper uses a paired bootstrap 
+[
+66
+, 
+69
+]
+. It draws the queries of each set 5,000 times at random with replacement, computes the difference of the two systems on each draw, and takes the middle 95% of these differences as the interval 
+[
+21
+]
+. If the interval excludes zero, the difference is unlikely to be due to chance. Two systems are called level when their difference is 0.004 nDCG@10 or less, and one is ahead by a small margin when the difference is 0.005 to 0.009. A difference of 0.01 or more is significant when its interval stays on one side of zero. Otherwise, the leader is ahead, but not significantly. The tables give the interval of every difference.
+
+4.5 
+Cost and latency
+
+The cost of a request is what the provider reported, without platform fees and tax, or the cost at list price where a run was free (see above). Cost is given in US dollars per 1,000 queries, except for the totals of one pass over the 35 sets. The cost of a family is the mean over its sets, while the overall cost is the mean over the 35 sets. Latency was recorded for every request from a single client in Europe, so it is reported only as an indication (Section 
+6.7
+). For systems with one request per passage, the latency of a query is that of its slowest request.
+
+5 
+Results
+
+5.1 
+Overall
+
+Table 
+3
+ shows all 31 systems on all 35 sets. Reranking helps a lot. The two best systems, Voyage Rerank 3 and Perplexity v1.2 per passage, each raise the family mean of the first stage by 0.115 nDCG@10 [0.104, 0.125].
+
+#
+
+System
+
+DL
+
+BEIR
+
+BRIGHT
+
+German
+
+Chunks
+
+Full
+
+Family mean
+
+Set mean
+
+Unanswered
+
+$/1k
+
+1
+
+Voyage Rerank 3
+
+R
+
+0.742
+
+0.543
+
+0.233
+
+0.507
+
+0.628
+
+0.588
+
+0.540
+
+0.450 (6)
+
+0.05%
+
+2.84
+
+2
+
+Perplexity v1.2 (A)
+
+D
+
+0.723
+
+0.528
+
+0.253
+
+0.514
+
+0.626
+
+0.597
+
+0.540
+
+0.454 (3)
+
+0
+
+1.27
+
+3
+
+Cohere Rerank 4 Pro
+
+R
+
+0.729
+
+0.547
+
+0.235
+
+0.512
+
+0.622
+
+0.592
+
+0.540
+
+0.452 (4)
+
+0
+
+5.05
+
+4
+
+Perplexity v1.3 (C)
+
+D
+
+0.712
+
+0.529
+
+0.263
+
+0.530
+
+0.629
+
+0.568
+
+0.538
+
+0.459
+ (1)
+
+0
+
+0.99
+
+5
+
+Voyage Rerank 2.5
+
+R
+
+0.730
+
+0.540
+
+0.235
+
+0.515
+
+0.621
+
+0.588
+
+0.538
+
+0.450 (5)
+
+0.05%
+
+2.84
+
+6
+
+Nemotron 3.5 Rerank 8B
+
+R
+
+0.718
+
+0.552
+
+0.205
+
+0.524
+
+0.627
+
+0.591
+
+0.536
+
+0.445 (11)
+
+0
+
+2.80
+
+7
+
+Microsoft Decision 1 (A)
+
+D
+
+0.766
+
+0.522
+
+0.246
+
+0.487
+
+0.615
+
+0.576
+
+0.535
+
+0.444 (12)
+
+0
+
+2.45
+
+8
+
+Drex Max v1.1 (A)
+
+D
+
+0.716
+
+0.528
+
+0.242
+
+0.514
+
+0.621
+
+0.585
+
+0.534
+
+0.449 (8)
+
+0
+
+1.91
+
+9
+
+Liquid d1-ultra (A)
+
+D
+
+0.716
+
+0.529
+
+0.246
+
+0.510
+
+0.621
+
+0.583
+
+0.534
+
+0.449 (7)
+
+0
+
+2.49
+
+10
+
+Perplexity v1.2 (C)
+
+D
+
+0.701
+
+0.524
+
+0.257
+
+0.539
+
+0.625
+
+0.559
+
+0.534
+
+0.456
+ (2)
+
+0
+
+0.99
+
+11
+
+Perplexity v1.3 (A)
+
+D
+
+0.712
+
+0.526
+
+0.258
+
+0.492
+
+0.618
+
+0.588
+
+0.532
+
+0.449 (9)
+
+0
+
+1.25
+
+12
+
+Liquid d1 (A)
+
+D
+
+0.724
+
+0.526
+
+0.245
+
+0.492
+
+0.614
+
+0.574
+
+0.529
+
+0.444 (13)
+
+0
+
+1.19
+
+13
+
+Jev 1.14 (A)
+
+D
+
+0.710
+
+0.525
+
+0.250
+
+0.494
+
+0.616
+
+0.570
+
+0.528
+
+0.445 (10)
+
+0
+
+3.36
+
+14
+
+Morph Reflex (A)
+
+D
+
+0.711
+
+0.524
+
+0.243
+
+0.495
+
+0.607
+
+0.569
+
+0.525
+
+0.442 (14)
+
+0
+
+2.62
+
+15
+
+elephant-1 (A)
+
+D
+
+0.716
+
+0.524
+
+0.236
+
+0.477
+
+0.608
+
+0.582
+
+0.524
+
+0.436 (19)
+
+0
+
+2.24
+
+16
+
+StartLux v1.1 9B (A)
+§
+
+D
+
+0.707
+
+0.525
+
+0.246
+
+0.480
+
+0.611
+
+0.572
+
+0.524
+
+0.440 (16)
+
+0
+
+0.00
+
+17
+
+Cohere Rerank 4 Fast
+
+R
+
+0.724
+
+0.530
+
+0.225
+
+0.493
+
+0.599
+
+0.563
+
+0.522
+
+0.436 (20)
+
+0
+
+4.04
+
+18
+
+Qwen3 Reranker 8B
+
+R
+
+0.702
+
+0.542
+
+0.204
+
+0.524
+
+0.601
+
+0.556
+
+0.522
+
+0.437 (18)
+
+0.10%
+
+12.48
+
+19
+
+Mercury Decide (A)
+
+D
+
+0.702
+
+0.517
+
+0.241
+
+0.494
+
+0.601
+
+0.565
+
+0.520
+
+0.438 (17)
+
+0
+
+2.40
+
+20
+
+Liquid d1.1 (C)
+
+D
+
+0.697
+
+0.517
+
+0.247
+
+0.506
+
+0.602
+
+0.545
+
+0.519
+
+0.441 (15)
+
+0
+
+0.99
+
+21
+
+Drex v2.0 (A)
+
+D
+
+0.695
+
+0.499
+
+0.243
+
+0.481
+
+0.598
+
+0.537
+
+0.509
+
+0.429 (22)
+
+0
+
+3.44
+
+22
+
+Perplexity Flash v1.3 (C)
+
+D
+
+0.704
+
+0.519
+
+0.230
+
+0.454
+
+0.605
+
+0.500
+
+0.502
+
+0.422 (24)
+
+0
+
+0.50
+
+23
+
+GPT-6 Luna (C)
+
+D
+
+0.635
+
+0.498
+
+0.250
+
+0.527
+
+0.586
+
+0.484
+
+0.497
+
+0.434 (21)
+
+2.4%
+
+4.66
+
+24
+
+Gemini Decision 1 (C)
+
+D
+
+0.711
+
+0.516
+
+0.257
+
+0.430
+
+0.586
+
+0.480
+
+0.497
+
+0.423 (23)
+
+6.8%
+
+4.39
+
+25
+
+Cohere Rerank 3.5
+
+R
+
+0.705
+
+0.513
+
+0.150
+
+0.431
+
+0.584
+
+0.505
+
+0.481
+
+0.386 (26)
+
+0
+
+1.83
+
+26
+
+Perplexity Flash v1.2 (C)
+
+D
+
+0.690
+
+0.511
+
+0.196
+
+0.439
+
+0.592
+
+0.450
+
+0.480
+
+0.400 (25)
+
+0
+
+0.50
+
+27
+
+Solar Decide Flash (A)
+
+D
+
+0.654
+
+0.483
+
+0.164
+
+0.444
+
+0.577
+
+0.533
+
+0.476
+
+0.385 (27)
+
+0
+
+8.69
+
+28
+
+bge-reranker-v2-m3
+
+R
+
+0.702
+
+0.493
+
+0.127
+
+0.473
+
+0.554
+
+0.475
+
+0.471
+
+0.379 (28)
+
+0
+
+0.60
+
+29
+
+Drex Max v1.1 (C)
+
+D
+
+0.693
+
+0.384
+
+0.137
+
+0.494
+
+0.610
+
+0.410
+
+0.455
+
+0.363 (30)
+
+0
+
+1.50
+
+30
+
+joey-1 (A)
+
+D
+
+0.680
+
+0.464
+
+0.164
+
+0.404
+
+0.529
+
+0.450
+
+0.449
+
+0.365 (29)
+
+0
+
+0.64
+
+31
+
+MiniLM-L6
+§
+
+R
+
+0.701
+
+0.471
+
+0.121
+
+0.289
+
+0.497
+
+0.454
+
+0.422
+
+0.324 (31)
+
+0
+
+0.00
+
+First stage only
+
+0.493
+
+0.438
+
+0.137
+
+0.507
+
+0.579
+
+0.401
+
+0.426
+
+0.364
+
+0.00
+
+Table 3: 
+Every system on all 35 sets, sorted by the family mean. nDCG@10 per family (mean of its sets), the 
+family mean
+ (each of the six families weighs one sixth) and the 
+set mean
+ (plain mean of the 35 sets, with the rank by this mean in parentheses). $/1k is the cost per 1,000 queries at list price, averaged over the 35 sets. D: decision model, R: dedicated reranker. (A): one yes/no question per passage, (C): one multiple-choice question per query (Section 
+3
+). Bold: best of the column. Underlined (family mean and set mean only): level with the best of that column, within 0.004. A query the system refused, had blocked or failed scores 0. Unanswered: share of the 6,003 queries this applies to. Liquid d1.1 (C) ran the full documents and most German queries at 8,192 tokens with one question per passage (Section 
+4.3
+). Every system with a public API price is shown at that price, also where the runs used a free offer or ran self-hosted. 
+§
+ self-hosted, no known public price (shown at $0, without the cost of hardware or power).
+
+Family mean.
+
+Six systems are level at the top, within 0.004 of the best. Four of them are the dedicated rerankers Voyage Rerank 3 (0.540), Cohere Rerank 4 Pro (0.540), Voyage Rerank 2.5 (0.538) and Nemotron 3.5 Rerank 8B (0.536). The other two are Perplexity v1.2 with one question per passage (0.540) and Perplexity v1.3 with one multiple-choice question per query (0.538). Microsoft Decision 1 (0.535), Drex Max v1.1 per passage (0.534), Liquid d1-ultra (0.534), Perplexity v1.2 with multiple choice (0.534) and v1.3 per passage (0.532) follow by a small margin. Liquid d1 (0.529) and every system below it are significantly lower. Perplexity v1.2 per passage is equal to Voyage Rerank 3 and Cohere Rerank 4 Pro. It costs $1.27 per 1,000 queries, against $2.84 for Voyage Rerank 3 and $5.05 for Cohere Rerank 4 Pro. Perplexity v1.3 with multiple choice costs $0.99.
+
+Set mean.
+
+By the set mean, Perplexity v1.3 with multiple choice has the highest result (0.459). It is level with Perplexity v1.2 in the same variant. It is ahead of Perplexity v1.2 per passage, Cohere Rerank 4 Pro and both Voyage models by a small margin (0.005 to 0.009). All other systems are significantly lower.
+
+The two means rank the systems differently because they weight the families differently. Perplexity v1.3 with multiple choice trails Voyage Rerank 3 on TREC DL (by 0.030), on BEIR (by 0.014) as well as on the full documents (by 0.021), while it leads on BRIGHT (by 0.030) and on the German sets (by 0.023). The family mean gives each family one sixth, so the three families where it trails outweigh the two where it leads. The set mean gives each set the same weight, so the 12 BRIGHT sets and the 8 German sets outweigh the 12 sets of the three families where it trails. In both means, the top systems lie within 0.01 of each other. The two best Perplexity setups are therefore as good as the best commercial rerankers tested, at 20 to 45% of their cost on average over the 35 sets. Per family, this share ranges from 8% to 89% (Section 
+5.7
+).
+
+Figure 3: 
+Quality against cost for the 31 systems at public list prices. Each number is the system’s number in the first column (#) of Table 
+3
+. The left panel shows the two self-hosted systems without a known public price. Up to $1.27 per 1,000 queries, the best quality at each cost comes from three Perplexity setups, Perplexity Flash v1.3 (22), Perplexity v1.3 with multiple choice (4) and v1.2 per passage (2). Voyage Rerank 3 (1) is level with Perplexity v1.2 per passage at 2.2 times the cost.
+
+Other decision models.
+
+Figure 
+3
+ plots quality against cost. Twelve of the 22 decision-model setups, from eight vendors, rank above Cohere Rerank 4 Fast as well as Qwen3 Reranker 8B. Seven of them, from Perplexity, Microsoft, Nace and Liquid, are significantly better than both. Not every decision model reranks well. Perplexity Flash v1.2, Solar Decide Flash, Drex Max v1.1 with multiple choice and joey-1 are 0.06 to 0.09 below the top. Three more models failed the screening (Section 
+4.2
+). GPT-6 Luna and Gemini Decision 1 are also low at 0.497, Gemini Decision 1 mainly because Google blocked 6.8% of its queries (Section 
+6.4
+).
+
+Perplexity v1.3 and Perplexity Flash v1.3.
+
+Perplexity Flash v1.3 gains 0.022 [0.018, 0.027] over Perplexity Flash v1.2 on the family mean, significantly in four of the six families. Perplexity v1.3 changes only by a small margin on the family mean, up by 0.005 with multiple choice and down by 0.008 with one question per passage. With one question per passage, it is significantly lower on the long German documents (
+) and on TREC DL (
+). With multiple choice, it leans much less on the order of the candidates on SciFact (Section 
+6.1
+).
+
+Two variants.
+
+Perplexity v1.2 and v1.3 ran in both variants on all 35 sets. With Perplexity v1.3, multiple choice is ahead by a small margin on the family mean (0.538 against 0.532) and significantly on the set mean, by 0.011 [0.007, 0.015] (0.459 against 0.449). With Perplexity v1.2, one question per passage is ahead by a small margin on the family mean (0.540 against 0.534), while the set means are level. Drex Max v1.1 also ran in both variants. For it, one question per passage is significantly ahead, by 0.080 [0.073, 0.087] on the family mean (0.534 against 0.455). This lifts it from 29th to eighth of the 31 systems.
+
+Free tier and own hardware.
+
+Nemotron 3.5 Rerank 8B ran on OpenRouter’s free tier, which has rate limits, and reaches 0.536. At DeepInfra’s list price 
+[
+16
+]
+, it would cost $2.80 per 1,000 queries. The self-hosted StartLux v1.1 9B reaches 0.524, level with Cohere Rerank 4 Fast as well as with Qwen3 Reranker 8B.
+
+5.2 
+Short passages: TREC DL and BEIR
+
+On TREC DL, the highest result comes from a decision model. Microsoft Decision 1 scores 0.771 on TREC DL 2019 and 0.761 on TREC DL 2020, significantly above Cohere Rerank 4 Pro (
+ [
+, 
+]) as well as Voyage Rerank 3 (
+ [
+, 
+]). With only 97 queries, however, the intervals are wide. Perplexity v1.2 per passage is behind Cohere Rerank 4 Pro by a small margin (0.006) and significantly behind Voyage Rerank 3 (0.019 [0.003, 0.034]). Its multiple-choice setup scores lower (0.701). On TREC DL, even the small MiniLM-L6 reranker (22.7M parameters) keeps up with the field, since it was trained on MS MARCO, the source of TREC DL. It reaches 0.701, 24th of 31. In every other family it ranks 28th or lower.
+
+On BEIR, the dedicated rerankers lead. Six of them score above the best decision models, five of them significantly. The sixth, Cohere Rerank 4 Fast (0.530), is level with the best decision models. The four best are Nemotron 3.5 Rerank 8B (0.552), Cohere Rerank 4 Pro (0.547), Voyage Rerank 3 (0.543) and Qwen3 Reranker 8B (0.542). The best decision-model setups are Perplexity v1.3 with multiple choice, Liquid d1-ultra (both 0.529), Drex Max v1.1 per passage and Perplexity v1.2 per passage (both 0.528). The gaps are small. Perplexity v1.2 per passage is 0.019 [0.010, 0.028] behind Cohere Rerank 4 Pro and 0.024 [0.015, 0.033] behind Nemotron 3.5 Rerank 8B.
+
+Two sets resist reranking (Table 
+14
+). On Touché-2020, no system reaches BM25 (0.442), with Qwen3 Reranker 8B as the best at 0.411. This matches earlier reports. In RankGPT, every reranker stays below BM25 on this set, GPT-4 included at 0.386 
+[
+72
+]
+. On Signal-1M, only six systems score above BM25, by at most 0.014 and none of them significantly.
+
+5.3 
+Reasoning-heavy retrieval: BRIGHT
+
+On BRIGHT, the order is reversed (Table 
+4
+). Seventeen of the 22 decision-model setups score above the best dedicated rerankers, Voyage Rerank 2.5 and Cohere Rerank 4 Pro (both 0.235). An eighteenth, Perplexity Flash v1.3 (0.230), is behind them by a small margin, and 12 setups are significantly ahead of both. The best is Perplexity v1.3 with multiple choice (0.263), 0.028 [0.020, 0.036] above Cohere Rerank 4 Pro. Close behind are Perplexity v1.3 with one question per passage (0.258), level with the best, and Gemini Decision 1 together with Perplexity v1.2 with multiple choice (both 0.257), behind the best by a small margin. Perplexity v1.2 with multiple choice is ahead of Cohere Rerank 4 Pro by 0.022, of Voyage Rerank 3 by 0.024 and of Nemotron 3.5 Rerank 8B by 0.052, all significant. It scores higher than Cohere Rerank 4 Pro on ten of the twelve sets, significantly on five. Cohere Rerank 4 Pro is significantly ahead only on Pony. Section 
+6.1
+ repeats some multiple-choice runs with the candidates in a random order. On the two BRIGHT sets of that control, the order explains little of this lead. Shuffling changes the result of Perplexity v1.2 with multiple choice by 
+ on LeetCode and not at all on Biology. Perplexity v1.3 with multiple choice, shuffled on all twelve sets, loses only 0.006 on the BRIGHT mean (Section 
+6.1
+).
+
+System
+
+Bio
+
+Earth
+
+Econ
+
+Psy
+
+Rob
+
+Stack
+
+Sust
+
+Leet
+
+Pony
+
+AoPS
+
+ThQ
+
+ThT
+
+Mean
+
+Rank
+
+First stage only
+
+0.181
+
+0.281
+
+0.164
+
+0.134
+
+0.109
+
+0.162
+
+0.161
+
+0.247
+
+0.043
+
+0.065
+
+0.073
+
+0.021
+
+0.137
+
+–
+
+Perplexity v1.3 (C)
+
+0.336
+
+0.440
+
+0.287
+
+0.331
+
+0.288
+
+0.263
+
+0.309
+
+0.376
+
+0.115
+
+0.148
+
+0.142
+
+0.119
+
+0.263
+
+1
+
+Perplexity v1.3 (A)
+
+0.331
+
+0.440
+
+0.276
+
+0.320
+
+0.269
+
+0.256
+
+0.314
+
+0.335
+
+0.206
+
+0.104
+
+0.128
+
+0.121
+
+0.258
+
+2
+
+Gemini Decision 1 (C)
+
+0.340
+
+0.465
+
+0.282
+
+0.324
+
+0.272
+
+0.228
+
+0.324
+
+0.294
+
+0.196
+
+0.131
+
+0.131
+
+0.105
+
+0.257
+
+3
+
+Perplexity v1.2 (C)
+
+0.332
+
+0.445
+
+0.270
+
+0.333
+
+0.278
+
+0.255
+
+0.303
+
+0.362
+
+0.111
+
+0.140
+
+0.138
+
+0.116
+
+0.257
+
+4
+
+Perplexity v1.2 (A)
+
+0.339
+
+0.425
+
+0.266
+
+0.325
+
+0.268
+
+0.248
+
+0.302
+
+0.322
+
+0.201
+
+0.107
+
+0.117
+
+0.117
+
+0.253
+
+5
+
+GPT-6 Luna (C)
+
+0.315
+
+0.444
+
+0.287
+
+0.314
+
+0.291
+
+0.275
+
+0.300
+
+0.267
+
+0.139
+
+0.124
+
+0.132
+
+0.116
+
+0.250
+
+6
+
+Jev 1.14 (A)
+
+0.319
+
+0.426
+
+0.279
+
+0.299
+
+0.253
+
+0.250
+
+0.300
+
+0.334
+
+0.192
+
+0.111
+
+0.118
+
+0.122
+
+0.250
+
+7
+
+Liquid d1.1 (C)
+
+0.332
+
+0.404
+
+0.287
+
+0.322
+
+0.258
+
+0.234
+
+0.314
+
+0.308
+
+0.117
+
+0.134
+
+0.134
+
+0.118
+
+0.247
+
+8
+
+Liquid d1-ultra (A)
+
+0.323
+
+0.403
+
+0.286
+
+0.325
+
+0.265
+
+0.244
+
+0.292
+
+0.283
+
+0.196
+
+0.112
+
+0.116
+
+0.113
+
+0.246
+
+9
+
+Microsoft Decision 1 (A)
+
+0.325
+
+0.409
+
+0.253
+
+0.307
+
+0.259
+
+0.239
+
+0.298
+
+0.340
+
+0.179
+
+0.119
+
+0.120
+
+0.109
+
+0.246
+
+10
+
+StartLux v1.1 9B (A)
+
+0.336
+
+0.445
+
+0.264
+
+0.311
+
+0.258
+
+0.245
+
+0.287
+
+0.298
+
+0.179
+
+0.085
+
+0.126
+
+0.116
+
+0.246
+
+11
+
+Drex Max v1.1 (A)
+
+0.341
+
+0.409
+
+0.249
+
+0.317
+
+0.250
+
+0.232
+
+0.288
+
+0.278
+
+0.214
+
+0.097
+
+0.119
+
+0.112
+
+0.242
+
+15
+
+Perplexity Flash v1.3 (C)
+
+0.328
+
+0.361
+
+0.272
+
+0.294
+
+0.253
+
+0.229
+
+0.286
+
+0.265
+
+0.111
+
+0.121
+
+0.121
+
+0.119
+
+0.230
+
+21
+
+Perplexity Flash v1.2 (C)
+
+0.313
+
+0.319
+
+0.223
+
+0.273
+
+0.197
+
+0.187
+
+0.255
+
+0.196
+
+0.085
+
+0.088
+
+0.100
+
+0.115
+
+0.196
+
+25
+
+Drex Max v1.1 (C)
+
+0.234
+
+0.234
+
+0.140
+
+0.173
+
+0.122
+
+0.090
+
+0.234
+
+0.175
+
+0.087
+
+0.080
+
+0.059
+
+0.020
+
+0.137
+
+29
+
+Voyage Rerank 2.5
+
+0.302
+
+0.418
+
+0.245
+
+0.293
+
+0.250
+
+0.234
+
+0.269
+
+0.277
+
+0.200
+
+0.108
+
+0.118
+
+0.107
+
+0.235
+
+18
+
+Cohere Rerank 4 Pro
+
+0.312
+
+0.435
+
+0.240
+
+0.307
+
+0.242
+
+0.233
+
+0.267
+
+0.275
+
+0.134
+
+0.122
+
+0.133
+
+0.119
+
+0.235
+
+19
+
+Voyage Rerank 3
+
+0.295
+
+0.406
+
+0.241
+
+0.297
+
+0.240
+
+0.233
+
+0.246
+
+0.303
+
+0.181
+
+0.123
+
+0.122
+
+0.110
+
+0.233
+
+20
+
+Cohere Rerank 4 Fast
+
+0.310
+
+0.402
+
+0.238
+
+0.277
+
+0.203
+
+0.221
+
+0.257
+
+0.269
+
+0.149
+
+0.129
+
+0.126
+
+0.124
+
+0.225
+
+22
+
+Nemotron 3.5 Rerank 8B
+
+0.218
+
+0.381
+
+0.208
+
+0.261
+
+0.239
+
+0.200
+
+0.212
+
+0.286
+
+0.107
+
+0.125
+
+0.117
+
+0.102
+
+0.205
+
+23
+
+Qwen3 Reranker 8B
+
+0.227
+
+0.355
+
+0.229
+
+0.260
+
+0.250
+
+0.200
+
+0.225
+
+0.288
+
+0.099
+
+0.108
+
+0.111
+
+0.094
+
+0.204
+
+24
+
+Cohere Rerank 3.5
+
+0.183
+
+0.284
+
+0.145
+
+0.206
+
+0.144
+
+0.150
+
+0.140
+
+0.246
+
+0.052
+
+0.085
+
+0.087
+
+0.078
+
+0.150
+
+28
+
+Table 4: 
+BRIGHT, reasoning-heavy retrieval: nDCG@10 per set after reranking the BM25 top 100, for the eleven best decision-model setups, both Perplexity Flash versions, both variants of Drex Max v1.1 as well as the seven hosted rerankers. Decision models above the line, dedicated rerankers below. Every system is in Appendix 
+A
+. Bold: best of the rows shown. Rank: position by the BRIGHT mean among all 31 systems. Columns: Biology, Earth Science, Economics, Psychology, Robotics, Stack Overflow, Sustainable Living, LeetCode, Pony, AoPS, TheoremQA-Questions, TheoremQA-Theorems.
+
+The two 8B rerankers, which are strong on BEIR, fall behind here, with 0.205 for Nemotron 3.5 Rerank 8B and 0.204 for Qwen3 Reranker 8B. The self-hosted decision model StartLux v1.1 9B reaches 0.246, 0.011 above Cohere Rerank 4 Pro, the joint best dedicated reranker.
+
+Perplexity Flash v1.3 trails the best dedicated rerankers by a small margin, while Perplexity Flash v1.2 (0.196), Solar Decide Flash (0.164) and joey-1 (0.164) stay well below the four best dedicated rerankers (0.225 to 0.235). With multiple choice, Drex Max v1.1 does not improve on BM25 at all (0.137). Asked one question per passage, it reaches 0.242, ahead of the best dedicated rerankers by a small margin. The absolute level also stays low for every system, with 0.263 as the best result. Part of this is the first stage. On the two TheoremQA sets, the BM25 top 100 holds a relevant document for only 18 to 20% of the queries (Section 
+4
+).
+
+5.4 
+Long documents
+
+Full documents.
+
+On TREC-News and Robust04 with full documents (column Full of Table 
+3
+), Perplexity v1.2 per passage has the highest mean (0.597). It is ahead of the next eight systems by 0.005 to 0.015, significantly only of Drex Max v1.1 per passage (0.585). From Microsoft Decision 1 (0.576) down, the gap is significant. The multiple-choice setup of Perplexity v1.2 is significantly lower (0.559). Reading the whole document instead of its first 512 tokens helps every strong system on Robust04. Perplexity v1.2 per passage, for example, rises from 0.654 to 0.676. Some weak systems get worse. On Robust04, Perplexity Flash v1.2 falls from 0.551 to 0.490 and Cohere Rerank 3.5 from 0.555 to 0.526. Drex Max v1.1 with multiple choice, far behind with the 512-token cut, instead gains the most of all 31 systems (0.315 to 0.441).
+
+BM25, sample 1
+
+BM25, sample 2
+
+mistral-embed
+
+Qwen3 Embedding 8B
+
+System
+
+1,024
+
+8,192
+
+1,024
+
+8,192
+
+1,024
+
+8,192
+
+1,024
+
+8,192
+
+Mean
+
+Rank
+
+First stage only
+
+0.564
+
+0.564
+
+0.655
+
+0.655
+
+0.257
+
+0.257
+
+0.550
+
+0.550
+
+0.507
+
+–
+
+Perplexity v1.2 (C)
+
+0.532
+
+0.642
+
+0.580
+
+0.693
+
+0.328
+
+0.357
+
+0.524
+
+0.653
+
+0.539
+
+1
+
+Perplexity v1.3 (C)
+
+0.513
+
+0.655
+
+0.558
+
+0.686
+
+0.321
+
+0.356
+
+0.505
+
+0.650
+
+0.530
+
+2
+
+GPT-6 Luna (C)
+
+0.496
+
+0.644
+
+0.584
+
+0.682
+
+0.311
+
+0.353
+
+0.504
+
+0.641
+
+0.527
+
+3
+
+Drex Max v1.1 (A)
+
+0.471
+
+0.641
+
+0.512
+
+0.698
+
+0.314
+
+0.358
+
+0.471
+
+0.650
+
+0.514
+
+7
+
+Perplexity v1.2 (A)
+
+0.475
+
+0.640
+
+0.523
+
+0.695
+
+0.309
+
+0.357
+
+0.465
+
+0.646
+
+0.514
+
+8
+
+Liquid d1-ultra (A)
+
+0.467
+
+0.628
+
+0.514
+
+0.697
+
+0.307
+
+0.357
+
+0.457
+
+0.649
+
+0.510
+
+10
+
+Liquid d1.1 (C)
+
+0.460
+
+0.634
+
+0.530
+
+0.672
+
+0.315
+
+0.346
+
+0.464
+
+0.626
+
+0.506
+
+12
+
+Drex Max v1.1 (C)
+
+0.515
+
+0.561
+
+0.585
+
+0.600
+
+0.318
+
+0.326
+
+0.509
+
+0.539
+
+0.494
+
+15
+
+Perplexity v1.3 (A)
+
+0.432
+
+0.626
+
+0.470
+
+0.686
+
+0.299
+
+0.357
+
+0.431
+
+0.638
+
+0.492
+
+18
+
+StartLux v1.1 9B (A)
+
+0.428
+
+0.613
+
+0.460
+
+0.648
+
+0.303
+
+0.348
+
+0.433
+
+0.610
+
+0.480
+
+22
+
+Perplexity Flash v1.3 (C)
+
+0.438
+
+0.503
+
+0.478
+
+0.568
+
+0.305
+
+0.345
+
+0.437
+
+0.559
+
+0.454
+
+25
+
+Perplexity Flash v1.2 (C)
+
+0.441
+
+0.466
+
+0.497
+
+0.523
+
+0.300
+
+0.334
+
+0.447
+
+0.505
+
+0.439
+
+27
+
+Gemini Decision 1 (C)
+
+0.427
+
+0.373
+
+0.524
+
+0.564
+
+0.291
+
+0.266
+
+0.471
+
+0.524
+
+0.430
+
+29
+
+Qwen3 Reranker 8B
+
+0.449
+
+0.664
+
+0.541
+
+0.721
+
+0.324
+
+0.361
+
+0.470
+
+0.662
+
+0.524
+
+4
+
+Nemotron 3.5 Rerank 8B
+
+0.495
+
+0.650
+
+0.553
+
+0.686
+
+0.321
+
+0.357
+
+0.488
+
+0.638
+
+0.524
+
+5
+
+Voyage Rerank 2.5
+
+0.441
+
+0.670
+
+0.510
+
+0.712
+
+0.307
+
+0.364
+
+0.454
+
+0.664
+
+0.515
+
+6
+
+Cohere Rerank 4 Pro
+
+0.469
+
+0.639
+
+0.526
+
+0.677
+
+0.316
+
+0.354
+
+0.479
+
+0.639
+
+0.512
+
+9
+
+Voyage Rerank 3
+
+0.430
+
+0.663
+
+0.483
+
+0.697
+
+0.313
+
+0.360
+
+0.455
+
+0.656
+
+0.507
+
+11
+
+bge-reranker-v2-m3
+
+0.389
+
+0.584
+
+0.455
+
+0.664
+
+0.311
+
+0.342
+
+0.447
+
+0.592
+
+0.473
+
+24
+
+Google’s semantic ranker, full documents
+∗
+
+–
+
+0.514
+
+–
+
+0.579
+
+–
+
+0.320
+
+–
+
+0.533
+
+–
+
+–
+
+Table 5: 
+Long German documents (MLDR): nDCG@10 after reranking the top 20 documents of four first stages, with every document cut to its first 1,024 or 8,192 tokens. BM25 samples have 100 queries each, the two embedding models 400 queries. Shown are 19 of the 31 systems, decision models above the line, dedicated rerankers below. Table 
+16
+ lists all 31. Bold: best reranked result of the rows shown. Rank: position by the mean over the eight sets among all 31 systems. 
+∗
+Google’s semantic ranker received the full documents instead of a cut and is shown in the 8,192 columns. According to its documentation, it reads 1,024 tokens per document, processes longer documents in segments and, in extreme cases, cuts off part of a document. It has no mean or rank. Liquid d1.1 ran most queries at 8,192 tokens with one question per passage (Section 
+4.3
+).
+
+Long German documents.
+
+Table 
+5
+ shows the eight German sets. With the documents cut to 8,192 tokens, reranking improves even a strong first stage. On the Qwen3 Embedding 8B set (0.550 without reranking), 23 of the 31 systems are significantly better, and on BM25 sample 1 (0.564), 22 are. Only BM25 sample 2, the strongest first stage (0.655), is hard to beat, with three systems significantly better. At this length, the dedicated rerankers lead. Voyage Rerank 2.5 and Qwen3 Reranker 8B (both 0.602 over the four sets) are significantly ahead of every decision-model setup. The best of these are Perplexity v1.3 with multiple choice as well as Drex Max v1.1 per passage (both 0.587).
+
+With the documents cut to 1,024 tokens, every system scores below a good first stage, even below BM25 alone. All 31 systems fall below the Qwen3 Embedding 8B first stage, Cohere Rerank 4 Pro by 0.071 and Voyage Rerank 2.5 by 0.096. Only the weak mistral-embed first stage (0.257) gains from almost every system. Since the answer can sit anywhere in these documents, a reranker that reads only the first 1,024 tokens should be left out when the first stage is good.
+
+Averaged over all eight German sets, Perplexity v1.2 with multiple choice scores highest (0.539), followed by v1.3 in the same variant (0.530). This lead comes from the sets cut to 1,024 tokens. There, four multiple-choice setups fall the least below the first stage, namely Perplexity v1.2, Perplexity v1.3, Drex Max v1.1 and GPT-6 Luna. They lean on the first-stage order (Section 
+6.1
+). For Perplexity v1.3, the one model shuffled on these sets, the mean over the three sets with a good first stage (both BM25 samples and Qwen3 Embedding 8B) drops from 0.525 to 0.505 when shuffled. That is just below Nemotron 3.5 Rerank 8B (0.512), the best system outside the four, but still above all the others (Table 
+18
+). Gemini Decision 1 gains nothing from the longer cut, because Google blocked more of its queries at 8,192 tokens (up to 39% of a set). Its German mean (0.430) stays below the mean of the first stages alone (0.507).
+
+Several systems are weak on long documents. Perplexity Flash v1.2, Cohere Rerank 3.5 and Drex Max v1.1 with multiple choice gain little from the longer cut. At 8,192 tokens, they do not beat either BM25 first stage, and neither do Perplexity Flash v1.3 or joey-1.
+
+Cohere’s documentation contradicts itself on long documents. Its model overview gives Cohere Rerank 3.5 an input limit of 4k tokens and says that a longer document is split into chunks, which are all processed 
+[
+10
+]
+. Its API reference says instead that a longer document is cut to 4,096 tokens by default 
+[
+13
+]
+. To find out which holds, a German document of about 7,000 tokens went through OpenRouter, the route of the main runs. The test used four copies of this document. A sentence that answers the query sat near the start of the first copy, after more than 5,000 tokens in the second and after more than 6,000 tokens in the third. The fourth copy had no such sentence. With the sentence near the start, Cohere Rerank 3.5 gave the document a relevance score of 0.85. With the sentence further in, it gave 0.02, the same score as for the document without the sentence. Cohere Rerank 3.5 therefore reads only about the first half of a document cut to 8,192 tokens, and it scores no further chunks. Cohere Rerank 4 Pro as well as Cohere Rerank 4 Fast scored all three copies with the sentence far higher than the copy without it (0.62 to 0.95, against 0.14 for Cohere Rerank 4 Pro and 0.10 for Cohere Rerank 4 Fast). The cut at 4,096 tokens therefore did not apply to them. The main runs, like this test, left the API’s limit on tokens per document unset. Asking explicitly for 8,192 tokens per document changed none of these findings.
+
+5.5 
+Chunks
+
+The chunk family comes closest to a production RAG pipeline. An embedding model selects 2,000-token chunks, and the top 20 go to the reranker (Table 
+6
+). Each chunk carries the label of its document, so a system earns the same credit for any chunk of a relevant document, whether or not that chunk answers the query. Nine systems lie within 0.01 of each other at the top. Five are the decision-model setups Perplexity v1.3 with multiple choice (0.629), Perplexity v1.2 per passage (0.626), Perplexity v1.2 with multiple choice (0.625), Drex Max v1.1 per passage (0.621) and Liquid d1-ultra (0.621). The other four are the dedicated rerankers Voyage Rerank 3 (0.628), Nemotron 3.5 Rerank 8B (0.627), Cohere Rerank 4 Pro (0.622) and Voyage Rerank 2.5 (0.621). Both Perplexity v1.2 setups are level with Cohere Rerank 4 Pro and Voyage Rerank 3. Perplexity v1.3 with multiple choice is level with Voyage Rerank 3 and ahead of Cohere Rerank 4 Pro by a small margin (0.006).
+
+System
+
+MLDR German
+
+TREC-News
+
+Robust04
+
+Mean
+
+$/1k
+
+vs. first stage
+
+First stage only
+
+0.401
+
+0.658
+
+0.677
+
+0.579
+
+0.00
+
+Perplexity v1.3 (C)
+
+0.468
+
+0.662
+
+0.756
+
+0.629
+
+0.59
+
+0.050 [
+0.034, 
+0.066]
+
+Voyage Rerank 3
+
+0.451
+
+0.673
+
+0.761
+
+0.628
+
+1.56
+
+0.050 [
+0.035, 
+0.064]
+
+Nemotron 3.5 Rerank 8B
+
+0.458
+
+0.673
+
+0.750
+
+0.627
+
+1.51
+
+0.048 [
+0.035, 
+0.062]
+
+Perplexity v1.2 (A)
+
+0.443
+
+0.661
+
+0.774
+
+0.626
+
+0.63
+
+0.047 [
+0.032, 
+0.063]
+
+Perplexity v1.2 (C)
+
+0.472
+
+0.651
+
+0.750
+
+0.625
+
+0.59
+
+0.046 [
+0.032, 
+0.060]
+
+Cohere Rerank 4 Pro
+
+0.447
+
+0.678
+
+0.742
+
+0.622
+
+2.82
+
+0.044 [
+0.029, 
+0.059]
+
+Voyage Rerank 2.5
+
+0.448
+
+0.658
+
+0.757
+
+0.621
+
+1.56
+
+0.042 [
+0.028, 
+0.057]
+
+Drex Max v1.1 (A)
+
+0.443
+
+0.654
+
+0.767
+
+0.621
+
+0.95
+
+0.042 [
+0.028, 
+0.057]
+
+Liquid d1-ultra (A)
+
+0.445
+
+0.646
+
+0.770
+
+0.621
+
+1.29
+
+0.042 [
+0.026, 
+0.059]
+
+Perplexity v1.3 (A)
+
+0.436
+
+0.645
+
+0.772
+
+0.618
+
+0.63
+
+0.039 [
+0.024, 
+0.055]
+
+Jev 1.14 (A)
+
+0.429
+
+0.649
+
+0.769
+
+0.616
+
+1.57
+
+0.037 [
+0.020, 
+0.054]
+
+Microsoft Decision 1 (A)
+
+0.429
+
+0.647
+
+0.768
+
+0.615
+
+1.28
+
+0.036 [
+0.022, 
+0.050]
+
+StartLux v1.1 9B (A)
+§
+
+0.428
+
+0.662
+
+0.744
+
+0.611
+
+0.00
+
+0.033 [
+0.018, 
+0.048]
+
+Drex Max v1.1 (C)
+
+0.445
+
+0.658
+
+0.726
+
+0.610
+
+0.88
+
+0.031 [
+0.016, 
+0.045]
+
+Perplexity Flash v1.3 (C)
+
+0.441
+
+0.623
+
+0.752
+
+0.605
+
+0.29
+
+0.027 [
+0.012, 
+0.041]
+
+Qwen3 Reranker 8B
+
+0.448
+
+0.636
+
+0.719
+
+0.601
+
+6.53
+
+0.022 [
+0.009, 
+0.035]
+
+Perplexity Flash v1.2 (C)
+
+0.430
+
+0.625
+
+0.721
+
+0.592
+
+0.29
+
+0.014 [
+0.001, 
+0.028]
+
+Gemini Decision 1 (C)
+
+0.430
+
+0.602
+
+0.724
+
+0.586
+
+2.82
+
+0.007 [
+0.013, 
+0.025]
+
+bge-reranker-v2-m3
+
+0.419
+
+0.604
+
+0.638
+
+0.554
+
+0.54
+
+0.025 [
+0.041, 
+0.009]
+
+Google’s semantic ranker
+
+0.390
+
+0.646
+
+0.697
+
+0.578
+
+1.00
+
+0.001 [
+0.015, 
+0.013]
+
+Table 6: 
+2,000-token chunks, the typical input of a RAG pipeline: nDCG@10 after reranking the top 20 chunks from Qwen3 Embedding 8B. $/1k: cost per 1,000 queries, mean of the three sets. Last column: mean change against the first stage with its 95% interval. Shown are 19 of the 31 systems. Table 
+16
+ lists all 31. Sorted by the mean. Google’s semantic ranker is listed apart below the line. Bold: best of the rows shown. Every system with a public API price is shown at that price, also where the runs used a free offer or ran self-hosted. 
+§
+ self-hosted, no known public price (shown at $0, without the cost of hardware or power).
+
+However, the costs differ widely. Per 1,000 queries, the three Perplexity setups cost $0.59 to $0.63, Nemotron 3.5 Rerank 8B $1.51, both Voyage models $1.56, Cohere Rerank 4 Pro $2.82 and Qwen3 Reranker 8B $6.53. These three setups thus reach the quality of the best commercial rerankers tested at about a fifth of the cost of Cohere Rerank 4 Pro and 40% of the cost of the Voyage models.
+
+5.6 
+Google’s semantic ranker
+
+Google’s semantic ranker ran on 14 sets (Table 
+7
+). Over these sets, it improves on the first stage by 0.043 [0.031, 0.054], all of it on the five short-passage sets. On BRIGHT LeetCode it is significantly below BM25. On the chunks as well as the German sets taken together, it does not beat the first stage.
+
+System
+
+Short (5)
+
+BRIGHT (2)
+
+German (4)
+
+Chunks (3)
+
+Mean (14)
+
+$/1k
+
+vs Google
+
+Voyage Rerank 3
+
+0.707
+
+0.299
+
+0.594
+
+0.628
+
+0.600
+
+3.35
+
+0.072 [
+0.063, 
+0.080]
+
+Voyage Rerank 2.5
+
+0.703
+
+0.290
+
+0.602
+
+0.621
+
+0.598
+
+3.35
+
+0.070 [
+0.061, 
+0.079]
+
+Perplexity v1.3 (C)
+
+0.683
+
+0.356
+
+0.587
+
+0.629
+
+0.597
+
+1.17
+
+0.069 [
+0.060, 
+0.079]
+
+Perplexity v1.2 (A)
+
+0.696
+
+0.331
+
+0.585
+
+0.626
+
+0.597
+
+1.35
+
+0.069 [
+0.060, 
+0.078]
+
+Microsoft Decision 1 (A)
+
+0.704
+
+0.333
+
+0.572
+
+0.615
+
+0.594
+
+2.68
+
+0.066 [
+0.057, 
+0.076]
+
+Drex Max v1.1 (A)
+
+0.696
+
+0.310
+
+0.587
+
+0.621
+
+0.593
+
+2.02
+
+0.065 [
+0.057, 
+0.074]
+
+Perplexity v1.3 (A)
+
+0.691
+
+0.333
+
+0.577
+
+0.618
+
+0.592
+
+1.34
+
+0.064 [
+0.055, 
+0.073]
+
+Cohere Rerank 4 Pro
+
+0.702
+
+0.294
+
+0.577
+
+0.622
+
+0.591
+
+5.31
+
+0.063 [
+0.054, 
+0.072]
+
+Perplexity v1.2 (C)
+
+0.671
+
+0.347
+
+0.586
+
+0.625
+
+0.591
+
+1.17
+
+0.063 [
+0.054, 
+0.072]
+
+Nemotron 3.5 Rerank 8B
+
+0.705
+
+0.252
+
+0.583
+
+0.627
+
+0.589
+
+3.13
+
+0.061 [
+0.052, 
+0.069]
+
+Qwen3 Reranker 8B
+
+0.688
+
+0.258
+
+0.602
+
+0.601
+
+0.583
+
+14.25
+
+0.055 [
+0.047, 
+0.065]
+
+StartLux v1.1 9B (A)
+§
+
+0.684
+
+0.317
+
+0.555
+
+0.611
+
+0.579
+
+0.00
+
+0.051 [
+0.043, 
+0.060]
+
+Cohere Rerank 4 Fast
+
+0.691
+
+0.289
+
+0.562
+
+0.599
+
+0.577
+
+4.25
+
+0.049 [
+0.040, 
+0.058]
+
+GPT-6 Luna (C)
+
+0.639
+
+0.291
+
+0.580
+
+0.586
+
+0.561
+
+5.49
+
+0.033 [
+0.024, 
+0.043]
+
+Perplexity Flash v1.3 (C)
+
+0.683
+
+0.296
+
+0.494
+
+0.605
+
+0.557
+
+0.58
+
+0.029 [
+0.020, 
+0.039]
+
+Gemini Decision 1 (C)
+
+0.685
+
+0.317
+
+0.432
+
+0.586
+
+0.539
+
+4.82
+
+0.011 [
+0.001, 
+0.023]
+
+Perplexity Flash v1.2 (C)
+
+0.673
+
+0.255
+
+0.457
+
+0.592
+
+0.534
+
+0.58
+
+0.006 [
+0.004, 
+0.016]
+
+bge-reranker-v2-m3
+
+0.655
+
+0.167
+
+0.546
+
+0.554
+
+0.532
+
+0.68
+
+0.004 [
+0.004, 
+0.013]
+
+Google’s semantic ranker
+
+0.678
+
+0.162
+
+0.487
+
+0.578
+
+0.528
+
+1.00
+
+Cohere Rerank 3.5
+
+0.668
+
+0.215
+
+0.444
+
+0.584
+
+0.521
+
+1.59
+
+0.007 [
+0.016, 
+0.003]
+
+Drex Max v1.1 (C)
+
+0.567
+
+0.204
+
+0.506
+
+0.610
+
+0.507
+
+1.75
+
+0.021 [
+0.031, 
+0.011]
+
+First stage only
+
+0.519
+
+0.214
+
+0.507
+
+0.579
+
+0.485
+
+0.00
+
+0.043 [
+0.054, 
+0.031]
+
+Table 7: 
+Google’s semantic ranker against 20 of the other 31 systems on the 14 sets it ran, which are five short-passage sets (TREC DL 2019, TREC DL 2020, TREC-COVID, NFCorpus, SciFact), two BRIGHT sets (Biology, LeetCode), the four German long-document sets (the other systems at 8,192 tokens) and the three chunk sets. Mean nDCG@10 per group and over all 14 sets, sorted by the mean over all 14 sets. $/1k: cost per 1,000 queries on these sets. vs Google: the system’s mean over the 14 sets minus Google’s, with its 95% interval. First stage only: the first stage that produced the candidates (BM25, or an embedding model for two of the German sets and for the chunks), without reranking. Bold: best of the rows shown. Every system with a public API price is shown at that price, also where the runs used a free offer or ran self-hosted. 
+§
+ self-hosted, no known public price (shown at $0, without the cost of hardware or power).
+
+On these 14 sets, 23 of the 31 systems are significantly better than Google’s semantic ranker, and three are worse. Perplexity v1.3 with multiple choice is ahead of it by 0.069 [0.060, 0.079] at $1.17 per 1,000 queries, against Google’s list price of $1.00 
+[
+23
+]
+. Even the small Perplexity Flash v1.3 is significantly better.
+
+5.7 
+Cost
+
+Table 
+8
+ gives the cost of one pass over the 35 test sets. All 31 systems together cost $488.60 at list prices. Of this, $59.88 was not charged. The parts below are rounded separately and add up to $59.89. They are $17.04 for Nemotron 3.5 Rerank 8B on OpenRouter’s free tier, $16.93 for Perplexity v1.3 as well as Perplexity Flash v1.3 on their free launch offer, $20.84 on the free starting credit for Drex Max v1.1 (both setups), $3.76 for the self-hosted bge-reranker-v2-m3 and $1.32 for requests to Gemini Decision 1 on Google’s free tier. Table 
+17
+ in the appendix lists every set. The cheapest systems with a price are Perplexity Flash v1.2 and Perplexity Flash v1.3, at $3.15 each for all 35 sets. The most expensive is Qwen3 Reranker 8B, which costs $75.75 at its OpenRouter price.
+
+System
+
+DL
+
+BEIR
+
+BRIGHT
+
+German
+
+Chunks
+
+Full
+
+Total
+
+$/1k
+
+Solar Decide Flash (A)
+
+0.47
+
+9.77
+
+11.90
+
+18.12
+
+3.16
+
+7.12
+
+50.54
+
+8.69
+
+GPT-6 Luna (C)
+
+0.09
+
+4.09
+
+3.97
+
+13.39
+
+2.19
+
+5.67
+
+29.41
+
+4.66
+
+Gemini Decision 1 (C)
+
+0.09
+
+4.07
+
+4.52
+
+11.60
+
+2.26
+
+5.24
+
+27.77
+
+4.39
+
+Drex v2.0 (A)
+
+0.08
+
+2.90
+
+4.30
+
+8.66
+
+1.45
+
+3.39
+
+20.77
+
+3.44
+
+Jev 1.14 (A)
+
+0.16
+
+3.68
+
+4.51
+
+7.13
+
+1.25
+
+2.96
+
+19.69
+
+3.36
+
+Morph Reflex (A)
+
+0.09
+
+2.51
+
+3.33
+
+6.18
+
+1.06
+
+2.53
+
+15.69
+
+2.62
+
+Liquid d1-ultra (A)
+
+0.06
+
+2.12
+
+3.15
+
+6.16
+
+1.02
+
+2.39
+
+14.91
+
+2.49
+
+Microsoft Decision 1 (A)
+
+0.06
+
+2.07
+
+3.11
+
+6.10
+
+1.02
+
+2.37
+
+14.74
+
+2.45
+
+Mercury Decide (A)
+
+0.07
+
+2.15
+
+3.10
+
+5.73
+
+0.97
+
+2.36
+
+14.37
+
+2.40
+
+elephant-1 (A)
+
+0.08
+
+2.15
+
+2.98
+
+5.19
+
+0.89
+
+1.96
+
+13.26
+
+2.24
+
+Drex Max v1.1 (A)
+
+0.06
+
+1.76
+
+2.47
+
+4.43
+
+0.76
+
+1.89
+
+11.37
+
+1.91
+
+Drex Max v1.1 (C)
+
+0.03
+
+1.30
+
+1.35
+
+4.29
+
+0.71
+
+1.79
+
+9.47
+
+1.50
+
+Perplexity v1.2 (A)
+
+0.04
+
+1.17
+
+1.65
+
+2.96
+
+0.51
+
+1.26
+
+7.58
+
+1.27
+
+Perplexity v1.3 (A)
+
+0.04
+
+1.13
+
+1.61
+
+2.95
+
+0.50
+
+1.25
+
+7.48
+
+1.25
+
+Liquid d1 (A)
+
+0.03
+
+1.01
+
+1.50
+
+2.93
+
+0.49
+
+1.18
+
+7.14
+
+1.19
+
+Perplexity v1.2 (C)
+
+0.02
+
+0.87
+
+0.88
+
+2.86
+
+0.47
+
+1.21
+
+6.30
+
+0.99
+
+Perplexity v1.3 (C)
+
+0.02
+
+0.87
+
+0.88
+
+2.86
+
+0.47
+
+1.20
+
+6.30
+
+0.99
+
+Liq

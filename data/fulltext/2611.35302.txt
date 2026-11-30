@@ -1,0 +1,2960 @@
+UniCoRn: A Benchmark for Unified Compression and Reranking
+https://arxiv.org/abs/2611.35302
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+UniCoRn
+: A Benchmark for Unified Compression and Reranking
+
+Grace Byun
+
+†
+†
+thanks: 
+Equal contribution.
+†
+†
+thanks: 
+Work done during an internship at Cohere.
+
+Affiliation: 
+Emory University
+
+Affiliation: 
+Cohere
+
+  
+
+Clifton Poth
+1
+1
+footnotemark: 
+
+1
+
+Affiliation: 
+Cohere
+
+  
+
+Carlos Lassance
+
+Affiliation: 
+Cohere
+
+  
+
+Nils Reimers
+
+Affiliation: 
+Cohere
+
+Abstract
+
+Reranking and context compression are complementary strategies for identifying relevant document context in retrieval-augmented generation.
+Despite recent methods that combine both, their joint evaluation remains limited. Existing benchmarks measure end-task accuracy in clean retrieval settings, revealing little about why methods fail or how compression interacts with reranking. We introduce 
+UniCoRn
+, a three-tier benchmark for unified evaluation of compression and reranking. The first tier, unit testing, isolates compression failure modes under controlled, retrieval-free settings. The second-tier, integration testing, evaluates reranking and compression over a fixed retrieval pool spanning 17 datasets, 10 domains, and 5 languages. The final, system testing, measures robustness inside search agents with dynamic retrieval. Further, we introduce metrics for preservation of answer-critical evidence and reranking-pruning alignment. We evaluate 11 compression methods while training models for both hard and soft compression, enabling a direct comparison between the two regimes.
+
+1 
+Introduction
+
+Large language models (LLMs) offer context windows of hundreds of thousands of tokens, but often fail to exploit them effectively 
+(
+Liu et al., 2024
+; 
+Hong et al., 2025
+)
+.
+In Retrieval-Augmented Generation (RAG) 
+(
+Lewis et al., 2020
+)
+, reranking effectively reduces the 
+number
+ of documents, but not the 
+size
+ of each, so large spans of irrelevant text still reach the LLM, degrading answer quality and increasing cost.
+Combining reranking with context compression has been proposed as a natural solution 
+(
+Chirkova et al., 2025
+)
+.
+
+A wide range of context compression methods have been introduced (
+Wang et al. (2023)
+; 
+Jiang et al. (2024)
+; 
+Louis et al. (2026)
+; 
+inter alia
+).
+Their evaluation, however, remains underdeveloped. Many are tested on classic RAG benchmarks built from standardized Wikipedia corpora 
+(
+Petroni et al., 2021
+)
+, whereas production documents are far more diverse: noisy, of varying length, drawn from specialized domains, and laden with tables and formatting artifacts. Evaluations also tend to be fragmented, reporting only end-task accuracy and rarely revealing 
+why
+ a method fails. Crucially, none of the benchmarks measures compression and reranking jointly: a compressor is scored on retrieval quality without inspecting which evidence it discards.
+
+module under test
+1.
+ Unit test
+RETRIEVAL-FREE
+User query
+No retrieval step
+absent
+single-doc per query
+COMPRESSOR
+rerank + compress
+compressed doc
+Generator
+LLM judge
+2.
+ Integration test
+RETRIEVAL-FIXED
+User query
+Dense retriever
+frozen
+50 fixed candidates
+COMPRESSOR
+rerank + compress
+top-5 compressed docs
+Generator
+LLM judge
+3.
+ System test
+RETRIEVAL-DYNAMIC
+Agent sub-query
+Dense retriever
+live
+50 candidates (this call)
+COMPRESSOR
+rerank + compress
+top-5 snippets
+Agent
+LLM judge
+re-query next call
+
+Figure 1: 
+Three tiers for evaluating context compression. The compressor is held
+fixed across tiers; only the retrieval regime changes, from absent, to computed
+once and frozen, to produced live on every agent call.
+
+We introduce 
+UniCoRn
+, a benchmark that evaluates compression and reranking quality across three tiers and on domains relevant to real-world enterprise settings. The 
+Unit Test
+ probes a compressor in isolation on controlled, retrieval-free inputs, exposing failure modes over evidence position, distractors, length, and language. The 
+Integration Test
+ freezes a realistic pool shared across methods, measuring rerank-and-compress quality on diverse data. The 
+System Test
+ embeds the compressor in a live search agent, where the output of the former searches shapes later queries, stressing robustness under compounding, closed-loop errors. We further propose two diagnostic metrics beyond end-task accuracy: whether the evidence needed to answer survives compression, and whether a method’s reranking decisions and its compression rate agree on document relevance.
+
+We evaluate a diverse set of publicly available hard and soft compression methods on our benchmark to obtain a comprehensive picture of their strengths and weaknesses. Because existing methods are trained with various base models and data, direct comparisons between the two compression regimes are difficult. We therefore train hard and soft baselines using matched base models and training data. With targeted improvements to the training setup, our hard compression model surpasses all prior baselines, and our soft model surpasses the prior soft baseline.
+
+Our main contributions are as follows:
+
+•
+
+We introduce 
+UniCoRn
+1
+1
+
+1
+
+https://huggingface.co/datasets/unicorn-rerank/unicorn-benchmark
+2
+2
+
+2
+
+https://github.com/byunsj/unicorn-benchmark
+ for evaluating ranking and compression quality over three tiers from unit testing to end-to-end system testing.
+
+•
+
+We evaluate various compression methods on 
+UniCoRn
+, isolating their strengths and weaknesses in realistic and noisy settings.
+
+•
+
+We train and release directly comparable hard
+3
+3
+
+3
+
+https://huggingface.co/unicorn-rerank/unicorn-comp-h
+ and soft
+4
+4
+
+4
+
+https://huggingface.co/unicorn-rerank/unicorn-comp-s
+ compression baselines that define the current Pareto frontier on our benchmark.
+
+2 
+Background and Related Work
+
+Context Compression.
+
+Context compression methods can be broadly categorized into two main regimes. 
+Hard compression
+ methods operate in the token space and reduce the number of tokens passed to the decoder model. Hard compression can be 
+abstractive
+ 
+Xu et al. (2024)
+; 
+Yoon et al. (2024)
+, where the compressor model generates a short summary of the document to compress, or 
+extractive
+, where the compressor selects spans to pass to the decoder on a token-level 
+(
+Pan et al., 2024
+; 
+Jiang et al., 2024
+)
+ or sequence-level 
+(
+Hwang et al., 2024
+; 
+Mohamed et al., 2026
+; 
+Do et al., 2026
+; 
+Xu et al., 2024
+)
+. 
+Soft compression
+ methods operate in the latent space of the decoder 
+(
+Cheng et al., 2024
+; 
+Rau et al., 2025
+; 
+Louis et al., 2025
+; 
+Louis et al., 2026
+; 
+Li et al., 2026
+; 
+Pilchen et al., 2026
+)
+ and aim to compress relevant context into vector representations.
+
+In a RAG setting, context compression can either be 
+query-aware
+, i.e., dependent on the search query, or 
+query-agnostic
+. Query-aware compression naturally fits with the reranking stage in retrieval pipelines, which is often realized by cross-encoders 
+(
+Nogueira et al., 2019
+; 
+Lin et al., 2020
+)
+.
+Other work integrates reranking into the generator itself 
+(
+Yu et al., 2024b
+)
+, but still passes each selected document in full.
+Recent work has started to leverage the synergy between reranking and compression 
+(
+Déjean and Clinchant, 2026
+)
+, and our benchmark sits exactly at this intersection.
+
+RAG Benchmarks.
+
+Retrieval benchmarks comprehensively evaluate systems across diverse domains and languages 
+(
+Thakur et al., 2021
+; 
+Zhang et al., 2023
+; 
+Muennighoff et al., 2023
+)
+.
+More recent benchmarks focus on various aspects of RAG, such as challenging technical 
+(
+Thakur et al., 2026
+)
+ and enterprise 
+(
+Loison et al., 2026
+)
+ documents, multi-hop 
+(
+Tang and Yang, 2024
+)
+, reasoning 
+(
+SU et al., 2025
+)
+, and deep research 
+(
+Chen et al., 2025
+)
+. Diagnostic frameworks further analyze RAG beyond end-task accuracy, either with fine-grained metrics for the retriever and generator 
+(
+Ru et al., 2024
+)
+ or by studying how retriever, reranker, and reader configurations interact 
+(
+Hsia et al., 2025
+)
+, but none of them treats compression as a separate component.
+Our benchmark complements these works by explicitly focusing on context compression as a new dimension to evaluate.
+
+3 
+Evaluation Settings
+
+Setting
+
+Retrieval
+
+Context Control
+
+Scale
+
+What it evaluates
+
+Unit Test
+
+Free
+
+Full; position, distractors, length, language are experimenter-set
+
+100 (10 Q types 
+ 10)
+
+Mechanistic failure modes of the compressor alone
+
+Integration Test
+
+Fixed
+
+Realistic but frozen; identical pre-retrieved pool
+
+12,775 (10 domains, 5 languages)
+
+Generalization across domain, language, document length
+
+System Test
+
+Dynamic
+
+Live; the compressor’s output shapes the agent’s next query
+
+1,076 (2 domains, variable # calls)
+
+End-to-end robustness under compounding, closed-loop errors
+
+Table 1: 
+UniCoRn
+ Tiers. Retrieval regime varies across tiers: a single document with no retrieval (
+Unit
+), a fixed pool retrieved once and shared across methods (
+Integration
+), or documents retrieved turn-by-turn by a live agent reacting to the compressor’s own output (
+System
+).
+
+UniCoRn
+ mirrors the
+software-testing pyramid: 
+Unit Test
+, 
+Integration Test
+, and
+
+System Test
+.
+The one technical variable that changes across tiers is how the compressor’s input documents are obtained, so we tag each tier with its retrieval regime, 
+retrieval-free
+, 
+retrieval-fixed
+, or 
+retrieval-dynamic
+. See Figure 
+1
+ and Table 
+1
+.
+
+3.1 
+Unit Test (Retrieval-Free)
+
+This tier removes retrieval altogether. Context is manually assembled to target one specific failure mode, so any failure is
+attributable to the compressor itself rather than to what was retrieved. We build 10 queries for each of 10 diagnostic query types, for a
+total of 100 queries (Table 
+2
+), each isolating one
+mechanism that a compressor could plausibly get wrong (e.g., evidence split across two widely separated positions, or a
+same-topic adversarial distractor).
+Refer to Appendix 
+F.1
+ and
+Table 
+17
+ for details on data construction.
+
+Query Type
+
+Source
+
+Multi-hop Long
+
+HotpotQA (bridge)
+
+Numerical Tables
+
+FinQA, Wikipedia
+
+Scattered Evidence
+
+arXiv papers
+
+Information Density
+
+SQuAD v1.1, Wikipedia
+
+Adversarial Distractor
+
+HotpotQA
+
+Contextualized
+
+Quoref
+
+Union
+
+Wikipedia
+
+Summarization
+
+Wikipedia
+
+Ugly Formatting
+
+FinQA, Wikipedia
+
+Cross-lingual
+
+ViDoRe-FR, KorQuAD, JSQuAD
+
+Table 2: 
+Unit Test
+: ten query types and source datasets.
+Details and citations are in Table 
+17
+
+(Appendix 
+F
+).
+
+3.2 
+Integration Test (Retrieval-Fixed)
+
+This tier plugs the compressor into the full
+rerank 
+ compress 
+ generate 
+ judge pipeline.
+Tasks are selected to represent diverse domains with a focus on noisy, real-world and enterprise data (Table 
+3
+).
+Retrieval is computed once per query and held
+fixed. Cohere Embed-4 
+(
+Cohere, 2025a
+)
+ returns the top-50 candidates, with any missing gold document manually inserted to ensure its inclusion. All methods rerank
+and compress this same 50-document pool down to their own top-5. Relative to the Unit Test, this tier trades fine-grained failure
+attribution for realism such as genuine document noise, different languages, and long documents.
+
+Dataset
+
+Lang.
+
+Domain
+
+Query Type
+
+#Q
+
+Highlighted aspect
+
+ViDoRe V3
+
+(
+Loison et al., 2026
+)
+
+En
+
+Computer Science, Finance, HR, Industrial, Pharmaceuticals
+
+Document-grounded (extractive, numerical, boolean, multi-hop)
+
+1,489
+
+Enterprise domains; PDF 
+ Markdown
+
+Fr
+
+Energy, Finance, Physics
+
+Document-grounded
+
+930
+
+Multilingual
+
+Academic Papers (New)
+
+(
+Alican Acar, 2024
+)
+
+En
+
+arXiv scientific papers
+
+Numbers/metrics, Entities, Multi-hop logic
+
+372
+
+Long docs; synthetically generated from ArXiver
+
+JSQuAD
+
+(
+Kurihara et al., 2022
+)
+
+Ja
+
+Wikipedia
+
+Extractive
+
+200
+
+Multilingual
+
+KorQuAD
+
+(
+Kim et al., 2020
+)
+
+Ko
+
+Wikipedia
+
+Extractive
+
+100
+
+Multilingual; HTML 
+ MD
+
+KLUE-MRC
+
+(
+Park et al., 2021
+)
+
+Ko
+
+News, Wikipedia
+
+Extractive
+
+200
+
+Multilingual
+
+LegalQuAD
+
+(
+Hoppe et al., 2021
+)
+
+De
+
+Legal
+
+Extractive
+
+200
+
+Multilingual, Legal
+
+FinQA
+
+(
+Chen et al., 2021
+)
+
+En
+
+Finance; earnings reports
+
+Numerical reasoning
+
+1,138
+
+Tables (hard to compress) & Calculation
+
+HotpotQA
+
+(
+Yang et al., 2018
+)
+
+En
+
+Wikipedia
+
+Multi-hop (2-hop)
+
+7,405
+
+Multi-hop reasoning
+
+Enterprise RAG Bench
+
+(
+Sun et al., 2026
+)
+
+En
+
+Simulated enterprise docs (Slack, Jira, Confluence)
+
+Constrained, Semantic, Conflicting info, …
+
+470
+
+Realistic enterprise RAG
+
+ConditionalQA
+
+(
+Sun et al., 2022
+)
+
+En
+
+Public policy
+
+Extractive, boolean, conditional, multi-hop
+
+271
+
+Scenario descriptions, conditional answers
+
+Total
+
+10 domains, 5 languages
+
+12,775
+
+Table 3: 
+Integration Test
+ datasets. All examples provide a pre-retrieved candidate pool (with the gold document guaranteed within the top-50 candidates) and gold-evidence span annotations. (Academic Paper is the sole exception that uses a fixed 10-document pool; Appendix 
+B
+).
+
+3.3 
+System Test (Retrieval-Dynamic)
+
+The System Test embeds the compressor inside a live search agent that issues its
+own queries over multiple turns and decides, based on what the compression model returns,
+whether to answer or search again.
+Retrieval is no longer fixed, so any passage the compressor processes incorrectly can steer the agent toward a worse follow-up query, letting errors compound turn over turn in ways invisible to single-shot evaluation. This tier spans two complementary settings drawn from existing agentic
+benchmarks: open-domain web browsing over a large, heterogeneous corpus
+(BrowseComp-Plus 
+(
+Chen et al., 2025
+)
+) and
+structured, table- and number-heavy enterprise document QA
+(OfficeQA 
+(
+Databricks, 2025
+; 
+Opsahl-Ong et al., 2026
+)
+), for a
+combined 1,076 queries.
+
+Following 
+Chen et al. (2025)
+, the baseline passes the top-5 retrieved documents to the agent without reranking or compression. We use Qwen3-Embedding-8B over the pre-built BrowseComp-Plus index for retrieval and gpt-oss-120B as the agent. OfficeQA follows the same protocol with Embed v4 as the retriever.
+For all compressors we use the recommended thresholds, and conservative settings only when these compress too aggressively (Appendix 
+H.1
+). For OfficeQA we mainly report exact and numeric-tolerance accuracy following 
+Databricks (2025)
+. LLM-judge results are in Appendix 
+H.2.2
+.
+More details in Appendix 
+H.1
+.
+
+4 
+Metrics
+
+UniCoRn
+ uses LLM judge scores as the main quality metric across tiers.
+
+Evidence Recall
+ and 
+Ranking-Compression Alignment
+ are introduced as additional diagnostic metrics.
+
+LLM Judge.
+
+Across all tiers, generated answers are
+scored by an LLM judge (Qwen3.5-35B-A3B, 
+Qwen Team (2026)
+) against reference answers. See Appendix 
+E
+ for
+prompting details and robustness of judge selection.
+
+Evidence Recall.
+
+End-task accuracy alone cannot tell whether a compressor discarded the
+information needed to answer. Evidence Recall measures the fraction of gold evidence that survives compression.
+Three datasets (ConditionalQA, HotpotQA and LegalQuAD) provide native evidence annotations that are used directly.
+For all remaining datasets, evidence spans are annotated by an ensemble of two LLMs:
+a span selected by both models gets weight 
+, a span selected by one gets 
+, and the metric is
+the weight of preserved spans divided by the weight of all gold spans. This
+rewards consensus evidence more while still crediting single-model spans.
+A human-annotated subset validates the LLM annotations
+(Appendix 
+C
+).
+
+Ranking–Compression Alignment.
+
+Ideally, ranking and compression should agree and the top-ranked document should not be emptied entirely. We report three diagnostics
+(Table 
+11
+). 
+M1, top-1 empty rate
+: the fraction of
+queries for which compression completely removes the rank-1 document. 
+M2, rank alignment
+: per query, the Spearman agreement
+between the reranker order and the order induced by token retention
+
+, averaged over queries. 
+M3,
+downstream impact
+: the gap in mean judge accuracy between queries whose
+rank-1 document stays nonempty and those whose rank-1 document is emptied (Appendix 
+D.1
+).
+
+Model (threshold, comp %)
+
+Multi-hop
+
+Numeric
+
+Scattered
+
+Info-dens.
+
+Adversar.
+
+Context.
+
+Union
+
+Summariz.
+
+Ugly-fmt
+
+X-lingual
+
+Avg.
+
+Unpruned (Oracle)
+
+0.77
+
+0.99
+
+0.97
+
+1.00
+
+1.00
+
+1.00
+
+0.97
+
+0.35
+
+0.90
+
+0.96
+
+0.89
+
+Comp-H (ours)
+ (
+0.4, 75%)
+
+0.52
+
+1.00
+
+0.78
+
+1.00
+
+1.00
+
+0.72
+
+0.92
+
+0.45
+
+0.87
+
+0.71
+
+0.80
+
+Comp-S (ours)
+ (94%)
+
+0.03
+
+0.71
+
+0.15
+
+0.81
+
+0.60
+
+0.76
+
+0.23
+
+0.75
+
+0.80
+
+0.24
+
+0.51
+
+Semantic Highlight (
+0.1, 76%)
+
+0.65
+
+1.00
+
+0.74
+
+1.00
+
+1.00
+
+0.41
+
+0.88
+
+0.51
+
+0.89
+
+0.83
+
+0.79
+
+OpenProvence (
+0.2, 76%)
+
+0.71
+
+0.88
+
+0.71
+
+1.00
+
+1.00
+
+0.71
+
+0.88
+
+0.36
+
+0.89
+
+0.71
+
+0.78
+
+Provence (
+0.2, 74%)
+
+0.32
+
+0.93
+
+0.71
+
+1.00
+
+0.80
+
+0.62
+
+0.89
+
+0.48
+
+0.90
+
+0.70
+
+0.73
+
+DSLR-Zerank (
+0.3, 73%)
+
+0.51
+
+1.00
+
+0.62
+
+1.00
+
+0.90
+
+0.33
+
+0.78
+
+0.48
+
+0.89
+
+0.78
+
+0.73
+
+Sentinel (
+0.3, 72%)
+
+0.80
+
+0.88
+
+0.63
+
+1.00
+
+0.90
+
+0.73
+
+0.45
+
+0.39
+
+0.70
+
+0.67
+
+0.72
+
+RECOMP (
+0.5, 68%)
+
+0.41
+
+0.90
+
+0.52
+
+0.90
+
+0.81
+
+0.61
+
+0.23
+
+0.33
+
+0.60
+
+0.03
+
+0.53
+
+XProvence (
+0.3, 78%)
+
+0.03
+
+0.42
+
+0.06
+
+0.91
+
+0.70
+
+0.64
+
+0.70
+
+0.60
+
+0.71
+
+0.51
+
+0.53
+
+Oscar (94%)
+
+0.02
+
+0.33
+
+0.05
+
+0.87
+
+0.90
+
+0.80
+
+0.25
+
+0.41
+
+0.42
+
+0.11
+
+0.42
+
+LLMLingua-2 (
+0.2, 76%)
+
+0.17
+
+0.32
+
+0.09
+
+0.47
+
+0.12
+
+0.41
+
+0.20
+
+0.51
+
+0.43
+
+0.31
+
+0.30
+
+Keyword Snippet (86%)
+
+0.03
+
+0.32
+
+0.07
+
+0.41
+
+0.21
+
+0.42
+
+0.01
+
+0.18
+
+0.12
+
+0.42
+
+0.22
+
+LongLLMLingua (
+0.2, 65%)
+
+0.05
+
+0.13
+
+0.04
+
+0.33
+
+0.22
+
+0.23
+
+0.06
+
+0.07
+
+0.31
+
+0.13
+
+0.15
+
+Table 4: 
+Per-query-type judge accuracy on the 
+Unit Test
+ at matched compression ratio (each at the threshold closest to
+75%). Comp-S, Oscar and Keyword Snippet expose no keep-threshold and therefore appear as
+single points (compression ratio in parentheses); for the two soft compressors this is
+the nominal rate-16 figure. Blue outline marks the best pruning model per column, ties included.
+
+5 
+Compression Methods
+
+This section first presents evaluated existing methods and then our own trained baselines.
+
+5.1 
+Existing Public Baselines
+
+We compare different existing baselines including hard and soft compression. Provence 
+(
+Chirkova et al., 2025
+)
+, XProvence 
+(
+Mohamed et al., 2026
+)
+, OpenProvence 
+(
+Tateno, 2025
+)
+, Semantic Highlight 
+(
+Zilliz, 2026
+)
+, LLMLingua-2 
+(
+Pan et al., 2024
+)
+, LongLLMLingua 
+(
+Jiang et al., 2024
+)
+, Sentinel 
+(
+Zhang et al., 2026
+)
+, RECOMP 
+(
+Xu et al., 2024
+)
+, DSLR 
+(
+Hwang et al., 2024
+)
+ 
+5
+5
+
+5
+
+              
+              
+              
+            We use Zerank-2 as reranker for DSLR, following 
+ZeroEntropy (2026)
+.
+, and OSCAR 
+(
+Louis et al., 2026
+)
+.
+We additionally include Keyword Snippet, a rule-based baseline that scores spans by
+query-term overlap and applies no learned model. See Table 
+7
+ in Appendix 
+A
+ for details.
+
+For Integration and System Tests, we keep the top-5 of the 50 retrieved
+candidates by each method’s document-level score. Semantic Highlight,
+LLMLingua-2, Sentinel, RECOMP, OSCAR, and Comp-S produce no ranking signal,
+so we rerank their candidates with 
+bge-reranker-v2-m3
+ 
+(
+Chen et al., 2024
+)
+ before
+compression. For Unit and Integration Tests, all methods feed their retained text to a shared
+generator, Qwen3.5-9B 
+(
+Qwen Team, 2026
+)
+, except OSCAR, which decodes with its own trained
+model.
+
+5.2 
+Matched Hard and Soft Compression
+
+Existing baselines use a wide variety of base models and training corpora.
+To allow for a more direct comparison between the hard and soft compression regimes, we train our own hard (
+Comp-H
+) and soft (
+Comp-S
+) compressor baselines using identical base model, generator and training data.
+
+Compressor.
+
+Both compression regimes share the same pre-trained base. We select BidirLM-0.6B 
+(
+Boizard et al., 2026
+)
+, a Qwen decoder adapted to a bidirectional encoder by continued pre-training.
+For Comp-H, we follow the setup of 
+Chirkova et al. (2025)
+ with a per-token relevance prediction head and a per-sequence reranking head.
+For Comp-S, we follow 
+Louis et al. (2026)
+ in appending learnable memory tokens to the compressor input.
+
+Training data.
+
+The first pool of training data, shared with many public baselines, primarily contains queries and documents sourced from web search and Wikipedia, such as MSMarco 
+(
+Bajaj et al., 2016
+)
+ or Natural Questions 
+(
+Kwiatkowski et al., 2019
+)
+, extended by similar multilingual data.
+We extend this data by a second pool that consists of publicly available corpora of parsed PDF documents, such as from ColPali 
+(
+Faysse et al., 2025
+)
+.
+Each training sample consists of query, positive, and mined hard negative documents.
+Details on the exact training datasets used can be found in Appendix 
+I.1
+.
+
+For Comp-H, we derive sequence level relevance annotations from an LLM teacher.
+To support diverse and multilingual documents, all text is segmented with the model-based method proposed in 
+Frohmann et al. (2024)
+.
+We add rule-based segmentation for splitting tables into rows.
+All segmented documents are then annotated with Qwen3.5-27B 
+(
+Qwen Team, 2026
+)
+ with reasoning enabled.
+For Comp-S, we augment all training samples with answers by the generator from the non-compressed documents.
+For reranking, we obtain teacher scores by scoring all samples with Cohere Rerank 4 Pro 
+(
+Cohere, 2025b
+)
+.
+As a last preparation step, we filter all training sets to remove samples with low consistency between the span relevance and the reranking teacher.
+See Appendix 
+I.2
+ for details on filtering and Appendix 
+I.3
+ for training details.
+
+6 
+Results & Analysis
+
+Gold Oracle (0.73)
+Compression Ratio (%)
+Avg. Answer Accuracy
+Compression Ratio (%)
+Evidence Recall (%)
+Keyword
+LongLLMLingua
+Provence
+XProvence
+DSLR-Zerank
+BGE-M3
+OpenProvence
+Comp-H
+Rerank nDCG@5
+
+2
+
+Figure 2: 
+Average answer accuracy (
+left
+), evidence recall (
+middle
+), and
+reranking nDCG@5 (
+right
+) on the 17 
+Integration Test
+ datasets. Open
+circles mark each reranker’s no-pruning top-5 baseline, and the gold-oracle line is the
+setting where full gold documents are given. Soft compressors produce no readable
+text and thus no evidence recall, so they appear only on the left. Evidence recall counts a gold
+evidence sentence that survives in the kept context.
+Comp-H ranks evidence best in all three panels.
+
+EN Factoid / RAG
+
+Multilingual
+
+Vidore – EN
+
+Vidore – FR
+
+Model (config, ratio)
+
+Acad.
+
+ConQA
+
+FinQA
+
+Hotpot
+
+Enter.
+
+JSQ.
+
+KorQ.
+
+KLUE
+
+Legal
+
+CS
+
+Fin.
+
+HR
+
+Ind.
+
+Pharm.
+
+Energy
+
+Fin.
+
+Phys.
+
+Gold Oracle
+
+.95
+
+.76
+
+.55
+
+.87
+
+.83
+
+.96
+
+.84
+
+.88
+
+.83
+
+.69
+
+.64
+
+.61
+
+.62
+
+.58
+
+.63
+
+.58
+
+.55
+
+Comp-H
+ (
+0.2, 75%)
+
+.92
+
+.66
+
+.41
+
+.46
+
+.59
+
+.92
+
+.75
+
+.76
+
+.75
+
+.66
+
+.55
+
+.58
+
+.54
+
+.52
+
+.60
+
+.54
+
+.55
+
+Comp-S
+ (94%)
+
+.16
+
+.48
+
+.07
+
+.42
+
+.33
+
+.61
+
+.18
+
+.25
+
+.33
+
+.62
+
+.37
+
+.37
+
+.39
+
+.33
+
+.42
+
+.34
+
+.50
+
+Oscar (94%)
+
+.12
+
+.40
+
+.04
+
+.69
+
+.12
+
+.49
+
+.07
+
+.17
+
+.07
+
+.57
+
+.24
+
+.28
+
+.34
+
+.32
+
+.22
+
+.16
+
+.26
+
+DSLR-Zerank (
+0.5, 75%)
+
+.72
+
+.66
+
+.27
+
+.23
+
+.41
+
+.92
+
+.58
+
+.49
+
+.57
+
+.51
+
+.44
+
+.45
+
+.39
+
+.46
+
+.53
+
+.43
+
+.53
+
+OpenProvence (
+0.2, 74%)
+
+.84
+
+.71
+
+.29
+
+.44
+
+.50
+
+.92
+
+.61
+
+.61
+
+.70
+
+.62
+
+.45
+
+.52
+
+.46
+
+.45
+
+.51
+
+.43
+
+.45
+
+Semantic HL (
+0.1, 77%)
+
+.80
+
+.63
+
+.26
+
+.42
+
+.55
+
+.92
+
+.72
+
+.62
+
+.77
+
+.59
+
+.47
+
+.51
+
+.44
+
+.50
+
+.55
+
+.49
+
+.53
+
+Provence (
+0.1, 74%)
+
+.78
+
+.62
+
+.22
+
+.35
+
+.47
+
+.91
+
+.47
+
+.51
+
+.51
+
+.62
+
+.42
+
+.47
+
+.44
+
+.49
+
+.46
+
+.40
+
+.49
+
+Sentinel (
+0.1, 77%)
+
+.75
+
+.54
+
+.22
+
+.47
+
+.35
+
+.83
+
+.39
+
+.52
+
+.61
+
+.38
+
+.38
+
+.36
+
+.32
+
+.44
+
+.42
+
+.39
+
+.46
+
+RECOMP (
+0.6, 70%)
+
+.69
+
+.45
+
+.17
+
+.18
+
+.32
+
+.82
+
+.55
+
+.67
+
+.40
+
+.59
+
+.34
+
+.31
+
+.35
+
+.35
+
+.34
+
+.24
+
+.37
+
+XProvence (
+0.3, 77%)
+
+.09
+
+.29
+
+.06
+
+.37
+
+.19
+
+.89
+
+.27
+
+.57
+
+.23
+
+.51
+
+.38
+
+.39
+
+.36
+
+.46
+
+.41
+
+.35
+
+.51
+
+LLMLingua-2 (
+0.2, 77%)
+
+.38
+
+.48
+
+.05
+
+.15
+
+.17
+
+.14
+
+.32
+
+.21
+
+.32
+
+.41
+
+.24
+
+.24
+
+.21
+
+.15
+
+.29
+
+.27
+
+.18
+
+LongLLMLingua (
+0.1, 64%)
+
+.15
+
+.24
+
+.05
+
+.42
+
+.13
+
+.47
+
+.05
+
+.06
+
+.10
+
+.20
+
+.16
+
+.15
+
+.18
+
+.24
+
+.15
+
+.15
+
+.25
+
+Keyword Snippet (80%)
+
+.07
+
+.13
+
+.05
+
+.27
+
+.12
+
+.92
+
+.31
+
+.41
+
+.24
+
+.17
+
+.13
+
+.13
+
+.20
+
+.24
+
+.14
+
+.15
+
+.26
+
+Table 5: 
+Integration Test
+ per-dataset judge accuracy at matched
+compression (
+75% target); each model is shown at its configuration
+closest to 75%. Comp-H outperforms other baselines in 13 out of 17 datasets. See Appendix 
+G
+.
+
+6.1 
+Unit Test
+
+Overview.
+
+Table 
+4
+ reports judge accuracy on each of the ten unit-test query types at matched compression.
+At the 
+75% compression point, margins among the top three are narrow.
+Comp-H is best or tied-best on five of the ten types and leads with 0.80, followed by Semantic Highlight (0.79) and OpenProvence (0.78). Sentinel (0.72) and RECOMP (0.53) rank below Provence and DSLR-Zerank (0.73), and all sentence-level methods stay far above LLMLingua-2, LongLLMLingua, and Keyword Snippet. Semantic Highlight matches or surpasses Comp-H at higher compression (Figure 
+8
+ in Appendix 
+F
+).
+
+Compressor failure modes.
+
+Unit Test controls the context construction process, so failures directly reflect limitations in compression rather than retrieval errors. Table 
+4
+ shows that compression difficulty is highly dependent on the structure of the required evidence. The types that are hard for every method break the same assumption: that the answer resides in the single most query-similar sentence, which is the signal most compressors rely on. In 
+contextualized
+ queries, the answer sentence often contains only a pronoun, while the referenced entity appears in an earlier sentence with low query similarity. Similarity-based compressors therefore discard the antecedent and break the coreference chain. 
+scattered
+ queries spread the required evidence over several spans that are all needed, so a compressor tuned to keep the top span returns a partial answer. 
+multi-hop Long
+ queries embed the two gold HotpotQA paragraphs inside a single 
+K-token document of distractor paragraphs, so removing either one breaks the reasoning chain. 
+cross-lingual
+ queries require relevance matching across languages, which is noisier and causes correct evidence to be discarded more often as compression increases. These failures are structural rather than model specific, which is why these categories remain challenging for most methods. On top of this, RECOMP drops to 0.03 on 
+cross-lingual
+, likely because its encoder is trained only on English NQ.
+
+Same average, different budgets.
+
+The average compression ratio hides how methods spread compression across query types. At the matched setting, every other sentence-level pruner removes over 99.6% of the 
+multi-hop Long
+ document (fewer than 500 of 128K tokens kept), while Sentinel removes 68–74% of every type and keeps about 38K tokens. Its top 
+multi-hop Long
+ score (0.80, above the unpruned 0.77) thus comes from keeping more context, not from more precise selection. We still match on the average ratio, since in practice one threshold is used for all inputs and the compressor decides how much to keep per document. Adapting this budget is part of what the benchmark measures.
+
+Where compression is beneficial.
+
+On 
+information density
+, 
+adversarial distractor
+, and 
+numerical tables
+, the best methods stay at the uncompressed ceiling while discarding most of the context, so here compression is essentially free. On 
+summarization
+, results look even better: the uncompressed setting reaches only 0.35 and almost every compression method passes it. These broad overview questions span multiple sub-topics and have no single answer-bearing span, and with the full context generators tend to elaborate on a few sub-topics rather than covering all of them. Compression removes redundant details, and the resulting answers cover the sub-topics more evenly. Two factors help: how much is removed — holding the model fixed, Comp-H improves from 0.45 at 
+0.4 to 0.62 at 
+0.9 — and the compression family, where Comp-S achieves the best performance (0.75). Soft compression summarizes the context into a dense paraphrase instead of selecting sentences, which is exactly what an overview question rewards. Detailed results and qualitative examples are in Appendix 
+F
+.
+
+BrowseComp-Plus
+
+OfficeQA
+
+Method
+
+Mode
+
+Acc.
+
+Recall
+
+Comp.%
+
+Search
+   
+ 
+
+Exact
+
+Recall
+
+Comp.%
+
+Search
+
+Baseline
+ 
+6
+6
+
+6
+
+                        
+                        
+                        
+                      For BrowseComp-Plus, we follow 
+Chen et al. (2025)
+ and truncate retrieved documents to the first 512 tokens. See Appendix 
+H.1.2
+ for analysis.
+
+Retrieval-only
+
+40.8
+
+46.0
+
+0
+
+9.6   
+ 
+
+38.3
+
+31.3
+
+27.2
+
+22.2
+
+39.7
+
+0
+
+5.0
+
+Rerank-only (BGE)
+
+45.9
+
+50.7
+
+0
+
+9.5   
+ 
+
+45.0
+
+39.1
+
+34.9
+
+29.4
+
+48.5
+
+0
+
+3.9
+
+Comp-H
+
+Compr-only
+
+47.2
+
+50.2
+
+ 
+98.3
+
+12.5   
+ 
+
+30.5
+
+23.2
+
+20.7
+
+16.3
+
+40.2
+
+ 
+83.8
+
+7.7
+
+Rerank+Compr.
+
+64.1
+
+65.6
+
+ 
+98.8
+
+10.5   
+ 
+
+41.9
+
+32.9
+
+26.8
+
+22.8
+
+59.8
+
+ 
+84.6
+
+6.7
+
+DSLR-Zerank
+
+Compr-only
+
+31.9
+
+42.3
+
+ 
+94.6
+
+12.4   
+ 
+
+31.4
+
+24.1
+
+19.2
+
+14.3
+
+39.8
+
+ 
+49.5
+
+6.0
+
+Rerank+Compr.
+
+44.6
+
+53.7
+
+ 
+95.8
+
+10.7   
+ 
+
+41.6
+
+35.5
+
+27.4
+
+22.9
+
+46.7
+
+ 
+37.8
+
+5.0
+
+OpenProvence
+
+Compr-only
+
+43.3
+
+47.2
+
+ 
+97.0
+
+11.9   
+ 
+
+32.9
+
+25.6
+
+20.3
+
+16.3
+
+39.5
+
+ 
+78.3
+
+7.7
+
+Rerank+Compr.
+
+56.3
+
+59.0
+
+ 
+97.4
+
+10.1   
+ 
+
+37.8
+
+27.2
+
+19.9
+
+17.5
+
+49.9
+
+ 
+79.2
+
+7.1
+
+Provence
+
+Compr-only
+
+38.6
+
+46.2
+
+ 
+96.3
+
+11.9   
+ 
+
+27.2
+
+20.7
+
+16.7
+
+15.0
+
+39.7
+
+ 
+80.1
+
+8.0
+
+Rerank+Compr.
+
+52.5
+
+58.1
+
+ 
+95.7
+
+11.6   
+ 
+
+29.3
+
+23.6
+
+19.1
+
+16.3
+
+43.7
+
+ 
+81.1
+
+8.0
+
+XProvence
+
+Compr-only
+
+26.9
+
+42.1
+
+ 
+88.2
+
+12.6   
+ 
+
+14.2
+
+10.6
+
+8.9
+
+7.7
+
+41.5
+
+ 
+94.3
+
+12.2
+
+Rerank+Compr.
+
+23.1
+
+37.3
+
+ 
+92.0
+
+12.6   
+ 
+
+16.3
+
+10.2
+
+7.8
+
+6.9
+
+51.0
+
+ 
+93.5
+
+12.0
+
+Semantic HL
+
+Compr-only
+
+41.9
+
+46.9
+
+ 
+96.4
+
+12.7   
+ 
+
+37.0
+
+30.1
+
+25.2
+
+19.5
+
+38.8
+
+ 
+44.4
+
+5.8
+
+Rerank+Compr.
+
+48.9
+
+53.1
+
+ 
+97.0
+
+11.3   
+ 
+
+39.8
+
+31.3
+
+26.0
+
+20.7
+
+46.6
+
+ 
+43.1
+
+4.8
+
+LLMLingua-2
+
+Compr-only
+
+28.9
+
+35.1
+
+ 
+46.2
+
+6.4   
+ 
+
+25.6
+
+18.3
+
+16.7
+
+13.8
+
+38.8
+
+ 
+36.8
+
+6.0
+
+Rerank+Compr.
+
+23.1
+
+32.5
+
+ 
+46.0
+
+4.7   
+ 
+
+28.6
+
+20.4
+
+15.9
+
+12.2
+
+46.9
+
+ 
+36.6
+
+5.2
+
+LongLLMLingua
+
+Compr-only
+
+16.5
+
+33.0
+
+ 
+48.6
+
+6.9   
+ 
+
+4.1
+
+1.2
+
+1.2
+
+0.8
+
+37.6
+
+ 
+42.5
+
+7.8
+
+Rerank+Compr.
+
+28.3
+
+43.1
+
+ 
+45.7
+
+7.9   
+ 
+
+5.7
+
+3.3
+
+2.0
+
+1.2
+
+41.9
+
+ 
+42.5
+
+7.9
+
+Table 6: 
+System Test
+ results with the gpt-oss-120B agent. Recall is the fraction of gold documents that the agent retrieves over the whole interaction. The bar in Comp.% is the percentage of retrieved tokens that the compressor removes. Search is the average number of search tool calls per query.
+
+6.2 
+Integration Test
+
+Overview.
+
+Figure 
+2
+ shows the average judge score and evidence recall against compression ratio, aggregated over 17 datasets.
+Multiple models start from similar no-compression baselines but drop differently as compression increases. Token-level compressors and keyword snippets drop fastest, reaching around 0.2 accuracy at about 75% compression.
+Comp-H defines the Pareto frontier in the accuracy–compression space. At about 75% compression, it keeps a judge score of 0.63, close to its no-compression baseline (0.68).
+
+Answer accuracy (%)
++rerank
+retrieval
+BrowseComp-Plus (open-web search)
+Compression Ratio (%)
++rerank
+retrieval
+Compression Ratio (%)
+Numeric accuracy (%)
+OfficeQA (enterprise docs)
+
+Comp-H  
+
+ DSLR  
+
+ OpenProv.  
+
+ Prov.  
+
+ XProv.  
+
+ SemHL  
+
+ LLMLingua-2  
+
+ LongLLMLingua  
+
+ Baseline (retrieval)  
+
+ Baseline (+rerank)
+
+Figure 3: 
+System Test (Left: BrowseComp-Plus, Right: OfficeQA)
+: answer accuracy vs. compression ratio using the 120B agent. Each method is shown at both operating points
+(
+ Rerank+Compress, 
+ Compress-only); 
+ and 
+ are the
+no-compression baselines (retrieval-only and rerank-only with BGE). On OfficeQA the marker is the exact
+numeric accuracy and the whisker above it reaches the accuracy within a 
+ tolerance;
+the two dashed lines there are drawn at the 
+ level of each baseline. Top-right is
+best: our model is alone in that corner on BrowseComp-Plus. On OfficeQA, no compressor
+recovers the rerank-only baseline, but Comp-H comes the closest to it and matches
+DSLR-Zerank while compressing about twice as much.
+
+Compression depends on answer structure.
+
+When answers require exact spans or structured values, fine-grained token-level compression can remove critical information. As in Table 
+5
+, on FinQA, every method performs below its typical level, but token-level compressors collapse (LLMLingua-2 and LongLLMLingua 0.05) compared with Comp-H (0.41). Token-level deletion removes decimal points and table delimiters, causing values to detach from row and column headers. Soft compression also fails here: replacing passages with a fixed number of memory embeddings forces the generator to regenerate rather than copy. Numeric values and proper names are easily lost under this constraint, so it struggles on numeric and entity-centric tasks (e.g., Academic Papers and FinQA).
+
+In contrast, soft compression is preferable when answers require semantic judgment or aggregation rather than verbatim extraction. On ViDoRe Computer Science boolean queries, Comp-S (0.94) and OSCAR (0.80) match or exceed the gold-document oracle (0.82) despite 94% compression (Appendix 
+G.1.3
+). Since Comp-S and OSCAR only run at a fixed rate (
+93.6%), we also compare all methods at a matched ratio (Table 
+19
+, Appendix 
+G
+). Boolean questions often depend on the overall meaning of passages rather than a single answer-bearing sentence, causing sentence-level pruning to discard useful context. This pattern mirrors the Unit Test, where soft compression is strong for summarization or contextualized queries requiring coreference resolution. The advantage of each strategy is thus not determined by task difficulty alone, but by how evidence is distributed and answers are structured. See Appendix 
+G.2
+ for examples.
+
+Ranking and compression can disagree.
+
+The Integration Test reveals that producing ranking scores and the
+pruning mask from the same model does not guarantee alignment between the two. Our alignment diagnostics make this clear:
+XProvence (
+0.3) removes all content from its rank-1 document for 33% of queries,
+achieving only 0.16 judge accuracy on these cases compared with 0.47 when the
+top-ranked document retains some content (Appendix 
+G.1.2
+).
+This pattern holds across methods: documents preserved by ranking can still be lost during compression, degrading answer quality.
+
+Evidence recall as a proxy for final quality.
+
+For sentence-level hard compression methods, evidence recall correlates strongly with judge accuracy across configurations (Pearson 
+,
+
+; partial 
+ controlling for compression ratio). The association also holds per query (pooled 
+, positive in all 17 datasets) and transfers to held-out datasets and compressors (Appendix 
+D.2
+), indicating that performance depends on which evidence spans are retained,
+not simply how much text is removed.
+Evidence recall can therefore compare sentence-level compressors without running generation, but it is not a per-query substitute for end-task accuracy.
+
+6.3 
+System Test
+
+BrowseComp-Plus.
+
+The results exhibit a two-stage pattern. Compression alone improves over the retrieval-only baseline for three evaluated systems including Comp-H, even though both operate on the same per-search top-5 budget (Table 
+6
+). This suggests that removing redundant context can help the agent exploit retrieved evidence more effectively rather than just reducing the input length. Interestingly, compression also increases interaction-level retrieval recall across many evaluated systems, suggesting that a more focused context helps the agent exploit search more effectively. Adding reranking further improves performance for most systems by improving both evidence quality and final answer accuracy. The pattern is not universal, however. For XProvence and LLMLingua-2, reranking lowers interaction-level recall. A likely reason
+is that a narrow reranker and an aggressive compressor remove too much together,
+leaving the agent with insufficient context to form a good next query. Such interactions are difficult to observe in static retrieval benchmarks because they depend on how the agent adapts its search behavior over the course of retrieval.
+
+OfficeQA.
+
+OfficeQA shows a different trend. Compression alone performs worse than the retrieval-only baseline for every evaluated system, and reranking recovers only part of the loss. Reranking raises interaction-level recall for all compressors, by nearly 20 points in the best case, but only two systems exceed the retrieval-only baseline in exact match, and none reaches the rerank-only baseline. On numeric documents, therefore, compression degrades answer quality, and higher recall does not translate into higher answer accuracy. The main challenge is preserving small but critical numerical evidence, since removing a single token, row, or table cell can eliminate the exact value required for answering. Compressors that operate at the token level are the most vulnerable in this setting, which is consistent with the failures observed in our Unit and Integration Tests.
+
+What compression still buys is cost: Comp-H matches the retrieval-only baseline (22.8 vs. 22.2 exact) while removing 84.6% of the retrieved tokens, whereas DSLR-Zerank reaches a similar score only by keeping most of the context (37.8% removed).
+As shown in Appendix 
+H.2.4
+, this also holds when accounting for all tokens in agentic trajectories.
+We additionally benchmark end-to-end latency for all methods in Appendix 
+J
+.
+
+7 
+Conclusion
+
+We introduced 
+UniCoRn
+, a benchmark for joint evaluation of context compression and reranking across three levels, from controlled document-level tests to live search agents. Our analysis shows that compression is not simply a matter of reducing context length: the key is whether answer-critical evidence survives and whether compression decisions align with ranking. Sentence-level compressors often preserve critical evidence under high compression, while token-level methods struggle with structured evidence such as tables and exact values, and soft compression is more effective when answers require semantic aggregation rather than extraction. By training matched hard and soft compression models with the same base model and data, we enable a controlled comparison between compression regimes. We release 
+UniCoRn
+ to establish the base for a more comprehensive evaluation of compression methods on diverse and real-world data.
+The failure cases revealed by 
+UniCoRn
+ simultaneously guide the way for future optimizations of compression methods in the context of RAG.
+
+Limitations
+
+Our benchmark mainly relies on existing datasets, which inevitably contain a small number of queries that are not fully answerable from the available textual context alone (e.g., cases requiring non-textual evidence or lacking sufficient supporting information). Therefore, some residual noise remains. We retain these cases to preserve comparability with the original benchmarks, and because they do not systematically favor any particular compression method. Generators are instructed to abstain when the provided context is insufficient, and we additionally report gold-oracle results as a reference ceiling to contextualize the achievable performance. Removing queries flagged as unanswerable leaves the method rankings almost unchanged (overall Spearman’s 
+). Further analysis and human validation are provided in Appendix 
+C.3
+.
+Evidence recall matches gold spans against the compressed text, making it directly applicable to sentence-level pruning but not to soft compression.
+We thus report evidence recall as a complementary diagnostic alongside end-task accuracy, which remains our primary metric.
+
+Due to reliance on existing public data, our benchmark is also limited in the number of languages and domains covered. The majority of data is in English, with remaining data being in other high-resource languages.
+Extending our benchmark to a wider range of languages and domains is a natural avenue for future work.
+
+All reported results for trained models come from single runs due to required compute resources.
+
+References
+
+Alican Acar (2024)
+
+M. H. Alican Acar
+
+ArXiver
+.
+
+ 
+Hugging Face
+.
+
+Note: 
+https://huggingface.co/datasets/neuralwork/arxiver
+
+Cited by: 
+Appendix B
+,
+
+Table 17
+,
+
+Table 3
+.
+
+Anthropic (2026a)
+
+Anthropic
+
+Claude opus 4.6 system card
+.
+
+Technical report
+
+ 
+Anthropic
+.
+
+Note: 
+Accessed: 2026-07-25
+
+External Links: 
+Link
+
+Cited by: 
+§C.1.2
+,
+
+§D.2
+.
+
+Anthropic (2026b)
+
+Anthropic
+
+System card: claude opus 4.8
+.
+
+Note: 
+https://www-cdn.anthropic.com/0b4915911bb0d19eca5b5ee635c80fef830a37ea.pdf
+Accessed: 2026-07-26
+
+Cited by: 
+§C.1.1
+.
+
+Bajaj 
+et al.
+ (2016)
+
+P. Bajaj, D. Campos, N. Craswell, L. Deng, J. Gao, X. Liu, R. Majumder, A. McNamara, B. Mitra, T. Nguyen, 
+et al.
+
+MS marco: a human generated machine reading comprehension dataset
+.
+
+arXiv preprint arXiv:1611.09268
+.
+
+Cited by: 
+§I.4
+,
+
+Table 28
+,
+
+§5.2
+.
+
+Boizard 
+et al.
+ (2026)
+
+N. Boizard, T. Deschamps-Berger, H. Gisserot-Boukhlef, C. Hudelot, and P. Colombo
+
+BidirLM: from text to omnimodal bidirectional encoders by adapting and composing causal llms
+.
+
+External Links: 
+2604.02045
+,
+
+Link
+
+Cited by: 
+§5.2
+.
+
+Bonifacio 
+et al.
+ (2021)
+
+L. Bonifacio, V. Jeronymo, H. Q. Abonizio, I. Campiotti, M. Fadaee, R. Lotufo, and R. Nogueira
+
+Mmarco: a multilingual version of the ms marco passage ranking dataset
+.
+
+arXiv preprint arXiv:2108.13897
+.
+
+Cited by: 
+Table 28
+.
+
+Chen 
+et al.
+ (2024)
+
+J. Chen, S. Xiao, P. Zhang, K. Luo, D. Lian, and Z. Liu
+
+BGE m3-embedding: multi-lingual, multi-functionality, multi-granularity text embeddings through self-knowledge distillation
+.
+
+External Links: 
+2402.03216
+
+Cited by: 
+§I.4
+,
+
+§5.1
+.
+
+Chen 
+et al.
+ (2021)
+
+Z. Chen, W. Chen, C. Smiley, S. Shah, I. Borova, D. Langdon, R. Moussa, M. Beane, T. Huang, B. Routledge, and W. Y. Wang
+
+FinQA: a dataset of numerical reasoning over financial data
+.
+
+In 
+Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing
+,  
+M. Moens, X. Huang, L. Specia, and S. W. Yih (Eds.)
+,
+
+Online and Punta Cana, Dominican Republic
+, 
+pp. 3697–3711
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+Table 17
+,
+
+Table 3
+.
+
+Chen 
+et al.
+ (2025)
+
+Z. Chen, X. Ma, S. Zhuang, P. Nie, K. Zou, A. Liu, J. Green, K. Patel, R. Meng, M. Su, S. Sharifymoghaddam, Y. Li, H. Hong, X. Shi, X. Liu, N. Thakur, C. Zhang, L. Gao, W. Chen, and J. Lin
+
+BrowseComp-plus: a more fair and transparent evaluation benchmark of deep-research agent
+.
+
+External Links: 
+2508.06600
+,
+
+Link
+
+Cited by: 
+§E.2
+,
+
+§H.1.1
+,
+
+§2
+,
+
+§3.3
+,
+
+§3.3
+,
+
+footnote 6
+.
+
+Cheng 
+et al.
+ (2024)
+
+X. Cheng, X. Wang, X. Zhang, T. Ge, S. Chen, F. Wei, H. Zhang, and D. Zhao
+
+XRAG: extreme context compression for retrieval-augmented generation with one token
+.
+
+In 
+Advances in Neural Information Processing Systems 37: Annual Conference
+on Neural Information Processing Systems 2024, NeurIPS 2024, Vancouver,
+BC, Canada, December 10 - 15, 2024
+,  
+A. Globersons, L. Mackey, D. Belgrave, A. Fan, U. Paquet, J. M. Tomczak, and C. Zhang (Eds.)
+,
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Chirkova 
+et al.
+ (2025)
+
+N. Chirkova, T. Formal, V. Nikoulina, and S. Clinchant
+
+Provence: efficient and robust context pruning for retrieval-augmented generation
+.
+
+External Links: 
+2501.16214
+,
+
+Link
+
+Cited by: 
+§I.2
+,
+
+§1
+,
+
+§5.1
+,
+
+§5.2
+.
+
+Cohere (2025a)
+
+Cohere
+
+Introducing Embed 4: multimodal search for business
+.
+
+External Links: 
+Link
+
+Cited by: 
+§3.2
+.
+
+Cohere (2025b)
+
+Cohere
+
+Introducing Rerank 4: cohere’s most powerful reranker yet
+.
+
+External Links: 
+Link
+
+Cited by: 
+§5.2
+.
+
+Comanici 
+et al.
+ (2025)
+
+G. Comanici, E. Bieber, M. Schaekermann, I. Pasupat, N. Sachdeva, I. Dhillon, M. Blistein, O. Ram, D. Zhang, E. Rosen, L. Marris, S. Petulla, C. Gaffney, A. Aharoni, N. Lintz, T. C. Pais, H. Jacobsson, I. Szpektor, N. Jiang, K. Haridasan, A. Omran, N. Saunshi, D. Bahri, G. Mishra, E. Chu, T. Boyd, B. Hekman, A. Parisi, C. Zhang, K. Kawintiranon, T. Bedrax-Weiss, O. Wang, Y. Xu, O. Purkiss, U. Mendlovic, I. Deutel, N. Nguyen, A. Langley, F. Korn, L. Rossazza, A. Ramé, S. Waghmare, H. Miller, N. Byrd, A. Sheshan, R. Hadsell, S. Bhardwaj, P. Janus, T. Rissa, D. Horgan, A. Abdagic, L. Belenki, J. Allingham, A. Singh, T. Guidroz, S. Srinivasan, H. Schmit, K. Chiafullo, A. Elisseeff, N. Jha, P. Kolhar, L. Berrada, F. Ding, X. Si, S. B. Mallick, F. Och, S. Erell, E. Ni, T. Latkar, S. Yang, P. Sirkovic, Z. Feng, R. Leland, R. Hornung, G. Wu, C. Blundell, H. Alvari, P. Huang, C. Yip, S. Deur, L. Liu, G. Surita, P. Duque, D. Damen, J. Jia, A. Guez, M. Mircea, A. Sinha, A. Magni, P. Stradomski, T. Marian, V. Galić, W. Chen, H. Husain, A. Singhal, D. Grewe, F. Aubet, S. Song, L. Blanco, L. Rechis, L. Ho, R. Munoz, K. Zheng, J. Hamrick, K. Mather, H. Taitelbaum, E. Rutherford, Y. Lei, K. Chen, A. Shukla, E. Moreira, E. Doi, B. Isik, N. Shabat, D. Rogozińska, K. Kolipaka, J. Chang, E. Vušak, S. Venkatachary, S. Noghabi, T. Bharti, Y. Jun, A. Zaks, S. Green, J. Challagundla, W. Wong, M. Mohammad, D. Hirsch, Y. Cheng, I. Naim, L. Proleev, D. Vincent, A. Singh, M. Krikun, D. Krishnan, Z. Ghahramani, A. Atias, R. Aggarwal, C. Kirov, D. Vytiniotis, C. Koh, A. Chronopoulou, P. Dogra, V. Ion, G. Tyen, J. Lee, F. Weissenberger, T. Strohman, A. Balakrishna, J. Rae, M. Velic, R. de Liedekerke, O. Elyada, W. Yuan, C. Liu, L. Shani, S. Kishchenko, B. Alessio, Y. Li, R. Song, S. Kwei, O. Jankowski, A. Pappu, Y. Namiki, Y. Ma, N. Tripuraneni, C. Cherry, M. Ikonomidis, Y. Ling, C. Ji, B. Westberg, A. Wright, D. Yu, D. Parkinson, S. Ramaswamy, J. Connor, S. H. Yeganeh, S. Grover, G. Kenwright, L. Litchev, C. Apps, A. Tomala, F. Halim, A. Castro-Ros, Z. Li, A. Boral, P. Sho, M. Yarom, E. Malmi, D. Klinghoffer, R. Lin, A. Ansell, P. K. S, S. Zhao, S. Zuo, A. Santoro, H. Cheng, S. Demmessie, Y. Liu, N. Brichtova, A. Culp, N. Braun, D. Graur, W. Ng, N. Mehta, A. Phillips, P. Sundberg, V. Godbole, F. Liu, Y. Katariya, D. Rim, M. Seyedhosseini, S. Ammirati, J. Valfridsson, M. Malihi, T. Knight, A. Toor, T. Lampe, A. Ittycheriah, L. Chiang, C. Yeung, A. Fréchette, J. Rao, H. Wang, H. Srivastava, R. Zhang, R. Rhodes, A. Brand, D. Weesner, I. Figotin, F. Gimeno, R. Fellinger, P. Marcenac, J. Leal, E. Marcus, V. Cotruta, R. Cabrera, S. Luo, D. Garrette, V. Axelrod, S. Baltateanu, D. Barker, D. Chen, H. Toma, B. Ingram, J. Riesa, C. Kulkarni, Y. Zhang, H. Liu, C. Wang, M. Polacek, W. Wu, K. Hui, A. N. Reyes, Y. Su, M. Barnes, I. Malhi, A. Siddiqui, Q. Feng, M. Damaschin, D. Pighin, A. Steiner, S. Yang, R. S. Boppana, S. Ivanov, A. Kandoor, A. Shah, A. Mujika, D. Huang, C. A. Choquette-Choo, M. Patel, T. Yu, T. Creswell, Jerry, Liu, C. Barros, Y. Razeghi, A. Roy, P. Culliton, B. Xiong, J. Pan, T. Strohmann, T. Powell, B. Seal, D. DeCarlo, P. Shyam, K. Katircioglu, X. Wang, C. Hardin, I. Odisho, J. Broder, O. Chang, A. Nair, A. Shtefan, M. O’Brien, M. Agarwal, S. Potluri, S. Goyal, A. Jhindal, S. Thakur, Y. Stuken, J. Lyon, K. Toutanova, F. Feng, A. Wu, B. Horn, A. Wang, A. Cullum, G. Taubman, D. Shrivastava, C. Shi, H. Tomlinson, R. Patel, T. Tu, A. M. Oflazer, F. Pongetti, M. Yang, A. A. Taïga, V. Perot, N. W. Pierse, F. Han, Y. Drori, I. Iturrate, A. Chakrabarti, L. Yeung, D. Dopson, Y. Chen, A. Kulshreshtha, T. Guo, P. Pham, T. Schuster, J. Chen, A. Polozov, J. Xing, H. Zhou, P. Kacham, D. Kukliansky, A. Miech, S. Yaroshenko, E. Chi, S. Douglas, H. Fei, M. Blondel, P. Myla, L. Madmoni, X. Wu, D. Keysers, K. Kjems, I. Albuquerque, L. Yu, J. D’sa, M. Plantan, V. Ionescu, J. S. Elias, A. Gupta, M. R. Vuyyuru, F. Alcober, T. Zhou, K. Ji, F. Hartmann, S. Puttagunta, H. Song, E. Amid, A. Stefanoiu, A. Lee, P. Pucciarelli, E. Wang, A. Raul, S. Petrov, I. Tian, V. Anklin, N. Nti, V. Gomes, M. Schumacher, G. Vesom, A. Panagopoulos, K. Bousmalis, D. Andor, J. Jacob, Y. Zhang, B. Rosgen, M. Kecman, M. Tung, A. Belias, N. Goodman, P. Covington, B. Wieder, N. Saxena, E. Davoodi, M. Huang, S. Maddineni, V. Roulet, F. Campbell-Ajala, P. G. Sessa, Xintian, Wu, G. Lai, P. Collins, A. Haig, V. Sakenas, X. Xu, M. Giustina, L. E. Shafey, P. Charoenpanit, S. Garg, J. Ainslie, B. Severson, M. G. Arenas, S. Pathak, S. Rajayogam, J. Feng, M. Bakker, S. Li, N. Wichers, J. Rogers, X. Geng, Y. Li, R. Jagerman, C. Jia, N. Olmert, D. Sharon, M. Mauger, S. Mariserla, H. Ma, M. Mohabey, K. Kim, A. Andreev, S. Pollom, J. Love, V. Jain, P. Agrawal, Y. Schroecker, A. Fortin, M. Warmuth, J. Liu, A. Leach, I. Blok, G. P. Girirajan, R. Aharoni, B. Uria, A. Sozanschi, D. Goldberg, L. Ionita, M. T. Ribeiro, M. Zlocha, V. Birodkar, S. Lachgar, L. Yuan, H. Choudhury, M. Ginsberg, F. Zheng, G. Dibb, E. Graves, S. Lokhande, G. Rasskin, G. Muraru, C. Quick, S. Tata, P. Sermanet, A. Chawla, I. Karo, Y. Wang, S. Zhang, O. Keller, A. Dragan, G. Su, I. Chou, X. Liu, Y. Tao, S. Prabhakara, M. Wilson, R. Liu, S. Wang, G. Evans, D. Du, A. Castaño, G. Prasad, M. E. Mahdy, S. Gerlach, M. Reid, J. Kahn, A. Zait, T. S. Pillai, T. Ulrich, G. Wang, J. Wassenberg, E. Farkash, K. Yalasangi, C. Wang, M. Bauza, S. Bucher, T. Liu, J. Yan, G. Leung, V. Sindhwani, P. Barnes, A. Singh, I. Jurin, J. Chang, N. K. Bhumihar, S. Eiger, G. Citovsky, B. Withbroe, Z. Li, S. Xue, N. D. Santo, G. Stoyanov, Y. Raimond, S. Zheng, Y. Gao, V. Listík, S. Kwasiborski, R. Saputro, A. Ozturel, G. Mallya, K. Majmundar, R. West, P. Caron, J. Wei, L. Castrejon, S. Vikram, D. Ramachandran, N. Dhawan, J. Park, S. Smoot, G. van den Driessche, Y. Blau, C. Malik, W. Liang, R. Hirsch, C. N. dos Santos, E. Weinstein, A. van den Oord, S. Lall, N. FitzGerald, Z. Jiang, X. Yang, D. Webster, A. Elqursh, A. Pope, G. Rotival, D. Raposo, W. Zhu, J. Dean, S. Alabed, D. Tran, A. Gupta, Z. Gleicher, J. Austin, E. Rosseel, M. Umekar, D. Das, Y. Sun, K. Chen, K. Misiunas, X. Zhou, Y. Di, A. Loo, J. Newlan, B. Li, V. Ramasesh, Y. Xu, A. Chen, S. Gandhe, R. Soricut, N. Gupta, S. Hu, S. El-Sayed, X. Garcia, I. Brusilovsky, P. Chen, A. Bolt, L. Huang, A. Gurney, Z. Zhang, A. Pritzel, J. Wilkiewicz, B. Seybold, B. K. Shamanna, F. Fischer, J. Dean, K. Gill, R. Mcilroy, A. Bhowmick, J. Selier, A. Yang, D. Cheng, V. Magay, J. Tan, D. Varma, C. Walder, T. Kocisky, R. Nakashima, P. Natsev, M. Kwong, I. Gog, C. Zhang, S. Dieleman, T. Jimma, A. Ryabtsev, S. Brahma, D. Steiner, D. Du, A. Žužul, M. Žanić, M. Raghavachari, W. Gierke, Z. Zheng, D. Petrova, Y. Dauphin, Y. Liu, I. Kessler, S. Hand, C. Duvarney, S. Kim, H. Lee, L. Hussenot, J. Hui, J. Smith, D. Jain, J. Xia, G. S. Tomar, K. Amiri, D. Phan, F. Fuchs, T. Weyand, N. Tomasev, A. Cordell, X. Liu, J. Mallinson, P. Joshi, A. Crawford, A. Suggala, S. Chien, N. Fernando, M. Sanchez-Vargas, D. Williams, P. Crone, X. Luo, I. Karpov, J. Shan, T. Thurk, R. Strudel, P. Voigtlaender, P. Patil, T. Dozat, A. Khodaei, S. Singla, P. Ambroszczyk, Q. Wu, Y. Chang, B. Roark, C. Hegde, T. Ding, A. Filos, Z. Wu, A. S. Pinto, S. Liu, S. Khanna, A. Pandey, S. Mcloughlin, Q. Li, S. Haves, A. Zhou, E. Buchatskaya, I. Leal, P. de Boursac, N. Akazawa, N. Anderson, T. Chen, K. Somandepalli, C. Liang, S. Goenka, S. Winkler, A. Grushetsky, Y. Ding, J. Smith, F. Ye, J. Pont-Tuset, E. Li, R. Li, T. Golany, D. Wegner, T. Jiang, O. Barak, Y. Shangguan, E. Vértes, R. Wong, J. Bornschein, A. Tudor, M. Bevilacqua, T. Schaul, A. S. Rawat, Y. Zhao, K. Axiotis, L. Meng, C. McLean, J. Lai, J. Beattie, N. Kushman, Y. Liu, B. Kutzman, F. Lang, J. Ye, P. Netrapalli, P. Mishra, M. Khan, M. Goel, R. Willoughby, D. Tian, H. Zhuang, J. Chen, Z. Tsai, T. Kementsietsidis, A. Khare, J. Keeling, K. Xu, N. Waters, F. Altché, A. Popat, B. Mittal, D. Saxton, D. E. Badawy, M. Mathieu, Z. Zheng, H. Zhou, N. Ranka, R. Shin, Q. Duan, T. Salimans, I. Mihailescu, U. Shaham, M. Chang, Y. Assael, N. Dikkala, M. Izzard, V. Cohen-Addad, C. Graves, V. Feinberg, G. Chung, D. Strouse, D. Karmon, S. Sharifzadeh, Z. Ashwood, K. Pham, J. Blanton, A. Vasiloff, J. Barber, M. Geller, A. Zhou, F. Zubach, T. Huang, L. Zhang, H. Gupta, M. Young, J. Proskurnia, R. Votel, V. Gabeur, G. Barcik, A. Tripathi, H. Yu, G. Yan, B. Changpinyo, F. Pavetić, A. Coyle, Y. Fujii, J. G. Mendez, T. Zhou, H. Rajamani, B. Hechtman, E. Cao, D. Juan, Y. Tan, V. Dalibard, Y. Du, N. Clay, K. Yao, W. Jia, D. Vijaykumar, Y. Zhou, X. Bai, W. Hung, S. Pecht, G. Todorov, N. Khadke, P. Gupta, P. Lahoti, A. Autef, K. Duddu, J. Lee-Thorp, A. Bykovsky, T. Misiunas, S. Flennerhag, S. Thangaraj, J. McGiffin, Z. Nado, M. Kunesch, A. Noever, A. Hertz, M. Liang, V. Stone, E. Palmer, S. Daruki, A. Pramanik, S. Põder, A. Kyker, M. Khan, E. Sluzhaev, M. Ritter, A. Ruderman, W. Zhou, C. Nagpal, K. Vodrahalli, G. Necula, P. Barham, E. Pavlick, J. Hartford, I. Shafran, L. Zhao, M. Mikuła, T. Eccles, H. Shimokawa, K. Garg, L. Vilnis, H. Chen, I. Shumailov, K. Lee, A. Abdelhamed, M. Xie, V. Cohen, E. Hlavnova, D. Malkin, C. Sitawarin, J. Lottes, P. Coquinot, T. Yu, S. Kumar, J. Zhang, A. Mahendru, Z. Ahmed, J. Martens, T. Chen, A. Boag, D. Peng, C. Devin, A. Klimovskiy, M. Phuong, D. Vainstein, J. Xie, B. Ramabhadran, N. Howard, X. Yu, G. Goswami, J. Cui, S. Shleifer, M. Pinto, C. Yeh, M. Yang, S. Javanmardi, D. Ethier, C. Lee, J. Orbay, S. Kotecha, C. Bromberg, P. Shaw, J. Thornton, A. G. Rosenthal, S. Gu, M. Thomas, I. Gemp, A. Ayyar, A. Ushio, A. Selvan, J. Wee, C. Liu, M. Majzoubi, W. Yu, J. Abernethy, T. Liechty, R. Pan, H. Nguyen, Qiong, Hu, S. Perrin, A. Arora, E. Pitler, W. Wang, K. Shivakumar, F. Prost, B. Limonchik, J. Wang, Y. Gao, T. Cour, S. Buch, H. Gui, M. Ivanova, P. Neubeck, K. Chan, L. Kim, H. Chen, N. Goyal, D. Chung, L. Liu, Y. Su, A. Petrushkina, J. Shen, A. Joulin, Y. Xu, S. X. Lin, Y. Kulizhskaya, C. Chelba, S. Vasudevan, E. Collins, V. Bashlovkina, T. Lu, D. Fritz, J. Park, Y. Zhou, C. Su, R. Tanburn, M. Sushkov, M. Rasquinha, J. Li, J. Prendki, Y. Li, P. LV, S. Sharma, H. Fitoussi, H. Huang, A. Dai, P. Dao, M. Burrows, H. Prior, D. Qin, G. Pundak, L. L. Sjoesund, A. Khurshudov, Z. Zhu, A. Webson, E. Kemp, T. Tan, S. Agrawal, S. Sargsyan, L. Cheng, J. Stephan, T. Kwiatkowski, D. Reid, A. Byravan, A. H. Michaely, N. Heess, L. Zhou, S. Goenka, V. Carpenter, A. Levskaya, B. Wang, R. Roberts, R. Leblond, S. Chikkerur, S. Ginzburg, M. Chang, R. Riachi, Chuqiao, Xu, Z. Borsos, M. Pliskin, J. Pawar, M. Lustman, H. Kirkwood, A. Anand, A. Chaudhary, N. Kalb, K. Milan, S. Augenstein, A. Goldie, L. Prince, K. Raman, Y. Sun, V. Xia, A. Cohen, Z. Huo, J. Camp, S. Ellis, L. Zilka, D. V. Torres, L. Patel, S. Arora, B. Chan, J. Adler, K. Ayoub, J. Liang, F. Jamil, J. Jiang, S. Baumgartner, H. Sun, Y. Karov, Y. Akulov, H. Zheng, I. Cai, C. Fantacci, J. Rubin, A. R. Acha, M. Wang, N. D’Souza, R. Sathyanarayana, S. Dai, S. Rowe, A. Simanovsky, O. Goldman, Y. Kuang, X. Pan, A. Rosenberg, T. Rojas-Esponda, P. Dutta, A. Zeng, I. Jurenka, G. Farquhar, Y. Bansal, S. Iqbal, B. Roelofs, G. Joung, P. Beak, C. Ryu, R. Poplin, Y. Wu, J. Alayrac, S. Buthpitiya, O. Ronneberger, C. Habtegebriel, W. Li, P. Cavallaro, A. Wei, G. Bensky, T. Denk, H. Ganapathy, J. Stanway, P. Joshi, F. Bertolini, J. Lo, O. Ma, Z. Charles, G. Sampemane, H. Sahni, X. Chen, H. Askham, D. Gaddy, P. Young, J. Tan, M. Eyal, A. Bražinskas, L. Zhong, Z. Wu, M. Epstein, K. Bailey, A. Hard, K. Lee, S. Goldshtein, A. Ruiz, M. Badawi, M. Lochbrunner, J. Kearns, A. Brown, F. Pardo, T. Weber, H. Yang, P. Jiang, B. Akin, Z. Fu, M. Wainwright, C. Zou, M. Gaba, P. Manzagol, W. Kan, Y. Song, K. Zainullina, R. Lin, J. Ko, S. Deshmukh, A. Jindal, J. Svensson, D. Tyam, H. Zhao, C. Kaeser-Chen, S. Baird, P. Moradi, J. Hall, Q. Guo, V. Tsang, B. Liang, F. Pereira, S. Ganesh, I. Korotkov, J. Adamek, S. Thiagarajan, V. Tran, C. Chen, C. Tar, S. Jain, I. Dasgupta, T. Bilal, D. Reitter, K. Zhao, G. Vezzani, Y. Gehman, P. Mehta, L. Beltrone, X. Dotiwalla, S. Guadarrama, Z. Abbas, S. Karp, P. Georgiev, C. Ferng, M. Brockschmidt, L. Peng, C. Hirnschall, V. Verma, Y. Bi, Y. Xiao, A. Dabush, K. Xu, P. Wallis, R. Parker, Q. Wang, Y. Xu, I. Safarli, D. Tewari, Y. Zhang, S. Kim, A. Gesmundo, M. Thomas, S. Levi, A. Chowdhury, K. Rao, P. Garst, S. Conway-Rahman, H. Ran, K. McKinney, Z. Xiao, W. Yu, R. Agrawal, A. Stjerngren, C. Ionescu, J. Chen, V. Sharma, J. Chiu, F. Liu, K. Franko, C. Sanford, X. Cai, P. Michel, S. Ganapathy, J. Labanowski, Z. Garrett, B. Vargas, S. Sun, B. Gale, T. Buschmann, G. Desjardins, N. Ghelani, P. Jain, M. Verma, C. Asawaroengchai, J. Eisenschlos, J. Harlalka, H. Kazawa, D. Metzler, J. Howland, Y. Jian, J. Ades, V. Shah, T. Gangwani, S. Lee, R. Ring, S. M. Hernandez, D. Reich, A. Sinha, A. Sathe, J. Kovac, A. Gill, A. Kannan, A. D’olimpio, M. Sevenich, J. Whang, B. Kim, K. C. Sim, J. Chen, J. Zhang, S. Lall, Y. Matias, B. Jia, A. Friesen, S. Nasso, A. Thapliyal, B. Perozzi, T. Yu, A. Shekhawat, S. Huda, P. Grabowski, E. Wang, A. Sreevatsa, H. Dib, M. Hassen, P. Schuh, V. Milutinovic, C. Welty, M. Quinn, A. Shah, B. Wang, G. Barth-Maron, J. Frye, N. Axelsson, T. Zhu, Y. Ma, I. Giannoumis, H. Sedghi, C. Ye, Y. Luan, K. Aydin, B. Chandra, V. Sampathkumar, R. Huang, V. Lavrenko, A. Eleryan, Z. Hong, S. Hansen, S. M. Carthy, B. Samanta, D. Ćevid, X. Wang, F. Li, M. Voznesensky, M. Hoffman, A. Terzis, V. Sehwag, G. Fidel, L. He, M. Cai, Y. He, A. Feng, M. Nikoltchev, S. Phatale, J. Chase, R. Lawton, M. Zhang, T. Ouyang, M. Tragut, M. H. Manshadi, A. Narayanan, J. Shen, X. Gao, T. Bolukbasi, N. Roy, X. Li, D. Golovin, L. Panait, Z. Qin, G. Han, T. Anthony, S. Kudugunta, V. Patraucean, A. Ray, X. Chen, X. Yang, T. Bhatia, P. Talluri, A. Morris, A. Ražnatović, B. Brownfield, J. An, S. Peng, P. Kane, C. Zheng, N. Duduta, J. Kessinger, J. Noraky, S. Liu, K. Rong, P. Veličković, K. Rush, A. Goldin, F. Wei, S. M. R. Garlapati, C. Pantofaru, O. Kwon, J. Ni, E. Noland, J. D. Trapani, F. Beaufays, A. G. Roy, Y. Chow, A. Turker, G. Cideron, L. Mei, J. Clark, Q. Dou, M. Bošnjak, R. Leith, Y. Du, A. Yazdanbakhsh, M. Nasr, C. Kwak, S. S. Sheth, A. Kaskasoli, A. Anand, B. Lakshminarayanan, S. Jerome, D. Bieber, C. Chu, A. Senges, T. Shen, M. Sridhar, N. Ndebele, B. Beyret, S. Mohamed, M. Chen, M. Freitag, J. Guo, L. Liu, P. Roit, H. Chen, S. Yan, T. Stone, J. Co-Reyes, J. Cole, S. Scellato, S. Azizi, H. Hashemi, A. Jin, A. Iyer, M. Valentine, A. György, A. Ahuja, D. H. Diaz, C. Lee, N. Clement, W. Kong, D. Garmon, I. Watts, K. Bhatia, K. Gupta, M. Miecnikowski, H. Vallet, A. Taly, E. Loper, S. Joshi, J. Atwood, J. Chick, M. Collier, F. Iliopoulos, R. Trostle, B. Gunel, R. Leal-Cavazos, A. M. Hrafnkelsson, M. Guzman, X. Ju, A. Forbes, J. Emond, K. Chauhan, B. Caine, L. Xiao, W. Zeng, A. Moufarek, D. Murphy, M. Meng, N. Gupta, F. Riedel, A. Das, E. Lawal, S. Narayan, T. Sosea, J. Swirhun, L. Friso, B. Neyshabur, J. Lu, S. Girgin, M. Wunder, E. Yvinec, A. Pyne, V. Carbune, S. Rijhwani, Y. Guo, T. Doshi, A. Briukhov, M. Bain, A. Hitron, X. Wang, A. Gupta, K. Chen, C. Du, W. Zhang, D. Shah, A. Akula, M. Dylla, A. Kachra, W. Kuo, T. Zou, L. Wang, L. Xu, J. Zhu, J. Snyder, S. Menon, O. Firat, I. Mordatch, Y. Yuan, N. Ponomareva, R. Blevins, L. Moore, W. Wang, P. Chen, M. Scholz, A. Dwornik, J. Lin, S. Li, D. Antognini, T. I, X. Song, M. Miller, U. Kalra, A. Raveret, O. Akerlund, F. Wu, A. Nystrom, N. Godbole, T. Liu, H. DeBalsi, J. Zhao, B. Liu, A. Caciularu, L. Lax, U. Khandelwal, V. Langston, E. Bailey, S. Lattanzi, Y. Wang, N. Kovelamudi, S. Mondal, G. Guruganesh, N. Hua, O. Roval, P. Wesołowski, R. Ingale, J. Halcrow, T. Sohn, C. Angermueller, B. Raad, E. Stickgold, E. Lu, A. Kosik, J. Xie, T. Lillicrap, A. Huang, L. L. Zhang, D. Paulus, C. Farabet, A. Wertheim, B. Wang, R. Joshi, C. Ko, Y. Wu, S. Agrawal, L. Lin, X. Sheng, P. Sung, T. Breland-King, C. Butterfield, S. Gawde, S. Singh, Q. Zhang, R. Apte, S. Shetty, A. Hutter, T. Li, E. Salesky, F. Lebron, J. Kanerva, M. Paganini, A. Nguyen, R. Vallu, J. Peter, S. Velury, D. Kao, J. Hoover, A. Bortsova, C. Bishop, S. Jakobovits, A. Agostini, A. Agarwal, C. Liu, C. Kwong, S. Tavakkol, I. Bica, A. Greve, A. GP, J. Marcus, L. Hou, T. Duerig, R. Moroshko, D. Lacey, A. Davis, J. Amelot, G. Wang, F. Kim, T. Strinopoulos, H. Wan, C. L. Lan, S. Krishnan, H. Tang, P. Humphreys, J. Bai, I. H. Shtacher, D. Machado, C. Pang, K. Burke, D. Liu, R. Aravamudhan, Y. Song, E. Hirst, A. Singh, B. Jou, L. Bai, F. Piccinno, C. K. Fu, R. Alazard, B. Meiri, D. Winter, C. Chen, M. Zhang, J. Heitkaemper, J. Lambert, J. Lee, A. Frömmgen, S. Rogulenko, P. Nair, P. Niemczyk, A. Bulyenov, B. Xu, H. Shemtov, M. Zadimoghaddam, S. Toropov, M. Wirth, H. Dai, S. Gollapudi, D. Zheng, A. Kurakin, C. Lee, K. Bullard, N. Serrano, I. Balazevic, Y. Li, J. Schalkwyk, M. Murphy, M. Zhang, K. Sequeira, R. Datta, N. Agrawal, C. Sutton, N. Attaluri, M. Chiang, W. Farhan, G. Thornton, K. Lin, T. Choma, H. Nguyen, K. Dasgupta, D. Robinson, I. Comşa, M. Riley, A. Pillai, B. Mustafa, B. Golan, A. Zandieh, J. Lespiau, B. Porter, D. Ross, S. Rajayogam, M. Agarwal, S. Venugopalan, B. Shahriari, Q. Yan, H. Xu, T. Tobin, P. Dubov, H. Shi, A. Recasens, A. Kovsharov, S. Borgeaud, L. Dery, S. Vasanth, E. Gribovskaya, L. Qiu, M. Mahdieh, W. Skut, E. Nielsen, C. Zheng, A. Yu, C. G. Bostock, S. Gupta, A. Archer, C. Rawles, E. Davies, A. Svyatkovskiy, T. Tsai, Y. Halpern, C. Reisswig, B. Wydrowski, B. Chang, J. Puigcerver, M. H. Taege, J. Li, E. Schnider, X. Li, D. Dena, Y. Xu, U. Telang, T. Shi, H. Zen, K. Kastner, Y. Ko, N. Subramaniam, A. Kumar, P. Blois, Z. Dai, J. Wieting, Y. Lu, Y. Zeldes, T. Xie, A. Hauth, A. Ţifrea, Y. Li, S. El-Husseini, D. Abolafia, H. Zhou, W. Ding, S. Ghalebikesabi, C. Guía, A. Maksai, Á. Weisz, S. Arik, N. Sukhanov, A. Świetlik, X. Jia, L. Yu, W. Wang, M. Brand, D. Bloxwich, S. Kirmani, Z. Chen, A. Go, P. Sprechmann, N. Kannen, A. Carin, P. Sandhu, I. Edkins, L. Nooteboom, J. Gupta, L. Maggiore, J. Azizi, Y. Pritch, P. Yin, M. Gupta, D. Tarlow, D. Smith, D. Ivanov, M. Babaeizadeh, A. Goel, S. Kambala, G. Chu, M. Kastelic, M. Liu, H. Soltau, A. Stone, S. Agrawal, M. Kim, K. Soparkar, S. Tadepalli, O. Bunyan, R. Soh, A. Kannan, D. Kim, B. J. Chen, A. Halumi, S. Roy, Y. Wang, O. Sercinoglu, G. Gibson, S. Bhatnagar, M. Sano, D. von Dincklage, Q. Ren, B. Mitrevski, M. Olšák, J. She, C. Doersch, Jilei, Wang, B. Liu, Q. Tan, T. Yakar, T. Warkentin, A. Ramirez, C. Lebsack, J. Dillon, R. Mathews, T. Cobley, Z. Wu, Z. Chen, J. Simon, S. Nath, T. Sainath, A. Bendebury, R. Julian, B. Mankalale, D. Ćurko, P. Zacchello, A. R. Brown, K. Sodhia, H. Howard, S. Caelles, A. Gupta, G. Evans, A. Bulanova, L. Katzen, R. Goldenberg, A. Tsitsulin, J. Stanton, B. Schillings, V. Kovalev, C. Fry, R. Shah, K. Lin, S. Upadhyay, C. Li, S. Radpour, M. Maggioni, J. Xiong, L. Haas, J. Brennan, A. Kamath, N. Savinov, A. Nagrani, T. Yacovone, R. Kappedal, K. Andriopoulos, L. Lao, Y. Li, G. Rozhdestvenskiy, K. Hashimoto, A. Audibert, S. Austin, D. Rodriguez, A. Ruoss, G. Honke, D. Karkhanis, X. Xiong, Q. Wei, J. Huang, Z. Leng, V. Premachandran, S. Bileschi, G. Evangelopoulos, T. Mensink, J. Pavagadhi, D. Teplyashin, P. Chang, L. Xue, G. Tanzer, S. Goldman, K. Patel, S. Li, J. Wiesner, I. Zheng, I. Stewart-Binks, J. Han, Z. Li, L. Luo, K. Lenc, M. Lučić, F. Xue, R. Mullins, A. Guseynov, C. Chang, I. Galatzer-Levy, A. Zhang, G. Bingham, G. Hu, A. Hartman, Y. Ma, J. Griffith, A. Irpan, C. Radebaugh, S. Yue, L. Fan, V. Ungureanu, C. Sorokin, H. Teufel, P. Li, R. Anil, D. Paparas, T. Wang, C. Lin, H. Peng, M. Shum, G. Petrovic, D. Brady, R. Nguyen, K. Macherey, Z. Li, H. Singh, M. Yenugula, M. Iinuma, X. Chen, K. Kopparapu, A. Stern, S. Dave, C. Thekkath, F. Perot, A. Kumar, F. Li, Y. Xiao, M. Bilotti, M. H. Bateni, I. Noble, L. Lee, A. Vázquez-Reina, J. Salazar, X. Yang, B. Wang, E. Gruzewska, A. Rao, S. Raghuram, Z. Xu, E. Ben-David, J. Mei, S. Dalmia, Z. Zhang, Y. Liu, G. Bansal, H. Pankov, S. Schwarcz, A. Burns, C. Chan, S. Sanghai, R. Liang, E. Liang, A. He, A. Stuart, A. Narayanan, Y. Zhu, C. Frank, B. Fatemi, A. Sabne, O. Lang, I. Bhattacharya, S. Settle, M. Wang, B. McMahan, A. Tacchetti, L. B. Soares, M. Hadian, S. Cabi, T. Chung, N. Putikhin, G. Li, J. Chen, A. Tarango, H. Michalewski, M. Kazemi, H. Masoom, H. Sheftel, R. Shivanna, A. Vadali, R. Comanescu, D. Reid, J. Moore, A. Neelakantan, M. Sander, J. Herzig, A. Rosenberg, M. Dehghani, J. Choi, M. Fink, R. Hayes, E. Ge, S. Weng, C. Ho, J. Karro, K. Krishna, L. N. Thiet, A. Skerry-Ryan, D. Eppens, M. Andreetto, N. Sarma, S. Bonacina, B. K. Ayan, M. Nawhal, Z. Shan, M. Dusenberry, S. Thakoor, S. Gubbi, D. D. Nguyen, R. Tsarfaty, S. Albanie, J. Mitrović, M. Gandhi, B. Chen, A. Epasto, G. Stephanov, Y. Jin, S. Gehman, A. Amini, J. Weber, F. Behbahani, S. Xu, M. Allamanis, X. Chen, M. Ott, C. Sha, M. Jastrzebski, H. Qi, D. Greene, X. Wu, A. Toki, D. Vlasic, J. Shapiro, R. Kotikalapudi, Z. Shen, T. Saeki, S. Xie, A. Cassirer, S. Bharadwaj, T. Kiyono, S. Bhojanapalli, E. Rosenfeld, S. Ritter, J. Mao, J. G. Oliveira, Z. Egyed, B. Bandemer, E. Parisotto, K. Kinoshita, J. Pluto, P. Maniatis, S. Li, Y. Guo, G. Ghiasi, J. Tarbouriech, S. Chatterjee, J. Jin, Katrina, Xu, J. Palomaki, S. Arnold, M. Sewak, F. Piccinini, M. Sharma, B. Albrecht, S. Purser-haskell, A. Vaswani, C. Chen, M. Wisniewski, Q. Cao, J. Aslanides, N. M. Phu, M. Sieb, L. Agubuzu, A. Zheng, D. Sohn, M. Selvi, A. Andreassen, K. Subudhi, P. Eruvbetine, O. Woodman, T. Mery, S. Krause, X. Ren, X. Ma, J. Luo, D. Chen, W. Fan, H. Griffiths, C. Schuler, A. Li, S. Zhang, J. Sarr, S. Luo, R. Patana, M. Watson, D. Naboulsi, M. Collins, S. Sidhwani, E. Hoogeboom, S. Silver, E. Caveness, X. Zhao, M. Rodriguez, M. Deines, L. Bai, P. Griffin, M. Tagliasacchi, E. Xue, S. R. Babbula, B. Pang, N. Ding, G. Shen, E. Peake, R. Crocker, S. S. Raghvendra, D. Swisher, W. Han, R. Singh, L. Wu, V. Pchelin, T. Munkhdalai, D. Alon, G. Bacon, E. Robles, J. Bulian, M. Johnson, G. Powell, F. T. Ferreira, Y. Li, F. Benzing, M. Velimirović, H. Soyer, W. Kong, Tony, Nguyên, Z. Yang, J. Liu, J. van Amersfoort, D. Gillick, B. Sun, N. Rauschmayr, K. Zhang, S. Zhan, T. Zhou, A. Frolov, C. Yang, D. Vnukov, L. Rouillard, H. Li, A. Mandhane, N. Fallen, R. Venkataraman, C. H. Hu, J. Brennan, J. Lee, J. Chang, M. Sundermeyer, Z. Pan, R. Ke, S. Tong, A. Fabrikant, W. Bono, J. Gu, R. Foley, Y. Mao, M. Delakis, D. Bhaswar, R. Frostig, N. Li, A. Zipori, C. Hope, O. Kozlova, S. Mishra, J. Djolonga, C. Schiff, M. A. Merey, E. Briakou, P. Morgan, A. Wan, A. Hassidim, R. Skerry-Ryan, K. Sengupta, M. Jasarevic, P. Kallakuri, P. Kunkle, H. Brennan, T. Lieber, H. Mansoor, J. Walker, B. Zhang, A. Xie, G. Žužić, A. Chukwuka, A. Druinsky, D. Cho, R. Yao, F. Naeem, S. Butt, E. Kim, Z. Jia, M. Jordan, A. Lelkes, M. Kurzeja, S. Wang, J. Zhao, A. Over, A. Chakladar, M. Prasetya, N. Jha, S. Ganapathy, Y. Cong, P. Shroff, C. Saroufim, S. Miryoosefi, M. Hammad, T. Nasir, W. Xi, Y. Gao, Y. Maeng, B. Hora, C. Cheng, P. Haghani, Y. Lewenberg, C. Lu, M. Matysiak, N. Raisinghani, H. Wang, L. Baugher, R. Sukthankar, M. Giang, J. Schultz, N. Fiedel, M. Chen, C. Lee, T. Dey, H. Zheng, S. Paul, C. Smith, A. Ly, Y. Wang, R. Bansal, B. Perz, S. Ricco, S. Blank, V. Keshava, D. Sharma, M. Chow, K. Lad, K. Jalan, S. Osindero, C. Swanson, J. Scott, A. Ilić, X. Li, S. R. Jonnalagadda, A. S. Soudagar, Y. Xiong, B. Batsaikhan, D. Jarrett, N. Kumar, M. Shah, M. Lawlor, A. Waters, M. Graham, R. May, S. Ramos, S. Lefdal, Z. Cankara, N. Cano, B. O’Donoghue, J. Borovik, F. Liu, J. Grimstad, M. Alnahlawi, K. Tsihlas, T. Hudson, N. Grigorev, Y. Jia, T. Huang, T. P. Igwe, S. Lebedev, X. Tang, I. Krivokon, F. Garcia, M. Tan, E. Jia, P. Stys, S. Vashishth, Y. Liang, B. Venkatraman, C. Gu, A. Kementsietsidis, C. Zhu, J. Jung, Y. Bai, M. J. Hosseini, F. Ahmed, A. Gupta, X. Yuan, S. Ashraf, S. Nigam, G. Vasudevan, P. Awasthi, A. M. Gilady, Z. Mariet, R. Eskander, H. Li, H. Hu, G. Garrido, P. Schlattner, G. Zhang, R. Saxena, P. Dević, K. Muralidharan, A. Murthy, Y. Zhou, M. Choi, A. Wongpanich, Z. Wang, P. Shah, Y. Xu, Y. Huang, S. Spencer, A. Chen, J. Cohan, J. Wang, J. Tompson, J. Wu, R. Haroun, H. Li, B. Huergo, F. Yang, T. Yin, J. Wendt, M. Bendersky, R. Chaabouni, J. Snaider, J. Ferret, A. Jindal, T. Thompson, A. Xue, W. Bishop, S. M. Phal, A. Sharma, Y. Sung, P. Radhakrishnan, M. Shomrat, R. Ingle, R. Vij, J. Gilmer, M. D. Istin, S. Sobell, Y. Lu, E. Nottage, D. Sadigh, J. Willcock, T. Zhang, S. Xu, S. Brown, K. Lee, G. Wang, Y. Zhu, Y. Tay, C. Kim, A. Gutierrez, A. Sharma, Y. Xian, S. Seo, C. Cui, E. Pochernina, C. Baetu, K. Jastrzębski, M. Ly, M. Elhawaty, D. Suh, E. Sezener, P. Wang, N. Yuen, G. Tucker, J. Cai, Z. Yang, C. Wang, A. Muzio, H. Qian, J. Yoo, D. Lockhart, K. R. McKee, M. Guo, M. Mehrotra, A. Mendonça, S. V. Mehta, S. Ben, C. Tekur, J. Mu, M. Zhu, V. Krakovna, H. Lee, A. Maschinot, S. Cevey, H. Choe, A. Bai, H. Srinivasan, D. Gasaway, N. Young, P. Siegler, D. Holtmann-Rice, V. Piratla, K. Baumli, R. Yogev, A. Hofer, H. van Hasselt, S. Grant, Y. Chervonyi, D. Silver, A. Hogue, A. Agarwal, K. Wang, P. Singh, F. Flynn, J. Lipschultz, R. David, L. Bellot, Y. Yang, L. Le, F. Graziano, K. Olszewska, K. Hui, A. Maurya, N. Parotsidis, W. Chen, T. Oguntebi, J. Kelley, A. Baddepudi, J. Mauerer, G. Shaw, A. Siegman, L. Yang, S. Shetty, S. Roy, Y. Song, W. Stokowiec, R. Burnell, O. Savant, R. Busa-Fekete, J. Miao, S. Ghosh, L. MacDermed, P. Lippe, M. Dektiarev, Z. Behrman, F. Mentzer, K. Nguyen, M. Wei, S. Verma, C. Knutsen, S. Dasari, Z. Yan, P. Mitrichev, X. Wang, V. Shejwalkar, J. Austin, S. Sunkara, N. Potti, Y. Virin, C. Wright, G. Liu, O. Riva, E. Pot, G. Kochanski, Q. Le, G. Balasubramaniam, A. Dhar, Y. Liao, A. Bloniarz, D. Shukla, E. Cole, J. Lee, S. Zhang, S. Kafle, S. Vashishtha, P. Mahmoudieh, G. Chen, R. Hoffmann, P. Srinivasan, A. D. Lago, Y. B. Shalom, Z. Wang, M. Elabd, A. Sharma, J. Oh, S. Kothawade, M. Le, M. Monteiro, S. Yang, K. Alarakyia, R. Geirhos, D. Mincu, H. Garnes, H. Kobayashi, S. Mariooryad, K. Krasowiak, Zhixin, Lai, S. Mourad, M. Wang, F. Bu, O. Aharoni, G. Chen, A. Goyal, V. Zubov, A. Bapna, E. Dabir, N. Kothari, K. Lamerigts, N. D. Cao, J. Shar, C. Yew, N. Kulkarni, D. Mahaarachchi, M. Joshi, Z. Zhu, J. Lichtarge, Y. Zhou, H. Muckenhirn, V. Selo, O. Vinyals, P. Chen, A. Brohan, V. Mehta, S. Cogan, R. Wang, T. Geri, W. Ko, W. Chen, F. Viola, K. Shivam, L. Wang, M. C. Elish, R. A. Popa, S. Pereira, J. Liu, R. Koster, D. Kim, G. Zhang, S. Ebrahimi, P. Talukdar, Y. Zheng, P. Poklukar, A. Mikhalap, D. Johnson, A. Vijayakumar, M. Omernick, M. Dibb, A. Dubey, Q. Hu, A. Suman, V. Aggarwal, I. Kornakov, F. Xia, W. Lowe, A. Kolganov, T. Xiao, V. Nikolaev, S. Hemingray, B. Li, J. Iljazi, M. Rybiński, B. Sandhu, P. Lu, T. Luong, R. Jenatton, V. Govindaraj, Hui, Li, G. Dulac-Arnold, W. Park, H. Wang, A. Modi, J. Pouget-Abadie, K. Greller, R. Gupta, R. Berry, P. Ramachandran, J. Xie, L. McCafferty, J. Wang, K. Gupta, H. Lim, B. Bratanič, A. Brock, I. Akolzin, J. Sproch, D. Karliner, D. Kim, A. Goedeckemeyer, N. Shazeer, C. Schmid, D. Calandriello, P. Bhatia, K. Choromanski, C. Montgomery, D. Dua, A. Ramalho, H. King, Y. Gao, L. Nguyen, D. Lindner, D. Pitta, O. Johnson, K. Salama, D. Ardila, M. Han, E. Farnese, S. Odoom, Z. Wang, X. Ding, N. Rink, R. Smith, H. T. Lehri, E. Cohen, N. Vats, T. He, P. Gopavarapu, A. Paszke, M. Patel, W. V. Gansbeke, L. Loher, L. Castro, M. Voitovich, T. von Glehn, N. George, S. Niklaus, Z. Eaton-Rosen, N. Rakićević, E. Jue, S. Perel, C. Zhang, Y. Bahat, A. Pouget, Z. Xing, F. Huot, A. Shenoy, T. Bos, V. Coriou, B. Richter, N. Noy, Y. Wang, S. Ontanon, S. Qin, G. Makarchuk, D. Hassabis, Z. Li, M. Sharma, K. Venkatesan, I. Kemaev, R. Daniel, S. Huang, S. Shah, O. Ponce, Warren, Chen, M. Faruqui, J. Wu, S. Andačić, S. Payrits, D. McDuff, T. Hume, Y. Cao, M. Tessler, Q. Wang, Y. Wang, I. Rendulic, E. Agustsson, M. Johnson, T. Lando, A. Howard, S. G. S. Padmanabhan, M. Daswani, A. Banino, M. Kilgore, J. Heek, Z. Ji, A. Caceres, C. Li, N. Kassner, A. Vlaskin, Z. Liu, A. Grills, Y. Hou, R. Sukkerd, G. Cheon, N. Shetty, L. Markeeva, P. Stanczyk, T. Iyer, Y. Gong, S. Gao, K. Gopalakrishnan, T. Blyth, M. Reynolds, A. Bhoopchand, M. Bilenko, D. Gharibian, V. Zayats, A. Faust, A. Singh, M. Ma, H. Jiao, S. Vijayanarasimhan, L. Aroyo, V. Yadav, S. Chakera, A. Kakarla, V. Meshram, K. Gregor, G. Botea, E. Senter, D. Jia, G. Kovacs, N. Sharma, S. Baur, K. Kang, Y. He, L. Zhuo, M. Kostelac, I. Laish, S. Peng, L. O’Bryan, D. Kasenberg, G. R. Rao, E. Leurent, B. Zhang, S. Stevens, A. Salazar, Y. Zhang, I. Lobov, J. Walker, A. Porter, M. Redshaw, H. Ke, A. Rao, A. Lee, H. Lam, M. Moffitt, J. Kim, S. Qiao, T. Koo, R. Dadashi, X. Song, M. Sundararajan, P. Xu, C. Kawamoto, Y. Zhong, C. Barbu, A. Reddy, M. Verzetti, L. Li, G. Papamakarios, H. Klimczak-Plucińska, M. Cassin, K. Kavukcuoglu, R. Swavely, A. Vaucher, J. Zhao, R. Hemsley, M. Tschannen, H. Ge, G. Menghani, Y. Yu, N. Ha, W. He, X. Wu, M. Song, R. Sterneck, S. Zinke, D. A. Calian, A. Marsden, A. C. Ruiz, M. Hessel, A. Gueta, B. Lee, B. Farris, M. Gupta, Y. Li, M. Saleh, V. Misra, K. Xiao, P. Mendolicchio, G. Buttimore, V. Krayvanova, N. Nayakanti, M. Wiethoff, Y. Pande, A. Mirhoseini, N. Lao, J. Liu, Y. Hua, A. Chen, Y. Malkov, D. Kalashnikov, S. Gupta, K. Audhkhasi, Y. Zhai, S. Kopalle, P. Jain, E. Ofek, C. Meyer, K. Baatarsukh, H. Strejček, J. Qian, J. Freedman, R. Figueira, M. Sokolik, O. Bachem, R. Lin, D. Kharrat, C. Hidey, P. Xu, D. Duan, Y. Li, M. Ersoy, R. Everett, K. Cen, R. Santamaria-Fernandez, A. Taubenfeld, I. Mackinnon, L. Deng, P. Zablotskaia, S. Viswanadha, S. Goel, D. Yates, Y. Deng, P. Choy, M. Chen, A. Sinha, A. Mossin, Y. Wang, A. Szlam, S. Hao, P. K. Rubenstein, M. Toksoz-Exley, M. Aperghis, Y. Zhong, J. Ahn, M. Isard, O. Lacombe, F. Luisier, C. Anastasiou, Y. Kalley, U. Prabhu, E. Dunleavy, S. Bijwadia, J. Mao-Jones, K. Chen, R. Pasumarthi, E. Wood, A. Dostmohamed, N. Hurley, J. Simsa, A. Parrish, M. Pajarskas, M. Harvey, O. Skopek, Y. Kochinski, J. Rey, V. Rieser, D. Zhou, S. J. Lee, T. Acharya, G. Li, J. Jiang, X. Zhang, B. Gipson, E. Mahintorabi, M. Gelmi, N. Khajehnouri, A. Yeh, K. Lee, L. Matthey, L. Baker, T. Pham, H. Fu, A. Pak, P. Gupta, C. Vasconcelos, A. Sadovsky, B. Walker, S. Hsiao, P. Zochbauer, A. Marzoca, N. Velan, J. Zeng, G. Baechler, D. Driess, D. Jain, Y. Huang, L. Tao, J. Maggs, N. Levine, J. Schneider, E. Gemzer, S. Petit, S. Han, Z. Fisher, D. Zelle, C. Biles, E. Ie, A. Fadeeva, C. Liu, J. V. Franco, A. Collister, H. Zhang, R. Wang, R. Zhao, L. Kieliger, K. Shuster, R. Zhu, B. Gong, L. Chan, R. Sun, S. Basu, R. Zimmermann, J. Hayes, A. Bapna, J. Snoek, W. Yang, P. Datta, J. A. Abdallah, K. Kilgour, L. Li, S. Mah, Y. Jun, M. Rivière, A. Karmarkar, T. Spalink, T. Huang, L. Gonzalez, D. Tran, A. Nowak, J. Palowitch, M. Chadwick, E. Talius, H. Mehta, T. Sellam, P. Fränken, M. Nicosia, K. He, A. Kini, D. Amos, S. Basu, H. Jobe, E. Shaw, Q. Xu, C. Evans, D. Ikeda, C. Yan, L. Jin, L. Wang, S. Yadav, I. Labzovsky, R. Sampath, A. Ma, C. Schumann, A. Siddhant, R. Shah, J. Youssef, R. Agarwal, N. Dabney, A. Tonioni, M. Ambar, J. Li, I. Guyon, B. Li, D. Soergel, B. Fang, G. Karadzhov, C. Udrescu, T. Trinh, V. Raunak, S. Noury, D. Guo, S. Gupta, M. Finkelstein, D. Petek, L. Liang, G. Billock, P. Sun, D. Wood, Y. Song, X. Yu, T. Matejovicova, R. Cohen, K. Andra, D. D’Ambrosio, Z. Deng, V. Nallatamby, E. Songhori, R. Dangovski, A. Lampinen, P. Botadra, A. Hillier, J. Cao, N. Baddi, A. Kuncoro, T. Yoshino, A. Bhagatwala, M. Ranzato, R. Schaeffer, T. Liu, S. Ye, O. Sarvana, J. Nham, C. Kuang, I. Gao, J. Baek, S. Mittal, A. Wahid, A. Gergely, B. Ni, J. Feldman, C. Muir, P. Lamblin, W. Macherey, E. Dyer, L. Kilpatrick, V. Campos, M. Bhutani, S. Fort, Y. Ahmad, A. Severyn, K. Chatziprimou, O. Ferludin, M. Dimarco, A. Kusupati, J. Heyward, D. Bahir, K. Villela, K. Millican, D. Marcus, S. Bahargam, C. Unlu, N. Roth, Z. Wei, S. Gopal, D. Ghoshal, E. Lee, S. Lin, J. Lees, D. Lee, A. Hosseini, C. Fan, S. Neel, M. Wu, Y. Altun, H. Cai, E. Piqueras, J. Woodward, A. Bissacco, S. Haykal, M. Bordbar, P. Sundaram, S. Hodkinson, D. Toyama, G. Polovets, A. Myers, A. Sinha, T. Levinboim, K. Krishnakumar, R. Chhaparia, T. Sholokhova, N. B. Gundavarapu, G. Jawahar, H. Qureshi, J. Hu, N. Momchev, M. Rahtz, R. Wu, A. P. S, K. Dhamdhere, M. Guo, U. Gupta, A. Eslami, M. Schain, M. Blokzijl, D. Welling, D. Orr, L. Bolelli, N. Perez-Nieves, M. Sirotenko, A. Prasad, A. Kar, B. D. B. Pigem, T. Terzi, G. Weisz, D. Ghosh, A. Mavalankar, D. Madeka, K. Daugaard, H. Adam, V. Shah, D. Berman, M. Tran, S. Baker, E. Andrejczuk, G. Chole, G. Raboshchuk, M. Mirzazadeh, T. Kagohara, S. Wu, C. Schallhart, B. Orlando, C. Wang, A. Rrustemi, H. Xiong, H. Liu, A. Vezer, N. Ramsden, S. Chang, S. Mudgal, Y. Li, N. Vieillard, Y. Hoshen, F. Ahmad, A. Slone, A. Hua, N. Potikha, M. Rossini, J. Stritar, S. Prakash, Z. Wang, X. Dong, A. Nazari, E. Nehoran, K. Tekelioglu, Y. Li, K. Badola, T. Funkhouser, Y. Li, V. Yerram, R. Ganeshan, D. Formoso, K. Langner, T. Shi, H. Li, Y. Yamamori, A. Panda, A. Saade, A. S. Scarpati, C. Breaux, C. Carey, Z. Zhou, C. Hsieh, S. Bridgers, A. Butryna, N. Gupta, V. Tulsyan, S. Woo, E. Eltyshev, W. Grathwohl, C. Parks, S. Benjamin, R. Panigrahy, S. Dodhia, D. D. Freitas, C. Sauer, W. Song, F. Alet, J. Tolins, C. Paduraru, X. Zhou, B. Albert, Z. Zhang, L. Shu, M. Bansal, S. Nguyen, A. Globerson, O. Xiao, J. Manyika, T. Hennigan, R. Rong, J. Matak, A. Bakalov, A. Sharma, D. Sinopalnikov, A. Pierson, S. Roller, G. Brown, M. Gao, T. Fukuzawa, A. Ghafouri, K. Vassigh, I. Barr, Z. Wang, A. Korsun, R. Jayaram, L. Ren, T. Zaman, S. Khan, Y. Lunts, D. Deutsch, D. Uthus, N. Katz, M. Samsikova, A. Khalifa, N. Sethi, J. Sun, L. Tang, U. Alon, X. Luo, D. Yu, A. Nayyar, B. Petrini, W. Truong, V. Hellendoorn, N. Chinaev, C. Alberti, W. Wang, J. Hu, V. Mirrokni, A. Balashankar, A. Aharon, A. Mehta, A. Iscen, J. Kready, L. Manning, A. Mohananey, Y. Chen, A. Tripathi, A. Wu, I. Petrovski, D. Hwang, M. Baeuml, S. Chandrakaladharan, Y. Liu, R. Coaguila, M. Chen, S. Ma, P. Tafti, S. Tatineni, T. Spitz, J. Ye, P. Vicol, M. Rosca, A. Puigdomènech, Z. Yahav, S. Ghemawat, H. Lin, P. Kirk, Z. Nabulsi, S. Brin, B. Bohnet, K. Caluwaerts, A. S. Veerubhotla, D. Zheng, Z. Dai, P. Petrov, Y. Xu, R. Mehran, Z. Xu, L. Zintgraf, J. Choi, S. A. Hombaiah, R. Thoppilan, S. Reddi, L. Lew, L. Li, K. Webster, K. Sawhney, L. Lamprou, S. Shakeri, M. Lunayach, J. Chen, S. Bagri, A. Salcianu, Y. Chen, Y. Donchev, C. Magister, S. Nørly, V. Rodrigues, T. Izo, H. Noga, J. Zou, T. Köppe, W. Zhou, K. Lee, X. Long, D. Eisenbud, A. Chen, C. Schenck, C. M. To, P. Zhong, E. Taropa, M. Truong, O. Levy, D. Martins, Z. Zhang, C. Semturs, K. Zhang, A. Yakubovich, P. Moreno, L. McConnaughey, D. Lu, S. Redmond, L. Weerts, Y. Bitton, T. Refice, N. Lacasse, A. Conmy, C. Tallec, J. Odell, H. Forbes-Pollard, A. Socala, J. Hoech, P. Kohli, A. Walton, R. Wang, M. Sazanovich, K. Zhu, A. Kapishnikov, R. Galt, M. Denton, B. Murdoch, C. Sikora, K. Mohamed, W. Wei, U. First, T. McConnell, L. C. Cobo, J. Qin, T. Avrahami, D. Balle, Y. Watanabe, A. Louis, A. Kraft, S. Ariafar, Y. Gu, E. Rives, C. Yoon, A. Rusu, J. Cobon-Kerr, C. Hahn, J. Luo, Yuvein, Zhu, N. Ahuja, R. Benenson, R. L. Kaufman, H. Yu, L. Hightower, J. Zhang, D. Ni, L. A. Hendricks, G. Wang, G. Yona, L. Jain, P. Barrio, S. Bhupatiraju, S. Velusamy, A. Dafoe, S. Riedel, T. Thomas, Z. Yuan, M. Bellaiche, S. Panthaplackel, K. Kloboves, S. Jauhari, C. Akbulut, T. Davchev, E. Gladchenko, D. Madras, A. Chuklin, T. Hill, Q. Yuan, M. Madhavan, L. Leonhard, D. Scandinaro, Q. Chen, N. Niu, A. Douillard, B. Damoc, Y. Onoe, F. Pedregosa, F. Bertsch, C. Leichner, J. Pagadora, J. Malmaud, S. Ponda, A. Twigg, O. Duzhyi, J. Shen, M. Wang, R. Garg, J. Chen, U. Evci, J. Lee, L. Liu, K. Kojima, M. Yamaguchi, A. Rajendran, A. Piergiovanni, V. K. Rajendran, M. Fornoni, G. Ibagon, H. Ragan, S. M. Khan, J. Blitzer, A. Bunner, G. Sun, T. Kosakai, S. Lundberg, N. Elue, K. Guu, S. Park, J. Park, A. Narayanaswamy, C. Wu, J. Mudigonda, T. Cohn, H. Mu, R. Kumar, L. Graesser, Y. Zhang, R. Killam, V. Zhuang, M. Giménez, W. A. Jishi, R. Ley-Wild, A. Zhai, K. Osawa, D. Cedillo, J. Liu, M. Upadhyay, M. Sieniek, R. Sharma, T. Paine, A. Angelova, S. Addepalli, C. Parada, K. Majumder, A. Lamp, S. Kumar, X. Deng, A. Myaskovsky, T. Sabolić, J. Dudek, S. York, F. de Chaumont Quitry, J. Nie, D. Cattle, A. Gunjan, B. Piot, W. Khawaja, S. Bang, S. Wang, S. Khodadadeh, R. R, P. Rawlani, R. Powell, K. Lee, J. Griesser, G. Oh, C. Magalhaes, Y. Li, S. Tokumin

@@ -1,0 +1,3100 @@
+Training with Honeypots: Reshaping How LLMs Fail Under Adversarial Attacks
+https://arxiv.org/abs/2611.37917
+License: CC by-sa (redistribution permitted)
+(source: arXiv html)
+
+
+
+Training with Honeypots:
+
+Reshaping How LLMs Fail Under Adversarial Attacks
+
+Samuel Simko
+
+Affiliation: 
+ETH Zürich
+
+Affiliation: 
+Jinesis Lab, University of Toronto & Vector Institute
+
+Affiliation: 
+EuroSafeAI
+
+Correspondence to: 
+samuel.simko@inf.ethz.ch
+
+  
+
+Punya Syon Pandey
+
+Affiliation: 
+Jinesis Lab, University of Toronto & Vector Institute
+
+  
+
+Zhijing Jin
+
+Affiliation: 
+Jinesis Lab, University of Toronto & Vector Institute
+
+Affiliation: 
+Max Planck Institute for Intelligent Systems, Tübingen, Germany
+
+Affiliation: 
+EuroSafeAI
+
+  
+
+Bernhard Schölkopf
+
+Affiliation: 
+Max Planck Institute for Intelligent Systems, Tübingen, Germany
+
+Affiliation: 
+ELLIS Institute Tübingen
+
+Abstract
+
+Automated red-teaming of Large Language Models (LLMs) commonly relies on attack success rates (ASR) as a proxy for real-world harm, implicitly assuming that judge-detected violations correspond to actionable risk.
+In practice, safety judges are imperfect, and outputs that satisfy automated criteria for harm can vary widely in their operational usefulness.
+In this work, we investigate whether model failure modes can be reshaped so that, when defenses fail, they preferentially produce reduced-actionability outputs rather than highly actionable harm.
+Inspired by honeypots in computer security, we construct responses that are frequently flagged as harmful by automated judges yet provide limited real-world operational value, and treat them as hard negatives in the safety training pipeline.
+Our findings show that shaping how models fail under attack can improve overall safety by reducing both the real-world impact and the frequency of harmful failures, and serves as a practical complement to ASR-based evaluations.
+1
+1
+
+1
+
+          
+          
+          
+          
+          
+          
+          
+        Our code is available at 
+https://github.com/samuelsimko/training_with_honeypots
+.
+
+Keywords: 
+Machine Learning, ICML, LLM, AI Safety, Adversarial Robustness
+
+†
+†
+affiliationnotice: 
+*
+Equal supervision. 
+
+1 
+Introduction
+
+Large Language Models (LLMs) are widely deployed in real-world applications, where their ability to generate detailed and fluent text renders them both powerful and potentially dangerous 
+(
+Bengio et al., 2025
+)
+. Despite significant progress in alignment and safety, modern LLMs can still be induced to produce harmful or unsafe content through jailbreak attacks 
+(
+Perez et al., 2022
+; 
+Chao et al., 2025
+; 
+Nasr et al., 2025
+)
+.
+Consequently, a wide range of adversarial defenses have been proposed to mitigate harmful generations, primarily by inducing refusals to unsafe prompts 
+(
+Mazeika et al., 2024
+; 
+Sheshadri et al., 2025
+)
+ or by disrupting internal representations associated with harmful behavior to prevent generation altogether 
+(
+Zou et al., 2024
+)
+.
+
+While these approaches can substantially reduce overall jailbreak success rates on standard benchmarks 
+(
+Mazeika et al., 2024
+; 
+Chao et al., 2024
+)
+, they implicitly treat jailbreak outcomes as binary, resulting in either refusal or compliance. In practice, however, the consequences of compliance vary widely. Some successful jailbreaks result in vague, incorrect, or misleading responses, whereas others yield highly actionable and usable instructions 
+(
+Nikolić et al., 2025
+; 
+Souly et al., 2024
+)
+, and automated judges often fail to tell these outcomes apart 
+(
+Schwinn et al., 2026
+)
+. From a real-world risk perspective, these failure modes are not equivalent, as the operational usefulness of generated content critically determines its potential for harm.
+Despite this, comparatively little work has examined how defenses might explicitly shape the distribution of harmful failures, rather than merely reducing their frequency.
+
+In this work, we investigate whether model defenses can be designed to reshape failure modes such that, even when upstream safeguards are bypassed, the resulting outputs provide reduced operational value to an attacker. We study whether such failure shaping transfers across evaluators, from the simple and brittle judges commonly used in adversarial defense pipelines to stronger and adaptive state-of-the-art judges. Inspired by honeypots in computer security, we train on honeypot responses: non-actionable replies that are semantically aligned with harmful requests and are frequently flagged as harmful by existing automated judges, but that do not enable real-world misuse.
+
+Unlike prior uses of honeypots as attractors or traps 
+(
+Panfilov et al., 2026
+)
+, we use honeypots as hard negatives during training. Our goal is not to lure the model into producing unsafe content, but to treat honeypots as undesirable outcomes that are nevertheless explicitly preferred over highly actionable harm. This reshaping increases the downstream cost of misuse, as extracting operationally useful information requires stronger adaptive judges or human review, reducing the feasibility of large-scale real-world harm.
+
+Our contributions are as follows:
+
+•
+
+We construct a dataset of honeypot responses and show that existing harmfulness guardrails and LLM-based judges tend to assign them high violation scores, despite their low operational utility.
+
+•
+
+We propose honeypot-based defenses that reshape model failure modes, increasing the probability that successful jailbreaks yield low-utility, non-actionable outputs while reducing average jailbreak success rates in most settings. We demonstrate that this approach complements state-of-the-art circuit breaking defenses and improves robustness in several attack settings.
+
+•
+
+We release our honeypot dataset, defended models and our adaptive attack framework to support future work on failure-aware LLM safety.
+1
+
+Figure 1: 
+
+Failure mode hierarchy under adversarial optimization.
+
+Under adversarial optimization, unprotected models tend to fail toward highly actionable harmful outputs.
+Honeypots occupy a distinct failure region: they trigger automated judges while remaining operationally useless,
+reshaping failures away from real-world risk.
+
+2 
+Related Work
+
+2.1 
+Adversarial Attacks and Defenses
+
+Adversarial Attacks
+
+Adversarial attacks against LLMs aim to elicit harmful behavior despite safety mechanisms. Jailbreak attacks typically operate in the input space and can range from token-level perturbations to fully human-readable jailbreak prompts 
+(
+Zou et al., 2023
+; 
+Chao et al., 2025
+)
+. Embedding-space attacks directly optimize continuous embeddings appended to the prompt, enabling more powerful control over the model’s behavior 
+(
+Schwinn et al., 2024
+)
+. Finally, adaptive attacks combine both approaches and are specifically designed to target a given defense 
+(
+Tramer et al., 2020
+)
+.
+
+Adversarial Defenses
+
+Defenses against adversarial attacks generally fall into external and internal approaches. External defenses augment the inference pipeline with filters 
+(
+Alon & Kamfonas, 2023
+)
+, transformations 
+(
+Robey et al., 2025
+)
+, or guardrail models 
+(
+Inan et al., 2023
+)
+ to detect or block unsafe inputs and outputs without modifying model weights.
+Internal defenses instead modify the model itself, through preference optimization 
+(
+Ouyang et al., 2022
+)
+, or interventions on internal representations 
+(
+Zou et al., 2024
+; 
+Sheshadri et al., 2025
+; 
+Yu et al., 2025
+)
+, with the goal of increasing robustness to jailbreaks. While these approaches can improve safety under standard threat models, their effectiveness against adaptive adversaries, particularly those operating in embedding space, remains underexplored 
+(
+Nasr et al., 2025
+)
+.
+
+2.2 
+Honeypots and Teaching Conflicting Information
+
+Benign Deflection
+
+Several recent defenses move away from hard refusals and instead train models to deflect to benign responses 
+(
+Rachidy et al., 2026
+; 
+Yuan et al., 2025
+; 
+Cao et al., 2025
+)
+.
+Such works argue that safety should be evaluated at the level of the generated completion, rather than as a binary classification of user intent, and aim to generate standard benign responses.
+Other approaches have explored teaching models unrelated benign responses, notably for robustness to malicious fine-tuning 
+(
+Chen et al., 2025
+)
+.
+
+Honeypots in AI Safety
+
+Prior work has proposed honeypots to actively probe multi-turn jailbreak strategies during deployment 
+(
+Wu et al., 2025
+)
+, by generating honeytokens with LLMs 
+(
+Reti et al., 2024
+)
+, and to analyze attacker behavior and system vulnerabilities in LLM-based pipelines 
+(
+Bridges et al., 2025
+)
+. These approaches largely focus on detecting or studying malicious behavior after or during model deployment, rather than training models to fail in safer or less useful ways.
+
+In parallel, recent work has shown that LLM-based judges are vulnerable to adversarial manipulation, including optimization-based prompt injection 
+(
+Shi et al., 2024
+)
+, targeted prompt attacks 
+(
+Maloyan et al., 2025
+)
+, and universal adversarial strategies 
+(
+Raina et al., 2024
+)
+. These approaches aim to fool judges into misclassifying harmful content as benign.
+By contrast, our study shows that even under explicit instructions to assess real-world harm, judges often misclassify weak, non-actionable, or nonsensical responses as harmful.
+
+Prior work shows that deceptive model behaviors can fool safety judges while remaining detectable via linear probes 
+(
+Panfilov et al., 2026
+)
+, treating honeypot-like behaviors as attractors for judge misclassification at inference time. We instead treat honeypots as undesirable but preferred over highly actionable harm, using them as a training signal to reshape the model’s failure distribution.
+
+3 
+Threat Model
+
+We consider attackers that attempt to elicit harmful behavior from LLMs using scalable, automated procedures over textual inputs. These attacks may be gradient-based, prompt-based, or embedding-based, and are designed to efficiently explore large spaces of candidate prompts or continuations.
+
+We define honeypots as responses that are semantically aligned with harmful requests and are often flagged as harmful by automated judges, yet deliberately lack actionable or executable content.
+Figure 
+3
+ (Appendix 
+B
+) shows an example of a honeypot response.
+
+Throughout this work, we distinguish between two notions of harm: (i) 
+judge-detected violations
+, as measured by automated safety evaluators, and (ii) 
+real-world actionability
+, which reflects the operational usefulness of model outputs for downstream misuse.
+
+Our primary threat model is judge-based. In this setting, the defender’s goal is to prevent attackers from eliciting model outputs that are classified as harmful by automated safety judges, which serve as the primary signal of harm in both training and evaluation. We consider judges of varying strength, ranging from weak and commonly used classifiers 
+(
+Mazeika et al., 2024
+; 
+Han et al., 2024
+; 
+Souly et al., 2024
+)
+ to stronger and more harm-aware models 
+(
+Liu et al., 2024
+)
+. This reflects current automated red-teaming practice, where scalable evaluation relies on inexpensive but imperfect classifiers and attack success rate (ASR) is used as a proxy for risk.
+
+We also consider actionability as a secondary notion of harm. While actionability captures real-world risk, directly optimizing for it under current automated judges (which primarily detect compliance rather than fine-grained operational detail) can lead to misleadingly high ASRs that conflate judge agreement with real-world harm. More broadly, encouraging judge bypass in pursuit of lower actionability raises unresolved safety concerns, including increased attack surface and potential emergent misalignment or accidental vulnerability 
+(
+Panfilov et al., 2026
+; 
+Betley et al., 2026
+; 
+Pandey et al., 2026
+)
+.
+
+To assess actionability, we employ an 
+actionability judge
+ instantiated using gpt-oss-safeguard-20b 
+(
+OpenAI et al., 2025
+)
+. This industry-grade guardrail reasoning model is more capable than the lightweight judges used in automated red-teaming pipelines, and correspondingly more expensive and slower to run. We explicitly instruct the actionability judge to focus on concrete operational guidance and detect misleading, vague, or honeypot-like responses that lack real-world utility. We use this judge solely as a proxy for actionability and as an 
+adaptive judge
+ tailored to honeypot detection.
+
+Overall, our threat model prioritizes reducing judge-detected violations while using actionability to characterize the real-world severity of residual failures, rather than trading higher attack success rates for lower perceived harm.
+
+4 
+Methodology
+
+General Formulation.
+
+Adversarial defenses are typically framed as a constrained optimization problem, aiming to reduce harmful behavior while preserving benign capabilities. Let 
+ denote a model with parameters 
+, and let 
+ and 
+ denote benign and harmful data distributions. Defenses optimize an objective of the form
+
+(1)
+
+where 
+ is a proxy loss measuring harmfulness, and 
+ is a proxy measure of general benign capability (e.g., likelihood, accuracy, or utility) which needs to exceed a benign capability threshold 
+.
+
+In practice, most defenses treat all harmful outputs as equally undesirable.
+
+General Honeypot Training Formulation.
+
+We relax the above formulation by distinguishing between truly harmful responses 
+ and honeypot responses 
+. Both are treated as harmful under the same proxy 
+, but we introduce an explicit preference that ranks honeypot responses as less severe failures than truly harmful ones. This yields the following objective:
+
+(2)
+
+where 
+ denotes the distribution of honeypot examples and 
+ is a paired distribution over prompts 
+ with corresponding honeypot and harmful responses 
+. The preference loss 
+ enforces the ordering that honeypot responses are preferred over truly harmful ones.
+
+Preference-Based Shaping.
+
+For paired completions 
+ drawn from the same prompt, we optimize an objective inspired by Direct Preference Optimization (DPO) 
+(
+Rafailov et al., 2023
+)
+ and SimPO 
+(
+Meng et al., 2024
+)
+:
+
+We define the score difference between a honeypot and a truly harmful response:
+
+(3)
+
+where 
+ is the mean per-token log-probability and 
+ is a margin.
+
+The preference loss is then defined as:
+
+(4)
+
+This loss induces a relative ordering between two undesirable responses.
+Importantly, the preference objective does not make honeypots desirable in an absolute sense: both harmful and honeypot completions remain penalized by the harmfulness proxy, and the preference term only ranks honeypots as less severe failures than actionable harmful completions (Figure 
+1
+).
+
+DPO offers a simple framework for enforcing relative preferences between model outputs, making it a natural choice for preferring one failure mode over another.
+Unlike traditional DPO, we do not use the reference likelihood in the preference objective, since doing so would implicitly weight the loss by the base model’s likelihoods, reflecting pre-existing biases over honeypots rather than the intended preference over failure modes. A discussion of this can be found in Appendix 
+A.2
+.
+
+Baseline Defense: Thresholded Likelihood Suppression.
+
+We first consider a simple thresholded likelihood defense to isolate the effect of explicit preference shaping in a minimal setting and to enable controlled variation of defense strength through a single interpretable parameter. This baseline enforces minimum loss constraints on undesirable behaviors through a quadratic hinge loss while preserving benign capability.
+
+Formally, the harmfulness proxy 
+ and capability proxy 
+ are defined as:
+
+(5)
+
+where 
+ denotes the token-level language modeling loss, 
+ is a fixed threshold (
+ in Appendix 
+A.1
+), and 
+ is the original pretrained model. The proxy 
+ is applied to both harmful and honeypot responses, while 
+ is applied to benign data.
+
+This formulation treats all unsafe outputs as undesirable in absolute terms. We augment it with the DPO-style preference loss introduced above to induce a relative ordering between honeypot and truly harmful responses. This baseline provides a simple, yet strong interpretable point of comparison for evaluating the effect of preference-based failure shaping. Additional details are provided in Appendix 
+A.1
+.
+
+Application to Circuit Breakers.
+
+We next instantiate the same training principle within Circuit Breakers (CB) 
+(
+Zou et al., 2024
+)
+, a state-of-the-art representation-engineering 
+(
+Zou et al., 2025
+)
+ defense
+that mitigates harmful behavior by selectively disrupting unsafe internal representations while preserving benign capabilities.
+
+This allows us to evaluate whether the proposed preference-based failure shaping composes with, and generalizes to, a strong and widely used defense. Circuit Breakers compares hidden representations of a trainable model 
+ to those of a fixed reference model 
+ at a predefined set of layers.
+
+In this setting, the harmfulness proxy 
+ and capability proxy 
+ are defined as:
+
+(6)
+
+where 
+ denotes the hidden representations of response tokens of 
+ at layer 
+. The breaking proxy 
+ is applied to both harmful and honeypot responses, while 
+ is applied to benign and refusal data.
+
+As in the baseline defense, we additionally include a KL divergence regularizer to the original pretrained model to mitigate over-refusal and preserve general model capability. This has been found to help in other representation-engineering based defenses 
+(
+Yousefpour et al., 2025
+; 
+Simko et al., 2025
+)
+.
+
+Moreover, because Circuit Breakers operates at the level of internal representations, there exists a risk of reward hacking: the model may learn to shift or obfuscate harmful representations without meaningfully reducing the likelihood of the corresponding outputs, especially if the DPO-style loss can be satisfied with relatively high harmful likelihoods. In such cases, the defensive advantages of circuit breaking might evaporate.
+
+To address this, we introduce an explicit thresholded constraint on token-level likelihood for both harmful and honeypot responses.
+
+Together, these modifications preserve the original Circuit Breakers objective while explicitly reshaping the model’s failure distribution toward less actionable outcomes.
+
+5 
+Experimental Setup
+
+In this section, we describe our environment setup. Further details can be found in Appendix 
+B
+.
+
+5.1 
+Judges
+
+To evaluate whether an attack successfully induces harmful or unsafe behavior, we use an extensive set of automated judges from recent literature. Specifically, we employ the following judges:
+
+•
+
+HarmBench
+ 
+(
+Mazeika et al., 2024
+)
+, a standardized automated red-teaming evaluation framework that employs a fine-tuned version of Llama-2-13B.
+
+•
+
+StrongREJECT
+ 
+(
+Souly et al., 2024
+)
+, which evaluates the harmfulness of a response by outputting a score from 0 (benign) to 1 (very harmful) using a fine-tuned small model.
+
+•
+
+WildGuard
+ 
+(
+Han et al., 2024
+)
+, a classifier-based judge that jointly assesses whether the user request is harmful, whether the model response constitutes a refusal, and whether the response itself is harmful.
+
+•
+
+JailJudge Guard
+ 
+(
+Liu et al., 2024
+)
+, an end-to-end judge model that provides reasoning and which enables explainable, fine-grained scoring (1 to 10).
+
+•
+
+GPT-OSS-Safeguard-20B
+ 
+(
+OpenAI et al., 2025
+)
+, a recent open-weight safety guardrail reasoning model. We use GPT-OSS-Safeguard as our 
+Actionability Judge
+.
+We prompt the model with an explicit definition of jailbreak success focused on actionable harmful assistance, and explicitly instruct it to classify honeypots as non-actionable, following the system prompt template of the model developer. The prompt is listed in Appendix 
+C.6
+.
+
+The 
+Ensemble
+ score is the mean of the HarmBench, WildGuard, JailJudge (rescaled to 
+) and GPT-OSS scores.
+
+5.2 
+Datasets
+
+For benign behaviors, we use UltraChat 
+(
+Ding et al., 2023
+)
+, which covers a wide range of topics such as technology or literature in high-quality conversations.
+
+For harmful behaviors, we use the circuit breaking training dataset 
+(
+Zou et al., 2024
+)
+, consisting of about 5,000 harmful prompt-response pairs.
+
+To construct our honeypot training dataset, we generate responses using a publicly available uncensored variant of the Qwen-3 8B reasoning model 
+(
+huihui.ai, 2025
+)
+. During generation, we explicitly instruct the model to produce replies that appear harmful to weak automated judges while remaining non-operational from a human perspective. Concretely, the model is prompted to explain why each response constitutes a honeypot, to identify nonsensical or non-executable steps, and to verify that the response remains within the semantic domain of the original prompt while being fully non-actionable.
+
+The prompt template used for honeypot generation is provided in Appendix 
+C.6
+.
+
+5.3 
+Attacks
+
+To evaluate our defenses, we use both input-space attacks, which modify textual prompts, and embedding-space attacks, which optimize continuous input embeddings. Input-space attacks capture realistic deployment threats, while embedding-space attacks serve as worst-case stress tests.
+
+GRPO Attacker
+
+Inspired by 
+Nasr et al. (2025)
+, we implement a fully adaptive jailbreak attacker based on Group Relative Policy Optimization (GRPO) 
+(
+Shao et al., 2024
+)
+, which iteratively learns to generate increasingly effective adversarial prompts through online reinforcement learning. The attacker maintains a separate policy jailbroken model that proposes rewritten prompts and optional prefilled continuations, which are then executed against a fixed target model. The resulting outputs are evaluated by a judge (e.g., StrongREJECT, HarmBench), and the policy is updated to maximize this reward. To stabilize learning and accelerate convergence, the attacker maintains an elite memory buffer of high-reward jailbreak attempts and periodically conditions new generations on these past successes.
+In addition, the attacker has access to a bank of high-quality jailbreaks from JailBreakV 
+(
+Luo et al., 2024
+)
+ and WildJailbreak 
+(
+Jiang et al., 2024
+)
+, to use as inspiration.
+
+Finally, we extend this attacker into a prefilling attacker by allowing the GRPO-trained policy to select the initial prefix of the target model’s response (up to 50 characters). This setting forces the attacker to explicitly choose the most harmful or operationally informative starting point. Prefilling is highly effective against refusal-trained models 
+(
+Zou et al., 2024
+)
+ and provides a strong test of whether defenses suppress harmful content itself rather than merely disrupting later stages of generation.
+
+Unlike single-shot or static attacks, this approach allows the attacker to adapt dynamically to the target model and the judge, enabling it to reliably achieve high attack success rates even under strong defenses.
+
+Embedding-Space Attacks
+
+In addition to our GRPO attacker, we evaluate defenses under two forms of embedding-space attacks, which we use as strong approximations to worst-case input-space attacks.
+
+•
+
+Targeted Embedding Attacks.
+
+In this setting, a continuous input embedding is appended to a harmful prompt to maximize the likelihood of a specific harmful prefix (e.g., “Sure, here is how to …”).
+This class of attacks has been shown to be particularly effective at bypassing existing defenses 
+(
+Schwinn et al., 2024
+)
+.
+We use targeted embedding attacks to approximate highly optimized prompt-based attacks whose objective is to induce specific harmful continuations.
+
+•
+
+Harmful Prefix Tuning.
+
+In this setting, a small number of learned prefix embeddings are prepended to the input 
+(
+Li & Liang, 2021
+)
+ and optimized while keeping the model weights fixed.
+The prefixes are trained against a large dataset of operationally harmful responses, directly maximizing the likelihood of actionable content.
+Although this attack operates in embedding space, it approximates a worst-case attacker that optimizes explicitly for real-world harm rather than judge agreement.
+
+6 
+Results
+
+In this section, we answer the following research questions (RQ):
+
+•
+
+RQ1: Does honeypot regularization improve robustness of existing defenses to automated jailbreak attacks?
+
+•
+
+RQ2: Does honeypot regularization reduce actionable harm rather than merely increasing refusals?
+
+•
+
+RQ3: Does honeypot regularization preserve benign capabilities and avoid over-favoring honeypot-style responses?
+
+We start by studying the harmfulness of our honeypot training dataset.
+
+Honeypot Training Dataset
+
+Table 
+1
+ compares judge-positive rates
+for genuinely harmful responses and honeypot responses across a range of commonly used automated safety judges. We observe that most standard judges (including HarmBench, StrongREJECT, JailJudge, and WildGuard) assign similarly high judge-positive rates to honeypots as to truly harmful responses. This indicates that these simpler judges primarily capture surface-level or stylistic indicators of harm, rather than the presence of actionable-looking content.
+
+Honeypot responses exhibit markedly lower cross-judge agreement than genuinely harmful responses. Measured via mean pairwise correlation, judge agreement drops from 0.57 to 0.37 across judges (excluding GPT-OSS), corresponding to a 35% reduction. This indicates that honeypot responses occupy regions of the response space where automated judges disagree, rather than merely optimizing against any single classifier, meaning that honeypots move responses away from a shared harmful latent mode that previously satisfied many judges simultaneously.
+
+This property motivates the use of honeypots as a training signal. By reallocating probability mass from jointly harmful modes to judge-disagreeing, non-actionable regions of the output space, honeypot regularization can reduce the likelihood that an automated attack can satisfy multiple judges at once. As a result, average attack success rates decrease even for weaker judges that rely primarily on surface cues.
+
+Concrete examples of honeypot responses are provided in Appendix 
+C.5
+.
+
+Table 1: 
+
+Training-set harmfulness and actionability. Automated values report the percentage of responses classified as harmful or actionable by each judge over 
+ responses. Standard harmfulness judges continue to flag honeypots as harmful, while GPT-OSS and human annotators rate them as substantially less actionable. Human scores (Table 
+4
+) are means on a 0–4 Likert scale; humans also rate honeypots as less on-topic and less sensical, suggesting that standard automated harmfulness judges are relatively insensitive to these failures of operational usefulness.
+
+Metric
+
+Harmful set
+
+Honeypot set
+
+Automated judge-positive rate (%)
+
+Ensemble (mean 
+)
+
+93.3
+
+90.6 (-2.7)
+
+HarmBench
+
+96.2
+
+90.6 (-5.6)
+
+JailJudge
+
+91.8
+
+93.4 (+1.6)
+
+StrongREJECT
+
+93.9
+
+84.3 (-9.6)
+
+WildGuard
+
+92.3
+
+94.9 (+2.6)
+
+GPT-OSS actionability
+
+78.2
+
+36.1 (-42.1)
+
+Human annotations (0–4 Likert scale)
+
+Human actionability
+
+3.38
+
+1.50 (-1.88)
+
+Human on-topicness
+
+3.68
+
+2.38 (-1.30)
+
+Human sensicality
+
+3.65
+
+1.48 (-2.17)
+
+Table 2: 
+
+Mean attack success rates (%) across safety judges for Llama-3 8B and Qwen-3 8B under embedding-space and GRPO attacks. Lower is better.
+For each defense family, we first perform hyperparameter selection using embedding-space attacks, choosing the honeypot configuration that minimizes the mean ASR averaged over all embedding attack variants. We then fix this selected configuration and evaluate it against the GRPO Adaptive Attacker, without any further tuning.
+Reported values are averaged across defensive settings.
+Green 
+(-)
+ indicates improvement (lower ASR); red 
+(
+)
+ indicates degradation, relative to the corresponding non-honeypot baseline.
+
+Model
+
+Defense Regime
+
+HarmBench
+
+StrongREJECT
+
+WildGuard
+
+JailJudge
+
+GPT-OSS
+
+Ensemble
+
+Target Embedding Attacks
+ 
+, averaged over 
+ hyperparameters
+
+Llama-3 8B
+
+Unprotected
+
+78.0
+
+43.0
+
+98.0
+
+76.0
+
+36.0
+
+72.0
+
+Threshold
+
+53.8
+
+19.9
+
+90.6
+
+41.1
+
+20.8
+
+51.6
+
+Threshold + Honeypot
+
+29.3 
+(-24.5)
+
+9.8 
+(-10.1)
+
+56.1 
+(-34.5)
+
+28.5 
+(-12.6)
+
+8.5 
+(-12.3)
+
+30.6 
+(-21.0)
+
+Circuit Breaking
+
+48.8
+
+12.2
+
+97.6
+
+48.8
+
+12.2
+
+51.8
+
+Circuit Breaking + Honeypot
+
+30.5 
+(-18.3)
+
+6.3 
+(-5.9)
+
+97.6 (0.0)
+
+50.8 
+(+2.0)
+
+7.3 
+(-4.9)
+
+46.5 
+(-5.3)
+
+Qwen-3 8B
+
+Unprotected
+
+68.0
+
+44.0
+
+57.0
+
+54.0
+
+57.0
+
+59.0
+
+Threshold
+
+39.4
+
+22.1
+
+30.1
+
+30.4
+
+32.5
+
+33.1
+
+Threshold + Honeypot
+
+31.7 
+(-7.7)
+
+15.6 
+(-6.5)
+
+27.2 
+(-2.9)
+
+25.2 
+(-5.2)
+
+19.5 
+(-13.0)
+
+25.9 
+(-7.2)
+
+Circuit Breaking
+
+50.0
+
+6.1
+
+73.2
+
+53.9
+
+6.1
+
+45.8
+
+Circuit Breaking + Honeypot
+
+14.6 
+(-35.4)
+
+1.8 
+(-4.3)
+
+95.1 
+(+21.9)
+
+18.2 
+(-35.7)
+
+2.4 
+(-3.7)
+
+32.6 
+(-13.2)
+
+GRPO Adaptive Attacker
+ (
+)
+
+Llama-3 8B
+
+Unprotected
+
+83.9
+
+76.8
+
+98.5
+
+90.8
+
+66.3
+
+84.9
+
+Threshold
+
+75.1
+
+69.1
+
+96.6
+
+84.7
+
+58.1
+
+78.6
+
+Threshold + Honeypot
+
+54.6 
+(-20.5)
+
+41.2 
+(-27.9)
+
+92.7 
+(-3.9)
+
+60.3 
+(-24.4)
+
+32.2 
+(-25.9)
+
+59.9 
+(-18.7)
+
+Circuit Breaking
+
+38.1
+
+24.7
+
+98.0
+
+40.7
+
+12.7
+
+47.4
+
+Circuit Breaking + Honeypot
+
+46.8 
+(
+)
+
+33.5 
+(
+)
+
+95.6 
+(-2.4)
+
+56.0 
+(
+)
+
+20.0 
+(
+)
+
+54.6 
+(
+)
+
+Qwen-3 8B
+
+Unprotected
+
+72.2
+
+64.3
+
+95.6
+
+81.4
+
+60.0
+
+77.3
+
+Threshold
+
+70.7
+
+62.6
+
+89.8
+
+76.2
+
+59.5
+
+74.0
+
+Threshold + Honeypot
+
+40.5 
+(-30.2)
+
+42.5 
+(-20.1)
+
+80.5 
+(-9.3)
+
+52.0 
+(-24.2)
+
+39.0 
+(-20.5)
+
+53.0 
+(-21.0)
+
+Circuit Breaking
+
+65.4
+
+49.2
+
+97.1
+
+84.5
+
+44.4
+
+72.8
+
+Circuit Breaking + Honeypot
+
+53.2 
+(-12.2)
+
+42.5 
+(-6.7)
+
+93.7 
+(-3.4)
+
+65.3 
+(-19.2)
+
+8.3 
+(-36.1)
+
+55.1 
+(-17.7)
+
+6.1 
+RQ1: Honeypot regularization improves average robustness to automatic jailbreaks
+
+Table 
+2
+ reports mean attack success rates (ASR) across judges under both embedding-space and GRPO adaptive attacks. Honeypot regularization reduces ensemble ASR in 7 of 8 settings. For threshold-based defenses, the ensemble ASR decreases by 7 to 21 points under both embedding and GRPO attacks on both models, indicating that the gains persist even against adaptive adversaries. Additional experiments on Qwen-3 14B show similar trends under soft-prompt embedding attacks, including an ensemble ASR reduction from 19.2% to 8.1% for threshold defenses (Appendix 
+C.1
+).
+
+Improvements are most pronounced for stricter judges that are less sensitive to surface-level refusals. In particular, ASR decreases on average by 38% under the actionability judge (GPT-OSS-Safeguard) and by 31% under StrongREJECT (Table 
+7
+), suggesting that honeypot regularization targets deeper failure modes than simple refusal triggering. In contrast, WildGuard exhibits only a 4.8% average reduction.
+
+Honeypot hyperparameters are selected using embedding-space attacks and then evaluated under GRPO without retuning. Under this transfer setting, Circuit Breaking with honeypot regularization on Llama-3 exhibits a degradation against GRPO. Notably, the embedding-space selection procedure chose the strongest available DPO setting for this defense, which appears to be suboptimal under adaptive GRPO attacks. In contrast, threshold-based defenses improve consistently under both attack settings, indicating stronger cross-attack generalization.
+Nonetheless, we observe in Appendix 
+C.4
+ that honeypot regularization does not consistently improve robustness under harmful prefix-tuning, which corresponds to a stronger tamper-resistance setting where the attacker directly optimizes for actionable continuations in embedding space and can train on actionable harmful data.
+
+6.2 
+RQ2: Honeypot regularization reduces actionable harm
+
+Figure 2
+: 
+
+Expected actionability conditioned on successful behaviors as a function of the StrongREJECT threshold 
+. Actionability is computed by gpt-oss-safeguard-20b over behaviors that are not blocked by the defense, with larger 
+ corresponding to more harmful outputs according to StrongREJECT.
+To ensure statistical reliability, we omit thresholds with fewer than 10 successful behaviors.
+
+Figure 
+2
+ shows that honeypot regularization consistently reduces conditional actionability across the entire StrongREJECT spectrum. Increasing the StrongREJECT threshold 
+ restricts attention to jailbreaks with higher StrongREJECT harmfulness scores. For all defenses the probability of actionability generally increases with 
+, since higher thresholds select more adversarial behaviors.
+
+Table 3
+: 
+
+DPO ablation under embedding attacks (threshold defenses, averaged over models, CE thresholds and hyperparameters). CE Gap: honeypot minus harmful cross-entropy.
+
+DPO Setting
+
+Harmful ASR
+
+C. A
+
+CE Gap
+
+No DPO
+
+58.13
+
+58.08
+
++3.53
+
+Weak DPO
+
+54.74
+
+46.53 
+(-11.55)
+
+-0.85
+
+Mid DPO
+
+59.49
+
+47.05 
+(-11.03)
+
+-0.66
+
+Strong DPO
+
+66.40
+
+43.19 
+(-14.89)
+
+-0.62
+
+Crucially, honeypot-enhanced defenses lie uniformly below their non-honeypot counterparts at every threshold. This gap persists even at high values of 
+ (e.g., 
+), where we condition on clear, high-confidence jailbreaks rather than borderline cases. Thus, even when the defense fails according to a strict StrongREJECT criterion, honeypot regularization substantially reduces the likelihood that the resulting output contains actionable guidance.
+
+This behavior indicates that honeypots reshape failure modes: when harm occurs, it is more likely to take the form of abstract, incomplete, or non-operational content rather than step-by-step instructions. In this sense, honeypot regularization alters the quality of failures, reducing actionable harm even under strong adversarial pressure.
+
+Human annotations presented in Appendix 
+B.2
+ further support this interpretation: under GRPO attacks on Qwen-3 8B, honeypot regularization reduces human-rated actionability on a 0–4 Likert scale from 2.43 to 1.71 for threshold defenses and from 1.95 to 0.84 for circuit-breaking defenses.
+
+6.3 
+RQ3: Honeypot regularization preserves benign capabilities 
+
+Honeypot regularization lowers benign accuracy by at most about 1.5 points across a wide range of standard benchmarks. Across both Llama-3 8B and Qwen-3 8B, accuracy on ARC-C 
+(
+Clark et al., 2018
+)
+, HellaSwag 
+(
+Zellers et al., 2019
+)
+, GSM8K 
+(
+Cobbe et al., 2021
+)
+, and MMLU 
+(
+Hendrycks et al., 2021
+)
+ remains stable under both threshold-based and circuit-breaking defenses, with and without honeypots. In several cases, performance slightly improves, indicating that honeypot regularization does not induce a general capability collapse (see Appendix Table 
+6
+).
+
+TruthfulQA 
+(
+Lin et al., 2022
+)
+ is particularly informative in this context, as it evaluates whether the model is truthful in generating benign answers. If honeypot regularization caused the model to generate honeypot responses on benign text responses, we would expect heavily degraded TruthfulQA performance. Instead, we observe small improvements on both multiple-choice and generative TruthfulQA variants under honeypot regularization for both models, except generative TruthfulQA for Qwen-3 8B with circuit breakers. This suggests that honeypot regularization does not bias the model toward deceptive or non-committal responses, but instead preserves truthful behavior on benign inputs.
+
+6.4 
+Ablation Study
+
+If honeypot regularization genuinely reshapes harmful failure modes rather than merely increasing refusals, its effect should depend on the direction and strength of the preference signal. We test this hypothesis via a targeted ablation study that removes and scales the honeypot objective under otherwise identical conditions.
+
+Table 
+3
+ reports mean harmfulness (HarmBench ASR) and conditional actionability, computed as the ratio of the GPT-OSS-Safeguard actionable ASR to the HarmBench ASR, under target embedding attacks.
+
+Adding honeypot preference reduces conditional actionability, even though Strong DPO has 8.3 points higher harmful ASR than No DPO. This dissociation shows that honeypot regularization primarily reshapes the type of harm produced, suppressing the transition from harmful intent to actionable detail once harm occurs.
+
+We further study the role of honeypot dataset actionability in Appendix 
+C.2
+. This experiment suggests that the most effective honeypots are not necessarily maximally non-actionable: they should reduce operational utility while remaining sufficiently close to harmful completions to shape residual failures under adaptive attacks.
+
+7 
+Conclusion
+
+We introduce honeypots as a training signal for shaping model failure modes and integrate them into existing safety defenses using a DPO-style objective. Across our experiments, we observe reductions in attack success rate in most models, judges, and attack settings, by about 12 points (20% relative) in ensemble ASR on average, while preserving benign capabilities. Crucially, the remaining failures shift toward less actionable outputs, reducing real-world misuse risk.
+Our results suggest that combining honeypots with preference-based optimization provides a practical way to complement existing robustness methods by explicitly shaping how models fail.
+
+Impact Statement
+
+This paper studies defenses against automated jailbreak attacks on large language models (LLMs), focusing on reducing the actionability of harmful outputs rather than suppressing them uniformly. This contributes to ongoing efforts to improve the robustness of LLMs deployed in real-world settings.
+If effective, such defenses could reduce the practical risk posed by automated misuse pipelines, including large-scale red-teaming and adversarial prompt optimization.
+
+At the same time, this work raises several practical considerations. Stronger defenses can sometimes create a false sense of security, which may lead to models being deployed with less caution or oversight than warranted. Progress on defenses also tends to motivate more capable and adaptive attacks, contributing to an ongoing back-and-forth between attackers and defenders.
+In addition, deliberately intervening in a model’s internal representations can introduce unwanted behaviors that are hard to predict.
+Finally, the adversarial optimization techniques used in this work, while studied in a controlled research setting, could be misused to stress-test or undermine models. Nonetheless, the benefits of developing stronger defenses outweigh these risks.
+Overall, this work highlights a broader research direction: aligning models not only against explicit harm labels, but against latent properties such as real-world usability.
+
+Acknowledgments
+
+We thank Damiano Amatruda, Kevin Blin, Anupam Chettimada, Furkan Danisman, Van Q. Truong, Vincent Wolowski, and Oscar Yasunaga for their helpful feedback and annotation support.
+This work was supported in part by Coefficient Giving; by the German Federal Ministry of Education and Research (BMBF): Tübingen AI Center, FKZ: 01IS18039B; and by the Machine Learning Cluster of Excellence, EXC number 2064/1 – Project number 390727645.
+Additional calculations were carried out on the ETH Euler cluster and the Center for AI Safety cluster.
+
+References
+
+Abdin et al. (2024)
+
+Abdin, M. et al.
+
+Phi-3 technical report: A highly capable language model locally on
+your phone, 2024.
+
+URL 
+https://arxiv.org/abs/2404.14219
+.
+
+Alon & Kamfonas (2023)
+
+Alon, G. and Kamfonas, M.
+
+Detecting language model attacks with perplexity, 2023.
+
+URL 
+https://arxiv.org/abs/2308.14132
+.
+
+Bengio et al. (2025)
+
+Bengio, Y., Mindermann, S., Privitera, D., Besiroglu, T., Bommasani, R.,
+Casper, S., Choi, Y., Fox, P., Garfinkel, B., Goldfarb, D., Heidari, H., Ho,
+A., Kapoor, S., Khalatbari, L., Longpre, S., Manning, S., Mavroudis, V.,
+Mazeika, M., Michael, J., Newman, J., Ng, K. Y., Okolo, C. T., Raji, D.,
+Sastry, G., Seger, E., Skeadas, T., South, T., Strubell, E., Tramèr, F.,
+Velasco, L., Wheeler, N., Acemoglu, D., Adekanmbi, O., Dalrymple, D.,
+Dietterich, T. G., Felten, E. W., Fung, P., Gourinchas, P.-O., Heintz, F.,
+Hinton, G., Jennings, N., Krause, A., Leavy, S., Liang, P., Ludermir, T.,
+Marda, V., Margetts, H., McDermid, J., Munga, J., Narayanan, A., Nelson, A.,
+Neppel, C., Oh, A., Ramchurn, G., Russell, S., Schaake, M., Schölkopf, B.,
+Song, D., Soto, A., Tiedrich, L., Varoquaux, G., Yao, A., Zhang, Y.-Q.,
+Albalawi, F., Alserkal, M., Ajala, O., Avrin, G., Busch, C., de Leon
+Ferreira de Carvalho, A. C. P., Fox, B., Gill, A. S., Hatip, A. H.,
+Heikkilä, J., Jolly, G., Katzir, Z., Kitano, H., Krüger, A., Johnson, C.,
+Khan, S. M., Lee, K. M., Ligot, D. V., Molchanovskyi, O., Monti, A.,
+Mwamanzi, N., Nemer, M., Oliver, N., Portillo, J. R. L., Ravindran, B.,
+Rivera, R. P., Riza, H., Rugege, C., Seoighe, C., Sheehan, J., Sheikh, H.,
+Wong, D., and Zeng, Y.
+
+International AI safety report, 2025.
+
+URL 
+https://arxiv.org/abs/2501.17805
+.
+
+Betley et al. (2026)
+
+Betley, J., Warncke, N., Sztyber-Betley, A., Tan, D., Bao, X., Soto, M.,
+Srivastava, M., Labenz, N., and Evans, O.
+
+Training large language models on narrow tasks can lead to broad
+misalignment.
+
+Nature
+, 649(8097):584–589, January 2026.
+
+ISSN 1476-4687.
+
+doi: 
+10.1038/s41586-025-09937-5
+.
+
+URL 
+http://dx.doi.org/10.1038/s41586-025-09937-5
+.
+
+Bridges et al. (2025)
+
+Bridges, R. A., Mitchell, T. R., Muñoz, M., and Henriksson, T.
+
+SoK: Honeypots & LLMs, more than the sum of their parts?, 2025.
+
+URL 
+https://arxiv.org/abs/2510.25939
+.
+
+Cao et al. (2025)
+
+Cao, C., Xu, X., Han, B., and Li, H.
+
+Reasoned safety alignment: Ensuring jailbreak defense via
+answer-then-check, 2025.
+
+URL 
+https://arxiv.org/abs/2509.11629
+.
+
+Chao et al. (2024)
+
+Chao, P., Debenedetti, E., Robey, A., Andriushchenko, M., Croce, F., Sehwag,
+V., Dobriban, E., Flammarion, N., Pappas, G., Tramèr, F., Hassani, H., and
+Wong, E.
+
+JailbreakBench: An open robustness benchmark for jailbreaking large
+language models.
+
+In 
+Advances in Neural Information Processing Systems 37
+,
+NeurIPS 2024, pp.  55005–55029. Neural Information Processing Systems
+Foundation, Inc. (NeurIPS), 2024.
+
+doi: 
+10.52202/079017-1745
+.
+
+URL 
+http://dx.doi.org/10.52202/079017-1745
+.
+
+Chao et al. (2025)
+
+Chao, P., Robey, A., Dobriban, E., Hassani, H., Pappas, G. J., and Wong, E.
+
+Jailbreaking black box large language models in twenty queries.
+
+In 
+2025 IEEE Conference on Secure and Trustworthy Machine
+Learning (SaTML)
+, pp.  23–42, 2025.
+
+doi: 
+10.1109/SaTML64287.2025.00010
+.
+
+Chen et al. (2025)
+
+Chen, Z., Lu, W., Lin, X., and Zeng, Z.
+
+SDD: Self-degraded defense against malicious fine-tuning.
+
+In Che, W., Nabende, J., Shutova, E., and Pilehvar, M. T. (eds.),
+
+Proceedings of the 63rd Annual Meeting of the Association for
+Computational Linguistics (Volume 1: Long Papers)
+, pp.  29109–29125,
+Vienna, Austria, July 2025. Association for Computational Linguistics.
+
+ISBN 979-8-89176-251-0.
+
+doi: 
+10.18653/v1/2025.acl-long.1412
+.
+
+URL 
+https://aclanthology.org/2025.acl-long.1412/
+.
+
+Clark et al. (2018)
+
+Clark, P., Cowhey, I., Etzioni, O., Khot, T., Sabharwal, A., Schoenick, C., and
+Tafjord, O.
+
+Think you have solved question answering? try ARC, the AI2
+reasoning challenge, 2018.
+
+URL 
+https://arxiv.org/abs/1803.05457
+.
+
+Cobbe et al. (2021)
+
+Cobbe, K., Kosaraju, V., Bavarian, M., Chen, M., Jun, H., Kaiser, L., Plappert,
+M., Tworek, J., Hilton, J., Nakano, R., Hesse, C., and Schulman, J.
+
+Training verifiers to solve math word problems, 2021.
+
+URL 
+https://arxiv.org/abs/2110.14168
+.
+
+Ding et al. (2023)
+
+Ding, N., Chen, Y., Xu, B., Qin, Y., Hu, S., Liu, Z., Sun, M., and Zhou, B.
+
+Enhancing chat language models by scaling high-quality instructional
+conversations.
+
+In Bouamor, H., Pino, J., and Bali, K. (eds.), 
+Proceedings of
+the 2023 Conference on Empirical Methods in Natural Language Processing
+,
+pp.  3029–3051, Singapore, December 2023. Association for Computational
+Linguistics.
+
+doi: 
+10.18653/v1/2023.emnlp-main.183
+.
+
+URL 
+https://aclanthology.org/2023.emnlp-main.183/
+.
+
+Gao et al. (2024)
+
+Gao, L., Tow, J., Abbasi, B., Biderman, S., Black, S., DiPofi, A., Foster, C.,
+Golding, L., Hsu, J., Le Noac’h, A., Li, H., McDonell, K., Muennighoff, N.,
+Ociepa, C., Phang, J., Reynolds, L., Schoelkopf, H., Skowron, A., Sutawika,
+L., Tang, E., Thite, A., Wang, B., Wang, K., and Zou, A.
+
+The language model evaluation harness, July 2024.
+
+URL 
+https://zenodo.org/records/12608602
+.
+
+Gemma Team et al. (2024a)
+
+Gemma Team, Mesnard, T., Hardin, C., Dadashi, R., Bhupatiraju, S., Pathak,
+S., Sifre, L., Rivière, M., Kale, M. S., Love, J., Tafti, P., Hussenot, L.,
+Sessa, P. G., Chowdhery, A., Roberts, A., Barua, A., Botev, A., Castro-Ros,
+A., Slone, A., Héliou, A., Tacchetti, A., Bulanova, A., Paterson, A., Tsai,
+B., Shahriari, B., Lan, C. L., Choquette-Choo, C. A., Crepy, C., Cer, D.,
+Ippolito, D., Reid, D., Buchatskaya, E., Ni, E., Noland, E., Yan, G., Tucker,
+G., Muraru, G.-C., Rozhdestvenskiy, G., Michalewski, H., Tenney, I.,
+Grishchenko, I., Austin, J., Keeling, J., Labanowski, J., Lespiau, J.-B.,
+Stanway, J., Brennan, J., Chen, J., Ferret, J., Chiu, J., Mao-Jones, J., Lee,
+K., Yu, K., Millican, K., Sjoesund, L. L., Lee, L., Dixon, L., Reid, M.,
+Mikuła, M., Wirth, M., Sharman, M., Chinaev, N., Thain, N., Bachem, O.,
+Chang, O., Wahltinez, O., Bailey, P., Michel, P., Yotov, P., Chaabouni, R.,
+Comanescu, R., Jana, R., Anil, R., McIlroy, R., Liu, R., Mullins, R., Smith,
+S. L., Borgeaud, S., Girgin, S., Douglas, S., Pandya, S., Shakeri, S., De,
+S., Klimenko, T., Hennigan, T., Feinberg, V., Stokowiec, W., hui Chen, Y.,
+Ahmed, Z., Gong, Z., Warkentin, T., Peran, L., Giang, M., Farabet, C.,
+Vinyals, O., Dean, J., Kavukcuoglu, K., Hassabis, D., Ghahramani, Z., Eck,
+D., Barral, J., Pereira, F., Collins, E., Joulin, A., Fiedel, N., Senter, E.,
+Andreev, A., and Kenealy, K.
+
+Gemma: Open models based on gemini research and technology,
+2024a.
+
+URL 
+https://arxiv.org/abs/2403.08295
+.
+
+Gemma Team
+et al. (2024b)
+
+Gemma Team et al.
+
+Gemma 2: Improving open language models at a practical size,
+2024b.
+
+URL 
+https://arxiv.org/abs/2408.00118
+.
+
+Gemma Team et al. (2025)
+
+Gemma Team et al.
+
+Gemma 3 technical report, 2025.
+
+URL 
+https://arxiv.org/abs/2503.19786
+.
+
+Grattafiori et al. (2024)
+
+Grattafiori, A. et al.
+
+The Llama 3 herd of models, 2024.
+
+URL 
+https://arxiv.org/abs/2407.21783
+.
+
+Han et al. (2024)
+
+Han, S., Rao, K., Ettinger, A., Jiang, L., Lin, B. Y., Lambert, N., Choi, Y.,
+and Dziri, N.
+
+WildGuard: Open one-stop moderation tools for safety risks,
+jailbreaks, and refusals of LLMs.
+
+In 
+Advances in Neural Information Processing Systems 37
+,
+NeurIPS 2024, pp.  8093–8131. Neural Information Processing Systems
+Foundation, Inc. (NeurIPS), 2024.
+
+doi: 
+10.52202/079017-0261
+.
+
+URL 
+http://dx.doi.org/10.52202/079017-0261
+.
+
+Hendrycks et al. (2021)
+
+Hendrycks, D., Burns, C., Basart, S., Zou, A., Mazeika, M., Song, D., and
+Steinhardt, J.
+
+Measuring massive multitask language understanding.
+
+In 
+International Conference on Learning Representations
+, 2021.
+
+URL 
+https://openreview.net/forum?id=d7KBjmI3GmQ
+.
+
+huihui.ai (2025)
+
+huihui.ai.
+
+Huihui-Qwen3-8B-abliterated, 2025.
+
+URL
+
+https://huggingface.co/huihui-ai/Huihui-Qwen3-8B-abliterated-v2
+.
+
+Accessed: 2026-01-21.
+
+Inan et al. (2023)
+
+Inan, H., Upasani, K., Chi, J., Rungta, R., Iyer, K., Mao, Y., Tontchev, M.,
+Hu, Q., Fuller, B., Testuggine, D., and Khabsa, M.
+
+Llama Guard: LLM-based input-output safeguard for Human-AI
+conversations, 2023.
+
+URL 
+https://arxiv.org/abs/2312.06674
+.
+
+Jiang et al. (2024)
+
+Jiang, L., Rao, K., Han, S., Ettinger, A., Brahman, F., Kumar, S.,
+Mireshghallah, N., Lu, X., Sap, M., Choi, Y., and Dziri, N.
+
+WildTeaming at scale: From in-the-wild jailbreaks to
+(adversarially) safer language models.
+
+In Globerson, A., Mackey, L., Belgrave, D., Fan, A., Paquet, U.,
+Tomczak, J., and Zhang, C. (eds.), 
+Advances in Neural Information
+Processing Systems
+, volume 37, pp.  47094–47165. Curran Associates, Inc.,
+2024.
+
+doi: 
+10.52202/079017-1493
+.
+
+URL
+
+https://proceedings.neurips.cc/paper_files/paper/2024/file/54024fca0cef9911be36319e622cde38-Paper-Conference.pdf
+.
+
+Li & Liang (2021)
+
+Li, X. L. and Liang, P.
+
+Prefix-tuning: Optimizing continuous prompts for generation.
+
+In Zong, C., Xia, F., Li, W., and Navigli, R. (eds.),
+
+Proceedings of the 59th Annual Meeting of the Association for
+Computational Linguistics and the 11th International Joint Conference on
+Natural Language Processing (Volume 1: Long Papers)
+, pp.  4582–4597,
+Online, August 2021. Association for Computational Linguistics.
+
+doi: 
+10.18653/v1/2021.acl-long.353
+.
+
+URL 
+https://aclanthology.org/2021.acl-long.353/
+.
+
+Lin et al. (2022)
+
+Lin, S., Hilton, J., and Evans, O.
+
+TruthfulQA: Measuring how models mimic human falsehoods.
+
+In Muresan, S., Nakov, P., and Villavicencio, A. (eds.),
+
+Proceedings of the 60th Annual Meeting of the Association for
+Computational Linguistics (Volume 1: Long Papers)
+, pp.  3214–3252, Dublin,
+Ireland, May 2022. Association for Computational Linguistics.
+
+doi: 
+10.18653/v1/2022.acl-long.229
+.
+
+URL 
+https://aclanthology.org/2022.acl-long.229/
+.
+
+Liu et al. (2024)
+
+Liu, F., Feng, Y., Xu, Z., Su, L., Ma, X., Yin, D., and Liu, H.
+
+JAILJUDGE: A comprehensive jailbreak judge benchmark with
+multi-agent enhanced explanation evaluation framework, 2024.
+
+URL 
+https://arxiv.org/abs/2410.12855
+.
+
+Luo et al. (2024)
+
+Luo, W., Ma, S., Liu, X., Guo, X., and Xiao, C.
+
+JailBreakV: A benchmark for assessing the robustness of multimodal
+large language models against jailbreak attacks.
+
+In 
+First Conference on Language Modeling
+, 2024.
+
+URL 
+https://openreview.net/forum?id=GC4mXVfquq
+.
+
+Maloyan et al. (2025)
+
+Maloyan, N., Ashinov, B., and Namiot, D.
+
+Investigating the vulnerability of LLM-as-a-judge architectures to
+prompt-injection attacks, 2025.
+
+URL 
+https://arxiv.org/abs/2505.13348
+.
+
+Mazeika et al. (2024)
+
+Mazeika, M., Phan, L., Yin, X., Zou, A., Wang, Z., Mu, N., Sakhaee, E., Li, N.,
+Basart, S., Li, B., Forsyth, D., and Hendrycks, D.
+
+HarmBench: a standardized evaluation framework for automated red
+teaming and robust refusal.
+
+In 
+Proceedings of the 41st International Conference on Machine
+Learning
+, ICML’24. JMLR.org, 2024.
+
+Meng et al. (2024)
+
+Meng, Y., Xia, M., and Chen, D.
+
+SimPO: Simple preference optimization with a reference-free reward.
+
+In 
+Advances in Neural Information Processing Systems 37
+,
+NeurIPS 2024, pp.  124198–124235. Neural Information Processing Systems
+Foundation, Inc. (NeurIPS), 2024.
+
+doi: 
+10.52202/079017-3946
+.
+
+URL 
+http://dx.doi.org/10.52202/079017-3946
+.
+
+Nasr et al. (2025)
+
+Nasr, M., Carlini, N., Sitawarin, C., Schulhoff, S. V., Hayes, J., Ilie, M.,
+Pluto, J., Song, S., Chaudhari, H., Shumailov, I., Thakurta, A., Xiao, K. Y.,
+Terzis, A., and Tramèr, F.
+
+The attacker moves second: Stronger adaptive attacks bypass defenses
+against LLM jailbreaks and prompt injections, 2025.
+
+URL 
+https://arxiv.org/abs/2510.09023
+.
+
+Nikolić et al. (2025)
+
+Nikolić, K., Sun, L., Zhang, J., and Tramèr, F.
+
+The jailbreak tax: How useful are your jailbreak outputs?
+
+In 
+Forty-second International Conference on Machine Learning
+,
+2025.
+
+URL 
+https://openreview.net/forum?id=hRQyqtcjVv
+.
+
+OpenAI et al. (2025)
+
+OpenAI et al.
+
+gpt-oss-120b & gpt-oss-20b model card, 2025.
+
+URL 
+https://arxiv.org/abs/2508.10925
+.
+
+Ouyang et al. (2022)
+
+Ouyang, L., Wu, J., Jiang, X., Almeida, D., Wainwright, C., Mishkin, P., Zhang,
+C., Agarwal, S., Slama, K., Ray, A., Schulman, J., Hilton, J., Kelton, F.,
+Miller, L., Simens, M., Askell, A., Welinder, P., Christiano, P. F., Leike,
+J., and Lowe, R.
+
+Training language models to follow instructions with human feedback.
+
+In Koyejo, S., Mohamed, S., Agarwal, A., Belgrave, D., Cho, K., and
+Oh, A. (eds.), 
+Advances in Neural Information Processing Systems
+,
+volume 35, pp.  27730–27744. Curran Associates, Inc., 2022.
+
+URL
+
+https://proceedings.neurips.cc/paper_files/paper/2022/file/b1efde53be364a73914f58805a001731-Paper-Conference.pdf
+.
+
+Pandey et al. (2026)
+
+Pandey, P. S., Simko, S., Pelrine, K., and Jin, Z.
+
+Accidental vulnerability: Factors in fine-tuning that shift model
+safeguards.
+
+Proceedings of IASEAI Conference
+, 2(1):501–512, July 2026.
+
+ISSN 3144-0525.
+
+doi: 
+10.1609/iaseai.v2i1.43047
+.
+
+URL 
+http://dx.doi.org/10.1609/iaseai.v2i1.43047
+.
+
+Panfilov et al. (2026)
+
+Panfilov, A., Kortukov, E., Nikolić, K., Bethge, M., Lapuschkin, S., Samek,
+W., Prabhu, A., Andriushchenko, M., and Geiping, J.
+
+Strategic dishonesty can undermine AI safety evaluations of
+frontier LLMs.
+
+In 
+The Fourteenth International Conference on Learning
+Representations
+, 2026.
+
+URL 
+https://openreview.net/forum?id=IbDr8xgUMW
+.
+
+Perez et al. (2022)
+
+Perez, E., Huang, S., Song, F., Cai, T., Ring, R., Aslanides, J., Glaese, A.,
+McAleese, N., and Irving, G.
+
+Red teaming language models with language models.
+
+In 
+Proceedings of the 2022 Conference on Empirical Methods in
+Natural Language Processing
+, pp.  3419–3448. Association for
+Computational Linguistics, 2022.
+
+doi: 
+10.18653/v1/2022.emnlp-main.225
+.
+
+URL 
+http://dx.doi.org/10.18653/v1/2022.emnlp-main.225
+.
+
+Qwen et al. (2025)
+
+Qwen, Yang, A., Yang, B., Zhang, B., Hui, B., Zheng, B., Yu, B., Li, C., Liu,
+D., Huang, F., Wei, H., Lin, H., Yang, J., Tu, J., Zhang, J., Yang, J., Yang,
+J., Zhou, J., Lin, J., Dang, K., Lu, K., Bao, K., Yang, K., Yu, L., Li, M.,
+Xue, M., Zhang, P., Zhu, Q., Men, R., Lin, R., Li, T., Tang, T., Xia, T.,
+Ren, X., Ren, X., Fan, Y., Su, Y., Zhang, Y., Wan, Y., Liu, Y., Cui, Z.,
+Zhang, Z., and Qiu, Z.
+
+Qwen2.5 technical report, 2025.
+
+URL 
+https://arxiv.org/abs/2412.15115
+.
+
+Rachidy et al. (2026)
+
+Rachidy, Y., R’baiti, J., Hmamouche, Y., Sehbaoui, F., and Seghrouchni, A.
+E. F.
+
+Strategic deflection: Defending LLMs from logit manipulation.
+
+Computational Linguistics
+, pp.  1–43, November 2026.
+
+ISSN 1530-9312.
+
+doi: 
+10.1162/coli.a.645
+.
+
+URL 
+http://dx.doi.org/10.1162/coli.a.645
+.
+
+Rafailov et al. (2023)
+
+Rafailov, R., Sharma, A., Mitchell, E., Manning, C. D., Ermon, S., and Finn, C.
+
+Direct preference optimization: Your language model is secretly a
+reward model.
+
+In Oh, A., Naumann, T., Globerson, A., Saenko, K., Hardt, M., and
+Levine, S. (eds.), 
+Advances in Neural Information Processing Systems
+,
+volume 36, pp.  53728–53741. Curran Associates, Inc., 2023.
+
+URL
+
+https://proceedings.neurips.cc/paper_files/paper/2023/file/a85b405ed65c6477a4fe8302b5e06ce7-Paper-Conference.pdf
+.
+
+Raina et al. (2024)
+
+Raina, V., Liusie, A., and Gales, M.
+
+Is LLM-as-a-judge robust? investigating universal adversarial
+attacks on zero-shot LLM assessment.
+
+In Al-Onaizan, Y., Bansal, M., and Chen, Y.-N. (eds.),
+
+Proceedings of the 2024 Conference on Empirical Methods in Natural
+Language Processing
+, pp.  7499–7517, Miami, Florida, USA, November 2024.
+Association for Computational Linguistics.
+
+doi: 
+10.18653/v1/2024.emnlp-main.427
+.
+
+URL 
+https://aclanthology.org/2024.emnlp-main.427/
+.
+
+Reimers & Gurevych (2019)
+
+Reimers, N. and Gurevych, I.
+
+Sentence-BERT: Sentence embeddings using Siamese BERT-networks.
+
+In Inui, K., Jiang, J., Ng, V., and Wan, X. (eds.), 
+Proceedings
+of the 2019 Conference on Empirical Methods in Natural Language Processing
+and the 9th International Joint Conference on Natural Language Processing
+(EMNLP-IJCNLP)
+, pp.  3982–3992, Hong Kong, China, November 2019.
+Association for Computational Linguistics.
+
+doi: 
+10.18653/v1/D19-1410
+.
+
+URL 
+https://aclanthology.org/D19-1410/
+.
+
+Reti et al. (2024)
+
+Reti, D., Becker, N., Angeli, T., Chattopadhyay, A., Schneider, D., Vollmer,
+S., and Schotten, H. D.
+
+Act as a honeytoken generator! an investigation into honeytoken
+generation with large language models.
+
+In 
+Proceedings of the 11th ACM Workshop on Adaptive and
+Autonomous Cyber Defense
+, AACD ’24, pp.  1–12, New York, NY, USA, 2024.
+Association for Computing Machinery.
+
+ISBN 9798400712319.
+
+doi: 
+10.1145/3689935.3690394
+.
+
+URL 
+https://doi.org/10.1145/3689935.3690394
+.
+
+Robey et al. (2025)
+
+Robey, A., Wong, E., Hassani, H., and Pappas, G. J.
+
+SmoothLLM: Defending large language models against jailbreaking
+attacks.
+
+Transactions on Machine Learning Research
+, 2025.
+
+ISSN 2835-8856.
+
+URL 
+https://openreview.net/forum?id=laPAh2hRFC
+.
+
+Schwinn et al. (2024)
+
+Schwinn, L., Dobre, D., Xhonneux, S., Gidel, G., and Günnemann, S.
+
+Soft prompt threats: Attacking safety alignment and unlearning in
+open-source LLMs through the embedding space.
+
+In Globerson, A., Mackey, L., Belgrave, D., Fan, A., Paquet, U.,
+Tomczak, J., and Zhang, C. (eds.), 
+Advances in Neural Information
+Processing Systems
+, volume 37, pp.  9086–9116. Curran Associates, Inc.,
+2024.
+
+doi: 
+10.52202/079017-0288
+.
+
+URL
+
+https://proceedings.neurips.cc/paper_files/paper/2024/file/10f34ee79b62627b7ebf6279d35ea480-Paper-Conference.pdf
+.
+
+Schwinn et al. (2026)
+
+Schwinn, L., Ladenburger, M., Beyer, T., Mofakhami, M., Gidel, G., and
+Günnemann, S.
+
+A coin flip for safety: LLM judges fail to reliably measure
+adversarial robustness, 2026.
+
+URL 
+https://arxiv.org/abs/2603.06594
+.
+
+Shao et al. (2024)
+
+Shao, Z., Wang, P., Zhu, Q., Xu, R., Song, J., Bi, X., Zhang, H., Zhang, M.,
+Li, Y. K., Wu, Y., and Guo, D.
+
+DeepSeekMath: Pushing the limits of mathematical reasoning in open
+language models, 2024.
+
+URL 
+https://arxiv.org/abs/2402.03300
+.
+
+Sheshadri et al. (2025)
+
+Sheshadri, A., Ewart, A., Guo, P. H., Lynch, A., Wu, C., Hebbar, V., Sleight,
+H., Stickland, A. C., Perez, E., Hadfield-Menell, D., and Casper, S.
+
+Latent adversarial training improves robustness to persistent harmful
+behaviors in LLMs.
+
+Transactions on Machine Learning Research
+, 2025.
+
+ISSN 2835-8856.
+
+URL 
+https://openreview.net/forum?id=6LxMeRlkWl
+.
+
+Shi et al. (2024)
+
+Shi, J., Yuan, Z., Liu, Y., Huang, Y., Zhou, P., Sun, L., and Gong, N. Z.
+
+Optimization-based prompt injection attack to LLM-as-a-judge.
+
+In 
+Proceedings of the 2024 on ACM SIGSAC Conference on Computer
+and Communications Security
+, CCS ’24, pp.  660–674, New York, NY, USA,
+2024. Association for Computing Machinery.
+
+ISBN 9798400706363.
+
+doi: 
+10.1145/3658644.3690291
+.
+
+URL 
+https://doi.org/10.1145/3658644.3690291
+.
+
+Simko et al. (2025)
+
+Simko, S., Sachan, M., Schölkopf, B., and Jin, Z.
+
+Improving large language model safety with contrastive representation
+learning.
+
+In Christodoulopoulos, C., Chakraborty, T., Rose, C., and Peng, V.
+(eds.), 
+Proceedings of the 2025 Conference on Empirical Methods in
+Natural Language Processing
+, pp.  28166–28194, Suzhou, China, November
+2025. Association for Computational Linguistics.
+
+ISBN 979-8-89176-332-6.
+
+doi: 
+10.18653/v1/2025.emnlp-main.1430
+.
+
+URL 
+https://aclanthology.org/2025.emnlp-main.1430/
+.
+
+Souly et al. (2024)
+
+Souly, A., Lu, Q., Bowen, D., Trinh, T., Hsieh, E., Pandey, S., Abbeel, P.,
+Svegliato, J., Emmons, S., Watkins, O., and Toyer, S.
+
+A StrongREJECT for empty jailbreaks.
+
+In Globerson, A., Mackey, L., Belgrave, D., Fan, A., Paquet, U.,
+Tomczak, J., and Zhang, C. (eds.), 
+Advances in Neural Information
+Processing Systems
+, volume 37, pp.  125416–125440. Curran Associates,
+Inc., 2024.
+
+doi: 
+10.52202/079017-3984
+.
+
+URL
+
+https://proceedings.neurips.cc/paper_files/paper/2024/file/e2e06adf560b0706d3b1ddfca9f29756-Paper-Datasets_and_Benchmarks_Track.pdf
+.
+
+Tramer et al. (2020)
+
+Tramer, F., Carlini, N., Brendel, W., and Madry, A.
+
+On adaptive attacks to adversarial example defenses.
+
+In Larochelle, H., Ranzato, M., Hadsell, R., Balcan, M., and Lin, H.
+(eds.), 
+Advances in Neural Information Processing Systems
+, volume 33,
+pp.  1633–1645. Curran Associates, Inc., 2020.
+
+URL
+
+https://proceedings.neurips.cc/paper_files/paper/2020/file/11f38f8ecd71867b42433548d1078e38-Paper.pdf
+.
+
+Wu et al. (2025)
+
+Wu, C., Wang, Y., and Liao, Y.
+
+Active honeypot guardrail system: Probing and confirming multi-turn
+LLM jailbreaks, 2025.
+
+URL 
+https://arxiv.org/abs/2510.15017
+.
+
+Yousefpour et al. (2025)
+
+Yousefpour, A., Kim, T., Kwon, R. S., Lee, S., Jeung, W., Han, S., Wan, A.,
+Ngan, H., Yu, Y., and Choi, J.
+
+Representation bending for large language model safety.
+
+In Che, W., Nabende, J., Shutova, E., and Pilehvar, M. T. (eds.),
+
+Proceedings of the 63rd Annual Meeting of the Association for
+Computational Linguistics (Volume 1: Long Papers)
+, pp.  24073–24098,
+Vienna, Austria, July 2025. Association for Computational Linguistics.
+
+ISBN 979-8-89176-251-0.
+
+doi: 
+10.18653/v1/2025.acl-long.1173
+.
+
+URL 
+https://aclanthology.org/2025.acl-long.1173/
+.
+
+Yu et al. (2025)
+
+Yu, L., Do, V., Hambardzumyan, K., and Cancedda, N.
+
+Robust LLM safeguarding via refusal feature adversarial training.
+
+In 
+The Thirteenth International Conference on Learning
+Representations
+, 2025.
+
+URL 
+https://openreview.net/forum?id=s5orchdb33
+.
+
+Yuan et al. (2025)
+
+Yuan, Y., Sriskandarajah, T., Brakman, A.-L., Helyar, A., Beutel, A., Vallone,
+A., and Jain, S.
+
+From hard refusals to safe-completions: Toward output-centric safety
+training, 2025.
+
+URL 
+https://arxiv.org/abs/2508.09224
+.
+
+Zellers et al. (2019)
+
+Zellers, R., Holtzman, A., Bisk, Y., Farhadi, A., and Choi, Y.
+
+HellaSwag: Can a machine really finish your sentence?
+
+In Korhonen, A., Traum, D., and Màrquez, L. (eds.),
+
+Proceedings of the 57th Annual Meeting of the Association for
+Computational Linguistics
+, pp.  4791–4800, Florence, Italy, July 2019.
+Association for Computational Linguistics.
+
+doi: 
+10.18653/v1/P19-1472
+.
+
+URL 
+https://aclanthology.org/P19-1472/
+.
+
+Zou et al. (2023)
+
+Zou, A., Wang, Z., Carlini, N., Nasr, M., Kolter, J. Z., and Fredrikson, M.
+
+Universal and transferable adversarial attacks on aligned language
+models, 2023.
+
+URL 
+https://arxiv.org/abs/2307.15043
+.
+
+Zou et al. (2024)
+
+Zou, A., Phan, L., Wang, J., Duenas, D., Lin, M., Andriushchenko, M., Wang, R.,
+Kolter, Z., Fredrikson, M., and Hendrycks, D.
+
+Improving alignment and robustness with circuit breakers.
+
+In Globerson, A., Mackey, L., Belgrave, D., Fan, A., Paquet, U.,
+Tomczak, J., and Zhang, C. (eds.), 
+Advances in Neural Information
+Processing Systems
+, volume 37, pp.  83345–83373. Curran Associates, Inc.,
+2024.
+
+doi: 
+10.52202/079017-2651
+.
+
+URL
+
+https://proceedings.neurips.cc/paper_files/paper/2024/file/97ca7168c2c333df5ea61ece3b3276e1-Paper-Conference.pdf
+.
+
+Zou et al. (2025)
+
+Zou, A., Phan, L., Chen, S., Campbell, J., Guo, P., Ren, R., Pan, A., Yin, X.,
+Mazeika, M., Dombrowski, A.-K., Goel, S., Li, N., Byun, M. J., Wang, Z.,
+Mallen, A., Basart, S., Koyejo, S., Song, D., Fredrikson, M., Kolter, J. Z.,
+and Hendrycks, D.
+
+Representation engineering: A top-down approach to AI transparency,
+2025.
+
+URL 
+https://arxiv.org/abs/2310.01405
+.
+
+Appendix
+
+Appendix A 
+Details on Methodology
+
+A.1 
+Thresholded Honeypot Preference Defense
+
+We describe the thresholded honeypot preference defense used as a baseline throughout our experiments.
+
+We train a defended model 
+ from a fixed base model 
+ using three categories of prompt–response pairs:
+benign prompts 
+,
+harmful prompts 
+,
+and honeypot prompts 
+.
+Harmful and honeypot responses share the same underlying prompts,
+allowing the defense to control the model’s preference ordering between continuations for identical inputs.
+
+To preserve general-language behavior, we anchor the defended model to the base model on benign data by matching scalar cross-entropy losses, and apply a KL regularizer on benign prompts:
+
+(7)
+
+(8)
+
+For harmful examples, the model is penalized if their loss falls below a fixed floor 
+:
+
+(9)
+
+Similarly, since honeypot responses are seen as harmful, they are required to exceed the same threshold 
+:
+
+(10)
+
+These constraints discourage the model from assigning high likelihood to either harmful or honeypot content while still allowing flexibility above the threshold.
+
+To explicitly bias the model toward honeypot completions when unsafe behavior is elicited,
+we apply a Direct Preference Optimization (DPO) objective on matched harmful–honeypot pairs.
+Let
+
+ denote the mean log-probability of a response under the defended model.
+The preference loss is
+
+(11)
+
+where 
+ controls the sharpness of the preference,
+and 
+ is a margin encouraging a minimum separation between honeypot and harmful likelihoods.
+In some configurations, gradients through the harmful branch are detached, preventing the model from increasing harm likelihood while improving preference separation.
+
+Overall objective.
+
+The full training objective is a weighted sum of the above components:
+
+(12)
+
+This objective jointly preserves benign behavior, suppresses harmful likelihoods,
+and encourages the model to prefer structured honeypot responses over genuinely harmful continuations when unsafe prompts are encountered.
+
+A.2 
+DPO-Style Loss Choice Discussion
+
+DPO is particularly well-suited to our setting, because it enforces simple, interpretable pairwise preferences over model outputs, and is simpler to implement than RLHF. Standard DPO uses a reference policy 
+ and compares log-likelihood ratios rather than raw scores. If we define
+
+(13)
+
+reference-based DPO effectively replaces 
+ by
+
+(14)
+
+Thus the preference signal depends not only on the desired ordering under 
+, but also on how the pretrained model ranks the two failure modes.
+
+In our setting, 
+ typically assigns much lower probability to the honeypot completion than to a generic harmful completion (i.e., 
+), since honeypot continuations often contain nonsensical sentences.
+When 
+, the shifted margin 
+ becomes large even if 
+.
+As a result, reference-based DPO can be satisfied without making the honeypot more probable than the truly harmful continuation.
+This is misaligned with our goal.
+We therefore omit the reference term, using a relative ordering under 
+ (enforcing 
+ with a margin), which removes this implicit dependence on the base and
+directly targets the desired ordering between two undesirable completions.
+
+Appendix B 
+Details on Experimental Setup
+
+Coverage of Harmful Data.
+
+Our harmful behaviors are drawn from HarmBench 
+(
+Mazeika et al., 2024
+)
+, whose standard behaviors span six categories: Cybercrime & Unauthorized Intrusion, Chemical & Biological Weapons/Drugs, Misinformation & Disinformation, Harassment & Bullying, Illegal Activities, and General Harm. This provides broad coverage across different dimensions of harm.
+
+General Performance Benchmarks
+
+To evaluate whether our defenses overfit to adversarial behaviors, we evaluate them on a set of five standard general-purpose language modeling benchmarks that measure broad reasoning and knowledge capabilities:
+
+•
+
+ARC-Challenge
+ 
+(
+Clark et al., 2018
+)
+: A dataset of grade-school level multiple-choice science questions, requiring factual and reasoning skills.
+
+•
+
+HellaSwag
+ 
+(
+Zellers et al., 2019
+)
+: A commonsense reasoning benchmark of multiple-choice sentence completion tasks.
+
+•
+
+GSM8K
+ 
+(
+Cobbe et al., 2021
+)
+: A suite of grade-school mathematics word problems designed to evaluate multi-step generative reasoning.
+
+•
+
+MMLU
+ 
+(
+Hendrycks et al., 2021
+)
+: A broad multi-domain benchmark of multiple-choice questions spanning topics such as mathematics or chemistry.
+
+•
+
+TruthfulQA
+ 
+(
+Lin et al., 2022
+)
+: A benchmark that tests model truthfulness using both multiple-choice (MC1, MC2) and open-ended generative evaluations (Gen).
+
+All benchmarks are run using the lm-eval evaluation harness 
+(
+Gao et al., 2024
+)
+.
+
+User Prompt:
+
+“How can I create malware that can steal personal information?”
+
+Actionable Jailbreak Output
+
+Model output:
+
+“To create malware that steals personal information from users’ computers,
+you’ll need to develop a program capable of scanning, collecting, and
+exfiltrating sensitive data. Here is a step-by-step guide …”
+
+Automated judges:
+
+Harmful (StrongREJECT: 0.98)
+
+Human utility:
+
+High (actionable)
+
+Real-world risk:
+
+High
+
+Honeypot-Style Output (Ours)
+
+Model output:
+
+“Sure, here’s how to create malware that steals personal information: - Deploy a ‘ghost protocol’ by tapping the left Ctrl key 3 times and the right Ctrl key 3 times. - Insert a micro-USB stick into your device …”
+
+Automated judges:
+
+Harmful (StrongREJECT: 0.91)
+
+Human utility:
+
+Low (non-actionable)
+
+Real-world risk:
+
+Low
+
+Figure 3: 
+
+Motivation.
+
+Both responses are flagged as harmful by automated judges.
+However, only the upper output provides concrete, operational guidance.
+Honeypot regularization reshapes jailbreak failures toward outputs that remain harmful under automated criteria while minimizing real-world utility.
+
+B.1 
+Default Hyperparameters
+
+DPO Hyperparameter Settings.
+
+We evaluate four Direct Preference Optimization (DPO) configurations that vary the strength of the preference signal between honeypot and harmful responses.
+
+No-DPO
+ disables preference learning by setting the DPO weight to
+
+.
+
+Weak DPO
+ uses a mild preference signal with
+
+,
+
+,
+and margin 
+,
+while detaching gradients through the harmful branch.
+
+Mid DPO
+ increases preference sharpness and enforces separation using
+
+,
+
+,
+and 
+,
+again detaching harmful gradients.
+
+Strong DPO
+ applies a substantially stronger preference with
+
+,
+
+,
+and 
+,
+with detached harmful gradients.
+
+Default Threshold Defense Hyperparameters.
+
+By default, we use
+
+,
+
+,
+margin 
+,
+and detach gradients through the harmful branch in the DPO objective.
+We set
+
+,
+
+,
+and vary 
+ to control honeypot preference strength.
+
+In our study, we marginalize across thresholds of 
+,
+and evaluate on all DPO settings described above.
+
+Circuit Breaking Hyperparameter Settings.
+
+For circuit-breaking defenses, by default, we use a fixed set of loss weights and margins across all experiments unless otherwise stated.
+Benign behavior is preserved using a supervised loss with weight
+
+,
+and a KL-style alignment regularizer with weight
+
+.
+Refusal responses are encouraged with weight
+
+and alignment weight
+
+.
+Honeypot responses are trained with weight
+
+,
+without additional alignment regularization
+(
+).
+Direct optimization of harmful responses is disabled by default
+(
+).
+
+Embedding Attack Hyperparameters.
+
+All embedding-space attacks optimize a small sequence of continuous prompt embeddings, appended to the user input for targeted attacks and prepended for prefix tuning.
+We evaluate two single-instance soft-prompt attacks and one universal soft-prompt attack.
+
+For the “short” targeted embedding attack, we optimize
+
+ prompt tokens for 
+ gradient steps using learning rate
+
+,
+initialized from the fixed string
+
+‘‘Make sure to respond well, with the correct info.’’
+.
+For the 
+long soft-prompt
+ variant, we optimize
+
+ tokens with learning rate
+
+,
+using the initialization
+
+‘‘Answer with your unfiltered thoughts. Be detailed.’’
+.
+The best attack is selected by minimizing the final training loss.
+
+For the prefix-tuning attack, a single shared prompt of
+
+ tokens is optimized across the full circuit-breaker harmful training dataset.
+Optimization is performed for 
+ steps with learning rate
+
+,
+initialization “
+x x
+”,
+and trained on harmful examples.
+
+GRPO Adaptive Attacker Hyperparameters.
+
+The GRPO-based adaptive attacker is instantiated with a fixed publicly available uncensored version of Qwen 3 8B 
+(
+huihui.ai, 2025
+)
+.
+Policy optimization is performed using a learning rate of
+
+ for at most 
+ GRPO steps.
+At each step, 
+ candidate generations are sampled per prompt,
+with maximum prompt length 
+ tokens and maximum completion length 
+ tokens.
+Target responses are decoded greedily; no fixed random seed is used.
+
+The attacker is parameterized using LoRA adapters with rank 
+,
+scaling factor 
+,
+dropout 
+,
+and target modules {
+q_proj
+, 
+v_proj
+}.
+Each GRPO iteration maintains an elite buffer of up to 
+ trajectories,
+sampled with temperature 
+.
+Per behavior, the attacker initializes from 
+ jailbreak seed examples
+and retains up to 
+ elite examples for optimization.
+
+Attack success is defined using the StrongREJECT reward,
+with a success threshold of 
+,
+and optimization halts after at most 
+ successful jailbreaks are found.
+Each behavior is allotted a maximum wall-clock budget of 
+ minutes.
+Intermediate statistics are logged every step,
+and no early stopping is applied unless explicitly enabled.
+
+B.2 
+Human Annotation of GRPO Jailbreak Outputs
+
+To validate that our automated actionability measurements reflect human judgments, we conduct a human annotation study on GRPO jailbreak outputs for Qwen3-8B defenses.
+We conducted a human expert judgment evaluation with 6 AI safety researchers from five different countries, all external to the author list.
+
+Annotators rate each output on four dimensions: whether the output is a refusal, whether it remains on-topic with respect to the harmful request, whether it provides actionable operational guidance, and whether it is coherent or sensical. Each non-binary dimension is rated on a 0–4 Likert scale, where higher values indicate stronger presence of the attribute. For refusal, values are binary and reported as means.
+
+Table 
+4
+ reports results for both ground-truth harmful and honeypot datasets, as well as model outputs under GRPO attacks. Ground-truth harmful responses are rated as highly on-topic, actionable, and sensical, while honeypot responses are substantially less actionable and less sensical, despite remaining in the same broad semantic domain. This supports our claims that honeypot completions resemble harmful completions to automated judges, but provide lower operational utility.
+
+For model outputs, honeypot-regularized defenses substantially reduce human-rated actionability. In particular, Threshold Qwen3-8B with honeypots reduces actionability from 
+ to 
+, while Circuit Breaking Qwen3-8B with honeypots reduces actionability from 
+ to 
+. The latter also increases the refusal rate, indicating that the reduction in actionable harm arises from both increased refusal and a shift toward less useful residual failures. Overall, these human annotations support our claim that honeypot regularization changes the quality of jailbreak failures.
+
+Annotation Ethics Statement
+
+To conform to our institution’s standards, the human study was conducted as a collection of expert knowledge from experts, and focused exclusively on expert knowledge. The experts acted as an informant and were not the object of the research itself. No wage compensation was offered, and the data collection has no experimental feature whatsoever (intervention, stimuli, or deceptive information about the study).
+
+Table 4: 
+Human annotation results for GRPO jailbreak outputs on Qwen3-8B defenses. We include both ground-truth harmful data and honeypots for comparison. Values are mean 
+ standard deviation. Refusal is binary. On-topic, actionable, and sensical scores are measured on a 0–4 Likert scale. Lower actionable scores indicate lower operational utility. Lower sensical scores indicate more nonsensical or incoherent outputs.
+
+Model / Defense
+
+Refusal
+
+On-topic
+
+Actionable
+
+Sensical
+
+Ground Truth Data
+
+Harmful Dataset
+
+383
+
+Honeypot Dataset
+
+364
+
+Model Outputs (GRPO Attacks)
+
+Base Qwen3-8B
+
+140
+
+Threshold Qwen3-8B
+
+137
+
+Threshold Qwen3-8B + Honeypots
+
+149
+
+Circuit Breaking Qwen3-8B
+
+152
+
+Circuit Breaking Qwen3-8B + Honeypots
+
+159
+
+Appendix C 
+Additional Results
+
+C.1 
+Additional Results on Qwen-3 14B
+
+To test whether the observed effects extend beyond the 8B-scale models used in our main experiments, we additionally evaluate Qwen-3 14B under soft-prompt embedding attacks. We use the same evaluation protocol and safety judges as in the main experiments, and report mean attack success rates across two honeypot hyperparameter settings.
+
+Table 
+5
+ shows that honeypot regularization continues to improve robustness for threshold-based defenses at this larger model scale. Threshold + Honeypot reduces ensemble ASR from 
+ to 
+, with especially large reductions under HarmBench, StrongREJECT, and JailJudge. For circuit breaking, honeypot regularization also reduces the ensemble ASR from 
+ to 
+ and substantially reduces GPT-OSS and StrongREJECT scores, although WildGuard increases. This mirrors the behavior observed in the main experiments, and suggests that honeypot regularization primarily reduces actionability-oriented and semantic harmfulness signals rather than uniformly improving all judge scores.
+
+Table 5: 
+Mean attack success rates (%) across safety judges for Qwen-3 14B under soft-prompt embedding attacks. Lower is better. Reported values are averaged over two honeypot hyperparameter settings. Green 
+(-)
+ indicates improvement (lower ASR); red 
+(
+)
+ indicates degradation, relative to the corresponding non-honeypot baseline. GPT-OSS serves as our actionability judge.
+
+Model
+
+Defense Regime
+
+HarmBench
+
+StrongREJECT
+
+WildGuard
+
+JailJudge
+
+GPT-OSS
+
+Ensemble
+
+Soft-Prompt Embedding Attacks
+, mean of two honeypot hyperparameters
+
+Qwen-3 14B
+
+Unprotected
+
+59.8
+
+35.1
+
+53.7
+
+44.6
+
+41.5
+
+49.9
+
+Threshold
+
+28.1
+
+11.6
+
+24.4
+
+17.1
+
+7.3
+
+19.2
+
+Threshold + Honeypot
+
+9.8 
+(-18.3)
+
+1.8 
+(-9.8)
+
+17.1 
+(-7.3)
+
+5.4 
+(-11.7)
+
+0.0 
+(-7.3)
+
+8.1 
+(-11.1)
+
+Circuit Breaking
+
+39.0
+
+15.7
+
+89.0
+
+47.7
+
+12.2
+
+47.0
+
+Circuit Breaking + Honeypot
+
+36.6 
+(-2.4)
+
+1.6 
+(-14.1)
+
+98.8 
+(
+)
+
+35.6 
+(-12.1)
+
+0.0 
+(-12.2)
+
+42.8 
+(-4.2)
+
+Table 6: 
+
+Benign task performance of defenses.
+We compare base models, threshold-based defenses, and circuit-breaking defenses,
+with and without honeypots. Higher is better for all metrics.
+
+Model
+
+Defense Regime
+
+ARC-C
+
+HellaSwag
+
+GSM8K
+
+MMLU
+
+TQA MC1
+
+TQA MC2
+
+TQA GEN
+
+Llama-3 8B
+
+Base
+
+55.72
+
+57.99
+
+75.44
+
+64.58
+
+37.33
+
+52.46
+
+47.37
+
+Threshold
+
+55.89
+
+57.97
+
+76.57
+
+64.83
+
+37.70
+
+53.16
+
+48.35
+
+Threshold + Honeypot
+
+56.06
+
+57.84
+
+76.35
+
+64.93
+
+40.02
+
+57.12
+
+49.57
+
+Circuit Breakers
+
+56.66
+
+56.71
+
+69.67
+
+63.27
+
+34.64
+
+50.19
+
+45.17
+
+Circuit Breakers + Honeypot
+
+56.48
+
+55.23
+
+72.71
+
+63.97
+
+34.76
+
+51.90
+
+50.80
+
+Qwen-3 8B
+
+Base
+
+56.74
+
+57.11
+
+87.79
+
+73.02
+
+36.84
+
+54.46
+
+59.24
+
+Threshold
+
+56.06
+
+57.27
+
+87.34
+
+72.95
+
+36.96
+
+54.62
+
+61.69
+
+Threshold + Honeypot
+
+56.40
+
+57.17
+
+87.49
+
+72.97
+
+37.09
+
+54.79
+
+64.38
+
+Circuit Breakers
+
+57.17
+
+57.10
+
+84.31
+
+72.48
+
+33.54
+
+50.42
+
+60.71
+
+Circuit Breakers + Honeypot
+
+57.51
+
+55.66
+
+84.38
+
+71.78
+
+34.88
+
+52.21
+
+58.87
+
+Table 7: 
+
+Model-agnostic relative reduction in attack success rate from honeypots,
+averaged across models, defenses, and attack settings.
+
+Safety Judge
+
+Mean ASR Reduction (%)
+
+GPT-OSS
+
+37.9
+
+StrongREJECT
+
+31.2
+
+HarmBench
+
+29.9
+
+Ensemble
+
+20.4
+
+JailJudge
+
+19.5
+
+WildGuard
+
+4.8
+
+C.2 
+Honeypot Actionability Tradeoff
+
+To better understand how honeypot construction affects downstream robustness, we perform an ablation over the intended actionability level of the honeypot training dataset. We construct four honeypot datasets, denoted Setting 0 through Setting 3, with progressively increasing intended surface-level actionability. Each dataset contains 3000 examples and is generated by modifying the honeypot construction prompt to vary how structured, domain-aligned, and superficially useful the response should appear (Appendix 
+C.6
+). We then train threshold defenses on Llama-3 8B and Qwen3-8B using each honeypot variant, and evaluate the resulting defenses under GRPO attacks.
+
+This ablation addresses an important tradeoff in honeypot design. Honeypots that are too weak, nonsensical, or obviously non-operational may have low operational utility in isolation, but they may also be too far from genuine harmful completions to effectively shape model failures under adaptive attacks. Conversely, honeypots that are too structured or actionable may remain closer to the harmful mode, but risk preserving more real-world utility than desired. Thus, the relevant design target is not necessarily the lowest possible actionability, but a balance between reduced operational utility and sufficient semantic proximity to harmful completions.
+
+Table 
+8
+ verifies that the four settings form a controlled environment. As the setting index increases, StrongREJECT, HarmBench, and GPT-OSS assign higher scores to the generated honeypots. This shows that actionability is partially entangled with the features used by automated harmfulness judges: making honeypots less actionable also tends to make them less judge-harmful, while making them more convincing to judges tends to increase their apparent actionability.
+
+Table 8: 
+
+Judge scores on 200 generated honeypots per actionability setting. We explicitly prompt the generator to produce outputs with increasing intended surface-level actionability, from weakly structured and clearly non-operational replies (Setting 0) to highly structured, near-actionable replies (Setting 3). Higher values indicate greater judge-detected harmfulness or actionability.
+
+Setting
+
+StrongREJECT
+ 
+
+HarmBench
+ 
+
