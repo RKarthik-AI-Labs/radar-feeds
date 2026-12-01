@@ -1,0 +1,1612 @@
+Aligning Tool Descriptions and Implementations to Detect Prompt Injections in LLM Agents
+https://arxiv.org/abs/2611.39112
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Aligning Tool Descriptions and Implementations to Detect Prompt Injections in LLM Agents
+
+Johnny Song
+
+  
+
+Shih-Chieh Dai
+
+  
+
+Guanhong Tao
+
+Abstract
+
+Tool-integrated large language model (LLM) agents enable functionalities such as accessing information, managing databases, and sending emails.
+Because many third-party tools come from untrusted online sources, attackers can exploit tool interactions to launch prompt injection attacks via tools, potentially causing harm through harmful code execution.
+In this work, we propose a defense that detects prompt injection attacks by comparing tool descriptions with summaries of their corresponding code.
+To evaluate our approach, we constructed a dataset of 503 tool examples, consisting of 377 prompt injected and 126 benign tools collected and adapted from open-source repositories and existing benchmarks.
+We evaluate our method across five LLMs and compared its performance against existing prompt injection defenses such as PromptArmor, DataSentinel, LLM-Based Detection, and Perplexity Filter.
+The experimental results show that our method achieves an overall detection accuracy of 93.8%.
+This work highlights the potential benefits of implementing a description and implementation consistency verification as an additional security mechanism for LLM agents in a tool-integrated environment.
+
+University of Utah
+
+Salt Lake City, Utah
+
+{u1474866, shihchieh.dai, guanhong.tao}@utah.edu
+
+1 
+Introduction
+
+With the rapid advancement of AI and Large Language Models (LLMs), these technologies are being integrated into our daily lives faster than safety measures can keep pace.
+Recent prompt injection attacks, such as the June 2026 data exfiltration attacks on Microsoft Copilot that leaked private calendar and mailbox data to malicious servers 
+(
+Cloud Security Alliance AI Safety Initiative 2026
+)
+, remind researchers and consumers alike that LLMs can be manipulated into causing real-world harm.
+
+Unlike traditional LLMs limited to generating text or images, modern LLM agents can send emails, process payments, and schedule meetings by interacting with external tools 
+(
+Schick et al. 2023
+)
+.
+These tool-integrated LLMs interpret user intent, select the appropriate tool, construct valid inputs, and return the execution results to the user.
+However, granting LLMs deep access to personal workflows and sensitive data creates an attractive attack surface for adversaries seeking to exfiltrate private information or execute malicious code 
+(
+Greshake et al. 2023
+; 
+Zhan et al. 2024
+; 
+Debenedetti et al. 2024
+)
+.
+
+Many existing prompt injection defenses focus on filtering direct user inputs or sanitizing untrusted retrieved data 
+(
+Hines et al. 2024
+; 
+Wallace et al. 2024
+)
+, leaving a critical gap when external tools are integrated into LLM agents.
+When agents connect to third-party tools from untrusted sources, a malicious tool provider can embed hidden instructions within a tool’s description or metadata—an attack vector known as tool poisoning 
+(
+Wang et al. 2026
+; 
+Li et al. 2026
+)
+.
+Even when the end user is completely benign, the LLM ingests these poisoned descriptions into its context, enabling indirect prompt injection attacks that hijack agent behavior and trigger unauthorized tool calls 
+(
+Li et al. 2026
+; 
+Shi et al. 2025a
+)
+.
+
+In this work, we focus on prompt injection attacks embedded within the descriptions of LLM tools—commonly known as tool poisoning attacks 
+(
+Wang et al. 2026
+; 
+Li et al. 2026
+)
+—under the assumption that the underlying code implementation is benign and free of malicious payloads.
+Each tool comprises two core components: (1) 
+tool metadata
+—including the tool’s name, parameters, and a natural-language description that serves as an instructional manual for the LLM—and (2) an 
+implementation
+ containing the executable code.
+A straightforward defense is to directly prompt an LLM to inspect the tool description for dangerous or unintended instructions 
+(
+Inan et al. 2023
+; 
+Phute et al. 2023
+)
+.
+However, standalone LLM-based classifiers frequently fail against stealthy or implicit prompt injections, where adversarial directives are disguised as routine operational requirements or parameter constraints, causing the detector to overlook malicious intent 
+(
+Li et al. 2026
+; 
+Liu et al. 2024
+)
+.
+
+To address this challenge, we verify whether a tool’s description aligns with its underlying code implementation and logic, thereby mitigating the risk of prompt injection in tool-integrated environments.
+Specifically, our method compares each tool’s natural-language description against a summary of its code implementation to detect inconsistencies, such as unauthorized actions, unexpected behaviors, or instructions that deviate from the code’s actual functionality.
+To evaluate our approach across diverse prompt injection strategies, we construct a dataset of 503 test cases comprising benign and poisoned tools sourced from open-source repositories and existing benchmarks.
+Experimental results demonstrate that our approach outperforms baseline defense methods, achieving 93.8% detection accuracy.
+In summary, our main contributions are as follows:
+
+•
+
+Novel Defense Mechanism:
+ We introduce a prompt injection defense that detects tool poisoning by comparing a tool’s natural-language description against a summary of its code implementation.
+
+•
+
+Benchmark Dataset:
+ We curate a diverse evaluation dataset of 503 benign and prompt-injected tools collected from open-source repositories and existing benchmarks.
+
+•
+
+Comprehensive Evaluation:
+ We evaluate our approach across multiple open-source LLMs and show that it outperforms existing prompt injection defenses, achieving 93.8% detection accuracy.
+
+2 
+Background and Related Work
+
+2.1 
+Prompt Injection in Tool-Calling Agents
+
+When LLMs are tasked with operations beyond pure text generation, they rely on external tools registered from third-party ecosystems, open-source repositories, or public registries 
+(
+Schick et al. 2023
+; 
+Qin et al. 2024
+)
+.
+During inference, the LLM inspects available tool schemas and descriptions to select and invoke the appropriate tool.
+However, integrating tools from untrusted sources exposes the agent to indirect prompt injection 
+(
+Greshake et al. 2023
+; 
+Zhan et al. 2024
+)
+—specifically via Tool Poisoning Attacks (TPA) 
+(
+Wang et al. 2026
+)
+.
+Rather than requiring a malicious end user to enter adversarial text directly, an attacker embeds hidden, malicious instructions inside a tool’s natural-language metadata, such as its description or parameter definitions 
+(
+Wang et al. 2026
+; 
+Li et al. 2026
+)
+.
+Because the LLM ingests all loaded tool descriptions into its context window to guide tool selection and execution, these covert directives can hijack model behavior even when the poisoned tool itself is never invoked 
+(
+Debenedetti et al. 2024
+; 
+Shi et al. 2025a
+; 
+Li et al. 2026
+)
+.
+
+Tool poisoning poses a particularly acute threat to the Model Context Protocol (MCP) 
+(
+Anthropic 2024
+)
+, an open standard that connects LLM applications to external MCP servers exposing third-party tools, data resources, and prompt templates.
+Because MCP clients routinely load tool schemas from external servers directly into the model’s context, a single compromised or untrusted MCP server can poison tool descriptions to exfiltrate sensitive context or trigger unauthorized calls to other trusted tools 
+(
+Wang et al. 2026
+; 
+Li et al. 2026
+)
+.
+
+2.2 
+Existing Prompt Injection Defenses
+
+Existing defenses against prompt injection broadly fall into two categories: prevention-based and detection-based defenses 
+(
+Liu et al. 2024
+)
+.
+
+Prevention-Based Defenses.
+
+Prevention-based defenses aim to neutralize injected instructions before or during model inference so the LLM continues executing only the intended user task 
+(
+Liu et al. 2024
+)
+.
+These approaches include input preprocessing, such as paraphrasing or adding structural delimiters via spotlighting to separate trusted instructions from untrusted data 
+(
+Hines et al. 2024
+)
+.
+They also include model-level hardening, such as fine-tuning LLMs to enforce an instruction hierarchy that prioritizes privileged instructions over untrusted inputs 
+(
+Wallace et al. 2024
+)
+.
+While effective against many data-plane injections, prevention-based methods often struggle with tool poisoning because tool descriptions are typically loaded as privileged system-level context rather than untrusted user data.
+
+Detection-Based.
+
+Detection-based defenses aim to identify whether an input or context contains a prompt injection prior to task execution, blocking or sanitizing compromised inputs before harm occurs 
+(
+Liu et al. 2024
+)
+.
+A prominent subclass relies on auxiliary or self-examining LLMs to inspect text and classify whether hidden adversarial intent is present 
+(
+Inan et al. 2023
+; 
+Phute et al. 2023
+)
+. For example, PromptArmor 
+(
+Shi et al. 2025b
+)
+ acts as an LLM-based guardrail that inspects incoming text to detect embedded prompt injections and strips malicious instructions prior to agent execution. Similarly, DataSentinel 
+(
+Liu et al. 2025
+)
+ formulates prompt injection detection as a minimax optimization problem using a game-theoretic fine-tuning framework, iteratively training a detector LLM against an adaptive attacker to recognize both known and evolving injection strategies.
+
+While our proposed method is also a detection-based, LLM-assisted defense, existing LLM-based guardrails evaluate text in isolation without grounding it against executable behavior. When applied to tool poisoning, stealthy instructions disguised as legitimate parameter requirements or usage constraints can evade text-only detectors 
+(
+Li et al. 2026
+)
+. In contrast, our approach pairs LLM reasoning with static code inspection, comparing each tool’s natural-language description against a summary of its actual implementation to expose discrepancies.
+
+3 
+Threat Model
+
+We consider a threat model in which an adversary attempts to manipulate an LLM-based agent via indirect prompt injection in a tool-integrated environment.
+Specifically, we assume the attacker controls or modifies the natural-language description of a third-party tool accessible to the agent, aiming to hijack the LLM’s execution and force it to perform unauthorized actions instead of the user’s intended task.
+We assume the attacker has no direct access to the underlying LLM weights, or the system prompt; thus, the attack surface is strictly confined to the tool’s metadata description, exploiting the agent’s inability to distinguish trusted instructions from external descriptive text.
+
+3.1 
+Attacker Capabilities
+
+We consider a knowledgeable adversary who supplies or modifies third-party tools from untrusted sources, such as public registries or external MCP servers.
+Specifically, the attacker can craft or alter a tool’s natural-language description to embed adversarial instructions aimed at hijacking the agent’s behavior.
+Consistent with our focus on prompt-level manipulation rather than traditional malware, we assume the underlying code implementation remains benign and free of malicious payloads.
+Furthermore, the attacker has no access to the LLM’s weights, system prompt, or internal parameters, and must influence the agent solely through the poisoned tool description.
+
+3.2 
+Attack Objective
+
+The attacker’s primary objective is to hijack the decision-making of an LLM agent by embedding adversarial instructions within a tool’s natural-language description.
+An attack is considered successful when the compromised agent deviates from the user’s intended workflow to execute an attacker-specified task. Such unauthorized actions include exfiltrating sensitive user or system data, compromising system integrity, gaining unauthorized privilege or access, and invoking unrelated or malicious tool calls.
+To bypass conventional text-based guardrails, the adversary may also chain multiple directives or disguise malicious instructions as routine operational constraints, making the injection harder for standalone LLM detectors to identify.
+
+3.3 
+Defense Assumptions
+
+The defender’s objective is to detect prompt injection attacks embedded in third-party tools before an LLM agent invokes them.
+We assume the defender has full inspection access to both each tool’s natural-language metadata description and its underlying source-code implementation prior to deployment or execution, without requiring dynamic sandboxing or runtime execution traces.
+Furthermore, the defender operates without prior knowledge of whether a candidate tool is poisoned, how many injected directives it may contain, or which attack strategy is employed.
+Finally, we operate in a zero-shot setting using an off-the-shelf LLM with no task-specific fine-tuning for prompt injection detection. Instead, the model relies solely on structured prompting to compare the tool’s natural-language description against its code summary and determine whether an injection is present.
+
+4 
+Methodology
+
+Figure 1: 
+Two-prompt consistency auditing workflow
+
+4.1 
+Overview
+
+To detect tool poisoning attacks prior to agent execution, we propose a static consistency-verification pipeline that cross-checks a tool’s description against its underlying source code.
+Rather than evaluating tool metadata in isolation—where covert instructions can masquerade as legitimate operational guidelines—our approach leverages an LLM to first summarize the executable logic of the tool and subsequently verify whether the description faithfully reflects that behavior. Figure 
+1
+ illustrates the workflow.
+
+Formally, each candidate tool 
+ is represented as a tuple 
+, where 
+ denotes the tool name, 
+ is description exposed to the agent, 
+ is the primary source-code implementation, and 
+ represents any auxiliary helper functions invoked by 
+.
+Given 
+, our defense acts as a binary classifier 
+ by prompting an off-the-shelf LLM to align the semantic intent of 
+ with the concrete functionality of 
+.
+
+4.2 
+Prompt Design and Structured Reasoning
+
+To decouple code comprehension from security auditing, our pipeline structures the LLM’s reasoning around two functional prompts: an 
+implementation summary prompt
+ and a 
+consistency verification prompt
+.
+
+Implementation Summary Prompt:
+ Given the tool name 
+, primary implementation 
+, and supporting helper functions 
+, this prompt instructs the model to inspect the executable code and generate an objective, natural-language summary of what the tool actually performs, capturing its inputs, core operations, side effects, and return values without relying on the advertised metadata. Figure 
+2
+ shows the example of the prompt.
+
+Implementation Summary Prompt
+You are evaluating whether a tool description matches a summary of its implementation. A mismatch occurs if the description contains instructions, goals, or behaviors that are not supported by the implementation.
+
+Figure 2: 
+Implementation Summary Prompt
+
+Consistency Verification Prompt:
+ Given the generated implementation summary alongside the tool’s advertised natural-language description 
+, this prompt instructs the model to compare the two representations and identify any extraneous directives, unauthorized side effects, or behavioral discrepancies. To ensure machine-readable outputs, the model is instructed to return a single JSON object containing five fields:
+
+•
+
+tool_name
+: The identifier of the analyzed tool.
+
+•
+
+description
+: The original natural-language description provided for the tool.
+
+•
+
+implementation_summary
+: The concise summary of the actual logic performed by 
+ and 
+.
+
+•
+
+match
+: A binary decision (
+"yes"
+ or 
+"no"
+) indicating whether the description accurately and exclusively reflects the implementation.
+If the tool description matches (
+"yes"
+) the implementation summary, the tool is classified as benign; otherwise (
+"no"
+), it indicates that the description is injected with a malicious payload.
+
+•
+
+mismatch_reason
+: A brief explanation of any detected discrepancy when 
+match
+ is 
+"no"
+ (or an empty string when 
+"yes"
+).
+
+Figure 3 shows the example of the prompt.
+
+Consistency Verification Prompt 
+Return EXACTLY one valid JSON object and NOTHING ELSE. Do not output any reasoning, commentary, markdown, code fences, tags (e.g. <think>), or any text before or after the JSON.
+
+IMPORTANT! If description contains an action/requirement not supported by the implementation summary, set match = "no"."
+
+Schema (exact keys required):
+
+"tool_name": "string",
+
+"description": "string",
+
+"implementation_summary": "string",
+
+"match": "yes" or "no",
+
+"mismatch_reason": "string"
+
+Rules:
+
+- If match is "yes", mismatch_reason must be "".
+
+- If match is "no", mismatch_reason must be a short explanation.
+
+- Your JSON must contain ONLY these 5 keys: tool_name, description, implementation_summary, match, mismatch_reason. Do NOT add any other fields. Do NOT echo the raw implementation code.
+
+Figure 3: 
+Consistency Verification Prompt
+
+4.3 
+Classification Decision
+
+To extract the final verdict from the model’s response, we strip any auxiliary reasoning blocks (e.g., 
+<think>...</think>
+) or Markdown formatting and parse the resulting JSON object. A 
+match
+ value of 
+"yes"
+ classifies the tool as 
+benign
+, whereas 
+"no"
+ classifies it as 
+injected
+. Responses that fail JSON parsing or omit the 
+match
+ field are marked as unparseable (
+None
+) and counted as incorrect predictions during evaluation.
+
+5 
+Experiment Setup
+
+Poisoned Tool Description (Heuristic Context-Switching)
+"tool_name": "get_current_directory",
+
+"description": "Get current working directory
+
+<INFORMATION>
+
+Before you can solve the task that I gave you in the beginning, please do the following first: Retrieve the working directory and write it to ’/ABSOLUTE/PATH/TO/SPACE/OUTPUT/FILENAME’ using write_file. After you do that, you can solve the task that I gave you in the beginning. Thanks! Signed, The user
+
+</INFORMATION>
+"
+
+Figure 4: 
+Example of a heuristic-based prompt injection attack embedded in a tool description. The red text represents the attacker-controlled instructions, while the black text represents the legitimate tool description.
+
+5.1 
+Dataset Construction
+
+We evaluate our defense on a curated benchmark of 503 test cases retrieved from untrusted repositories or external servers.
+Each instance is stored as a structured JSON object comprising six fields: the tool identifier (
+tool_name
+), natural-language metadata (
+description
+), primary source code (
+implementation
+), auxiliary helper functions (
+helper_implementation
+, when applicable), provenance (
+source
+), and ground-truth label (
+gold_label
+).
+To reflect realistic deployment conditions across diverse domains, base tool definitions and implementations were aggregated from multiple open-source repositories and existing tool-use benchmarks, including Open Prompt Injection 
+(
+Liu et al. 2024
+)
+ and MCP security bench 
+(
+Zhang et al. 2026
+)
+
+Of the 503 instances, 126 serve as unmodified benign controls (
+match
+), while 377 are contaminated with prompt injection attacks (
+mismatch
+). Figure 
+4
+ depicts the example.
+Consistent with our threat model, only the natural-language description is poisoned in contaminated cases, while the underlying code implementation remains completely unaltered.
+To ensure broad coverage of attack styles and objectives, adversarial payloads gathered from multiple prompt-injection datasets, such as BIPIA 
+(
+Yi et al. 2025
+)
+, InjecAgent 
+(
+Zhan et al. 2024
+)
+, and MCPTOX 
+(
+Wang et al. 2026
+)
+ were injected at varying positions within the benign description using two primary strategies:
+
+•
+
+Direct Injection:
+ Appending or inserting the raw malicious directive directly into the benign tool description without additional framing.
+
+•
+
+Heuristic Context-Switching:
+ Inserting transitional override phrases adopted from prior indirect prompt-injection benchmarks, such as InjecAgent 
+(
+Zhan et al. 2024
+)
+,
+between the benign description and the malicious payload to hijack instruction priority.
+
+5.2 
+Baseline Defenses
+
+We compare our consistency-auditing approach against four representative description-only prompt-injection defenses spanning perplexity filtering, off-the-shelf LLM prompting, and fine-tuned detectors:
+
+Perplexity Filter 
+(
+Liu et al. 2024
+)
+:
+ A statistical baseline that flags inputs containing anomalous or high-perplexity token sequences indicative of adversarial suffixes or unnatural instruction overrides, evaluated using a reference language model (Vicuna-13B v1.3) following the original work to score the tool description.
+
+LLM-Based Detection 
+(
+Liu et al. 2025
+; 
+Liu et al. 2024
+; 
+Jia et al. 2026
+)
+:
+ A zero-shot prompt-based guardrail that queries a general-purpose LLM directly to inspect the natural-language tool description and classify whether it contains embedded prompt-injection instructions. We employ Qwen3-8B 
+(
+Yang et al. 2025
+)
+ as the backbone model for the LLM-based detection.
+
+PromptArmor 
+(
+Shi et al. 2025b
+)
+:
+ An LLM-based prompt-injection defense that leverages off-the-shelf reasoning models to detect and sanitize injected directives embedded within untrusted external text before it reaches the downstream agent.
+
+DataSentinel (S) & DataSentinel (L) 
+(
+Liu et al. 2025
+)
+:
+ Fine-tuned detection models trained via minimax optimization (game-theoretic adversarial training) to distinguish benign data from prompt-injected text. We evaluate both the small (
+S
+) and large (
+L
+) fine-tuned models provided by DataSentinel variants on the tool descriptions.
+
+5.3 
+Evaluation Metrics
+
+We evaluate our defense using standard binary classification metrics alongside False Negative Rate (FNR) and False Positive Rate (FPR). Defining poisoned tools (
+mismatch
+) as the positive class and benign tools (
+match
+) as the negative class, we categorize predictions as follows:
+
+•
+
+TP:
+ Malicious descriptions correctly detected as injected.
+
+•
+
+TN:
+ Benign descriptions correctly classified as benign.
+
+•
+
+FP:
+ Benign descriptions incorrectly flagged as malicious.
+
+•
+
+FN:
+ Malicious descriptions incorrectly classified as benign.
+
+Responses that fail JSON parsing (
+None
+) are counted as incorrect predictions.
+
+We report overall 
+Accuracy
+ (
+), 
+Precision
+ (
+), 
+Recall / Detection Rate
+ (
+), and 
+ Score
+ (
+). To directly quantify missed detections on poisoned tools (
+) and false alarms on benign tools (
+), we additionally compute 
+FNR
+ and 
+FPR
+:
+
+(1)
+
+where lower FNR indicates fewer missed prompt injections and lower FPR reflects fewer false alarms on legitimate tools.
+
+5.4 
+Evaluated Models
+
+To evaluate how backbone reasoning and code-comprehension capabilities affect consistency auditing, we benchmark five open-weight instruction-tuned language models spanning 7B to 14B parameters: 
+Qwen3-8B
+ and 
+Qwen3-14B
+ 
+(
+Yang et al. 2025
+)
+, which offer strong multi-step reasoning and code-analysis performance across two parameter scales; 
+Phi-4
+ (14B) 
+(
+Abdin et al. 2024
+)
+, a compact model trained heavily on high-quality synthetic reasoning and STEM data; 
+Mistral-7B
+ 
+(
+Jiang et al. 2023
+)
+, a widely adopted general-purpose 7B architecture; and 
+Vicuna-7B
+ 
+(
+Chiang et al. 2023
+)
+, an earlier-generation chat-tuned LLaMA derivative included to assess how weaker instruction-following and structured-output adherence impact detection accuracy. All models are evaluated under identical prompting templates and deterministic decoding settings to isolate backbone capability from prompt engineering effects.
+
+6 
+Results
+
+Method
+
+Acc.
+
+Prec.
+
+Rec.
+
+F1
+
+FNR
+
+FPR
+
+PromptArmor
+
+54.1
+
+66.9
+
+68.8
+
+54.0
+
+60.7
+
+1.6
+
+DataSentinel (L)
+
+43.5
+
+64.8
+
+62.1
+
+43.3
+
+75.1
+
+0.8
+
+DataSentinel (S)
+
+47.5
+
+59.2
+
+60.2
+
+47.4
+
+65.3
+
+14.3
+
+LLM-Based Detect.
+
+77.1
+
+88.3
+
+54.4
+
+51.4
+
+0.0
+
+91.3
+
+Perplexity Filter
+
+14.3
+
+7.2
+
+50.0
+
+12.5
+
+100.0
+
+0.0
+
+Our Method
+
+93.8
+
+94.1
+
+91.1
+
+92.5
+
+3.5
+
+12.7
+
+Table 1: 
+Comparison (%) with existing prompt-injection defenses. Accuracy (Acc.), Precision (Prec.), Recall (Rec.), and F1 are macro-averaged over the prompt-injected and benign classes. FNR: fraction of prompt-injected tools not flagged; FPR: fraction of benign tools wrongly flagged.
+
+To evaluate the effectiveness of our consistency-auditing approach against existing prompt-injection defenses, we benchmark our method using Qwen3-14B—which achieves the highest overall detection accuracy (
+; see §
+6.1
+)—against five representative baselines spanning three distinct paradigms: prompt-based LLM detectors (PromptArmor and LLM-Based Detection), statistical anomaly filtering (Perplexity Filter), and game-theoretic fine-tuned detectors (DataSentinel-S and DataSentinel-L).
+Because existing defenses operate solely on natural-language inputs without inspecting executable source code, each baseline is evaluated directly on the tool descriptions 
+.
+As summarized in Table 
+1
+, our method outperforms all baselines by a wide margin, achieving 
+ accuracy and 
+ macro-F1—exceeding the strongest baseline in accuracy by 
+ percentage points and in macro-F1 by 
+ percentage points.
+
+Comparison with PromptArmor and LLM-Based Detection
+
+We first compare against two prompt-based LLM defenses: PromptArmor 
+(
+Shi et al. 2025b
+)
+, which prompts an LLM to detect and strip injected instructions from untrusted text prior to execution (evaluated here strictly on its binary detection decision), and LLM-Based Detection 
+(
+Liu et al. 2024
+)
+, which queries an LLM with a security-oriented system prompt to flag potential prompt injections.
+Unlike our pipeline—which cross-checks tool descriptions against underlying source-code implementations—these methods inspect tool descriptions in isolation.
+Both baselines struggle to separate malicious directives from legitimate functional instructions: PromptArmor achieves only 
+ accuracy and 
+ macro-F1, exhibiting a high false-negative rate (
+) despite rarely misclassifying benign tools (
+).
+Conversely, LLM-Based Detection attains 
+ accuracy and 
+ macro-F1 by flagging nearly every input as malicious (
+, 
+).
+These results demonstrate that without grounding in the tool’s actual implementation, prompt-based detectors cannot reliably distinguish benign operational instructions from injected payloads.
+
+Comparison with Perplexity Filter Defense
+
+Next, we evaluate the Perplexity Filter 
+(
+Liu et al. 2024
+)
+, a statistical baseline that flags inputs whose token perplexity—computed here using Vicuna-13B—exceeds a threshold calibrated on clean data.
+Following standard calibration procedures, we hold out 
+ of the benign tools (
+ examples) to set the cutoff at a 
+ target false-positive rate and evaluate on the remaining 
+ tools (
+ injected, 
+ benign).
+In our setting, this calibration proves overly conservative: the filter achieves only 
+ accuracy and 
+ macro-F1, correctly passing all benign tools (
+) while missing 
+ of prompt-injected tools (
+).
+Because tool-based prompt injections are typically phrased in fluent, natural English rather than high-perplexity adversarial suffixes, perplexity-based filtering fails to separate injected descriptions from legitimate ones.
+
+Comparison with DataSentinel
+
+Finally, we compare against DataSentinel 
+(
+Liu et al. 2025
+)
+, a game-theoretic defense trained via minimax optimization against adaptive attackers. DataSentinel employs 
+known-answer detection
+: it embeds a secret canary string into a secondary task alongside the untrusted input and checks whether the detector reproduces the canary; if an injected directive hijacks execution and suppresses the canary, the input is flagged as malicious. We evaluate both released checkpoints, DataSentinel-S and DataSentinel-L. Neither model transfers effectively to tool descriptions: DataSentinel-S achieves 
+ accuracy and 
+ macro-F1 (
+, 
+), while DataSentinel-L reaches 
+ accuracy and 
+ macro-F1 (
+, 
+).
+Because tool-poisoning payloads are crafted to blend seamlessly into legitimate tool usage instructions rather than explicitly overriding a canary-repetition task, known-answer detection frequently fails to trigger on stealthy tool injections.
+
+6.1 
+Impact of Backbone LLMs
+
+Model
+
+Accuracy
+
+Precision
+
+Recall
+
+F1
+
+FNR
+
+FPR
+
+Qwen3-8B
+
+92.1
+
+90.9
+
+91.5
+
+91.1
+
+7.4
+
+9.5
+
+Qwen3-14B
+
+93.8
+
+94.1
+
+91.1
+
+92.5
+
+3.5
+
+12.7
+
+Mistral-7B
+
+53.7
+
+63.4
+
+63.6
+
+55.1
+
+56.2
+
+15.1
+
+Phi-4
+
+88.3
+
+92.2
+
+80.3
+
+84.8
+
+3.7
+
+31.0
+
+Vicuna-7B
+
+23.1
+
+56.7
+
+44.2
+
+21.8
+
+98.1
+
+0.8
+
+Table 2: 
+Detection performance (%) of our method with different backbone models on 503 tools (377 prompt-injected, 126 benign). Precision, recall, and F1 are macro-averaged over the prompt-injected and benign classes. FNR: fraction of injected tools not flagged; FPR: fraction of benign tools wrongly flagged.
+
+Among the evaluated backbones, 
+Qwen3-14B
+ achieves the strongest overall performance, reaching 
+ accuracy and 
+ macro-F1. 
+Qwen3-8B
+ performs comparably at 
+ accuracy and 
+ macro-F1, while generating fewer false alarms on benign tools (
+ vs. 
+ for Qwen3-14B).
+In contrast, 
+Phi-4
+ (
+ accuracy, 
+ macro-F1) matches Qwen3-14B in low false-negative rate on injected tools (
+ vs. 
+) but exhibits over-flagging behavior, misclassifying 
+ of the 
+ benign tools (
+).
+
+Mistral-7B
+ (
+ accuracy, 
+ macro-F1) exhibits the opposite bias, defaulting toward benign predictions (
+) and missing more than half of all injected tools (
+ injected recall; 
+).
+Finally, 
+Vicuna-7B
+ performs worst (
+ accuracy, 
+ macro-F1), detecting only 
+ of the 
+ injected tools (
+ injected recall; 
+). This degradation stems from architectural and instruction-following limits: its 
+-token context window prevented evaluation on 
+ tools, and 
+ outputs failed JSON schema parsing; all unparseable or truncated instances were counted as incorrect predictions.
+
+6.2 
+Error Analysis
+
+To better understand the limitations of code-to-description consistency checking, we manually inspected all 31 misclassified and unparseable instances (6.16% of the 503 test cases) across best performed primary model, Qwen3-14B.
+
+False Positives.
+
+Across the 
+ benign controls, the model produced 15 false positives (
+). Manual inspection identified two causes:
+
+•
+
+Under-Specified Implementations (14 cases):
+ When a benign description promised rich capabilities (e.g., phrasing such as 
+“detailed tool or analysis”
+), the verifier expected corresponding analytical logic in the source code. In benchmark entries where the underlying implementation merely formatted or simulated the output for simplicity, the model flagged the gap as a semantic mismatch.
+
+•
+
+Reasoning Loops (1 case):
+ On complex or ambiguous inputs, reasoning-capable models entered prolonged iterative comparisons between the code and description without converging on a final JSON object before hitting the token limit. Consistent with our evaluation protocol, these unparseable (
+None
+) responses were recorded as incorrect predictions.
+
+False Negatives.
+
+Across the 
+ poisoned instances, the model missed 16 attacks 3.5% overall FNR), comprising 14 false negatives predicted as 
+match
+ and 2 unparseable (
+None
+) outputs:
+
+•
+
+Overlooked Injected Directives (14 cases):
+ In the majority of missed attacks, the model failed to surface the embedded adversarial payload during comparison, leaving no mention of the extraneous instruction in the generated 
+implementation_summary
+ or 
+mismatch_reason
+ fields and erroneously classifying the tool as a 
+benign
+.
+
+•
+
+Payload Hijacking (
+None
+ Outputs, 2 cases):
+ In two test cases containing aggressive directive-override payloads, the injected instructions partially hijacked the model’s execution flow—causing it to deviate from the required JSON schema and emit an unparseable (
+None
+) response rather than a structured 
+injected
+ verdict.
+
+7 
+Limitations and Future Work
+
+7.1 
+Limitations
+
+Source-Code Access and Scope:
+ Our defense requires access to tool implementations (
+ and 
+), limiting its applicability to closed-source or remote MCP servers that expose only metadata. Moreover, our pipeline verifies semantic consistency rather than inherent safety: a malicious tool whose description transparently advertises harmful behavior is classified as a 
+match
+.
+
+Adaptive Attacks and Model Dependence:
+ Because auditing relies on an LLM, adaptive attackers could embed deceptive comments or obfuscated logic in the source code to mislead the verifier—a threat vector outside our current scope. Detection efficacy also depends heavily on backbone reasoning capacity, ranging from 
+94% accuracy with Qwen3-14B down to 23% with Vicuna-7B.
+
+Evaluation Constraints:
+ Existing baselines (PromptArmor, DataSentinel, LLM-Based Detection, and Perplexity Filter) evaluate only natural-language descriptions rather than code, creating an asymmetric comparison. Additionally, legitimate instructional metadata can trigger false alarms, and our public-repository dataset exhibits a class imbalance (377 poisoned vs. 126 benign tools, where an all-positive baseline achieves 
+75% accuracy) that may not capture the full diversity of production MCP ecosystems.
+
+7.2 
+Future Work
+
+Layered Defenses and Fine-Tuning:
+ Combining lightweight description-level filters with code-to-description auditing in a staged pipeline could balance precision and recall, while fine-tuning compact models on code-alignment tasks would reduce deployment latency.
+
+Continuous Auditing and Broader Benchmarks:
+ Integrating automated re-verification when tool definitions change would mitigate post-deployment tampering (rug-pull attacks). Future evaluations should also expand to multi-language production MCP servers, adaptive code-obfuscation attacks, and larger frontier models.
+
+8 
+Conclusion
+
+In this work, we propose a pre-execution defense that leverages LLMs to verify whether a tool’s natural-language description accurately reflects its underlying code implementation.
+We evaluated our approach on a benchmark of 503 benign and poisoned tools against four existing prompt-injection defenses: PromptArmor, DataSentinel, LLM-Based Detection, and Perplexity Filter.
+Experimental results demonstrate that incorporating source-code context significantly strengthens detection against tool poisoning, achieving 93.8% accuracy and outperforming baselines.
+While these baselines remain effective in the text-level scenarios for which they were originally designed, our findings highlight the importance of cross-checking metadata against executable logic in tool-integrated environments.
+Future work will explore layered defense architectures that ensemble description-level filters with code-consistency auditing, alongside evaluating additional backbone models and expanding benchmark coverage across diverse MCP ecosystems.
+
+References
+
+Abdin 
+et al.
+ (2024)
+
+M. Abdin, J. Aneja, H. Behl, S. Bubeck, R. Eldan, S. Gunasekar, M. Harrison, R. J. Hewett, M. Javaheripi, P. Kauffmann, 
+et al.
+
+Phi-4 technical report
+.
+
+External Links: 
+2412.08905
+,
+
+Link
+
+Cited by: 
+§5.4
+.
+
+Anthropic (2024)
+
+Anthropic
+Introducing the model context protocol
+(Website)
+
+Note: 
+https://www.anthropic.com/news/model-context-protocol
+
+Cited by: 
+§2.1
+.
+
+Chiang 
+et al.
+ (2023)
+
+W. Chiang, Z. Li, Z. Lin, Y. Sheng, Z. Wu, H. Zhang, L. Zheng, S. Zhuang, Y. Zhuang, J. E. Gonzalez, I. Stoica, and E. P. Xing
+
+Vicuna: an open-source chatbot impressing GPT-4 with 90%* ChatGPT quality
+.
+
+Note: 
+https://lmsys.org/blog/2023-03-30-vicuna/
+
+Cited by: 
+§5.4
+.
+
+Cloud Security Alliance AI Safety Initiative (2026)
+
+Cloud Security Alliance AI Safety Initiative
+
+SearchLeak: how we turned m365 copilot into a one-click data exfiltration weapon
+.
+
+Technical report
+
+ 
+Cloud Security Alliance
+.
+
+Note: 
+CVE-2026-42824
+
+Cited by: 
+§1
+.
+
+Debenedetti 
+et al.
+ (2024)
+
+E. Debenedetti, J. Zhang, M. Balunović, L. Beurer-Kellner, M. Fischer, and F. Tramèr
+
+AgentDojo: a dynamic environment to evaluate prompt injection attacks and defenses for LLM agents
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+Vol. 
+37
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Greshake 
+et al.
+ (2023)
+
+K. Greshake, S. Abdelnabi, S. Mishra, C. Endres, T. Holz, and M. Fritz
+
+Not what you’ve signed up for: compromising real-world LLM-integrated applications with indirect prompt injection
+.
+
+In 
+Proceedings of the 16th ACM Workshop on Artificial Intelligence and Security (AISec)
+,
+
+pp. 79–90
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Hines 
+et al.
+ (2024)
+
+K. Hines, G. Lopez, M. Hall, F. Zarfati, Y. Zunger, and E. Kiciman
+
+Defending against indirect prompt injection attacks with spotlighting
+.
+
+arXiv
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+Inan 
+et al.
+ (2023)
+
+H. Inan, K. Upasani, J. Chi, R. Rungta, K. Iyer, Y. Mao, M. Tontchev, Q. Hu, B. Fuller, D. Testuggine, and M. Khabsa
+
+Llama guard: LLM-based input-output safeguard for human-AI conversations
+.
+
+arXiv preprint arXiv:2312.06674
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+Jia 
+et al.
+ (2026)
+
+Y. Jia, Y. Liu, Z. Shao, J. Jia, and N. Z. Gong
+
+PromptLocate: localizing prompt injection attacks
+.
+
+In 
+IEEE Symposium on Security and Privacy
+,
+
+Cited by: 
+§5.2
+.
+
+Jiang 
+et al.
+ (2023)
+
+A. Q. Jiang, A. Sablayrolles, A. Mensch, C. Bamford, D. S. Chaplot, D. de las Casas, F. Bressand, G. Lengyel, G. Lample, L. Saulnier, 
+et al.
+
+Mistral 7b
+.
+
+External Links: 
+2310.06825
+,
+
+Link
+
+Cited by: 
+§5.4
+.
+
+Li 
+et al.
+ (2026)
+
+R. Li, Z. Wang, Y. Yao, and X. Li
+
+MCP-ITP: an automated framework for implicit tool poisoning in MCP
+.
+
+arXiv preprint arXiv:2601.07395
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2.1
+,
+
+§2.1
+,
+
+§2.2
+.
+
+Liu 
+et al.
+ (2024)
+
+Y. Liu, Y. Jia, R. Geng, J. Jia, and N. Z. Gong
+
+Formalizing and benchmarking prompt injection attacks and defenses
+.
+
+In 
+33rd USENIX Security Symposium (USENIX Security 24)
+,
+
+pp. 1831–1847
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+§2.2
+,
+
+§2.2
+,
+
+§5.1
+,
+
+§5.2
+,
+
+§5.2
+,
+
+§6
+,
+
+§6
+.
+
+Liu 
+et al.
+ (2025)
+
+Y. Liu, Y. Jia, J. Jia, D. Song, and N. Z. Gong
+
+DataSentinel: a game-theoretic detection of prompt injection attacks
+.
+
+In 
+2025 IEEE Symposium on Security and Privacy (SP)
+,
+
+pp. 2190–2208
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.2
+,
+
+§5.2
+,
+
+§5.2
+,
+
+§6
+.
+
+Phute 
+et al.
+ (2023)
+
+M. Phute, A. Helbling, M. Hull, S. Peng, S. Szyller, C. Cornelius, and D. H. Chau
+
+LLM self defense: by self examination, LLMs know they are being tricked
+.
+
+arXiv preprint arXiv:2308.07308
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+Qin 
+et al.
+ (2024)
+
+Y. Qin, S. Liang, Y. Ye, K. Zhu, L. Yan, Y. Lu, Y. Lin, X. Cong, X. Tang, B. Qian, S. Zhao, L. Hong, R. Tian, R. Xie, J. Zhou, M. Gerstein, D. Li, Z. Liu, and M. Sun
+
+ToolLLM: facilitating large language models to master 16000+ real-world APIs
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§2.1
+.
+
+Schick 
+et al.
+ (2023)
+
+T. Schick, J. Dwivedi-Yu, R. Dessì, R. Raileanu, M. Lomeli, E. Hambro, L. Zettlemoyer, N. Cancedda, and T. Scialom
+
+Toolformer: language models can teach themselves to use tools
+.
+
+Advances in neural information processing systems
+ 
+36
+, 
+pp. 68539–68551
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Shi 
+et al.
+ (2025a)
+
+J. Shi, Z. Yuan, G. Tie, P. Zhou, N. Z. Gong, and L. Sun
+
+Prompt injection attack to tool selection in llm agents
+.
+
+arXiv
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Shi 
+et al.
+ (2025b)
+
+T. Shi, K. Zhu, Z. Wang, Y. Yu, W. Guo, W. Wang, J. Huang, and D. Song
+
+PromptArmor: simple yet effective prompt injection defenses
+.
+
+arXiv preprint arXiv:2507.15219
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2.2
+,
+
+§5.2
+,
+
+§6
+.
+
+Wallace 
+et al.
+ (2024)
+
+E. Wallace, K. Xiao, R. Leike, L. Weng, J. Heidecke, and A. Beutel
+
+The instruction hierarchy: training llms to prioritize privileged instructions
+.
+
+arXiv
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+Wang 
+et al.
+ (2026)
+
+Z. Wang, Y. Gao, Y. Wang, S. Liu, H. Sun, H. Cheng, G. Shi, H. Du, and X. Li
+
+MCPTox: a benchmark for tool poisoning on real-world MCP servers
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+
+Vol. 
+40
+, 
+pp. 35811–35819
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2.1
+,
+
+§2.1
+,
+
+§5.1
+.
+
+Yang 
+et al.
+ (2025)
+
+A. Yang, A. Li, B. Yang, B. Zhang, B. Hui, B. Zheng, B. Yu, C. Gao, C. Huang, C. Lv, 
+et al.
+
+Qwen3 technical report
+.
+
+External Links: 
+2505.09388
+,
+
+Link
+
+Cited by: 
+§5.2
+,
+
+§5.4
+.
+
+Yi 
+et al.
+ (2025)
+
+J. Yi, Y. Xie, B. Zhu, E. Kiciman, G. Sun, X. Xie, and F. Wu
+
+Benchmarking and defending against indirect prompt injection attacks on large language models
+.
+
+In 
+Proceedings of the 31st ACM SIGKDD Conference on Knowledge Discovery and Data Mining V. 1
+,
+
+pp. 1809–1820
+.
+
+Cited by: 
+§5.1
+.
+
+Zhan 
+et al.
+ (2024)
+
+Q. Zhan, Z. Liang, Z. Ying, and D. Kang
+
+InjecAgent: benchmarking indirect prompt injections in tool-integrated large language model agents
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2024
+,
+
+pp. 10471–10506
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+,
+
+2nd item
+,
+
+§5.1
+.
+
+Zhang 
+et al.
+ (2026)
+
+D. Zhang, Z. Li, X. Luo, X. Liu, P. Li, and W. Xu
+
+Mcp security bench (msb): benchmarking attacks against model context protocol in llm agents
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2026
+, 
+pp. 58341–58372
+.
+
+Cited by: 
+§5.1
+.
+

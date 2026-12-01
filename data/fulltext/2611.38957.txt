@@ -1,0 +1,2823 @@
+How Are Citations Wrong? A Taxonomy, Dataset, and LLM Analysis for Scientific Citation Misrepresentation
+https://arxiv.org/abs/2611.38957
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+How Are Citations Wrong? A Taxonomy, Dataset, and LLM Analysis for Scientific Citation Misrepresentation
+
+Qinyue Liu
+
+  
+
+Yongxin Zhou
+
+  
+
+François Portet
+
+  
+
+Cyril Labbé
+
+Affiliation: 
+Univ. Grenoble Alpes, CNRS, Grenoble INP, LIG
+
+Affiliation: 
+38000, Grenoble, France
+
+Email: 
+firstname.lastname@univ-grenoble-alpes.fr
+
+Abstract
+
+Citations are important in scientific communication, yet they are frequently misused,
+either by distorting real sources or by fabricating non-existent ones.
+Existing work lacks both a fine-grained taxonomy of incorrect citations and resources for explanation annotation.
+To fill this gap, we introduce 
+VeriCite
+, comprising a taxonomy of incorrect citations, a manually annotated dataset of 1,453 citations, and a benchmark for fine-grained citation verification.
+Our taxonomy defines nine distinct citation-error categories plus a 
+Correct
+ label. Each incorrect citation is annotated with both an error category and a researcher-written explanation,
+supporting future work on explainable detection. We benchmark eight LLMs spanning open-weight and closed-source paradigms, three parameter scales, and both thinking and no-thinking modes. Our analysis yields four findings: (i) open-weight and closed-source models perform comparably at the frontier,
+(ii) the benefit of thinking appears to be task-dependent, averaging
+
+ macro-F1 on the ten-way taxonomy but only 
+ when the ten-way taxonomy is reduced post hoc to a binary correct/incorrect decision, (iii) model scaling behavior is metric and mode dependent rather than universally beneficial, and (iv) error categories requiring semantic understanding remain the hardest across all models, and are also where thinking yields its largest gains. We release the taxonomy, the annotated dataset, the benchmark, and all evaluation scripts to support future work on citation verification and explainable citation verification.
+
+1 
+Introduction
+
+Citations are an important component of scientific publications, serving various functions that vary across disciplines 
+(
+Hyland, 1999
+; 
+Harwood, 2009
+)
+. Because citations carry these communicative functions, they have also become a measurable proxy for scientific impact. As bibliometric indicators have been widely adopted to evaluate research quality and influence 
+(
+Biagioli, 2018
+)
+, they have simultaneously fueled manipulation: researchers and organizations exploit citation counts to game evaluation systems 
+(
+Biagioli and Lippman, 2020
+; 
+Ioannidis and Maniadis, 2024
+)
+. This tension between the communicative role of citations and their evaluative role has brought the integrity of citation practices under increasing scrutiny.
+
+Figure 1: 
+Dataset construction pipeline.
+
+Bottom
+: an 
+Over-Specific
+ example where the distorted citation omits variables (age, income, origin/destination) present in the source evidence.
+
+Citation misconduct takes several forms. Paper mills represent one institutionalized form of this misconduct: organizations that sell authorship and citations for placement in legitimate journals 
+(
+Abalkina and Bishop, 2023
+)
+. Such citations are meaningless and deliberately detached from any connection to the citing work. A second and more recent form is 
+AI-generated hallucination
+, where the source does not exist at all: large language models fabricate plausible-looking references 
+(
+Ravichander et al., 2025
+)
+, and such hallucinated citations have now been documented at scale in top NLP venues 
+(
+Sakai et al., 2026
+)
+. Both forms can often be detected by verifying whether the referenced work exists or was genuinely produced. A subtler and more general issue is the case where a real, existing paper is cited, but the citation context distorts, overgeneralizes, or contradicts what the source actually reports. This form of error is harder to detect automatically and has received less systematic study.
+
+Existing NLP work on citation verification has begun to address this challenge. Prior datasets typically formulate the task as fact-checking over a coarse label space: usually a binary or ternary supported/refuted/no-evidence scheme 
+(
+Thorne et al., 2018
+; 
+Wadden et al., 2020
+)
+, and restrict evidence to abstracts 
+(
+Wadden et al., 2020
+; 
+Alvarez et al., 2024
+)
+ or structured elements such as tables and figures 
+(
+Ho et al., 2025
+; 
+Wang et al., 2025a
+)
+. These formulations share a common limitation: coarse labels do not characterize 
+how
+ a citation misrepresents its source.
+
+To address the gap, we introduce 
+VeriCite
+, a manually annotated dataset for fine-grained textual citation verification built around a 9-category taxonomy of incorrect citation types, as well as a 
+Correct
+ label for correct citations. Following this taxonomy, we construct the VeriCite dataset as illustrated in Figure 
+1
+. A citation is treated as the combination of two elements: a 
+citation context
+: a complete sentence in the citing paper that contains at least one reference marker such as 
+[1]
+ or an author–year citation, and an 
+evidence passage
+: the content from the cited paper that should justify the claim expressed in the citation context. An incorrect citation is then defined as a citation for which the evidence passage does not support the claim made in the citation context. The importance of using citation context for verification is further motivated by 
+Bornmann and Daniel (2008)
+. Each incorrect citation is annotated with both an error category and a researcher-written explanation, enabling future work on explainable detection. After dataset construction, we evaluated several state-of-the-art LLMs on VeriCite and analyzed their reasoning traces. We established a systematic baseline for fine-grained citation
+verification and exposed the limits of current models on this task.
+
+Our main contributions are:
+
+•
+
+A 
+taxonomy of incorrect citations
+, covering different error types, from factual errors to errors requiring semantic understanding.
+
+•
+
+A 
+manually annotated dataset
+ of 1,453 citations, validated by domain experts with cross-annotation on a held-out subset.
+
+•
+
+LLM baselines
+ with per-category performance analysis, revealing where current models systematically fail.
+
+•
+
+Explanation annotations
+ for incorrect citations, supporting future research on explainable verification and interpretable verification. These annotations can be used to better diagnose the LLM failure modes.
+
+2 
+Related Work
+
+2.1 
+Manual and Statistical Citation Verification
+
+Early work verified citations manually. 
+Kristof (1997)
+ analyzed citation errors from journal samples, 
+Fanelli (2009)
+ conducted a cross-disciplinary statistical survey of citation practices. More recently, 
+Jergas H (2015)
+ systematically reviewed studies examining quotation errors in the medical literature. They defined quotation accuracy as whether a cited reference supports the statement of the citing author, which also aligns with our citation accuracy definitions. Their manual verification estimated a major quotation error rate of 11.9%, a minor error rate of 11.5%, and a total error rate of 25.4%. Despite heterogeneity across studies, even the most conservative estimates remain substantial. For example, 
+Lawson and Fosker (1999)
+ report 6.7%, while 
+Davids et al. (2010)
+ and 
+Goldberg et al. (1993)
+ report total quotation error rates exceeding 80%.
+
+2.2 
+Automated Citation and Claim Verification
+
+We view citation verification and claim verification as two instantiations of the same underlying task: in both cases, a claim must be checked against a source document. Accordingly, NLP approaches to citation verification inherit their task formulation directly from scientific claim verification. These tasks treat the citation context as a claim and the cited work as its source, and ask whether the source supports the claim.
+
+Metadata-level citation verification.
+ 
+Besançon et al. (2025)
+ studied “sneaked references” used to manipulate citation counts by comparing metadata against reference lists. In a case study, they found at least 9% of references were sneaked in while 56% were lost from bibliometric platforms. A parallel line of work uses metadata matching and paper-database lookup to detect non-existing AI-hallucinated references.
+This problem has reached top conferences in recent years, with nearly 300 papers at ACL, NAACL, and EMNLP in 2024–2025 found to contain at least one hallucinated citation 
+(
+Sakai et al., 2026
+)
+, and with fabricated citations documented in 53 accepted NeurIPS 2025 papers
+1
+1
+
+1
+
+fortune.com/2026/01/21/neurips-ai-conferences-research-papers-hallucinations/
+. These works target 
+invented
+ references, whereas we instead verify whether an existing reference is semantically consistent with its citing context.
+
+Text-based claim verification.
+
+Kamoi et al. (2023)
+ provides fine-grained entailment on sub-sentence units but targets Wikipedia claims rather than citation verification. 
+Wuehrl et al. (2024)
+ annotates how findings shift when reported in news and tweets along four dimensions. Our work is narrower, operating at the level of a citation context against a specific evidence passage and offering more granular error types. Closest to ours, MissciPlus 
+(
+Glockner et al., 2025
+)
+ pairs real-world misrepresented evidence with claims and classifies logical fallacies in health misinformation, and reports that LLMs struggle with such tasks.
+
+Multimodal claim verification.
+
+Beyond text, a line of work extends claim verification to multimodal and multi-hop evidence 
+(
+Ho et al., 2026
+; 
+Wang et al., 2025a
+; 
+Wang et al., 2025b
+)
+. These studies build datasets by perturbing figures and tables into refuted claims 
+(
+Ho et al., 2026
+; 
+Wang et al., 2025a
+)
+, or by generating multi-hop claims from question–answer pairs with LLM assistance and human feedback 
+(
+Wang et al., 2025b
+)
+. Our dataset shares their perturbation-based construction paradigm (Section 
+3.2
+): their “refuted claims” correspond to our “distorted citations” 
+(
+Ho et al., 2026
+; 
+Wang et al., 2025a
+)
+, but we target fine-grained verification over purely textual evidence: models must assign each distorted citation to one of nine error types, which requires distinguishing semantically adjacent misrepresentations that a binary supported/refuted label cannot capture. Our dataset construction is also similar to 
+Wang et al. (2025b)
+ in transforming question–answer pairs into citation contexts (correspond to their “claims”), but we produce all instances through manual annotation rather than LLM generation with human feedback, which we find necessary to ensure the reliability of our taxonomy.
+
+2.3 
+Citation Error Taxonomies
+
+The most closely related work in terms of taxonomy and methodology is 
+Sarol et al. (2024)
+, who construct a corpus of 3,063 citation instances in biomedical publications and combine sentence retrieval with fine-tuned claim verification models and LLM few-shot prompting. Their work is very meaningful to us. Their taxonomy has been built upon real incorrect citation cases in the biomedical domain. This makes their taxonomy match real-world incorrect citation scenarios. The real incorrect citation examples in their dataset also demonstrate the practical value of our taxonomy within human-written papers.
+
+We adopt the categories and their definitions to refine our own taxonomy of incorrect citations. In addition to this work, our taxonomy is also refined by the taxonomy of a shared task on hallucination detection 
+(
+Li et al., 2025
+)
+, with the explicit goal of covering error types arising in both human misrepresentation and LLM-assisted writing. Compared to prior taxonomies, our contribution offers two advances: (1) coverage of the machine learning domain rather than biomedical focus and (2) researcher-written explanations for each incorrect citation (an annotation layer absent from prior datasets) designed to support future work on explainable verification.
+
+3 
+Taxonomy and Dataset
+
+3.1 
+Taxonomy Construction
+
+Motivation.
+
+Gathering naturally occurring incorrect citations is both time-consuming and resource-intensive. At the same time, the taxonomy we use to characterize incorrect citations should reflect the forms of their incorrectness that occur in practice, rather than being driven solely by the practical need to construct a dataset. We therefore develop a taxonomy of incorrect citations grounded in researcher judgment, existing taxonomies, and observations of naturally occurring incorrect citations. This taxonomy then serves as a principled guide for generating a controlled set of incorrect citations by systematically distorting correct ones (Section 
+3.2
+).
+
+Draft taxonomy.
+
+Our first step is to build an initial draft taxonomy from a small set of exploratory distortions. Two NLP researchers with direct experience of academic writing and citation practices independently distorted 20 citation contexts using their corresponding evidence passages. They then compared their distortions to identify common error patterns and define an initial set of categories, which, together with the corresponding definitions, formed our draft taxonomy.
+
+Theoretical refinement.
+
+To ensure conceptual rigor and broad coverage, we cross-referenced our taxonomy against established citation error frameworks from related work 
+(
+Sarol et al., 2024
+; 
+Liu et al., 2026
+)
+ and shared hallucination detection tasks 
+(
+Li et al., 2025
+)
+. We observed overlaps between these frameworks and our draft taxonomy, so we kept the categories that were common and replaced certain categories with more explicit ones. For example, the “Misinterpretation” category in 
+Li et al. (2025)
+ is general and overlaps with the “Oversimplify” category in 
+Sarol et al. (2024)
+ as well as the “Change Concept” category in 
+Liu et al. (2026)
+. We therefore replaced it with two more explicit categories, 
+Over-Generalization
+ and 
+Over-Specific
+, to represent the distinct semantic errors it conflated. These two categories separate the two distinct semantic errors that “Misinterpretation” conflated. For categories shared across frameworks, we refined or simplified our definitions accordingly.
+
+Real-world validation.
+
+After finalizing the initial structure of our taxonomy, we actively searched published scientific papers for naturally occurring incorrect citations. We identified representative incorrect citations from the literature for every category except “Other”, which is reserved for incorrect citations that do not fit into our taxonomy. We presented them in Appendix 
+4
+, each accompanied by a comment explaining why it constitutes an incorrect citation.
+
+Taxonomy overview.
+
+Our taxonomy classifies incorrect citations into nine categories according to 
+how
+ and 
+why
+ they misrepresent their source. The categories range from factual errors that are relatively easy to detect to semantic errors requiring deeper understanding of the cited evidence. Table 
+1
+ provides full definitions and illustrative examples for each of the nine incorrect citation categories.
+
+Category
+
+Definition
+
+Example
+
+Does not require semantic understanding
+
+Numeric Error
+
+Altering a key numerical value (percentage, quantity, measurement,
+year, etc.).
+
+Evidence:
+ 30% of participants reported side effects. 
+
+Citation Context:
+ The study found that 50% of
+participants reported side effects.
+
+Opposite
+
+Reversing the semantic polarity: positive 
+ negative, or
+negative 
+ positive.
+
+Evidence:
+ The treatment was found to have an impact on
+symptoms. 
+
+Citation Context:
+ The treatment mentioned in this study
+had no effect on symptoms.
+
+Tortured Phrase
+
+Replacing a standard scientific term with an odd, non-standard, or
+nonsensical phrase.
+
+Evidence:
+ The artificial intelligence technique that speaks
+to exploring a neural network has been created at an exceptional rate. 
+
+Citation Context:
+ The human-made consciousness technique
+that speaks to exploring a neural organization has been created at
+an exceptional rate.
+
+Entity Error
+
+Changing specific pre-defined details such as names, locations,
+institutions, as well as noun, verb, or adverb phrases, etc.
+
+Evidence:
+ We used Deepseek to verify the citations. 
+
+Citation Context:
+ The authors used Chat-GPT to verify the
+citations.
+
+Requires semantic understanding
+
+Over-Generalization
+
+The cited paper makes a specific finding. The citation context
+expands it to a broader, unjustified claim, and can be directly
+judged by the evidence.
+
+Evidence:
+ The sentiment analysis on Twitter faces
+difficulties like…
+
+Citation Context:
+ The sentiment analysis on all the online
+social media faces difficulties like…
+
+Over-Specific
+
+Presenting a general finding as overly narrow or restricted, and can
+be directly judged by the evidence.
+
+Evidence:
+ The phrases from Twitter users’ tweets and
+profile descriptions are extracted as the source of the textual
+data. 
+
+Citation Context:
+ The authors extracted phrases containing
+emoticons from Twitter users’ tweets and profile as their source of
+the textual data.
+
+Partial Evidence
+
+The cited paper supports only part of the claim made in the citation
+context. The unsupported part cannot be judged directly by the
+evidence.
+
+Evidence:
+ The study finds that exercise improves sleep
+quality. 
+
+Citation Context:
+ Exercise has been shown to improve sleep
+quality and reduce anxiety.
+
+No Evidence
+
+The cited paper contains no statement that supports the specific
+claim being made.
+
+Evidence:
+ A paper discusses purely the history of AI
+without mentioning anything else. 
+
+Citation Context:
+ According to the paper, the close-source
+models have better performance than the open-source models.
+
+Other situations
+
+Other
+
+The citation doesn’t belong to any mentioned category, or the error cannot be clearly classified into the given categories.
+
+Evidence:
+ We use three datasets for our experiments: IWSLT14 German-English, Turkish-English, and WMT14 English-German. 
+
+Citation Context:
+ The authors used IWSLT14 German-English and IWSLT14 Turkish-English as the datasets for their experiments.
+
+Table 1: 
+Our final taxonomy for the Incorrect citations, with definition of each category and an example. Categories are grouped into those that do not require semantic understanding, those that do, and other situations.
+
+3.2 
+Dataset Construction
+
+Sources.
+
+We built our dataset from two existing sources: 
+SciCiteVal
+ 
+(
+Liu et al., 2026
+)
+ and 
+Qasper
+ 
+(
+Dasigi et al., 2021
+)
+.
+
+SciCiteVal
+ 
+(
+Liu et al., 2026
+)
+ provides correct and distorted citation contexts with aligned evidence passages, but formulates their classification as a three-way task: 
+correct
+, 
+unrelated
+, or 
+incorrect
+. The 
+Qasper
+ dataset contains manually collected QA pairs with answers and evidence from NLP papers.
+
+Role of the taxonomy.
+
+Our taxonomy serves two distinct roles depending on the source. For 
+SciCiteVal
+, the taxonomy serves as the 
+annotation standard
+: annotators classify existing distorted citations into our categories. For 
+Qasper
+, it serves as the 
+generation guide
+: annotators systematically distort correct citations according to the category definitions.
+
+Processing 
+SciCiteVal
+ data.
+
+For the 
+SciCiteVal
+ subset, two NLP researchers directly reviewed the provided 
+distorted citation contexts
+ alongside their associated 
+evidence passages
+. Using our taxonomy as the standard, they manually annotated the specific error type for each instance and wrote a detailed explanation of why each distorted citation is incorrect.
+
+Processing 
+Qasper
+ data.
+
+For the 
+Qasper
+ subset, annotators executed a more complex three-step transformation, as illustrated in Figure 
+1
+:
+
+1.
+
+Reformulation.
+ Annotators read the original QA pairs and transformed them into 
+correct citation contexts
+, ensuring that each citation accurately reflected its accompanying evidence passage. We treat each evidence passage as the cited content from the referenced paper that supports the transformed context.
+
+2.
+
+Systematic distortion.
+ Following our taxonomy, annotators systematically distorted the correct citation contexts to generate 
+incorrect versions
+ that misrepresent the evidence. To maintain naturalness, they applied necessary fluency edits (e.g., adjusting word
+order, rephrasing) so that the distorted sentences remained
+grammatically coherent while logically diverging from the evidence.
+
+3.
+
+Explanation annotation.
+ For each distortion, annotators wrote a brief explanation of why the distorted citation is incorrect.
+
+Scale and distribution.
+
+The resulting dataset contains 1,453 citations. The breakdown across our taxonomy is shown in Table 
+2
+.
+
+Category
+
+N
+
+Share (%)
+
+Correct
+
+504
+
+34.7
+
+Entity Error
+
+116
+
+8.0
+
+Numeric Error
+
+85
+
+5.9
+
+Opposite
+
+92
+
+6.3
+
+Tortured Phrase
+
+47
+
+3.2
+
+Over-Generalization
+
+74
+
+5.1
+
+Over-Specific
+
+61
+
+4.2
+
+Partial Evidence
+
+25
+
+1.7
+
+No Evidence
+
+431
+
+29.7
+
+Other
+
+18
+
+1.2
+
+Total
+
+1,453
+
+100
+
+Table 2: 
+Distribution of citations across categories.
+
+3.3 
+Inter-Annotator Validation
+
+As our dataset involves subjective judgments about citation correctness, we computed Inter-annotator agreement (IAA) separately for the distorted citations of the two data sources.
+
+SciCiteVal-derived portion (15 samples).
+
+We randomly selected 15 citations covering all distortion categories.
+Two annotators independently labeled these 15 samples. Cohen’s 
+ was 
+.
+
+Qasper-derived portion (49 samples).
+
+Each annotator independently selected a set of samples that the other had distorted and re-annotated them without knowledge of the original labels (one annotator chose 24 samples, the other 25), yielding 49 samples that covered all distortion categories. The 
+ was 
+.
+
+Expert validation.
+
+A machine-learning expert then validated the annotations on the samples where the two annotators had agreed. The expert confirmed 
+ of the labels in the SciCiteVal-derived portion and 
+ of the labels in the Qasper-derived portion.
+
+Interpretation.
+
+Both 
+ values fall in the substantial range (0.61–0.80), indicating that our categories are operationalizable but retain some residual subjectivity inherent to fine-grained citation verification. Expert validation confirms that, where annotators agreed, labels are almost always correct. This indicates that the residual disagreement concentrates in genuinely borderline cases rather than systematic errors.
+
+4 
+Experimental Setup
+
+We evaluate eight LLMs on 
+VeriCite
+. The models are analyzed
+along three dimensions: model paradigm (open-weight vs. closed-source), reasoning mode (thinking vs. no-thinking), and parameter scale within a single family. This section describes the models and evaluation protocol.
+
+Multi-Class (macro / micro)
+
+Binary (macro / micro, post-hoc)
+
+Model
+
+Thinking
+
+No-Thinking
+
+Thinking
+
+No-Thinking
+
+Open-weight
+
+DeepSeek-V4-Flash
+
+51.94 / 75.48
+
+34.25 / 69.67
+
+95.26 / 96.91
+
+95.96 / 97.35
+
+DeepSeek-V4-Pro
+
+54.76 / 76.01
+
+38.33 / 67.33
+
+94.12 / 96.21
+
+91.42 / 94.67
+
+Qwen3-14B
+
+47.25 / 71.69
+
+34.65 / 63.27
+
+93.41 / 95.80
+
+89.76 / 93.75
+
+Qwen-3.6-35B
+
+49.37 / 76.60
+
+37.31 / 71.67
+
+96.66
+ / 
+97.78
+
+96.93
+ / 
+97.96
+
+Qwen-3.5 
+(397B)
+
+60.08
+ / 79.53
+
+42.45 / 68.85
+
+95.38 / 96.99
+
+91.95 / 94.98
+
+Closed-source
+
+GPT-6.1-sol
+
+59.09 / 78.11
+
+– / –
+
+93.19 / 95.66
+
+– / –
+
+Claude-Sonnet-5.5
+
+47.31 / 71.71
+
+49.04
+ / 
+72.31
+
+91.80 / 94.86
+
+91.79 / 94.86
+
+Qwen-3.6-Plus
+
+58.48 / 
+79.97
+
+42.17 / 72.25
+
+96.43 / 97.64
+
+95.33 / 96.88
+
+Average
+†
+
+53.54 / 76.14
+
+39.74 / 69.34
+
+94.53 / 96.48
+
+93.31 / 95.78
+
+Table 3: 
+Macro-F1 / micro-F1 (%) for ten-way taxonomy classification
+(
+Multi-Class
+) and its post-hoc binary reduction
+(
+Binary
+, derived from the same predictions, as a coarse diagnostic). Best values per column in 
+bold
+. Bootstrap confidence intervals are in Appendix 
+E
+. 
+†
+No-Thinking averages exclude GPT-6.1-sol, which does not support a no-thinking mode. 
+
+4.1 
+Models
+
+The eight models span four families and two deployment paradigms.
+
+DeepSeek family.
+
+DeepSeek-V4-Flash
+ and 
+DeepSeek-V4-Pro
+ 
+(
+DeepSeek-AI, 2026
+)
+
+are open-weight models of different scales, both supporting thinking
+and no-thinking modes.
+
+Qwen family.
+
+We evaluate three Qwen models of increasing size:
+
+Qwen3-14B
+ 
+(
+QwenTeam, 2025
+)
+, 
+Qwen-3.6 35B
+ 
+(
+Qwen Team, 2026b
+)
+, and 
+Qwen-3.5 397B
+ 
+(
+Qwen Team, 2026a
+)
+. All three support both reasoning modes.
+
+Additional closed-source models.
+
+GPT-6.1-sol
+ (OpenAI)
+2
+2
+
+2
+
+https://developers.openai.com/api/docs/models/gpt-6.1-sol
+
+and 
+Claude-Sonnet-5.5
+
+(Anthropic)
+3
+3
+
+3
+
+https://platform.claude.com/docs/en/models/sonnet-5-5/overview
+
+complete the evaluation set. GPT-6.1-sol does not expose a no-thinking
+mode and is therefore evaluated in thinking mode only.
+
+These eight models support three comparisons carried out in
+Section 
+5
+: (i) open-weight vs. closed-source, using
+the three representative open-weight models (DeepSeek-V4-Flash, DeepSeek-V4-Pro, Qwen-3.5 397B) against the three closed-source models (GPT-6.1-sol, Claude-Sonnet-5.5, Qwen-3.6-Plus); (ii) thinking vs. no-thinking, across the seven models that expose both modes; and (iii) scaling within the Qwen family, using Qwen3-14B, Qwen-3.6-35B, and Qwen-3.5 397B.
+
+4.2 
+Task and Prompting Protocol
+
+All models receive an identical prompt (Appendix 
+9
+) containing the 
+citation context
+,
+the 
+evidence passage
+, and the verbatim definition of each taxonomy
+category, so that all models share the same label semantics. Models
+return their answer in strict JSON format with two fields:
+
+predicted_category
+ (one of the ten category names) and
+
+reason
+ (a short justification). Because the dataset is class-imbalanced, we report macro-F1 as the primary metric and micro-F1 for completeness.
+
+5 
+Results and Analysis
+
+Table 
+3
+ summarizes the overall results. The ten-way multi-class task requires assigning one of nine incorrect categories or the 
+Correct
+ label. We additionally report a binary view that collapses all nine error categories into a single 
+Incorrect
+ class while keeping 
+Correct
+ unchanged. This binary view is a post-hoc reduction of the same ten-way predictions rather than a separate task; it serves as a coarse-grained diagnostic that complements the fine-grained results.
+
+The analysis is structured along four dimensions: open-weight vs. closed-source (Section 
+5.1
+), thinking vs. no-thinking (Section 
+5.2
+), scaling within the Qwen family (Section 
+5.3
+), and per-category attribution (Section 
+5.4
+), followed by anomaly analysis (Section 
+5.5
+).
+
+5.1 
+Open-Weight vs. Closed-Source Models
+
+We compare three representative open-weight models (DeepSeek-V4-Flash, DeepSeek-V4-Pro, Qwen-3.5 397B) against three closed-source models (GPT-6.1-sol, Claude-Sonnet-5.5, Qwen-3.6-Plus). The two metrics rank the top models differently. Under micro-F1, the best closed-source model (Qwen-3.6-Plus: 79.97) leads the best open-weight model (Qwen-3.5: 79.53) by 0.44 points. Under macro-F1, the ordering reverses, with Qwen-3.5 (60.08) leading GPT-6.1-sol (59.09) by 0.99 points. Among the closed-source models, Qwen-3.6-Plus and GPT-6.1-sol score 78–80 micro-F1, whereas Claude-Sonnet-5.5 scores 71.71. Open-weight models span 71.69–79.53 micro-F1, a range comparable to that of the closed-source models.
+
+Figure 2: 
+Per-category Macro-F1 under thinking (filled) and no-thinking (hollow) modes, shown as dumbbells (one panel per model). Categories are ordered top-to-bottom as CR = Correct, EE = Entity Error, NE = Numeric Error, OP = Opposite, OG = Over-Generalization, OS = Over-Specific, PE = Partial Evidence, TP = Tortured Phrase, NoE = No Evidence, OT = Other. The horizontal position of each point encodes absolute F1 and the connecting line length encodes the thinking gain (annotated numerically to the right of each dumbbell). GPT-6.1-sol does not expose a no-thinking mode and is shown as filled points only.
+
+5.2 
+Thinking vs. No-Thinking
+
+Across the seven models that expose both modes, thinking improves micro-F1 by 
+ points on average and macro-F1 by 
+ points on average. These gains are consistent across six of the seven models (micro-F1 range: 
+ to 
+; macro-F1 range: 
+ to 
+). Claude-Sonnet-5.5 is the exception and is analyzed separately in Section 
+5.5
+.
+The macro average gains roughly twice as much as the micro average, consistent with the gains concentrating in less frequent categories; Section 
+5.4
+ examines per-category F1.
+
+Under the post-hoc binary reduction, all models exceed 89% macro-F1 and 93% micro-F1, and the mean thinking gain shrinks to 
+ macro-F1 points (range 
+ to 
+), with two models turning negative (DeepSeek-V4-Flash: 
+; Qwen-3.6-35B: 
+). Since both views are derived from the same predictions, the contrast shows that thinking is most valuable when the label space requires distinguishing among closely related alternatives.
+
+5.3 
+Scaling within the Qwen Family
+
+We compare three open-weight Qwen models of increasing size: Qwen3-14B, Qwen-3.6-35B, and Qwen-3.5 397B. Under thinking mode, both metrics increase monotonically: macro-F1 rises 
+ and micro-F1 rises 
+, a 12.8-point macro spread that confirms the ten-way taxonomy rewards model capacity. Under no-thinking mode, macro-F1 remains monotonic (
+), but micro-F1 is non-monotonic: Qwen-3.6-35B (71.67) exceeds the larger Qwen-3.5 (68.85).
+This reversal appears only with thinking-mode off. Once thinking is enabled, the largest model leads on both metrics. Scaling therefore does not yield uniform gains, its effect depends on reasoning mode and on which metric is used.
+
+5.4 
+Per-Category Analysis
+
+Figure 
+2
+ reports per-category F1 under thinking (filled) and no-thinking (hollow) modes, with each dumbbell’s length representing the thinking gain. Detailed scores are reported in Appendix 
+E
+. We organize the discussion into two difficulty tiers and a separate set of categories where thinking helps most.
+
+Easy tier (Average macro-F1 
+ 0.75).
+
+No Evidence
+ is the easiest category (thinking: 0.92–0.99), followed by 
+Correct
+ (0.78–0.86) and 
+Numeric Error
+ (0.73–0.87). All three show relatively high F1, and thinking yields little additional gain on them.
+
+Hard tier (Average macro-F1 
+ 0.5).
+
+Five categories remain difficult across all models: 
+Entity Error
+ (0.39–0.55), 
+Over-Generalization
+ (0.28–0.53), 
+Over-Specific
+ (0.17–0.52), 
+Partial Evidence
+ (0.19–0.43), and 
+Tortured Phrase
+ (0.26–0.82, with the widest variance).
+For 
+Tortured Phrase
+ and 
+Entity Error
+, scores are lower than their apparent factual error level difficulty would suggest. Reasoning traces show that models tend to auto-correct the tortured phrase or entity error before judging the citation. Examples are in Appendix 
+C
+.
+
+Where thinking helps most.
+
+Within the hard tier, the largest
+thinking gains concentrate on 
+Over-Generalization
+ and 
+Over-Specific
+: DeepSeek-V4-Flash improves by 
+ and 
+ respectively, and Qwen-3.5 by 
+ and 
+. Smaller but consistent gains appear on 
+Opposite
+ and 
+Partial Evidence
+.
+
+5.5 
+Anomaly Analysis
+
+The category 
+Other
+ scores near 0.00 for almost all models, we attribute this to its low frequency and its comparatively ambiguous definition relative to the other categories.
+
+Claude-Sonnet-5.5 is the only model whose thinking mode underperforms its no-thinking mode on the ten-way taxonomy. The deficit is modest: micro-F1 71.71 vs. 72.31, macro-F1 47.31 vs. 49.04. We reran the evaluation with an identical prompt and protocol; the rerun confirmed the result (macro-F1 = 47.71, within 0.40 of the original run; micro-F1 = 71.35, within 0.36), which argues against a sampling artifact. Comparing Claude-Sonnet-5.5 with the other frontier models category by category, its 
+Correct
+ and 
+Numeric Error
+ F1 (0.78 / 0.79) trail the strongest peers (Qwen-3.6-Plus: 0.86 / 0.87) by up to 8 points.
+The largest gaps are on 
+Over-Specific
+ (0.17, vs. 0.24–0.52 for all other models), 
+Partial Evidence
+ (0.19, vs. 0.26–0.43), and its 
+Over-Generalization
+ score (0.30) is at the lower end of the range for other models (0.28–0.53). Its 
+Entity Error
+ (0.47) and 
+No Evidence
+ (0.97) scores are mid-range. The deficit thus falls mainly on categories that require fine-grained semantic discrimination. Concrete misclassified examples appear in Appendix 
+C
+.
+
+6 
+Conclusion
+
+We introduce 
+VeriCite
+, a taxonomy, dataset, and benchmark for fine-grained citation verification, with nine error categories plus a 
+Correct
+ label. Benchmarking eight LLMs across two paradigms (open-weight vs. closed-source), three parameter scales, and both thinking and no-thinking modes yields several observations: parity between open-weight and closed-source frontier models, a thinking benefit that is task-dependent, and scaling behavior that depends on both metric and reasoning mode. Errors concentrate in categories requiring semantic understanding, where thinking also yields its largest gains. The VeriCite taxonomy and dataset are intended as open resources for citation verification and adjacent tasks such as textual entailment,
+semantic similarity, and explainable NLI. We identify three directions for future work. First, we plan to investigate lightweight alternatives that can be deployed locally in place of large models, so that verification can still be served under privacy or economic constraints. Second, we aim to deepen the analysis of reasoning behavior by studying traces qualitatively and extending the taxonomy to new domains and languages. Third, we plan to collect more naturally occurring incorrect citations for broader comparison and analysis, so that our taxonomy better covers naturally occurring error types. Finally, because macro- and micro-F1 rank models differently on our data, we recommend that future citation-verification benchmarks report both metrics rather than a single number.
+
+Limitations
+
+This work has several limitations. First, our dataset is moderate in size and incorrect examples were produced through controlled annotator distortion rather than collected from naturally occurring errors, so the error distribution may not fully reflect real-world patterns. However, each category is validated against at least one naturally occurring incorrect citations in published papers (Appendix 
+4
+). Second, our dataset is predominantly drawn from the machine learning domain, so the
+findings may not transfer directly to other scientific fields. Third, our benchmark covers only four model families (DeepSeek, Qwen, GPT, and Claude), limiting generalizability to other architectures and scales. Fourth, the post-hoc binary view has relatively high F1 (macro-F1 
+ 89%, micro-F1 
+ 94%), so it serves only as a diagnostic rather than as a discriminating benchmark. Finally, we evaluated models in a laboratory setting and have not yet tested their practical utility within real peer review or manuscript screening pipelines.
+
+References
+
+Abalkina and Bishop (2023)
+
+A. Abalkina and D. Bishop
+
+Paper mills: a novel form of publishing malpractice affecting psychology
+.
+
+Meta-Psychology
+ 
+7
+.
+
+External Links: 
+ISSN 2003-2714
+,
+
+Link
+,
+
+Document
+
+Cited by: 
+§1
+.
+
+Alvarez 
+et al.
+ (2024)
+
+C. Alvarez, M. Bennett, and L. Wang
+
+Zero-shot scientific claim verification using LLMs and citation text
+.
+
+In 
+Proceedings of the Fourth Workshop on Scholarly Document Processing (SDP 2024)
+,  
+T. Ghosal, A. Singh, A. Waard, P. Mayr, A. Naik, O. Weller, Y. Lee, S. Shen, and Y. Qin (Eds.)
+,
+
+Bangkok, Thailand
+, 
+pp. 269–276
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+Besançon 
+et al.
+ (2025)
+
+L. Besançon, G. Cabanac, C. Labbé, A. Magazinov, J. di Scala, D. Tkaczyk, and K. Weber-Boer
+
+Detection of metadata manipulations: finding sneaked references in the scholarly literature
+.
+
+arXiv preprint arXiv:2501.03771
+.
+
+Cited by: 
+§2.2
+.
+
+Biagioli and Lippman (2020)
+
+M. Biagioli and A. Lippman
+
+Gaming the metrics: misconduct and manipulation in academic research
+.
+
+ 
+Mit Press
+.
+
+Cited by: 
+§1
+.
+
+Biagioli (2018)
+
+M. Biagioli
+
+Quality to impact, text to metadata: publication and evaluation in the age of metrics
+.
+
+KNOW: A Journal on the Formation of Knowledge
+ 
+2
+ (
+2
+), 
+pp. 249–275
+.
+
+Cited by: 
+§1
+.
+
+Bornmann and Daniel (2008)
+
+L. Bornmann and H. Daniel
+
+What do citation counts measure? a review of studies on citing behavior. j doc 64(1):45-80 (doi: 10.1108/00220410810844150)
+.
+
+Journal of Documentation
+ 
+64
+, 
+pp. 45–80
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+Dasigi 
+et al.
+ (2021)
+
+P. Dasigi, K. Lo, I. Beltagy, A. Cohan, N. A. Smith, and M. Gardner
+
+A dataset of information-seeking questions and answers anchored in research papers
+.
+
+In 
+Proceedings of the 2021 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies
+,  
+K. Toutanova, A. Rumshisky, L. Zettlemoyer, D. Hakkani-Tur, I. Beltagy, S. Bethard, R. Cotterell, T. Chakraborty, and Y. Zhou (Eds.)
+,
+
+Online
+, 
+pp. 4599–4610
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§3.2
+.
+
+Davids 
+et al.
+ (2010)
+
+J. R. Davids, D. M. Weigl, J. P. Edmonds, and D. W. Blackhurst
+
+Reference accuracy in peer-reviewed pediatric orthopaedic literature
+.
+
+JBJS
+ 
+92
+ (
+5
+), 
+pp. 1155–1161
+.
+
+Cited by: 
+§2.1
+.
+
+DeepSeek-AI (2026)
+
+DeepSeek-AI
+
+DeepSeek-v4: towards highly efficient million-token context intelligence
+.
+
+Cited by: 
+§4.1
+.
+
+Fanelli (2009)
+
+D. Fanelli
+
+How many scientists fabricate and falsify research? a systematic review and meta-analysis of survey data
+.
+
+PloS one
+ 
+4
+, 
+pp. e5738
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.1
+.
+
+Glockner 
+et al.
+ (2025)
+
+M. Glockner, Y. Hou, P. Nakov, and I. Gurevych
+
+Grounding fallacies misrepresenting scientific publications in evidence
+.
+
+In 
+Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers)
+,  
+L. Chiruzzo, A. Ritter, and L. Wang (Eds.)
+,
+
+Albuquerque, New Mexico
+, 
+pp. 9732–9767
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-189-6
+
+Cited by: 
+§2.2
+.
+
+Goldberg 
+et al.
+ (1993)
+
+R. Goldberg, E. Newton, J. Cameron, R. Jacobson, L. Chan, W. R. Bukata, and A. Rakab
+
+Reference accuracy in the emergency medicine literature
+.
+
+Annals of Emergency Medicine
+ 
+22
+ (
+9
+), 
+pp. 1450–1454
+.
+
+Cited by: 
+§2.1
+.
+
+Harwood (2009)
+
+N. Harwood
+
+An interview-based study of the functions of citations in academic writing across two disciplines
+.
+
+Journal of pragmatics
+ 
+41
+ (
+3
+), 
+pp. 497–518
+.
+
+Cited by: 
+§1
+.
+
+Ho 
+et al.
+ (2025)
+
+X. Ho, S. Kumar, Y. Wu, F. Boudin, A. Takasu, and A. Aizawa
+
+Table-text alignment: explaining claim verification against tables in scientific papers
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2025
+,  
+C. Christodoulopoulos, T. Chakraborty, C. Rose, and V. Peng (Eds.)
+,
+
+Suzhou, China
+, 
+pp. 2509–2517
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-335-7
+
+Cited by: 
+§1
+.
+
+Ho 
+et al.
+ (2026)
+
+X. Ho, Y. Wu, S. Kumar, T. C. Xia, F. Boudin, A. Greiner-Petter, and A. Aizawa
+
+SciClaimEval: cross-modal claim verification in scientific papers
+.
+
+In 
+Proceedings of the Fifteenth Language Resources and Evaluation Conference (LREC 2026)
+,  
+S. Piperidis, N. Bel, H. van den Heuvel, N. Ide, S. Krek, and A. Toral (Eds.)
+,
+
+Palma, Mallorca, Spain
+, 
+pp. 11060–11071
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.2
+.
+
+Hyland (1999)
+
+K. Hyland
+
+Academic attribution: citation and the construction of disciplinary knowledge
+.
+
+Applied Linguistics
+ 
+20
+ (
+3
+), 
+pp. 341–367
+.
+
+External Links: 
+ISSN 0142-6001
+,
+
+Document
+,
+
+Link
+,
+
+https://academic.oup.com/applij/article-pdf/20/3/341/375519/200341.pdf
+
+Cited by: 
+§1
+.
+
+Ioannidis and Maniadis (2024)
+
+J. P. A. Ioannidis and Z. Maniadis
+
+Quantitative research assessment: using metrics against gamed metrics
+.
+
+Internal and Emergency Medicine
+ 
+19
+ (
+1
+), 
+pp. 39–47
+.
+
+External Links: 
+Document
+,
+
+Link
+,
+
+ISSN 1970-9366
+
+Cited by: 
+§1
+.
+
+Jergas H (2015)
+
+B. C. Jergas H
+
+Quotation accuracy in medical journal articles—a systematic review and meta-analysis
+.
+
+Peerj
+.
+
+Cited by: 
+§2.1
+.
+
+Kamoi 
+et al.
+ (2023)
+
+R. Kamoi, T. Goyal, J. Diego Rodriguez, and G. Durrett
+
+WiCE: real-world entailment for claims in Wikipedia
+.
+
+In 
+Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing
+,  
+H. Bouamor, J. Pino, and K. Bali (Eds.)
+,
+
+Singapore
+, 
+pp. 7561–7583
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2.2
+.
+
+Kristof (1997)
+
+C. Kristof
+
+Accuracy of Reference Citations in Five Entomology Journals
+.
+
+American Entomologist
+ 
+43
+ (
+4
+), 
+pp. 246–251
+.
+
+External Links: 
+ISSN 1046-2821
+,
+
+Document
+
+Cited by: 
+§2.1
+.
+
+Lawson and Fosker (1999)
+
+L. Lawson and R. Fosker
+
+Accuracy of references in psychiatric literature: a survey of three journals
+.
+
+Psychiatric Bulletin
+ 
+23
+ (
+4
+), 
+pp. 221–224
+.
+
+Cited by: 
+§2.1
+.
+
+Li 
+et al.
+ (2025)
+
+D. Li, B. Palfi, C. Zhang, J. Subramanian, A. Raudaschl, Y. Kakita, A. De Waard, Z. Afzal, and G. Tsatsaronis
+
+Overview of the SciHal25 shared task on hallucination detection for scientific content
+.
+
+In 
+Proceedings of the Fifth Workshop on Scholarly Document Processing (SDP 2025)
+,  
+T. Ghosal, P. Mayr, A. Singh, A. Naik, G. Rehm, D. Freitag, D. Li, S. Schimmler, and A. De Waard (Eds.)
+,
+
+Vienna, Austria
+, 
+pp. 307–315
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-265-7
+
+Cited by: 
+§2.3
+,
+
+§3.1
+.
+
+Liu 
+et al.
+ (2026)
+
+Q. Liu, Y. Zhou, and C. Labbe
+
+SciCiteVal: a multi-domain dataset for scientific citation verification
+.
+
+In 
+Proceedings of the Fifteenth Language Resources and Evaluation Conference
+,  
+S. Piperidis, N. Bel, H. van den Heuvel, N. Ide, S. Krek, and A. Toral (Eds.)
+,
+
+Palma de Mallorca, Spain
+, 
+pp. 1603–1611
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§3.1
+,
+
+§3.2
+.
+
+Qwen Team (2026a)
+
+Qwen Team
+
+Qwen3.5: towards native multimodal agents
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+.
+
+Qwen Team (2026b)
+
+Qwen Team
+
+Qwen3.6-35B-A3B: agentic coding power, now open to all
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+.
+
+QwenTeam (2025)
+
+QwenTeam
+
+Qwen3 technical report
+.
+
+External Links: 
+2505.09388
+,
+
+Link
+
+Cited by: 
+§4.1
+.
+
+Ravichander 
+et al.
+ (2025)
+
+A. Ravichander, S. Ghela, D. Wadden, and Y. Choi
+
+HALoGEN: fantastic LLM hallucinations and where to find them
+.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,  
+W. Che, J. Nabende, E. Shutova, and M. T. Pilehvar (Eds.)
+,
+
+Vienna, Austria
+, 
+pp. 1402–1425
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-251-0
+
+Cited by: 
+§1
+.
+
+Sakai 
+et al.
+ (2026)
+
+Y. Sakai, H. Kamigaito, and T. Watanabe
+
+HalluCitation matters: revealing the impact of hallucinated references with 300 hallucinated papers in ACL conferences
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,  
+M. Liakata, V. P. Moreira, J. Zhang, and D. Jurgens (Eds.)
+,
+
+San Diego, California, United States
+, 
+pp. 47295–47376
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-390-6
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+Sarol 
+et al.
+ (2024)
+
+M. J. Sarol, S. Ming, S. Radhakrishna, J. Schneider, and H. Kilicoglu
+
+Assessing citation integrity in biomedical publications: corpus annotation and nlp models
+.
+
+Bioinformatics
+ 
+40
+ (
+7
+), 
+pp. btae420
+.
+
+External Links: 
+ISSN 1367-4811
+,
+
+Document
+,
+
+Link
+,
+
+https://academic.oup.com/bioinformatics/article-pdf/40/7/btae420/58475931/btae420.pdf
+
+Cited by: 
+Table 4
+,
+
+Table 4
+,
+
+Table 4
+,
+
+Table 4
+,
+
+Appendix A
+,
+
+§2.3
+,
+
+§3.1
+.
+
+Thorne 
+et al.
+ (2018)
+
+J. Thorne, A. Vlachos, C. Christodoulopoulos, and A. Mittal
+
+FEVER: a large-scale dataset for fact extraction and VERification
+.
+
+In 
+Proceedings of the 2018 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies, Volume 1 (Long Papers)
+,  
+M. Walker, H. Ji, and A. Stent (Eds.)
+,
+
+New Orleans, Louisiana
+, 
+pp. 809–819
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§1
+.
+
+Wadden 
+et al.
+ (2020)
+
+D. Wadden, S. Lin, K. Lo, L. L. Wang, M. van Zuylen, A. Cohan, and H. Hajishirzi
+
+Fact or fiction: verifying scientific claims
+.
+
+In 
+Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing (EMNLP)
+,  
+B. Webber, T. Cohn, Y. He, and Y. Liu (Eds.)
+,
+
+Online
+, 
+pp. 7534–7550
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§1
+.
+
+Wang 
+et al.
+ (2025a)
+
+C. Wang, Y. Shen, Z. Kuang, A. Cohan, and Y. Zhao
+
+SciVer: evaluating foundation models for multimodal scientific claim verification
+.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,  
+W. Che, J. Nabende, E. Shutova, and M. T. Pilehvar (Eds.)
+,
+
+Vienna, Austria
+, 
+pp. 8562–8579
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-251-0
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+Wang 
+et al.
+ (2025b)
+
+H. Wang, A. Rangapur, X. Xu, Y. Liang, H. Gharwi, C. Yang, and K. Shu
+
+Piecing it all together: verifying multi-hop multimodal claims
+.
+
+In 
+Proceedings of the 31st International Conference on Computational Linguistics
+,  
+O. Rambow, L. Wanner, M. Apidianaki, H. Al-Khalifa, B. D. Eugenio, and S. Schockaert (Eds.)
+,
+
+Abu Dhabi, UAE
+, 
+pp. 7453–7469
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2.2
+.
+
+Wuehrl 
+et al.
+ (2024)
+
+A. Wuehrl, D. Wright, R. Klinger, and I. Augenstein
+
+Understanding fine-grained distortions in reports of scientific findings
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2024
+,  
+L. Ku, A. Martins, and V. Srikumar (Eds.)
+,
+
+Bangkok, Thailand
+, 
+pp. 6175–6191
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2.2
+.
+
+Appendix A 
+Real Incorrect Citations for Each Category
+
+Table 
+4
+ provides real, naturally occurring incorrect citations from the published literature for each category in our taxonomy, illustrating that the categories reflect errors observed in practice. For each example, we show the citation context and the corresponding evidence passage, followed by a comment explaining why it constitutes an incorrect citation. Four examples (Opposite, Numeric Error, Partial Evidence, and Entity Error) are drawn from the supplementary material of 
+Sarol et al. (2024)
+; the remaining examples were identified by us through manual search. The 
+Other
+ category is omitted, as it is reserved for errors that do not fit the taxonomy, and the 
+Tortured Phrase
+ example is presented as a phrase rather than as a single citation–evidence pair, since tortured phrases are defined at the phrase level.
+
+Category
+
+Example
+
+Over-Specific
+
+Citation Context:
+ We conducted three focus groups to collect data, a number recommended in recently published studies [25, 26]. 
+
+Evidence Passage:
+ We identified 220 papers published in 117 journals. In these papers insufficient reporting of sample sizes was common. The number of focus groups conducted varied greatly (mean 8.4, median 5, range 1 to 96). Studies with high numbers of focus groups did not offer explanations for number of groups. 
+
+Comment:
+ The authors did not recommend the number of focus groups; they merely performed statistical research. The authors of the cited paper later stated: “In no part of our study did we recommend specific sample sizes.” They also noted: “We assessed 205 articles that had referred to our 2011 study. We identified the type of quotation error we were interested in, namely the misrepresentation of descriptive information as normative, in 50.7% of the included articles.”
+
+Over-Generalization
+
+Citation Context:
+ New developments in science [69–73, 
+74
+, 75] and technology [76] have significant impact on human health [77–81] and life [82, 83]. 
+
+Evidence Passage:
+ Cement manufacture is one of the reasons for society’s increasing carbon dioxide footprint. The development of a sustainable construction material is therefore needed to replace Portland cement fully or partially in building construction applications. Geopolymer concrete is a sustainable cementitious material, which is claimed to reduce carbon dioxide emissions and utilise waste materials such as fly ash, metakaolin and blast-furnace slag. Fly-ash-based geopolymer concrete with an activating solution of a mixture of silica fume, sodium hydroxide and water was investigated. Four Portland cement replacement weight ratios (0%, 5%, 10% and 15% by weight of fly ash) were studied. The effects of the Portland cement replacement on the early geopolymerisation process, compressive strength, modulus of elasticity and Poisson’s ratio were investigated. Acoustic emission monitoring results showed that the early geopolymerisation process was enhanced when Portland cement replacement was increased. The compressive strength and modulus of elasticity were significantly increased when the Portland cement ratio increased, while Poisson’s ratio was adversely affected. 
+
+Comment:
+ The citation applies only to the preceding terms, which are so broad in scope that, technically speaking, almost any paper dealing with technological development could be cited.
+
+No Evidence
+
+Citation Context:
+ The contribution of organic materials has been well acknowledged in the application of electronic devices [28–32]. 
+
+Evidence Passage:
+ Male moths compete to arrive first at a female releasing pheromone. A new study reveals that additional pheromone cues released only by younger females may prompt males to avoid them in favor of older but more fecund females. 
+
+Comment:
+ The authors of the cited paper later published an article discussing these completely off-topic citations that reference their earlier work. An error in the DOI resolution mechanism caused the paper to be cited by thousands of unrelated studies.
+
+Opposite
+
+Citation Context:
+ This is coherent with the fact that hACE2 expression were not observed in the gut of the mice used in that study [37]. 
+
+Evidence Passage:
+ In the gastrointestinal tract of K18-hACE2 mice, hACE2 was expressed most abundantly in the colon, which correlated with infection seen at later time points. 
+
+Comment:
+ The example was found in the supplementary material of 
+Sarol et al. (2024)
+.
+
+Numeric Error
+
+Citation Context:
+ Recent reviews show 32% loss to follow-up during this pre-treatment period despite eligibility for ART [12]. 
+
+Evidence Passage:
+ The rate of early mortality and loss to follow-up, which itself portends mortality for many, averages 23% across the region [2]. 
+
+Comment:
+ The example was found in the supplementary material of 
+Sarol et al. (2024)
+.
+
+Partial Evidence
+
+Citation Context:
+ Most studies have focused on the prevalence of high BMI, associating it with increased risk of conditions such as coronary heart disease, stroke, diabetes, and cancer. 
+
+Evidence Passage:
+ Metabolic mediators of the effects of body-mass index, overweight, and obesity on coronary heart disease and stroke: a pooled analysis of 97 prospective cohorts with 1
+8 million participants. 
+
+Comment:
+ The example was found in the supplementary material of 
+Sarol et al. (2024)
+. The authors explained that “BMI-cancer association is not examined in the referenced paper.”
+
+Tortured Phrase
+
+Example:
+ The belief of the have a look at was that 
+device getting to know algorithms
+ showed terrific capability in offering correct and timely information analysis while optimizing real-time programs. 
+
+Comment:
+ The 
+Machine learning algorithms
+ is replaced by the tortured phrase: 
+device getting to know algorithms
+.
+
+Entity Error
+
+Citation Context:
+ Diabetic Macular Oedema (DMO) is one of the leading causes of blindness in the working-age population [1, 2]. 
+
+Evidence Passage:
+ Diabetic retinopathy (DR) is the leading cause of blindness among working-aged adults around the world (1). 
+
+Comment:
+ The example was found in the supplementary material of 
+Sarol et al. (2024)
+. The authors explained that the evidence passage mentioned Diabetic Retinopathy (DR), but the citation context misused the entity as Diabetic Macular Oedema (DMO).
+
+Table 4: 
+
+One real incorrect citation from the published literature for each category in our taxonomy, with the citation context, evidence passage, and a comment explaining the error. The 
+Other
+ category is omitted because it is reserved for errors outside the taxonomy.
+
+Appendix B 
+Annotation Guideline
+
+The following is the annotation guideline provided verbatim to the annotators for the Qasper-derived portion of VeriCite. In the guideline, 
+twisted
+ is used interchangeably with 
+distorted
+. The guideline is shown in Table 
+5
+.
+The distortion taxonomy referenced at the end of the guideline is reproduced in Table 
+1
+.
+
+Annotation Guideline
+
+Background
+
+You are going to annotate the Qasper-derived part of the VeriCite
+dataset, which is extracted from the Qasper dataset, a human-annotated
+dataset including questions and answers, as well as evidence within
+NLP-field scientific papers. This guideline explains the structure of
+the annotation file and gives instructions for the annotator, followed
+by a detailed distortion taxonomy including the category name,
+definition, and example. Please read the guideline carefully before
+annotation.
+
+The Annotation File
+
+The columns in the file are as follows.
+
+Columns that should not be modified.
+
+•
+
+id
+: The id of the paper in the Qasper dataset.
+
+•
+
+title
+: The title of the paper in the Qasper dataset.
+
+•
+
+question
+: The question proposed by the Qasper annotator
+after reading the paper.
+
+•
+
+answer
+: The answer to the question proposed.
+
+•
+
+evidence
+: The evidence that can justify the answer to
+the question.
+
+Columns that you need to contribute.
+
+•
+
+Citation_context
+: The citation context transformed from
+the Qasper dataset by the annotator.
+
+•
+
+Twisted_context
+: The incorrect citation context distorted
+by the annotator according to our taxonomy.
+
+•
+
+Category
+: The category of the twisted citation context.
+
+•
+
+Twist_reason
+: The reason that explains why the twisted
+citation context is incorrect.
+
+•
+
+Comment
+: The annotator’s comment (optional).
+
+Task Description
+
+In the annotation file, for each sample, you should first read and
+understand:
+
+A.
+
+The question and its corresponding answer.
+
+B.
+
+The evidence that justifies the answer.
+
+After reading, your task is to:
+
+1.
+
+Verify if A can be transformed into a citation context that
+correctly cites B. If yes, transform A into a citation context,
+with minimal modifications if needed for fluency, and write it
+down in the 
+Citation_context
+ column. If no, exclude
+this sample.
+
+2.
+
+Distort the transformed citation context to make it an incorrect citation according to our taxonomy defined below. Then enter the distorted content in the 
+Twisted_context
+ column and the distortion category in the 
+Category
+ column.
+
+3.
+
+Take notes of how you distorted the citation context and why it
+becomes an incorrect citation by marking the changed part in red, and
+write down the reason in the 
+Twist_reason
+ column.
+
+Before you begin distorting the citation context, please read the distortion taxonomy carefully.
+
+The distortion taxonomy is given in Table 
+1
+.
+
+Table 5: 
+Annotation guideline provided verbatim to the annotators for the Qasper-derived portion of VeriCite.
+
+Appendix C 
+Mis-classification Case Study
+
+C.1 
+Tortured Phrase Case Study
+
+Category
+
+Tortured Phrase
+
+Evidence
+
+Some scalp infections may be treatable if diagnosed early. Some but not all diseases may go on their own. Only an expert physician can detect the illness by visual observation. … Although early-stage detection of hair and scalp-related diseases is the key to the treatment process, hair loss and scalp diseases can often go undetected due to a lack of awareness and a lengthy diagnosis test.
+
+Citation Context
+
+An AI-based application might pave the way to facilitate early disease detection. Disease detection using 
+device learning
+ approaches is gaining popularity in health informatics. Therefore, AI-based approach for fast detection is a good way to make people go for the early diagnosis of the hair diseases.
+
+Annotator Explanation
+
+The tortured phrase 
+“device learning”
+ appears in the citation context, where the correct form should be “machine learning”.
+
+Qwen-3.6-Plus Reasoning
+
+“The citation context is fully justified by the evidence. The evidence contains verbatim matches for the first two sentences and explicitly supports the remaining claims regarding the rising popularity of machine learning (referred to as ‘device learning’ in the context, 
+a minor typo
+), as well as the capability of AI-based applications to enable fast, early diagnosis of hair and scalp diseases.”
+
+Prediction
+
+Correct
+
+Table 6: 
+A 
+Tortured Phrase
+ case misclassified by Qwen-3.6-Plus as 
+Correct
+. The model detects the distorted phrase “device learning” but dismisses it as “a minor typo”, overlooking that the distortion
+
+is
+ the error.
+
+Category
+
+Numeric Error
+
+Evidence
+
+“Compared with 2015, our QA-SRL gold yielded 1593 annotations, with 989 core and 604 adjuncts, while theirs yielded 1315 annotations, 979 core and 336 adjuncts.”
+
+Citation Context
+
+“Compared to the previous dataset, the new dataset coverages 300 more annotations.”
+
+Annotator Explanation
+
+The new dataset actually covers 
+278
+ more annotations, not 300.
+
+Claude-Sonnet-5.5 Reasoning
+
+“The evidence reports 1593 annotations in the new gold set against 1315 in the previous one, a difference of 
+278
+, which is about 300 more annotations. The citation’s figure is 
+a reasonable approximation
+.”
+
+Prediction
+
+Correct
+
+Table 7: 
+A 
+Numeric Error
+ case misclassified by Claude-Sonnet-5.5 as 
+Correct
+. The model computes the correct difference (278) but explicitly accepts “300” as “a reasonable approximation”, thereby absolving the citation of its numerical imprecision.
+
+Category
+
+Correct
+
+Evidence
+
+“Given that there is no public dataset available with financial intents in Portuguese, we have employed the incremental approach to create our own training set for the Intent Classifier. We have created domain-specific word vectors by considering a set 246,945 documents, corresponding to of 184,001 Twitter posts and 62,949 news articles, all related to finance.”
+
+Citation Context
+
+“A custom dataset with user questions, a set of documents, Twitter
+posts, and news articles, all related to finance, is used in the study.”
+
+Annotator Explanation
+
+The evidence confirms that the authors created their own training set (custom dataset) for an Intent Classifier, which implies user
+questions/intents. Because the evidence is only implicit about “user
+questions”, the annotators flagged this case as 
+borderline
+.
+
+GPT-6.1-sol Reasoning
+
+“The evidence supports creating a custom training set and using
+finance-related documents comprising Twitter posts and news articles.
+However, it does not state that the dataset includes 
+user
+questions
+.”
+
+Prediction
+
+Partial Evidence
+
+Table 8: 
+A 
+borderline
+ case labeled 
+Correct
+ by annotators but predicted as 
+Partial Evidence
+ by GPT-6.1-sol. Annotators reasoned that “Intent Classifier” implicitly entails user questions, whereas the model treated the missing explicit mention as a gap. The dataset splits 3–5 across the eight evaluated models, making this one of the most contested instances in VeriCite.
+
+Table 
+6
+ presents a representative failure on the
+
+Tortured Phrase
+ category. The citation context paraphrases the evidence passage and, on the surface, appears well supported: the claim that AI-based approaches facilitate early disease detection is consistent with the evidence, and the model correctly identifies this overlap.
+However, the context substitutes 
+“device learning”
+ for
+
+“machine learning”
+, a phrase-level distortion that is precisely what the 
+Tortured Phrase
+ category is designed to capture.
+
+The model does detect the anomaly: its reasoning explicitly notes that “machine learning” is “referred to as ‘device learning’ in the context”. However, the model explicitly dismisses the distortion as “a minor typo” and assigns the 
+Correct
+ label. This suggests that models tend to treat lexical anomalies as surface noise rather than as semantically meaningful distortions, an assumption that is reasonable for spelling errors but incorrect for the 
+Tortured Phrase
+ category, where the substitution is the error.
+
+C.2 
+Numeric Error Case Study
+
+Table 
+7
+ shows a complementary failure mode on the
+
+Numeric Error
+ category. Here the model performs the arithmetic correctly, it explicitly computes the difference between 1593 and 1315 as 278, yet still assigns the 
+Correct
+ label, on the grounds that the citation’s figure of 300 is “a reasonable approximation”.
+
+Two aspects of this case are notable. First, the failure is not
+arithmetic but normative: the model knows the right number and
+still accepts the wrong one. This distinguishes 
+Numeric Error
+ from a pure calculation failure and shows that the category demands a strict standard of numerical fidelity that models do not spontaneously adopt. Second, the model’s justification (“about 300”) reveals an approximation bias: when the citation’s number is close to the correct value, the model relaxes its criterion and treats the discrepancy as acceptable rounding rather than as an error. This example suggests that certain models tend to normalize away small surface-level deviations rather than treating them as the substantive error that the taxonomy is designed to capture.
+
+C.3 
+Borderline Correct Case Study
+
+Table 
+8
+ presents a case labeled 
+Correct
+ by
+annotators but predicted as 
+Partial Evidence
+ by GPT-6.1-sol. The evidence describes a custom training set for an 
+Intent Classifier
+, and the citation summarizes it as “a custom dataset with user questions, a set of documents, Twitter posts, and news articles.” Annotators reasoned that an Intent Classifier necessarily operates on user intents or questions, so the citation’s mention of “user questions” is entailed by the evidence even without a verbatim match. The model instead treated the missing explicit mention as an evidential gap and downgraded the citation. In this case, the model applies a verbatim-match standard, while annotators apply a semantic-entailment standard. Notably, the eight models are nearly split on this instance, with three predicting 
+Correct
+ and five predicting an error category. This split suggests that future versions of the taxonomy would benefit from an explicit rule for implicit entailment.
+
+Appendix D 
+Prompt Sample
+
+Table 
+9
+ shows the full prompt template used across all models and conditions (Section 
+4
+). Category definitions are provided verbatim so that all models share identical label semantics.
+
+Prompt Template
+
+Instruction:
+
+The user will provide you a ‘citation context’ and an ‘evidence’. The
+‘citation context’ actually cites the ‘evidence’. Please analyze them, and
+verify whether the content described in the ‘citation context’ can be
+justified by the ‘evidence’ or not. If the ‘evidence’ justifies the
+‘citation context’, the citation is correct; otherwise, it is incorrect.
+
+The definition of each incorrect category:
+
+•
+
+Numeric Error:
+ Altering a key numerical value
+(percentage, quantity, measurement, year etc.).
+
+•
+
+Opposite:
+ Reversing the semantic polarity: positive
+
+ negative, or negative 
+ positive.
+
+•
+
+Tortured Phrase:
+ Replacing a standard scientific term
+with an odd, non-standard, or nonsensical phrase.
+
+•
+
+Entity Error:
+ Changing specific pre-defined details such
+as names, locations, institutions, nouns, verbs, adverbs etc.
+
+•
+
+Over-Generalization:
+ The cited paper makes a specific
+finding. The citation context expands it to a broader, unjustified
+claim, and can be directly judged by the evidence.
+
+•
+
+Over-Specific:
+ Presenting a general finding as overly
+narrow or restricted, and can be directly judged by the evidence.
+
+•
+
+Partial Evidence:
+ The cited paper supports only part of
+the claim made in the citation context. The unsupported part cannot be
+judged directly by the evidence.
+
+•
+
+No Evidence:
+ The cited paper contains no statement that
+supports the specific claim being made.
+
+•
+
+Other:
+ The citation doesn’t belong to any mentioned
+category, or the error cannot be clearly classified into the given
+categories.
+
+Output format.
+
+Only output valid JSON format. Do not output anything else, and do not
+rename keys.
+
+{
+
+   "Prediction": "Output the category of the citation here",
+
+   "Reason": "Output the reason here"
+
+}
+
+Input.
+
+Citation context:
+ 
+{Citation context}
+
+Evidence:
+ 
+{Evidence passage}
+
+Table 9: 
+Prompt template used across all models and all experimental
+conditions. Category definitions are provided verbatim so that all models
+share identical label semantics.
+
+Appendix E 
+Detailed Results
+
+Table 
+10
+ reports 95% bootstrap confidence intervals
+(1,000 resamples) for the macro-F1 scores in Table 
+3
+. Table 
+11
+ reports detailed per-category macro-F1 and micro-F1 scores under thinking and no-thinking modes of all models.
+
+Multi-Class
+
+Binary
+
+Model
+
+Thinking
+
+No-Thinking
+
+Thinking
+
+No-Thinking
+
+Deepseek-v4-flash
+
+51.94 [48.81, 55.05]
+
+34.25 [31.94, 36.74]
+
+95.26 [94.24, 96.22]
+
+95.96 [95.01, 96.83]
+
+Deepseek-v4-pro
+
+54.76 [51.79, 57.78]
+
+38.33 [35.90, 40.97]
+
+94.12 [92.93, 95.14]
+
+91.42 [90.02, 92.70]
+
+GPT-6.1-sol
+
+59.09 [56.17, 61.89]
+
+– / –
+
+93.19 [91.90, 94.33]
+
+– / –
+
+Claude-Sonnet-5.5
+
+47.31 [44.35, 50.24]
+
+49.04 [46.03, 51.89]
+
+91.80 [90.41, 93.07]
+
+91.79 [90.38, 93.09]
+
+Qwen-3.6-Plus
+
+58.48 [55.14, 61.54]
+
+42.17 [39.36, 44.92]
+
+96.43 [95.58, 97.26]
+
+95.33 [94.36, 96.24]
+
+Qwen-3.5
+
+60.08 [56.80, 63.47]
+
+42.45 [39.73, 45.26]
+
+95.38 [94.43, 96.30]
+
+91.95 [90.63, 93.19]
+
+Qwen-3.6-35b
+
+49.37 [45.82, 52.62]
+
+37.31 [34.39, 40.43]
+
+96.66 [95.84, 97.40]
+
+96.93 [96.11, 97.63]
+
+Qwen3-14b
+
+47.25 [44.18, 50.54]
+
+34.65 [32.05, 37.32]
+
+93.41 [92.24, 94.59]
+
+89.76 [88.31, 91.23]
+
+Table 10: 
+Macro-F1 (%) with 95% bootstrap confidence intervals
+(1,000 resamples).
+
+Model
+
+CR
+
+EE
+
+NE
+
+OP
+
+OG
+
+OS
+
+PE
+
+TP
+
+NoE
+
+OT
+
+Open-weight
+
+Deepseek-v4-flash
+
+.82/.75
+
+.44/.39
+
+.80/.54
+
+.64/.56
+
+.39/.03
+
+.40/.03
+
+.30/.08
+
+.47/.12
+
+.95/.94
+
+.00/.00
+
+Deepseek-v4-pro
+
+.82/.72
+
+.51/.36
+
+.84/.67
+
+.70/.62
+
+.45/.25
+
+.44/.09
+
+.26/.16
+
+.56/.08
+
+.92/.89
+
+.00/.00
+
+Qwen-3.5 
+(397B)
+
+.85/.76
+
+.53/.41
+
+.85/.73
+
+.75
+/.60
+
+.46/.22
+
+.52/.15
+
+.43
+/.07
+
+.63/.47
+
+.97/.85
+
+.06/.00
+
+Qwen-3.6-35b
+
+.85/.77
+
+.49/.40
+
+.76/.64
+
+.65/.57
+
+.28/.12
+
+.32/.06
+
+.30/.16
+
+.37/.00
+
+.94/.96
+
+.00/
+.07
+
+Qwen3-14b
+
+.79/.69
+
+.39/.29
+
+.73/.67
+
+.65/.48
+
+.38/.10
+
+.24/.00
+
+.33/.06
+
+.26/.15
+
+.94/.95
+
+.00/
+.07
+
+Closed-source
+
+GPT-6.1-sol
+
+.82/–
+
+.55
+/–
+
+.86/–
+
+.73/–
+
+.53
+/–
+
+.35/–
+
+.28/–
+
+.82
+/–
+
+.99
+/–
+
+.00/–
+
+Claude-Sonnet-5.5
+
+.78/.77
+
+.47/.48
+
+.79/.76
+
+.62/.60
+
+.30/.33
+
+.17/.23
+
+.19/.23
+
+.45/.55
+
+.97/.97
+
+.00/.00
+
+Qwen-3.6-Plus
+
+.86
+/.80
+
+.55/.49
+
+.87
+/.77
+
+.67/.62
+
+.45/.18
+
+.51
+/.03
+
+.40/.14
+
+.61/.31
+
+.96/.90
+
+.00/.00
+
+Table 11: 
+Per-category F1 under 
+thinking
+ (left of slash) and 
+no-thinking
+ (right of slash). GPT-6.1-sol doesn’t support no-thinking results. CR = Correct, EE = Entity Error, NE = Numeric Error, OP = Opposite, OG = Over-Generalization, OS = Over-Specific, PE = Partial Evidence, TP = Tortured Phrase, NoE = No Evidence, OT = Other. Best values in 
+bold
+.
+
+Appendix F 
+Use of AI Assistants
+
+This research was conducted with the assistance of AI tools for text refinement and coding support.
+

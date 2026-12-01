@@ -1,0 +1,3424 @@
+A Subgoal-driven RL Framework for Improving Long-Horizon Web Agents
+https://arxiv.org/abs/2611.39550
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+A Subgoal-driven RL Framework for Improving Long-Horizon Web Agents
+
+Taiyi Wang
+
+Affiliation: 
+Google DeepMind
+
+  
+
+Sian Gooding
+
+Affiliation: 
+Google DeepMind
+
+  
+
+Florian Hartmann
+
+Affiliation: 
+Google DeepMind
+
+  
+
+Oriana Riva
+
+Affiliation: 
+Google DeepMind
+
+  
+
+Edward Grefenstette
+
+Affiliation: 
+Google DeepMind
+
+Abstract
+
+Large language model (LLM)-based agents have emerged as powerful autonomous controllers for digital environments, spanning mobile interfaces, operating systems, and web browsers. Web navigation, for example, demands handling dynamic content and long action sequences, making it a particularly complex task. Existing LLM-backed agents exhibit weakened long-horizon planning abilities during RL fine-tuning, where sparse and delayed rewards from terminal Outcome Reward Models (ORMs) make it difficult for agents to identify the actions that lead to success, preventing them from sustaining coherent reasoning over extended tasks. We address this with two contributions: (1) a validated subgoal generation procedure that produces reliable, monotonically calibrated progress signals between the initial state and the terminal ORM reward; and (2) MiRA (
+Mi
+lestoning your 
+R
+einforcement Learning Enhanced 
+A
+gent), an RL training framework using dense, milestone-based reward signals via a learned potential critic. Starting from the open Gemma3-12B base (
+), MiRA enables the agent to reach 
+ on the WebArena-Lite benchmark. This performance surpasses proprietary systems such as GPT-4-Turbo (
+) and GPT-4o (
+), as well as the previous open-model state of the art, WebRL (
+). Our findings demonstrate that milestone-based reward shaping significantly boosts an agent’s long-horizon abilities, paving the way for more robust, general-purpose autonomous systems.
+
+1 
+Introduction
+
+Figure 1
+: 
+Overview of MiRA.
+ A high-level task goal is decomposed into a sequence of subgoals by a Subgoal Generator (SGG). These subgoals drive reward shaping during RL fine-tuning of the target agent.
+
+LLM-based agents have gained significant traction as autonomous interfaces for real-world digital environments, spanning mobile device automation 
+(
+Yang et al., 2023
+; 
+Christianos et al., 2024
+; 
+Rawles et al., 2024
+)
+, OS control 
+(
+Xie et al., 2024
+; 
+Zhang et al., 2025a
+)
+, and web navigation 
+(
+Wang et al., 2024
+; 
+Qi et al., 2024
+; 
+Deng et al., 2023
+)
+. Among these, 
+web navigation
+ serves as a particularly rigorous testbed: even frontier proprietary systems that perform strongly on aggregate UI-control tasks suffer marked performance drops on open-ended, long-horizon web benchmarks 
+(
+Zhang et al., 2024
+; 
+Google DeepMind, 2025
+)
+. Smaller open-source models face an even wider gap, typically relying on supervised fine-tuning (SFT) to bridge it. However, SFT is limited by static data and poor generalization, motivating a shift toward 
+reinforcement learning (RL)
+ for long-horizon optimization 
+(
+Bai et al., 2024
+; 
+Wang et al., 2024
+)
+. Realistic benchmarks such as WebArena 
+(
+Zhou et al., 2023
+)
+ and Mind2Web 
+(
+Deng et al., 2023
+)
+ further underscore the challenge: current agents—proprietary and open-source alike—exhibit sharp performance degradation as task complexity increases.
+
+Our empirical analysis further quantifies this degradation. On the WebArena-Lite benchmark 
+(
+Liu et al., 2024
+; 
+Koh et al., 2024
+)
+, proprietary models such as Gemini-2.5-Pro exhibit “mid-task stuck” behaviors in nearly 50% of evaluation trajectories, while SFT-trained open models like Gemma-12B-SFT still fail to progress in over 30% of cases. The same deficiency dominates error distributions in prior RL-trained agents such as WebRL 
+(
+Qi et al., 2024
+)
+, where high-level goal instability leads to divergence from the target objective. Collectively, these observations highlight that current models—regardless of scale or fine-tuning—lack the robust internal planning and progress-awareness required to sustain reasoning over extended interactions, suggesting that a key bottleneck is 
+long-horizon credit assignment under sparse rewards
+.
+
+A promising direction is to introduce 
+explicit subgoals
+ as intermediate checkpoints that guide the agent toward the final objective. However, integrating such milestoning into agents raises two key challenges:
+
+(C.1)
+ 
+Where do subgoals come from, and how reliable are they?
+
+(C.2)
+ 
+How can intermediate rewards be embedded in RL training to improve credit assignment while controlling the auxiliary signal’s influence on the true task objective?
+
+To address these challenges, we propose 
+MiRA
+ (
+Mi
+lestoning your 
+R
+einforcement Learning Enhanced 
+A
+gent), a subgoal-oriented RL fine-tuning framework. As illustrated in Figure 
+1
+, our system decomposes high-level goals into structured subgoals and uses them to provide dense, potential-based reward shaping during training. Fundamentally, our approach follows a simple principle: 
+“If the final goal is difficult to reach directly, increasing the probability of reaching meaningful intermediate milestones helps.”
+ Our contributions are as follows:
+
+1.
+
+Solid Subgoal Generation.
+ We present an iterative in-context mutation strategy that generates reliable, semantically grounded subgoals, calibrated against final-task success to serve as dense reward signals as well as progress indicators for RL fine-tuning (§
+4.1
+).
+
+2.
+
+MiRA: Milestone-Based RL Fine-Tuning.
+ We introduce a dual-critic RL architecture combining a goal-conditioned value critic with a learned potential critic for dense, subgoal-driven reward shaping, trained via an iterative failure-driven curriculum. Applied to Gemma3-12B, MiRA substantially outperforms prior open-source and proprietary baselines on the verified subset of WebArena (§
+4.2
+).
+
+2 
+Related Work
+
+2.1 
+GUI Agents and Reinforcement Learning Fine-Tuning
+
+LLM-based agents for GUI control can be grouped into three paradigms: 
+prompting-based
+, 
+imitation-based
+, and 
+RL-based
+. Prompting-based agents steer frozen models through structured instructions and tool use, achieving strong zero-shot performance but limited adaptability. Imitation-based agents rely on SFT over demonstrations, which improves task alignment but depends on static data and fails to teach recovery from errors 
+(
+Zhai et al., 2024
+)
+. This brittleness has motivated a shift toward reinforcement fine-tuning, where agents learn from active interaction. However, even with RL, adapting to complex workflows remains difficult due to the sparsity of feedback signals in multi-step environments. This challenge persists across the spectrum of GUI-based agents, including mobile controllers 
+(
+Bai et al., 2024
+; 
+Yang et al., 2023
+; 
+Wang et al., 2024
+)
+, OS assistants 
+(
+Zhang et al., 2025a
+; 
+Xie et al., 2024
+)
+, and web agents. In the web domain, the WebRL framework 
+(
+Qi et al., 2024
+)
+ applies a self-evolving curriculum to address training-task scarcity, feedback sparsity, and distribution drift. Despite these advances, rewards in web navigation are often binary after many interactions, and RL-based agents still show steep performance drops as task length increases.
+
+In hierarchical settings, an LLM planner produces intermediate sub-goals that a goal-conditioned policy executes 
+(
+Wang et al., 2023
+; 
+Zhang et al., 2025b
+)
+, allowing semantic goal decomposition and pruning of irrelevant actions. However, even such planning architectures face critical limitations: tasks exceeding 
+ steps often fail due to impaired sub-goal coherence and drift from the original aim 
+(
+Qian et al., 2025
+; 
+Shlomov et al., 2025
+)
+. Recent efforts have introduced Process Reward Models (PRMs) to mitigate these failures 
+(
+Xi et al., 2025
+; 
+Cui et al., 2025
+)
+. Unlike Outcome Reward Models that provide sparse feedback only upon task completion, PRMs offer dense, step-by-step supervision. For instance, Web-Shepherd 
+(
+Chae et al., 2025
+)
+ leverages checklist-style sub-goal verification, while AgentPRM 
+(
+Xi et al., 2025
+)
+ introduces a dual-scoring mechanism measuring both “promise” and “progress.” However, learned PRMs often suffer from high inference overhead and susceptibility to reward over-optimization. Our approach instead utilizes explicit milestones as rigid semantic checkpoints, retaining continuous progress tracking while ensuring verifiable reliability.
+
+Prompting-based web agents such as WebVoyager 
+(
+He et al., 2024
+)
+ and
+AgentOccam 
+(
+Yang et al., 2025
+)
+ improve navigation through multimodal
+interaction or observation–action alignment, while SiRA 
+(
+Deng et al., 2025
+)
+
+uses world-model simulation for inference-time planning. In contrast, MiRA
+focuses on 
+training-time
+ credit assignment: semantic milestones are
+converted into progress targets for RL rather than a fixed inference-time plan.
+
+2.2 
+Goal-Conditioned Reinforcement Learning
+
+Sequential web tasks naturally align with goal-conditioned reinforcement learning (GCRL) 
+(
+Kaelbling, 1993
+)
+, where the agent optimizes cumulative reward conditioned on a task goal. A major difficulty is 
+reward sparsity
+, which hinders efficient credit assignment. Hindsight Experience Replay (HER) 
+(
+Andrychowicz et al., 2017
+)
+ addresses this by reinterpreting failed trajectories as successes for alternative goals, but assumes Markovian rewards that limit applicability to long-horizon web navigation. Recent work has pivoted toward on-policy GCRL: GCPO 
+(
+Gong et al., 2024
+)
+ leverages self-curriculum learning for non-Markovian rewards, while WebAgent-R1 
+(
+Wei et al., 2025
+)
+ demonstrates that end-to-end on-policy RL with “thinking” steps can surpass imitation baselines.
+
+Explicit subgoal scaffolding remains critical for exploration. VSC-RL 
+(
+Wu et al., 2025
+)
+ utilizes subgoal-conditioned learning to boost sample efficiency but struggles to balance intermediate completion with final-goal optimality. One Subgoal at a Time 
+(
+Guo et al., 2025
+)
+ decomposes formally specified temporal-logic tasks into reach–avoid objectives, whereas MiRA learns reward supervision from natural-language web milestones. Our milestones serve as 
+auxiliary
+ training signals; unlike classical PBRS, their use does not guarantee an unchanged optimal policy.
+
+3 
+Preliminary and Motivation
+
+3.1 
+Problem Formulation
+
+We formulate the web navigation task as a finite-horizon Partially Observable Markov Decision Process (POMDP), defined by the tuple 
+. Here, 
+ represents the latent environment state (e.g., server-side databases and hidden DOM elements), which is inaccessible to the agent. At each timestep 
+, the agent receives a partial observation 
+ (comprising the rendered HTML, screenshot, and task instruction 
+) governed by the observation function 
+.
+
+The agent selects a discrete action 
+ (e.g., clicking, typing, scrolling) according to a policy 
+ conditioned on the history of observations. Following the action, the environment transitions to the next state 
+ governed by the implicit dynamics 
+. The episode terminates either when the task is successfully verified or when the number of interactions reaches the horizon 
+, with the objective of maximizing the expected cumulative reward.
+
+State Representation.
+
+In web navigation tasks, the instantaneous observation alone is insufficient to characterize progress, because many actions depend on prior interactions (e.g., previously opened panels, typed queries, or navigation paths).
+Since the latent environment state is inaccessible, we use the action–observation history as the agent’s working state representation, and with slight abuse of notation we also denote it 
+:
+
+,
+where 
+ denotes the current DOM tree, textual caption, or multimodal screenshot representation.
+
+Reward and Objective.
+
+The environment provides a sparse binary reward signal: 
+, where 
+ denotes the set of states that satisfy the goal 
+. In practice, this reward is computed by an 
+automatic LLM-as-Judge
+ that evaluates goal satisfaction using the task instruction, action history, and final-state information. We adopt the open-source ORM from WebRL 
+(
+Qi et al., 2024
+)
+ as the final goal-level checker, and Gemini-2.5-Pro for subgoal-level checking (prompts in Appendix 
+A.6
+). The learning goal is to find a policy 
+ that maximizes the expected discounted return
+
+, where 
+ is the discount factor.
+
+3.2 
+Potential-Based Reward Shaping (PBRS)
+
+In sparse-reward settings such as web navigation, credit assignment is difficult.
+Classical Potential-Based Reward Shaping (PBRS) 
+(
+Ng, 2003
+)
+
+augments rewards by
+
+.
+With the standard assumptions on state-based potentials and terminal handling,
+this construction preserves optimal policies; it is also related to potential
+initialization of the 
+-function 
+(
+Wiewiora, 2003
+)
+
+(proof for the classical rule in Appendix 
+A.1
+).
+MiRA is 
+inspired
+ by potential differences, but deliberately uses
+
+ without the next-state discount and trains its
+outcome critic separately. Consequently, the classical policy-invariance
+result does 
+not
+ apply to the implemented MiRA objective.
+
+3.3 
+Motivation: Failure Analysis and Why Milestones Matter
+
+Current web agents fail predominantly due to 
+mid-task stagnation
+: our automated failure analysis on the full WebArena benchmark 
+(
+Zhou et al., 2023
+)
+ (812 tasks across 5 domains, more details in Appendix 
+A.2
+) reveals that 
+Get Stuck Midway
+—where agents enter non-productive action loops—accounts for 42–49% of all failures across base models, their SFT variants, and even proprietary systems like Gemini-2.5-Pro. Agents that fail midway are often close to the solution but lack the means to break an incorrect loop. Notably, this mid-task stagnation mode dominates uniformly across open-source backbones, their SFT variants, and the specialized WebRL agent, indicating a structural deficiency rather than a capacity gap. This suggests that explicit subgoal signals—which inject intermediate supervision precisely where agents stall—would yield the largest gains, directly motivating our milestone-based approach to long-horizon credit assignment.
+
+4 
+Subgoal-Oriented Web Agent
+
+Given the analysis above, we hypothesize that 
+subgoal setting serves as a critical mechanism for strengthening long-horizon reasoning and stabilizing web agent performance
+. We decompose our methodology into two components: generating reliable subgoals (addressing 
+C.1
+) and enhancing RL fine-tuning through subgoal-driven reward shaping (addressing 
+C.2
+).
+
+4.1 
+Subgoal Generation
+
+Figure 2
+: 
+Subgoal quality validation.
+ 
+(Left)
+ ROC curve using the fraction of completed subgoals as a score yields AUROC of 0.84. 
+(Right)
+ Monotonicity calibration shows strictly increasing 
+ as more subgoals 
+ are completed (Kendall’s 
+, 
+).
+
+To effectively guide web agents, we generate subgoals that bridge the gap between abstract user intents and precise step-by-step actions. Achieving this requires ensuring both reliability and proper granularity, which necessitates a fundamental understanding of website-specific constraints and features. Representative examples of generated subgoals for each website category are provided in Appendix 
+A.6
+.
+
+Methodology.
+
+We leverage Gemini-2.5-Pro to generate subgoals given a high-level task description and the initial web state. To ensure robustness and generalization, we employ an iterative in-context learning strategy. Specifically, we curate a diverse set
+1
+1
+
+1
+
+                
+                
+                
+              2 examples for each website category
+ of few-shot demonstrations mapping intents to logical intermediate milestones. To mitigate positional bias and overfitting to specific action sequences, we randomize the distribution of these few-shot examples during prompting. This shuffling or mutation ensures the model attends to the 
+semantics
+ of the task rather than memorizing rigid execution patterns. We iteratively optimize the generation context until convergence.
+
+Evaluation of subgoal quality.
+
+To validate utility, we analyze the correlation between the generated subgoal completion vectors 
+ and the ground-truth final success 
+ across a validation set of agent traces
+2
+2
+
+2
+
+                
+                
+                
+              Agent is trained with MiRA; base model is Gemma3-12B.
+. Under the 
+Exact Equivalence
+ regime, we observe an F1 of 0.6847 (Precision 0.7917, Recall 0.6032), indicating that completing all subgoals is a strong but not necessary condition for success. Under the 
+Graded Agreement
+ regime, defining a progress score 
+, we find an AUROC of 
+0.84
+ (Figure 
+2
+, left) and a strictly monotonic relationship between the number of completed subgoals and the empirical success probability, confirmed by Kendall’s 
+ (
+; Figure 
+2
+, right). These results support using graded milestone completion as an informative, though imperfect, auxiliary signal. Exact agreement is not required: a successful agent may take an alternative valid path or miss a checker-specific milestone, while completing the milestones alone may not ensure a correct final response. Executor and granularity analyses are given in Appendix 
+A.8
+.
+
+4.2 
+MiRA: Agent RL Fine-Tuning with Subgoals
+
+To incorporate subgoal-level feedback and provide dense reinforcement signals, MiRA extends the value estimation framework of prior work 
+(
+Qi et al., 2024
+; 
+Bai et al., 2024
+; 
+Wang et al., 2024
+)
+. As illustrated in Figure 
+3
+, the training pipeline introduces a dual-critic architecture: a standard 
+goal-conditioned value critic
+ 
+ trained on binary outcomes (final success/failure), and a novel 
+potential critic
+ 
+ that acts as a dense 
+progress model
+ driven by a subgoal checker.
+
+Figure 3
+: 
+The MiRA-RL training pipeline.
+ Trajectories are evaluated by an Auto Rater (binary success) and a SubGoal Checker (intermediate progress). Two critics are trained: a 
+Value Critic
+ 
+ for final success and a 
+Potential Critic
+ 
+ for progress. The actor is updated using shaped rewards, stabilized by perplexity filtering.
+
+Progress labeling via subgoal completion.
+
+For each trajectory and task goal 
+, we obtain a binary subgoal-completion vector at each step, 
+, where 
+ indicates the 
+-th subgoal has been achieved
+3
+3
+
+3
+
+                
+                
+                
+              Only positive traces are sampled.
+. This allows the agent to maintain an explicit belief state of its progress, represented by the completion vector 
+—a signal that can also be leveraged at inference time for dynamic re-planning. Key steps are defined where the cumulative count 
+ increases (
+). To obtain smooth supervision, we assign normalized progress labels 
+ through linear interpolation between key steps (Figure 
+4
+, right). Let 
+ and 
+ be the steps where the 
+-th and 
+-th subgoals complete. For any 
+:
+
+(1)
+
+Example.
+ Consider a trajectory with 
+ subgoals completing at 
+, 
+. The final subgoal’s logic check passes at 
+, but the agent performs concluding actions until termination at 
+. 
+Segment 1
+ (
+): progress ramps 
+. 
+Segment 2
+ (
+): 
+. 
+Segment 3
+ (
+): we anchor the last subgoal to the trajectory end 
+ rather than 
+, so progress ramps 
+ over 
+, ensuring the potential critic learns a monotonically increasing value through the final verification steps.
+
+Potential critic for dense shaping.
+
+We train the potential critic 
+ to regress onto these progress labels. To construct a practical progress model, we augment a pretrained LLM with an MLP head and sigmoid activation. We use Llama3-8b (WebRL) and a vanilla-RL agent to perform exploratory rollouts across 1,237 tasks, post-process the trajectories using a subgoal checker to derive dense progress labels, and fine-tune Gemma-12B in a single supervised stage. Each state 
+ captures the full action–observation history, enabling the critic to learn from the stable longest-common subsequences of actions that characterize successful trajectories. We then use this pre-trained network as a warm-up model and continue fine-tuning during RL. The critic is optimized via:
+
+(2)
+
+Figure 4
+: 
+Potential-based reward shaping.
+ 
+(Left)
+ Comparison of supervision signals: (A) Imitation learning matches exact steps; (B) ORM provides sparse terminal feedback; (C) MiRA uses shaped rewards via a learned potential function. 
+(Right)
+ Predicted progress score 
+ increases monotonically as the agent completes subgoals, generating dense 
+ rewards at every timestep.
+
+Auxiliary reward shaping.
+
+During RL, the potential critic provides an auxiliary reward
+
+,
+corresponding to the 
+ arrows in Figure 
+4
+.
+The learned potential is supervised on verified successful traces, whereas
+the outcome critic 
+ is trained exclusively on the terminal ORM label.
+The resulting actor target combines outcome-based TD estimation with a shaped
+Monte-Carlo return (Eq. 
+5
+). This is a 
+success-anchored
+surrogate
+, not a policy-invariant PBRS advantage: the missing 
+
+in the potential difference and the terminal-only critic rule out applying
+the classical guarantee 
+(
+Ng, 2003
+; 
+Wiewiora, 2003
+)
+.
+The terminal ORM still defines task success, but auxiliary shaping can influence
+the learned policy. We therefore select a moderate shaping weight 
+
+empirically; larger weights degrade success rate (Appendix 
+A.8
+).
+
+Goal-conditioned value critic.
+
+The primary value critic 
+ models the probability that the trajectory passing through state 
+ ultimately succeeds on instruction 
+. We train it via binary cross-entropy against the terminal outcome label 
+ assigned to each trajectory by the ORM (i.e., all transitions in a successful trajectory share label 
+, and all transitions in a failed trajectory share 
+):
+
+(3)
+
+Following 
+Farebrother et al. (2024)
+; 
+Qi et al. (2024)
+, we adopt this classification-based formulation to handle the sparse, binary nature of terminal rewards.
+
+Actor optimization.
+
+We use a KL-regularized, log-ratio regression update motivated by Policy Mirror
+Descent 
+(
+Abbasi-Yadkori et al., 2019
+; 
+Schulman et al., 2017
+)
+. For a conventional
+regularized policy-improvement step, the target takes the exponential-tilting
+form 
+ (Appendix 
+A.10
+).
+In MiRA, however, the transition-level target is the surrogate defined below,
+not an exact advantage for a single shaped MDP. The actor is fitted by MSE
+regression on log-probability ratios:
+
+(4)
+
+where 
+ is a mixed TD–Monte-Carlo 
+surrogate target
+ rather than an unbiased advantage estimator:
+
+(5)
+
+The objective permits regression on replay samples 
+ and adjusts log-probability ratios in both directions. The reference-policy term regularizes these updates, but it does not itself establish monotonic policy improvement or policy invariance. An exact decomposition of this success-anchored surrogate is given in Appendix 
+A.1
+. The full procedure is in Algorithm 
+2
+ (Appendix 
+A.5
+).
+
+Iterative curriculum refinement.
+
+A key limitation of static off-policy RL is vulnerability to local optima: once an agent saturates on a fixed task set, it ceases to generalize 
+(
+Qi et al., 2024
+)
+. To address this, we wrap the MiRA inner loop (Algorithm 
+2
+) in an 
+iterative curriculum
+ that alternates between environment interaction and offline policy updates. In each phase, the current policy collects rollouts, which are annotated with subgoal progress labels via a Gemini-2.5-Pro subgoal checker and final-outcome labels via the WebRL-trained ORM, and filtered by perplexity to retain only informative trajectories. Failures on the current 
+training
+ tasks are analyzed to resample related tasks from a pool of 1,573 LLM-generated instructions, with Gemini-2.5-Flash helping assess similarity; the pool is filtered separately for functional overlap with the 165 evaluation tasks (Appendix 
+A.4
+); for sparse categories with limited pool coverage (e.g., 
+Map
+), new instructions are synthesized by perturbing failure samples. Over successive phases, this failure-driven loop gradually expands the task distribution while the policy internalizes successful behaviors through potential-shaped offline RL. The full algorithm and implementation details are provided in Appendix 
+A.4
+.
+
+5 
+Experiments
+
+5.1 
+Experimental Setup
+
+Benchmarks.
+
+We evaluate primarily on WebArena-Lite 
+(
+Liu et al., 2024
+)
+,
+a curated and verified subset of WebArena 
+(
+Zhou et al., 2023
+)
+
+comprising 165 tasks across five domains: 
+Shopping Admin (CMS)
+,
+
+Map
+, 
+Shopping (OSS)
+, 
+Reddit
+, and 
+Gitlab
+.
+To assess sensitivity to the curated subset, we additionally evaluate
+selected Gemma3-12B methods on the broader 812-task WebArena suite.
+This is a broader evaluation within the same environment family, 
+not
+
+an independent benchmark or evidence of cross-environment generalization.
+
+Baselines.
+
+For open-source agents, we employ Llama-3.1 (8B) and Gemma-3 (12B) as backbones, comparing against SFT, AWR 
+(
+Peng et al., 2019
+)
+, DigiRL 
+(
+Bai et al., 2024
+)
+, and WebRL 
+(
+Qi et al., 2024
+)
+. For reference, we also report proprietary models GPT-4-Turbo, GPT-4o, Gemini-2.5-Flash, and Gemini-2.5-Pro.
+4
+4
+
+4
+
+                
+                
+                
+              Although newer Gemini and OpenAI models were released while this study was underway, we could not re-run all experiments with them. We chose to base our evaluation on these models to ensure a fair and comprehensive assessment of all method variants.
+ All learning-based methods are initialized from the same SFT checkpoints (Llama-3.1-SFT and Gemma-3-SFT). Critic networks share the actor backbone with randomly initialized value heads. For MiRA, the potential critic is pre-trained on an offline dataset before the curriculum commences. We reproduce DigiRL within WebArena-Lite, retaining its AWR optimization and experience replay buffer with 6 rounds of online interaction. For WebRL, we use the official Llama-3.1 checkpoint and train Gemma-3 from scratch following the same curriculum. Static baselines (SFT, AWR) appear as dashed horizontal lines in SR evolution curves. The original WebRL release reports 42.4% for Llama3.1-8B in its own setup, while the 38.8% in our table is our unified-harness evaluation of the released checkpoint (Appendix 
+A.6
+). Our most direct comparison is the budget- and backbone-matched Gemma3 WebRL reproduction (35.1%) versus MiRA (43.0%).
+
+5.2 
+Results: Multi-Phase Training, Domain Trends, and Ablations
+
+Table 1
+: 
+Task Success Rate (SR) comparison on WebArena-Lite.
+ Comparison of MiRA against proprietary and open-sourced baselines. We report Pass@1 to emphasize immediate task completion capability.
+
+Models
+
+#Params
+
+Reddit
+
+Gitlab
+
+CMS
+
+Map
+
+OSS
+
+Avg. SR
+
+Proprietary LLMs
+
+GPT-4-Turbo
+
+N/A
+
+10.5
+
+16.7
+
+14.3
+
+36.7
+
+13.3
+
+17.6
+
+GPT-4o
+
+N/A
+
+10.5
+
+10.0
+
+20.0
+
+20.0
+
+11.1
+
+13.9
+
+Gemini-2.5-flash
+
+N/A
+
+21.1
+
+33.3
+
+14.3
+
+11.5
+
+24.4
+
+20.6
+
+Gemini-2.5-pro
+
+N/A
+
+31.6
+
+30.0
+
+34.3
+
+15.4
+
+13.3
+
+23.0
+
+Small Open-sourced LLMs
+
+AutoWebGLM 
+(
+Lai et al., 2024
+)
+
+6B
+
+9.4
+
+15.0
+
+28.6
+
+24.8
+
+17.1
+
+18.2
+
+GLM-4-Chat 
+(
+Glm et al., 2024
+)
+
+9B
+
+5.3
+
+10.0
+
+6.7
+
+3.3
+
+6.7
+
+6.1
+
+GLM-4 + SFT (BC)
+
+9B
+
+47.4
+
+13.3
+
+31.4
+
+23.3
+
+13.3
+
+22.4
+
+Llama3.1 + SFT (BC)
+
+8B
+
+36.8
+
+6.7
+
+20.0
+
+33.3
+
+17.8
+
+20.6
+
+Llama3.1 + AWR 
+(
+Peng et al., 2019
+)
+
+8B
+
+57.9
+
+26.7
+
+31.4
+
+26.7
+
+17.8
+
+28.5
+
+Llama3.1 + DigiRL 
+(
+Bai et al., 2024
+)
+
+8B
+
+57.9
+
+26.7
+
+37.1
+
+33.3
+
+17.8
+
+30.3
+
+Llama3.1 + WebRL 
+(
+Qi et al., 2024
+)
+
+8B
+
+68.4
+
+36.7
+
+51.4
+
+15.4
+
+40.0
+
+38.8
+
+Gemma3 + SFT (BC)
+
+12B
+
+52.6
+
+40.0
+
+42.9
+
+23.1
+
+17.8
+
+30.9
+
+Gemma3 + DigiRL
+
+12B
+
+52.6
+
+46.7
+
+37.1
+
+34.6
+
+20.0
+
+33.3
+
+Gemma3 + WebRL
+
+12B
+
+68.4
+
+43.3
+
+40.0
+
+30.8
+
+20.0
+
+35.1
+
+Gemma3 + MiRA (ours)
+
+12B
+
+73.7
+
+56.7
+
+54.3
+
+30.8
+
+28.9
+
+43.0
+
+Table 
+1
+ presents the main end-to-end results through the whole fine-tuning effort. Gemma3 + MiRA (12B) achieves the highest average success rate of 
+43.0%
+, substantially outperforming the WebRL baseline (35.1%) and DigiRL (33.3%) under the same Gemma3-SFT initialization. The margin is largest in complex domains such as 
+Gitlab
+ (56.7%) and 
+Shopping Admin
+ (54.3%), where strict procedural dependencies make sparse-reward methods particularly fragile. MiRA also surpasses all proprietary baselines by a wide margin (e.g., +20.0% absolute over Gemini-2.5-Pro), demonstrating that milestone-driven shaping closes—and reverses—the gap between open and closed models. To understand how these gains emerge, we next examine the training dynamics across curriculum phases, the per-domain breakdown, and a systematic ablation of each MiRA component.
+
+Additional evaluations.
+
+On the full 812-task WebArena suite, Gemma3-12B SFT, WebRL, and MiRA obtain
+18.8%, 24.0%, and 
+30.4%
+ Pass@1 SR, respectively: a 6.4-point
+margin over matched WebRL. On Llama3.1-8B in the Lite evaluation, MiRA reaches
+
+41.2%
+ (
+ run-level SE), versus WebRL’s 38.8%
+(
+). These results support robustness within the evaluated WebArena
+setting and across these two backbones, not transfer to independent environments.
+
+(a)
+ 
+Overall SR across phases.
+
+(b)
+ 
+Per-site SR trends.
+
+Figure 5
+: 
+Multi-phase and domain-level success rate trends.
+ 
+(a)
+ MiRA (red) continually improves with each refinement phase, outperforming both standard RL (green) and previous methods such as WebRL and SFT. 
+(b)
+ Per-domain SR gains of MiRA vs. baseline RL, consistent across Reddit, Gitlab, CMS, Map, and Shopping (OSS). Results averaged over 5 runs.
+
+Training dynamics and subgoal chaining.
+
+Figure 6
+: 
+Subgoal completion patterns.
+ Phase 0 stagnates at Subgoal 1; Phase 6 exhibits a diagonal gradient indicating sequential chaining of subgoals over the episode horizon.
+
+Across all training rounds, MiRA steadily improves from an initial SR of 
+ to 
+43%
+, while the baseline RL model without subgoal shaping saturates near 35% (Figure 
+5
+a). Per-domain analysis (Figure 
+5
+b) shows consistent upward trends, particularly on Gitlab and Shopping Admin, where subgoal-based shaping provides denser intermediate rewards for complex multi-step interactions.
+
+Figure 
+6
+ visualizes the average subgoal completion probability over the episode horizon. In Phase 0, probability mass concentrates as a vertical band over the first two subgoals—the agent initiates tasks but fails to transition to intermediate objectives. By Phase 6, the distribution shifts to a structured 
+diagonal gradient
+, demonstrating that MiRA has enabled 
+sequential fluency
+: the agent efficiently chains subgoals in lockstep with the episode timeline, transforming fragmented attempts into coherent, long-horizon trajectories.
+
+(a)
+ 
+Pass@
+ scaling.
+ Performance across varying sample budgets (
+) at different training stages.
+
+(b)
+ 
+Component ablation.
+ Impact of removing the potential critic (PC), mixed TD–Monte-Carlo estimation, and MSE updates. Each curve averages 3 trials from the same SFT init (
+).
+
+Figure 7
+: 
+Robustness and component analysis.
+ 
+(a)
+ MiRA consistently outperforms the baseline across all sample budgets (
+ at pass@2 in Phase 2; 
+ at pass@8 in Phase 6). 
+(b)
+ Removing any key component degrades SR toward the SFT baseline, validating the full framework.
+
+Pass@
+ consistency and ablated variants.
+
+For a task with 
+ successes out of 
+ rollouts, we compute pass@
+ for 
+ using the unbiased estimator 
+. As shown in Figure 
+7(a)
+, MiRA consistently outperforms the baseline across all sample budgets; the gap widens in Phase 2 (
+ at pass@2) and MiRA maintains a strong lead through Phase 6 (
+ at pass@8). To probe whether simpler alternatives suffice, we compare five configurations: (1) 
+MiRA (Full)
+: the complete framework with MSE regression (Eq. 
+4
+), potential critic, and mixed TD–Monte-Carlo target (Eq. 
+5
+); (2) 
+MiRA w/o PC
+: no potential critic, sparse outcome rewards only; (3) 
+MiRA w. KL
+: replaces MSE with direct KL minimization; (4) 
+MiRA w/o Doubly Adv.
+: only 1-step TD error (
+); (5) 
+AWR
+ 
+(
+Peng et al., 2019
+)
+: a simpler off-policy baseline.
+
+Component analysis.
+
+Each ablated variant isolates a distinct failure mode visible in Figure 
+7(b)
+. 
+(i) Mixed TD–Monte-Carlo target:
+ Removing MC mixing (orange) causes performance to 
+collapse
+ to 
+ in early phases because the under-calibrated 
+ propagates bias directly into advantage estimates via the 1-step TD error. By Phase 6 the variant recovers to 
+, but the early damage delays convergence; the MC return 
+ reduces dependence on the early critic, although replay-based estimates are not necessarily unbiased. 
+(ii) Potential critic:
+ Without 
+ (green), learning plateaus at 
+—the agent cannot credit intermediate actions for eventual success, confirming subgoal-based potential shaping is essential for long-horizon credit assignment. The KL variant (purple) also underperforms (
+ by Phase 6); a full justification for MSE over KL divergence is provided in Appendix 
+A.11
+. Together, these components address complementary failure modes, and removing any single one results in substantial degradation. Additional parameter-sensitivity ablations are in Appendix 
+A.8
+.
+
+6 
+Conclusion
+
+We have presented MiRA, a framework that enhances long-horizon planning in web agents through milestone-based potential shaping. By combining an automated failure analysis with validated subgoal generation and a dual-critic RL architecture, MiRA boosts Gemma3-12B to 43.0% on WebArena-Lite—surpassing both proprietary systems and prior open-source state of the art. Our evidence identifies sparse-reward credit assignment as an important bottleneck and shows that semantically grounded milestones provide useful auxiliary training feedback in the evaluated WebArena settings. This is an empirical result rather than a policy-invariance or general cross-environment guarantee. Extended discussion connecting MiRA to process reward models, the subgoal grounding trade-off, and the path toward self-evolving autonomous agents is provided in Appendix 
+A.12
+.
+
+Acknowledgments and Disclosures
+
+Acknowledgments.
+
+This work was conducted while Taiyi Wang was a member of the Frontier AI organization at Google DeepMind. We gratefully acknowledge our colleagues in the Frontier AI team for their support, insightful discussions, and valuable feedback throughout this research.
+
+Funding and support.
+
+This work was supported by Google DeepMind through institutional research resources.
+
+Competing interests.
+
+The authors declare no competing interests.
+
+References
+
+Abbasi-Yadkori 
+et al.
+ (2019)
+
+Y. Abbasi-Yadkori, P. Bartlett, K. Bhatia, N. Lazic, C. Szepesvari, and G. Weisz
+
+Politex: regret bounds for policy iteration using expert prediction
+.
+
+In 
+International Conference on Machine Learning
+,
+
+pp. 3692–3702
+.
+
+Cited by: 
+§4.2
+.
+
+Andrychowicz 
+et al.
+ (2017)
+
+M. Andrychowicz, F. Wolski, A. Ray, J. Schneider, R. Fong, P. Welinder, B. McGrew, J. Tobin, O. Pieter Abbeel, and W. Zaremba
+
+Hindsight experience replay
+.
+
+Advances in neural information processing systems
+ 
+30
+.
+
+Cited by: 
+§2.2
+.
+
+Bai 
+et al.
+ (2024)
+
+H. Bai, Y. Zhou, J. Pan, M. Cemri, A. Suhr, S. Levine, and A. Kumar
+
+Digirl: training in-the-wild device-control agents with autonomous reinforcement learning
+.
+
+Advances in Neural Information Processing Systems
+ 
+37
+, 
+pp. 12461–12495
+.
+
+Cited by: 
+NeurIPS Paper Checklist
+,
+
+§1
+,
+
+§2.1
+,
+
+§4.2
+,
+
+§5.1
+,
+
+Table 1
+.
+
+Chae 
+et al.
+ (2025)
+
+H. Chae, S. Kim, J. Cho, S. Kim, S. Moon, G. Hwangbo, D. Lim, M. Kim, Y. Hwang, M. Gwak, 
+et al.
+
+Web-shepherd: advancing prms for reinforcing web agents
+.
+
+arXiv preprint arXiv:2505.15277
+.
+
+Cited by: 
+§A.6
+,
+
+§2.1
+.
+
+Christianos 
+et al.
+ (2024)
+
+F. Christianos, G. Papoudakis, T. Coste, J. Hao, J. Wang, and K. Shao
+
+Lightweight neural app control
+.
+
+arXiv preprint arXiv:2410.17883
+.
+
+Cited by: 
+§1
+.
+
+Cui 
+et al.
+ (2025)
+
+G. Cui, L. Yuan, Z. Wang, H. Wang, Y. Zhang, J. Chen, W. Li, B. He, Y. Fan, T. Yu, 
+et al.
+
+Process reinforcement through implicit rewards
+.
+
+arXiv preprint arXiv:2502.01456
+.
+
+Cited by: 
+§2.1
+.
+
+Deng 
+et al.
+ (2025)
+
+M. Deng, J. Hou, Z. Hu, and E. P. Xing
+
+General agentic planning through simulative reasoning with world models
+.
+
+External Links: 
+2507.23773
+,
+
+Link
+
+Cited by: 
+§2.1
+.
+
+Deng 
+et al.
+ (2023)
+
+X. Deng, Y. Gu, B. Zheng, S. Chen, S. Stevens, B. Wang, H. Sun, and Y. Su
+
+Mind2web: towards a generalist agent for the web
+.
+
+Advances in Neural Information Processing Systems
+ 
+36
+, 
+pp. 28091–28114
+.
+
+Cited by: 
+§1
+.
+
+Farebrother 
+et al.
+ (2024)
+
+J. Farebrother, J. Orbay, Q. Vuong, A. A. Taïga, Y. Chebotar, T. Xiao, A. Irpan, S. Levine, P. S. Castro, A. Faust, 
+et al.
+
+Stop regressing: training value functions via classification for scalable deep rl
+.
+
+arXiv preprint arXiv:2403.03950
+.
+
+Cited by: 
+§4.2
+.
+
+Glm 
+et al.
+ (2024)
+
+T. Glm, A. Zeng, B. Xu, B. Wang, C. Zhang, D. Yin, D. Zhang, D. Rojas, G. Feng, H. Zhao, 
+et al.
+
+Chatglm: a family of large language models from glm-130b to glm-4 all tools
+.
+
+arXiv preprint arXiv:2406.12793
+.
+
+Cited by: 
+Table 1
+.
+
+Gong 
+et al.
+ (2024)
+
+X. Gong, D. Feng, K. Xu, B. Ding, and H. Wang
+
+Goal-conditioned on-policy reinforcement learning
+.
+
+Advances in neural information processing systems
+ 
+37
+, 
+pp. 45975–46001
+.
+
+Cited by: 
+§2.2
+.
+
+Google DeepMind (2025)
+
+Google DeepMind
+
+Technical blog post: introducing the Gemini 2.5 Computer Use model
+.
+
+Note: 
+https://blog.google/technology/google-deepmind/gemini-computer-use-model/Accessed: 2025-11-28
+
+Cited by: 
+§1
+.
+
+Guo 
+et al.
+ (2025)
+
+Z. Guo, İ. Işık, H. M. S. Ahmad, and W. Li
+
+One subgoal at a time: zero-shot generalization to arbitrary linear temporal logic requirements in multi-task reinforcement learning
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+38
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2.2
+.
+
+He 
+et al.
+ (2024)
+
+H. He, W. Yao, K. Ma, W. Yu, Y. Dai, H. Zhang, Z. Lan, and D. Yu
+
+WebVoyager: building an end-to-end web agent with large multimodal models
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 6864–6890
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§2.1
+.
+
+Kaelbling (1993)
+
+L. P. Kaelbling
+
+Learning to achieve goals
+.
+
+In 
+IJCAI
+,
+
+Vol. 
+2
+, 
+pp. 1094–8
+.
+
+Cited by: 
+§2.2
+.
+
+Koh 
+et al.
+ (2024)
+
+J. Y. Koh, R. Lo, L. Jang, V. Duvvur, M. Lim, P. Huang, G. Neubig, S. Zhou, R. Salakhutdinov, and D. Fried
+
+Visualwebarena: evaluating multimodal agents on realistic visual web tasks
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 881–905
+.
+
+Cited by: 
+§1
+.
+
+Lai 
+et al.
+ (2024)
+
+H. Lai, X. Liu, I. L. Iong, S. Yao, Y. Chen, P. Shen, H. Yu, H. Zhang, X. Zhang, Y. Dong, 
+et al.
+
+Autowebglm: a large language model-based web navigating agent
+.
+
+In 
+Proceedings of the 30th ACM SIGKDD Conference on Knowledge Discovery and Data Mining
+,
+
+pp. 5295–5306
+.
+
+Cited by: 
+Table 1
+.
+
+Lightman 
+et al.
+ (2023)
+
+H. Lightman, V. Kosaraju, Y. Burda, H. Edwards, B. Baker, T. Lee, J. Leike, J. Schulman, I. Sutskever, and K. Cobbe
+
+Let’s verify step by step
+.
+
+In 
+The Twelfth International Conference on Learning Representations
+,
+
+Cited by: 
+§A.12
+.
+
+Liu 
+et al.
+ (2024)
+
+X. Liu, T. Zhang, Y. Gu, I. L. Iong, Y. Xu, X. Song, S. Zhang, H. Lai, X. Liu, H. Zhao, 
+et al.
+
+Visualagentbench: towards large multimodal models as visual foundation agents
+.
+
+arXiv preprint arXiv:2408.06327
+.
+
+Cited by: 
+NeurIPS Paper Checklist
+,
+
+§1
+,
+
+§5.1
+.
+
+Ng (2003)
+
+A. Y. Ng
+
+Shaping and policy search in reinforcement learning
+.
+
+ 
+University of California, Berkeley
+.
+
+Cited by: 
+§3.2
+,
+
+§4.2
+.
+
+Peng 
+et al.
+ (2019)
+
+X. B. Peng, A. Kumar, G. Zhang, and S. Levine
+
+Advantage-weighted regression: simple and scalable off-policy reinforcement learning
+.
+
+arXiv preprint arXiv:1910.00177
+.
+
+Cited by: 
+NeurIPS Paper Checklist
+,
+
+§5.1
+,
+
+§5.2
+,
+
+Table 1
+.
+
+Qi 
+et al.
+ (2024)
+
+Z. Qi, X. Liu, I. L. Iong, H. Lai, X. Sun, W. Zhao, Y. Yang, X. Yang, J. Sun, S. Yao, 
+et al.
+
+Webrl: training llm web agents via self-evolving online curriculum reinforcement learning
+.
+
+arXiv preprint arXiv:2411.02337
+.
+
+Cited by: 
+§A.6
+,
+
+§A.9
+,
+
+NeurIPS Paper Checklist
+,
+
+NeurIPS Paper Checklist
+,
+
+§1
+,
+
+§1
+,
+
+§2.1
+,
+
+§3.1
+,
+
+§4.2
+,
+
+§4.2
+,
+
+§4.2
+,
+
+§5.1
+,
+
+Table 1
+.
+
+Qian 
+et al.
+ (2025)
+
+Y. Qian, Y. Wang, J. Zhang, Y. Zong, M. Chen, H. Zhou, J. Huang, Y. Zeng, X. Hu, C. H. Song, 
+et al.
+
+WebGraphEval: multi-turn trajectory evaluation for web agents using graph representation
+.
+
+arXiv preprint arXiv:2510.19205
+.
+
+Cited by: 
+§2.1
+.
+
+Rawles 
+et al.
+ (2024)
+
+C. Rawles, S. Clinckemaillie, Y. Chang, J. Waltz, G. Lau, M. Fair, A. Li, W. Bishop, W. Li, F. Campbell-Ajala, 
+et al.
+
+Androidworld: a dynamic benchmarking environment for autonomous agents
+.
+
+arXiv preprint arXiv:2405.14573
+.
+
+Cited by: 
+§1
+.
+
+Schulman 
+et al.
+ (2017)
+
+J. Schulman, X. Chen, and P. Abbeel
+
+Equivalence between policy gradients and soft q-learning
+.
+
+arXiv preprint arXiv:1704.06440
+.
+
+Cited by: 
+§4.2
+.
+
+Shlomov 
+et al.
+ (2025)
+
+S. Shlomov, A. Oved, S. Marreed, I. Levy, O. Akrabi, A. Yaeli, Ł. Strąk, E. Koumpan, Y. Goldshtein, E. Shapira, 
+et al.
+
+From benchmarks to business impact: deploying ibm generalist agent in enterprise production
+.
+
+arXiv preprint arXiv:2510.23856
+.
+
+Cited by: 
+§2.1
+.
+
+Wang 
+et al.
+ (2024)
+
+T. Wang, Z. Wu, J. Liu, J. Hao, J. Wang, and K. Shao
+
+Distrl: an asynchronous distributed reinforcement learning framework for on-device control agents
+.
+
+arXiv preprint arXiv:2410.14803
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+,
+
+§4.2
+.
+
+Wang 
+et al.
+ (2023)
+
+Z. Wang, S. Cai, G. Chen, A. Liu, X. Ma, and Y. Liang
+
+Describe, explain, plan and select: interactive planning with large language models enables open-world multi-task agents
+.
+
+arXiv preprint arXiv:2302.01560
+.
+
+Cited by: 
+§2.1
+.
+
+Wei 
+et al.
+ (2025)
+
+Z. Wei, W. Yao, Y. Liu, W. Zhang, Q. Lu, L. Qiu, C. Yu, P. Xu, C. Zhang, B. Yin, 
+et al.
+
+Webagent-r1: training web agents via end-to-end multi-turn reinforcement learning
+.
+
+arXiv preprint arXiv:2505.16421
+.
+
+Cited by: 
+§A.6
+,
+
+§2.2
+.
+
+Wiewiora (2003)
+
+E. Wiewiora
+
+Potential-based shaping and q-value initialization are equivalent
+.
+
+Journal of Artificial Intelligence Research
+ 
+19
+, 
+pp. 205–208
+.
+
+Cited by: 
+NeurIPS Paper Checklist
+,
+
+§3.2
+,
+
+§4.2
+.
+
+Wu 
+et al.
+ (2025)
+
+Q. Wu, J. Liu, J. Hao, J. Wang, and K. Shao
+
+Vsc-rl: advancing autonomous vision-language agents with variational subgoal-conditioned reinforcement learning
+.
+
+arXiv e-prints
+, 
+pp. arXiv–2502
+.
+
+Cited by: 
+§2.2
+.
+
+Xi 
+et al.
+ (2025)
+
+Z. Xi, C. Liao, G. Li, Y. Yang, W. Chen, Z. Zhang, B. Wang, S. Jin, Y. Zhou, J. Guan, 
+et al.
+
+AgentPRM: process reward models for llm agents via step-wise promise and progress
+.
+
+arXiv preprint arXiv:2511.08325
+.
+
+Cited by: 
+§2.1
+.
+
+Xie 
+et al.
+ (2024)
+
+T. Xie, D. Zhang, J. Chen, X. Li, S. Zhao, R. Cao, T. J. Hua, Z. Cheng, D. Shin, F. Lei, 
+et al.
+
+Osworld: benchmarking multimodal agents for open-ended tasks in real computer environments
+.
+
+Advances in Neural Information Processing Systems
+ 
+37
+, 
+pp. 52040–52094
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Yang 
+et al.
+ (2025)
+
+K. Yang, Y. Liu, S. Chaudhary, R. Fakoor, P. Chaudhari, G. Karypis, and H. Rangwala
+
+AgentOccam: a simple yet strong baseline for LLM-based web agents
+.
+
+In 
+International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§2.1
+.
+
+Yang 
+et al.
+ (2023)
+
+Z. Yang, J. Liu, Y. Han, X. Chen, Z. Huang, B. Fu, and G. Yu
+
+Appagent: multimodal agents as smartphone users
+.
+
+arXiv preprint arXiv:2312.13771
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Zhai 
+et al.
+ (2024)
+
+S. Zhai, H. Bai, Z. Lin, J. Pan, P. Tong, Y. Zhou, A. Suhr, S. Xie, Y. LeCun, Y. Ma, 
+et al.
+
+Fine-tuning large vision-language models as decision-making agents via reinforcement learning
+.
+
+Advances in neural information processing systems
+ 
+37
+, 
+pp. 110935–110971
+.
+
+Cited by: 
+§2.1
+.
+
+Zhang 
+et al.
+ (2024)
+
+C. Zhang, S. He, J. Qian, B. Li, L. Li, S. Qin, Y. Kang, M. Ma, G. Liu, Q. Lin, 
+et al.
+
+Large language model-brained gui agents: a survey
+.
+
+arXiv preprint arXiv:2411.18279
+.
+
+Cited by: 
+§1
+.
+
+Zhang 
+et al.
+ (2025a)
+
+C. Zhang, L. Li, S. He, X. Zhang, B. Qiao, S. Qin, M. Ma, Y. Kang, Q. Lin, S. Rajmohan, 
+et al.
+
+Ufo: a ui-focused agent for windows os interaction
+.
+
+In 
+Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers)
+,
+
+pp. 597–622
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Zhang 
+et al.
+ (2025b)
+
+K. Zhang, C. K. Lee, and Y. P. Tsang
+
+Goal-conditioned resource allocation with hierarchical offloading and reliable consensus for blockchain-based industrial digital twins
+.
+
+IEEE Transactions on Network Science and Engineering
+.
+
+Cited by: 
+§2.1
+.
+
+Zhou 
+et al.
+ (2023)
+
+S. Zhou, F. F. Xu, H. Zhu, X. Zhou, R. Lo, A. Sridhar, X. Cheng, T. Ou, Y. Bisk, D. Fried, 
+et al.
+
+Webarena: a realistic web environment for building autonomous agents
+.
+
+arXiv preprint arXiv:2307.13854
+.
+
+Cited by: 
+NeurIPS Paper Checklist
+,
+
+§1
+,
+
+§3.3
+,
+
+§5.1
+.
+
+Appendix A 
+Appendix
+
+A.1 
+Proof of PBRS Equivalence for Goal-Conditioned Tasks
+
+We provide the mathematical proof that Potential-Based Reward Shaping (PBRS) is equivalent to training with the original reward function but initializing the Q-function to the potential function 
+. This proof holds for the goal-conditioned setting under the standard PBRS assumptions, including compatible discounting and terminal potentials, where the reward, value, and potential functions depend on a goal 
+. 
+It does not prove policy invariance for MiRA’s implemented shaping or actor target.
+
+A.1.1 
+Equivalence of Bellman Updates
+
+Let’s define two learning scenarios for a goal-conditioned Bellman optimality update.
+
+•
+
+Scenario A: PBRS (Shaped Reward)
+
+–
+
+Reward: 
+
+–
+
+Q-function: 
+
+–
+
+Initialization: 
+
+–
+
+Bellman Update: 
+
+•
+
+Scenario B: 
+-Initialization (Original Reward)
+
+–
+
+Reward: 
+
+–
+
+Q-function: 
+
+–
+
+Initialization: 
+
+–
+
+Bellman Update: 
+
+Claim 1
+ 
+(Wiewiora, 2003, adapted for goal-conditioning)
+.
+
+For any goal 
+ and all 
+, the Q-functions from the two scenarios are related by:
+
+Proof by Induction.
+
+We prove this claim by induction on the iteration step 
+.
+
+Base Case (k=0):
+
+We check the relationship for the initial Q-values:
+
+The base case holds.
+
+Inductive Step:
+
+Assume the relationship holds for an arbitrary step 
+. This is our inductive hypothesis:
+
+We must now prove that it also holds for 
+. We start with the Bellman update for Scenario A:
+
+Substitute the PBRS reward definition 
+:
+
+Now, substitute the inductive hypothesis 
+ into the 
+ term:
+
+The potential 
+ is a function of state 
+ and goal 
+, but not action 
+. Therefore, it is a constant with respect to the 
+ operation over 
+ and can be pulled out:
+
+Substitute this back into our main equation:
+
+The 
+ terms cancel out:
+
+Since 
+ depends on the current state 
+ and goal 
+, but not on the next state 
+, we can pull it out of the expectation over 
+:
+
+The term in the parentheses is exactly the Bellman update for 
+ from Scenario B.
+
+This completes the inductive step.
+∎
+
+A.1.2 
+Implication: Goal-Conditioned Policy Invariance
+
+The result 
+ proves that the goal-conditioned Q-function learned with PBRS is simply the “true” goal-conditioned Q-function offset by the potential 
+. This directly proves policy invariance for any given goal 
+.
+
+A greedy, goal-conditioned policy 
+ at step 
+ is derived by:
+
+If we derive the policy 
+ from the PBRS Q-function 
+:
+
+Substitute our proven relationship:
+
+Since 
+ is a constant with respect to the 
+ over 
+ (as it does not depend on the action 
+), it does not change which action yields the maximum value.
+
+Therefore, for any state 
+ and goal 
+:
+
+The policy derived from the shaped Q-function is identical to the policy derived from the original Q-function at every step 
+. Under the conditions of the 
+classical
+ PBRS rule above, the optimal action selection is unchanged. This statement is not a guarantee for MiRA.
+
+The shaping-weight selection and its limitations are reported in Appendix 
+A.8
+.
+
+Interpretation of MiRA’s actor target.
+
+Let 
+ and
+
+.
+Expanding Eq. 
+5
+ gives the algebraic decomposition
+
+(6)
+
+(7)
+
+Thus the actor regresses onto an outcome-anchored quantity plus a controlled
+progress term. Because 
+ is trained only on terminal outcomes while
+
+ contains shaped rewards, this quantity is not an unbiased advantage for
+either the original MDP or a conventional PBRS-shaped MDP. Its use is an
+empirically evaluated surrogate, not a proof of preserved optimal policies.
+
+A.2 
+Detailed Failure Analysis
+
+This appendix provides the full failure analysis content that motivated our framework, building on the condensed motivation in the main text. We developed a comprehensive automated analyzer that performs large-scale trajectory evaluation and categorization. Leveraging the reasoning and perception capabilities of the Gemini-2.5-Flash model, our analyzer systematically inspects and summarizes tons of recorded trajectories to uncover behavioral patterns. In short, our analyzer performs three core functions: 
+(1)
+ it first acts as an objective judge, providing outcome-based summarization; 
+(2)
+ it then performs failure categorization into a specific error mode; and 
+(3)
+ it conducts a root-cause analysis to pinpoint the exact decision step where the agent deviated.
+
+A.2.1 
+Function 1: Trajectory Evaluation and Summarization
+
+As its first function, the analyzer provides an objective 
+Failure Summarization
+. This process determines 
+if
+ a failure occurred based on hardcoded behavioral rules before passing the trajectory to the next stage of diagnosis. This procedure gives out the failure summary: A trajectory is marked as a failure solely based on the outcome of the final benchmark checking rules (i.e., 
+“Only judge, never guess”
+). This ensures that classification is objective and free of bizarre hallucinations, focusing mostly on the key state validation (e.g., Achieved XX, not achieved XX). A typical objective summary, adhering to this rule, would be:
+
+Failure Summary
+
+‘‘Agent navigated to Hollidaysburg (film) page. Agent extracted information from this page. Agent failed to move forward and terminated. Final benchmark check: FAILED.’’
+
+A.2.2 
+Function 2: Categorization via Prioritized Hardcoded Rules
+
+Once a trajectory is confirmed as a failure by the first function, the analyzer’s second function is 
+Categorization via Prioritized Hardcoded Rules
+. Failed trajectories are systematically classified into one of four mutually exclusive failure modes using the hard-coded rules detailed in Table 
+2
+, which are applied in a strict, descending order of priority.
+
+Table 2
+: 
+Hardcoded Rules for Failure Mode Classification
+
+Category
+
+Hardcoded Rules
+
+Stop at Wrong Page (
+Wrong Termination
+)
+
+The agent called the 
+exit()
+ function or terminated, but the message was judged 
+incorrect
+ by the final benchmark rules.
+
+Get Stuck Midway
+
+The agent failed and exhibited repetition, characterized by identical last 
+ actions or a short action-state sequence repeating 
+ times.
+
+Fail to Make Reasonable Attempt
+
+The agent already reached the right page, but didn’t attempt to 
+exit()
+ 
+OR
+ The agent failed very early, either by an immediate, short 
+exit()
+ call or by clicking a nonsensical, distracting element as its first action.
+
+Others (
+System error, etc.
+)
+
+The agent failed, but did not trigger Rules A, B, or C, indicating a general deviation from the success path.
+
+A.2.3 
+Function 3: Identifying the Decision Step
+
+The third and final function of the analyzer is to pinpoint the exact 
+Key Decision Step
+ where the agent deviated from an optimal or successful trajectory. This capability moves beyond simple error categorization to actionable root-cause analysis. To automate this pinpointing process with high fidelity, we employ a differential analysis strategy. The analyzer aligns the agent’s failed trajectory 
+ against a set of 
+Reference Success Traces
+ derived from two distinct sources:
+
+(1) Teacher Demonstrations:
+ Successful trajectories generated by superior, proprietary reasoning models (e.g., IBM-CUGA) which serve as an upper-bound oracle for reasoning quality. 
+(2) Golden Paths from Peers:
+ Validated ground-truth sequences from the training dataset or historical successful runs by other trained agents (e.g., WebRL agent). Then the analyzer scans for the 
+First Point of Significant Divergence
+—the earliest timestep 
+ where the agent’s action 
+ semantically contradicts the reference strategy. This method isolates the root cause by filtering out downstream errors that are merely symptoms of the initial mistake. Specifically, the system targets two primary divergence patterns:
+
+•
+
+Semantic Deviation:
+ Identifying the step where the agent chooses a link or search query that conceptually drifts from the cluster of actions found in successful traces (as seen in Step 3 of Figure 
+8
+).
+
+•
+
+Stagnation and Loop Onset:
+ For “Get Stuck” failures, the analyzer utilizes state-hashing to detect cyclic sub-graphs in the interaction history. It retroactively marks the entry point into the loop—rather than the loop itself—as the key decision step, highlighting the moment the agent failed to recognize the lack of state progression.
+
+Figure 8
+: 
+Automated Identification of Key Decision Steps.
+ The analyzer compares the agent’s trajectory against task intent and known successful patterns to pinpoint the exact step (e.g., Step 3) where a critical deviation occurred.
+
+As illustrated in Figure 
+8
+, the analyzer parses the agent’s complete trajectory against the task intent. In this typical example (Task ID 429), the goal is to find a specific filming location for “The Chair” in Pennsylvania. The optimal path involves two main milestones (subgoals): (1) finding the correct Wikipedia page to identify the college, and (2) searching for that college on the map.
+
+The auto-analyzer successfully identifies that the critical failure occurred at 
+Step 3
+, where the agent selected an incorrect link (“The Chair (2007 film)”) instead of identifying the correct TV show or other relevant entries. This single decision cascaded into a failure, as it led the agent down an irrelevant path of information.
+
+The reliability of this identification stems directly from the robust classification rules defined previously (Function 2). Because the analyzer first rigorously classifies the 
+type
+ of failure (e.g., “Get Stuck Midway” vs. “Fail to Make Reasonable Attempt”), it can narrow down the search space for the decisive error. For instance, in a “Get Stuck Midway” scenario, the decision step is often the entry point into the repetitive loop. In a “Wrong Termination” scenario, it is the final action before incorrectly claiming success. By grounding the search for the key decision step in these validated failure modes, the analyzer achieves high precision in identifying the exact moment the agent’s reasoning faltered.
+
+A.2.4 
+Soundness of the Classifier
+
+To ensure the reliability of our automated failure categorization, we implemented a rigorous prompting and validation framework.
+
+Table 3
+: 
+Agreement between automated analyzer and human labels (
+).
+
+Failure Type
+
+Score
+
+Stuck in Midway
+
+10/10
+
+Wrong Termination
+
+10/10
+
+Fail Attempt
+
+8/10
+
+Others
+
+9/10
+
+Few-Shot Prompts:
+ The analysis system was primed using four distinct failure examples—one for each defined category—to ground the analyzer’s reasoning. This few-shot context provides the Large Language Model with concrete reference points for distinguishing between subtle failure modes (e.g., distinguishing a “stuck” agent from one that simply fails to attempt the task).
+
+Validation:
+ We conducted sanity checks on the classification accuracy using a manually labeled dataset of 40 examples (10 instances per failure type). As shown in Table 
+3
+, the analyzer demonstrates high agreement with human annotators, particularly in detecting procedural failures like “Stuck in Midway” and “Wrong Termination” (
+ accuracy). Slight deviations occurred in the “Fail to Attempt” category (8/10), where the boundary between a very short unsuccessful attempt and zero attempt can be semantically ambiguous. Validation also included an analysis of action distributions for each failure type to confirm behavioral consistency across the classified subsets.
+
+A.2.5 
+Failure Number Analysis: The Mid-Stuck Challenge
+
+Quantitative analysis of the failure distribution for various agents (Gemini-2.5-pro, Gemma, and Gemma-SFT) demonstrates that 
+Get Stuck Midway
+ is the most significant challenge across all tested models.
+
+Figure 9
+: 
+Overview of Failure mode distribution of existing out-of-box models
+
+•
+
+Midway Dominance:
+ The majority of failures across all baseline models (Gemini, Gemma) stem from the 
+Get Stuck Midway
+ mode, with failure ratios ranging from approximately 
+ to 
+. This mode is indicative of policy oscillation and poor long-term planning, particularly when the agent encounters unexpected states or is required to execute a long, complex sequence of actions.
+
+•
+
+Planning Deficiencies:
+ This high frequency suggests that existing policies, largely based on Supervised Fine-Tuning (SFT) or similar techniques, lack the robust planning and self-correction mechanisms necessary for sequential, multi-step web tasks. An agent stuck in a loop is fundamentally failing to update its internal state or subgoal, thereby repeating failed actions.
+
+•
+
+The Value of Subgoals and Planning:
+ The other primary failure mode, 
+Fail to Make Reasonable Attempt
+, while significant for Gemma (approximately 
+), is less dominant than the Midway failure. Agents that fail midway are often closer to the solution but lack the means to complete the final steps or break an incorrect loop. Therefore, policies integrated with explicit 
+subgoal completion
+ or 
+trajectory planning
+ signals are expected to yield the largest performance gains by directly targeting the pervasive 
+Get Stuck Midway
+ category.
+
+A.3 
+Resolving the Planning Bottleneck: Post-Training Failure Distribution
+
+Figure 10
+: 
+Shift in Failure Distribution Post-Training.
+ Comparison of failure modes across Base, SFT, and RL-tuned models. MiRA (dark red) significantly reduces the “Stuck Midway” error rate compared to SFT and standard WebRL baselines, indicating that the potential-based curriculum successfully helps the agent break out of local optima and navigation loops.
+
+To quantify the impact of MiRA on the agent’s fundamental planning capabilities, we applied our automated failure analyzer to the post-training trajectories. Figure 
+10
+ presents the comparative distribution of failure modes across base LLMs, SFT baselines, the 
+WebRL
+ baseline, and our MiRA agent.
+
+The most significant finding is the drastic reduction in 
+Get Stuck Midway
+ errors. As shown in Figure 
+10
+, base models (e.g., LLaMA3-8b) and even their SFT counterparts suffer heavily from navigation loops, with Gemma3-12b-SFT exhibiting a stuck rate of 
+. In contrast, MiRA (Gemma3-12B) reduces this category to 
+, a 
+-point reduction over its own Gemma3-SFT initialization. We note that the 
+WebRL
+-LLaMA3-8B reference (
+ stuck rate) uses a different backbone and is included as the prior open-source state of the art rather than a matched-backbone control; the SFT-vs-MiRA comparison on the same Gemma3-12B backbone provides the direct evidence that potential-based shaping resolves the planning bottleneck. This reduction serves as strong empirical evidence that our potential-based reward shaping and curriculum strategy effectively smoothen the optimization landscape. By providing dense subgoal signals, MiRA enables the agent to recover from repetitive states where standard policies typically stall, effectively “pushing” the agent through long-horizon dependencies.
+
+Interestingly, while MiRA minimizes navigation stalls, we observe a relative increase in 
+Wrong Termination
+ errors (rising to 
+). We note that this phenomenon is consistent across all trained agents: since successful termination sequences are highly rewarded during training, optimized policies naturally develop a bias toward attempting termination actions even without full confidence. Furthermore, the rate of wrong termination is compounded by the AutoRater (LLM-as-Judge), which judges success based on reaching the correct terminal page, often failing to verify the semantic details of the final answer. This shift, however, represents a clear progression in capability. Rather than failing to navigate (execution failure), the agent now traverses the full horizon to reach a terminal state, indicating that MiRA has successfully solved the lower-level planning bottleneck. This effectively exposes the higher-level semantic reasoning limitations of the underlying LLM—a preferable trade-off for scalable web automation compared to navigation stagnation.
+
+A.4 
+Iterative Policy Refinement and Curriculum Generation
+
+This section provides additional implementation details for the iterative refinement framework described in Section 
+5.2
+. The full training pipeline alternates between environment interaction, offline RL optimization, and curriculum generation to progressively improve the agent.
+
+Task-generation quality control and leakage audit.
+
+Candidates originate from website/domain seeds and controlled task perturbations.
+The pipeline applies structural and semantic deduplication, feasibility and
+task-specific grading, teacher best-of-
+ execution checks, pilot-RL/replay
+filtering, and human review of representative tasks and failures. Curriculum
+evolution is driven by failures in the 
+training
+ distribution, not
+by evaluating the held-out benchmark. For the 1,573 generated-task pool
+against the 165 WebArena-Lite evaluation tasks, a hierarchical audit compares
+normalized instructions and metadata, intent templates and instantiated
+arguments, embedding-based near-duplicate candidates, and finally functional
+equivalence (initial state, intended operations, and terminal condition).
+After filtering and adjudication, no retained normalized exact duplicates or
+task pairs above the configured semantic threshold remain. This reduces
+known overlap, but cannot rule out every possible functional similarity.
+
+Matched six-phase budget and curriculum novelty.
+
+We compare all RL methods under six matched interaction phases and optimization
+schedules; six phases are not claimed to prove convergence. In an audit of
+200 selected tasks per phase, novelty relative to earlier phases falls from
+74% in Phase 1 to 8% in Phase 6, with near-duplicate rates rising from
+8% to 68%. Novelty here uses maximum cross-phase embedding similarity
+below 0.85, and near-duplicates exceed 0.92. The number of newly identified
+error clusters falls from 31 to 2. These diagnostics motivate stopping due
+to diminishing curriculum coverage, while additional phases could still
+improve the policy. The original WebRL phase-8 result uses a larger
+interaction budget and is not evidence that the baseline converged.
+
+Phase 
+: Environment Interaction and Data Collection.
+
+At the start of phase 
+, the current model 
+ is deployed on the task distribution 
+ within the environment 
+Env
+. This stage gathers diverse trajectories under the current policy’s capabilities.
+
+1.
+
+Rollout Execution.
+ The agent performs interactive rollouts within 
+Env
+, producing sequences of states, actions, and observations that reflect both successful behaviors and failure cases.
+
+2.
+
+Trace Processing and Buffer Integration.
+ Newly generated rollouts are passed to the 
+Trace Processing
+ module for annotation and filtering.
+
+•
+
+Subgoal Annotation:
+ We utilize LLM-based 
+subgoal checkers
+5
+5
+
+5
+
+We adopt few-shot based Gemini-2.5-pro and engineered prompts
+ to verify the completion status of intermediate objectives at every step. These binary checks are interpolated to generate dense 
+subgoal progress scores
+ (
+), which serve as regression targets for the Potential Critic.
+
+•
+
+Perplexity Filtering:
+ To ensure the actor learns from high-quality data, we evaluate the 
+perplexity
+ of the current actor policy on the collected traces. Trajectories exhibiting perplexity above a dynamic threshold are discarded as out-of-distribution or irrational behavior.
+
+•
+
+Training Target Assignment:
+ The filtered data is processed to support the hierarchical optimization in Algorithm 
+2
+. First, the 
+Potential Critic
+ is trained on the progress labels 
+. Second, the 
+Main Value Critic
+ is updated using the sparse terminal outcomes (ORM labels). Finally, using the updated potential landscape, we compute shaped rewards and the resulting 
+Monte-Carlo (MC) returns
+ (
+) to optimize the 
+Actor
+. For each phase, we perform one epoch of RL training over the collected data.
+
+This produces an updated and temporally coherent 
+Training Data
+ corpus that captures the agent’s evolving experience distribution while filtering out noise.
+
+Offline RL Training: Model Patching via Batched Updates.
+
+The aggregated 
+Training Data
+ is then used to refine the model parameters through 
+offline batched RL
+, effectively “patching” the agent between deployment rounds. The training phase minimizes the regression-style policy loss 
+ from Eq. (
+4
+), along with critic updates from Eqs. (
+2
+) and (
+3
+). The result is a newly optimized policy 
+, which inherits prior knowledge while incorporating corrections from the latest rollout data. Offline RL offers two practical benefits: (1) it stabilizes learning by decoupling environment noise from gradient updates, and (2) it enables fine-grained policy improvements at scale by batching large numbers of stored trajectories, including previously failed ones, into a consistent optimization phase.
+
+Online Curriculum Generation: Failure-Driven Task Evolution.
+
+Once the offline phase concludes, the system performs targeted task selection to maintain progressive learning difficulty:
+
+1.
+
+Task Generation (
+Task Gen.
+).
+ We utilize a pre-generated pool of 1,573 feasible tasks, authored by an LLM generator (Gemini-2.5-pro) seeded with domain descriptions and filtered for feasibility before use; generated tasks are further screened against the WebArena-Lite evaluation set to eliminate overlap. The 
+Task Gen.
+ module analyzes the 
+Failure
+ traces from Phase 
+ and resamples tasks from this pool that exhibit high similarity to the failed instances. In practice, we use larger models such as Gemini-2.5-flash to identify semantic similarity, limit the top-
+ similar tasks per failure trace, and permit training-task reuse across phases. For rare or unbalanced task categories where the pool coverage is sparse (e.g., “Map” navigation), we synthesize new instructions by perturbing failure samples to ensure balanced distribution.
+
+2.
+
+Adaptive Phase Transition.
+ The resulting 
+ becomes the curriculum for the next phase. The refined agent 
+ is then redeployed, closing the loop between environment feedback and policy improvement.
+
+Iterative Curriculum Refinement.
+
+This iterative process forms a continual adaptation loop:
+
+where each cycle explicitly leverages failure cases as learning signals. Over successive phases, the curriculum automatically evolves from simple to complex tasks, while the policy progressively internalizes successful behaviors through potential-shaped, subgoal-oriented offline RL. This cyclical design ensures that MiRA-RL maintains long-horizon learning efficiency while continually repairing and extending the model’s competence boundary.
+
+Algorithm 1
+ 
+ MiRA Outer Loop: Curriculum Generation & Experience Replay
+
+1:
+
+Input:
+ Initial set 
+, task pool 
+, SFT model 
+, Envs, Reward Model 
+
+2:
+
+Initialize:
+ 
+, Critics 
+, Buffer 
+, Failure Set 
+, 
+
+3:
+
+for
+ Phase 
+ to 
+ 
+do
+
+4:
+
+                
+                
+                Collect trajectories 
+ via 
+ on 
+; label successes with 
+
+5:
+
+                
+                
+                Split 
+
+6:
+
+                
+                
+                Update 
+ and 
+
+7:
+
+                
+                
+                Calculate 
+ for 
+ using current 
+
+8:
+
+                
+                
+                Filter 
+
+9:
+
+                
+                
+                Combine data: 
+
+10:
+
+                
+                
+                
+
+11:
+
+                
+                
+                
+ based on semantic similarity to 
+
+12:
+
+                
+                
+                
+ for rare/unbalanced failure types
+
+13:
+
+                
+                
+                
+
+14:
+
+end
+ 
+for
+
+A.5 
+MiRA-RL Inner-Loop Algorithm
+
+Algorithm 
+2
+ summarizes the inner-loop actor optimization with potential-based reward shaping. Three phases alternate per iteration: critic updates, reward shaping & return computation, and the MSE-regression actor update.
+
+Algorithm 2
+ 
+ 
+MiRA-RL
+: Actor Optimization with Potential-Based Reward Shaping (Inner Loop)
+
+1:
+
+              
+              
+            Training batch 
+; value critic 
+; potential critic 
+; current policy 
+; reference policy 
+; discount 
+; temperature 
+; mixing 
+; learning rates 
+.
+
+2:
+
+Initialize
+ local optimization step counter 
+
+3:
+
+while
+ optimization not converged 
+do
+
+4:
+
+              
+              
+              
+Phase A: Critic updates
+
+5:
+
+              
+              
+              
+for
+ 
+ to 
+ 
+do
+
+6:
+
+              
+              
+               Sample minibatch 
+
+7:
+
+              
+              
+               Update Value Critic 
+ via Eq. (
+3
+)
+
+8:
+
+              
+              
+               Update Potential Critic 
+ via Eq. (
+2
+)
+
+9:
+
+              
+              
+               
+,  
+
+10:
+
+              
+              
+              
+end
+ 
+for
+
+11:
+
+              
+              
+              
+Phase B: Reward Shaping & Returns
+
+12:
+
+              
+              
+              Sample minibatch 
+
+13:
+
+              
+              
+              
+for
+ each trajectory 
+ 
+do
+
+14:
+
+              
+              
+               Calculate potential diffs: 
+
+15:
+
+              
+              
+               Compute returns 
+ using shaped rewards 
+
+16:
+
+              
+              
+              
+end
+ 
+for
+
+17:
+
+              
+              
+              
+Phase C: Actor Update
+
+18:
+
+              
+              
+              
+for
+ each transition in 
+ 
+do
+
+19:
+
+              
+              
+               Compute Advantage 
+ (Eq. 
+5
+) mixing Monte-Carlo and Critic
+
+20:
+
+              
+              
+               Compute log-ratio 
+ against 
+
+21:
+
+              
+              
+              
+end
+ 
+for
+
+22:
+
+              
+              
+              Update 
+ (minimizing Eq. 
+4
+)
+
+23:
+
+end
+ 
+while
+
+24:
+
+return
+ Updated parameters 
+
+A.6 
+Experimental Details
+
+In this section, we provide a detailed breakdown of the experimental setup, including the compute infrastructure, the specific prompts used for subgoal decomposition, the hyperparameters for all baseline comparisons, and the system instructions that govern agent behavior and evaluation. While our motivation study (Section 
+3.3
+) analyzes the full 812-task WebArena benchmark to characterize failure modes at scale, our primary evaluation uses the 165-task WebArena-Lite subset. SFT initialization relies on separate cold-start tasks, and RL training uses generated tasks screened for overlap with the evaluation set.
+
+Compute Infrastructure.
+
+All experiments were conducted on a single node equipped with 8 high-memory NVIDIA A100 GPUs (80GB each). A complete multi-phase training run of MiRA on Gemma3-12B—covering the potential critic warmup, the six-phase curriculum, and per-phase WebArena-Lite evaluation—takes approximately three days of wall-clock time on this setup (
+ GPU-hours per full run). Per-phase evaluation over the 165 WebArena-Lite tasks completes in roughly 40 minutes. Including the five main-result seeds, the four ablation variants (w/o PC, w. KL, w/o Doubly Adv., AWR), and hyperparameter sensitivity sweeps (
+ grid, perplexity filtering), the full research project consumed approximately 6,000 GPU-hours.
+
+Additional evaluation results and WebRL reproducibility.
+
+On the full 812-task WebArena benchmark, Gemma3-12B SFT, WebRL, and MiRA
+achieve 18.8%, 24.0%, and 30.4% Pass@1 SR, respectively. The full
+suite contains difficult, unstable, and potentially infeasible cases; it
+is not a fully independent environment. On WebArena-Lite, Llama3.1-8B
+SFT, DigiRL, WebRL, and MiRA obtain 20.6
+1.1, 30.3
+1.4,
+38.8
+1.1, and 41.2
+1.2% Pass@1 SR (run-level SE).
+Our 38.8% WebRL score evaluates the released checkpoint in a unified
+harness, while the original work reports 42.4% in its configuration.
+Repeated frozen-checkpoint evaluations in our harness give 37.6%,
+38.8%, and 40.0%; repeated ORM labeling changes the aggregate SR by
+roughly 1–2 points. The matched Gemma3 comparison uses the same actor,
+SFT initialization, reset/evaluation setup, and six-phase training budget
+for WebRL and MiRA.
+
+Inference cost.
+
+The subgoal generator, subgoal checker, and both critics are training-only:
+at deployment, the actor uses the same instruction/history/HTML action
+interface as matched baselines. Median episode-level input/output tokens
+and action counts (with interquartile ranges) are:
+
+Table 4
+: 
+Inference usage per episode: median [P25, P75].
+
+Policy
+
+Input tokens
+
+Output tokens
+
+Actions
+
+Gemma3-SFT
+
+74k [42k, 118k]
+
+0.82k [0.51k, 1.31k]
+
+10 [6, 16]
+
+Gemma3-WebRL
+
+86k [49k, 134k]
+
+0.95k [0.60k, 1.45k]
+
+12 [7, 18]
+
+Gemma3-MiRA
+
+82k [47k, 128k]
+
+0.91k [0.58k, 1.38k]
+
+11 [7, 17]
+
+Subgoal Generation Examples and Decomposition.
+
+To bridge the gap between high-level user intents and low-level browser actions, MiRA employs a multimodal decomposition strategy. We utilize 
+Gemini-2.5-pro
+ as the teacher model due to its strong visual reasoning capabilities. As shown in Figure 
+15
+, the model is prompted with the task instruction and the initial webpage screenshot, and is strictly instructed to decompose the task into a fixed number of milestones (e.g., exactly 4 steps). This standardization ensures consistent temporal granularity across diverse tasks. Table 
+5
+ presents qualitative examples of these generated subgoals across various WebArena environments (Reddit, GitLab, CMS, etc.), demonstrating the model’s ability to identify logical checkpoints such as “Maps to subreddit,” “Search for user,” and “Submit post.”
+
+Table 5
+: 
+Examples of generated subgoals across WebArena domains.
+
+Website
+
+User Intent
+
+Generated Subgoals
+
+Reddit
+
+Ask for product recommendations for running shoes within a budget of $100 in r/sports
+
+1.
+
+Navigate to the “r/sports” subreddit.
+
+2.
+
+Initiate the creation of a new post.
+
+3.
+
+Write a title and body asking for shoes under $100.
+
+4.
+
+Submit the post.
+
+Like all submissions created by CameronKelsey in subreddit earthporn
+
+1.
+
+Navigate to the subreddit ‘earthporn’.
+
+2.
+
+Search for posts by user ‘CameronKelsey’.
+
+3.
+
+Click the ‘like‘ button on the first post.
+
+4.
+
+Repeat for all other visible posts.
+
+Gitlab
+
+Create a new public project “awesome-llms” and add primer, convexegg, abishek as members
+
+1.
+
+Navigate to new project creation page.
+
+2.
+
+Enter “awesome-llms”, set visibility to public.
+
+3.
+
+Finalize project creation.
+
+4.
+
+Add primer, convexegg, and abishek in members page.
+
+Display issues in 
+kkroening and ffmpeg-python
+ with labels related to questions
+
+1.
+
+Navigate to 
+kkroening/ffmpeg-python
+ repo.
+
+2.
+
+Go to the “Issues” tab.
+
+3.
+
+Open “Labels” filter menu.
+
+4.
+
+Select label related to “questions”.
+
+Shopping
+
+Admin
+
+(CMS)
+
+Tell me the grand total of invoice 000000002
+
+1.
+
+Navigate to sales/invoices section.
+
+2.
+
+Search for invoice 000000002.
+
+3.
+
+Open details for the invoice.
+
+4.
+
+Identify grand total amount.
+
+Tell me the status of my latest order and when will it arrive
+
+1.
+
+Navigate to “My Account” or “Profile”.
+
+2.
+
+Go to “Orders” or “Order History”.
+
+3.
+
+Identify most recent order.
+
+4.
+
+Extract status and estimated arrival date.
+
+Map
+
+Min travel time by car from Animal Rescue League of Pittsburgh to Schenley park?
+
+1.
+
+Navigate to map website, access directions.
+
+2.
+
+Enter “Animal Rescue League” as start.
+
+3.
+
+Enter “Schenley park” as destination.
+
+4.
+
+Select car mode, find min travel time route.
+
+Tell me the coordinates of Apple Store near Pitt in DD format
+
+1.
+
+Search for “Pitt” on map website.
+
+2.
+
+Search for “Apple Store” nearby.
+
+3.
+
+Select the correct Apple Store.
+
+4.
+
+Obtain coordinates in DD format.
+
+Shopping
+
+(OSS)
+
+Look up most recent models of XBox controllers released 2020-2021?
+
+1.
+
+Search ‘Xbox controller’ on Wikipedia.
+
+2.
+
+Navigate to main page.
+
+3.
+
+Locate ‘Models’ or ‘History’ section.
+
+4.
+
+Identify controllers released 2020-2021.
+
+Show least expensive switch card holder with capacity of 15+ cards.
+
+1.
+
+Search for “switch card holder”.
+
+2.
+
+Filter for capacity of 15 or more.
+
+3.
+
+Sort results by price (low to high).
+
+4.
+
+Select first item.
+
+Hyperparameter Configuration
+
+To ensure a fair comparison, we align our hyperparameters with established baselines wherever possible. Table 
+6
+ lists the training configurations for SFT, AWR, DigiRL, WebRL, and MiRA. For the actor and critic networks, we maintain a consistent learning rate of 
+ and a batch size of 128 across all RL methods. A key distinction for MiRA is the 
+Potential Critic
+, which uses a higher learning rate of 
+ and is trained for 3 epochs. This adjustment is necessary because the Potential Critic performs a regression task (fitting dense progress scores) rather than standard value estimation, requiring stronger gradient updates to capture the subtle shape of the progress landscape effectively.
+
+Table 6
+: 
+Hyperparameters used in baseline methods.
+
+Method
+
+Hyperparameter
+
+Value
+
+SFT
+
+learning rate
+
+lr scheduler type
+
+cosine
+
+warmup ratio
+
+0.1
+
+batch size
+
+128
+
+training epoch
+
+1
+
+cutoff length
+
+16384
+
+AWR
+
+actor learning rate
+
+actor lr scheduler type
+
+constant
+
+critic learning rate
+
+critic lr scheduler type
+
+constant
+
+batch size
+
+128
+
+discount factor
+
+0.9
+
+actor training epoch
+
+1
+
+critic training epoch
+
+1
+
+DigiRL
+
+actor learning rate
+
+actor lr scheduler type
+
+constant
+
+critic learning rate
+
+critic lr scheduler type
+
+constant
+
+instruction value function lr
+
+instr. value function scheduler
+
+constant
+
+batch size
+
+128
+
+discount factor
+
+0.9
+
+actor training epoch
+
+1
+
+critic training epoch
+
+1
+
+instruction value function epoch
+
+1
+
+rollout temperature
+
+1
+
+replay buffer size
+
+100,000
+
+WebRL
+
+actor learning rate
+
+actor lr scheduler type
+
+constant
+
+critic learning rate
+
+critic lr scheduler type
+
+constant
+
+batch size
+
+128
+
+discount factor
+
+0.9
+
+actor training epoch
+
+1
+
+critic training epoch
+
+1
+
+rollout temperature
+
+1
+
+MiRA
+
+actor learning rate
+
+actor lr scheduler type
+
+constant
+
+critic learning rate
+
+critic lr scheduler type
+
+constant
+
+potential critic learning rate
+
+potential critic lr scheduler type
+
+constant
+
+potential critic training epoch
+
+3
+
+batch size
+
+128
+
+discount factor
+
+0.9
+
+actor training epoch
+
+1
+
+critic training epoch
+
+1
+
+rollout temperature
+
+1
+
+System Prompts for Execution and Evaluation
+
+The performance of web agents is heavily influenced by the precise formatting of their inputs and allowed outputs. Figure 
+11
+ visualizes the data flow, where the agent receives the task instruction, action history, and current HTML. To constrain the agent’s output to valid executable actions, we employ the system prompt detailed in Figure 
+12
+ for small open-weight models (e.g., Llama-3, Gemma). This prompt restricts responses to a predefined Python-style DSL (e.g., 
+do(...)
+, 
+click(...)
+) and explicitly forbids the hallucination of non-visible elements.
+
+Figure 11
+: 
+The input and output format of MiRA and baselines, where the input is composed of task instruction (in green), action history (in blue), and HTML of the current webpage (in orange). The output (in red) is the action taken on the current webpage.
+
+In contrast, when evaluating large proprietary models (e.g., GPT-4o, Gemini-2.5-Pro), we adopt the standard text-based accessibility tree prompt shown in Figure 
+14
+. This configuration aligns with the default WebArena benchmark settings and prior works 
+[
+Chae et al., 2025
+, 
+Qi et al., 2024
+, 
+Wei et al., 2025
+]
+, utilizing the stronger instruction-following capabilities of frontier models to parse structured element lists rather than simplified HTML. Finally, for reward modeling, we utilize the Outcome Reward Model (ORM) prompt shown in Figure 
+13
+. This prompt instructs the

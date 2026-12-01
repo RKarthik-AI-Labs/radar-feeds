@@ -1,0 +1,2273 @@
+SIRCA: Root Cause Attribution in LLM Agent Trajectories via Static Interventions
+https://arxiv.org/abs/2611.38588
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+SIRCA: Root Cause Attribution in LLM Agent Trajectories via Static Interventions
+
+Kun Jiang
+
+Affiliation: 
+Huawei Technologies Co., Ltd., AI Data Department, ICT GTS, Shanghai, China
+
+Email: 
+lixubin@huawei.com
+
+  
+
+Han Lin
+
+  
+
+Xingyu Liao
+
+  
+
+Guang Yang
+
+  
+
+Mengjie Zhang
+
+  
+
+Sijie Wu
+
+  
+
+Kai Zhang
+
+  
+
+Xingyu Yan
+
+  
+
+Bowen Liu
+
+  
+
+Jiantao Ye
+
+  
+
+Qitao Song
+
+  
+
+Xubin Li
+
+  
+
+Xin Chen
+
+Abstract
+
+Identifying the root causes of failures in large language model (LLM) agents is difficult because errors may propagate across multiple trajectory steps, thereby obscuring their true origins. User feedback can often point to specific problems in agent behavior, providing direct evidence for tracing error origins. To this end, we propose Static Intervention for Root Cause Attribution (SIRCA), a method that leverages user feedback to localize root causes in agent trajectories without replaying agent execution. SIRCA uses negative user feedback as an attribution anchor, constructing an attribution graph to model error origins and their propagation processes. For trajectories without negative user feedback, it instead constructs alternative anchors from task failure information. SIRCA then determines the final root causes through LLM-based evaluation of static intervention repair proposals. On the Algorithm Generated (AG) and Hand Crafted (HC) datasets of Who&When, SIRCA achieves relative improvements of 
+ and 
+, respectively, in root cause localization accuracy over the strongest baseline on each dataset. On the multi root cause wireless agent dataset with user feedback, SIRCA improves trajectory averaged 
+ and recall by 
+ and 
+, respectively, relative to the strongest baseline. In addition, we release the wireless agent dataset and the SIRCA source code to support future research.
+
+†
+†
+footnotetext: 
+The source code and dataset are publicly available at 
+https://github.com/lh1293151824-max/SIRCA
+
+1 
+Introduction
+
+Large language model (LLM) agents execute tasks through consecutive steps such as reasoning, tool interactions, and responses 
+Yao et al. (2023)
+; 
+Zeng et al. (2024)
+; 
+Qin et al. (2024)
+. Their execution trajectories provide important evidence for diagnosing failures and identifying critical steps that lead to them 
+Zhu et al. (2025)
+; 
+Zhang et al. (2025)
+. However, an error may originate at one step and propagate through subsequent actions, becoming apparent only in a later response or task outcome 
+Zhang et al. (2026)
+; 
+Li et al. (2026)
+. For example, an incorrect parameter assumption may be repeatedly reused across multiple calculations before being exposed in the final recommendation. Therefore, accurately localizing the root causes of agent failures requires a thorough analysis of the relationships between trajectory steps and subsequent failure manifestations.
+
+Recent studies on root cause localization in agent trajectories have primarily focused on the relationship between trajectory steps and task failures, identifying critical steps 
+Ge et al. (2026)
+; 
+Banerjee et al. (2025)
+; 
+Xia et al. (2026)
+, modeling potential causal relationships 
+Wang et al. (2026b)
+; 
+Wang et al. (2026a)
+, and analyzing error propagation 
+Ma et al. (2025)
+; 
+Rafi et al. (2026)
+ to localize the key factors that lead to task failures. These studies show that systematically analyzing structured trajectories and the causal propagation relationships within them can provide a deeper understanding of how agent failures arise. Building on these research directions, this work further focuses on how to determine the final root causes from a trajectory based on evidence related to specific issues.
+
+During real world interactions with LLM agents, users may correct an erroneous value, reject an unsatisfactory response, or point out an omitted action 
+Yan et al. (2024)
+; 
+Tandon et al. (2022)
+. Such feedback can reveal concrete problems encountered during task execution and provide issue specific evidence for failure diagnosis 
+Zhu et al. (2026)
+. Prior studies have found that user feedback can provide effective guidance for improving agent behavior 
+Cai et al. (2026)
+; 
+Petrak et al. (2024)
+; 
+Hancock et al. (2019)
+. Furthermore, recent work 
+Zhao et al. (2026)
+ has used user dissatisfaction signals in trajectories to diagnose errors in agent context sources, demonstrating the important value of user feedback in interaction trajectories for analyzing failures in agent trajectories. Although user feedback provides issue specific clues, accurately tracing the reported problems to their root causes remains challenging. LLM agents generate outputs autoregressively according to conditional probability distributions over tokens given the preceding context 
+Radford et al. (2019)
+, allowing information from earlier trajectory steps to influence subsequent outputs 
+Li et al. (2025)
+. A problem identified by the user may therefore reflect the combined influence of multiple steps 
+Shah (2026)
+ that introduce, inherit, or manifest an error 
+Rafi et al. (2026)
+, making their individual contributions difficult to disentangle and the error origin difficult to identify.
+
+To address these challenges, this work investigates how to leverage evidence provided by negative user feedback to model error origins and their propagation processes, thereby localizing the root causes of failures in agent trajectories. Our main contributions are summarized as follows:
+
+•
+
+We propose Static Intervention for
+Root Cause Attribution (SIRCA), a method that leverages negative user feedback to localize root causes in agent trajectories without replaying agent execution. Based on structured trajectory steps, SIRCA constructs an attribution graph anchored in negative user feedback to model error origins and their propagation processes, and performs root cause localization through LLM-based evaluation of static intervention repair proposals.
+
+•
+
+We release a wireless agent dataset collected from telecommunications network operations and wireless network optimization scenarios, with explicit negative user feedback and step level root cause annotations, together with the SIRCA source code.
+
+2 
+Related Work
+
+2.1 
+Agent Failure Attribution Analysis
+
+Existing studies have explored various approaches to root cause analysis in agent trajectories, typically using task failure outcomes and trajectory analysis methods such as step-wise inspection 
+Zhang et al. (2025)
+; 
+Zhu et al. (2025)
+, consistency verification 
+Xia et al. (2026)
+, and hierarchical attribution 
+Banerjee et al. (2025)
+ to identify critical error steps. These studies can localize root causes in agent trajectories to some extent, but their analysis of the relationship between trajectory steps and task failures remains limited. To address this limitation, some studies further apply causal interventions to trajectory steps 
+Ma et al. (2026)
+; 
+Bonagiri et al. (2026)
+, examining their effects on the final task outcome to localize or validate the root causes of failure. However, focusing only on the effects of trajectory steps on the final outcome often makes it difficult to distinguish error origin steps from subsequent propagation steps. To address this issue, recent studies have begun modeling error propagation relationships among trajectory steps 
+Wang et al. (2026a)
+; 
+Li et al. (2026)
+; 
+Rafi et al. (2026)
+, thereby enabling more accurate localization of the corresponding root causes.
+
+2.2 
+User Feedback for Failure Attribution
+
+In general, task failure information only reflects the overall execution outcome and provides limited evidence about specific problems that arise within the trajectory 
+Madvil et al. (2026)
+; 
+Zhuge et al. (2025)
+. In contrast, negative user feedback can more directly identify problems in agent behavior and provide evidence associated with specific error manifestations, offering clearer clues for tracing their underlying origins 
+Yang et al. (2022)
+; 
+Mahato et al. (2024)
+; 
+Liu et al. (2025)
+. Prior studies have shown that user feedback can provide effective guidance for improving agent behavior. For example, some studies use feedback generated during interactions as training signals to improve model response quality 
+Don-Yehiya et al. (2024)
+; 
+Hancock et al. (2019)
+, while others leverage user feedback to enhance the model’s ability to adapt to user preferences 
+Tucker et al. (2024)
+; 
+Cai et al. (2026)
+. Building on these studies, Zhao et al. 
+Zhao et al. (2026)
+ further leverage user dissatisfaction signals in trajectories to identify potentially erroneous trajectory context sources and accordingly generate corresponding repair suggestions.
+
+Overall, existing studies on user feedback for LLM agents have primarily focused on improving agent behavior and repairing potential errors in trajectory context, while systematic research on root cause localization in agent trajectories using user feedback remains limited.
+
+3 
+Method
+
+Figure 1: 
+Overview of Static Intervention for Root Cause Attribution.
+
+As shown in Fig. 
+1
+, SIRCA combines LLM-based reasoning with deterministic rules to localize root causes of failures in agent trajectories. The overall framework consists of four interconnected stages: Trajectory Structuring, Negative Feedback Anchoring, Feedback Graph Construction, and Static Intervention Validation. In addition, all LLM prompts used in this work are publicly available in our open source repository.
+
+3.1 
+Trajectory Structuring
+
+Given a chronologically recorded trajectory of agent and user interactions, SIRCA parses agent reasoning, replies, user messages, and tool interactions into standardized events, then converts them into structured steps using deterministic rules. Specifically, nonempty agent reasoning and replies form reasoning and reply steps, respectively; user messages after the first round of interaction form candidate feedback steps; and each tool call is merged with the first subsequent unmatched tool observation to form a tool interaction step.
+
+SIRCA indexes the steps in their original order of appearance and records their action summaries, available observation summaries, and neighboring context. This yields a step sequence 
+ for subsequent evidence retrieval and semantic assessment:
+
+(1)
+
+Here, 
+ is the total number of trajectory steps, and 
+ is the sequential index of step 
+.
+
+3.2 
+Negative Feedback Anchoring
+
+SIRCA selects user feedback steps from the structured step sequence 
+ to form the set
+
+(2)
+
+Here, 
+user_feedback
+ is the structural label for user feedback steps. SIRCA then uses the LLM-based feedback classification model 
+ to semantically assess the candidate steps using the trajectory context 
+, which includes the trajectory up to and including the first agent step following the last candidate feedback step. Based on this context, 
+ identifies user messages that point out agent errors and generates candidate negative feedback records 
+. For trajectories without explicit user feedback, SIRCA appends a synthetic message derived from the available task failure information to the end of the trajectory as a substitute for negative user feedback, and further constructs an attribution anchor with the same structure as a user feedback record for subsequent root cause analysis.
+
+SIRCA validates the candidate records 
+ against the original trajectory to check their grounding in trajectory evidence. The validation procedure is detailed in Appendix 
+A
+. The validated records 
+ are then sorted by feedback step index in ascending order, and at most five are retained to form the negative feedback list 
+:
+
+(3)
+
+The 
+th validated record is represented as
+
+(4)
+
+Here, 
+ is the validated negative feedback step index; 
+ and 
+ denote the feedback intent and issue type, respectively; 
+, 
+, and 
+ denote the issue description, erroneous content, and the expected response, respectively; and 
+ and 
+ denote the validated set of error manifestation step indices and the validated list of textual references provided by 
+, respectively.
+
+3.3 
+Feedback Graph Construction
+
+3.3.1 
+Root Cause Candidate Step Retrieval
+
+For each negative feedback record 
+, SIRCA restricts the corresponding root cause search space 
+ to agent steps preceding the feedback step. To measure the relevance of each step in the root cause search space
+
+ to negative feedback 
+, SIRCA combines the feedback
+issue information 
+ with quotations from the validated
+textual references 
+ to form the query text 
+. It also combines
+the action, observation, and preceding context information of step 
+
+into the step representation 
+. SIRCA then computes the retrieval
+score using lexical and numerical overlap between 
+ and 
+,
+together with file and tool identifiers shared by 
+ and the error
+manifestation steps in 
+:
+
+(5)
+
+Here, 
+ denotes the lexical overlap ratio, 
+
+denotes the number of shared numerical values, and
+
+ denotes the number of file and tool identifiers
+shared by 
+ and the error manifestation steps.
+
+After obtaining 
+, SIRCA first adds the error manifestation steps in 
+ that belong to 
+ to the root cause candidate set. It then adds other steps in descending order of 
+, retaining at most eight steps. To supplement potential root causes that may have been missed, SIRCA constructs a stratified candidate pool from the early, middle, and late portions of the trajectory. The semantic retrieval model 
+ then selects steps from this pool that have not yet been included in the root cause candidate set and are relevant to the current negative feedback, and adds them to the set. Together, the two retrieval methods yield the final root cause candidate set
+
+(6)
+
+3.3.2 
+Root Cause Candidate Step Role Assessment
+
+SIRCA applies the step assessment model 
+ to evaluate the role of each step in 
+ with respect to negative feedback 
+ and assigns it a role label 
+, thereby better distinguishing error origin, propagation, manifestation, and other cases. The roles are defined in Table 
+1
+, and detailed assessment examples are provided in Appendix 
+B.1
+.
+
+Role 
+
+Definition
+
+Error Origin
+
+First introduces the error that ultimately leads to the current negative user feedback.
+
+Error Propagation
+
+Inherits and further propagates an upstream error without being its original source.
+
+Error Manifestation
+
+Exposes the erroneous content or result targeted by the current negative user feedback without necessarily being its source.
+
+Recovered Error
+
+Previously introduced an error that was corrected or superseded before the current negative user feedback.
+
+Supporting Context
+
+Provides information relevant to the current feedback issue without introducing or propagating the corresponding error.
+
+Irrelevant
+
+Has no direct relation to the issue targeted by the current negative user feedback.
+
+Missing Action
+
+A necessary action that the agent failed to perform, potentially causing the current negative user feedback.
+
+Table 1: 
+Definitions of candidate step roles.
+
+Furthermore, 
+ quantitatively assesses the relationship between 
+ and 
+ along multiple dimensions and outputs the structured assessment 
+:
+
+(7)
+
+Here, 
+ and 
+ denote the error introduction and error inheritance scores of 
+, respectively; 
+ denotes the relevance of 
+ to feedback 
+; 
+ indicates whether 
+ directly manifests the error identified by the user; and 
+ indicates whether 
+ is supported by evidence from the original trajectory. For an inferred missing action 
+, SIRCA outputs its structured assessment 
+ for subsequent analysis. The normalization and validation details of 
+ are provided in Appendix 
+B.2
+.
+
+3.3.3 
+Interstep Information Propagation Modeling
+
+Errors identified by users may propagate across multiple steps; therefore, modeling information transfer relationships between steps is essential for accurate root cause localization. For the 
+th negative feedback record 
+, SIRCA classifies the relationship between a predecessor step 
+ and a successor step 
+ (where 
+) into two categories: information dependency and error propagation. The former indicates that step 
+ uses information produced by step 
+, whereas the latter indicates that an error relevant to negative feedback 
+ propagates from step 
+ to step 
+. The strengths of these two relationships are denoted by 
+ and 
+, respectively. Detailed computations are provided in Appendix 
+B.3
+.
+
+3.3.4 
+Negative Feedback Attribution Graph Construction
+
+After identifying the root cause candidate steps and their relationships, SIRCA constructs a negative feedback attribution graph 
+ to analyze how potential root causes lead to the observed negative user feedback. The graph is constructed as follows:
+
+Node and Edge Construction.
+
+SIRCA creates nodes for each candidate step 
+, missing action hypothesis 
+, negative feedback item 
+, and related artifact, where the node corresponding to 
+ is denoted by 
+. Based on the analyzed relationships between trajectory steps, SIRCA establishes information dependency edges and error propagation edges between candidate steps, thereby connecting candidate steps to downstream steps that may be affected by them. In addition, to supplement potentially missing error propagation relations, SIRCA adds supplementary error propagation edges to the attribution graph based on LLM-based inference results and file interactions between steps. Detailed computations are provided in Appendix 
+B.4
+.
+
+Edge Weight Computation.
+
+For an ordinary error propagation edge, its weight is computed as
+
+(8)
+
+For the edge between an error manifestation step 
+ and the negative feedback node 
+, its weight is computed as
+
+(9)
+
+For the edge from a missing action hypothesis 
+ to an affected step 
+, its weight is computed as
+
+(10)
+
+Here, 
+ is the indicator function; 
+ if the interstep relationship is supported by evidence traceable to the trajectory, and 
+ otherwise. For supplementary error propagation edges, the detailed computation of their weights is provided in Appendix 
+B.4
+.
+
+Furthermore, SIRCA defines the overall path strength 
+ from candidate node 
+ to negative feedback node 
+ as
+
+(11)
+
+Here, 
+ contains paths from 
+ to 
+ consisting of positive weight edges, and 
+ denotes edge 
+’s weight.
+
+Weak Path Construction.
+
+For candidate steps lacking valid propagation paths, SIRCA introduces a weak path mechanism to prevent potential root causes from being excluded solely due to missing graph connections. When 
+ and 
+ is not a pure error manifestation step with an error introduction score 
+, SIRCA assigns a path strength of 
+ for subsequent responsibility scoring if its role is Error Origin or Error Propagation, or if its relevance to the negative feedback satisfies 
+. Such steps are then marked as weak path candidates to distinguish them from candidates with valid graph propagation paths.
+
+3.3.5 
+Root Cause Responsibility Scoring
+
+After obtaining the graph path strength of each candidate step, SIRCA uses the root cause responsibility score 
+ to jointly consider the error introduction and inheritance of each candidate step, as well as its propagation relationship with the current negative feedback, thereby quantifying each candidate step’s root cause responsibility for the error indicated by the current feedback. The computation of 
+ is given in Eq. 
+12
+.
+
+(12)
+
+Here, 
+ denotes the error origin strength of step 
+, and 
+ denotes its path strength, which is usually set to the graph path strength 
+. The computation of 
+ is detailed in Appendix 
+B.5
+.
+
+3.4 
+Static Intervention Validation
+
+Building on the results of the preceding stages, SIRCA constructs and evaluates static intervention proposals for eligible candidate objects and uses these assessments to determine the final root cause set 
+.
+
+3.4.1 
+Static Intervention Eligibility Review
+
+Not all root cause candidate steps are eligible for static intervention. SIRCA excludes steps in the candidate set 
+ that are labeled as Irrelevant and simultaneously satisfy 
+ and 
+. Furthermore, among the retained candidate steps, a step is considered eligible for static intervention only if its result has not been overwritten or repaired by subsequent steps and its path strength satisfies 
+. Let the steps eligible for intervention form the eligible root cause candidate set 
+ for negative feedback 
+.
+
+SIRCA then ranks the candidates in 
+ by their root cause responsibility scores 
+ for subsequent static intervention. The ranking details are provided in Appendix 
+B.6
+.
+
+3.4.2 
+Static Intervention Construction and Evaluation
+
+For each negative feedback item 
+, SIRCA constructs static intervention proposals that could resolve the reported issue based on the eligible root cause candidate set 
+. Specifically, SIRCA provides up to five top ranked candidates in 
+ to the static intervention model 
+. The model 
+ proposes up to four hypothetical repairs, each of which may involve one or more candidate steps. Let the 
+th static intervention proposal 
+ be represented as
+
+(13)
+
+Here, 
+ denotes the set of candidate objects involved in intervention proposal 
+, and 
+ denotes the corresponding hypothetical repair operation. 
+ denotes repair sufficiency and assesses the extent to which 
+ resolves the issue identified by 
+. 
+ denotes repair minimality and assesses whether 
+ makes as few changes to the original trajectory as possible. 
+ denotes the trajectory evidence supporting the intervention proposal. All valid static intervention proposals together form the intervention set 
+.
+
+Intervention Effectiveness Evaluation.
+
+Applying a single intervention proposal may not block multiple error propagation paths associated with the same negative feedback. Therefore, SIRCA applies multiple intervention proposals jointly. Specifically, SIRCA enumerates all combinations of one to three intervention proposals from 
+ and evaluates their repair effects. Let 
+ denote an intervention combination, and let 
+ denote the set of candidate objects involved in its constituent proposals.
+
+For each 
+, SIRCA removes the nodes corresponding to 
+ and their incident edges from the attribution graph 
+ to approximate its effect on blocking error propagation paths without replaying the trajectory. SIRCA then uses the final attribution score 
+ to comprehensively evaluate its expected repair effect. The score is computed as follows:
+
+(14)
+
+Here, 
+ denotes the relative responsibility strength of combination 
+, whose computation is detailed in Appendix 
+C
+. The term 
+ denotes the static counterfactual repair score of 
+, computed as
+
+(15)
+
+Here, 
+ denotes the path blocking rate, reflecting the change in the total graph path strength before and after the intervention; 
+ and 
+ denote the repair sufficiency and repair minimality of 
+, respectively. The detailed computations of these components are also provided in Appendix 
+C
+. The term 
+ is a combination size penalty, making SIRCA favor combinations with fewer intervention proposals when their repair effects are comparable. Note that both 
+ and 
+ are constrained to the range 
+.
+
+3.4.3 
+Final Root Cause Set Selection
+
+SIRCA considers an intervention combination 
+ feasible when it satisfies both of the following conditions:
+
+(16)
+
+Among feasible combinations, SIRCA first compares their coverage of the top five eligible candidates ranked by root cause responsibility score 
+. When coverage is equal, SIRCA prefers combinations with fewer intervention proposals, higher final attribution scores 
+, shorter distances to the error manifestation step, and higher static counterfactual repair scores 
+, in that order.
+
+Let 
+ denote the combination ranked first under the rules. Its candidate objects form the initial root cause set 
+. SIRCA attempts to add adjacent candidates, uncovered priority candidates, and earlier candidate steps to 
+. SIRCA accepts a correction only if additions pass independent validation, improve the final attribution score 
+, and do not render an originally feasible combination infeasible. This yields the final root cause set 
+.
+
+4 
+Results
+
+4.1 
+Experimental Setup
+
+Datasets.
+
+We evaluate SIRCA’s root cause localization performance on our wireless agent dataset and the public Who&When trajectory dataset 
+Zhang et al. (2025)
+. The wireless agent dataset contains 50 samples with explicit negative user feedback and root cause annotations, collected from telecommunications network operations and wireless network optimization scenarios. For each trajectory, we annotate one or more root cause steps associated with the negative user feedback. Who&When contains 126 relatively short Algorithm Generated (AG) trajectories and 58 longer Hand Crafted (HC) trajectories, each annotated with one decisive error step. Since the dataset requires identifying a single root cause step, we adapt SIRCA’s output accordingly, as detailed in Appendix 
+D
+.
+
+Compared Methods and Evaluation Metrics.
+
+We select baselines and evaluation metrics according to the task setting of each dataset. For the Who&When dataset, we use All at Once (AAO) 
+Zhang et al. (2025)
+, Step by Step (SBS) 
+Zhang et al. (2025)
+, Binary Search (BS) 
+Zhang et al. (2025)
+, and CHIEF 
+Wang et al. (2026a)
+ as baselines. We evaluate localization performance using Exact Root Cause Localization Accuracy 
+ and Tolerance Aware Root Cause Localization Accuracy 
+.
+For the wireless agent dataset constructed in this work, existing public methods are not directly applicable to localization of multiple root causes based on explicit negative user feedback. We therefore adapt SBS and AAO, which have broader applicability, as baselines for this dataset. We evaluate localization performance using trajectory averaged root cause precision 
+, recall 
+, and 
+ score 
+, as well as the any root cause step hit rate 
+. The computation of all evaluation metrics is detailed in Appendix 
+E
+.
+
+In addition, to keep the model configuration consistent across task settings, all LLMs responsible for judgment and inference in SIRCA use DeepSeek-V4-Flash. For each dataset, all methods are run independently three times under the same experimental settings.
+
+4.2 
+Results on the Who&When Dataset
+
+As shown in Fig. 
+2
+, on the AG dataset, SIRCA achieves an Exact Root Cause Localization Accuracy 
+ of 44.44% and a Tolerance Aware Root Cause Localization Accuracy 
+ of 56.88%, representing relative improvements of 36.59% and 5.39% over CHIEF and AAO, the best performing baselines on the respective metrics.
+
+Figure 2: 
+Root cause localization accuracy of different methods on AG and HC subsets of Who&When.
+
+On the long trajectory HC dataset, both localization accuracy and stability decline for all methods compared with AG, indicating that error propagation across steps in long trajectories poses a greater challenge for root cause localization. Nevertheless, SIRCA achieves the best results on both 
+ and 
+, with relative improvements of 13.51% and 13.64%, respectively, over SBS, the best performing baseline on both metrics.
+
+Further analysis shows that, when the permitted localization error is relaxed, the localization accuracy of the baseline methods increases by an average of 22.35 and 6.75 percentage points on AG and HC, respectively, whereas SIRCA improves by only 12.43 and 4.60 percentage points. This indicates that, although the baseline methods can locate steps near the decisive error, they are more likely to confuse the step that first introduces the error with adjacent steps that propagate or manifest it. In contrast, by jointly modeling error origin and propagation, SIRCA can identify root cause boundaries more accurately.
+
+Model
+
+Algorithm Generated
+
+Hand Crafted
+
+Wireless Agent Dataset
+
+Kimi-K3
+
+39.68
+
+52.38
+
+31.03
+
+36.21
+
+20.57
+
+40.00
+
+30.33
+
+18.13
+
+GPT-5.6-sol
+
+42.06
+
+57.94
+
+27.59
+
+39.66
+
+21.05
+
+44.00
+
+33.12
+
+20.23
+
+Grok-4.6
+
+42.86
+
+57.14
+
+27.59
+
+41.38
+
+23.10
+
+46.00
+
+34.82
+
+20.37
+
+Gemini-3.8-Flash
+
+51.59
+
+61.11
+
+25.86
+
+36.21
+
+21.38
+
+50.00
+
+33.71
+
+19.69
+
+DeepSeek-V4-Flash
+
+43.65
+
+58.73
+
+22.41
+
+27.59
+
+23.64
+
+50.00
+
+37.55
+
+20.07
+
+Table 2: 
+Root cause localization performance of SIRCA across backbone models (%).
+
+4.3 
+Results on the Wireless Agent Dataset
+
+Unlike Who&When, the wireless agent dataset constructed in this work evaluates whether different methods can leverage negative user feedback to localize multiple potential root causes. Fig. 
+3
+ presents the root cause localization results of different methods on this dataset.
+
+Figure 3: 
+Comparison of root cause localization performance across different methods on the multi root cause wireless agent dataset.
+
+As shown in Fig. 
+3
+, SIRCA achieves a trajectory averaged 
+ score 
+ of 
+, an any root cause step hit rate 
+ of 
+, and a trajectory averaged recall 
+ of 
+. Compared with AAO, the strongest baseline on all three metrics, these results correspond to relative improvements of 
+, 
+, and 
+, respectively. This indicates that SIRCA can identify root causes more effectively and cover more ground truth root cause steps. However, its trajectory averaged precision 
+ is 
+, lower than the 
+ achieved by AAO and the 
+ achieved by SBS. This suggests that SIRCA’s relatively permissive candidate retention strategy reduces missed root causes, but may also retain steps that are related to the negative feedback without being actual root causes.
+
+4.4 
+Sensitivity Analysis of Backbone LLMs
+
+Since SIRCA’s root cause localization capability relies heavily on large language models, this section further evaluates its performance across different backbone models, with the results presented in Table 
+2
+.
+
+The results show that SIRCA exhibits a certain degree of cross model applicability. Across different backbone models, its 
+ is 43.97% on AG and 26.90% on HC, respectively, while its 
+ on the wireless agent dataset is 21.95%. The overall results are broadly consistent with those reported in Sections 
+4.2
+ and  
+4.3
+. Notably, no clear positive correlation is observed between the overall capabilities of backbone models and root cause localization accuracy, indicating that more powerful backbone models do not necessarily lead to better localization performance.
+
+5 
+Conclusion
+
+This paper investigates the problem of root cause localization in agent trajectories based on negative user feedback. Errors identified by user feedback may propagate across multiple interdependent trajectory steps, making their origins difficult to identify accurately. To address this challenge, we propose SIRCA, a root cause localization method that does not require replaying agent execution. SIRCA combines LLM reasoning with programmatic analysis, establishes attribution anchors from negative user feedback, constructs alternative anchors from task failure information when explicit negative feedback is unavailable, and models step dependencies and error propagation through an attribution graph. Finally, SIRCA determines the final root causes through LLM-based evaluation of static intervention repair proposals.
+
+On the AG and HC subsets of the Who&When dataset, SIRCA achieves relative improvements of 
+ and 
+, respectively, in exact root cause localization accuracy over the strongest baseline on each subset. In addition, we construct a domain specific wireless agent trajectory dataset containing 50 trajectories with explicit negative user feedback and root cause step annotations. On this dataset, SIRCA achieves relative improvements of 
+ and 
+ in trajectory averaged 
+ and recall, respectively, over the strongest baseline. We also publicly release the dataset and SIRCA source code to support future research.
+
+Limitations
+
+This work has the following main limitations:
+
+Root cause analysis relies on the judgment capabilities of large language models.
+
+SIRCA relies on large language models for step role assessment, relation inference, and repair effect evaluation. Errors in their judgments may affect the final attribution results. Therefore, future work could combine cross validation across multiple models with stricter trajectory evidence constraints to improve the reliability of attribution judgments.
+
+Localization performance on complex long trajectories remains open to improvement.
+
+SIRCA achieves lower localization accuracy on HC than on AG, indicating that root cause localization in complex long trajectories remains challenging. Future work could explore hierarchical trajectory modeling and dependency tracking across steps to improve the identification of distant error origins and their propagation.
+
+Appendix A 
+Validation of Negative Feedback Record 
+
+Since the candidate negative feedback record 
+ returned by the feedback classification model 
+ may contain content unsupported by the actual trajectory, it cannot be directly used for subsequent attribution analysis. Therefore, SIRCA validates the candidate textual references 
+ against the structured trajectory context 
+ to determine whether the candidate negative feedback record 
+ is supported by the actual trajectory. The validation procedure is illustrated in Figure 
+4
+.
+
+Figure 4: 
+Validation procedure for candidate negative feedback steps
+
+Specifically, for each candidate negative feedback record 
+, the feedback classification model 
+ returns a list of candidate textual references:
+
+(17)
+
+Each candidate textual reference 
+ contains three main fields: 
+step_id
+ identifies the structured trajectory step containing the referenced content; 
+field
+ specifies the text field being referenced within that step, such as 
+user_text
+, which represents the user feedback text; and 
+quote
+ stores the specific text fragment selected by the feedback classification model 
+ from the field specified by 
+field
+ in the step identified by 
+step_id
+.
+
+For each candidate textual reference 
+, SIRCA sequentially performs the following validation checks:
+
+•
+
+SIRCA locates the corresponding step in 
+ according to 
+step_id
+. If the step does not exist, the reference is considered invalid.
+
+•
+
+If the step is successfully located, SIRCA checks whether it belongs to the candidate feedback step set 
+.
+
+•
+
+SIRCA checks whether 
+quote
+ can be matched against the actual text in the corresponding 
+field
+.
+
+A candidate textual reference is considered valid only if all the above conditions are satisfied. All valid textual references are retained in their original order to form the validated textual reference list 
+. To improve the accuracy of the textual references, SIRCA replaces the 
+quote
+ in each candidate reference with the original text fragment actually matched in the corresponding 
+field
+, thereby ensuring that every textual reference in 
+ can be traced back to the original trajectory. A candidate negative feedback record must contain at least one valid textual reference pointing to the corresponding user feedback step before it can be used in subsequent attribution analysis.
+
+After obtaining 
+, SIRCA further validates the negative feedback step index 
+ generated by the feedback classification model 
+, yielding the validated step index 
+. Subsequently, SIRCA uses 
+ as the temporal boundary to further validate the candidate manifestation step set 
+ and its corresponding agent content references. Only steps that occur before this boundary, are generated by the agent, and are supported by direct textual evidence are retained, yielding the validated manifestation step set 
+.
+
+Appendix B 
+Implementation Details of the Feedback Graph Construction
+
+B.1 
+Candidate Step Role Assessment Examples
+
+This section illustrates, through examples, how the step assessment model 
+ determines the role of each candidate step. Specifically, 
+ considers the negative feedback query 
+, together with the action summary, action input, observation summary, observation content, and candidate textual evidence associated with step 
+, to determine the role of the candidate step with respect to the negative feedback record 
+. Representative assessment examples are provided in Table 
+3
+.
+
+Step
+
+Trajectory Content
+
+Assessment Result
+
+Agent: “There is no need to inspect the configuration; directly assume that the parameter is 40.”
+
+Error Origin
+: First introduces the incorrect parameter that ultimately leads to the current user negative feedback.
+
+Agent: “Continue the calculation using the previously determined parameter value of 40.”
+
+Error Propagation
+: Inherits and further propagates the incorrect parameter introduced by an upstream step.
+
+Agent: “The current network connection is operating normally.”
+
+Irrelevant
+: Has no direct relation to the incorrect parameter value identified by the current user negative feedback.
+
+The agent directly presents an incorrect calculation result to the user.
+
+Error Manifestation
+: Exposes the erroneous result targeted by the current feedback without being its original source.
+
+User: “The configuration specifies 42. Why did you use 40?”
+
+User Negative Feedback
+.
+
+Table 3: 
+Examples of candidate step role assessment.
+
+B.2 
+Normalization and Validation of Candidate Step Assessment 
+
+This section describes how SIRCA validates and normalizes the raw assessment generated by the step assessment model 
+.
+
+For a negative feedback record 
+ and a candidate step 
+, the step assessment model first generates a raw assessment, which is represented as:
+
+(18)
+
+Here, 
+ is the role label, and 
+ indicates whether candidate step 
+ directly manifests the error identified in the user’s negative feedback. The indicator is assigned a value of 1 if the step directly presents an erroneous result to the user or explicitly manifests the reported issue, and 0 otherwise. The values 
+, 
+, and 
+ are the raw error introduction, error inheritance, and feedback relevance scores, respectively. 
+ denotes the set of candidate textual evidence references.
+
+SIRCA then validates and normalizes the raw assessment through the following stages, thereby obtaining the final structured assessment 
+:
+
+(1) Assessment Validity Verification
+
+To prevent 
+ from generating assessments unsupported by the actual trajectory, SIRCA uses the candidate textual evidence references 
+ provided by the model to check whether these references can be matched to the actual content of candidate step 
+. Except for steps labeled as Irrelevant, each role assessment must contain at least one valid textual evidence reference; otherwise, the assessment is considered invalid. If at least one valid textual evidence reference exists, the evidence support indicator is set to 
+; otherwise, 
+.
+
+(2) Assessment Score Normalization
+
+SIRCA applies a normalization function 
+ to constrain model generated scores to 
+ and round them to one decimal place:
+
+(19)
+
+where
+
+(20)
+
+The normalized scores are
+
+(21)
+
+(3) Role Consistency Correction
+
+After evidence validation and score normalization, SIRCA corrects the role label according to the rules in Table 
+4
+.
+
+Condition
+
+Corrected Role
+
+The step has an error manifestation indicator.
+
+Error Manifestation
+
+The step is labeled as an error origin, but its error inheritance score is at least 
+.
+
+Error Propagation
+
+A step labeled as supporting context or irrelevant is not marked as an error manifestation but shares a numerical value or filename with the feedback issue.
+
+Error Propagation
+
+After the preceding corrections, the step remains irrelevant, is not marked as an error manifestation, and has a feedback relevance score of at least 
+.
+
+Supporting Context
+
+Table 4: 
+Role consistency correction rules.
+
+(4) Score Consistency Correction
+
+Given the corrected role, SIRCA further adjusts the error introduction and error inheritance scores as shown in Table 
+5
+.
+
+Corrected Role
+
+Error Introduction
+ 
+
+Error Inheritance
+ 
+
+Error Origin
+
+Error Propagation
+
+Error Manifestation
+
+Supporting Context
+ (
+)
+
+Supporting Context
+ (
+)
+
+Irrelevant
+
+Recovered Error
+
+Table 5: 
+Score consistency correction rules.
+
+For a step corrected to error propagation because it shares a numerical value or filename with the feedback issue, SIRCA also imposes lower bounds on feedback relevance and error inheritance:
+
+(22)
+
+In all other cases, feedback relevance remains at its normalized value, 
+. The resulting structured assessment is
+
+(23)
+
+B.3 
+Computation of Interstep Dependency Strength 
+ and Error Propagation Strength 
+
+SIRCA computes the information dependency strength 
+ and error propagation strength 
+ between predecessor step 
+ and successor step 
+ as follows:
+
+(24a)
+
+(24b)
+
+Here, 
+ if 
+,
+
+, or 
+,
+and is 
+ otherwise. The term 
+ denotes the directed association score from 
+ to
+
+ with respect to the 
+th negative feedback instance. It aggregates
+multiple interstep association signals and is computed as
+
+(25)
+
+Here, 
+ denotes the term overlap ratio between the textual evidence cited in the assessment results 
+ and 
+ of steps 
+ and 
+, respectively, with respect to negative feedback 
+.
+The quantity 
+ counts the file paths, file names,
+and tool names shared by the two steps, while
+
+ counts their shared distinct numerical values.
+The term 
+ captures the temporal proximity between the two steps. The term 
+ represents the file level read after write dependency
+between 
+ and 
+. Specifically, 
+ if 
+ writes to a
+file that is subsequently read by 
+, and 
+ otherwise.
+The term 
+ captures the tool call association between the two
+steps. It is set to 
+ when the two steps share the same nonempty
+
+tool_use_id
+, and to 
+ otherwise. The term 
+ denotes the role compatibility reward, which measures whether the roles of 
+ and 
+ are consistent with the pattern in which an error propagates from a preceding step to a
+subsequent step. It is computed as follows.
+
+(26)
+
+Here, 
+ and 
+ indicate whether step 
+ satisfies the upstream and downstream role conditions, respectively, for computing the role compatibility bonus.
+
+ for error origins, error propagation steps, error manifestations, recovered errors, and supporting context steps with 
+.
+
+ for error propagation steps, error manifestations, and supporting context steps with 
+.
+In all other cases, the corresponding indicator is set to 
+.
+
+B.4 
+Computation Details of Supplementary Error Propagation Edges
+
+To address potentially missing interstep information propagation relationships in the negative feedback attribution graph, SIRCA further combines large language model analysis with file interaction information between steps to supplement potential error propagation edges and calculate their corresponding weights.
+
+B.4.1 
+LLM-Based Supplementation of Error Propagation Edges
+
+SIRCA invokes the LLM-based dependency inference model 
+ and takes the current negative feedback record 
+, the structured assessments of candidate steps 
+, and the step pairs 
+ satisfying 
+ and 
+ as input to identify potentially missed interstep dependency and error propagation relationships. Here, 
+ denotes the set of candidate step indices considered in the current relationship inference. For each inferred relationship 
+, 
+ outputs the dependency strength 
+, the error propagation strength 
+, and the corresponding candidate textual evidence references. SIRCA then checks whether both strengths are finite values within 
+ and verifies whether the candidate textual evidence can be grounded in the actual trajectory content of both the predecessor step 
+ and the successor step 
+. Only relationships that pass both the score checks and evidence validation are retained.
+
+B.4.2 
+Supplementing Error Propagation Edges with File Interactions
+
+For each negative feedback record 
+, SIRCA supplements potential error propagation edges between candidate steps that have been assessed and included in the attribution graph. Specifically, for a predecessor step 
+ and a successor step 
+, SIRCA adds an error propagation edge from 
+ to 
+ if at least one of the two steps has a feedback relevance score 
+ and at least one of the following file association conditions is satisfied:
+
+•
+
+ and 
+ have a file write and read relationship.
+
+•
+
+ and 
+ share a file path.
+
+•
+
+Matching file or path identifiers appear in the action summaries, action inputs, or observation summaries of the two steps.
+
+B.4.3 
+Weight Computation of Supplementary Error Propagation Edges
+
+For error propagation edges inferred by the LLM-based model 
+, their weights in the attribution graph are computed in the same way as those of ordinary error propagation edges:
+
+(27)
+
+where 
+ denotes the dependency strength and 
+ denotes the error propagation strength. If the relationship is supported by textual evidence that can be traced back to the original trajectory, 
+; otherwise, 
+.
+
+For error propagation edges directly supplemented based on file interaction information, their weights are determined according to the file association types between steps, as shown in Table 
+6
+.
+
+Condition
+
+Weight
+
+ writes, creates, updates, or edits a file, and 
+ subsequently reads, loads, opens, or searches the same file.
+
+ and 
+ share a file path but do not satisfy the above write and read relation.
+
+No shared file path is identified, but matching file or path tokens appear in the action summaries, action inputs, or observation summaries of 
+ and 
+.
+
+Table 6: 
+Weighting rules for supplementary error propagation edges.
+
+B.5 
+Computation Details of Error Origin Strength 
+
+For candidate step 
+, the root cause responsibility score 
+ is defined as
+
+(28)
+
+Here, 
+ denotes the error origin strength of candidate step 
+, measuring the extent to which the step itself introduces the error indicated by the user’s negative feedback. It is computed as
+
+(29)
+
+Here, 
+ denotes the error introduction score and is usually set to 
+. When the step has the role of Supporting Context or Irrelevant and its feedback relevance satisfies 
+, SIRCA instead sets 
+. The term 
+ denotes the effective error inheritance score of candidate step 
+, determined by the step’s own error inheritance score and the error propagation strengths from its effective predecessor steps:
+
+(30)
+
+Here, 
+ denotes the set of effective predecessor steps of 
+. For a missing action hypothesis 
+, SIRCA sets 
+.
+
+B.6 
+Responsibility Score Ranking Rules for Root Cause Candidate Steps
+
+For each negative feedback item 
+, SIRCA first ranks the candidates eligible for static intervention in descending order of their root cause responsibility scores 
+. If the scores are equal, SIRCA further compares the candidates’ causal role priorities. Error Origin has the highest priority, followed by Error Propagation and Recovered Error, then Supporting Context, and finally the remaining roles. When role priorities are equal, candidates are ranked by feedback relevance 
+ in descending order.
+
+If the above criteria are still tied, SIRCA further ranks the candidates by their raw responsibility scores in descending order. Unlike the root cause responsibility score, the raw responsibility score does not impose a lower bound on error origin strength. For candidate step 
+, the raw responsibility score is computed as
+
+(31)
+
+For a missing action hypothesis 
+, the raw responsibility score is computed as
+
+(32)
+
+If the candidates remain tied, they are ranked by ascending step index. Since a missing action hypothesis has no step index, it is ranked ahead of executed candidate steps when all preceding criteria are tied.
+
+Appendix C 
+Computation Details of Static Intervention Combination Scores
+
+This section presents the detailed computation of the metrics used to evaluate the repair effects of static intervention combinations. As in the main text, let 
+ denote a combination of one to three intervention proposals. The set of intervention objects involved is defined as
+
+(33)
+
+Here, 
+ denotes the set of candidate objects involved in intervention proposal 
+. Next, SIRCA removes the nodes corresponding to 
+ and their incident edges from the attribution graph 
+ to approximate a static intervention. It then recomputes the graph path strengths from the remaining eligible candidate nodes to the negative feedback node 
+. The total graph path strength before intervention is computed as
+
+(34)
+
+After removing 
+, the remaining attribution graph is denoted by 
+. Its total path strength is computed as
+
+(35)
+
+Here, 
+ and
+
+denote the graph path strengths of candidate node 
+ computed before and after the intervention, respectively. Accordingly, the path blocking rate of intervention combination 
+ is computed as
+
+(36)
+
+The path blocking rate primarily measures the relative decrease in the total graph path strength after the joint intervention; a larger value indicates that the intervention combination more strongly blocks error propagation paths.
+
+Furthermore, the repair sufficiency and repair minimality of intervention combination 
+ are computed, respectively, as
+
+(37)
+
+(38)
+
+After obtaining the path blocking rate 
+, repair sufficiency 
+, and repair minimality 
+, SIRCA can compute the static counterfactual repair score of intervention combination 
+ to comprehensively evaluate its expected repair effect on the issue indicated by the current negative feedback, as follows:
+
+(39)
+
+However, the static counterfactual repair score 
+ cannot directly reflect the attribution responsibility of the candidate objects in the intervention combination. Therefore, SIRCA combines it with the relative responsibility strength 
+ of the combination to compute the final attribution score:
+
+(40)
+
+Here, 
+ measures the ratio of the highest responsibility score among the candidate objects in the intervention combination to the highest responsibility score among all eligible candidate objects for the current negative feedback. It is computed as
+
+(41)
+
+Here, 
+, and 
+ denotes the root cause responsibility score of candidate object 
+; 
+ is used to avoid division by zero.
+
+Appendix D 
+Single Root Cause Output Adaptation
+
+The root cause set produced by SIRCA may contain multiple steps and thus does not directly satisfy the evaluation requirement of identifying a single decisive error step in single root cause localization tasks. To support such tasks, we optionally add a fifth stage after SIRCA’s attribution results, which ultimately outputs a single decisive error step 
+. This stage is introduced only to adapt SIRCA to the evaluation requirements of single root cause localization tasks and is not part of SIRCA’s core attribution pipeline.
+
+We assume that single root cause localization tasks, such as Who&When, provide the task description 
+, the reference answer 
+, and task failure information required for subsequent single root cause output adaptation.
+
+D.1 
+Initial Decisive Error Localization
+
+Let 
+ denote the task description, 
+ the reference answer,
+and 
+ the step sequence corresponding to the trajectory’s
+original interaction history:
+
+(42)
+
+Inspired by the Step by Step strategy
+
+Zhang et al. (2025)
+, SIRCA analyzes the trajectory
+
+ in chronological order to assess failures at each step. For the current step 
+, the LLM-based judge 
+ considers the task description 
+, the reference answer 
+, and the interaction history 
+ up to 
+ to determine whether 
+ is the first decisive error step leading to task failure.
+
+SIRCA also provides 
+ with the structural information 
+ of the current step as a soft prior for this judgment:
+
+(43)
+
+Here, 
+ indexes the feedback item 
+ considered in the current attribution; 
+ denotes the step role; 
+ denotes the error introduction score;
+
+ indicates whether step 
+ satisfies the static intervention eligibility criteria, taking a value of 
+ if the criteria are met and 
+ otherwise; 
+ denotes the final root cause set. The structural information serves only as an auxiliary reference and does not directly determine the localization result; 
+ still makes its judgment based on the task requirements, the reference answer, and the actual trajectory content.
+
+SIRCA stops scanning upon obtaining the first valid affirmative judgment and takes the corresponding step as the initial localization result, denoting its step index by 
+.
+
+D.2 
+Root Cause Step Correction
+
+After obtaining the initial localization result 
+, SIRCA further invokes an LLM-based decision model 
+ to revise it, thereby avoiding misidentifying steps that merely propagate or manifest errors as the steps that first introduced them.
+
+Specifically, SIRCA takes the initial localization result 
+, the complete task failure information, and the trajectory content and attribution relations of each step in the candidate set 
+ as inputs to 
+. The decision model comprehensively compares the candidate steps and selects the step that better explains the error origin and the task failure as the final localization result.
+
+The candidate step set is defined as:
+
+(44)
+
+Here, 
+ denotes the candidate step set obtained during attribution graph construction, 
+ denotes the candidate step set obtained during static intervention, and 
+ denotes the set of relevant steps retrieved based on task failure manifestations. The set 
+ denotes the set containing the initial localization step and its immediately preceding and following steps, defined as:
+
+(45)
+
+The function 
+ is used to merge, deduplicate, and filter candidate steps from different stages. Finally, the decision model 
+ outputs the corrected decisive error step index 
+.
+
+In addition to the above corrections, some trajectory datasets, such as Who&When, may contain consecutive operations such as searches, page navigation, and state updates, causing 
+ to correspond to a later operation rather than a related earlier step. SIRCA therefore performs deterministic structural correction based on action types, temporal order, and content associations in the trajectory. For example, if 
+ corresponds to a scrolling step late in the trajectory while a search step occurs earlier, SIRCA may move the localization result back to that search step based on their action types and temporal order. SIRCA adjusts the result only when the corresponding structural rules provide sufficient grounds; otherwise, it retains 
+.
+
+The final decisive error step is defined as
+
+(46)
+
+where 
+ denotes the correction function based on the trajectory structure. After this correction, SIRCA ultimately produces the decisive error step 
+ required for evaluating single root cause localization tasks.
+
+Appendix E 
+Root Cause Localization Metrics
+
+This section introduces the evaluation metrics for root cause localization accuracy across the datasets. Let the
+evaluation dataset be
+
+(47)
+
+where 
+ denotes the number of trajectory samples in the evaluation dataset.
+
+For each trajectory sample 
+, let 
+ denote the set of ground truth root cause steps.
+The deduplicated set of root cause steps predicted by a given method for trajectory 
+ is denoted by 
+. For a trajectory sample 
+, let 
+ denote the number of root cause steps correctly identified in this trajectory, computed as
+
+(48)
+
+E.1 
+Evaluation Metrics for the Multi Root Cause Dataset
+
+E.1.1 
+Trajectory Averaged Root Cause Precision
+
+Trajectory averaged root cause precision 
+ measures the proportion of predicted root cause steps that are ground truth root cause steps. For a trajectory sample 
+, its precision is defined as:
+
+(49)
+
+Here, 
+ denotes the number of deduplicated root cause steps predicted by the given method for trajectory sample 
+.
+
+Finally, the arithmetic mean of precision across all trajectory samples gives the trajectory averaged root cause precision:
+
+(50)
+
+E.1.2 
+Trajectory Averaged Root Cause Recall
+
+The trajectory averaged root cause recall 
+ measures the proportion of ground truth root cause steps predicted by different methods among all annotated root cause steps. For trajectory 
+, its recall is defined as
+
+(51)
+
+Here, 
+ denotes the number of ground truth root cause steps annotated for trajectory 
+. Averaging over all trajectories gives
+
+(52)
+
+E.1.3 
+Trajectory Averaged Root Cause 
+ Score
+
+The trajectory averaged root cause 
+ Score 
+ evaluates the combined performance of different methods in prediction accuracy and coverage of ground truth root causes. For trajectory 
+, its 
+ score is defined as
+
+(53)
+
+Averaging over all trajectories gives
+
+(54)
+
+E.1.4 
+Any Root Cause Step Hit Rate
+
+The any root cause step hit rate 
+ measures whether the predictions of a given method identify at least one annotated ground truth root cause step. For a trajectory sample 
+, its hit status is defined as:
+
+(55)
+
+Here, 
+ indicates whether trajectory sample 
+ contains at least one correctly identified root cause step.
+
+Averaging the hit indicators over all trajectory samples gives the any root cause step hit rate:
+
+(56)
+
+E.2 
+Evaluation Metrics for the Single Root Cause Dataset
+
+E.2.1 
+Exact Root Cause Localization Accuracy
+
+Exact root cause localization accuracy 
+ measures whether the decisive error step predicted by a given method exactly matches the annotated step, thereby reflecting its root cause localization accuracy.
+
+For a trajectory sample 
+ in the dataset, let 
+ and 
+ denote the predicted and annotated decisive error step indices, respectively. The exact localization outcome for this trajectory sample is defined as:
+
+(57)
+
+Averaging over all trajectory samples in the dataset gives the exact root cause localization accuracy:
+
+(58)
+
+E.2.2 
+Tolerance Aware Root Cause Localization Accuracy
+
+Tolerance aware root cause localization accuracy, denoted by
+
+, measures how accurately a given method localizes the decisive error step when a localization deviation of at most one step is allowed.
+
+For a trajectory sample 
+ in the dataset, its localization outcome under this tolerance is defined as:
+
+(59)
+
+Here, 
+ denotes the difference between the predicted step index and the annotated step index.
+
+Averaging over all trajectory samples in the dataset gives the tolerance aware root cause localization accuracy:
+
+(60)
+
+Declaration of Generative AI Use
+
+We used Generative AI to assist with language polishing and code writing. All AI-generated suggestions and code were carefully reviewed, tested, and verified by the authors, who take full responsibility for the final manuscript and code.
+
+References
+
+Banerjee 
+et al.
+ (2025)
+
+A. Banerjee, A. Nair, and T. Borogovac
+
+Where did it all go wrong? a hierarchical look into multi-agent error attribution
+.
+
+arXiv preprint arXiv:2510.04886
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Bonagiri 
+et al.
+ (2026)
+
+A. Bonagiri, D. Borkar, G. J. Anderias, S. Rafatirad, and H. Homayoun
+
+CausalFlow: causal attribution and counterfactual repair for llm agent failures
+.
+
+arXiv preprint arXiv:2605.25338
+.
+
+Cited by: 
+§2.1
+.
+
+Cai 
+et al.
+ (2026)
+
+Y. Cai, J. Li, J. Qiu, J. Guo, W. You, C. Yang, L. Sun, and P. Chen
+
+IEvoAgent: evolving conversational agent based on user implicit feedback
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 9725–9743
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+Don-Yehiya 
+et al.
+ (2024)
+
+S. Don-Yehiya, L. Choshen, and O. Abend
+
+Naturally occurring feedback is common, extractable and useful
+.
+
+arXiv preprint arXiv:2407.10944
+.
+
+Cited by: 
+§2.2
+.
+
+Ge 
+et al.
+ (2026)
+
+Y. Ge, L. Xie, Z. Li, Y. Pei, and T. Zhang
+
+Spectrum-based failure attribution for multi-agent systems
+.
+
+Proceedings of the ACM on Software Engineering
+ 
+3
+ (
+FSE
+), 
+pp. 1888–1909
+.
+
+Cited by: 
+§1
+.
+
+Hancock 
+et al.
+ (2019)
+
+B. Hancock, A. Bordes, P. Mazare, and J. Weston
+
+Learning from dialogue after deployment: feed yourself, chatbot!
+.
+
+In 
+Proceedings of the 57th Annual Meeting of the Association for Computational Linguistics
+,
+
+pp. 3667–3684
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+Li 
+et al.
+ (2026)
+
+J. Li, E. Yilmaz, B. Chen, and T. Le
+
+Towards self-improving error diagnosis in multi-agent systems
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2026
+,
+
+pp. 2063–2077
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Li 
+et al.
+ (2025)
+
+X. Li, K. Chen, Y. Long, X. Bai, Y. Xu, and M. Zhang
+
+Generator-assistant stepwise rollback framework for large language model agent
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 17683–17700
+.
+
+Cited by: 
+§1
+.
+
+Liu 
+et al.
+ (2025)
+
+Y. Liu, M. J. Zhang, and E. Choi
+
+User feedback in human-llm dialogues: a lens to understand users but noisy as a learning signal
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 2666–2681
+.
+
+Cited by: 
+§2.2
+.
+
+Ma 
+et al.
+ (2026)
+
+M. Ma, J. Zhang, F. Yang, Y. Kang, Q. Lin, S. Rajmohan, and D. Zhang
+
+Dover: intervention-driven auto debugging for llm multi-agent systems
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2026
+, 
+pp. 28059–28087
+.
+
+Cited by: 
+§2.1
+.
+
+Ma 
+et al.
+ (2025)
+
+X. Ma, X. Xie, Y. Wang, J. Wang, B. Wu, M. Li, and Q. Wang
+
+Demystifying the lifecycle of failures in platform-orchestrated agentic workflows
+.
+
+arXiv preprint arXiv:2509.23735
+.
+
+Cited by: 
+§1
+.
+
+Madvil 
+et al.
+ (2026)
+
+N. Madvil, G. Dym, A. Mecilati, E. Dekel, J. Liberman, R. Brazilay, L. Schliesser, M. Svidlo, S. Nir, O. Shalom, 
+et al.
+
+Holistic evaluation and failure diagnosis of ai agents
+.
+
+arXiv preprint arXiv:2605.14865
+.
+
+Cited by: 
+§2.2
+.
+
+Mahato 
+et al.
+ (2024)
+
+M. Mahato, A. Kumar, K. Singh, J. Nabi, D. Saha, and K. Singh
+
+Exploring user dissatisfaction: taxonomy of implicit negative feedback in virtual assistants
+.
+
+In 
+Proceedings of the 21st International Conference on Natural Language Processing (ICON)
+,
+
+pp. 230–242
+.
+
+Cited by: 
+§2.2
+.
+
+Petrak 
+et al.
+ (2024)
+
+D. Petrak, T. T. Tran, and I. Gurevych
+
+Learning from implicit user feedback, emotions and demographic information in task-oriented and document-grounded dialogues
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2024
+,
+
+pp. 4573–4603
+.
+
+Cited by: 
+§1
+.
+
+Qin 
+et al.
+ (2024)
+
+Y. Qin, S. Liang, Y. Ye, K. Zhu, L. Yan, Y. Lu, Y. Lin, X. Cong, X. Tang, B. Qian, 
+et al.
+
+Toolllm: facilitating large language models to master 16000+ real-world apis
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2024
+, 
+pp. 9695–9717
+.
+
+Cited by: 
+§1
+.
+
+Radford 
+et al.
+ (2019)
+
+A. Radford, J. Wu, R. Child, D. Luan, D. Amodei, and I. Sutskever
+
+Language models are unsupervised multitask learners
+.
+
+OpenAI blog
+ 
+1
+ (
+8
+), 
+pp. 9
+.
+
+Cited by: 
+§1
+.
+
+Rafi 
+et al.
+ (2026)
+
+M. N. Rafi, M. Ahasanuzzaman, D. J. Kim, Z. Wang, and T. Chen
+
+FALAT: tracing failures in llm agent trajectories via dependency-guided search
+.
+
+arXiv preprint arXiv:2606.00765
+.
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2.1
+.
+
+Shah (2026)
+
+J. Shah
+
+Causal agent replay: counterfactual attribution for llm-agent failures
+.
+
+arXiv preprint arXiv:2606.08275
+.
+
+Cited by: 
+§1
+.
+
+Tandon 
+et al.
+ (2022)
+
+N. Tandon, A. Madaan, P. Clark, and Y. Yang
+
+Learning to repair: repairing model output errors after deployment using a dynamic memory of feedback
+.
+
+In 
+Findings of the Association for Computational Linguistics: NAACL 2022
+,
+
+pp. 339–352
+.
+
+Cited by: 
+§1
+.
+
+Tucker 
+et al.
+ (2024)
+
+A. D. Tucker, K. Brantley, A. Cahall, and T. Joachims
+
+Coactive learning for large language models using implicit user feedback.
+.
+
+In 
+ICML
+,
+
+pp. 48809–48822
+.
+
+Cited by: 
+§2.2
+.
+
+Wang 
+et al.
+ (2026a)
+
+Y. Wang, W. Wu, J. Wang, and Q. Wang
+
+From flat logs to causal graphs: hierarchical failure attribution for llm-based multi-agent systems
+.
+
+arXiv preprint arXiv:2602.23701
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+,
+
+§4.1
+.
+
+Wang 
+et al.
+ (2026b)
+
+Z. Wang, L. Wang, S. Jin, J. Chen, and Y. Xiao
+
+DCFA: dual-view causal-inspired attribution for failure reasoning in llm-based multi-agent systems
+.
+
+arXiv preprint arXiv:2609.04749
+.
+
+Cited by: 
+§1
+.
+
+Xia 
+et al.
+ (2026)
+
+Y. Xia, A. Gao, Y. Quan, Z. Liu, and M. Fang
+
+Who broke the system? failure localization in LLM-based multi-agent systems
+.
+
+In 
+Third Conference on Language Modeling
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Yan 
+et al.
+ (2024)
+
+J. Yan, Y. Luo, and Y. Zhang
+
+Refutebench: evaluating refuting instruction-following for large language models
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2024
+,
+
+pp. 13775–13791
+.
+
+Cited by: 
+§1
+.
+
+Yang 
+et al.
+ (2022)
+
+P. Yang, H. Huang, W. Wei, and X. Mao
+
+Toward real-life dialogue state tracking involving negative feedback utterances
+.
+
+In 
+Proceedings of the 28th ACM SIGKDD Conference on Knowledge Discovery and Data Mining
+,
+
+pp. 2222–2232
+.
+
+Cited by: 
+§2.2
+.
+
+Yao 
+et al.
+ (2023)
+
+S. Yao, J. Zhao, D. Yu, N. Du, I. Shafran, K. Narasimhan, and Y. Cao
+
+ReAct: synergizing reasoning and acting in language models
+.
+
+In 
+The Eleventh International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+Zeng 
+et al.
+ (2024)
+
+A. Zeng, M. Liu, R. Lu, B. Wang, X. Liu, Y. Dong, and J. Tang
+
+Agenttuning: enabling generalized agent abilities for llms
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2024
+,
+
+pp. 3053–3077
+.
+
+Cited by: 
+§1
+.
+
+Zhang 
+et al.
+ (2025)
+
+S. Zhang, M. Yin, J. Zhang, J. Liu, Z. Han, J. Zhang, B. Li, C. Wang, H. Wang, Y. Chen, and Q. Wu
+
+Which agent causes task failures and when? on automated failure attribution of LLM multi-agent systems
+.
+
+In 
+Proceedings of the 42nd International Conference on Machine Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+267
+, 
+pp. 76583–76599
+.
+
+Cited by: 
+§D.1
+,
+
+§1
+,
+
+§2.1
+,
+
+§4.1
+,
+
+§4.1
+.
+
+Zhang 
+et al.
+ (2026)
+
+Y. Zhang, B. Feng, C. Pei, Z. Wang, Z. Peng, X. Liu, H. Jiang, D. Ma, J. Zhang, Y. Yao, 
+et al.
+
+LongRCA bench: root-cause localization in long-horizon agent trajectories
+.
+
+arXiv preprint arXiv:2608.15242
+.
+
+Cited by: 
+§1
+.
+
+Zhao 
+et al.
+ (2026)
+
+Y. Zhao, P. K. Misra, and S. Pandey
+
+Trace: trajectory attribution for automated context engineering
+.
+
+arXiv preprint arXiv:2608.09153
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+Zhu 
+et al.
+ (2026)
+
+H. Zhu, P. Cuvin, X. Yu, C. Yan, J. Zhang, and D. Yang
+
+AutoLibra: agent metric induction from open-ended human feedback
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2026
+, 
+pp. 19310–19368
+.
+
+Cited by: 
+§1
+.
+
+Zhu 
+et al.
+ (2025)
+
+K. Zhu, Z. Liu, B. Li, M. Tian, Y. Yang, J. Zhang, P. Han, Q. Xie, F. Cui, W. Zhang, 
+et al.
+
+Where llm agents fail and how they can learn from failures
+.
+
+arXiv preprint arXiv:2509.25370
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Zhuge 
+et al.
+ (2025)
+
+M. Zhuge, C. Zhao, D. R. Ashley, W. Wang, D. Khizbullin, Y. Xiong, Z. Liu, E. Chang, R. Krishnamoorthi, Y. Tian, Y. Shi, V. Chandra, and J. Schmidhuber
+
+Agent-as-a-judge: evaluate agents with agents
+.
+
+In 
+Proceedings of the 42nd International Conference on Machine Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+267
+, 
+pp. 80569–80611
+.
+
+Cited by: 
+§2.2
+.
+

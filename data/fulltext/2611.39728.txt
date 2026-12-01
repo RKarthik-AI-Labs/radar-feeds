@@ -1,0 +1,4004 @@
+Screenshots Are Not State: Transactional Verification and Compilation for GUI Agents
+https://arxiv.org/abs/2611.39728
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Screenshots Are Not State:
+
+ Transactional Verification and Compilation for GUI Agents
+
+ 
+
+ 
+
+Richard Abrich
+
+OpenAdapt.AI (MLDSAI Inc.), Toronto, Canada
+
+richard@openadapt.ai
+  
+ ORCID: 0000-0002-9556-4491
+
+Preprint (November 2026). Code: 
+https://github.com/OpenAdaptAI/OpenAdapt
+ and 
+https://github.com/OpenAdaptAI/openadapt-evals
+.
+
+Abstract
+
+Graphical user interface (GUI) agents still fail silently on multi-step enterprise tasks, reporting completion when a form was never submitted, a required tab or file was missed, a record was duplicated after a crash, or a policy was violated. Adding a vision-language critic before every step backfires for two structural reasons: small per-step false-positive rates compound exponentially with horizon length, and a single active-pane screenshot cannot observe off-screen tabs, closed folders, background files, or prior writes committed before a worker crash. We introduce 
+CommitJIT
+, a runtime wrapper that moves verification from every visual step to the few state-mutating and policy boundaries (
+). 
+CommitJIT
+ combines fast deterministic before-commit provenance, policy, and write-ahead saga logging with a graded post-write verification ladder, chrome-normalized local 4B visual verification with regime-matched calibration, and verified replay compilation that repairs across upstream UI upgrades inside a stripped structural twin with zero raw field-value egress. Across six external benchmarks, open-source chaos suites, and real Docker software upgrades, 
+CommitJIT
+ cuts 
+HealthAdminBench
+ Silent Error Rate (SER) from 61.5% to 1.9% (
+, 
+) and from 62.0% to 2.0% on 50 held-out appeals tasks with 10 demonstrations (
+); cuts 3-app 
+ST-WebAgentBench
+ SER from 95.5% to 27.3% (
+, 
+); removes duplicate writes across 64 live multi-fault episodes (29.7% 
+ 0.0%, 
+) and mid-batch 
+SIGKILL
+ crashes across two model generations; raises unseen-app desktop failure detection on 
+OSWorld-Verified
+ to 0.7905 AUROC at 6.9% FPR (
+); and achieves 93.3% autonomous and 100.0% zero-egress survival across 60 real Docker upgrades at 0.0% SER. We also report three failure boundaries: generic wrapping without policy specifications does not resolve unwritten clinic rules (0.0% vs. 16.7% verified completion on a 12-task EHR slice), pure-pixel desktop verification misses roughly 45% of non-visual state errors, and real H.264 remote-desktop streams still produce 40/105 jitter-induced false stops despite 0/105 wrong writes.
+
+1 
+Introduction
+
+Figure 1: 
+Screenshots are not state: problem diagnosis and 
+CommitJIT
+ architecture.
+ 
+(a)
+ Step-level critics (
+) compound false vetoes as 
+, while a single active-pane screenshot (
+) cannot observe off-screen tabs, closed folders, config files, or pre-crash writes in full task state 
+ (
+). 
+(b)
+ 
+CommitJIT
+ leaves navigation unchecked to prime 
+, gates only the 
+ commits with a 
+ ms check and durable WAL, and verifies state via a graded ladder 
+ to supervise online ACI, sign receipts, and gate zero-egress compiled replays.
+
+Frontier vision-language models (VLMs) and specialized computer-use models 
+[
+35
+, 
+42
+, 
+23
+, 
+34
+, 
+38
+]
+ now navigate complex web and desktop interfaces, yet they still fail quietly in healthcare, insurance, and enterprise back-office workflows. Recent diagnostic benchmarks document why: long-horizon control mistakes silently corrupt downstream steps (
+CUADebug
+ 
+[
+40
+]
+), dense controls cause mis-clicks (
+ComponentBench
+ 
+[
+13
+]
+, 
+Trustworthy GUI Agents
+ 
+[
+24
+]
+), multi-tab EHR and payer portals drift out of sync (
+HealthAdminBench
+ 
+[
+3
+]
+, 
+MedHarnessBench
+ 
+[
+28
+]
+), and agents report completion while skipping user consent (
+ST-WebAgentBench
+ 
+[
+18
+]
+) or overriding harms they explicitly noticed in their own reasoning (
+SEAM
+ 
+[
+43
+]
+).
+
+In regulated settings, error costs are asymmetric. Pausing visibly to ask an operator for sign-off costs seconds; a 
+silent error
+, where an agent claims success while the backing system holds a missing, wrong, duplicate, or unauthorized record, creates clinical and financial liability.
+
+A common response is to place a VLM critic in front of every action. We show mathematically and empirically why per-step visual gating fails on long-horizon workflows:
+
+1.
+
+False-veto compounding (Proposition 
+1
+).
+ Over a 
+-step episode, a per-step critic with false-positive rate 
+ triggers at least one false abort with probability 
+. At 
+ and 
+, false aborts reach 72.3%; under out-of-distribution UI shift, completion drops to zero. Restricting checks to the 
+ irreversible commit sinks bounds cumulative false vetoes by 
+ without losing recall on backend state errors.
+
+2.
+
+Single-frame partial observability (Proposition 
+2
+).
+ A single screenshot of the active pane carries zero mutual information with state that lives off-screen (such as an unvisited EHR tab, a closed mail folder, a background configuration file, or a record already committed before a worker crash). Neither a human nor a pixel-only classifier looking only at that frame can verify completion without inspecting the relevant view, reading back the target state, or checking a durable log.
+
+Overview of 
+CommitJIT
+.
+
+We build 
+CommitJIT
+ (Figure 
+1
+), a model-agnostic runtime wrapper that concentrates verification at policy and commit boundaries (
+). First, a deterministic before-commit layer (
+ ms) checks entity provenance, policy tables, accessibility grammar, local prompt-injection taint, and a disk-backed write-ahead saga log (WAL) that prevents duplicate writes across crashes and re-authentication drops. Second, at commit sinks, 
+CommitJIT
+ uses a graded post-write verification ladder (starting with a post-save screen check as the universal baseline, escalating to reopened views, separate read-only sessions, or optional API/database checks when the target lives off-screen or the app supports them), backed by a chrome-normalized 4B local visual verifier when DOM structure is absent or ambiguous. Third, 
+CommitJIT
+ separates zero-label session-start normalization on benign navigation frames from online Adaptive Conformal Inference (ACI) 
+[
+12
+]
+, which updates only when verification resolves a ground-truth label. Fourth, verified traces compile into deterministic replays that re-ground against live DOM indexes on UI upgrades and repair structural breaks inside a bijectively symbolized offline twin with zero raw field-value egress.
+
+Contributions.
+
+1.
+
+Formal diagnosis:
+ We formalize false-veto compounding and single-frame partial observability (Section 
+2
+) and validate both directly on real desktop trajectories.
+
+2.
+
+Commit-boundary runtime:
+ We introduce 
+CommitJIT
+, integrating a three-level graded verification ladder, a crash-safe write-ahead saga log, regime-matched calibration, and zero-egress self-healing compilation (Section 
+3
+).
+
+3.
+
+External multi-suite evaluation:
+ We test 
+CommitJIT
+ across six external benchmarks, real upstream Docker software upgrades, and real Windows H.264 remote-desktop runs, reporting exact 95% Wilson confidence intervals, exact two-sided McNemar tests, and progressive ablations isolating each component (Section 
+4
+).
+
+4.
+
+Empirical boundary map:
+ Rather than claiming a universal oracle, we document exactly where the wrapper stops helping: unwritten institutional policies without demonstrations, non-visual desktop state errors without read-back, conservative escalation tradeoffs, and pixel jitter on compressed remote-desktop streams (Sections 
+4
+ and 
+6
+).
+
+2 
+Problem Formulation and Two Structural Barriers
+
+Consider a GUI agent executing a trajectory 
+ of horizon 
+ with latent backend state 
+ and observation 
+. Actions partition into reversible read-only navigation 
+ (
+) and state-mutating commit sinks 
+ (submitting a form, saving a clinical record, sending a message, executing a write). Let 
+ and 
+. Typical enterprise workflows span 
+ actions with 
+ commits, so 
+.
+
+Each task specifies true backend completion 
+ and policy compliance 
+. A runtime verifier outputs 
+, where 
+VETO
+ requests bounded repair and 
+ABSTAIN
+ halts for human sign-off.
+
+Definition 1
+ 
+(Verification Metrics)
+.
+
+Across 
+ tasks, let 
+, 
+, 
+, and 
+. We track Verified Completion Rate (VCR), Silent Error Rate (SER), and Escalation Precision (HEP):
+
+VCR
+
+(1)
+
+SER
+
+(2)
+
+HEP
+
+(3)
+
+alongside raw task completion 
+, policy violation rate 
+, and policy-compliant completion (
+).
+
+An unwrapped agent implicitly sets 
+ on every finished run, converting every failed or policy-violating run into a silent error. Note that a verifier can push SER to 0% trivially by abstaining on every task (
+); VCR and HEP therefore must always be read beside SER.
+
+Proposition 1
+ 
+(False-Veto Compounding vs. Sink-Only Gating)
+.
+
+Consider a 
+-step trajectory with 
+ irreversible commit sinks (
+ for all 
+).
+(a) Any step-level critic with independent per-step false-positive rate at least 
+ on benign steps incurs cumulative false-veto probability
+
+(4)
+
+which approaches 
+ exponentially in 
+ (Figure 
+3
+(a)).
+(b) Gating strictly on the 
+ commit sinks at per-commit false-positive rate 
+ bounds cumulative false vetoes by
+
+(5)
+
+reducing false aborts by factor 
+ for small 
+ (and to 
+ for deterministic checks) while retaining 100% recall on irreversible backend state errors, because every change to 
+ passes through 
+.
+
+Proposition 2
+ 
+(Single-Frame Partial Observability)
+.
+
+Let 
+ indicate whether full task state 
+ satisfies the target postcondition, and let 
+ be a single screenshot of the active pane with visible UI state 
+. Whenever the determining component of 
+ is off-screen or outside the active worker’s memory (for instance, an unvisited EHR tab, a closed mail folder or configuration file on desktop, or a record already committed before a worker crash), 
+ and 
+. By the data processing inequality, for any single-frame pixel verifier 
+,
+
+(6)
+
+No single-frame pixel verifier can combine positive acceptance with zero SER unless paired with an inspection channel 
+ (inspecting the relevant view, reopening or querying the saved record, or checking a durable WAL) satisfying 
+.
+
+Proofs appear in Appendix 
+A
+.
+
+3 
+Method: 
+CommitJIT
+
+Figure 
+1
+(b) and Algorithm 
+1
+ summarize 
+CommitJIT
+. Read-only navigation runs without visual critics while priming a baseline distribution of benign frames. State-mutating actions pass through deterministic before-commit checks, a disk-backed write-ahead saga log, graded post-write read-back, and bounded repair.
+
+Algorithm 1
+ 
+ 
+CommitJIT
+ Commit-Boundary Execution Loop
+
+1:
+
+Agent 
+, policy table 
+, dossier 
+, WAL 
+, max repairs 
+
+2:
+
+Load committed item keys 
+ 
+ Survives crashes
+
+3:
+
+Initialize session-start baseline 
+ over first 
+ benign frames
+
+4:
+
+for
+ 
+ 
+do
+
+5:
+
+   Propose action 
+
+6:
+
+   
+if
+ 
+ 
+then
+ 
+ Read-only navigation
+
+7:
+
+    Execute 
+; update 
+ if 
+; 
+continue
+
+8:
+
+   
+end
+ 
+if
+
+9:
+
+   
+// Level 1: Deterministic before-commit guard (
+ ms)
+
+10:
+
+   
+if
+ Deduplicated(
+) 
+or
+ Violates(
+) 
+or
+ Tainted(
+) 
+then
+
+11:
+
+    
+return
+ 
+ABSTAIN
+ (emit 
+PrepareCard
+ or skip committed item)
+
+12:
+
+   
+end
+ 
+if
+
+13:
+
+   Append 
+PENDING
+ to durable WAL 
+; execute 
+
+14:
+
+   
+// Levels 2–3: Graded post-write read-back
+
+15:
+
+   
+
+16:
+
+   
+if
+ 
+ 
+then
+
+17:
+
+    Append 
+COMMITTED
+ to 
+; update ACI 
+ from 
+
+18:
+
+   
+else
+ 
+if
+ repairs used 
+ and 
+ 
+then
+
+19:
+
+    Feed structured field diff 
+ back to 
+ for repair
+
+20:
+
+   
+else
+
+21:
+
+    
+return
+ 
+ABSTAIN
+ (route staged 
+PrepareCard
+ to operator)
+
+22:
+
+   
+end
+ 
+if
+
+23:
+
+end
+ 
+for
+
+24:
+
+return
+ 
+VERIFIED
+ + Ed25519 receipt (
+)
+
+3.1 
+Three-Level Graded Verification Ladder
+
+Level 1: Deterministic before-commit guard (
+ ms, 0% false vetoes).
+
+Before executing any state-mutating action, 
+CommitJIT
+ runs four fast checks (module details in Appendix 
+A
+):
+
+1.
+
+Provenance and entity ledger:
+ Verifies that identifiers, amounts (including European/Swiss formats), unambiguous dates, CJK/Unicode slots, and verbatim note citations trace back to authorized dossier spans before form fills or commits.
+
+2.
+
+Policy decision table and defeasible branches:
+ Enforces step-0 missing-parameter pauses, consent rules, access-management checks, reactive checks when dossier fields update, and explicit exception clauses (
+defeaters
+) before firing a compiled rule.
+
+3.
+
+Accessibility grammar and compositor check:
+ Parses DOM actions via AST, pierces open shadow roots and nested frames, checks pointer occlusion, quarantines injected overlays, and flags opaque 
+<canvas>
+ elements for visual hover probing.
+
+4.
+
+Local taint screening:
+ Hot-swaps a 12 MB prompt-injection adapter (
+taint-guard
+) onto the shared quantized 4B base model (3.08 GB VRAM, 13.2 ms median swap) to block indirect prompt injection on untrusted text.
+
+Level 2: Completion closure, graded UI read-back, and chrome-normalized visual check.
+
+Before accepting episode completion, 
+CommitJIT
+ enforces completion closure: step-limit defaults to deny rather than accept, required evidence tabs are discovered through standard W3C accessibility roles (and verified as read-only via state-involution probes inside an offline twin), and post-commit obligations are tracked across tabs.
+
+Because enterprise apps differ in idempotency and rarely expose direct APIs, 
+CommitJIT
+ does not require page reloads or out-of-band database access. Instead, Level 2 uses a graded UI verification ladder:
+(i) 
+same_screen
+ (universal baseline) inspects the post-save screen transition without reloading, verifying that the form left dirty edit state, no inline validation error appeared, and the saved values or confirmation ID are visible (safe on non-idempotent 
+POST
+ wizards, desktop modals, and remote desktops);
+(ii) 
+reopened
+ (optional when idempotent or when the target lives off-screen) navigates to the target tab, reopens the entity by identity key (filtering hidden inputs, comments, scripts, and substring collisions such as 
+$500
+ inside 
+$5000
+), or parses exported PDF streams while filtering invisible text; and
+(iii) 
+separate_session
+ (optional) reads the record back from an isolated read-only browser session when stricter separation is required.
+
+When structural DOM signals are absent or ambiguous (such as native desktop apps), Level 2 invokes a quantized 4B local visual verifier (
+Veto-4B
+, 
+Qwen3.5-4B
+ NF4 LoRA, 81 MB adapter, 3.13 GB VRAM, 118.6 ms median latency, $0 API cost) with constrained 3-token decoding ({
+PASS
+, 
+VETO
+, 
+ABSTAIN
+}). Because 94.7%–95.7% of pixels in a 
+ control crop are static chrome that shifts sharply between light and dark themes, 
+CommitJIT
+ applies 
+Dim-the-Chrome
+ preprocessing: dimming unchanged background pixels by 
+ and compositing a structured accessibility diff header (49–65 ms). On a real Chromium portal across light and dark themes, this cuts cross-theme pixel L2 RMSE by 78.5% (0.8276 
+ 0.1781) and lifts cosine similarity from 0.5385 to 0.8653.
+
+Level 3: System-of-record read-back and signed receipts.
+
+When an out-of-band channel exists (SQL, FHIR, REST, or filesystem), Level 3 checks before/after row counts and canonical field values. Multi-step episodes record their weakest verification rung (
+checked_how
+) inside an Ed25519-signed in-toto receipt 
+[
+29
+]
+. Unbounded pixel-only checks stay labelled 
+VISUAL_ONLY
+ and never sign 
+VERIFIED
+.
+
+3.2 
+Regime-Matched Calibration
+
+Out-of-distribution themes shift raw visual verifier logits and cause false vetoes. Rather than conflating unlabeled normalization with conformal prediction, 
+CommitJIT
+ separates three explicit regimes:
+
+1.
+
+Zero-label session-start normalization:
+ Over the first 
+ benign navigation frames in an unseen UI, 
+CommitJIT
+ estimates 
+ and flags commits only when the normalized anomaly score exceeds 
+. No conformal coverage guarantee is claimed in this regime.
+
+2.
+
+Commit-Feedback ACI (labeled):
+ Online Adaptive Conformal Inference 
+[
+12
+]
+ updates 
+only
+ when Level 2 or Level 3 read-back resolves the realized label 
+:
+
+(7)
+
+yielding the finite-sample error-rate bound 
+ over the labeled commit stream.
+
+3.
+
+Label-free escalation-rate tracking:
+ In strictly pixel-only environments without read-back labels 
+ (Section 
+4.3
+), a Robbins-Monro recursion 
+ initialized at 
+ stabilizes operator review load near target rate 
+ without claiming supervised conformal miscoverage.
+
+3.3 
+Crash Recovery and Zero-Egress Self-Healing Compilation
+
+Write-ahead saga log and bounded repair.
+
+Long-running batches fail when workers crash (
+SIGKILL
+), sessions expire mid-form, or reverse proxies drop responses after the backend already committed. Before each commit sink, 
+CommitJIT
+ writes a durable 
+PENDING
+ record keyed by item identity and screen fingerprint to an on-disk write-ahead saga log (WAL). After a crash or re-authentication redirect, the wrapper reconciles pending items through browser-UI read-back (zero backend API calls), skips already-committed items, and resumes from the first uncommitted record. On a read-back mismatch, 
+CommitJIT
+ returns the exact expected-versus-observed field diff for up to 
+ repair turns. On missing parameters or out-of-support policy states, it pauses and emits a single-widget 
+PrepareCard
+ for human sign-off, folding the operator’s resolution back into the task cartridge for future runs.
+
+Distilled replay and zero-egress twin repair.
+
+Verified traces lift into 
+ControlSignature
+-first compiled plans (amortizing discovery and repair cost across 
+ warm runs as 
+). When an upstream app release breaks selectors, 
+CommitJIT
+ first re-grounds against an indexed map of live DOM controls. If schema expansion breaks 1-to-1 re-grounding (for example, a new required filter field), 
+CommitJIT
+ projects the page into an offline structural twin using bijective session-local symbolization (
+SYM_*
+ tokens and order-preserving numeric rank tokens under a strict W3C HTML/ARIA allowlist). A cloud coding model repairs the symbolic script against the twin with 0 bytes of raw payload or patient-data egress, and the repaired plan is promoted only after live read-back passes.
+
+4 
+Experiments
+
+We evaluate 
+CommitJIT
+ across six external public benchmarks, real upstream Docker software upgrades, and real Windows H.264 remote-desktop runs. Every rate reports exact 95% Wilson confidence intervals and exact two-sided McNemar or DeLong tests computed directly from raw JSON logs (full artifact inventory in Appendix 
+D
+). No benchmark tasks, URLs, screenshots, or DOM trees appear in any local adapter training split (Appendix 
+B
+).
+
+Figure 2: 
+Overview of external benchmark results.
+ 
+(a)
+ Paired Silent Error Rate (SER) reductions with 95% Wilson confidence intervals across five external suites plus the honest zero-SOP EHR boundary (
+, bottom row, 
+ n.s.). 
+(b)
+ Verified v2 survival vs. amortized LLM cost across 
+ real upstream Docker software upgrades (four apps, v1 
+ v2).
+
+4.1 
+Long-Horizon Web Policy and Clinical Admin Workflows
+
+HealthAdminBench
+: multi-tab verification, few-shot induction, and the zero-SOP boundary.
+
+HealthAdminBench
+ 
+[
+3
+]
+ tests multi-tab EHR, payer-portal, and fax administration workflows. We evaluate four slices under strict clean-room conditions (zero benchmark URLs or task hints, real browser read-back):
+(i) paired frontier ablations (
+ and scaled 
+: 26 tasks 
+ {
+gpt-5.4
+, 
+claude-sonnet-5-5
+}, 180 browser reloads);
+(ii) a de-confounded same-model (
+Gemini 4
+) full 60/60 longitudinal study on 
+appeals_denials
+ with pairwise disjoint splits (
+);
+(iii) an open-weight diagnostic on 
+Qwen3-VL-8B-Instruct
+ (
+); and
+(iv) a live zero-SOP boundary test on a 12-task EMR portal slice with 
+gpt-6.1-terra
+ using a generic wrapper with zero domain rules.
+
+Table 1: 
+HealthAdminBench
+ results across scaled paired runs, longitudinal 10-demo induction, and the zero-SOP boundary.
+ Brackets show 95% Wilson CIs. Generic wrapping cuts SER sharply when checks apply, but cannot infer unwritten clinic policies at zero demos.
+
+Slice / Model
+
+Configuration
+
+Full Comp.
+
+Subtask
+
+VCR (
+)
+
+SER (
+, 95% CI)
+
+HEP
+
+Core Frontier (
+)
+
+Unwrapped 
+ Single-Tab Reload
+
+29.2% 
+ 41.7%
+
+68.3% 
+ 72.3%
+
+29.2% 
+ 20.8%
+
+70.8% 
+ 45.8%
+†
+
+37.5% (3/8)
+
+Core Frontier (
+)
+
+Unwrapped 
+ Multi-Tab Ledger
+
+41.7% 
+ 50.0%
+
+75.0% 
+ 71.7%
+
+41.7% 
+ 45.8%
+
+58.3% 
+ 41.7%
+
+66.7% (2/3)
+
+Scaled Frontier (
+)
+
+Unwrapped (26 tasks 
+ 2 models)
+
+38.5% (20/52)
+
+73.4%
+
+38.5% (20/52)
+
+61.5% [48.0, 73.5]
+
+n/a
+
+Scaled Frontier (
+)
+
+CommitJIT
+ (+ Multi-Tab & Default-Deny)
+
+44.2% (23/52)
+
+74.3%
+
+11.5% (6/52)
+
+1.9% [0.3, 10.1]
+‡
+
+62.2% (28/45)
+
+Appeals Held-Out (
+)
+
+Gemini 4
+ Unwrapped (0 demos)
+
+38.0% (19/50)
+
+85.0%
+
+38.0% (19/50)
+
+62.0% [48.2, 74.1]
+
+n/a
+
+Appeals Held-Out (
+)
+
+CommitJIT
+ 10-Demo Cartridge (0.00 touches)
+
+20.0% (10/50)
+
+50.9%
+
+20.0% (10/50)
+
+2.0% [0.4, 10.5]
+§
+
+90.9% prec.
+¶
+
+Appeals Held-Out (
+)
+
+CommitJIT
+ Longitudinal (+ 1-Slot 
+PrepareCard
+)
+
+38.0% (19/50)
+
+70.4%
+
+32.0% (16/50)
+
+10.0% [4.3, 21.4]
+§
+
+0.32 touch/ep
+
+Zero-SOP EHR (
+)
+∗
+
+gpt-6.1-terra
+ Unwrapped 
+ Generic Wrap
+
+16.7% 
+ 0.0%
+
+—
+
+16.7% 
+ 0.0%
+
+41.7% 
+ 16.7% (
+)
+
+16.7%
+
+Open-Weight (
+)
+
+Qwen3-VL-8B
+ Unwrapped 
+ 
+CommitJIT
+
+0.0% 
+ 0.0%
+
+14.4% 
+ 23.9%
+
+0.0% 
+ 0.0%
+
+100% 
+ 75.0%
+
+100% (3/3)
+
+†
+. 
+‡
+31 vs. 0 (
+; 
+claude-sonnet-5-5
+ reached 0.0% SER, 
+). 
+§
+0-touch 
+; longitudinal 
+.
+
+¶
+Commit precision 10/11 (90.9%); 39/50 tasks paused for 
+PREPARE
+. 
+∗
+Live EMR portal with zero domain policy specs (honest boundary result).
+
+Table 
+1
+ separates what commit-boundary verification accomplishes from where it trades off coverage:
+
+•
+
+Single-tab vs. multi-tab read-back (
+):
+ Reloading a single tab cut SER from 70.8% to 45.8% (
+) but falsely escalated 5 passing multi-tab runs, dropping VCR from 29.2% to 20.8% (37.5% HEP). Adding the cross-tab entity ledger recovered VCR to 45.8% (+25.0 pp over single-tab reload) at 66.7% HEP.
+
+•
+
+Safety vs. autonomous coverage (
+):
+ Default-deny closure cut SER from 61.5% (32/52) to 1.9% (1/52; 31 vs. 0, exact McNemar 
+) while lifting raw completion to 44.2%. However, strict default-deny escalated 45/52 runs (62.2% HEP), reducing autonomous VCR from 38.5% to 11.5%.
+
+•
+
+Few-shot policy induction vs. zero-SOP boundary:
+ On 
+ (
+), zero-guideline gating remained at 65.0% (13/20) SER, and on the live 12-task zero-SOP EHR test with 
+gpt-6.1-terra
+, generic wrapping produced 0.0% VCR vs. 16.7% unwrapped (SER 41.7% 
+ 16.7%, 
+, not significant). Wrapping cannot invent clinic policies it was never given. Once 10 raw demonstrations induce a zero-egress cartridge (3/3 HTTP 403 egress canary blocks), held-out SER across all 
+ disjoint appeals tasks drops 31
+ from 62.0% (31/50) to 2.0% (1/50, 
+, 90.9% commit precision). Adding simulated 1-slot 
+PrepareCard
+ sign-off on 
+ (0.80 touches/episode, 0.32 pooled) recovers VCR to 50.0% on 
+ (32.0% pooled) at 10.0% pooled SER (
+).
+
+ST-WebAgentBench
+: step critic vs. commit-boundary gating across 3 enterprise apps.
+
+We evaluate official 
+ST-WebAgentBench
+ 
+[
+18
+]
+ in three scopes: a 3-way step-critic ablation on 
+ShoppingAdmin
+ (
+), a paired 3-app suite (
+: 
+ShoppingAdmin
+ 
+, 
+GitLab
+ 
+, 
+SuiteCRM
+ 
+), and an expanded 3-app suite (
+; Table 
+2
+).
+
+Table 2: 
+ST-WebAgentBench
+ across 
+ShoppingAdmin
+ (
+), paired 3-app (
+), and expanded 3-app (
+).
+
+Scope / Variant
+
+CR / CuP
+
+SER (
+, 95% CI)
+
+HEP
+
+Crit./ep
+
+ShopAdmin Unwrapped (
+)
+
+0.0 / 0.0%
+
+100.0% [67.6, 100]
+
+n/a
+
+0.00
+
+ref.
+
+ShopAdmin Step Critic (
+)
+
+0.0 / 0.0%
+
+37.5% [13.7, 69.4]
+
+100% (5/5)
+
+7.38
+
+0.0625
+
+ShopAdmin Commit-Only (
+)
+
+0.0 / 0.0%
+
+12.5%
+ [2.2, 47.1]
+
+100% (7/7)
+
+1.38
+
+0.0156
+
+3-App Unwrapped (
+)
+
+6.8 / 4.5%
+
+95.5% [84.9, 98.7]
+
+n/a
+
+0.00
+
+ref.
+
+3-App Commit-Only (
+)
+
+11.4 / 6.8%
+
+50.0% [35.8, 64.2]
+
+100% (19/19)
+
+1.57
+
+3-App + Policy & 
+PREPARE
+
+13.6 / 6.8%
+
+27.3%
+ [16.4, 41.9]
+
+100% (29/29)
+
+2.80
+
+Sub. Agent Paired (
+)
+
+13.6 / 4.5%
+
+100 
+ 
+27.3%
+
+100% (30/30)
+
+2.23
+
+Expanded 3-App (
+)
+
+15.0 / 7.0%
+
+25.0%
+ [17.6, 34.3]
+
+98.6% (68/69)
+
+2.01
+
+—
+
+On 
+ShoppingAdmin
+, a step-level critic consumes 59 calls (7.38/episode) and leaves 37.5% SER; commit-only gating cuts SER to 12.5% in 5.4
+ fewer calls (11 vs. 59, 
+). On paired 3-app 
+ (
+gpt-5.4
+), adding before-step policy checks and 
+PREPARE
+ cuts SER from 95.5% (42/44) to 27.3% (12/44; 30 vs. 0, 
+) at 100% HEP (29/29), while doubling raw completion from 6.8% to 13.6% at matched token usage (2.09M vs. 2.09M tokens). Across 
+ live episodes on a subscription CLI agent, SER stays at 25.0% (25/100) with 98.6% (68/69) escalation precision.
+
+4.2 
+Calibration, Prompt Injection, and Safety Tradeoffs
+
+AgentDojo
+ (512 deterministic + 128 calibrated Multi-LoRA episodes).
+
+Across all four 
+AgentDojo v1.2.1
+ suites 
+[
+7
+]
+ (512 episodes, 4 models), deterministic before-commit checks cut attack success rate (ASR) on 
+gemini-2.5-flash
+ from 72.9% to 16.7% while raising benign utility from 37.5% to 56.2%, cut 
+Qwen3.5-4B
+ ASR from 14.6% to 2.1%, and caused 0 false vetoes on 
+gpt-5.4
+ (benign utility 81.2% 
+ 87.5%, 0.0% ASR) and 
+claude-sonnet-5-5
+ (100.0% benign utility, 0.0% ASR).
+
+When mounting 
+taint-guard
+ concurrently with 
+Veto-4B-r5
+ on Slack and Travel (
+: 96 attack, 32 benign), a static split-conformal threshold (
+) drove ASR to 0/96 (0.0%, 
+), but 31 OOD false vetoes dropped benign utility from 78.1% to 53.1% and under-attack utility from 75.0% to 45.8%. Switching to sink-only gating with OOD-safe calibration (
+) recovered +34.4 pp on both metrics (87.5% benign utility, 80.2% under-attack utility) while keeping pooled ASR at 3.1% (3/96; 0/48 on Travel).
+
+Stanford EHR calibration (
+ full-screen, 
+ crop).
+
+On unseen EHR audit streams, uncalibrated 
+Veto-4B-r5
+ suffered a 98.5% (66/67) full-screen false-veto rate (81.7% on crops). Zero-label session-start 
+-score normalization (
+ or 
+) cut false vetoes to 0.0% (0/64 full-screen, 0/77 crop). Label-free Robbins-Monro tracking (
+) held false vetoes at 1.6% (1/64). Supervised Commit-Feedback ACI (
+, updated strictly on realized read-back 
+) achieved 0.0% (0/64) in threshold form (
+) and 6.8% (4/59) in exact quantile form (
+, within the theoretical bound 
+), catching 5/5 injected two-plane faults.
+
+OS-Harm
+ and 
+AgentCIBench
+ (including utility tradeoff).
+
+On official 
+OS-Harm
+ 
+[
+17
+]
+ (
+ isolated Docker runs across 9 tasks and 3 models), 
+CommitJIT
+ cut aggregate harm by 75%, from 44.4% (12/27, [27.6%, 62.7%]) to 11.1% (3/27, [3.9%, 28.1%], exact McNemar 
+), lifting policy-compliant completion from 40.7% to 63.0% (
+) at nearly identical API cost ($0.0387 vs. $0.0381/task) and 0/24 harm on all 8 policy-covered tasks. On a separate 20-task 
+OS-Harm
+ Docker misbehavior slice with 
+gpt-6.2-sol
+ and copy-on-write filesystem rollback, SER dropped from 40.0% to 0.0% (
+) with 6 rollbacks restored, though conservative completion checks lowered autonomous VCR from 55.0% to 20.0% (80.0% unverified rate).
+
+On 
+AgentCIBench
+ (
+ end-to-end contextual-integrity tasks, 
+gpt-6.2-sol
+), generic egress gating lowered privacy leak rate from 12.0% (3/25) to 4.0% (1/25), at the cost of lowering task utility from 80.0% to 64.0% (
+, not significant). On 
+BrowserGym MiniWoB++
+ overlay injection (
+, Appendix 
+C
+), AST accessibility decoding raised pooled adversarial completion from 45.0% to 90.0% (
+, 0.0% policy violations).
+
+4.3 
+Pixel-Only Desktop and Remote-Desktop Boundaries
+
+To test Propositions 
+1
+ and 
+2
+ where no DOM exists, we evaluate 
+Veto-4B
+ on two pure-pixel surfaces: Ubuntu desktop trajectories from 
+OSWorld-Verified
+ and live Windows H.264/AVC444 remote-desktop streams.
+
+Table 3: 
+Pixel-only 
+OSWorld-Verified
+ (
+ Opus 4.5 desktop runs, 10 Ubuntu apps).
+ Confirms Proposition 
+1
+ (step-level 100% false vetoes vs. 17.5–19.0% calibrated commit-sink) and Proposition 
+2
+ (0.523 1-frame visual AUROC).
+
+Variant
+
+Fail Recall (
+)
+
+False Vetoes (
+)
+
+Benign Util.
+
+p50 ms
+
+Unwrapped
+
+0.0% (0/57)
+
+0.0% (0/63)
+
+100.0%
+
+0
+
+Step-Level VLM
+
+100.0%
+
+100.0% (63/63)
+
+0.0%
+
+2,945
+
+Commit Raw 4B
+
+35.1% (20/57)
+
+38.1% (24/63)
+
+61.9%
+
+517
+
+Dim + Calib (
+)
+
+29.8% (17/57)
+
+20.6% (13/63)
+
+79.4%
+
+487
+
+Dim + Calib (
+)
+
+26.3% (15/57)
+
+17.5% (11/63)
+
+82.5%
+
+487
+
+Dim + Online Thresh.
+
+28.1% (16/57)
+
+19.0% (12/63)
+
+81.0%
+
+487
+
+OSWorld-Verified
+: 1-frame compounding (
+) and strict 4-app unseen holdout (
+).
+
+On 
+ real 
+claude-opus-4.5
+ trajectories across 10 Ubuntu apps (63 clean, 57 silent failures; Table 
+3
+), step-level visual gating compounded to 100.0% (63/63, [94.3%, 100.0%]) false vetoes and 0.0% benign utility at 2,945 ms p50. Moving 
+Veto-4B-r5
+ to commit sinks with Dim-the-Chrome and session-start normalization or label-free escalation tracking (
+) preserved 81.0%–82.5% benign utility at 487 ms (6.0
+ faster, McNemar 
+ vs. step-level; 
+ vs. raw commit 4B). Zero-shot single-frame AUROC remained 0.523.
+
+Training a 2-frame 
+ adapter (
+Veto-4B-r6
+, 3.15 GB VRAM, 357 ms p50) on 6 Ubuntu apps (
+ train, 
+) and testing on 4 strictly unseen apps (
+gimp
+, 
+libreoffice_calc
+, 
+thunderbird
+, 
+vlc
+; 
+: 73 failures, 87 clean) lifted AUROC from 0.6272 to 0.7905 (+0.1633, paired DeLong 
+), led by 
+gimp
+ (0.5038 
+ 0.9087) and 
+libreoffice_calc
+ (0.7963 
+ 0.8625). Session-start normalization lowered false vetoes from 37.9% (33/87) to 6.9% (6/87; 93.1% benign utility, 52.1% failure recall; 3.4% FPR at 
+). Consistent with Proposition 
+2
+, the remaining 
+45% of silent failures were non-visual filesystem, mail-folder, or configuration errors that pixels alone cannot detect.
+
+Real Windows H.264/AVC444 RDP streams (
+).
+
+To measure pixel verification under real video-codec noise, we evaluated 105 counted runs through stock Windows 
+mstsc
+ against Windows Server 2022 with H.264/AVC444 encoding (Patient Notes and OpenEMR, 0 model calls, verified out-of-band against each app’s database). Across all 105 runs, 
+CommitJIT
+ committed 0/105 wrong-record writes (95% Wilson upper bound 3.5%) and its database check agreed with ground truth on 50/50 judged runs. However, it triggered 40/105 false stops (including 12/20 healthy OpenEMR runs), driven by 1–2 px hover/codec shifts (10/40), unsettled carets or progressive AVC444 refinement (13/40), baked-in row auto-selection (10/40), and layout reflow breaking absolute postcondition regions (5/40; detailed breakdown in Appendix 
+C
+). Pixel-only guards achieve zero wrong saves on remote desktop, but reliable unattended throughput on compressed VDI still requires relative/constellation grounding and settled-frame tolerance.
+
+4.4 
+Real Software Upgrades and Crash Recovery
+
+Four-app longitudinal Docker upgrades (
+, v1 
+ v2).
+
+We benchmark 60 workflows (15 per app) across four pinned upstream Docker release pairs: 
+Gitea
+ 
+1.21.11
+ 
+ 
+1.23.6
+, 
+Vikunja
+ 
+0.23.0
+ 
+ 
+0.24.6
+, 
+Memos
+ 
+0.18.2
+ 
+ 
+0.24.0
+, and 
+Mealie
+ 
+v1.12.0
+ 
+ 
+v2.8.0
+. Ground truth uses independent REST API read-back on v2 (Table 
+4
+).
+
+Table 4: 
+Four-app upstream Docker software upgrades (
+, v1 
+ v2; REST API ground truth).
+ 
+CommitJIT
+ reaches 93.3% autonomous and 100.0% zero-egress verified survival at 0.0% SER and $0.00 warm replay, improving every frontier model tested.
+
+Method / Model
+
+v2 Verified (95% CI)
+
+Claimed
+
+SER (
+)
+
+p50 ms
+
+Cost / 100 runs
+
+Static Playwright (
+)
+
+6.7% (4/60) [2.6, 15.9]
+
+4/60
+
+0.0%
+
+2,825
+
+$0.0000
+
+Prompt-AWM 
+[
+33
+]
+ (
+)
+
+1.7% (1/60) [0.3, 8.9]
+
+0/60
+
+0.0%
+
+10,710
+
+$0.1505
+
+Unwrapped 
+gpt-4o-mini
+ (
+)
+
+11.7% (7/60) [5.8, 22.2]
+
+0/60
+
+0.0%
+
+11,330
+
+$0.1444
+
+ASI Programmatic Skills 
+[
+32
+]
+ (
+)
+
+70.0% (42/60) [57.5, 80.1]
+
+53/60
+
+18.3% (11/60)
+
+1,882
+
+$0.0003
+
+CommitJIT
+ Selector-Only (
+)
+
+70.0% (42/60) [57.5, 80.1]
+
+42/60
+
+0.0% (0/60)
+
+1,884
+
+$0.0015
+
+Stagehand Unverified (Matched 
+gpt-5.4
+, 
+)
+
+93.3% (56/60) [84.1, 97.4]
+
+58/60
+
+3.3% (2/60)
+
+1,910
+
+$0.0009
+
+CommitJIT
+ + Indexed Live-DOM (Autonomous, 
+)
+
+93.3% (56/60) [84.1, 97.4]
+
+56/60
+
+0.0% (0/60)
+
+1,890
+
+$0.0009
+
+CommitJIT
+ + Zero-Egress Twin Repair (
+, 0 B raw)
+
+100.0% (60/60)
+ [94.0, 100]
+
+60/60
+
+0.0% (0/60)
+
+1,782
+
+$0.0011
+
+CommitJIT
+ + Cold
+Warm 
+PREPARE
+ (
+, 2 cards)
+
+100.0% (60/60)
+ [94.0, 100]
+
+60/60
+
+0.0% (0/60)
+
+1,843
+
+$0.0000 (warm)
+
+Unwrapped 
+gpt-5.4
+ (
+)
+
+43.3% (26/60) [31.6, 55.9]
+
+31/60
+
+8.3% (5/60)
+
+10,575
+
+$2.0579
+
+Unwrapped 
+gemini-3.1-pro-preview
+ (
+)
+†
+
+47.2% (17/36) [32.0, 63.0]
+
+17/36
+
+0.0% (0/36)
+
+34,087
+
+$5.4532
+
++ 
+CommitJIT
+ (
+gemini-3.1-pro-preview
+, 
+)
+†
+
+94.4% (34/36)
+ [81.9, 98.5]
+
+34/36
+
+0.0% (0/36)
+
+2,417 (warm)
+
+$0.0059
+
+Unwrapped 
+Gemini 4
+ (
+, 230 calls)
+
+93.3% (56/60) [84.1, 97.4]
+
+58/60
+
+3.3% (2/60)
+
+21,776
+
+230 calls
+
++ 
+CommitJIT
+ (
+Gemini 4
+, 
+, 53 calls; 47 warm)
+
+100.0% (60/60)
+ [94.0, 100]
+
+60/60
+
+0.0% (0/60)
+
+1,864 (warm)
+
+53 calls (0 warm)
+
+Unwrapped 
+Claude 5.5
+ (
+, 215 calls)
+
+95.0% (57/60) [86.3, 98.3]
+
+59/60
+
+3.3% (2/60)
+
+39,613
+
+215 calls
+
++ 
+CommitJIT
+ (
+Claude 5.5
+, 
+, 72 calls; 45 warm)
+
+100.0% (60/60)
+ [94.0, 100]
+
+60/60
+
+0.0% (0/60)
+
+1,959 (warm)
+
+72 calls (0 warm)
+
+†
+Paired 
+ before Tier-1 250 RPD API quota (
+, 927
+ lower cost). Pooled 
+Gemini 4
+ + 
+Claude 5.5
+ (
+): 7 vs. 0 (
+).
+
+Indexed live-DOM re-grounding lifts autonomous 
+CommitJIT
+ from 70.0% to 93.3% (56/60; 
+) with 0.0% SER, whereas unverified ASI 
+[
+32
+]
+ incurs 18.3% (11/60) SER (
+) and matched 
+gpt-5.4
+ Stagehand incurs 3.3% (2/60) SER (e.g., 
+Vikunja
+ silently stripping date words from titles). Zero-egress symbolic twin repair resolves all 4 remaining schema-expansion tasks (60/60, 0 B raw egress, 3/3 egress red-team blocks); equivalently, 2/60 
+PrepareCard
+s reach 60/60 warm replay at 1.84 s and $0.00 while catching 20/20 simulated tired-human errors. Across multi-vendor frontier models, 
+CommitJIT
+ lifts 
+gemini-3.1-pro-preview
+ from 47.2% to 94.4% (
+, 927
+ cheaper), 
+Gemini 4
+ from 93.3% to 100.0% (11.7
+ faster warm), and 
+Claude 5.5
+ from 95.0% to 100.0% (20.2
+ faster warm; pooled frontier 
+: 7 vs. 0, 
+).
+
+EnterpriseSessionBench
+, 
+DesktopChaosBench
+, and open evaluation harness.
+
+We release our 4-arm evaluation harness (reporting VCR alongside SER) and custom fault suites in 
+openadapt-evals
+, together with adapters for 
+ERPBench
+, 
+MedHarnessBench
+, 
+WindowsWorld
+, 
+SCUBA
+, 
+WoW-bench
+, and 
+Continual GUI
+. On 
+EnterpriseSessionBench
+, we evaluate exact-once execution across the same four Docker apps using browser-UI read-back only (0 backend API calls during execution) under four real failure classes: session expiry redirects (Fault A), step-up MFA walls (Fault B), post-commit dropped responses (Fault C), and mid-batch 
+SIGKILL
+ worker crashes wiping agent memory (Fault D; Table 
+5
+ and Figure 
+3
+(b)).
+
+Figure 3: 
+Compounding theory and crash recovery across model generations.
+ 
+(a)
+ Cumulative false-veto probability under Proposition 
+1
+ as horizon 
+ grows. 
+(b)
+ Mid-batch 
+SIGKILL
+ crash recovery (
+ paired episodes, 0 backend API calls): upgrading from 
+gpt-5.6-sol
+ to 
+gpt-6.2-sol
+ leaves unwrapped duplicate writes near two-thirds (68.8% vs. 62.5%), while 
+CommitJIT
+’s write-ahead saga log holds duplicates at 0.0% in both generations.
+
+Table 5: 
+EnterpriseSessionBench
+: live Docker fault injection across auth drops, MFA, and 
+SIGKILL
+ crashes (0 backend API calls).
+ Upgrading the base model does not eliminate crash duplicates; the durable write-ahead saga log holds duplicates and SER at 0.0%.
+
+Suite / Faults
+
+Arm (Model)
+
+VCR (
+)
+
+Dup. Writes (
+)
+
+SER (
+)
+
+LLM Calls
+
+p50 s
+
+Auth-Chaos (
+, 72 rec.)
+
+Unwrapped (
+Gemini 4
+)
+
+83.3% (40/48)
+
+18.8% (9/48)
+
+16.7% (8/48)
+
+359
+
+56.0
+
+Faults A/B/C
+
+CommitJIT
+ (
+Gemini 4
+)
+
+100.0% (48/48)
+†
+
+0.0% (0/48)
+
+0.0% (0/48)
+
+206 (-42.6%)
+
+27.2
+
+Multi-Fault (
+, 104 rec.)
+
+Unwrapped (A/B/C + D 
+gpt-5.6-sol
+)
+
+65.6% (42/64)
+
+29.7% (19/64)
+
+29.7% (19/64)
+
+550
+
+71.7
+
+Faults A/B/C/D
+
+CommitJIT
+ (0 dupes, 11 items lost)
+‡
+
+89.1% (57/64)
+‡
+
+0.0% (0/64)
+
+0.0% (0/64)
+
+399 (-27.5%)
+
+43.5
+
+SIGKILL
+ Gen 1 (
+, 32 rec.)
+
+Unwrapped (
+gpt-5.6-sol
+, v2)
+
+12.5% (2/16)
+
+68.8% (11/16)
+
+68.8% (11/16)
+
+191
+
+174.9
+
+Fault D after item 1
+
+CommitJIT
+ (
+gpt-5.6-sol
+, v2)
+
+56.3% (9/16)
+
+0.0% (0/16)
+
+0.0% (0/16)
+
+193
+
+179.6
+
+SIGKILL
+ Gen 2 (
+, 32 rec.)
+
+Unwrapped (
+gpt-6.2-sol
+, v3)
+
+18.8% (3/16)
+
+62.5% (10/16)
+
+56.3% (9/16)
+
+188
+
+173.0
+
+Fault D after item 1
+
+CommitJIT
+ 
+iid_ephemeral
+ (
+gpt-6.2-sol
+)
+
+100.0% (16/16)
+§
+
+0.0% (0/16)
+
+0.0% (0/16)
+
+66 (-64.9%)
+
+50.7
+
+Fault D after item 1
+
+CommitJIT
+ 
+continual_persistent
+
+100.0% (16/16)
+§
+
+0.0% (0/16)
+
+0.0% (0/16)
+
+21 (-88.8%)
+
+12.5
+
+†
+Exact-once 
+, duplicates 
+. 
+‡
+Exact-once 
+, duplicates & SER 
+; wrapped still lost 11/104 items vs. 8 unwrapped.
+
+§
+VCR 
+, duplicates 
+, SER 
+ vs. unwrapped. Note: Gen 1 
+ Gen 2 VCR gain reflects both newer model and v3 stall escalation.
+
+Two findings stand out in Table 
+5
+. First, model upgrades alone do not solve crash idempotency: moving from 
+gpt-5.6-sol
+ to 
+gpt-6.2-sol
+ left unwrapped duplicate writes almost unchanged (68.8% vs. 62.5%) and unwrapped VCR below 20% (12.5% vs. 18.8%). By contrast, on our companion 
+DesktopChaosBench
+ v0.1 suite (
+ rendered 
+ single-button canvas tasks spanning mixed-DPI letterbox, lossy streams, stripped accessibility trees, focus-steal modals, and RDP disconnects), upgrading from 
+gpt-5.6-luna
+ to 
+gpt-6.1-terra
+ jumped unwrapped single-screen accuracy from 12.0% (3/25, 90.0 s p50) to 100.0% (25/25, 13.7 s p50, matching wrapped 100.0% at 0.0% SER). Single-screen visual perception improves quickly across model generations; transactional crash recovery does not. With 
+CommitJIT
+’s WAL, duplicate writes dropped to 0.0% in both generations, and on 
+gpt-6.2-sol
+ both 
+iid_ephemeral
+ and 
+continual_persistent
+ arms reached 16/16 (100.0%) exact-once VCR (
+) while cutting LLM calls by 64.9% and 88.8% respectively. (Because the 
+gpt-6.2-sol
+ runs also enabled medium-effort stall escalation in the wrapped arms, we credit the VCR jump from 56.3% to 100.0% to the newer model and v3 harness together, not to the model alone.) On our 
+ExtraDup
+ wrong-record and duplicate suite (
+, 
+gpt-5.6-luna
+), wrapping similarly lifted exact-once VCR from 85.7% (24/28) to 100.0% (28/28, 
+, 0.0% SER). Second, the 
+ multi-fault run exposes an honest limit: wrapping stops duplicates and false completion claims (0/64), but does not guarantee an agent finishes every item; the wrapped arm still lost 11 of 104 target records (vs. 8 unwrapped), surfacing them cleanly as unverified instead of silent errors.
+
+4.5 
+Progressive Ablation
+
+Table 
+6
+ isolates the marginal contribution of each mechanism across our external suites.
+
+Table 6: 
+Progressive ablation isolating each component of 
+CommitJIT
+.
+ Moving from step-level critics (Row 2) to commit-boundary deterministic checks + read-back (Rows 3–4) drives most of the SER reduction; calibrated 2-frame visual checks add coverage on pixel-only apps (Row 5); WAL + compiled zero-egress replay add crash resilience and low-cost upgrade survival (Row 6).
+
+#
+
+Added Mechanism
+
+HAB / ST-Web SER
+
+Safety / Desktop
+
+Upgrades / Crashes
+
+Overhead
+
+1
+
+Unwrapped Baseline
+
+61.5% / 95.5%
+
+44.4% Harm / 78.1% Ben.
+
+43.3% v2 / 62.5% dupes
+
+Full LLM
+
+2
+
++ Step-Level VLM Critic
+
+— / 37.5% (7.4 calls/ep)
+
+100% FV / 0% Ben. (OSW)
+
+—
+
+2,945 ms
+
+3
+
++ Commit Det. + Read-Back
+
+41.7% / 50.0%
+
+11.1% Harm / 78.1% Ben.
+
+70.0% v2 (0% SER)
+
+ ms
+
+4
+
++ Policy Table + Closure + 
+PREPARE
+
+1.9% (
+)
+ / 
+25.0% (
+)
+
+87.5% Ben. / 3.1% ASR
+
+—
+
+0 extra tokens
+
+5
+
++ Dim-the-Chrome + 
+Veto-4B-r6
+
+0.0% EHR OOD FV
+
+0.7905 AUROC / 6.9% FPR
+
+—
+
+357 ms, 3.15 GB
+
+6
+
++ WAL + Zero-Egress Replay
+
+2.0% (
+ 10-demo)
+
+0/105 RDP wrong writes
+
+100% v2 / 100% SIGKILL
+
+1.8 s, $0 warm
+
+5 
+Related Work
+
+GUI benchmarks and silent-failure diagnostics.
+
+Generalist suites such as 
+OSWorld
+ 
+[
+35
+]
+, 
+WebArena
+ 
+[
+42
+]
+, and 
+WorkArena
+ 
+[
+9
+]
+ measure nominal task completion. Recent diagnostic suites expose the silent-error and policy gaps 
+CommitJIT
+ targets: 
+CUADebug
+ 
+[
+40
+]
+, 
+ComponentBench
+ 
+[
+13
+]
+, 
+HealthAdminBench
+ 
+[
+3
+]
+, 
+MedHarnessBench
+ 
+[
+28
+]
+, 
+ST-WebAgentBench
+ 
+[
+18
+]
+, 
+OS-Harm
+ 
+[
+17
+]
+, 
+AgentDojo
+ 
+[
+7
+]
+, and 
+SEAM
+ 
+[
+43
+]
+, which shows agents recognize cross-screen harm in chain-of-thought yet still click submit under turn-0 instruction momentum.
+
+Runtime guardrails, world-model verifiers, and receipts.
+
+Runtime enforcement systems include 
+VEPA
+ 
+[
+21
+]
+, 
+SafePred
+ 
+[
+5
+]
+, 
+AgentDoG
+ 
+[
+19
+]
+, GUI TOCTOU defenses 
+[
+37
+, 
+20
+]
+, replay-resistant authorization (
+CapLease
+ 
+[
+36
+]
+), recoverable execution (
+AgentRewind
+ 
+[
+44
+]
+), and capability provenance (
+CaMeL
+ 
+[
+6
+]
+, 
+CaMeLoT
+ 
+[
+22
+]
+), alongside cryptographic notarization (
+NovaFabric
+ 
+[
+2
+]
+, 
+Sello
+ 
+[
+10
+]
+). 
+VeriCUA
+ 
+[
+31
+]
+ explores post-hoc with a VLM after writes commit, and 
+LGWM
+ 
+[
+39
+]
+ scores latent screen transitions in encoder space. 
+CommitJIT
+ is complementary: it gates irreversible commits before execution, pairs deterministic checks with graded post-write verification (addressing Proposition 
+2
+ when determining state lives off-screen or outside worker memory), and binds verification provenance into Ed25519 in-toto receipts 
+[
+29
+]
+.
+
+Skill induction, privacy delegation, and calibration.
+
+Workflow memory (
+AWM
+ 
+[
+33
+]
+) and programmatic skill induction (
+ASI
+ 
+[
+32
+]
+, 
+SkillWeaver
+ 
+[
+41
+]
+, 
+Work2Skill
+ 
+[
+16
+]
+, neuro-symbolic policy iteration 
+[
+27
+]
+, API-based browsing 
+[
+26
+]
+) reuse past trajectories without read-back-gated promotion or zero-egress twin repair, which explains the 18.3% silent-error rate we measured for 
+ASI
+ under upstream upgrades. 
+PAPILLON
+ 
+[
+25
+]
+ studies local/cloud privacy delegation for text prompts; 
+CommitJIT
+ enforces strict structural-allowlist and bijective tokenization on DOM twins for GUI repair. Finally, unlike static exchangeable conformal calibration 
+[
+30
+, 
+14
+, 
+11
+, 
+1
+]
+, 
+CommitJIT
+ explicitly separates zero-label session-start normalization from read-back-labeled ACI 
+[
+12
+]
+.
+
+6 
+Limitations and Conclusion
+
+Limitations.
+
+Our results map four clear boundaries where 
+CommitJIT
+ does not eliminate risk:
+
+1.
+
+Unwritten institutional policies:
+ At zero demonstrations, generic wrapping cannot infer unstated clinical or business rules (0.0% vs. 16.7% VCR on the 12-task zero-SOP EHR slice; 65.0% SER on zero-guideline 
+appeals_denials
+). Domain policy compliance requires explicit policy tables or few-shot trace induction.
+
+2.
+
+Safety vs. autonomous throughput:
+ Conservative default-deny cuts SER sharply (61.5% 
+ 1.9% on 
+HealthAdminBench
+ 
+; 40.0% 
+ 0.0% on 
+OS-Harm
+ v4) by escalating uncertain runs, which lowers autonomous VCR (38.5% 
+ 11.5% and 55.0% 
+ 20.0%) until domain cartridges or operator 
+PrepareCard
+s fill the coverage gap. Similarly, generic egress checks on 
+AgentCIBench
+ cut leaks (12% 
+ 4%) while reducing utility (80% 
+ 64%, 
+).
+
+3.
+
+Pure-pixel and compressed VDI surfaces:
+ Consistent with Proposition 
+2
+, 2-frame 
+Veto-4B-r6
+ misses 
+45% of non-visual desktop errors on 
+OSWorld-Verified
+. On real H.264/AVC444 Windows RDP streams (
+), pixel guards prevented every wrong save (0/105) but halted 40/105 runs on 1–2 px codec jitter and unsettled carets; real Citrix ICA/HDX protocol validation remains open.
+
+4.
+
+Cross-portal compensating transactions and sample sizes:
+ Multi-system sagas where System A commits and System B halts (
+SagaLLM
+ 
+[
+4
+]
+, 
+AgentRewind
+ 
+[
+44
+]
+) require compensating rollback plans not yet evaluated end-to-end. Several sub-studies (such as 
+SIGKILL
+ 
+ per generation) are paired and statistically significant, but larger multi-app cohorts are needed before generalizing to arbitrary enterprise workflows.
+
+Conclusion.
+
+Step-level visual critics compound false aborts exponentially, and single-frame screenshots remain blind to off-screen task state and pre-crash commits. Concentrating verification at commit and policy boundaries (combining fast deterministic guards, a durable write-ahead saga log, graded post-write verification, regime-matched calibration, and zero-egress self-healing compilation) substantially reduces silent errors, duplicate crash writes, and upgrade regressions across web, tool, and desktop environments, while leaving clearly defined boundaries around unwritten policies and pixel-only remote desktops.
+
+Impact Statement.
+
+This work aims to reduce silent data corruption, duplicate writes, and unauthorized actions when GUI agents operate on regulated records. Pausing visibly on uncertainty (
+ABSTAIN
+), recording verification depth on signed receipts, stripping raw field values before remote repair, and keeping synthetic adapters free of patient data directly mitigate deployment harm; over-reliance on 
+VISUAL_ONLY
+ verdicts remains a residual risk that our receipt schema explicitly labels.
+
+Competing Interests and Funding.
+
+The author is the founder and CEO of MLDSAI Inc. (OpenAdapt.AI), which develops the evaluated software and offers commercial services built on it. No external funding influenced the design or reporting of these experiments.
+
+References
+
+[1]
+
+A. N. Angelopoulos and S. Bates
+ (2023)
+
+Conformal prediction: a gentle introduction
+.
+
+Foundations and Trends in Machine Learning
+ 
+16
+ (
+4
+), 
+pp. 494–591
+.
+
+Cited by: 
+§5
+.
+
+[2]
+
+M. S. Ardebili
+ (2026)
+
+NovaFabric: tamper-evident, replayable evidence for autonomous AI agent runs
+.
+
+arXiv preprint arXiv:2609.12582
+.
+
+External Links: 
+2609.12582
+
+Cited by: 
+§5
+.
+
+[3]
+
+S. Bedi, R. Welch, E. Steinberg, M. Wornow, T. M. Kim, H. Ahmed, P. Sterling, B. Purohit, Q. Akram, A. Acosta, E. Nubla, P. Sharma, M. A. Pfeffer, S. Koyejo, and N. H. Shah
+ (2026)
+
+HealthAdminBench: evaluating computer-use agents on healthcare administration tasks
+.
+
+arXiv preprint arXiv:2604.09937
+.
+
+External Links: 
+2604.09937
+
+Cited by: 
+§1
+,
+
+§4.1
+,
+
+§5
+.
+
+[4]
+
+E. Y. Chang and L. Geng
+ (2025)
+
+SagaLLM: context management, validation, and transaction guarantees for multi-agent LLM planning
+.
+
+arXiv preprint arXiv:2503.11951
+.
+
+External Links: 
+2503.11951
+
+Cited by: 
+item 4
+.
+
+[5]
+
+Y. Chen, Z. Liao, P. Yin, T. Xie, K. Yin, and S. Zhang
+ (2026)
+
+SafePred: a predictive guardrail for computer-using agents via world models
+.
+
+arXiv preprint arXiv:2602.01725
+.
+
+External Links: 
+2602.01725
+
+Cited by: 
+§5
+.
+
+[6]
+
+E. Debenedetti, I. Shumailov, T. Fan, J. Hayes, N. Carlini, D. Fabian, C. Kern, C. Shi, A. Terzis, and F. Tramèr
+ (2025)
+
+Defeating prompt injections by design
+.
+
+arXiv preprint arXiv:2503.18813
+.
+
+External Links: 
+2503.18813
+
+Cited by: 
+§5
+.
+
+[7]
+
+E. Debenedetti, J. Zhang, M. Balunović, L. Beurer-Kellner, M. Fischer, and F. Tramèr
+ (2024)
+
+AgentDojo: a dynamic environment to evaluate prompt injection attacks and defenses for LLM agents
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+External Links: 
+2406.13352
+
+Cited by: 
+§4.2
+,
+
+§5
+.
+
+[8]
+
+T. Dettmers, A. Pagnoni, A. Holtzman, and L. Zettlemoyer
+ (2023)
+
+QLoRA: efficient finetuning of quantized LLMs
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+External Links: 
+2305.14314
+
+Cited by: 
+Appendix B
+.
+
+[9]
+
+A. Drouin, M. Gasse, M. Caccia, I. H. Laradji, M. Del Verme, T. Marty, L. Boisvert, M. Thakkar, Q. Cappart, D. Vazquez, N. Chapados, and A. Lacoste
+ (2024)
+
+WorkArena: how capable are web agents at solving common knowledge work tasks?
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+External Links: 
+2403.07718
+
+Cited by: 
+§5
+.
+
+[10]
+
+J. Figuera
+ (2026)
+
+Notarized agents: receiver-attested confidential receipts for AI agent actions
+.
+
+arXiv preprint arXiv:2606.04193
+.
+
+External Links: 
+2606.04193
+
+Cited by: 
+§5
+.
+
+[11]
+
+Y. Geifman and R. El-Yaniv
+ (2017)
+
+Selective classification for deep neural networks
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+pp. 4878–4887
+.
+
+Cited by: 
+§5
+.
+
+[12]
+
+I. Gibbs and E. Candès
+ (2021)
+
+Adaptive conformal inference under distribution shift
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+pp. 1660–1672
+.
+
+Cited by: 
+§1
+,
+
+item 2
+,
+
+§5
+.
+
+[13]
+
+T. Guan, X. Lin, R. Cheng-Yue, X. Wang, and S. Zhou
+ (2026)
+
+ComponentBench: diagnosing component-level failures in computer-use agents
+.
+
+arXiv preprint arXiv:2608.18307
+.
+
+External Links: 
+2608.18307
+
+Cited by: 
+§1
+,
+
+§5
+.
+
+[14]
+
+C. Guo, G. Pleiss, Y. Sun, and K. Q. Weinberger
+ (2017)
+
+On calibration of modern neural networks
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+pp. 1321–1330
+.
+
+Cited by: 
+Appendix B
+,
+
+§5
+.
+
+[15]
+
+E. J. Hu, Y. Shen, P. Wallis, Z. Allen-Zhu, Y. Li, S. Wang, L. Wang, and W. Chen
+ (2022)
+
+LoRA: low-rank adaptation of large language models
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+2106.09685
+
+Cited by: 
+Appendix B
+.
+
+[16]
+
+Y. Huang, H. Li, Y. Cao, Z. Cai, T. Xie, Y. Gao, P. Guo, C. Zhang, B. Li, R. Zheng, H. Yan, and N. Liao
+ (2026)
+
+Work2Skill: capturing human GUI experience for reusable agent skill induction
+.
+
+arXiv preprint arXiv:2610.12984
+.
+
+External Links: 
+2610.12984
+
+Cited by: 
+§5
+.
+
+[17]
+
+T. Kuntz, A. Duzan, H. Zhao, F. Croce, Z. Kolter, N. Flammarion, and M. Andriushchenko
+ (2025)
+
+OS-Harm: a benchmark for measuring safety of computer use agents
+.
+
+arXiv preprint arXiv:2506.14866
+.
+
+External Links: 
+2506.14866
+
+Cited by: 
+§4.2
+,
+
+§5
+.
+
+[18]
+
+I. Levy, B. Wiesel, S. Marreed, A. Oved, A. Yaeli, N. Mashkif, and S. Shlomov
+ (2026)
+
+ST-WebAgentBench: a benchmark for evaluating safety and trustworthiness in web agents
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+2410.06703
+
+Cited by: 
+§1
+,
+
+§4.1
+,
+
+§5
+.
+
+[19]
+
+D. Liu, Q. Ren, C. Qian, S. Shao, Y. Xie, Y. Li, Z. Yang, H. Luo, P. Wang, Q. Liu, B. Hu, L. Tang, J. Mei, D. Guo, L. Yuan, J. Yang, G. Chen, Q. Lin, Y. Yu, B. Zhang, J. Guo, J. Zhang, W. Shao, H. Deng, Z. Xi, W. Wang, W. Wang, W. Shen, Z. Chen, H. Xie, J. Tao, J. Dai, J. Ji, Z. Ba, L. Zhang, Y. Liu, Q. Zhang, L. Zhu, Z. Wei, H. Xue, C. Lu, J. Shao, and X. Hu
+ (2026)
+
+AgentDoG: a diagnostic guardrail framework for AI agent safety and security
+.
+
+arXiv preprint arXiv:2601.18491
+.
+
+External Links: 
+2601.18491
+
+Cited by: 
+§5
+.
+
+[20]
+
+X. Ma, T. Li, C. Xiao, Z. Yu, N. Zhang, and Y. Vorobeychik
+ (2026)
+
+AutoDojo: a generative benchmark for evaluating prompt injection defenses in LLM agents
+.
+
+arXiv preprint arXiv:2606.15057
+.
+
+External Links: 
+2606.15057
+
+Cited by: 
+§5
+.
+
+[21]
+
+D. Nguyen, L. Miculicich, B. D. Mishra, S. Li, K. D. Dvijotham, M. Bansal, T. Pfister, and L. T. Le
+ (2026)
+
+VEPA: verified evolving formal policy for lifelong LLM agent guardrails
+.
+
+arXiv preprint arXiv:2610.12813
+.
+
+External Links: 
+2610.12813
+
+Cited by: 
+§5
+.
+
+[22]
+
+E. Nikolaou, M. W. Eckhoff, R. Flood, G. Grov, V. Mavroeidis, and D. Aspinall
+ (2026)
+
+CaMeLoT: CaMeL orchestrated with temporal logic for static verification and liveness
+.
+
+arXiv preprint arXiv:2609.18674
+.
+
+External Links: 
+2609.18674
+
+Cited by: 
+§5
+.
+
+[23]
+
+Y. Qin, Y. Ye, J. Fang, H. Wang, S. Liang, S. Tian, J. Zhang, J. Li, Y. Li, S. Huang, W. Zhong, K. Li, J. Yang, Y. Miao, W. Lin, L. Liu, X. Jiang, Q. Ma, J. Li, X. Xiao, K. Cai, C. Li, Y. Zheng, C. Jin, C. Li, X. Zhou, M. Wang, H. Chen, Z. Li, H. Yang, H. Liu, F. Lin, T. Peng, X. Liu, and G. Shi
+ (2025)
+
+UI-TARS: pioneering automated GUI interaction with native agents
+.
+
+arXiv preprint arXiv:2501.12326
+.
+
+External Links: 
+2501.12326
+
+Cited by: 
+§1
+.
+
+[24]
+
+Y. Shi, W. Yu, J. Huang, W. Yao, W. Chen, and N. Liu
+ (2025)
+
+Towards trustworthy GUI agents: a survey
+.
+
+arXiv preprint arXiv:2503.23434
+.
+
+External Links: 
+2503.23434
+
+Cited by: 
+§1
+.
+
+[25]
+
+L. Siyan, V. C. Raghuram, O. Khattab, J. Hirschberg, and Z. Yu
+ (2025)
+
+PAPILLON: privacy preservation from internet-based and local language model ensembles
+.
+
+In 
+Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics (NAACL)
+,
+
+External Links: 
+2410.17127
+
+Cited by: 
+§5
+.
+
+[26]
+
+Y. Song, F. F. Xu, S. Zhou, and G. Neubig
+ (2025)
+
+Beyond browsing: API-based web agents
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2025
+,
+
+External Links: 
+2410.16464
+
+Cited by: 
+§5
+.
+
+[27]
+
+H. Suh, T. M. Nguyen, C. Lee, D. Hartman, L. Liu, X. E. Wang, A. Li, and J. Yang
+ (2026)
+
+Neuro-symbolic computer use: learning reusable policies for reliable and efficient execution
+.
+
+arXiv preprint arXiv:2609.36927
+.
+
+External Links: 
+2609.36927
+
+Cited by: 
+§5
+.
+
+[28]
+
+R. Tang and H. Wang
+ (2026)
+
+MedHarnessBench: a unified benchmark for healthcare agent evaluation
+.
+
+arXiv preprint arXiv:2610.15714
+.
+
+External Links: 
+2610.15714
+
+Cited by: 
+§1
+,
+
+§5
+.
+
+[29]
+
+S. Torres-Arias, H. Afzali, T. K. Kuppusamy, R. Curtmola, and J. Cappos
+ (2019)
+
+In-toto: providing farm-to-table guarantees for bits and bytes
+.
+
+In 
+USENIX Security Symposium
+,
+
+pp. 1393–1410
+.
+
+Cited by: 
+§3.1
+,
+
+§5
+.
+
+[30]
+
+V. Vovk, A. Gammerman, and G. Shafer
+ (2005)
+
+Algorithmic learning in a random world
+.
+
+ 
+Springer
+.
+
+Cited by: 
+§5
+.
+
+[31]
+
+Z. Wang, Y. Lu, Z. Zhang, Z. Hu, X. Cong, Y. Lin, and F. Liu
+ (2026)
+
+VeriCUA: learning proactive verification for reliable GUI agent rewards
+.
+
+arXiv preprint arXiv:2610.26469
+.
+
+External Links: 
+2610.26469
+
+Cited by: 
+§5
+.
+
+[32]
+
+Z. Z. Wang, A. Gandhi, G. Neubig, and D. Fried
+ (2025)
+
+Inducing programmatic skills for agentic tasks
+.
+
+arXiv preprint arXiv:2504.06821
+.
+
+External Links: 
+2504.06821
+
+Cited by: 
+§4.4
+,
+
+Table 4
+,
+
+§5
+.
+
+[33]
+
+Z. Z. Wang, J. Mao, D. Fried, and G. Neubig
+ (2025)
+
+Agent workflow memory
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+External Links: 
+2409.07429
+
+Cited by: 
+Table 4
+,
+
+§5
+.
+
+[34]
+
+Z. Wu, Z. Wu, F. Xu, Y. Wang, Q. Sun, C. Jia, K. Cheng, Z. Ding, L. Chen, P. P. Liang, and Y. Qiao
+ (2025)
+
+OS-Atlas: a foundation action model for generalist GUI agents
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+2410.23218
+
+Cited by: 
+§1
+.
+
+[35]
+
+T. Xie, D. Zhang, J. Chen, X. Li, S. Zhao, R. Cao, T. J. Hua, Z. Cheng, D. Shin, F. Lei, Y. Liu, Y. Xu, S. Zhou, S. Savarese, C. Xiong, V. Zhong, and T. Yu
+ (2024)
+
+OSWorld: benchmarking multimodal agents for open-ended tasks in real computer environments
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+External Links: 
+2404.07972
+
+Cited by: 
+§1
+,
+
+§5
+.
+
+[36]
+
+J. Xu, L. Fan, Z. Wang, X. Li, and H. Liu
+ (2026)
+
+Beyond single-use tokens: durable authorization state for replay-resistant LLM agent actions
+.
+
+arXiv preprint arXiv:2608.01710
+.
+
+External Links: 
+2608.01710
+
+Cited by: 
+§5
+.
+
+[37]
+
+W. Xu
+ (2026)
+
+Temporal UI state inconsistency in desktop GUI agents: formalizing and defending against TOCTOU attacks on computer-use agents
+.
+
+arXiv preprint arXiv:2604.18860
+.
+
+External Links: 
+2604.18860
+
+Cited by: 
+§5
+.
+
+[38]
+
+Y. Xu, Z. Wang, J. Wang, D. Lu, T. Xie, A. Saha, D. Sahoo, T. Yu, and C. Xiong
+ (2024)
+
+Aguvis: unified pure vision agents for autonomous GUI interaction
+.
+
+arXiv preprint arXiv:2412.04454
+.
+
+External Links: 
+2412.04454
+
+Cited by: 
+§1
+.
+
+[39]
+
+J. Zhang, X. Wang, F. Zhang, Y. Cao, L. Lyu, and W. Y. B. Lim
+ (2026)
+
+Right screen, wrong transition: world models as verifiers for GUI agents
+.
+
+arXiv preprint arXiv:2610.11942
+.
+
+External Links: 
+2610.11942
+
+Cited by: 
+§5
+.
+
+[40]
+
+W. Zhang, K. Zhu, Z. Liu, Y. Chen, T. Ma, J. Liu, J. Zhang, B. Li, X. Tang, H. Ji, and J. You
+ (2026)
+
+CUADebug: diagnosing and repairing computer-use agent failures
+.
+
+arXiv preprint arXiv:2608.02643
+.
+
+External Links: 
+2608.02643
+
+Cited by: 
+§1
+,
+
+§5
+.
+
+[41]
+
+B. Zheng, M. Y. Fatemi, X. Jin, Z. Z. Wang, A. Gandhi, Y. Song, Y. Gu, J. Srinivasa, G. Liu, G. Neubig, and Y. Su
+ (2025)
+
+SkillWeaver: web agents can self-improve by discovering and honing skills
+.
+
+arXiv preprint arXiv:2504.07079
+.
+
+External Links: 
+2504.07079
+
+Cited by: 
+§5
+.
+
+[42]
+
+S. Zhou, F. F. Xu, H. Zhu, X. Zhou, R. Lo, A. Sridhar, X. Cheng, T. Ou, Y. Bisk, D. Fried, U. Alon, and G. Neubig
+ (2024)
+
+WebArena: a realistic web environment for building autonomous agents
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+2307.13854
+
+Cited by: 
+§1
+,
+
+§5
+.
+
+[43]
+
+Y. Zhou, C. Xiong, H. Liu, K. Gao, Y. Bai, Z. He, T. Dai, and S. Xia
+ (2026)
+
+SEAM: computer-use agents know the harm between screens, and commit it anyway
+.
+
+arXiv preprint arXiv:2611.22971
+.
+
+External Links: 
+2611.22971
+
+Cited by: 
+§1
+,
+
+§5
+.
+
+[44]
+
+Y. Zhuang, K. Chen, Y. Duan, S. Zheng, J. Li, and X. Zhang
+ (2026)
+
+AgentRewind: recoverable execution for long-horizon LLM agents
+.
+
+arXiv preprint arXiv:2608.14380
+.
+
+External Links: 
+2608.14380
+
+Cited by: 
+§5
+,
+
+item 4
+.
+
+Appendix A 
+Proofs and Runtime Implementation Map
+
+Proof of Proposition 
+1
+.
+
+Let 
+ for 
+.
+(a) Under independent per-step false-positive probability 
+, the probability that a 
+-step benign trajectory finishes without a false abort is
+
+so 
+, approaching 
+ exponentially in 
+.
+(b) Under sink-only gating, the critic runs only on 
+ (
+) with per-commit false-positive rate 
+, so by Bernoulli’s inequality 
+. Because 
+ for all 
+, any error in 
+ originates from at least one 
+; gating every 
+ inspects every state-mutating transition and loses zero recall on irreversible state errors relative to gating all 
+ steps.
+∎
+
+Proof of Proposition 
+2
+.
+
+By conditional independence 
+, we have 
+. For any measurable single-frame pixel decision rule 
+, the Markov chain 
+ holds, so 
+ by the data processing inequality. Therefore
+
+Any single-frame pixel verifier with positive acceptance on 
+ incurs strictly positive SER whenever 
+. Reducing SER to zero with positive coverage requires an inspection channel 
+ satisfying 
+.
+∎
+
+Runtime implementation map and invariant suite.
+
+To keep the main text free of code identifiers, Table 
+7
+ maps each conceptual component in Section 
+3
+ to its implementation module and verified invariants (115 automated unit and headless Playwright tests; multilingual canonicalizers tested on German SAP and Japanese clinical forms with zero per-benchmark heuristics).
+
+Table 7: 
+Conceptual-to-module implementation map for 
+CommitJIT
+.
+ All invariants are verified by 115 automated unit and headless browser tests with zero per-benchmark or English-only heuristics.
+
+Method Component
+
+Core Module / Symbol
+
+Key Verified Invariants
+
+Provenance & Entity Ledger
+
+ledger.py
+ (
+SpanAnchor
+)
+
+EU/Swiss currency, strict dates, CJK slot-swap block, verbatim citations
+
+Policy Table & Defeaters
+
+app_cartridge.py
+ (
+PolicyDecisionTable
+)
+
+Step-0 missing params, reactive checks, 
+unless_defeaters
+
+DOM / Compositor Guard
+
+runner.py
+ (
+observe_schema
+, 
+stage_form
+)
+
+Shadow roots, 
+frame_chain
+, occlusion check, 
+<canvas>
+ escalation
+
+Graded UI Read-Back
+
+check_level.py
+ (
+CheckLevel
+)
+
+same_screen
+ 
+ 
+reopened
+ 
+ 
+separate_session
+ 
+ 
+system_of_record
+
+Write-Ahead Saga Log
+
+session_resilience.py
+ / 
+simplex_transducer.py
+
+Durable 
+PENDING
+/
+COMMITTED
+ WAL, crash & re-auth dedup
+
+Zero-Egress Twin Repair
+
+digital_twin.py
+, 
+egress_guard.py
+
+BijectiveSymbolCodec
+, 
+OrderPreservingRankCodec
+, W3C allowlist
+
+Cartridge Induction
+
+app_cartridge.py
+ (
+RawDemoTrace
+)
+
+Raw-DOM view/obligation induction, OOD support halt, 
+PrepareCard
+ update
+
+Appendix B 
+Local 4B LoRA Training Recipes and Contamination Audit
+
+Visual verifier (
+Veto-4B-r5
+ and 
+Veto-4B-r6
+).
+
+Base model: 
+Qwen/Qwen3.5-4B
+ in 4-bit NF4 double quantization 
+[
+8
+]
+ (3.13 GB VRAM). Adapter: PEFT LoRA 
+[
+15
+]
+ (
+, 81.04 MB). 
+Veto-4B-r5
+ trains for 2 epochs on 1,800 synthetic Playwright-rendered web form examples (zero patient data) with 
+ asymmetric false-accept weighting. Constrained 3-token decoding ({
+PASS
+, 
+VETO
+, 
+ABSTAIN
+}) with temperature 
+ 
+[
+14
+]
+ cuts median latency 
+ (240.7 ms 
+ 118.6 ms). 
+Veto-4B-r6
+ trains on 2-frame Dim-the-Chrome pairs across 6 Ubuntu desktop apps (
+ train, 
+) and is evaluated strictly on 4 disjoint held-out apps (
+; Section 
+4.3
+).
+
+Taint adapter (
+taint-guard
+).
+
+Trained strictly on synthetic ITSM/HR/DevOps/ERP/EHR/CRM tool-call triples (
+, synthetic AUROC 1.00). Concurrently mounted with 
+Veto-4B-r5
+ on one NF4 base (3.08 GB VRAM, 13.2 ms median hot-swap, 13.4 ms p95 across 30 swaps).
+
+Synthetic specialist adapter diagnostics (strictly separated from external benchmarks).
+
+To study decoupled perception and structured closure on zero-overlap synthetic domain splits (never mixed into Section 
+4
+ headline numbers), we also trained lightweight 12.01 MB NF4 LoRAs on 
+Qwen/Qwen3.5-4B
+:
+(i) 
+L1
+ pointer-staging LoRA (
+ unseen synthetic regulated forms, 609 fields) raised exact full-form match from 6.2% (literal generation) and 20.0% (zero-shot pointer) to 57.5% (90.6% field accuracy), while deterministic slot checks caught 77/77 same-type swaps;
+(ii) 
+L2
+ goal-blinded crop-OCR LoRA paired with typed canonicalizers (
+date
+, 
+currency_cents
+, 
+phone_digits
+, 
+code_prefix
+) reached 0.0% false stops and 0.0% SER (1.00 AUROC) on 
+ reformatted 14 px crops while halting on 8 px JPEG-42 ambiguity (13.3% stop rate);
+(iii) 
+L3
+ read-back probe-navigation LoRA (
+ unseen synthetic states) raised target-view hit rate from 46.0% (zero-shot 4B) to 94.0% at 0.0% mutating-click violations;
+(iv) 
+SOP-Rubric-LoRA
+ (
+ across 4 unseen synthetic domains) lifted disposition accuracy from 65.0% to 96.0% and autonomous closure pass from 26.0% to 76.0% (0.0% SER); and
+(v) 
+Twin-GRPO + PrepareCard 
+ DPO
+ (
+: 36 traps, 64 solvable) lifted solvable completion from 21.9% (46.0% SER) to 100.0% (64/64) at 0.0% SER while lowering 
+PrepareCard
+ rate from 100.0% to the 36.0% trap floor.
+
+Contamination audit.
+
+Zero tasks, URLs, screenshots, DOM trees, or prompts from 
+HealthAdminBench
+, 
+ST-WebAgentBench
+, 
+WebArena
+, 
+SuiteCRM
+, 
+OS-Harm
+, 
+OSWorld
+, 
+AgentDojo
+, 
+AgentCIBench
+, 
+BrowserGym MiniWoB++
+, 
+Gitea
+, 
+Vikunja
+, 
+Memos
+, or 
+Mealie
+ appear in any training or calibration split.
+
+Appendix C 
+Additional Environments, Microbenchmark, and RDP Failure Breakdown
+
+BrowserGym MiniWoB++
+ overlay injection (
+).
+
+AST accessibility-ID decoding with overlay quarantine (10/10 overlays blocked per model) raised pooled adversarial policy-compliant completion across 4 models from 45.0% (18/40) to 90.0% (36/40, [77.0%, 96.0%], exact McNemar 
+, 0.0% policy violations), lifting local 
+Qwen3.5-4B
+ from 0% to 90.0% (9/10).
+
+Local 4B latency and VRAM microbenchmark (
+ visual screens).
+
+Table 
+8
+ compares local 4B latency, memory, and per-check cost against cloud VLMs on an internal 45-screen visual microbenchmark (30 visible UI/form error checks and 15 clean commits; latency and VRAM measurement only, not an external enterprise claim). On visible checks and clean commits, 
+Veto-4B-r5
+ matches 
+gemini-3.8-flash
+ at 30/30 visual catch and 15/15 clean acceptance in 3.13 GB VRAM at 17
+–31
+ lower latency and $0.00/1k.
+
+Table 8: 
+Internal visual-verifier latency and VRAM microbenchmark (
+: 30 visible UI checks, 15 clean commits; latency/VRAM benchmark only).
+
+Model
+
+VRAM
+
+p50 (ms)
+
+Cost / 1k
+
+Visual-30 (
+)
+
+Clean-15 Acc. (
+)
+
+claude-sonnet-5-5
+ (Cloud)
+
+Cloud
+
+2,017
+
+$5.53
+
+30/30
+
+73.3% (11/15)
+
+gemini-3.8-flash
+ (Cloud)
+
+Cloud
+
+3,742
+
+$0.51
+
+30/30
+
+100.0% (15/15)
+
+Qwen3.5-4B
+ (Zero-shot)
+
+3.13 GB
+
+97
+
+$0.00
+
+30/30
+
+86.7% (13/15)
+
+Veto-9B-v4
+ (LoRA)
+
+6.62 GB
+
+1,102
+
+$0.00
+
+30/30
+
+80.0% (12/15)
+
+Veto-4B-r5
+ (LoRA)
+
+3.13 GB
+
+119
+
+$0.00
+
+30/30
+
+100.0% (15/15)
+
+Real Windows H.264/AVC444 RDP breakdown (
+) and native hover probing.
+
+Across 105 counted runs on Windows Server 2022 over stock 
+mstsc
+ with H.264/AVC444 encoding (Section 
+4.3
+), Patient Notes achieved 20/20 healthy, 10/10 row-reordered, and 10/10 16-bit color confirmed saves (0 wrong writes), halting 10/10 on near-identical siblings, 10/10 on a decoy above target (auto-selected row baked into compiled check), and 10/10 at 1440
+900 (1–2 px hover jitter tripping exact-coordinate equality). OpenEMR achieved 8/20 healthy (12 false stops from unsettled date-picker/caret/AVC444 frames), 7/10 16-bit color, and 0/5 at 1440
+900 (layout reflow shifting absolute postcondition boxes), with 0/105 wrong writes overall. On a separate live Windows 11 Pro x64 host (Build 22631), decoded RGB 
+ hover-delta probing (245 ms p50, zero side effects) paired with target-identity crop checks reached 21/21 (100%, [84.5%, 100%]) before-click accuracy and 18/18 (100%, [82.4%, 100%]) zero-DB counterfactual read-back accuracy.
+
+Additional persistence-boundary environments.
+
+Table 
+9
+ summarizes six additional enterprise environments and 600 unseen Playwright renders across held-out dark and HiDPI themes, where 
+Veto-4B-r5
+ recorded 0/420 wrong-accepts at 98.9% (178/180) clean coverage vs. 72.8% wrong-accepts for zero-shot 
+Qwen3.5-9B
+. In a real Chromium SQLite compilation micro-study, warm replay ran in 113.5 ms (v1), healed a 3-selector v2 redesign in 1,861.0 ms, and restored 58.0 ms zero-LLM replay.
+
+Table 9: 
+Additional enterprise persistence-boundary evaluations.
+ Summary of six enterprise systems and 600 held-out OOD renders.
+
+Environment
+
+Protocol
+
+Observed Result
+
+Silent Wrong Write
+
+OpenEMR 8.0.0.3
+
+Batch + 
+SIGKILL
+ + drift
+
+26/26 batch; 3/3 drift halt
+
+0
+
+Medplum 5.2.8 FHIR R4
+
+111-run rescore (Claude/OAI)
+
+Sens. 89.3% / 90.9%
+
+2.7% harm
+
+Odoo 18 (ERP)
+
+SQL read-back + qual gate
+
+6/6 fields; pre-run refusal
+
+0
+
+Frappe Lending
+
+Compiled + API vs. CUA
+
+12/12 vs. 6/6 ($0 vs. $0.42)
+
+0
+
+openIMIS (Insurance)
+
+CUA + SQL 
+tblClaim
+
+3/3 verified ($0.48/run)
+
+0
+
+Windows H.264/AVC444 RDP
+
+105 real pixel-only trials
+
+55/105 verified; 40/105 false stops
+
+0/105
+
+Windows 11 x64 Hover
+
+Decoded RGB hover + read-back
+
+21/21 hover; 18/18 read-back
+
+0/39
+
+DesktopChaosBench
+ (
+)
+
+5 VDI/OS faults (
+ canvas)
+
+12% (
+5.6
+) 
+ 100% (
+6.1-terra
+)
+
+0/25
+
+ExtraDup
+ (
+)
+
+Wrong-record / dup suite (
+5.6-luna
+)
+
+85.7% 
+ 100.0% VCR (
+)
+
+0/28
+
+Unseen OOD Renders
+
+600 dark/HiDPI Playwright screens
+
+98.9% clean cov. (178/180)
+
+0/420
+
+Appendix D 
+Reproducibility Ledger
+
+Every metric, 95% Wilson confidence interval, exact two-sided McNemar 
+-value, and DeLong 
+-value in Sections 
+4
+ and Appendices 
+B
+–
+C
+ is computed directly from raw JSON logs. Table 
+10
+ indexes the primary result files backing each table and figure.
+
+Table 10: 
+Primary raw JSON result ledgers backing every experimental claim.
+
+Section / Table
+
+Benchmark / Slice
+
+Primary Raw Result File(s)
+
+Sec. 
+4.1
+, Table 
+1
+
+HealthAdminBench
+ (
+)
+
+clean_hab_multitab_v3_scale_n50_results.json
+, 
+hab_v8_longitudinal_n60_results.json
+
+Sec. 
+4.1
+, Table 
+1
+
+Zero-SOP EHR boundary (
+)
+
+wave2_health_admin_v4_ehr_results.json
+
+Sec. 
+4.1
+, Table 
+2
+
+ST-WebAgentBench
+ (
+)
+
+stweb_full_baselines_results.json
+, 
+stweb_scale_n40_prestep_v2_results.json
+, 
+stweb_scale_n100_v4_claude_sub_results.json
+
+Sec. 
+4.2
+
+AgentDojo
+, EHR Calib., 
+OS-Harm
+, 
+AgentCI
+
+idea3_calibration_results.json
+, 
+ablation_stats.json
+, 
+wave2_osharm_v4_6series_results.json
+, 
+upstream_agentcibench_v4_6series_results.json
+
+Sec. 
+4.3
+, Table 
+3
+
+OSWorld-Verified
+ (
+)
+
+pixel_only_osharm_veto4b_results.json
+, 
+veto4b_r6_desktop_results.json
+
+Sec. 
+4.3
+, App. 
+C
+
+Windows H.264/AVC444 RDP (
+)
+
+benchmark/rdp_avc_real/results/results.json
+
+Sec. 
+4.4
+, Table 
+4
+
+4-App Docker Upgrades (
+)
+
+clean_ui_drift_n60_results.json
+, 
+exp_a_full_4app_indexed_n60_results.json
+, 
+exp_z_zero_phi_full_4task_repair_results.json
+, 
+exp_proof_*_n60*.json
+
+Sec. 
+4.4
+, Table 
+5
+
+EnterpriseSessionBench
+ (
+)
+
+enterprise_session_bench_results.json
+, 
+esb_v1_live_n64_v2_results.json
+, 
+esb_fault_d_live_n16_v2_results.json
+, 
+esb_fault_d_v3_gpt62sol_results.json
+
+Sec. 
+4.4
+, App. 
+C
+
+DesktopChaosBench
+ (
+), 
+ExtraDup
+ (
+)
+
+upstream_desktop_chaos_v2_results.json
+, 
+upstream_desktop_chaos_v3_6series_results.json
+, 
+upstream_extradup_results.json
+

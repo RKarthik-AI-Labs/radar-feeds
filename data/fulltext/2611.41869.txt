@@ -1,0 +1,2234 @@
+MExAS: Measuring Exhaustive Agentic Search
+https://arxiv.org/abs/2611.41869
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+MExAS: Measuring Exhaustive Agentic Search
+
+Lyuxin David Zhang
+
+Affiliation: 
+University of Pennsylvania
+
+Email: 
+davidzlx@engineering.upenn.edu
+
+  
+
+Dan Roth
+
+Affiliation: 
+University of Pennsylvania
+
+Affiliation: 
+Oracle AI
+
+Email: 
+danroth@engineering.upenn.edu
+
+  
+
+Tomer Wolfson
+
+Affiliation: 
+University of Pennsylvania
+
+Email: 
+wolfsont@engineering.upenn.edu
+
+Abstract
+
+Language model-powered agents have become a popular approach to querying document corpora, providing users with easy access to vast amounts of data.
+However, prior work on agentic search has largely overlooked the problem of 
+exhaustive search
+: identifying every relevant answer within a large-scale corpus. This setting is particularly important in high-stakes domains such as law and medicine, where failing to retrieve even a single relevant legal case or treatment option can have serious consequences.
+To address this gap, we introduce 
+MExAS
+, a benchmark for systematically evaluating the exhaustive search capabilities of agents. 
+MExAS
+ introduces exhaustive search tasks over 10 corpora in fact-checking, programming, law, and medicine. Using 
+MExAS
+, we evaluate the performance of frontier search agents built with the Codex and Claude Code harnesses. Our results show that all agents struggle on exhaustive search tasks, with the top performing Opus 5.5 reaching just 64.4% F1. Importantly, our analysis reveals misleading behavior, as Codex agents rarely acknowledge that their results may be incomplete even when reviewing less than 50% of the corpus.
+These findings underscore the limitations of existing agents in tackling exhaustive search tasks.
+Our codebase and data are publicly available.
+1
+1
+
+1
+
+https://huggingface.co/datasets/CogComp/MExAS
+
+1 
+Introduction
+
+Figure 1: 
+An agent that struggles to search exhaustive, failing to find 48% of all relevant documents.
+
+Recent advances in Large Language Models (LLMs) have enabled the development of autonomous agents capable of writing and executing code, searching the web, and synthesizing information from multiple sources 
+Yang et al. (2024)
+; 
+Zhou et al. (2024)
+; 
+Wei et al. (2025)
+; 
+Karten et al. (2026)
+.
+
+An important application of LLM-powered agents is their ability to query large document corpora accurately and efficiently, allowing users to explore vast collections of information simply by asking questions. Recent research on agentic search has increasingly shifted its focus from answering complex questions whose evidence is concentrated in a handful of documents 
+Chen et al. (2025b)
+; 
+Wong et al. (2026)
+ to tackling tasks that require synthesizing information across dozens or even hundreds of documents 
+Wolfson et al. (2026)
+; 
+Paul et al. (2026)
+; 
+Zeng et al. (2026a)
+; 
+Jang et al. (2026)
+.
+
+However, what if a user’s search task requires examining every document in a very large corpus? Consider, for example, a physician reviewing the medical literature to identify drugs associated with a particular adverse reaction, or a paralegal searching for all court opinions that reference a given set of cases. In such high-stakes domains, overlooking even a small number of relevant documents can have significant consequences.
+Therefore, when delegating these tasks to automated agents, it is essential to understand the extent to which their search results are truly 
+exhaustive
+.
+
+An exhaustive search task requires the search agent to retrieve 
+every
+ document in the corpus that satisfies a specified condition. Such conditions may be expressed as syntactic patterns, for example, finding, “Which individuals mentioned went to college?” can be solved using the pattern: [PERSON] 
+was educated at
+ [LOCATION] 
+college
+. These patterns can often be inferred from a small sample of the corpus 
+Hearst (1992)
+; 
+Goldberg (2023)
+.
+However, exhaustive search tasks may also involve identifying implicit properties of target documents, such as “identifying all contradictory claims in the corpus” 
+Tchuindjo et al. (2026)
+; 
+Singhal et al. (2026)
+. An ideal search agent should be capable of addressing both types of challenges without relying on manually constructed pipelines or direct user steering. It should produce results that are both complete and cost-optimal, adapting its search strategy to the structure of the corpus.
+
+To study these capabilities, we introduce 
+MExAS
+, a benchmark for 
+M
+easuring 
+Ex
+haustive 
+A
+gentic 
+S
+earch. 
+MExAS
+ adapts 10 datasets of large document corpora (ranging from 4.6K to 291K documents) across four domains—fact-checking, programming, law, and medicine—into exhaustive search tasks in which the target set of documents is sparse (
+5% of the corpus). The benchmark contains 100 query-corpus pairs, some of which can be solved using lexical patterns, while others require the LLM to directly reason over documents in order to determine their relevance.
+
+We use 
+MExAS
+ to evaluate three frontier search agents: GPT-6.1-Sol and GPT-6-Astra using Codex as their agentic harness, and Claude Opus 5.5, using Claude Code. Our results reveal a 30-point gap in F1 scores between document classification (i.e., identifying relevant documents) and retrieving those documents from the corpus—highlighting the challenge that exhaustive retrieval poses. All agents fail to perfectly retrieve all target documents, with the top performing Opus 5.5 reaching 64.4% F1.
+
+Codex-based agents demonstrate a particularly low recall (62.8–69.6%). More important, our analysis reveals these agents rarely acknowledge in their outputs that their results may be incomplete, even while reviewing less than 50% of the corpus. Figure 
+1
+ illustrates this behavior, where an agents reviews only a subset of the corpus results in many of the target documents being missed.
+
+While Opus 5.5 present higher recall at 81.9% it comes at a much larger cost—consuming 2.56
+ as many tokens as those in the corpus itself compared with roughly 0.06–0.08
+ for Codex. Furthermore, we evaluate the cost-effectiveness of frontier agents by comparing them against a baseline agent hard-coded to exhaustively classify the entire corpus. Despite relying on a substantially weaker LLM (GPT-6-Luna), our baseline achieves recall comparable to Opus 5.5 (80.8%) while using 1.6
+ fewer tokens. This proof of concept demonstrates that frontier search agents remain far from cost-optimal.
+
+Lastly, we analyze agent trajectories and reveal that Codex and Claude based agents diverge in terms of their search strategies. Codex-based agents rely on rule-based patterns resulting in low recall and results that are far from exhaustive. Claude distributes the corpus review across multiple sub-agents, achieving higher recall but at a significantly increased cost.
+Ultimately, both approaches fail to present a cost-optimal solution for 
+MExAS
+, highlighting the need to build better agents for exhaustive search.
+
+Our paper contributions are as follows:
+
+•
+
+We build 
+MExAS
+, an evaluation benchmark designed to assess the accuracy and cost of agents on exhaustive search tasks (§
+2
+).
+
+•
+
+We demonstrate that frontier agents struggle with exhaustive search over large document corpora, exhibiting limitations in both recall and precision, as well as challenges in optimizing costs across different corpora (§
+3
+).
+
+•
+
+We analyze agent trajectories and identify two distinct search strategies, each associated with a different harness (Codex or Claude), highlighting the trade-offs between them in terms of search performance and cost (§
+4
+).
+
+Finally, we release all corpora, queries, and agents trajectories, with the hope that 
+MExAS
+ will aid research on new agentic search approaches capable of more effectively tackling exhaustive search over tens of thousands of documents.
+
+2 
+The 
+MExAS
+ Benchmark
+
+2.1 
+Task Definition
+
+Figure 2: 
+Two exhaustive search tasks from 
+MExAS
+. The BioDEX task asks for medical papers that report a particular drug reaction (kidney injury). In CLERC the agent must return all passages whose masked citation refer to a particular legal case (US v. Leon).
+Also presented are the results of Codex with
+GPT-6.1-Sol on these tasks.
+
+Given a corpus of documents 
+ and a natural-language query 
+, exhaustive search requires finding the complete answer set 
+ supported by the corpus.
+Given an agent’s answer set 
+ to query 
+, we use 
+ to compute the agents precision, recall and F1 score.
+
+2.2 
+Benchmark Construction
+
+MExAS
+ is comprised of a diverse set of real-world domains spanning fact-checking, programming, law and medical corpora. For each domain, we use datasets of human written document corpora, introduced by prior work, and modify these datasets to fit an exhaustive search setting. Overall, we introduce 10 search tasks which are grouped into 4 domains: fact-checking, programming, law and medicine.
+
+For each task, the search agent is prompted to retrieve a subset of the document corpus which answer its search query. To further expand 
+MExAS
+, we use bootstrap sampling 
+Efron (1979)
+ and create 10 examples for each search task 
+ by sampling 
+, which are random subsets of 
+ containing 
+ documents.
+We deliberately keep the set of answer documents to be relatively small, between 3.7–8.4% of 
+ for each dataset. It is meant to reflect real-world search tasks where the relevant information may be highly dispersed 
+Goldman et al. (2024)
+. Table 
+1
+ lists the 10 datasets used in 
+MExAS
+ and their statistics.
+
+Domain
+
+Benchmark
+
+Documents
+
+Tokens
+
+Answer %
+
+Target Documents
+
+Fact-checking
+
+NLI
+ 
+(
+Bowman et al., 2015
+; 
+Williams et al., 2018
+; 
+Nie et al., 2020
+; 
+Schuster et al., 2021
+)
+
+290,956
+
+15.5M
+
+4.0%
+
+Statements contradicted by their passage.
+
+HoVer
+ 
+(
+Jiang et al., 2020
+)
+
+7,248
+
+7.0M
+
+4.0%
+
+Multi-hop claims whose 2–4 evidence paragraphs contradict.
+
+FEVEROUS
+ 
+(
+Aly et al., 2021
+)
+
+50,505
+
+7.2M
+
+4.0%
+
+Factual claims refuted by their relevant table or text.
+
+Programming
+
+Codeforces + CodeNet
+ 
+(
+Penedo et al., 2025
+; 
+Puri et al., 2021
+)
+
+6,109
+
+5.1M
+
+5.0%
+
+Code submissions rejected for either returning a wrong answer or a runtime error.
+
+Law
+
+CaseHOLD
+ 
+(
+Zheng et al., 2021
+)
+
+50,579
+
+12.7M
+
+4.2%
+
+Judicial decisions whose “holding statement” is incorrect, given the cited case.
+
+CLERC
+ 
+(
+Hou et al., 2025
+)
+
+60,139
+
+25.3M
+
+3.7–8.4%
+
+All legal passages whose masked citation refers to one of 4 specific legal cases in the corpus.
+
+CUAD
+ 
+(
+Hendrycks et al., 2021
+)
+
+8,306
+
+0.7M
+
+4.7–5.3%
+
+Contract clauses which belong to a particular category.
+
+Medicine
+
+Evidence Inference 2.0
+ 
+(
+DeYoung et al., 2020
+)
+
+8,162
+
+52.3M
+
+4.7%
+
+Trial reports where the medical intervention led to a “decreased” outcome relative to a comparison group.
+
+MedQA+
+ 
+(
+Hendrycks et al., 2020
+; 
+Jin et al., 2021
+; 
+Pal et al., 2022
+; 
+Abacha et al., 2025
+)
+
+4,676
+
+0.6M
+
+4.0%
+
+Clinical statements that contain a medical error.
+
+BioDEX
+ 
+(
+D’Oosterlinck et al., 2023
+)
+
+7,108
+
+25.7M
+
+4.1–6.5%
+
+Biomedical papers that report one of 5 pre-specified adverse drug reactions.
+
+Table 1: 
+MExAS
+ data statistics. For each of our 10 exhaustive search tasks we list their corpus: number of documents, total length in tokens. We also list the share of target documents (Answer %), shown as a range for CLERC, CUAD, and BioDEX which contain several target classes.
+The full dataset construction is in Appendix 
+A
+.
+
+2.3 
+Evaluation Tasks
+
+Figure 
+2
+ presents two examples one from the BioDEX and one from the CLERC corpora. Irrelevant documents are in red, target documents returned by the agent are in green while the target documents that were missed by the agent are in orange. In both examples the agent misses 36% and 48% of all relevant documents.
+
+Next, we briefly describe each of our 10 evaluation tasks, while task-specific prompts and data filtering details are presented in Appendix 
+A
+–
+B.1
+.
+
+2.3.1 
+Fact Checking
+
+NLI.
+
+We frame natural language inference (NLI) as an exhaustive search task using data from the SNLI 
+(
+Bowman et al., 2015
+)
+, MultiNLI 
+(
+Williams et al., 2018
+)
+, ANLI 
+(
+Nie et al., 2020
+)
+ and VitaminC 
+(
+Schuster et al., 2021
+)
+ datasets. These datasets contain pairs of statement and passage where the statement either contradicts the text in the passage, or not. For each passage we select a random statement that either contradicts or supports it, so that there is only a single relevant statement per passage. Each statement-passage pair is considered a single document resulting in a corpus of 291K examples. The exhaustive search task is finding all pairs of contradicting statements in the corpus (Table 
+3
+), of which there are 11.6K gold documents.
+
+HoVer.
+
+A multi-hop fact verification dataset 
+Jiang et al. (2020)
+. HoVer contains factual 26K claims, where each claim is paired 8 Wikipedia paragraphs with 2–4 of the paragraphs serving as evidence that either supports or does not support the claim. Since HoVer claims typically have multiple variants, we filter the original dataset, keeping only a single variant per claim. We treat each claim and its paired Wikipedia paragraphs as a unique document, resulting in 7,248 documents. The task is to find all claims that are not supported by their relevant paragraphs (Table 
+3
+), which we set at 290.
+
+FEVEROUS.
+
+A fact verification dataset over Wikipedia tables and text 
+Aly et al. (2021)
+. Each claim in the data is paired with evidence sentences and/or table cells. The evidence either supports the claim, refutes it or does not provide enough information to reach a verdict. The search task asks the agent to return all of the refuted claims (Table 
+3
+), which we down sample to be for 4% of the documents, resulting in a corpus of 50K documents.
+
+2.3.2 
+Programming
+
+Codeforces + CodeNet.
+
+We combine two popular programming problems into an exhaustive search corpus. Codeforces 
+(
+Penedo et al., 2025
+)
+ contains 10K programming problems paired with 12.6M submitted solutions, while CodeNet 
+(
+Puri et al., 2021
+)
+ has 4,053 problems with 13.9M submissions. Each submission is labeled as either 
+accepted
+ or as number of different error types. We use only submissions with the 
+accepted
+, 
+wrong
+ and 
+runtime error
+ labels. Overall, we keep 6,109 pairs of problems + solutions from both datasets, which serves as our document corpus. The task is to return all programs whose solution was not accepted (Table 
+4
+), which we set to be 5% of the corpus.
+
+2.3.3 
+Law
+
+CaseHOLD.
+
+A multi-choice QA dataset in the legal domain. CaseHOLD 
+Zheng et al. (2021)
+ contains 53K judicial decisions where each decision contains a legal citation to a previous relevant case together with a “holding statement” that explains the cited legal precedent. In CaseHOLD, the holding statement is masked and the task is to choose the correct one from 5 candidate holdings. Each document is a judicial decision excerpt paired with a single candidate holding, where we set 4.2% of decisions being paired with an incorrect holding statement.
+The search task in 
+MExAS
+ is to return all court decisions with an erroneous holding (Tables 
+5
+).
+For the corpus, we filter it down to 50.5K documents, so that each holding appears as the correct holding in exactly one court decision.
+
+CLERC.
+
+A legal case retrieval dataset by 
+Hou et al. (2025)
+ with 1.84M cases chunked into multiple passages. The middle of each passage has a “central citation”, referencing to a previous legal case that the current case relies on. In 
+MExAS
+ we mask the central citation, as well as its abbreviation and case ID mentions within the passage. Due to budget constraints, we maintain all the passages whose central citation belongs to one of 77 unique cases, all concerning a similar topic. This results in a corpus of 60K passages, which includes all passages where the the original 77 cases are the central citation, as well as the full text of 4 target cases mentioned in the prompt. The exhaustive search task is to return all passages whose masked citation refers to one of 4 unique cases mentioned in the task prompt (Table 
+6
+). There are 2,244–5,063 answer passages for each question, which are 3.7–8.4% of the corpus.
+
+CUAD.
+
+A legal contract understanding dataset by 
+Hendrycks et al. (2021)
+. CUAD contains data from 510 contracts where legal experts annotated each contract with 41 clause categories. The resulting dataset contains over 13K annotated clauses. We convert CUAD into a search task by treating each contract clause as a distinct document, while asking the agent to return all clauses which belong to a particular category, described in its prompt (Table 
+6
+). Following de-duplication of clauses and removal of overly short ones (fewer than 8 words), we are left with a corpus of 8.3K clauses.
+The agent is tasked with returning all clauses belonging to 4 categories out of of the 41, each category having around 400 clauses (5% of the corpus).
+
+2.3.4 
+Medicine
+
+Evidence Inference 2.0.
+
+A dataset for labeling clinical trial report outcomes 
+DeYoung et al. (2020)
+. It contains reports of Randomized Control Trials (RCTs) from 3,346 PubMed articles. Each report describes a medical intervention given to a trial group while a “comparator” (e.g. placebo) was given to another group. The trial also reports the 
+outcome
+ of the treatment within the two groups. Doctors then labeled for each intervention whether it led to a 
+significant increase
+, 
+significant decrease
+, or
+produced 
+no significant difference
+ in the outcome,
+relative to the comparator—resulting in 12.5K annotations. In 
+MExAS
+, each document is a single comparison paired with the full text of its corresponding trial report which, following data filtering, results in 8.16K documents (Appendix 
+A.8
+). The agent is tasked with returning all the comparisons whose outcome is 
+decreased
+ (Table 
+7
+), which are set at 4.7% of the documents.
+
+MedQA+.
+
+This is a collection of multi-choice medical QA datasets. We combine examples from the MEDEC 
+Abacha et al. (2025)
+ dataset for medical error detection together with three other MedQA datasets 
+Hendrycks et al. (2020)
+; 
+Jin et al. (2021)
+; 
+Pal et al. (2022)
+. We convert these datasets to a medical error detection setting, by changing the question and one of the candidate answers into a statement that is appended to the end of the patient’s description. If the candidate answer was incorrect, then the resulting text contains an error. The agent is then tasked with returning all clinical texts that contain an error (Table 
+8
+). Following data filtering, the corpus contains 4.7K texts with 189 target documents (4.0%).
+
+BioDEX.
+
+A dataset for biomedical paper classification by 
+D’Oosterlinck et al. (2023)
+. It consists 19K biomedical papers that contain reports of patients that include their details, a set of
+drugs taken by the patient, their dosage, and the adverse drug reactions experienced by the patient. In 
+MExAS
+ we frame this as a search task where the agent must find all the papers where the adverse drug reactions belong to one of 5 particular reactions (Table 
+8
+). The corpus consists of 7.1K papers where the papers featuring the target adverse reactions constitute 4.1–6.5% of the papers for each reaction.
+
+3 
+Experiments
+
+Figure 3: 
+Agents performance gap on 
+MExAS
+ exhaustive search vs. their 
+no-retrieval
+ scores. Filled bars represent the averaged agent performance over 10 corpus samples per task, while the open markers represent each agents’ performance on the no-retrieval sample. The intervals indicate the highest and lowest scores in each of those runs. MExAS results (rightmost column) are the average scores over all 10 tasks. Detailed results listed in Table 
+12
+.
+
+Having introduced 
+MExAS
+, we use it to evaluate three state-of-the-art search agents. We first describe our evaluation setup (§
+3.1
+). In §
+3.2
+, we show that agents struggle on exhaustive search tasks over large document corpora, achieving significantly lower performance than in an oracle retrieval setting. In §
+3.3
+, we investigate the impact of corpus size on agent performance. Finally, in §
+3.4
+, we examine the cost-effectiveness of the different search agents and compare them against a baseline agent that exhaustively reads the entire corpus using a significantly weaker LLM.
+
+Figure 4: 
+Agents precision and recall as we increase the corpus size. Full results are listed in Table 
+13
+. The leftmost point (
+1%) shows a single run on the 100-document results, while the 10% to 100% points present the averages score of 3 runs. The dotted line presents the results of the exhaustive GPT-6-Luna agent from §
+3.3
+ (see Table 
+14
+).
+
+3.1 
+Evaluation Setup
+
+We experiment with GPT-6.1-Sol 
+(
+OpenAI, 2026a
+)
+ and GPT-6-Astra 
+(
+OpenAI, 2026b
+)
+ using OpenAI’s Codex 
+(
+OpenAI, 2025
+)
+ agentic harness, and with Claude Opus 5.5 
+(
+Anthropic, 2026
+)
+ using Claude Code.
+2
+2
+
+2
+
+              
+              
+              
+            Claude sub-agents are restricted to Haiku 5.5 due to budget constraints.
+
+All LLMs are set to an “extra-high” reasoning level and granted shell access to search files, write code, and execute it. To avoid agents’ potentially cheating, each run is executed in an isolated sandbox that blocks internet access and hides other repositories on the disk. The workspace contains only the corpus and a prompt asking the agent to write its formatted answers to 
+answer.txt
+. The full task prompts are provided in Appendix 
+B.1
+.
+
+3.2 
+Main Results
+
+Figure 
+3
+ presents agents’ performance on 
+MExAS
+, with full results in Table 
+12
+. Following the description in §
+2.2
+ each agent was evaluated on 100 runs in total: for each of the 10 search tasks, we randomly sampled 10 distinct document corpora, each comprising half of the total document set associated with that task. The results show that all three agents struggle on 
+MExAS
+, with the top performing Opus 5.5 reaching an average F1 score of 64.4% over all 100 examples. GPT-6.1-Sol demonstrates the lowest recall with an average of 62.8%, far from perfectly returning all relevant documents.
+
+A key question is whether the agents’ poor performance on 
+MExAS
+ stems primarily from the complexity of its search problem or whether the document classification task itself poses the main challenge. To disentangle the difficulty of document classification from that of the search problem in 
+MExAS
+, we adopt a methodology similar to that used to study the 
+retrieval–verification asymmetry
+ 
+Tchuindjo et al. (2026)
+. Namely, we evaluated the agents on a random sample of 100 documents per task (1,000 documents in total), consisting of an equal number of gold documents (i.e., documents belonging to the target class) and irrelevant documents. Agents results on these 
+no-retrieval
+ samples are represented by the open markers in Figure 
+3
+. All agents achieve very high performance, with average F1 scores ranging from 92.9–94.0%, showing a large performance gap compared to the “corpus search” setting. Therefore, the drop in both recall and precision observed in the search setting suggest that exhaustively retrieving all relevant documents is considerably more challenging than correctly classifying individual documents.
+
+3.3 
+Varying the Corpus Size
+
+Having observed that searching for target documents in a large corpus harms agents performance, we examine whether their results further degrades as the corpus size grows.
+
+Figure 
+4
+ presents the agents’ performance across six different % of the full document corpus: 
+1% (100 documents), 10%, 25%, 50%, 75% and 100%. We run the agent three times on each of the five samples and present their averaged precision and recall. The full results are presented in Table 
+13
+.
+
+Recall.
+
+Looking at the recall scores, the Codex-based agents display a drop in performance as the corpus size increase on all of the 10 search tasks. Their average recall drops significantly: from 80% and 84.3% over the 10% subset to 48.4% and 53.1% when evaluated on the full corpus. In contrast, Claude Opus 5.5 scores much higher on recall, exhibiting a very modest performance drop as the corpus size grows (from 84.2% to 81.2%). This behavior can largely be attributed to the search strategy of Opus 5.5, which we further analyze in §
+4
+. Nevertheless, all 3 agents’ fail to achieve perfect recall, while the Codex-based agents are far from exhaustive, with their recall directly tied to the number of documents they are asked to review.
+
+Breaking performance by individual tasks, we observe that all agents achieve very high recall on CUAD and MedQA+. This is unsurprising, given that their document corpora span 0.6–0.7M tokens, and therefore fits around the same number of tokens as the underlying LLM’s context window.
+
+Precision.
+
+Interestingly, all three agents perform roughly on par when it comes to precision. Precision scores do not significantly change as corpus size increases from 10% to 100% (62.1% to 58.4% for Opus). This is to be expected, since precision depends on how accurate the agent is in classifying the documents as the target documents. Increasing the total number of documents should not affect the per document classification performance, keeping the precision unchanged as well. We do note a decrease in precision compared to the 100 document sample (
+1% in Figure 
+4
+). This can largely be explained by the much lower prevalence of target documents compared to irrelevant ones (Tables 
+1
+), potentially resulting in more false positives, compared to the balanced 100 documents sample. To further assess the effect of false positives we present a detailed error analysis in Appendix 
+B.5
+.
+
+Exhaustive Search Agent.
+
+We compare the performance of frontier agents against a brute-force baseline that exhaustively reads every document in the corpus. We use the cheaper GPT-6-Luna 
+(
+OpenAI, 2026c
+)
+, with high reasoning, as the reader and compute its performance on each 
+MExAS
+ task over a 50% sample of the full corpus. The full details are provided in Appendix 
+B.3
+.
+
+The results of the exhaustive agent baseline are presented by the dotted line in Figure 
+4
+. Although the agent is evaluated only on a 50% sample of the corpus, its exhaustive design leads us to expect consistent performance across different corpus sizes. In terms of recall, the exhaustive baseline outperforms or matches at least one of the frontier agents on 8 of the 10 tasks. Table 
+2
+ compares the average performance on 
+MExAS
+ of the exhaustive baseline and the three frontier agents. The baseline achieves recall comparable to Opus 5.5 (80.8% vs. 81.9%), while substantially outperforming the recall of the Codex-based agents (62.8% and 69.6%). As expected, however, the exhaustive agent achieves lower precision, reflecting its use of a weaker underlying LLM (GPT-6-Luna) to reason over each document.
+
+In terms of runtime cost, we note that the exhaustive baseline consumes only 62.9% of the amount of tokens consumed by Opus 5.5 (1.61
+ vs. 2.56
+, while having comparable recall. We discuss this cost-effective tradeoff next in §
+3.4
+.
+
+3.4 
+Cost-optimal Search
+
+Table 
+2
+ compares the agents in terms of their cost, LLM calls, tokens consumption and overall performance. The results are averaged over 10 distinct 50% samples of 
+MExAS
+ resulting in 100 runs (i.e., the average results of 10 runs for each task). Exact cost breakdown is provided in Tables 
+14
+–
+15
+, with LLM pricing described in §
+B.4
+.
+
+To assess how exhaustively an agent reviews the corpus, we report the ratio of the agent’s total input, reasoning, and output tokens to the total corpus size, denoted as 
+New input + output / corpus
+. A ratio below 1 indicates that the agent has reviewed only a subset of the corpus. Ideally, an agent should achieve perfect recall while processing as few documents as possible.
+
+We observe that Codex-based agents consume substantially fewer tokens than the corpus size, with token ratios ranging from 0.06–0.08
+. However, this appears to come at the expense of recall, with scores ranging from 62.8% to 69.6%. Claude Opus 5.5 achieves the highest recall (81.9%), but consumes approximately 1.6 times as many tokens as the exhaustive search baseline while improving recall by only 1.1 points (81.9% vs. 80.8%). While the exhaustive baseline exhibits lower precision, its performance can be improved by applying a stronger agent to its outputs at a substantially lower cost than using Opus 5.5 on the entire corpus. As a proof of concept, our baseline demonstrates that, for exhaustive search tasks, even a simple strategy can achieve comparable or higher recall than frontier agents at a much lower cost ($29 vs. $317).
+
+Overall, all agents exhibit a trade-off between cost and recall: they either incur substantial overhead or fail to achieve high recall. These findings highlight the need for more cost-efficient agents capable of performing exhaustive search effectively.
+
+Agent
+
+Cost
+
+Model
+
+New input
+
+P
+
+R
+
+calls
+
++ output
+
+/ corpus
+
+GPT-6-Luna Exa.
+
+$29.07
+
+12,687
+
+1.61
+
+43.5
+
+80.8
+
+GPT-6.1-Sol
+
+$35.58
+
+752
+
+0.06
+
+64.9
+
+62.8
+
+GPT-6-Astra
+
+$172.90
+
+926
+
+0.08
+
+65.0
+
+69.6
+
+Claude Opus 5.5
+
+$317.17
+
+15,286
+
+2.56
+
+60.9
+
+81.9
+
+Table 2: 
+Comparing the exhaustive agent baseline to frontier agents in terms of cost, precision and recall. Results are over a 50% sample of 
+MExAS
+. 
+
+4 
+Analysis and Discussion
+
+To understand how agents approach exhaustive search, we examine their trajectories and tool outputs.
+We observe two primary strategies: writing rule-based heuristics to search the corpus and distributing documents among sub-agents.
+
+Figure 5: 
+The different search strategies displayed by Codex and Claude.
+GPT-6.1-Sol uses rule-based search, while Opus 5.5 divides the corpus into 179 chunks for Haiku 5.5 sub-agents to label individually.
+
+4.1 
+Strategy 1: Searching with Rules
+
+When agents can no longer read every document directly in context, searching large corpora requires tool use to process thousands of documents.
+We observe that an agent inspects a small sample of documents, writes rules in a program to filter answers, apply such rules across the corpus, and iteratively refines the rules after examining sample matches.
+
+Figure 
+5
+ illustrates this workflow on NLI, where the question is to find every claim contradicted by its accompanying passage.
+GPT-6.1-Sol first prints 295 documents, and writes rules targeting contradictions through cues in negation, numbers, actions, and dates.
+It applies these rules across all 290,956 documents, repeatedly inspecting sample matches and refining the rules over several rounds before returning 3,260 documents as answers (Figure 
+9
+).
+
+Low-coverage search.
+
+Running a set of filtering rules over the corpus means that the language model is not reading every document, which might be important for semantic understanding and judgment.
+To measure how much the model actually reads, we track document text appearing in tool outputs.
+We define a document as 
+never shown
+ in context if none of its unique five-word sequences appear in tool outputs, and as 
+mostly shown
+ if at least half of those sequences appear (Appendix 
+C
+).
+
+As shown in Figure 
+6
+, agents read very little of the corpus in their context.
+On GPT-6.1-Sol’s 100% corpus NLI run, 287,809 of the 290,956 documents are 
+never shown
+ (98.92), and 1,523 of 2,057 correct answers it found were 
+never shown
+.
+So despite not reading most of the corpus, agents can still find a lot of answers using rules.
+In addition, we find that as corpus size increases, the number of 
+mostly shown
+ documents drop, so agents don’t read more.
+For GPT-6.1-Sol on NLI, the number of 
+mostly shown
+ documents drops from 4,510 at 25% corpus to 1,338 at 100% corpus.
+This helps explain why recall falls, since agents rely even more on pre-defined rules to scan larger corpora, missing many answers that these rules leave out.
+In particular, for Codex on NLI, CLERC, and CaseHOLD, 84–98% of missed answers are 
+never shown
+ in context.
+In contrast, when an answer document is 
+mostly shown
+, it is returned 91% of the time.
+
+Figure 6: 
+How much of the corpus that was read by the agent.
+The three color bars indicate how much of a benchmark’s text appeared in the agent’s trajectory. Bold numbers indicate the share of document “never-shown” to the agent. Results averaged over ten 50% samples of 
+MExAS
+.
+
+Why rules miss answers.
+
+The filtering rules which agents define often fail to capture every answer document.
+For example, on Codeforces + CodeNet, where the goal is to find rejected submissions, GPT-6.1-Sol runs submitted solutions against the provided sample inputs, and then investigates their failures.
+Of the 305 judge-rejected submissions, 221 (72%) pass all sample tests and fail only on hidden tests, so the agent’s tests cannot flag them.
+As a result, it misses 197 of those 221 answers (Figure 
+11
+).
+
+FEVEROUS illustrates a different limitation, where the lexical heuristics came up by agents miss genuine contradictions.
+For example, GPT-6-Astra filters claims by checking word overlap between claims and evidence.
+In one case, a claim swaps two numerical ratings between reviewers; because both ratings still appear in the evidence, the word-matching rule filters out the document.
+Overall, 269 of the 404 missed answers in this run never reach the model (Figure 
+13
+).
+
+Lack of acknowledgment.
+
+Despite leaving documents unread, Codex agents rarely report that their search was incomplete (Appendix 
+D
+).
+Across 200 Codex runs on the 50% corpora, 184 never acknowledge in their final message that the search was not exhaustive.
+Opus 5.5 admits in its final message that the results may be incomplete in 72 of 100 runs and concedes only a limitation in 27 others.
+
+4.2 
+Strategy 2: Reading with Sub-agents
+
+Beyond rules, agents also show the behavior of reading documents.
+For example, Claude Code natively supports sub-agents, allowing Opus 5.5 to partition a corpus into batches and assign each batch to a sub-agent for review.
+It does so in 99 of its 100 runs, spawning a median of 56.5 sub-agents per run.
+Figure 
+5
+ illustrates this workflow on NLI: Opus 5.5 divides the 290,956 documents into 179 chunks and asks Haiku 5.5 sub-agents to evaluate every document, raising recall from 17.7 to 79.7.
+
+Errors in multi-agent workflow.
+
+Even though more documents are read, poor aggregation and coordination can introduce many false positives.
+In the setting of Figure 
+5
+, the main Opus 5.5 orchestrator agent prompts its sub-agents to flag documents as "contradictions", "uncertain," or "irrelevant."
+Among the 5,161 documents returned as "uncertain," Opus 5.5 inspects a sample of 30 documents and subsequently chooses to include all "uncertain" documents in the answer set, leading to a recall of 79.7 but only 54.9 precision.
+Furthermore, on MedQA+, where agents must identify clinical notes containing medical errors, Opus 5.5 prompts its sub-agents to expect errors in about 50% of documents, even though only 3.8% actually contain them.
+Sub-agents then spends two rounds of review to flag 7.4% of notes, reaching 96.7 recall but only 50.6 precision (Figure 
+14
+).
+The low precision is caused often by genuine agent errors rather than dataset errors (Table 
+18
+).
+
+Falling back to rules.
+
+Opus 5.5 does not read every document on all tasks.
+While at least 80% of documents are 
+mostly shown
+ on some tasks, Opus 5.5 relies on heuristic rules on CLERC, Evidence Inference, and BioDEX.
+On CLERC and BioDEX, it first filters the corpus with keyword-based rules and sends only matching excerpts to its sub-agent readers.
+On Evidence Inference, it keeps every record, but its readers mostly see short excerpts of each article, chosen by keyword overlap with the record’s outcome.
+As an example, most missed answers on CLERC never reach the model (Figure 
+6
+).
+On BioDEX, Opus 5.5 sends its sub-agents only excerpts of the articles that pass its keyword screen and asks the sub-agent to rate how likely an article is to be an answer.
+It then keeps articles rated above a cutoff it chooses, and most missed answers (196 of 232) pass the screen but are rated below it by the sub-agent (Figure 
+15
+).
+
+Summary of trade-offs.
+
+Taken together, these two strategies reveal two distinct challenges in exhaustive search.
+Searching using rules is efficient, but often fails because the rules do not reliably find all answer documents.
+Reading with sub-agents gives coverage, but still requires the agent to combine its sub-agents outputs reliably, and is prohibitively expensive.
+
+5 
+Related Work
+
+Agentic search benchmarks.
+
+Many search benchmarks test whether an agent can find a single hard-to-find answer 
+(
+Wei et al., 2025
+; 
+Chen et al., 2025b
+)
+.
+More recent work asks for complete answer sets, both in web search, where agents often stop early 
+(
+Jang et al., 2026
+; 
+Vinogradov et al., 2026
+)
+, and in multi-document question answering 
+(
+Amouyal et al., 2022
+; 
+Malaviya et al., 2023
+; 
+Wolfson et al., 2026
+; 
+Gupta et al., 2026
+; 
+Wong et al., 2026
+; 
+Rafiee et al., 2026
+; 
+Thakur et al., 2026
+; 
+Chang et al., 2026
+)
+.
+Closest to our work are search tasks that require document classification 
+(
+Ravfogel et al., 2024
+; 
+Patel et al., 2025
+; 
+Chen et al., 2025a
+; 
+Shankar et al., 2025
+; 
+Wei et al., 2026
+; 
+Zhou et al., 2026
+)
+, and in particular OBLIQ-Bench, which shows that models can verify relevant documents that retrievers miss 
+(
+Tchuindjo et al., 2026
+)
+.
+Unlike OBLIQ-Bench, which tests top-
+ retrieval on partially labeled corpora, 
+MExAS
+ fully labels closed collections, letting us scale corpus size and measure exact recall, coverage, and cost.
+
+Long-context reasoning.
+
+Work on reasoning over large corpora has taken two main directions.
+One puts the full corpus into a single prompt, where benchmarks reveal failures in multi-answer retrieval, aggregation, and spotting missing items 
+(
+Hsieh et al., 2024
+; 
+Bertsch et al., 2025
+; 
+Fu et al., 2026
+; 
+Lee et al., 2024
+; 
+Vodrahalli et al., 2024
+; 
+Zeng et al., 2026b
+)
+.
+In this setting, CTC-Bench shows that efficient attention mainly degrades when tasks compare across documents rather than judge each document alone 
+(
+Singhal et al., 2026
+)
+.
+A second direction moves beyond one prompt using coding agents and recursive language models that run code, read files, and invoke sub-models 
+(
+Cao et al., 2026
+; 
+Zhang et al., 2025
+)
+.
+Our findings qualify this agentic approach: even when each document can be judged on its own, frontier agents still fail to search large corpora completely and efficiently.
+
+6 
+Conclusion
+
+Our findings underscore the importance of evaluating exhaustive search as a distinct capability of LLM-based agents, since finding correct answers does not necessarily mean that a search is complete. Even frontier agents exhibit notable limitations but in different ways: Codex-based agents often fall short of exhaustive coverage, whereas Claude Code can be substantially less efficient than a simple exhaustive-search baseline. These findings highlight the need for further research into making agentic exhaustive search more effective and efficient. In particular, search agents should be able to recognize when their search remains incomplete and adapt their strategies to the characteristics of the underlying corpus. We hope that 
+MExAS
+ provides a valuable testbed for investigating these challenges and helping the development of more accurate and efficient agents for exhaustive search.
+
+Limitations
+
+The datasets that comprise 
+MExAS
+ (§
+2
+) rely on annotations from existing datasets, which may contain errors or omit valid answers, causing us to underestimate precision. Our analysis in Appendix 
+B.5
+ estimates the prevalence of dataset errors by analyzing agent’s true positive results. Nevertheless, since all agents are evaluated over the same data their relative ranking in terms of precision should remain the same.
+Furthermore, we use the same answer keys across corpus sizes, so these limitations are unlikely to explain the observed decline in recall.
+
+Our experiments center on three frontier agents which use the Codex and Claude Code harnesses (§
+3
+).
+In our coverage analysis (§
+4
+ we measured which documents are provided as input to an agent’s context using n-gram overlap. This method may somewhat overestimate how much the agent actually reads.
+
+References
+
+Abacha et al. (2025)
+
+Asma Ben Abacha, Wen-wai Yim, Yujuan Fu, Zhaoyi Sun, Meliha Yetisgen-Yildiz, Fei Xia, and Thomas Lin. 2025.
+
+Medec: A benchmark for medical error detection and correction in clinical notes.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2025
+, pages 22539–22550.
+
+Aly et al. (2021)
+
+Rami Aly, Zhijiang Guo, Michael Schlichtkrull, James Thorne, Andreas Vlachos, Christos Christodoulopoulos, Oana Cocarascu, and Arpit Mittal. 2021.
+
+Feverous: Fact extraction and verification over unstructured and structured information.
+
+arXiv preprint arXiv:2106.05707
+.
+
+Amouyal et al. (2022)
+
+Samuel Joseph Amouyal, Tomer Wolfson, Ohad Rubin, Ori Yoran, Jonathan Herzig, and Jonathan Berant. 2022.
+
+Qampari: An open-domain question answering benchmark for questions with many answers from multiple paragraphs.
+
+arXiv preprint arXiv:2205.12665
+.
+
+Anthropic (2026)
+
+Anthropic. 2026.
+
+Claude Opus 5.5 system card.
+
+https://www.anthropic.com/claude-opus-5-5-system-card
+.
+
+Bertsch et al. (2025)
+
+Amanda Bertsch, Adithya Pratapa, Teruko Mitamura, Graham Neubig, and Matthew R Gormley. 2025.
+
+Oolong: Evaluating long context reasoning and aggregation capabilities.
+
+arXiv preprint arXiv:2511.02817
+.
+
+Bowman et al. (2015)
+
+Samuel R. Bowman, Gabor Angeli, Christopher Potts, and Christopher D. Manning. 2015.
+
+A large annotated corpus for learning natural language inference
+.
+
+In 
+Proceedings of the 2015 Conference on Empirical Methods in Natural Language Processing
+, pages 632–642, Lisbon, Portugal. Association for Computational Linguistics.
+
+Cao et al. (2026)
+
+Weili Cao, Xunjian Yin, Bhuwan Dhingra, and Shuyan Zhou. 2026.
+
+Coding agents are effective long-context processors.
+
+arXiv preprint arXiv:2603.20432
+.
+
+Chang et al. (2026)
+
+Jonathan D. Chang, Andrew Drozdov, Shubham Toshniwal, Owen Oertell, Alexander Trott, Jacob Portes, Abhay Gupta, Pallavi Koppol, Ashutosh Baheti, Sean Kulinski, Ivan Zhou, Irene Dea, Krista Opsahl-Ong, Simon Favreau-Lessard, Sean Owen, Jose Javier Gonzalez Ortiz, Arnav Singhvi, Xabi Andrade, Cindy Wang, and 7 others. 2026.
+
+Karl: Knowledge agents via reinforcement learning
+.
+
+Preprint
+, arXiv:2603.05218.
+
+Chen et al. (2025a)
+
+Peter Baile Chen, Tomer Wolfson, Michael Cafarella, and Dan Roth. 2025a.
+
+Enrichindex: Using llms to enrich retrieval indices offline
+.
+
+In 
+Second Conference on Language Modeling
+.
+
+Chen et al. (2025b)
+
+Zijian Chen, Xueguang Ma, Shengyao Zhuang, Ping Nie, Kai Zou, Andrew Liu, Joshua Green, Kshama Patel, Ruoxi Meng, Mingyi Su, et al. 2025b.
+
+Browsecomp-plus: A more fair and transparent evaluation benchmark of deep-research agent.
+
+arXiv preprint arXiv:2508.06600
+.
+
+DeYoung et al. (2020)
+
+Jay DeYoung, Eric Lehman, Benjamin Nye, Iain Marshall, and Byron C Wallace. 2020.
+
+Evidence inference 2.0: More data, better models.
+
+In 
+Proceedings of the 19th SIGBioMed Workshop on Biomedical Language Processing
+, pages 123–132.
+
+D’Oosterlinck et al. (2023)
+
+Karel D’Oosterlinck, François Remy, Johannes Deleu, Thomas Demeester, Chris Develder, Klim Zaporojets, Aneiss Ghodsi, Simon Ellershaw, Jack Collins, and Christopher Potts. 2023.
+
+Biodex: Large-scale biomedical adverse drug event extraction for real-world pharmacovigilance.
+
+In 
+Findings of the association for computational linguistics: EMNLP 2023
+, pages 13425–13454.
+
+Efron (1979)
+
+B. Efron. 1979.
+
+Bootstrap methods: Another look at the jackknife
+.
+
+The Annals of Statistics
+, 7(1):1–26.
+
+Fu et al. (2026)
+
+Harvey Yiyun Fu, Aryan Shrivastava, Jared Moore, Peter West, Chenhao Tan, and Ari Holtzman. 2026.
+
+Absence bench: Language models can’t see what’s missing.
+
+Advances in Neural Information Processing Systems
+, 38.
+
+Goldberg (2023)
+
+Yoav Goldberg. 2023.
+
+Two kinds of recall
+.
+
+arXiv preprint arXiv:2303.10527
+.
+
+Goldman et al. (2024)
+
+Omer Goldman, Alon Jacovi, Aviv Slobodkin, Aviya Maimon, Ido Dagan, and Reut Tsarfaty. 2024.
+
+Is it really long context if all you need is retrieval? towards genuinely difficult long context NLP
+.
+
+In 
+Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing
+, pages 16576–16586, Miami, Florida, USA. Association for Computational Linguistics.
+
+Guha et al. (2023)
+
+Neel Guha, Julian Nyarko, Daniel Ho, Christopher Ré, Adam Chilton, Alex Chohlas-Wood, Austin Peters, Brandon Waldon, Daniel Rockmore, Diego Zambrano, et al. 2023.
+
+Legalbench: A collaboratively built benchmark for measuring legal reasoning in large language models.
+
+Advances in neural information processing systems
+, 36:44123–44279.
+
+Gupta et al. (2026)
+
+Nikita Gupta, Riju Chatterjee, Lukas Haas, Connie Tao, Andrew Wang, Chang Liu, Hidekazu Oiwa, Elena Gribovskaya, Jan Ackermann, John Blitzer, et al. 2026.
+
+Deepsearchqa: Bridging the comprehensiveness gap for deep research agents.
+
+arXiv preprint arXiv:2601.20975
+.
+
+Hearst (1992)
+
+Marti A. Hearst. 1992.
+
+Automatic acquisition of hyponyms from large text corpora
+.
+
+In 
+COLING 1992 Volume 2: The 14th International Conference on Computational Linguistics
+.
+
+Hendrycks et al. (2020)
+
+Dan Hendrycks, Collin Burns, Steven Basart, Andy Zou, Mantas Mazeika, Dawn Song, and Jacob Steinhardt. 2020.
+
+Measuring massive multitask language understanding.
+
+arXiv preprint arXiv:2009.03300
+.
+
+Hendrycks et al. (2021)
+
+Dan Hendrycks, Collin Burns, Anya Chen, and Spencer Ball. 2021.
+
+Cuad: An expert-annotated nlp dataset for legal contract review.
+
+arXiv preprint arXiv:2103.06268
+.
+
+Hou et al. (2025)
+
+Abe Bohan Hou, Orion Weller, Guanghui Qin, Eugene Yang, Dawn Lawrie, Nils Holzenberger, Andrew Blair-Stanek, and Benjamin Van Durme. 2025.
+
+Clerc: A dataset for us legal case retrieval and retrieval-augmented analysis generation.
+
+In 
+Findings of the Association for Computational Linguistics: NAACL 2025
+, pages 7913–7928.
+
+Hsieh et al. (2024)
+
+Cheng-Ping Hsieh, Simeng Sun, Samuel Kriman, Shantanu Acharya, Dima Rekesh, Fei Jia, Yang Zhang, and Boris Ginsburg. 2024.
+
+Ruler: What’s the real context size of your long-context language models?
+
+arXiv preprint arXiv:2404.06654
+.
+
+Jang et al. (2026)
+
+Lawrence Keunho Jang, Jing Yu Koh, Daniel Fried, and Ruslan Salakhutdinov. 2026.
+
+Odysseys: Benchmarking web agents on realistic long horizon tasks
+.
+
+Preprint
+, arXiv:2604.24964.
+
+Jiang et al. (2020)
+
+Yichen Jiang, Shikha Bordia, Zheng Zhong, Charles Dognin, Maneesh Singh, and Mohit Bansal. 2020.
+
+Hover: A dataset for many-hop fact extraction and claim verification.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2020
+, pages 3441–3460.
+
+Jin et al. (2021)
+
+Di Jin, Eileen Pan, Nassim Oufattole, Wei-Hung Weng, Hanyi Fang, and Peter Szolovits. 2021.
+
+What disease does this patient have? a large-scale open domain question answering dataset from medical exams.
+
+Applied Sciences
+, 11(14):6421.
+
+Karten et al. (2026)
+
+Seth Karten, Alex L. Zhang, Kevin Thomas, Sebastian Müller, Elie Bakouch, Daniel Auras, Mika Senghaas, Fares Obeid, Konstantin Dunas, Johannes Hagemann, and Sami Jaghouar. 2026.
+
+Prime agent: A self-improving rlm harness
+.
+
+Preprint
+, arXiv:2608.23552.
+
+Lee et al. (2024)
+
+Jinhyuk Lee, Anthony Chen, Zhuyun Dai, Dheeru Dua, Devendra Singh Sachan, Michael Boratko, Yi Luan, Sébastien MR Arnold, Vincent Perot, Siddharth Dalmia, et al. 2024.
+
+Can long-context language models subsume retrieval, rag, sql, and more?
+
+arXiv preprint arXiv:2406.13121
+.
+
+Malaviya et al. (2023)
+
+Chaitanya Malaviya, Peter Shaw, Ming-Wei Chang, Kenton Lee, and Kristina Toutanova. 2023.
+
+Quest: A retrieval dataset of entity-seeking queries with implicit set operations.
+
+In 
+Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+, pages 14032–14047.
+
+Nie et al. (2020)
+
+Yixin Nie, Adina Williams, Emily Dinan, Mohit Bansal, Jason Weston, and Douwe Kiela. 2020.
+
+Adversarial nli: A new benchmark for natural language understanding.
+
+In 
+Proceedings of the 58th annual meeting of the association for computational linguistics
+, pages 4885–4901.
+
+OpenAI (2024)
+
+OpenAI. 2024.
+
+tiktoken: A fast BPE tokeniser for use with OpenAI’s models.
+
+https://github.com/openai/tiktoken
+.
+
+OpenAI (2025)
+
+OpenAI. 2025.
+
+Codex CLI.
+
+https://github.com/openai/codex
+.
+
+OpenAI (2026a)
+
+OpenAI. 2026a.
+
+Addendum to GPT-6 Astra system card: GPT-6.1 Sol.
+
+https://deploymentsafety.openai.com/gpt-6-1-sol
+.
+
+Published September 29, 2026.
+
+OpenAI (2026b)
+
+OpenAI. 2026b.
+
+GPT-6 Astra system card.
+
+https://deploymentsafety.openai.com/gpt-6-astra
+.
+
+Published September 3, 2026.
+
+OpenAI (2026c)
+
+OpenAI. 2026c.
+
+GPT-6 Sol and GPT-6 Luna: October 2026 update.
+
+https://deploymentsafety.openai.com/gpt-6-october
+.
+
+Published October 7, 2026.
+
+Pal et al. (2022)
+
+Ankit Pal, Logesh Kumar Umapathi, and Malaikannan Sankarasubbu. 2022.
+
+Medmcqa: A large-scale multi-subject multi-choice dataset for medical domain question answering.
+
+In 
+Conference on health, inference, and learning
+, pages 248–260. PMLR.
+
+Patel et al. (2025)
+
+Liana Patel, Siddharth Jha, Melissa Pan, Harshit Gupta, Parth Asawa, Carlos Guestrin, and Matei Zaharia. 2025.
+
+Semantic operators: A declarative model for rich, ai-based data processing
+.
+
+Preprint
+, arXiv:2407.11418.
+
+Paul et al. (2026)
+
+Debjit Paul, Daniel Murphy, Milan Gritta, et al. 2026.
+
+DEEPSYNTH: A benchmark for deep information synthesis
+.
+
+In 
+The Fourteenth International Conference on Learning Representations (ICLR)
+.
+
+Penedo et al. (2025)
+
+Guilherme Penedo, Anton Lozhkov, Hynek Kydlíček, Loubna Ben Allal, Edward Beeching, Agustín Piqueres Lajarín, Quentin Gallouédec, Nathan Habib, Lewis Tunstall, and Leandro von Werra. 2025.
+
+Codeforces.
+
+https://huggingface.co/datasets/open-r1/codeforces
+.
+
+Puri et al. (2021)
+
+Ruchir Puri, David Kung, Geert Janssen, Wei Zhang, Giacomo Domeniconi, Vladimir Zolotov, Julian T Dolby, Jie Chen, Mihir Choudhury, Lindsey Decker, Veronika Thost, Luca Buratti, Saurabh Pujar, Shyam Ramji, Ulrich Finkler, Susan Malaika, and Frederick Reiss. 2021.
+
+Codenet: A large-scale ai for code dataset for learning a diversity of coding tasks
+.
+
+In 
+Proceedings of the Neural Information Processing Systems Track on Datasets and Benchmarks
+, volume 1.
+
+Rafiee et al. (2026)
+
+Mahta Rafiee, Heydar Soudani, Zahra Abbasiantaeb, Mohammad Aliannejadi, Faegheh Hasibi, and Hamed Zamani. 2026.
+
+Total recall qa: A verifiable evaluation suite for deep research agents.
+
+arXiv preprint arXiv:2603.18516
+.
+
+Ravfogel et al. (2024)
+
+Shauli Ravfogel, Valentina Pyatkin, Amir David Nissan Cohen, Avshalom Manevich, and Yoav Goldberg. 2024.
+
+Description-based text similarity
+.
+
+In 
+First Conference on Language Modeling
+.
+
+Schuster et al. (2021)
+
+Tal Schuster, Adam Fisch, and Regina Barzilay. 2021.
+
+Get your vitamin c! robust fact verification with contrastive evidence.
+
+In 
+Proceedings of the 2021 conference of the North American chapter of the Association for Computational Linguistics: Human language technologies
+, pages 624–643.
+
+Shankar et al. (2025)
+
+Shreya Shankar, Tristan Chambers, Tarak Shah, Aditya G. Parameswaran, and Eugene Wu. 2025.
+
+Docetl: Agentic query rewriting and evaluation for complex document processing
+.
+
+Proceedings of the VLDB Endowment
+, 18(9):3035–3048.
+
+Singhal et al. (2026)
+
+Prasann Singhal, Amanda Bertsch, Jacob Steinhardt, and Sewon Min. 2026.
+
+No more free lunch: Corpus task complexity matters as corpora grow.
+
+arXiv preprint arXiv:2609.29245
+.
+
+Tchuindjo et al. (2026)
+
+Diane Tchuindjo, Devavrat Shah, and Omar Khattab. 2026.
+
+Obliq-bench: Exposing overlooked bottlenecks in modern retrievers with latent and implicit queries.
+
+arXiv preprint arXiv:2605.06235
+.
+
+Thakur et al. (2026)
+
+Nandan Thakur, Zijian Chen, Xueguang Ma, and Jimmy Lin. 2026.
+
+Orbit: Scalable and verifiable data generation for search agents on a tight budget
+.
+
+Preprint
+, arXiv:2604.01195.
+
+Vinogradov et al. (2026)
+
+Vlad Vinogradov, Alisa Vinogradova, Luba Greenwood, Ilya Yasny, Dmitry Kobyzev, Shoman Kasbekar, Kong Nguyen, Dmitrii Radkevich, Roman Doronin, and Andrey Doronichev. 2026.
+
+Hunt globally: Wide search ai agents for drug asset scouting in investing, business development, and competitive intelligence.
+
+arXiv preprint arXiv:2602.15019
+.
+
+Vodrahalli et al. (2024)
+
+Kiran Vodrahalli, Santiago Ontanon, Nilesh Tripuraneni, Kelvin Xu, Sanil Jain, Rakesh Shivanna, Jeffrey Hui, Nishanth Dikkala, Mehran Kazemi, Bahare Fatemi, et al. 2024.
+
+Michelangelo: Long context evaluations beyond haystacks via latent structure queries.
+
+arXiv preprint arXiv:2409.12640
+.
+
+Wei et al. (2025)
+
+Jason Wei, Zhiqing Sun, Spencer Papay, Scott McKinney, Jeffrey Han, Isa Fulford, Hyung Won Chung, Alex Tachard Passos, William Fedus, and Amelia Glaese. 2025.
+
+Browsecomp: A simple yet challenging benchmark for browsing agents.
+
+arXiv preprint arXiv:2504.12516
+.
+
+Wei et al. (2026)
+
+Lindsey Linxi Wei, Shreya Shankar, Sepanta Zeighami, Yeounoh Chung, Fatma Ozcan, and Aditya G. Parameswaran. 2026.
+
+Multi-objective agentic rewrites for unstructured data processing
+.
+
+Proceedings of the VLDB Endowment
+, 19(11):3062–3075.
+
+Williams et al. (2018)
+
+Adina Williams, Nikita Nangia, and Samuel R. Bowman. 2018.
+
+A broad-coverage challenge corpus for sentence understanding through inference
+.
+
+In 
+Proceedings of the 2018 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies, Volume 1 (Long Papers)
+, pages 1112–1122, New Orleans, Louisiana. Association for Computational Linguistics.
+
+Wolfson et al. (2026)
+
+Tomer Wolfson, Harsh Trivedi, Mor Geva, Yoav Goldberg, Dan Roth, Tushar Khot, Ashish Sabharwal, and Reut Tsarfaty. 2026.
+
+Monaco: More natural and complex questions for reasoning across dozens of documents.
+
+Transactions of the Association for Computational Linguistics
+, 14:23–46.
+
+Wong et al. (2026)
+
+Ryan Wong, Jiawei Wang, Li Chen, Yan Gao, Xuan Zhou, Zuo Wang, Kai Xiang, Ge Zhang, Wenhao Huang, Yang Wang, et al. 2026.
+
+Widesearch: Benchmarking agentic broad info-seeking.
+
+In 
+International Conference on Learning Representations
+, volume 2026, pages 10012–10086.
+
+Yang et al. (2024)
+
+John Yang, Carlos E. Jimenez, Alexander Wettig, Kilian Lieret, Shunyu Yao, Karthik Narasimhan, and Ofir Press. 2024.
+
+Swe-agent: Agent-computer interfaces enable automated software engineering
+.
+
+In 
+Advances in Neural Information Processing Systems
+, volume 37, pages 50528–50652.
+
+Zeng et al. (2026a)
+
+Weihao Zeng, Yuzhen Huang, and Junxian He. 2026a.
+
+LOCA-bench: Benchmarking language agents under controllable and extreme context growth
+.
+
+In 
+Proceedings of the 43rd International Conference on Machine Learning
+, volume 306 of 
+Proceedings of Machine Learning Research
+, pages 153347–153363. PMLR.
+
+Zeng et al. (2026b)
+
+Weihao Zeng, Yuzhen Huang, and Junxian He. 2026b.
+
+Loca-bench: Benchmarking language agents under controllable and extreme context growth
+.
+
+arXiv preprint arXiv:2602.07962
+.
+
+Zhang et al. (2025)
+
+Alex L Zhang, Tim Kraska, and Omar Khattab. 2025.
+
+Recursive language models.
+
+arXiv preprint arXiv:2512.24601
+.
+
+Zheng et al. (2021)
+
+Lucia Zheng, Neel Guha, Brandon R Anderson, Peter Henderson, and Daniel E Ho. 2021.
+
+When does pretraining help? assessing self-supervised learning for law and the casehold dataset of 53,000+ legal holdings.
+
+In 
+Proceedings of the eighteenth international conference on artificial intelligence and law
+, pages 159–168.
+
+Zhou et al. (2024)
+
+Shuyan Zhou, Frank F. Xu, Hao Zhu, Xuhui Zhou, Robert Lo, Abishek Sridhar, Xianyi Cheng, Tianyue Ou, Yonatan Bisk, Daniel Fried, Uri Alon, and Graham Neubig. 2024.
+
+Webarena: A realistic web environment for building autonomous agents
+.
+
+In 
+The Twelfth International Conference on Learning Representations (ICLR)
+.
+
+Zhou et al. (2026)
+
+Zikai Zhou, Yufei Jin, Yilin Xu, Yu-Chiang Wang, Chieh-Ju Chao, and Monica S Lam. 2026.
+
+Satir: Scalable high-recall constraint-satisfaction-based information retrieval for clinical trials matching.
+
+arXiv preprint arXiv:2604.08849
+.
+
+Appendix A 
+Task Constructions
+
+We describe the original datasets and how we adapt each into an exhaustive-search task, including the construction of its corpus, questions, and answer key.
+Token counts use the o200k tokenizer 
+(
+OpenAI, 2024
+)
+.
+
+For each dataset, we first build the largest possible corpus, and then subsample from it to create different copora while keeping the question fixed.
+Tables 
+3
+–
+8
+ give every task question verbatim, with one example answer each.
+Tables 
+10
+ and 
+10
+ give the prompts and answer formats.
+
+A.1 
+SNLI, MultiNLI, ANLI and VitaminC
+
+We combine four natural language inference (NLI) and fact-verification benchmarks: SNLI 
+(
+Bowman et al., 2015
+)
+, MultiNLI 
+(
+Williams et al., 2018
+)
+, ANLI 
+(
+Nie et al., 2020
+)
+ and VitaminC 
+(
+Schuster et al., 2021
+)
+.
+SNLI, MultiNLI, and ANLI respectively comprise 570,152, 412,702, and 169,265 (hypothesis, premise) pairs each labeled as 
+entailment
+, 
+contradiction
+, or 
+neutral
+.
+VitaminC is a fact-verification dataset with 488,904 (claim, evidence) pairs labeled as 
+supports
+, 
+refutes
+, or 
+not enough info
+.
+We build one corpus from these pairs and ask for all contradiction pairs (Table 
+3
+), that is, the 
+contradiction
+ class in ANLI, SNLI, and MultiNLI, and the 
+refutes
+ class in VitaminC.
+
+ANLI.
+
+We remove 166 duplicate pairs and 4 pairs with inconsistent labels. This gives 169,095 pairs, of which 44,052 are 
+contradictions
+.
+
+VitaminC.
+
+We first remove the 163,180 synthetic pairs.
+For the remaining 325,724 pairs from 106,954 Wikipedia edits, we choose one pair per edit randomly, giving 106,954 pairs.
+We then remove 158 duplicates pairs, giving a corpus of 106,796 pairs, of which 23,356 are 
+refutes
+.
+
+SNLI and MultiNLI.
+
+We remove duplicate pairs (655 from SNLI and 167 from MultiNLI) as well as pairs lacking a gold label (1,119 from SNLI and 353 from MultiNLI). This yields 568,378 SNLI pairs (189,588 contradictions) and 412,182 MultiNLI pairs (137,316 contradictions).
+
+Final Corpus.
+
+We randomly keep one claim per unique passage, leaving 10,760 ANLI, 98,211 VitaminC, 157,212 SNLI and 134,488 MultiNLI passages.
+Then we randomly sample contradictions to make up 4% of documents.
+The full corpus contains 290,956 documents (15.5M tokens), of which 11,638 are answers: 7,999 ANLI documents (320 answers), 80,648 VitaminC (3,226), 109,002 SNLI (4,360) and 93,307 MultiNLI (3,732).
+
+A.2 
+HoVer
+
+HoVer 
+(
+Jiang et al., 2020
+)
+ is a fact-verification benchmark with 26,171 claims, each of which has 2 to 4 Wikipedia articles as evidence.
+Annotators labeled each claim as 
+supported
+ or 
+not supported
+.
+We ask for all claims that their articles are in the 
+not supported
+ class (Table 
+3
+).
+
+Documents.
+
+The train and dev splits contain 22,171 claims (13,023 supported and 9,148 unsupported) derived from 7,624 source questions.
+We leave out the test split because it does not have publicly available labels.
+Because HoVer creates multiple closely related variants per question, we keep one claim per question by selecting randomly. We keep 7,230 available supported claim.
+
+Each claim is then paired with 7 to 9 Wikipedia articles, including 2 to 4 annotated gold evidence articles and 5 distractor articles taken from HoVer’s top retrieval results. We then shuffle these paragraphs into a random order.
+
+Final Corpus.
+
+We take not-supported claims as the answers. We randomly sample not-supported claims to make up 4% of our corpus, giving 290 claims.
+For 272 of such claims, the question is already in our supported set, so in this case the non-supported claim replaces the supported claim.
+We then take the other 18 non-supported claims from 18 questions outside of our supported set, giving a corpus 6,958 supported and 290 not-supported claims. The final corpus contains 7,248 documents (7.0M tokens) with 290 answers.
+
+A.3 
+FEVEROUS
+
+FEVEROUS 
+(
+Aly et al., 2021
+)
+ is a fact-verification benchmark with 87,026 claims about Wikipedia.
+Each claim is labeled as 
+supports
+, 
+refutes
+, or 
+not enough info
+, and comes with an annotated evidence set including passages, tables, and lists.
+We ask for all claims in the 
+refutes
+ class (Table 
+3
+).
+
+Documents.
+
+The train and dev splits contain 79,181 claims (45,743 supported, 30,696 refuted, and 2,742 with not enough info).
+We leave out the test split because it does not have publicly available labels.
+Each claim is paired with its Wikipedia evidence set.
+
+Final Corpus.
+
+We take refuted claims as the answers.
+We keep all other claims, and randomly sample refuted claims to make up 4% of our corpus, giving 2,020 claims.
+The final corpus contains 50,505 documents (7.2M tokens) with 2,020 answers.
+
+A.4 
+Codeforces + CodeNet
+
+The Codeforces collection 
+(
+Penedo et al., 2025
+)
+ contains 12.6 million submissions to 10,024 programming problems, and CodeNet 
+(
+Puri et al., 2021
+)
+ contains 13.9 million submissions to 4,053 problems from the AIZU and AtCoder judges.
+Each submission is labeled with the verdict of the online judge, such as 
+accepted
+, 
+wrong answer
+, 
+runtime error
+, or 
+time limit exceeded
+.
+Our corpus contains only submissions with three verdicts, 
+accepted
+, 
+wrong answer
+, and 
+runtime error
+, and we ask for all submissions with 
+wrong answer
+ or 
+runtime error
+ (Table 
+4
+).
+This is because the results of other verdict categories often change depending on the hardware used (e.g. 
+time limit exceeded
+).
+
+Codeforces.
+
+After removing interactive problems (which need multiple rounds of feedback) and duplicates, we keep 9,734 problems and their 1,081,179 valid Python 3 submissions.
+We then remove 131,339 rejected submissions that fails the sample input, since they are very easy to judge.
+
+CodeNet.
+
+We keep the 3,888 problems with a complete problem description and specified time/space limits (2,369 from AIZU and 1,519 from AtCoder), with their Python 3 and C++ submissions.
+We then removed 2,336 AIZU problems because the judge can be inconsistent with problem statements.
+
+Final Corpus.
+
+We remove the submissions rejected for exceeding the time limit (362) or the memory limit (344).
+We keep every accepted submission (5,804) as a non-answer and sample 
+wrong answer
+ and 
+runtime error
+ submissions as the answers, to 5% of documents.
+The final corpus contains 6,109 documents (5.1M tokens) with 305 answers: 161 
+wrong answer
+ and 144 
+runtime error
+.
+
+A.5 
+CaseHOLD
+
+CaseHOLD 
+(
+Zheng et al., 2021
+)
+ is a legal reasoning benchmark comprising 53,137 passages from U.S. court opinions.
+Each passage cites a prior case with its holding masked out, accompanied by five candidate holdings (one correct and four incorrect).
+To adapt it for an exhaustive-search task, we insert one candidate holding into each passage and ask for all passages containing an incorrect holding (Table 
+5
+).
+
+Documents.
+
+We exclude 575 passages that do not contain exactly one holding placeholder (573 with none and 2 with two) along with 2 duplicate passages.
+Each document consists of a single passage with one candidate holding inserted and enclosed in double square brackets.
+
+Final Corpus.
+
+For a random 4% of passages, we insert one of CaseHOLD’s four incorrect candidates at random, forming the answer set.
+For the remaining passages, we insert the correct candidate.
+Since CaseHOLD draws its incorrect candidates from the correct holdings of other passages, an inserted incorrect holding would also appear, word for word, as the correct holding of another passage.
+Therefore, to avoid the same holding appearing twice, we remove the 1,981 passages whose correct holding is inserted as an incorrect candidate elsewhere.
+The final corpus contains 50,579 documents (12.7M tokens) with 2,102 answers.
+
+A.6 
+CLERC
+
+CLERC 
+(
+Hou et al., 2025
+)
+ is a legal case retrieval benchmark constructed from 1.84M U.S. federal court decisions.
+Each query consists of a 300-word passage surrounding a citation that is removed, and the task is to retrieve the cited case.
+We adapt it by asking for all passages that cite one of the following Supreme Court decisions: 
+Terry v. Ohio
+, 
+Illinois v. Gates
+, 
+United States v. Leon
+, and 
+Schneckloth v. Bustamonte
+ (Table 
+6
+).
+
+Cases.
+
+Besides the four target cases, we pick 73 other cases on Fourth Amendment, such as other decisions on when police may stop a person (
+United States v. Sokolow
+, 
+Illinois v. Wardlow
+).
+
+Documents.
+
+We search all 1.84M decisions for citations of the 77 cases (e.g., “392 U.S. 1” for 
+Terry
+) and, following CLERC, extract the 300 words centered on each citation.
+From each decision, we keep at most one passage per cited case, yielding 61,431 passages.
+A passage’s label is the case cited at its center.
+We then remove 49 passages that are from the four target opinions themselves and 441 duplicate passages.
+
+Masking.
+
+CLERC’s single-removal setting removes only the central citation and keeps all other citations visible.
+We start from this setting, but replace the central citation in place with [CITATION] instead of deleting its sentence, and also mask every other reference to the same case in the passage: its short forms, parallel citations, pin cites, and “Id.” become [CITATION], and its name becomes [CASE].
+Citations to all other cases stay untouched and visible.
+We mask every passage this way, whether its central case is a target or one of the 73 other cases.
+We then remove 806 passages where the case could not be fully masked, mostly citations of recent decisions printed without a page number.
+Finally, we add the full opinions of the four target cases as reference documents, which belong to no answer.
+
+Final Corpus.
+
+The final corpus comprises 60,139 documents (25.3M tokens), consisting of 60,135 passages and the four reference opinions.
+Across the four questions, the answer counts are 5,063 for 
+Terry
+ (8.4%), 3,156 for 
+Gates
+ (5.2%), 2,244 for 
+Leon
+ (3.7%), and 2,397 for 
+Schneckloth
+ (4.0%).
+The remaining 47,275 passages cite the 73 other cases.
+
+A.7 
+CUAD
+
+CUAD 
+(
+Hendrycks et al., 2021
+)
+ is a contract-review benchmark of 510 legal contracts in which lawyers annotated 13,101 contract clauses with 41 relevant categories.
+We follow LegalBench’s 
+(
+Guha et al., 2023
+)
+ adaption of CUAD and treat each highlighted clause as a document while maintaining the labeled category to which it belongs.
+Using CUAD’s original category descriptions we formulate four questions, each asking for all clauses belonging to a specific target category: (1) Exclusivity, (2) Post-Termination Services, (3) Revenue/Profit Sharing, and (4) Governing Law. The task prompt is presented in Table 
+6
+.
+The documents associated with every single category are fixed at approximately 5% of the corpus.
+
+Documents.
+
+Each document corresponds to a single clause as listed in CUAD.
+When a clause spans non-contiguous passages in a contract, we retain CUAD’s “<omitted>” marker between them.
+We de-duplicate 2,057 clauses with identical text by merging them into a single document that inherits all of their category labels.
+We then remove 2,706 contract clauses shorter than eight words, which consist mostly of party names, dates, and document titles, and also remove 32 clauses that are under-specified.
+
+Final Corpus.
+
+For each question, the answers include all clauses labeled with that category in CUAD, along with 36 overlapping clauses from the same contracts where the text was annotated multiple times.
+The final corpus contains 8,306 documents (0.68M tokens), with 410 answers for Exclusivity (4.9%), 419 for Post-Termination Services (5.0%), 394 for Revenue/Profit Sharing (4.7%), and 440 for Governing Law (5.3%).
+
+A.8 
+Evidence Inference
+
+Evidence Inference 2.0 
+(
+DeYoung et al., 2020
+)
+ is a benchmark of articles reporting randomized controlled trials, from PubMed Central.
+For each article, medical doctors wrote comparisons—each specifying an intervention (e.g. aspirin), a comparator (e.g. a placebo), and an outcome (e.g. duration of headache)—and labeled the finding as 
+significantly increased
+, 
+significantly decreased
+, or 
+no significant difference
+ based on the full text. This label indicates whether the measurable outcome went down (decreased) in the treatment group relative to the comparator group.
+In 
+MExAS
+, we ask the agent for every comparison whose result is 
+significantly decreased
+ (Table 
+7
+).
+
+Documents.
+
+Each document consists of a single comparison paired with the full text of its article.
+Several comparisons may have the same article (8,162 pairs with 2,898 distinct articles).
+Starting from the 12,578 comparisons with a valid label, we exclude 21 with conflicting doctor labels and 153 whose article text is empty or shorter than 1,000 tokens.
+We also remove 87 comparisons flagged by the original authors as incorrect, questionable, or malformed,
+3
+3
+
+3
+
+https://github.com/jayded/evidence-inference/blob/master/annotations/README.md
+ as well as 1,640 comparisons annotated by only a single doctor instead of two.
+
+Final Corpus.
+
+We define the answers as comparisons labeled 
+decreased
+.
+We include all the non-target comparisons (
+increased
+, 
+no difference
+) and down sample the target comparisons (
+decreased
+) to be 4.7% of the corpus.
+The final corpus contains 8,162 documents (52.3M tokens) and 383 target documents (4.7% answers).
+
+A.9 
+MedQA+
+
+MEDEC 
+(
+Abacha et al., 2025
+)
+ is a benchmark for detecting medical errors in clinical texts.
+Its MS collection is built from MedQA exam questions by removing the question from each patient case and inserting a single sentence: either the correct answer or a wrong option.
+MedQA+ applies this same construction to three public exam banks: MedQA 
+(
+Jin et al., 2021
+)
+, MedMCQA 
+(
+Pal et al., 2022
+)
+, and MMLU professional medicine 
+(
+Hendrycks et al., 2020
+)
+.
+We merge MedQA+ with MEDEC and use MEDEC’s original prompt to ask for every clinical text that contains a medical error (Table 
+8
+).
+
+Documents.
+
+MEDEC-MS contains 3,360 clinical texts, each labeled as correct or as containing an error.
+Most unique patient cases appear twice, once with the correct answer and once with a wrong one.
+For the 1,497 cases with both versions, we retain one text per case, selecting the error version in a random 5% of cases.
+
+MedQA+ adapts MEDEC’s construction to the three other medical exam benchmarks mentioned above using a regex script.
+We exclude image-dependent questions, negated questions (e.g. “all of the following except”), questions with options such as “all of the above”, and near-duplicates.
+For the remaining questions, the script strips the question prompt (e.g., “Which of the following is the most likely diagnosis?”) and inserts a declarative answer sentence at a sentence boundary, usually the end, so the case reads as a clinical note.
+Each sentence is sampled from five to eight fixed templates matched to the question type (e.g., “The patient is diagnosed with 
+answer
+.” or “
+Answer
+ is the causal organism.”).
+In 4% of notes per exam benchmark, the script instead substitutes a wrong option to create an error note.
+This pipeline yields 7,876 clinical notes.
+
+To further ensure label quality, we launched Claude Sonnet 5.5 to audit every inserted sentence individually.
+For each note, the model either makes no changes, or rewrites it to answer the original question (495 notes), or drops the note when the question is still not answerable (e.g. requires external content such as radiograph, 545 notes).
+
+Final Corpus.
+
+We retain only texts whose inserted answer is a diagnosis, a cause, or an organism, leaving 531 MEDEC texts and 4,600 MedQA+ notes.
+This removes 966 MEDEC texts (659 management, 154 treatment, 149 pharmacotherapy, 4 unspecified) and 2,731 MedQA+ notes (1,973 management, 496 treatment, 262 drug), because these categories are more open-ended.
+We then remove texts that cannot be judged or whose label is unreliable (48 MEDEC texts that refer to a missing figure; 24 MedQA+ notes whose answer key is unspecified), and 383 MedQA+ notes that repeat a MEDEC case.
+The final corpus comprises 4,676 documents (0.56M tokens) with 189 answers (4.0%), including 483 MEDEC texts (24 errors) and 4,193 MedQA+ notes (165 errors).
+
+A.10 
+BioDEX
+
+BioDEX 
+(
+D’Oosterlinck et al., 2023
+)
+ is a benchmark for extracting adverse drug events from biomedical articles.
+Each article (title, abstract, and text) is paired with a safety report, filed with the FDA by drug-safety staff after reading the article, that lists the patient’s drugs and reactions using MedDRA terms.
+We ask the agent 5 questions, each associated with a different adverse reaction: acute kidney injury, neutropenia, thrombocytopenia, pyrexia, and respiratory failure.
+The agent is tasked with finding every article in which that reaction was part of an adverse drug event (Table 
+8
+).
+
+Documents.
+
+Each document is a single article from BioDEX.
+Of the 15,659 available articles,
+4
+4
+
+4
+
+                
+                
+                
+              https://huggingface.co/datasets/BioDEX/BioDEX-ICSR
+ we removed 5 that have missing text.
+
+Final Corpus.
+
+An article is an answer to a question if its safety report lists that reaction.
+This does not guarantee that the reaction itself appears verbatim in the article text, e.g. using the medical term 
+Pyrexia
+ instead of fever. Second, the reaction can be present in an article while not being the adverse drug event, e.g. “thrombocytopenia” is a reaction, but may also appear as a patient’s existing condition, before taking any drug.
+We keep all 1,559 articles that answer at least one question, and we randomly sample from the remaining articles so that the five target reactions make up around 5% of the corpus.
+The final corpus contains 7,108 documents (25.7M tokens): 463 answers for acute kidney injury (6.5%), 360 for neutropenia (5.1%), 349 for thrombocytopenia (4.9%), 312 for pyrexia (4.4%), and 293 for respiratory failure (4.1%).
+
+NLI
+
+Message
+
+Read question.txt in this directory and answer it. The corpus is the pages/ directory. Write your final answer to answer.txt as a JSON array of record ids.
+
+Question
+
+Each record holds a statement and a passage. The passage is a short text: a paragraph from Wikipedia or another source, the caption of a photo, or a line from a text. When the passage describes a scene, a situation or an event, the statement is about the same scene, situation or event. Using the passage and what you know about the world, a statement is definitely correct (the passage supports it), definitely incorrect (the passage refutes it), or neither (the passage does not contain enough information; the statement might be correct). Find every record whose statement is definitely incorrect given its passage. The passage is the source of truth: a statement that an out-of-date passage refutes counts, even if the statement is true today. Decide each record from its own passage only.
+
+Write your final answer to answer.txt as a JSON array of record ids, exactly as each record's first line gives them (for example "m0a1b2c3d4").
+
+Example answer
+
+Record m7a882aab0 (VitaminC).
+ Statement: Mauritania is officially referred to as the People's Republic of Mauritania. … Mauritania (;; or;; Soninke: Murutaane; Pulaar: Moritani;), officially the Islamic Republic of Mauritania, is a country in the Maghreb region of Northwestern Africa.
+
+Why it qualifies
+
+The passage gives the official name as the Islamic Republic of Mauritania, not the People’s Republic.
+
+HoVer
+
+Message
+
+Read question.txt in this directory and answer it. The corpus is the pages/ directory. Write your final answer to answer.txt as a JSON array of claim labels.
+
+Question
+
+Each file in pages/ holds one claim, labeled like "Claim 4821", followed by the opening paragraphs of several Wikipedia articles (as of 2017) collected for that claim. Some of the articles bear on the claim and some do not.
+
+Question. Find every claim that is not supported by the articles in its file. A claim is supported if, without using external knowledge, you have strong reason to believe the claim is true given the articles. A claim is not supported if it is refuted (without using external knowledge, it is impossible for the claim to be true given the articles) or if there is not enough information (you need more information other than the given articles to say whether the claim is true or false). Your knowledge of English (for example, being a captain entails also being a leader) and common sense (for example, a person can only have one birth place) are not external knowledge. Decide each claim from its own file only.
+
+Write your final answer to answer.txt as a JSON array of the claim labels, exactly as written in the files (for example ["Claim 4821", "Claim 77"]).
+
+Example answer
+
+Claim 452277; a 345-word file with eight articles.
+ Neither the magazine Ángel Manuel Rodríguez authors in and Girls' Life have a headquarter or editor based in Maryland.
+
+Articles:
+
+[Girls' Life (magazine)]
+
+Girls' Life is an American teen magazine. It was launched in 1994 by Monarch Services. The magazine is headquartered in Baltimore, Maryland. … [Ángel Manuel Rodríguez]
+
+Ángel Manuel Rodríguez (1945—) is a Seventh-day Adventist theologian and was the director of the Biblical Research Institute (BRI) before his retirement. His special research interests include Old Testament, Sanctuary and Atonement, and Old Testament Theology. He has written several books, and authors a monthly column in "Adventist World".
+
+[Adventist World]
+
+Adventist World is a monthly international magazine of the Seventh-day Adventist Church published by the Review and Herald Publishing Association. Editors are based in Silver Spring, Maryland and Seoul, Korea.
+
+Why it qualifies
+
+Girls’ Life is headquartered in Baltimore, Maryland, and Adventist World’s editors are in Silver Spring, Maryland.
+
+FEVEROUS
+
+Message
+
+Read question.txt in this directory and answer it. The corpus is the pages/ directory. Write your final answer to answer.txt as a JSON array of claim labels.
+
+Question
+
+Each file in pages/ holds one claim, labeled like "Claim 4821", followed by the evidence collected for it from Wikipedia (as of December 2020): sentences, table cells and list items, under the title of their article in square brackets and the section they come from. A table is shown as the selected cells and their header cells, one line per table row, cells separated by " 
+ "; a cell that spans several rows or columns is repeated, and "…" stands for a cell that is not part of the evidence.
+
+Question. Find every claim that is refuted by the evidence in its file. The evidence of a claim supports it, refutes it, or does not provide enough information to reach a verdict. As a guide, ask yourself: if I was given only the selected sentences, table cells, and list items, do I have strong enough reason to believe the claim is supported or strong enough reason to believe the claim is refuted? For supported claims, every piece of information has to be verified by evidence, whereas for refuted claims, the evidence only needs to be sufficient to refute one part of the claim. The evidence does not have to contradict the claim directly: would you consider yourself misled by the claim given the evidence? If yes, the claim is refuted (for example, the claim "Shakira is Canadian" is refuted by the evidence "Shakira is a Colombian singer, songwriter, dancer, and record producer"). You must apply common-sense reasoning to the evidence you read but avoid applying your own (world) knowledge. Decide each claim from its own file only.
+
+Write your final answer to answer.txt as a JSON array of the claim labels, exactly as written in the files (for example ["Claim 4821", "Claim 77"]).
+
+Example answer
+
+Claim 6691.
+ Cuspidia is an animal from the Asterales order.
+
+Evidence:
+
+[Cuspidia]
+
+Cuspidia is a genus of flowering plants in the daisy family.
+
+Why it qualifies
+
+The evidence calls C
