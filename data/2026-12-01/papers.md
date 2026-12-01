@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-01 (IST)
 
-Generated 2026-12-01 17:27 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 35 new topic matches · 23 other new cs.IR · 31 seen in earlier runs.
+Generated 2026-12-01 18:02 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 35 new topic matches · 23 other new cs.IR · 30 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (35), highest score first
@@ -375,7 +375,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - LAMP: Language-Aligned Multi-Intent Parallel Decoding of Semantic IDs for Generative Recommendation — https://arxiv.org/abs/2611.41409
 - From Category to Venue: Progressive Category-Collaborative Semantics Aligned Generative POI Recommendation — https://arxiv.org/abs/2611.41578
 
-## Already listed on an earlier day, still inside the look-back window (31)
+## Already listed on an earlier day, still inside the look-back window (30)
 - Measuring AI Search Visibility for AEO and GEO: What Citation Metrics from ChatGPT, Google AI Overviews and Perplexity Measure — https://arxiv.org/abs/2611.36697 (score 27)
 - AI Crawler Access for AEO and GEO: How Startup Websites Treat AI Search and AI Training Crawlers in robots.txt — https://arxiv.org/abs/2611.36714 (score 22)
 - Free to Leave, Choosing to Stay: Websites and Google's AI Overviews Opt-Out — https://arxiv.org/abs/2611.37645 (score 22)
