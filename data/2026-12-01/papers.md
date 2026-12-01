@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-01 (IST)
 
-Generated 2026-12-01 16:43 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 35 new topic matches · 23 other new cs.IR · 34 seen in earlier runs.
+Generated 2026-12-01 17:27 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 35 new topic matches · 23 other new cs.IR · 31 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (35), highest score first
@@ -375,19 +375,16 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - LAMP: Language-Aligned Multi-Intent Parallel Decoding of Semantic IDs for Generative Recommendation — https://arxiv.org/abs/2611.41409
 - From Category to Venue: Progressive Category-Collaborative Semantics Aligned Generative POI Recommendation — https://arxiv.org/abs/2611.41578
 
-## Already listed on an earlier day, still inside the look-back window (34)
+## Already listed on an earlier day, still inside the look-back window (31)
 - Measuring AI Search Visibility for AEO and GEO: What Citation Metrics from ChatGPT, Google AI Overviews and Perplexity Measure — https://arxiv.org/abs/2611.36697 (score 27)
 - AI Crawler Access for AEO and GEO: How Startup Websites Treat AI Search and AI Training Crawlers in robots.txt — https://arxiv.org/abs/2611.36714 (score 22)
 - Free to Leave, Choosing to Stay: Websites and Google's AI Overviews Opt-Out — https://arxiv.org/abs/2611.37645 (score 22)
 - Bathys: Advancing Deep Search Agents — https://arxiv.org/abs/2611.32660 (score 14)
 - Jevidence: Evidence for System One Model Decisions — https://arxiv.org/abs/2611.36493 (score 9)
 - From Architectural Traces to Conditional Key-Recovery Bounds for Deterministic secp256k1 ECDSA — https://arxiv.org/abs/2611.37502 (score 9)
-- Harness Tax for GUI Agents — https://arxiv.org/abs/2611.36377 (score 8)
-- WeightRec: Evolving Sequential Recommenders with LLM-Guided Weight Edits — https://arxiv.org/abs/2611.36398 (score 8)
 - ShieldRAG: A Robust RAG Defense Framework Against Complex Corpus-Poisoning Attacks — https://arxiv.org/abs/2611.36773 (score 8)
 - MAS4BE: An LLM-Driven Multi-Agent Sandbox for B2B Ecosystem Simulation — https://arxiv.org/abs/2611.36894 (score 8)
 - Towards Hyper Agents for Long-Horizon Computer Use: Harness Mechanisms in openJiuwen — https://arxiv.org/abs/2611.36988 (score 8)
-- Ask, Forget, Repair: What Provenance-Gated Agent Memory Costs Across Six Language Models — https://arxiv.org/abs/2611.36401 (score 7)
 - RoboHarness-RL: Agentic Reinforcement Learning for VLM-Based Robot Manipulation — https://arxiv.org/abs/2611.32016 (score 6)
 - Kernel-Layer Runtime Defense for LLM Agents Against Indirect Prompt Injection — https://arxiv.org/abs/2611.36530 (score 6)
 - Prompt Injection Detection using DeBERTa-v3: A Position-Neutral Dataset for AI Security — https://arxiv.org/abs/2611.36622 (score 6)
