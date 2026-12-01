@@ -1,0 +1,2628 @@
+Stage by Stage: Coordinating Vision-Language-Action Policy and Code-as-Policy for Long-Horizon Manipulation
+https://arxiv.org/abs/2611.35981
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Stage by Stage: Coordinating Vision-Language-Action Policy and Code-as-Policy for Long-Horizon Manipulation
+
+Yuchen Sun
+
+Affiliation: 
+University of Science and Technology of China
+
+Affiliation: 
+Shanghai Artificial Intelligence Laboratory
+
+  
+
+Haoyu Wang
+
+Affiliation: 
+Shanghai Jiao Tong University
+
+  
+
+Hang Zhang
+
+Affiliation: 
+Differential Robotics
+
+  
+
+Qihang Yan
+
+Affiliation: 
+Shanghai Artificial Intelligence Laboratory
+
+  
+
+Qi Jia
+
+Affiliation: 
+Shanghai Artificial Intelligence Laboratory
+
+  
+
+Guangtao Zhai
+
+Affiliation: 
+Shanghai Jiao Tong University
+
+Abstract
+
+Hierarchical embodied agents for long-horizon manipulation increasingly leverage vision-language models (VLMs) to coordinate pretrained vision-language-action (VLA) policies and Code-as-Policy programs.
+However, executor reassignment can be coupled with objective transitions, and execution context can become inconsistent across handoffs, limiting fine-grained collaboration within an unfinished objective.
+We introduce 
+STAGE
+, an execution framework built on global–local coordination and selective context retention.
+The VLM planner specifies stages based on observed task progress, each defined by a fixed instruction and a completion criterion. It determines whether to continue the current stage, advance to a new stage, or initiate a recovery stage.
+Within each stage, VLM planner coordinates interleaved VLA and code execution at a shared observation interval measured in action steps. STAGE preserves VLA context across executor handoffs within a stage and reinitializes it from the current observation at stage transitions.
+Experiments on RoboCasa365 and LIBERO-PRO demonstrate that STAGE combines the complementary strengths of VLA policies and code-as-policy programs, outperforming standalone executors and strong agentic baselines.
+STAGE also achieves performance competitive with recursive self-improvement methods without relying on prior target-task exploration or the resulting memory. Further analysis highlights its potential for coordinating execution across coupled goals.
+
+1 
+Introduction
+
+Advances in visual understanding, spatial reasoning, and embodied planning are expanding the role of vision-language models (VLMs) in robotics. VLMs translate semantic goals and visual observations into actionable plans, assess task progress, and revise decisions during execution 
+[
+5
+, 
+11
+]
+. These capabilities are particularly important for long-horizon manipulation, where success requires coordinating interdependent operations and adapting to evolving physical states. While pretrained vision-language-action (VLA) policies provide language-conditioned visuomotor skills grounded in robot experience 
+[
+18
+, 
+2
+]
+, long-horizon execution additionally requires organizing these skills around task dependencies and observed progress. Hierarchical agents therefore integrate VLM planning with learned control to support skill composition, monitoring, and recovery 
+[
+15
+, 
+11
+]
+.
+
+VLM planners access two complementary execution mechanisms: learned policies and programmatic control. VLA policies 
+[
+18
+, 
+3
+]
+ generate actions from language and visual inputs, supporting adaptive, contact-rich manipulation. Code-as-Policy programs 
+[
+19
+, 
+31
+, 
+14
+]
+ compose perception queries and analytic motion primitives to specify target poses, trajectories, and gripper operations. Hybrid systems such as HarnessVLA and VoLo expose learned policies, perception tools, and analytic primitives to a common VLM planner 
+[
+43
+, 
+5
+]
+. As physical states and control requirements evolve during execution, effective coordination between these mechanisms is essential to combining the adaptability of learned skills with the precision of geometric control.
+
+Existing coordination interfaces suffer from two key limitations. First, restricting planner feedback to tool-call completion 
+[
+43
+]
+ couples progress review and executor reassignment to coarse execution boundaries, delaying intervention when execution stalls or control requirements shift. Second, frequent VLA re-invocations disrupt instruction consistency and temporal context before an objective finishes: limited steerability degrades adherence to revised commands 
+[
+6
+, 
+25
+]
+, while resetting history erases context needed for temporally dependent manipulation 
+[
+28
+]
+. Effective coordination therefore requires fine-grained executor transitions that preserve active objectives and valid execution context.
+
+Figure 1
+: 
+Overview of STAGE.
+ A persistent subgoal connects global VLM scheduling with local VLA and code execution. Observation reviews allow executor handoffs while the subgoal remains active. Selective context retention preserves compatible policy history within a stage and initializes context for each new objective.
+
+We introduce 
+STAGE
+ (Fig. 
+1
+), an inference-time execution framework that addresses these challenges through 
+global–local coordination
+ and 
+selective context retention
+. The VLM planner uses task-level context and observed progress to specify stages, each defined by a fixed instruction and an observable completion criterion, and determines whether to continue, advance, or initiate recovery. Within each stage, it interleaves VLA and code execution at shared review intervals measured in action steps, allowing executor reassignment independently of stage completion. Both executors contribute toward a persistent objective through direct actions and changes to the conditions for subsequent interaction. Throughout execution, the planner maintains task progress, stage objectives, and executor outcomes to inform subsequent decisions, while VLA temporal context persists across executor handoffs within a stage. This context is synchronized with observations after code execution and reinitialized from the current observation at transitions.
+
+We evaluate STAGE on LIBERO-PRO 
+[
+45
+]
+ and RoboCasa365 
+[
+24
+]
+. On LIBERO-PRO, STAGE achieves an average success rate of 80.0% across Long Task and Long Swap, competitive with the reported 78.5% of HarnessVLA with recursive self-improvement using the same VLM and VLA backbones, without prior target-task exploration or cross-episode memory 
+[
+27
+]
+. On unseen RoboCasa365 tasks, STAGE raises success from 30.0% for the strongest evaluated agentic baseline to 53.75%. It outperforms its VLA-only and code-only variants by 8.75% and 37.5%, respectively, demonstrating the benefits of combining learned manipulation skills with programmatic control. Further analyses reveal a trade-off between timely planner intervention and VLM inference cost, motivating future work on progress-adaptive review intervals. Coupled-task case studies highlight STAGE’s potential to coordinate execution across interdependent goals. These findings also motivate joint training to better align planner intent with executor capabilities and limitations for more effective collaboration.
+
+Our contributions are:
+
+•
+
+We propose 
+STAGE
+, a framework for VLA–code collaboration through global–local coordination and selective context retention (
+Sec.
+ 
+3
+).
+
+•
+
+Experiments across benchmarks show that improved executor collaboration enables STAGE to outperform standalone executors and strong agentic baselines, while matching or exceeding the performance of recursive self-improvement methods (
+Sec.
+ 
+4
+).
+
+•
+
+Extensive analyses reveal trade-offs between timely intervention and inference cost and highlight the importance of executor collaboration in coupled tasks, motivating future work on better planner–executor alignment (
+Sec.
+ 
+5
+).
+
+2 
+Related Work
+
+Vision-language-action models.
+
+A common VLA architecture combines a pretrained VLM backbone with an action expert, as exemplified by Physical Intelligence’s 
+ and 
+ models with flow-matching action generation 
+[
+3
+, 
+2
+]
+. Extending these policies to long-horizon tasks requires connecting overall instructions to intermediate objectives and actions. Demonstrations labeled only with task-level goals leave intermediate semantics implicit, while fine-grained temporal annotation is costly 
+[
+29
+, 
+6
+]
+. Recent work introduces progress-based rewards to guide policy adaptation beyond demonstration imitation 
+[
+1
+]
+. Complementary approaches supervise language or visual subgoals, teaching policies to predict intermediate objectives and condition action generation on them 
+[
+2
+, 
+29
+, 
+44
+]
+. Training on synthetic subtask, motion, and spatial commands further improves instruction following and supports hierarchical control 
+[
+6
+]
+. These advances improve policy learning for long-horizon tasks, while coordinating pretrained VLA skills with code-based control remains complementary at execution time.
+
+Programmatic robot control.
+
+Programmatic robot control expresses robot behavior as executable code that composes perception queries, motion primitives, and control logic. Early approaches translate language goals into robot programs 
+[
+19
+, 
+31
+]
+, while subsequent work grounds execution in spatial value maps and relational keypoint constraints 
+[
+14
+, 
+13
+]
+. ASPIRE refines control programs through execution feedback and consolidates validated solutions into a reusable skill library 
+[
+23
+]
+. These approaches provide explicit geometric specification and compositional control that complement learned visuomotor skills, motivating collaboration responsive to task requirements and changing physical conditions.
+
+Hierarchical embodied agents.
+
+Hierarchical embodied agents use high-level planners to organize low-level robot skills. Early approaches ground skill selection in affordances and adapt plans through environment feedback 
+[
+16
+, 
+15
+]
+. Subsequent systems incorporate temporal verification 
+[
+42
+]
+, structured scene and task representations 
+[
+36
+, 
+41
+]
+, and transition-aware memory 
+[
+40
+]
+. Hi-VLA systematically studies planner–controller interfaces, including when control returns to the planner 
+[
+11
+]
+. Hybrid agents broaden the planner’s role to coordinating heterogeneous executors: HarnessVLA and related systems combine explicit motion with learned manipulation 
+[
+43
+, 
+10
+]
+, while VoLo supports feedback-driven interruption and recovery across policies and action primitives 
+[
+5
+]
+. PyRUA-Lean composes robot primitives and VLA calls into programs with local checks and retries 
+[
+30
+]
+. RoboDuo uses code to select between full-task and atomic VLA policies for execution and recovery 
+[
+34
+]
+. Complementary directions include joint code, video, and action modeling in AW-0 
+[
+22
+]
+ and rollout-based harness refinement with a fixed VLA executor in SERA 
+[
+9
+]
+. STAGE focuses on interleaving VLA and code execution within a shared subtask objective while selectively retaining policy context across executor switches.
+
+3 
+Method
+
+STAGE coordinates a pretrained VLA policy and Code-as-Policy programs to carry out long-horizon manipulation tasks. The choice of executor could change while the objective remains the same: a VLA may grasp an object, for example, before a program moves it to a computed pose. We organize execution around a 
+stage
+, which holds that objective across executor handoffs. A VLM planner reviews progress, chooses how to continue, and changes the stage when the objective is complete or requires recovery. Sec. 
+3.1
+ formalizes the execution loop. Secs. 
+3.2
+ and 
+3.3
+ detail its two designs: 
+global–local coordination
+, which separates objective changes from executor reassignment, and 
+selective context retention
+, which determines what policy context persists.
+
+3.1 
+Problem Formulation
+
+Long-horizon manipulation requires sequential decisions over dynamic physical states. Given a task instruction 
+ and a horizon 
+, the agent must complete the task as judged by the native evaluator. Let 
+ denote the observation (images and robot state) at step 
+. A VLM planner 
+ coordinates two executors: a VLA policy 
+ and Code-as-Policy programs combining perception with analytic motion and gripper primitives. Because both executors contribute to a shared local objective, execution requires a persistent unit bridging their calls.
+
+We define that unit as a 
+stage
+ 
+, where 
+ is the instruction supplied to the VLA and 
+ is an observable completion condition. The pair 
+ forms a persistent contract: it specifies what the current execution should accomplish and what evidence permits the planner to replace it. A stage can span multiple reviews and calls to either executor. At review 
+, the planner observes 
+ and returns 
+. The stage update is
+
+(1)
+
+This transition rule unifies the initial contract instantiation and its replacement upon 
+advance
+ or 
+recover
+. Conditioned on the resulting stage 
+, the planner then dispatches a sequence of executor calls for the upcoming local window. All calls between reviews share one observation interval, 
+. The VLA samples chunks 
+ and executes a prefix, with policy context
+
+(2)
+
+where 
+ after each stage transition until the stage’s first VLA step, and 
+ denotes the backend-specific context update (
+Sec.
+ 
+3.3
+). Algorithm 
+1
+ instantiates this definition as a global review loop followed by bounded local execution.
+
+3.2 
+Global–Local Coordination
+
+Long-horizon execution couples two decisions at different scopes: the planner maintains the active local objective, while executors decide the next physical move. Executor suitability shifts dynamically—a VLA robustly handles contact-rich interactions, whereas geometric subroutines are often needed to drive an object to a computed pose. An objective typically persists until completion evidence or a concrete blocker appears. Creating a new stage at every executor switch fragments a shared subtask, whereas locking one executor to the entire stage prevents complementary collaboration. STAGE decouples these two scopes by keeping the stage contract global and executor selection local.
+
+Global stage transitions.
+
+The global loop governs stage identity and objective progression. After initializing the contract from 
+ and 
+, the planner evaluates each review observation against the active completion condition 
+. 
+continue
+ keeps 
+ intact, allowing seamless switching between VLA and code execution without redefining the objective. 
+advance
+ retires the current contract and instantiates the next sub-goal once 
+ is satisfied. 
+recover
+ issues a corrective contract when obstacles, unmet prerequisites, or execution anomalies invalidate the plan, linking the new stage to its parent context.
+
+Algorithm 1
+ 
+ STAGE execution loop. Global review applies 
+Eq.
+ 
+1
+. Local executor routing shares an action budget and updates context by 
+Eq.
+ 
+2
+.
+
+1:
+
+task 
+, budget 
+, interval 
+; 
+, 
+
+2:
+
+while
+ 
+ and 
+ has not finished 
+do
+
+3:
+
+  
+ 
+ global
+
+4:
+
+  
+if
+ 
+ and 
+ 
+then
+
+5:
+
+   
+retain
+ 
+ and 
+
+6:
+
+  
+else
+
+7:
+
+   
+;  
+ 
+ new stage
+  
+
+8:
+
+  
+ selects VLA/code calls toward 
+
+9:
+
+  
+ 
+ local
+
+10:
+
+  
+while
+ selected calls remain and 
+ 
+do
+
+11:
+
+   
+if
+ the next call is VLA 
+then
+
+12:
+
+      
+if
+ 
+ 
+then
+ 
+
+13:
+
+      
+ prefix of 
+
+14:
+
+   
+else
+ 
+ next analytic primitive
+   
+
+15:
+
+   
+for
+ 
+ while 
+ 
+do
+
+16:
+
+      
+;  
+if
+ 
+ 
+then
+ 
+
+17:
+
+      
+;  
+
+     
+
+Local execution and observation interval.
+
+Once the global loop sets the stage, the local loop routes execution among VLA and code primitives toward 
+. Unlike methods relying on open-loop predicted durations or fixed-frequency returns 
+[
+11
+]
+, STAGE measures local windows in physical actions. A single counter tracks all motion between reviews—encompassing VLA chunks and analytic program primitives. Once 
+ actions are spent, execution pauses to inspect a fresh observation, though a call may also return earlier. Because both executors modify the shared physical state, they operate under a unified action budget. A review serves as an observation boundary rather than a stage boundary, permitting continuation, executor handoffs, or stage transitions. We evaluate the intervention–computation trade-off of 
+ in 
+Sec.
+ 
+5.4
+.
+
+3.3 
+Selective Context Retention
+
+The global–local split raises a second design question regarding which context should persist across an executor switch. While a handoff changes the executor and code may alter the physical scene, the stage objective remains valid. Selective Context Retention keeps the stage contract fixed and retains only context compatible with the resulting state. Within a stage, the instruction 
+ and completion condition 
+ persist across handoffs, so continued VLA calls follow the same instruction while code pursues the same criterion. The backend updates temporal context by policy type: a visual-history policy appends observations recorded during code execution or initializes from the post-code observation when code acts first, whereas an RTC policy reuses the unexecuted tail across same-stage VLA calls but discards it once code motion invalidates the prediction. A stage transition clears policy context and initializes the new stage from the current observation.
+
+The external harness maintains a separate Planner context for progress assessment, comprising delivered observations, reasoning traces, and tool-call history. Its visual context includes the stage-start observation and up to four recent review observations. Upon a transition, this visual context resets, converting older images into text placeholders while keeping textual records across the episode. Consequently, the interface enforces three invariants: 
+continue
+ preserves 
+ and 
+, context crosses a handoff only if compatible with the resulting state, and a new stage initializes from fresh current-state context. Executor routing remains flexible within these constraints. Implementation details appear in the supplement, and 
+Sec.
+ 
+4.3
+ evaluates these mechanisms.
+
+4 
+Experiments
+
+4.1 
+Experimental Setup
+
+Table 1: 
+Task success (%) on LIBERO-PRO and RoboCasa365.
+ CaP denotes Code-as-Policy, and RSI denotes recursive self-improvement. Bold values identify the best non-RSI agentic results, while 
+∗
+ marks our reproduction method.
+
+(a) LIBERO-PRO Long
+
+Method
+
+VLM (effort)
+
+Executors
+
+Long Task
+
+Long Swap
+
+Avg SR
+
+RSI methods
+
+Zetta 
+[
+8
+]
+
+GPT-5.6-Sol (high)
+
+ + skills
+
+63.00
+
+40.00
+
+51.50
+
+HarnessVLA 
+[
+27
+]
+
+GPT-6 Astra (low)
+
+ + CaP
+
+85.00
+
+72.00
+
+78.50
+
+Standalone policies
+
+ 
+[
+27
+]
+
+–
+
+1.00
+
+8.00
+
+4.50
+
+ 
+[
+27
+]
+
+–
+
+49.00
+
+14.00
+
+31.50
+
+Agentic methods
+
+RoboDuo 
+[
+34
+]
+
+Qwen3.5-2B
+
+50.20
+
+15.20
+
+32.70
+
+AgenticRoboRL 
+[
+21
+]
+
+Qwen3.5-9B
+
+ + CaP
+
+41.00
+
+39.00
+
+40.00
+
+RPent-Hybrid
+∗
+
+GPT-6 Astra (low)
+
+ + CaP
+
+56.00
+
+52.00
+
+54.00
+
+OpenRUA 
+[
+7
+]
+
+Fable 5.1 (high)
+
+CaP
+
+70.00
+
+80.00
+
+75.00
+
+STAGE (ours)
+
+GPT-6 Astra (low)
+
+ + CaP
+
+90.00
+
+70.00
+
+80.00
+
+(b) RoboCasa365 Composite
+
+Method
+
+VLM (effort)
+
+Executors
+
+Seen
+
+Unseen
+
+Avg SR
+
+RSI methods
+
+AdaRSI 
+[
+35
+]
+
+GPT-6.1-sol
+
+GR00T N1.5
+
+49.00
+
+13.80
+
+31.40
+
+HarnessVLA 
+[
+27
+]
+
+GPT-6 Astra (high)
+
+RLDX-1 + CaP
+
+43.75
+
+42.50
+
+43.13
+
+Standalone policies
+
+RLDX-1 
+[
+17
+, 
+27
+]
+
+–
+
+RLDX-1
+
+21.30
+
+5.00
+
+13.15
+
+XR-1 
+[
+39
+]
+
+–
+
+XR-1
+
+57.10
+
+32.10
+
+44.60
+
+Agentic methods
+
+RPent-Hybrid
+∗
+
+GPT-6 Astra (low)
+
+XR-1 + CaP
+
+13.75
+
+30.00
+
+21.88
+
+OpenRUA 
+[
+7
+]
+
+Claude Opus 5
+
+CaP
+
+26.30
+
+28.10
+
+27.20
+
+Long-WAM  
+[
+12
+]
+
+GPT-6 Astra
+
+Long-WAM + CaP
+
+38.80
+
+35.00
+
+36.90
+
+STAGE (ours)
+
+GPT-6 Astra (low)
+
+RLDX-1 + CaP
+
+36.25
+
+35.00
+
+35.63
+
+STAGE (ours)
+
+GPT-6 Astra (low)
+
+XR-1 + CaP
+
+76.25
+
+53.75
+
+65.00
+
+Benchmarks.
+
+We evaluate STAGE on two widely adopted benchmarks requiring multi-step sequential reasoning. 
+LIBERO-PRO
+ 
+[
+45
+]
+ tests robustness to tabletop perturbations across multi-stage tasks using two 10-task suites derived from LIBERO’s long-horizon benchmark: 
+Long Task
+ (altered goals) and 
+Long Swap
+ (rearranged initial object positions). 
+RoboCasa365
+ 
+[
+24
+]
+ evaluates long-horizon household mobile manipulation across diverse kitchens on 
+Composite Seen
+ and 
+Composite Unseen
+, chaining object manipulation, appliance operation, and navigation. We define Task SR (Success Rate) as the percentage of evaluated episodes that the benchmark’s native evaluator marks as successful. Subtask SR (Subtask Success Rate) is the episode-mean fraction of native subtask conditions attained during execution. Avg SR is the unweighted mean of suite-level Task SR within each benchmark.
+
+Model and execution configuration.
+
+We use GPT-6-Astra with low reasoning effort as the VLM planner. All VLM and VLA parameters remain frozen, and no cross-episode memory is used. For LIBERO-PRO, we use 
+, the RLinf 
+ checkpoint fine-tuned on LIBERO-130 
+[
+26
+]
+. For RoboCasa365, we evaluate Xiaomi-Robotics-1 (XR-1) 
+[
+38
+]
+ and RLDX-1 
+[
+17
+]
+, whose task proficiency differs substantially according to their official benchmark results. STAGE uses a default observation interval of 
+ physical action steps. Evaluation budgets and baseline-specific execution limits are specified in Appendix 
+A
+.
+
+Baselines.
+
+We compare published standalone policies 
+[
+27
+, 
+39
+, 
+12
+]
+, RSI methods 
+[
+43
+, 
+8
+, 
+35
+]
+, and embodied agents with different executors 
+[
+20
+, 
+37
+, 
+34
+, 
+21
+, 
+7
+, 
+30
+, 
+33
+]
+. Results follow their official sources. We also include RPent-Hybrid, reproduced from the open-source HarnessVLA implementation 
+[
+43
+]
+ with subgoal-conditioned VLA execution enabled. Appendix 
+A
+ provides the local reproduction protocol and published baseline configurations.
+
+4.2 
+Main Results
+
+Table 
+1
+ reports task success rates on the benchmarks.
+
+Highest average success among non-RSI agents.
+
+STAGE achieves 80% average success on LIBERO-PRO and 65% on RoboCasa365, outperforming the strongest non-RSI agents by 5.0 and 28.1 percentage points, respectively. With the same VLM and VLA configurations, STAGE improves over RPent-Hybrid from 54% to 80% on LIBERO-PRO and from 21.88% to 65% on RoboCasa365, highlighting the benefits of improved executor coordination. Consistent gains over standalone policies across all three evaluated VLA backbones further support its applicability across environments and executor capabilities.
+
+Competitive with RSI without accumulated experience.
+
+On LIBERO-PRO, STAGE slightly exceeds the reported 78.5% average success of HarnessVLA with RSI using the same VLM and VLA backbones, without prior target-task exploration or cross-episode memory. On RoboCasa365, STAGE with RLDX-1 achieves 35.63% compared with HarnessVLA’s 43.13%, while using lower VLM reasoning effort. These results highlight the potential of improved inference-time coordination to unlock stronger performance from non-RSI agents.
+More detailed results on Subtask Success Rate and task success over executed action steps are provided in Appendix 
+B
+.
+
+4.3 
+Ablation Study
+
+We conduct controlled ablations on RoboCasa365 Composite Unseen to evaluate the contributions of STAGE’s core designs: global–local executor coordination and selective context retention. Both variants use the same 80 task–seed pairs, VLA and VLM backbones, observation interval, and physical-action budgets as the full STAGE configuration. Table 
+2
+ reports task success, while Appx. 
+C
+ provides additional execution statistics and implementation details.
+
+Table 2: 
+Ablations of executor coordination and context continuity on RoboCasa365 Composite Unseen.
+ 
+ reports Task Success Rate difference from STAGE in percentage points.
+
+Configuration
+
+Task Success Rate (%)
+
+ (pp)
+
+STAGE (ours)
+
+53.75
+
+–
+
+- Fixed executor per subtask
+
+36.25
+
+- Without context continuity
+
+35.00
+
+Global–local coordination.
+
+This ablation asks whether executor reassignment should remain independent of stage progression. We replace STAGE’s within-stage executor reassignment with a fixed executor for each subtask while keeping the planner, XR-1 backbone, review interval, context policy, and action budgets unchanged. Task SR decreases from 53.75% to 36.25%, a drop of 17.50 percentage points. In the matched STAGE cohort, the execution traces contain 480 within-stage VLA–Code switches across 288 mixed-executor stages, whereas the fixed-executor control has no within-stage switches and invokes Code in only 2/80 episodes. The result supports separating global objective transitions from local executor reassignment, allowing either executor to contribute to the ongoing stage objective.
+
+Selective context retention.
+
+This ablation asks whether repeated executor calls within an unfinished stage can remain effective when each VLA call receives a newly written instruction and a fresh cross-call observation context. We remove context continuity at VLA-call boundaries while preserving the stage identifier, completion criterion, executor switching, review interval, and action budgets. Task SR decreases from 53.75% to 35%, a drop of 18.75 percentage points. The ablation nevertheless invokes Code more frequently: it produces 11.44 Code segments per episode and 11.73 per Code-active episode, compared with 6.64 and 8.05 for STAGE, respectively. Thus, in this matched evaluation, additional Code execution does not recover the performance lost when context continuity is removed.
+
+5 
+Analysis
+
+5.1 
+Executor Complementarity
+
+Joint access to VLA and code improves task completion over either executor alone.
+
+We first examine the benefit of combining both executors within STAGE. As shown in Tab. 
+3
+, joint execution achieves 53.75% Task SR and 78.50% Subtask SR, outperforming VLA-only execution by 8.75% and 10.92%, respectively. Code-only execution reaches only 16.25% Task SR and 42.08% Subtask SR. Its lower step count stems from frequent failures and early termination rather than execution efficiency. These results highlight the benefits of executor collaboration and demonstrate that STAGE effectively integrates their strengths.
+
+Table 3: 
+Executor restriction within STAGE.
+
+Available executors
+
+Task SR
+
+(%)
+
+Subtask SR
+
+(%)
+
+Steps
+
+Code-as-Policy
+
+16.25
+
+42.08
+
+1,216
+
+VLA
+
+45.00
+
+67.58
+
+1,879
+
+VLA + Code-as-Policy
+
+53.75
+
+78.50
+
+1,929
+
+Figure 2
+: 
+Executor contributions to task progress.
+
+Bars show VLA and code shares in progress-making segments. Dashed lines mark mean VLA share across suites per benchmark–policy pair.
+
+Lower standalone VLA proficiency leads to a greater relative contribution from code to task progress.
+
+We next evaluate how executor contributions shift with VLA capability. On RoboCasa365, standalone SR are 21.30% (Seen) and 5.00% (Unseen) for RLDX, compared with 57.10% and 32.10% for XR-1 (Tab. 
+1
+). Figure 
+2
+ breaks down progress-making segments consecutive calls to a single executor yielding net native-condition gains—across both successful and failed trajectories. Under the same STAGE protocol and VLM planner, code accounts for 38.5% and 51.7% of these segments with RLDX, versus 18.9% and 30.0% with XR-1.
+STAGE thus tends to rely more on programmatic control to compensate for limited VLA proficiency.
+
+Code contributions scale with task requirements, particularly when spatially specified operations provide concrete targets.
+
+On LIBERO-PRO, code accounts for 35.2% and 45.8% of progress-making segments on Long Task and Long Swap, respectively. Its native-condition gains are concentrated in placing objects on surfaces or into containers, alongside closure operations. Because these operations feature explicit physical targets, they are directly amenable to programmatic control, explaining code’s substantial contribution in these benchmarks.
+
+5.2 
+Progress Beyond Stage Boundaries
+
+Figure 3
+: 
+Progress during and after stage execution.
+
+Figure 
+3
+ compares progress within and immediately after Advance and Recovery stages. Solid portions represent stages with first-time native-condition attainment, while hatched portions represent stages with no such attainment whose immediate successor makes new progress.
+
+Progress associated with recovery often emerges in the subsequent stage.
+ On LIBERO-PRO Long Swap, including the immediate successor raises the fraction of Recovery stages associated with new progress from 8.2% to 27.9%, compared with 47.7% to 55.4% for Advance stages. Evaluating recovery solely by within-stage attainment therefore overlooks progress observed in subsequent execution. These observations motivate future work on understanding and accounting for a stage’s downstream effects when coordinating execution.
+
+Figure 4
+: 
+Trade-off between task success and inference cost on RoboCasa365 Composite Unseen.
+
+Figure 5
+: 
+Task completion across coupled goals.
+
+5.3 
+Generalization Across VLMs and VLAs
+
+Table 4: 
+Generalization across planners and VLA backbones on RoboCasa365 Composite Unseen.
+ Task SR (%) over 80 valid episodes per method.
+
+Variation
+
+VLM (effort)
+
+VLA
+
+RPent
+
+Hybrid
+
+STAGE
+
+(ours)
+
+Default
+
+GPT-6 Astra (low)
+
+XR-1
+
+30.00
+
+53.75
+
+VLM
+
+GPT-5.6 Sol (medium)
+
+XR-1
+
+22.50
+
+27.50
+
+VLA
+
+GPT-6 Astra (low)
+
+RLDX
+
+8.75
+
+35.00
+
+STAGE consistently improves performance across the evaluated planner and VLA configurations.
+ As shown in Tab. 
+4
+, STAGE outperforms RPent-Hybrid by 23.75% with GPT-6-Astra and XR-1, and by 26.25% when replacing XR-1 with RLDX-1. Replacing the planner with GPT-5.6 Sol retains a 5.00% improvement. These results support the applicability of STAGE across different planners and executors, although the varying gains indicate that coordination performance remains dependent on component capabilities.
+
+5.4 
+Success-Cost Trade-off in Review Intervals
+
+We vary the planner review interval from 40 to 80 and 120 physical action steps, keeping the remaining settings fixed on RoboCasa365 Composite Unseen. Figure 
+4
+ reports Task SR retention, output-token savings, and relative time cost. Task SR and time cost are normalized to their 40-step values, while token savings measure the relative reduction in mean planner output tokens. Time cost includes service waiting and tool execution. Detailed per-task metrics are provided in Appendix 
+D
+.
+
+Moderately longer review intervals reduce token and time costs while preserving most of the baseline task success.
+ At 80 steps, STAGE retains 95.3% of the baseline Task SR while saving 30.7% of output tokens and reducing time cost to 50.5% of the baseline. Increasing the interval to 120 steps raises token savings to 38.6% and further lowers relative time cost to 44.9%, but Task SR retention drops to 88.4%. Thus, extending the interval beyond 80 steps yields smaller additional cost reductions at a larger loss in task success. This trade-off motivates future work on adaptive review intervals that account for execution complexity and task progress.
+
+5.5 
+Case Studies on Task Composition
+
+To examine coordination across coupled goals, we focus on a shared-object case in which a bowl both blocks vegetable placement and is needed for waffle reheating. The planner must resolve this dependency while preserving the condition required by the remaining goal, exposing whether progress on one goal survives subsequent execution. We use this high-coupling diagnostic case from RoboCasa365 Composite
+(Fig. 
+5
+) to trace the shared-object condition across the two goals. Additional coupled or single task case studies are provided in Appendix 
+F
+.
+
+STAGE coordinates executor switches around shared-object dependencies.
+ STAGE first moves the bowl away from the board, loads it into the microwave, and completes reheating. It then resumes vegetable placement while the reheating condition remains satisfied, achieving joint completion. RPent-Hybrid grasps the bowl but loses it while transporting it to the microwave, before the waffle can be reheated. It later places the vegetables, but the lost bowl prevents reheating from being completed, leaving only one goal satisfied. The methods diverge at executor switches. STAGE establishes the condition required by the shared-object goal before returning to the remaining goal, then carries that condition through the stage transition. RPent-Hybrid makes local transport progress without protecting the reheating condition. When vegetable placement later succeeds, the missing condition cannot be recovered. This case reveals the source of STAGE’s advantage on coupled goals: executor transitions preserve the conditions required by the remaining goal, so subsequent stages inherit a state compatible with joint completion.
+
+6 
+Conclusion
+
+We presented STAGE, an execution framework combining online stage progression, fine-grained VLA–code coordination, and selective context retention. A fixed instruction and completion criterion define each stage, while periodic reviews determine executor allocation and objective transitions. VLA context persists within a stage and is reinitialized for task progression or recovery. Experiments on RoboCasa365 and LIBERO-PRO demonstrate improved task success and native subtask-condition attainment with the Astra planner. Observation interval experiments quantify the computation–execution trade-off, and coupled-task cases demonstrate coordination across interdependent objectives. These findings establish stage-based execution as an effective coordination framework for frozen policies and programmatic control in evaluated long-horizon settings.
+
+Acknowledgments
+
+Supported by Shanghai Artificial Intelligence Laboratory.
+
+References
+
+[1]
+
+Z. Bai, C. Gao, and M. Z. Shou
+ (2025)
+
+EVOLVE-VLA: Test-Time Training from Environment Feedback for Vision-Language-Action Models
+.
+
+arXiv preprint arXiv:2512.14666
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+[2]
+
+K. Black, N. Brown, J. Darpinian, K. Dhabalia, D. Driess, A. Esmail, M. R. Equi, C. Finn, N. Fusai, M. Y. Galliker, D. Ghosh, L. Groom, K. Hausman, B. Ichter, S. Jakubczak, T. Jones, L. Ke, D. LeBlanc, S. Levine, A. Li-Bell, M. Mothukuri, S. Nair, K. Pertsch, A. Z. Ren, L. X. Shi, L. Smith, J. T. Springenberg, K. Stachowicz, J. Tanner, Q. Vuong, H. Walke, A. Walling, H. Wang, L. Yu, and U. Zhilinsky
+ (2025)
+
+: a Vision-Language-Action Model with Open-World Generalization
+.
+
+In 
+Proceedings of The 9th Conference on Robot Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+305
+, 
+pp. 17–40
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[3]
+
+K. Black, N. Brown, D. Driess, A. Esmail, M. R. Equi, C. Finn, N. Fusai, L. Groom, K. Hausman, B. Ichter, S. Jakubczak, T. Jones, L. Ke, S. Levine, A. Li-Bell, M. Mothukuri, S. Nair, K. Pertsch, L. X. Shi, L. Smith, J. Tanner, Q. Vuong, A. Walling, H. Wang, and U. Zhilinsky
+ (2025)
+
+: A Vision-Language-Action Flow Model for General Robot Control
+.
+
+In 
+Proceedings of Robotics: Science and Systems
+,
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[4]
+
+K. Black, M. Y. Galliker, and S. Levine
+ (2025)
+
+Real-Time Execution of Action Chunking Flow Policies
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+Note: 
+arXiv:2506.07339
+
+Cited by: 
+Appendix A
+,
+
+§E.3
+.
+
+[5]
+
+S. Chen, H. Hadfield, A. Zook, M. A. Uy, C. H. Song, E. Coumans, X. Yang, F. Ladhak, Q. Qu, S. Birchfield, J. Tremblay, and V. Blukis
+ (2026)
+
+VoLo: A Physical Orchestrator for Open-Vocabulary Long-Horizon Manipulation
+.
+
+arXiv preprint arXiv:2606.07723
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2
+.
+
+[6]
+
+W. Chen, J. S. Bhatia, C. Glossop, N. Mathihalli, R. Doshi, A. Tang, D. Driess, K. Pertsch, and S. Levine
+ (2026)
+
+Steerable Vision-Language-Action Policies for Embodied Reasoning and Hierarchical Control
+.
+
+arXiv preprint arXiv:2602.13193
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[7]
+
+Z. Chu, E. T. Barr, C. Le Goues, P. O’Hearn, M. Harman, F. Sarro, and H. Ye
+ (2026)
+
+OpenRUA: Robot-Use Agents Are Zero-Shot Visuomotor Policies
+.
+
+arXiv preprint arXiv:2610.02459
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.1
+,
+
+§A.1
+,
+
+§4.1
+,
+
+Table 1
+,
+
+Table 1
+.
+
+[8]
+
+X. Ding, L. Mi, M. Huang, Z. Wang, C. Zhang, Z. Hao, F. Chen, X. Li, Y. Zheng, Y. Guo, W. Wang, K. Li, H. Wu, Y. Liu, and T. Cao
+ (2026)
+
+Zetta 
+: An Efficient Closed-Loop Embodied Harness for Self-Evolving Physical Intelligence
+.
+
+arXiv preprint arXiv:2608.16590
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.1
+,
+
+§4.1
+,
+
+Table 1
+.
+
+[9]
+
+T. Du, H. Guo, H. Zhang, X. Wang, J. Dong, C. Gao, M. Han, T. Lu, M. Yu, C. Shen, X. Chang, and Z. Li
+ (2026)
+
+From VLM Planners to Robotic Agents: Self-Evolving Harnesses for History-Dependent Manipulation
+.
+
+arXiv preprint arXiv:2610.29560
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+[10]
+
+Galbot Team, X. Chen, X. Cheng, Y. Deng, L. Ding, S. Dong, X. Gao, H. Jia, Z. Li, Z. Li, Y. Lian, S. Liang, C. Lin, D. Liu, J. Liu, Q. Liu, Y. Ma, Z. Qi, J. Su, H. Wang, R. Xu, T. Xu, X. Xu, Z. Xu, M. Yan, S. Yan, L. Yi, R. Yu, J. Zhang, Y. Zhang, Z. Zhang, Z. Zhang, Y. Zheng, and W. Zhu
+ (2026)
+
+Systematically Exploring the Capabilities of GPT-6 Astra as Embodied Policies
+.
+
+arXiv preprint arXiv:2609.38537
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+[11]
+
+J. Hu, M. Shridhar, C. Lu, D. Shah, H. L. Chiang, J. Tan, and A. Xie
+ (2026)
+
+What Matters in Orchestrating Robot Policies: A Systematic Study of Hierarchical VLA Agents
+.
+
+arXiv preprint arXiv:2606.10267
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§3.2
+.
+
+[12]
+
+W. Huang, B. Zhang, C. Liu, I. Liu, S. Yang, W. Mao, L. Wang, Y. Xiao, W. Lin, Q. Hu, B. Chu, S. Liu, L. Fan, X. Qi, S. Han, and Y. Chen
+ (2026)
+
+Long-WAM: Scaling the Context of World-Action Models
+.
+
+arXiv preprint arXiv:2610.10528
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.1
+,
+
+§4.1
+,
+
+Table 1
+.
+
+[13]
+
+W. Huang, C. Wang, Y. Li, R. Zhang, and L. Fei-Fei
+ (2025)
+
+ReKep: Spatio-Temporal Reasoning of Relational Keypoint Constraints for Robotic Manipulation
+.
+
+In 
+Proceedings of The 8th Conference on Robot Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+270
+, 
+pp. 4573–4602
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+[14]
+
+W. Huang, C. Wang, R. Zhang, Y. Li, J. Wu, and L. Fei-Fei
+ (2023)
+
+VoxPoser: Composable 3D Value Maps for Robotic Manipulation with Language Models
+.
+
+In 
+Proceedings of The 7th Conference on Robot Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+229
+, 
+pp. 540–562
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[15]
+
+W. Huang, F. Xia, T. Xiao, H. Chan, J. Liang, P. Florence, A. Zeng, J. Tompson, I. Mordatch, Y. Chebotar, P. Sermanet, T. Jackson, N. Brown, L. Luu, S. Levine, K. Hausman, and B. Ichter
+ (2023)
+
+Inner Monologue: Embodied Reasoning through Planning with Language Models
+.
+
+In 
+Proceedings of The 6th Conference on Robot Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+205
+, 
+pp. 1769–1782
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[16]
+
+B. Ichter, A. Brohan, Y. Chebotar, C. Finn, K. Hausman, A. Herzog, D. Ho, J. Ibarz, A. Irpan, E. Jang, R. Julian, D. Kalashnikov, S. Levine, Y. Lu, C. Parada, K. Rao, P. Sermanet, A. T. Toshev, V. Vanhoucke, F. Xia, T. Xiao, P. Xu, M. Yan, N. Brown, M. Ahn, O. Cortes, N. Sievers, C. Tan, S. Xu, D. Reyes, J. Rettinghouse, J. Quiambao, P. Pastor, L. Luu, K. Lee, Y. Kuang, S. Jesmonth, N. J. Joshi, K. Jeffrey, R. J. Ruano, J. Hsu, K. Gopalakrishnan, B. David, A. Zeng, and C. K. Fu
+ (2023)
+
+Do As I Can, Not As I Say: Grounding Language in Robotic Affordances
+.
+
+In 
+Proceedings of The 6th Conference on Robot Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+205
+, 
+pp. 287–318
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+[17]
+
+D. Kim, H. Jang, M. Koo, S. Jang, T. Kim, 
+et al.
+ (2026)
+
+RLDX-1 Technical Report
+.
+
+arXiv preprint arXiv:2605.03269
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.1
+,
+
+§4.1
+,
+
+Table 1
+.
+
+[18]
+
+M. J. Kim, K. Pertsch, S. Karamcheti, T. Xiao, A. Balakrishna, S. Nair, R. Rafailov, E. P. Foster, P. R. Sanketi, Q. Vuong, T. Kollar, B. Burchfiel, R. Tedrake, D. Sadigh, S. Levine, P. Liang, and C. Finn
+ (2025)
+
+OpenVLA: An Open-Source Vision-Language-Action Model
+.
+
+In 
+Proceedings of The 8th Conference on Robot Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+270
+, 
+pp. 2679–2713
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§1
+.
+
+[19]
+
+J. Liang, W. Huang, F. Xia, P. Xu, K. Hausman, B. Ichter, P. Florence, and A. Zeng
+ (2023)
+
+Code as Policies: Language Model Programs for Embodied Control
+.
+
+In 
+2023 IEEE International Conference on Robotics and Automation (ICRA)
+,
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[20]
+
+S. Liu, I. S. Singh, Y. Xu, J. Duan, and R. Krishna
+ (2026)
+
+VLS: Steering Pretrained Robot Policies via Vision–Language Models
+.
+
+arXiv preprint arXiv:2602.03973
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+.
+
+[21]
+
+X. Liu, B. Xu, W. Bao, M. Li, W. Bao, C. Chen, and Y. Shang
+ (2026)
+
+AgenticRoboRL: Bringing Coding-Agent Post-Training to Agentic Robotics
+.
+
+arXiv preprint arXiv:2610.28589
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.1
+,
+
+§4.1
+,
+
+Table 1
+.
+
+[22]
+
+Z. Liu, D. Niu, B. Zhang, B. Shao, J. Wang, R. Zheng, Y. Sharma, R. Lu, J. Liu, R. Zhang, R. Herzig, Y. Bai, K. Goldberg, D. Xu, Y. Zhu, G. Wang, L. J. Fan, and T. Darrell
+ (2026)
+
+Agentic World Action Models
+.
+
+arXiv preprint arXiv:2610.30136
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+[23]
+
+R. Lu, Y. Wu, E. Kou, H. Lin, L. Fu, W. Xiao, A. Mandlekar, Y. Xu, G. Shi, K. Goldberg, A. Chen, M. Chowdhury, J. Kautz, Y. Zhu, L. Fan, and G. Wang
+ (2026)
+
+ASPIRE: Agentic /Skills Discovery for Robotics
+.
+
+arXiv preprint arXiv:2607.00272
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+[24]
+
+S. Nasiriany, S. Nasiriany, A. Maddukuri, and Y. Zhu
+ (2026)
+
+RoboCasa365: A Large-Scale Simulation Framework for Training and Benchmarking Generalist Robots
+.
+
+arXiv preprint arXiv:2603.04356
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§4.1
+.
+
+[25]
+
+S. Park, W. Kim, Y. In, and C. Park
+ (2026)
+
+Do VLAs Really Follow Instructions? Diagnosing How-Level Instruction Following in Vision-Language-Action Models
+.
+
+arXiv preprint arXiv:2610.21251
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[26]
+
+RLinf
+ (2025)
+
+RLinf-Pi05-LIBERO-130-fullshot-SFT
+.
+
+Note: 
+https://huggingface.co/RLinf/RLinf-Pi05-LIBERO-130-fullshot-SFT
+Model checkpoint; accessed November 11, 2026
+
+Cited by: 
+§4.1
+.
+
+[27]
+
+RPent Contributors
+ (2026)
+
+RPent Performance Leaderboard
+.
+
+Note: 
+https://rpent.readthedocs.io/en/latest/rst_source/leaderboard/performance.html
+HarnessVLA recursive self-improvement results on LIBERO-PRO and RoboCasa365; accessed November 13, 2026
+
+Cited by: 
+§A.1
+,
+
+§A.1
+,
+
+§1
+,
+
+§4.1
+,
+
+Table 1
+,
+
+Table 1
+,
+
+Table 1
+,
+
+Table 1
+,
+
+Table 1
+.
+
+[28]
+
+H. Shi, B. Xie, Y. Liu, L. Sun, F. Liu, T. Wang, E. Zhou, H. Fan, X. Zhang, and G. Huang
+ (2026)
+
+MemoryVLA: Perceptual-Cognitive Memory in Vision-Language-Action Models for Robotic Manipulation
+.
+
+In 
+International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[29]
+
+L. X. Shi, B. Ichter, M. R. Equi, L. Ke, K. Pertsch, Q. Vuong, J. Tanner, A. Walling, H. Wang, N. Fusai, A. Li-Bell, D. Driess, L. Groom, S. Levine, and C. Finn
+ (2025)
+
+Hi Robot: Open-Ended Instruction Following with Hierarchical Vision-Language-Action Models
+.
+
+In 
+Proceedings of the 42nd International Conference on Machine Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+267
+, 
+pp. 54919–54933
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+[30]
+
+R. Si, J. Bi, S. Yang, R. Ni, W. Huang, Q. Wang, S. Jiang, Y. Zhang, F. Ruan, K. Zhang, D. Wang, X. Li, H. Feng, Z. Dong, and D. Zhou
+ (2026)
+
+Fewer Tokens, Better Action: GPT-6 Astra Robot Agents with 14% Higher Success Rate but 65% Fewer Tokens
+.
+
+arXiv preprint arXiv:2610.01939
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+,
+
+§4.1
+.
+
+[31]
+
+I. Singh, V. Blukis, A. Mousavian, A. Goyal, D. Xu, J. Tremblay, D. Fox, J. Thomason, and A. Garg
+ (2023)
+
+ProgPrompt: Generating Situated Robot Task Plans using Large Language Models
+.
+
+In 
+2023 IEEE International Conference on Robotics and Automation (ICRA)
+,
+
+pp. 11523–11530
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[32]
+
+Vision-Language-Steering
+ (2026)
+
+VLS Official Code: Perception and VLM Configuration
+.
+
+Note: 
+https://github.com/Vision-Language-Steering/code/blob/main/configs/perception.yaml
+Accessed November 13, 2026
+
+Cited by: 
+Appendix G
+.
+
+[33]
+
+C. Wang, Y. Shi, S. Xu, Y. Wang, J. Zhao, C. Xia, J. Liao, J. Peng, L. Bi, Y. Ma, J. Liu, W. Wang, Z. Wang, Y. Wu, M. Dong, X. Su, T. Huang, J. Guo, C. Du, Y. Wang, and C. Xu
+ (2026)
+
+Auriga Technical Report: A Task-Agnostic Agent Harness for Zero-Shot Embodied Manipulation
+.
+
+arXiv preprint arXiv:2611.01112
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+.
+
+[34]
+
+J. Wang, B. Zhang, R. Lu, and J. Chen
+ (2026)
+
+RoboDuo: Attempt, Check and Atomic Recovery through Code for Vision-Language-Action Models
+.
+
+arXiv preprint arXiv:2610.34108
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.1
+,
+
+§2
+,
+
+§4.1
+,
+
+Table 1
+.
+
+[35]
+
+P. Wang, Y. Chang, Z. Ma, X. Yang, S. Feng, D. Liu, Y. Yang, X. Cao, C. Wang, J. Su, and D. Wang
+ (2026)
+
+AdaRSI: On-Demand Recursive Self-Improvement for Embodied Agents
+.
+
+arXiv preprint arXiv:2610.20474
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.1
+,
+
+§4.1
+,
+
+Table 1
+.
+
+[36]
+
+Q. Wang, T. Wang, C. Li, S. Ban, Y. Chen, Y. Ge, J. Qin, C. Li, and W. Zhu
+ (2026)
+
+Towards the Harness of Embodied Agents
+.
+
+arXiv preprint arXiv:2608.11246
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+[37]
+
+Y. Wu, T. Matsushima, and K. Ota
+ (2026)
+
+See Less, Specify More: Visual Evidence Budgets for Generalizable VLAs
+.
+
+arXiv preprint arXiv:2606.02735
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+.
+
+[38]
+
+Xiaomi Robotics
+ (2026)
+
+Xiaomi-Robotics-1: Official Implementation and RoboCasa365 Evaluation
+.
+
+Note: 
+https://github.com/XiaomiRobotics/Xiaomi-Robotics-1
+Accessed November 11, 2026
+
+Cited by: 
+§4.1
+.
+
+[39]
+
+Xiaomi Robotics
+ (2026)
+
+Xiaomi-Robotics-1: Official RoboCasa365 Leaderboard Submission
+.
+
+Note: 
+https://github.com/robocasa-benchmark/leaderboard/blob/main/submissions_md/Xiaomi-Robotics_2026_07_08.md
+Evaluated July 8, 2026; accessed November 13, 2026
+
+Cited by: 
+§A.1
+,
+
+§4.1
+,
+
+Table 1
+.
+
+[40]
+
+B. Xu, Y. Shang, and E. Ferrara
+ (2026)
+
+Don’t Drop the BATON: Long-Horizon Robot Manipulation via Agentic Subtask Exploration and Transition-aware Memory
+.
+
+arXiv preprint arXiv:2608.16889
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+[41]
+
+S. Xu, R. Jin, H. Zhou, B. Yue, G. Qiao, Y. Tai, Y. Deng, K. Jia, and G. Liu
+ (2026)
+
+From Reaction to Anticipation: Proactive Failure Recovery through Agentic Task Graph for Robotic Manipulation
+.
+
+In 
+Robotics: Science and Systems
+,
+
+Note: 
+arXiv:2605.11951
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+[42]
+
+Z. Yang, Y. Chen, X. Zhou, J. Yan, D. Song, Y. Liu, Y. Li, Y. Zhang, P. Zhou, H. Chen, and L. Sun
+ (2025)
+
+Agentic Robot: A Brain-Inspired Framework for Vision-Language-Action Models in Embodied Agents
+.
+
+arXiv preprint arXiv:2505.23450
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+[43]
+
+Y. Zhang, H. Zhang, F. Gao, X. Li, Z. Liu, Y. Nie, C. Zhu, J. Qiu, Y. Yan, J. Liu, W. Tang, J. Rao, Z. Fang, C. Wei, Y. Wang, W. Ding, and C. Yu
+ (2026)
+
+Harness VLA: Steering Frozen VLAs into Reliable Manipulation Primitives via Memory-Guided Agents
+.
+
+arXiv preprint arXiv:2607.08448
+.
+
+External Links: 
+Link
+
+Cited by: 
+Appendix A
+,
+
+Appendix A
+,
+
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§4.1
+.
+
+[44]
+
+Q. Zhao, Y. Lu, M. J. Kim, Z. Fu, Z. Zhang, Y. Wu, Z. Li, Q. Ma, S. Han, C. Finn, A. Handa, T. Lin, G. Wetzstein, M. Liu, and D. Xiang
+ (2025)
+
+CoT-VLA: Visual Chain-of-Thought Reasoning for Vision-Language-Action Models
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 1702–1713
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+[45]
+
+X. Zhou, Y. Xu, G. Tie, Y. Chen, G. Zhang, D. Chu, P. Zhou, and L. Sun
+ (2025)
+
+LIBERO-PRO: Towards Robust and Fair Evaluation of Vision-Language-Action Models Beyond Memorization
+.
+
+arXiv preprint arXiv:2510.03827
+.
+
+Cited by: 
+§1
+,
+
+§4.1
+.
+
+Appendix
+
+Appendix A 
+Evaluation Protocol and Baselines
+
+Local comparison protocol.
+
+RPent-Hybrid is reproduced from the open-source HarnessVLA implementation 
+[
+43
+]
+. Subgoal-conditioned VLA instructions are enabled for the local RoboCasa comparison to align the language interface with LIBERO. Both local RPent-Hybrid and STAGE reuse the RPent Code-as-Policy codebase, program-to-primitive interface, primitive library, camera views, and explicit termination tool (which reports either task completion or a stuck state). The planner prompt supplies the active subgoal and completion criterion, and the Code-as-Policy executor receives the resulting local instruction through this shared interface. The local baseline retains its original executor-choice guidance, invocation protocol, and context-management rules, while STAGE wraps the same calls with stage state and transitions.
+
+Benchmark execution settings.
+
+Following hierarchical agentic evaluation practice 
+[
+43
+]
+, RoboCasa365 local evaluations are conducted on the target kitchens with five seeds per task and a per-task physical-action budget scaled by a factor of 1.6 to accommodate multi-stage recovery and interleaved programmatic motion. Composite Seen and Composite Unseen denote the seen and unseen task splits evaluated in these kitchens. LIBERO-PRO evaluations cover ten Long Task and ten Long Swap tasks with five seeds per task and a 2,000-action budget. The LIBERO policy uses Real-Time Chunking (RTC) 
+[
+4
+]
+ with a prediction horizon of ten actions and a five-action execution prefix.
+
+Evaluation and accounting.
+
+Each task–seed pair contributes one selected outcome, including valid failures. Native task success is determined by the benchmark evaluator independently of planner-declared completion. Mean action steps, planner decisions, output tokens, and wall-clock measurements are averaged over both successful and failed episodes.
+
+RoboCasa Seen failure profile.
+
+In Table 
+1
+, RPent-Hybrid achieves 13.75% on RoboCasa365 Composite Seen compared with 30.00% on Composite Unseen. Inspecting the 69 unsuccessful Seen rollouts shows that none exhausts the physical-action budget: 64/69 end with the planner explicitly declaring a 
+stuck
+ state after coarse subgoal attempts stall (with only 4/69 false 
+success
+ claims and 1/69 exiting without a 
+finish
+ call). On average, RPent-Hybrid executes 1,280 physical actions, 8.79 subgoal calls, 14.86 planner decisions, 2.30 Code calls, and 6.49 VLA calls per episode (42.9% final subtask-condition attainment), whereas STAGE averages 1,675 actions, 47.58 subgoal calls, 57.30 planner decisions, 14.44 Code calls, and 33.14 VLA calls (82.5% attainment). Thus, RPent-Hybrid’s lower Seen score relative to Unseen stems primarily from coarse subgoal execution stalling into unrecovered 
+stuck
+ states rather than action-budget exhaustion.
+
+A.1 
+Published Baseline Configurations
+
+Table 
+1
+ in the main paper reports each baseline’s planner, executor, and task success rate. Below we summarize the evaluation protocols and source configurations of the published baselines, which are taken directly from their cited sources rather than rerun in our local harness.
+
+Published LIBERO-PRO configurations.
+
+Each LIBERO-PRO row follows the planner, policy, and training or exploration setup reported by its source: Zetta 
+[
+8
+]
+ evaluates 20 held-out seeds per task; HarnessVLA 
+[
+27
+]
+ uses the same GPT-6 Astra (low) planner, 
+ policy, and analytic primitive library as STAGE over 100 episodes per Long suite, while additionally retaining frozen target-suite exploration memory; OpenRUA 
+[
+7
+]
+ evaluates 100 episodes per suite; AgenticRoboRL 
+[
+21
+]
+ uses its planner and policy trained with SFT and RL (distinct from its untrained 27B reference); and RoboDuo 
+[
+34
+]
+ uses its five-suite 
+ configuration with fine-tuned coding and judge models over 500 trials per suite. Standalone 
+ and 
+ rows follow the RPent leaderboard 
+[
+27
+]
+ without a VLM planner.
+
+Published RoboCasa365 configurations.
+
+Each RoboCasa365 row likewise retains its source-reported setup: AdaRSI 
+[
+35
+]
+ evaluates 50 scenes per task; HarnessVLA 
+[
+27
+]
+ uses GPT-6 Astra (high) with RLDX-1, analytic primitives, and frozen exploration-derived memory over 80 episodes per Composite split; OpenRUA 
+[
+7
+]
+ evaluates ten seeds per task; and Long-WAM 
+[
+12
+]
+ uses its released pretraining-kitchen configuration. Standalone RLDX-1 
+[
+17
+]
+ follows the RPent leaderboard 
+[
+27
+]
+, while standalone XR-1 follows its official RoboCasa365 leaderboard submission 
+[
+39
+]
+.
+
+Local matching.
+
+Published rows retain their source-reported task splits, environment splits, experience conditions, and trial counts as system-level reference points, whereas controlled coordination comparisons (STAGE, RPent-Hybrid, single-executor restrictions, and design ablations) use matched local scenes, seeds, planners, action budgets, and evaluation schedules.
+
+Appendix B 
+Subtask Progress and Recovery Analysis
+
+Subtask-condition attainment measures partial task progress beyond binary task success. We compute this metric via offline replay of saved rollout trajectories without issuing any additional policy or planner calls, evaluating a fixed set of native goal conditions for each task (native goal conditions for RoboCasa365 and BDDL goal conditions for LIBERO-PRO). For each rollout episode 
+, let 
+ indicate whether goal condition 
+ is satisfied at action step 
+, and let 
+ denote the total number of evaluated conditions for that task. Its process attainment is
+
+(3)
+
+where 
+ is the step of first native task success or the episode end for a failure. We average 
+ equally across episodes. Each condition is counted individually if satisfied at any evaluated step along the trajectory (including 
+), irrespective of whether it remains satisfied later; 
+ thus measures cumulative subtask progress, complementing native Task SR (which requires all goal conditions to hold jointly) and endpoint condition attainment. Across all four suites, STAGE also improves endpoint condition attainment over RPent-Hybrid (90.0% vs. 67.0% on Long Task, 75.0% vs. 63.3% on Long Swap, 82.5% vs. 42.9% on Composite Seen, and 68.0% vs. 46.8% on Composite Unseen), indicating that intermediate gains are largely preserved rather than transiently lost.
+
+Figure 
+6
+ compares STAGE and RPent-Hybrid across the four main suites using two complementary progress metrics, both evaluated independently of planner-declared completion: the curves trace cumulative Task SR as physical actions are executed, while the background and foreground bars report episode-level Subtask SR (subtask-condition attainment) and final Task SR, respectively. Across all four suites, STAGE achieves most of its task completions early in the rollout and largely plateaus well before the action budget is exhausted, succeeding on 76 task–seed pairs where RPent-Hybrid fails versus failing on only 7 where it succeeds across RoboCasa365 (160 pairs), and 30 vs. 4 across LIBERO-PRO (100 pairs).
+
+Figure 6
+: 
+Task success and subtask attainment.
+
+Curves show cumulative Task SR over action steps. Pale and solid bars show Subtask SR and Task SR, respectively, on the same percentage axis.
+
+Task difficulty and recovery frequency.
+
+Beyond cumulative progress, we analyze how stage-transition behavior relates to task difficulty. At the task level, higher Recovery frequency strongly correlates with lower Task SR: across RoboCasa365 tasks, the Spearman correlation between mean Recovery stages per episode and Task SR is 
+, and across 20 LIBERO-PRO tasks it is 
+. Recovery frequency therefore serves as an indicator of task difficulty in the evaluated suites.
+
+Inspecting the recovery-stage traces across the ten low-success RoboCasa365 tasks (Task SR below 50%) reveals a high intervention load: mean Recovery stages range from 5.8 to 9.6 per episode, and total stages (Advance plus Recovery) range from 7.6 to 13.4 per episode. Code appears in 4.0 to 7.4 Recovery stages per episode, and 2.0 to 5.8 Recovery stages invoke both VLA and Code, with Code accounting for roughly 24% to 61% of physical actions inside Recovery stages. While the reused Code-as-Policy interface provides straight-line motion, rotation, and gripper primitives, sliding contact and reliable grasping remain challenging low-level conditions.
+
+Within-stage executor switching.
+
+Figure 
+7
+ reports the fraction of nonempty Advance and Recovery stages whose execution trace contains both executors, computed separately per transition role over all successful and failed episodes. On RoboCasa365, mixed execution is more common during Recovery than Advance for both Seen and Unseen suites. On LIBERO-PRO, Recovery switching is higher on Long Task, whereas Advance switching is higher on Long Swap. Across the 80 RoboCasa365 Composite Unseen episodes with XR-1, 71.0% (480/676) of all physical VLA–Code switches occur within an active stage rather than across Recovery (20.3%, 137/676) or Advance (8.7%, 59/676) stage boundaries, confirming that executor reassignment predominantly operates within ongoing stage objectives.
+
+Figure 7
+: 
+Within-stage executor switching.
+ Percentages show nonempty stages whose execution trace contains both VLA and Code, separated by Advance and Recovery transition roles.
+
+B.1 
+Low-Success Tasks and Recovery Frequency
+
+Figures 
+8
+ and 
+9
+ display all tasks with Task SR below 50% (using the same five episodes per task as the main summaries), pairing mean Advance and total stage counts (Advance plus Recovery) on the left with native Task SR on the right.
+
+Across both benchmarks, low-success tasks concentrate in two recurring failure regimes. First, tasks requiring fine contact-rich manipulation or tight-clearance grasping—such as manipulating thin or small items (
+Deliver Straw
+), sustained sliding or stirring contact (
+Stir Vegetables
+, 
+Pan Transfer
+), or articulated fixtures (
+Separate Freezer Rack
+, microwave door closure)—frequently stall at the low-level executor, triggering repeated Recovery stages (5.8–9.6 per episode on RoboCasa365) that geometric primitives alone cannot easily resolve. Second, tasks with visually similar distractors or tightly coupled multi-object placement—such as distinguishing between white and yellow-white mugs under initial-position swaps in LIBERO-PRO Long Swap or coordinating multiple items on a constrained target (
+Two Moka Pots on Stove
+, 
+Gather Tableware
+)—are sensitive to mis-targeting and compounding placement errors. Together with the task-level correlations above, these profiles indicate that remaining failures are driven primarily by low-level contact and grasping bottlenecks and visual disambiguation rather than a lack of planner intervention.
+
+Figure 8
+: 
+Low-success RoboCasa tasks.
+ Green bars show mean Advance stages per episode, purple bars show total stages (Advance plus Recovery), and blue bars show native Task SR. The figure covers every Composite Seen and Composite Unseen task with Task SR below 50%.
+
+Figure 9
+: 
+Low-success LIBERO-PRO tasks.
+ Follows the same visual encoding as Fig. 
+8
+. The figure covers every Long Task and Long Swap task with Task SR below 50%.
+
+Appendix C 
+Detailed Ablation and Handoff Analysis
+
+The two controlled ablations use the same 16 Composite Unseen tasks and five seeds (80 episodes per variant), keeping XR-1, GPT-6 Astra (low), the 40-action observation interval, scene identities, and physical-action budgets identical to full STAGE.
+
+Global–local coordination.
+
+At the start of a subtask, the planner selects VLA or Code with no default executor preference. The execution loop locks that choice within the stage, and the prompt maintains the chosen executor until the subtask completes, after which the next subtask permits a new choice; fixed continued instructions and continuous observation history remain unchanged. Preventing within-objective executor handoffs reduces Task SR from 53.75% to 36.25% (succeeding on 7 task–seed pairs where STAGE fails vs. failing on 21 where STAGE succeeds), while increasing mean stages from 10.05 to 13.59, recovery transitions from 5.70 to 9.78, and physical actions from 1,929 to 1,973 per episode. Without fine-grained handoffs, local stalls trigger repeated recovery cycles rather than in-place executor collaboration.
+
+Selective context retention.
+
+This ablation reverts continued VLA calls from stage-scoped continuation to stateless per-call invocations. At each continued VLA call, the planner explicitly supplies the instruction and may retain or reformulate it, while the cross-call observation history (images and robot state) is cleared and reinitialized from the current observation rather than carried across calls within the stage. Stage identity, completion criterion, executor switching, and within-call chunk execution (with normal history accumulation inside a single call) remain unchanged. Because policy adapters condition observation history on the active instruction—and invalidate cross-call history when instructions are reissued, as in RPent-Hybrid—removing stage-level call continuity naturally couples instruction persistence with cross-call observation retention. This variant invokes Code in more than 95% of episodes (78/80), reducing Task SR from 53.75% to 35.00% (succeeding on 7 pairs where STAGE fails vs. failing on 22 where STAGE succeeds) while increasing mean physical actions from 1,929 to 2,358 per episode.
+
+Instruction continuity across code interventions.
+
+To measure instruction continuity across VLA–Code–VLA handoffs, we identify every contiguous Code segment immediately preceded and followed by physical VLA execution (perception-only queries, which execute no physical actions, do not split a segment) and compare the two recorded VLA instructions after whitespace normalization. This analysis covers both successful and failed trajectories across all four evaluated suites, measuring textual instruction continuity independently of observation-history retention (since identical wording can also recur across distinct stages). Table 
+5
+ reports the resulting rates.
+
+Table 5: 
+Instruction continuity at Code handoffs.
+ Percentage (%) of VLA–Code–VLA handoffs whose preceding and following VLA instructions match after whitespace normalization.
+
+Environment
+
+RPent-Hybrid (%)
+
+STAGE (%)
+
+RoboCasa365
+
+(Seen / Unseen)
+
+0.0 / 0.8
+
+36.2
+ / 
+34.1
+
+LIBERO-PRO
+
+(Long Task / Long Swap)
+
+16.4 / 16.3
+
+60.7
+ / 
+60.8
+
+Across the matched RoboCasa365 handoffs, STAGE preserves the active instruction in 36.2% of Seen and 34.1% of Unseen handoffs, compared with 0.0% and 0.8% for RPent-Hybrid. The corresponding LIBERO-PRO rates are 60.7% and 60.8% for STAGE, versus 16.4% and 16.3% for RPent-Hybrid.
+
+Observed policy-context handling.
+
+Across the matched XR-1 evaluation subsets, same-stage resumptions after Code include observations captured during code motion. By contrast, RPent-Hybrid’s policy interface reinitializes the next VLA call from the current observation after code motion, retaining history only across direct consecutive VLA calls with the same instruction.
+
+On LIBERO-PRO, recorded execution traces confirm that RTC action-context reuse occurs at all same-stage VLA-to-VLA transitions in both Long Task and Long Swap. When Code changes the physical state, the unexecuted portion of the preceding action chunk (which becomes outdated after code motion) is discarded before the next VLA prediction, while same-stage resumption retains the stage instruction. Across backbones, frozen policies expose distinct temporal channels—an observation buffer without RTC on XR-1 and RLDX-1 versus an RTC action tail without an observation buffer on 
+. Selective Context Retention therefore pairs stage-level instruction persistence with backend-compatible temporal continuity, preserving measured observation history across Code on RoboCasa365 and reusing uninterrupted RTC action tails across same-stage VLA calls on LIBERO-PRO while discarding stale predictions after Code modifies the scene.
+
+Appendix D 
+Review-Interval Trade-off Analysis
+
+Complementing the normalized retention and cost trends in Figure 
+4
+ of the main paper, Table 
+6
+ reports the underlying absolute success rates and per-task execution costs on RoboCasa365 Composite Unseen. We vary the planner review interval from 40 to 80 and 120 physical action steps while keeping the remaining settings fixed. Subtask SR measures the episode-mean fraction of native conditions attained during execution, as defined in Appendix 
+B
+.
+
+Table 6: 
+Observation interval, success, and execution cost.
+ Cost metrics are averaged per task over both successful and failed episodes. Time cost includes service waiting and tool execution.
+
+Observation interval (steps)
+
+Metric
+
+40
+
+80
+
+120
+
+Task SR (%)
+
+53.75
+
+51.25
+
+47.50
+
+Subtask SR (%)
+
+78.50
+
+77.29
+
+74.00
+
+Planner requests / task
+
+72.74
+
+48.84
+
+43.25
+
+Output tokens / task
+
+13,758
+
+9,533
+
+8,449
+
+Time cost / task (min)
+
+30.3
+
+15.3
+
+13.6
+
+Appendix E 
+Implementation Details of STAGE
+
+This section complements Section 3 of the main paper by detailing how STAGE decouples a persistent stage contract from local executor reassignment and manages backend-specific VLA context lifecycles alongside the shared observation interval and planner observation window.
+
+E.1 
+Stage State and Planner Interface
+
+Figure 10
+: 
+RoboCasa365 case studies.
+ Three successful traces covering a low-coupling diagnostic composition, Composite Seen, and Composite Unseen. Each trace includes both VLA and Code execution.
+
+Each stage stores an instruction, a completion criterion, and a transition history. An initial stage is instantiated at the start of each episode. 
+Continue
+ retains the active instruction and criterion, while 
+Advance
+ and 
+Recover
+ create a new stage and initialize its policy context. A recovery also records the preceding stage as its parent.
+
+A review records the planner’s assessment of progress, visibility, observation evidence, and transition evidence. Executor selection is expressed through subsequent motion calls or generated programs, separately from the stage-transition label. A 
+Continue
+ decision can therefore be followed by VLA or Code execution, and executor handoffs preserve the active stage and its action allowance.
+
+Stage consistency is enforced structurally: a continued stage retains its instruction and completion criterion, and VLA calls use that accepted instruction. Planner assessments remain recorded judgments, whereas evaluation uses native benchmark outcomes and the separately defined progress metrics.
+
+E.2 
+Shared Observation Interval
+
+The execution loop is given in Algorithm 
+1
+ of the main paper. This section specifies how its shared action allowance is enforced.
+
+A single action counter bounds motion by both executors between planner observation reviews. The limit is checked at every environment step, including VLA chunks, individual analytic primitives, and sequences of calls in a generated program. On exhaustion, execution returns for observation and review before more motion is allowed. A fresh reviewed observation resets the allowance, while repeated calls on the same observation do not create additional physical-action budget. Subsequent analytic motion is selected from the updated observation.
+
+E.3 
+VLA Context by Backend
+
+STAGE retains or reinitializes whichever temporal context channel is exposed by the frozen policy’s official inference interface—such as an observation history buffer or RTC action-chunk conditioning.
+
+Observation-history context.
+
+Figure 11
+: 
+LIBERO-PRO case studies.
+ Successful Long Task and Long Swap traces with VLA–Code handoffs.
+
+Both RoboCasa365 policy interfaces condition on a finite temporal image buffer. XR-1 also incorporates robot-state history, whereas RLDX-1 uses only the current robot state. At a new stage, the buffer is cleared and initialized from the current observation, and subsequent measured observations replace the initialization. Within a continued stage, repeated VLA calls use the evolving observation buffer, including observations recorded during intervening analytic actions. If Code executes before a stage’s first VLA call, that call initializes from the latest post-code observation.
+
+Action-chunk context.
+
+The LIBERO-PRO policy conditions on current images and robot state, with temporal continuity provided by Real-Time Chunking (RTC) 
+[
+4
+]
+, which conditions each prediction on the unexecuted portion of the preceding action chunk (prediction horizon of ten, execution prefix of five, synchronous zero-delay execution). Continued VLA calls within the same stage reuse this action context. When Code modifies the physical state, the outdated unexecuted action tail is discarded before the next VLA prediction while keeping the stage instruction intact; a new stage likewise starts without the preceding stage’s tail.
+
+Policy-context reinitialization.
+
+Reinitializing policy context updates local policy inputs while leaving simulator state and model parameters unchanged. For observation-history policies, reinitialization starts from the current observation until measured history accumulates; for RTC policies, it predicts from current inputs without a prior action tail. These backend-specific updates can occur within a stage whenever physical state changes invalidate prior predictions, while the stage objective remains fixed.
+
+E.4 
+Planner Observation Context
+
+The VLM receives the current stage instruction and criterion together with visual execution evidence. The default image context contains the stage’s initial observation and up to four recent observation timestamps, with duplicate timestamps removed. A new stage replaces the reference observation and starts a new image window. Textual conversation and tool records remain available, while older images are replaced with text placeholders in the delivered history. This planner image window is separate from the VLA sensor buffer and RTC action context.
+
+The RoboCasa365 planner uses external, navigation, and wrist views. The LIBERO-PRO interface uses external and wrist views, plus an additional external camera view used by the policy. The reference observation is captured at the start of the current stage and supports within-episode visual assessment.
+
+Appendix F 
+Case Studies
+
+The main analysis uses the high-coupling board–waffle trace to illustrate how stage-based coordination handles a shared-object dependency. This appendix adds successful recorded cases and separates the RoboCasa365 and LIBERO-PRO execution patterns. These qualitative examples illustrate representative coordination behaviors rather than establishing causal attribution on their own, and do not change the aggregate evaluation metrics.
+
+F.1 
+RoboCasa365
+
+Figure 
+10
+ shows three successful RoboCasa365 traces: the low-coupling breakfast–coffee diagnostic case, along with benchmark-valid Composite Seen and Composite Unseen episodes. Each trace includes both VLA and Code execution. In the low-coupling case, VLA places the croissant, Code places the jam, and VLA prepares the coffee. In Composite Seen, VLA approaches the pan, Code completes the pan placement, and VLA finishes the remaining sink and water conditions. In Composite Unseen, VLA carries the mug toward the tray, Code completes the release, and VLA closes the cabinet.
+
+The RoboCasa365 traces expose kitchen-specific handoffs around object placement and navigation. Task success for every displayed episode is determined by the benchmark’s native evaluator. The low-coupling diagnostic case is excluded from the aggregate benchmark metrics, whereas the Composite Seen and Composite Unseen examples are drawn directly from the evaluated test suites.
+
+F.2 
+LIBERO-PRO
+
+Figure 
+11
+ shows one successful Long Task trace and one successful Long Swap trace. Both traces include VLA and Code execution within the same task objective. In Long Task, Code realigns the open gripper and VLA resumes the placement. In Long Swap, Code corrects the approach and closes the gripper before VLA completes the basket placement while the earlier condition remains satisfied.
+
+The LIBERO-PRO traces make the simulator-specific behavior explicit: a Code pose correction is followed by VLA continuation on the fixed tabletop scene, with the RTC policy context updated at the next VLA call. Together with the RoboCasa365 cases, the examples show how the same stage objective can be continued across executor changes under different observation and control interfaces.
+
+Appendix G 
+Code and Rollout Availability
+
+The evaluation code and configuration files used for the reported experiments are publicly available at 
+https://github.com/embodied-manipulation/stage-robotics
+. Complete rollout trajectories will be released upon publication.
+
+32
+

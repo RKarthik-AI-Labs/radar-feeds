@@ -1,7 +1,7 @@
-# Paper candidates — 2026-11-30 (IST)
+# Paper candidates — 2026-12-01 (IST)
 
-Generated 2026-11-30 10:30 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 35 new topic matches · 17 other new cs.IR · 14 seen in earlier runs.
+Generated 2026-12-01 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 35 new topic matches · 14 other new cs.IR · 1 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (35), highest score first
@@ -53,26 +53,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Full text: data/fulltext/2611.35691.txt
 
 > With recent advances in training data synthesis, multimodal deep search agents can integrate interleaved textual and visual evidence to guide subsequent searches and answer complex questions. Yet many questions in existing training datasets require little further visual reasoning once the agent identifies the entity depicted in the image. To encourage visual evidence gathering and multimodal reasoning, we introduce a novel data synthesis pipeline for questions that require agents to continuously resolve visual clues across successive searches. Specifically, we compare semantically related images to construct visual clues that distinguish the target image from plausible alternatives. To follow the clue, the agent must conduct close visual inspection and identify further search and reasoning directions. To increase the complexity of the reasoning paths, we further construct questions with complementary reasoning chains so that each chain alone leaves several plausible answers, while their combination uniquely determines the answer. Together, these mechanisms encourage close visual inspection and evidence integration across multiple searches. We use these questions to train a 9B multimodal search agent, VGR-Searcher, through supervised fine-tuning on teacher demonstrations followed by reinforcement learning. VGR-Searcher outperforms prior specialized search agents on all ten visual search benchmarks, with a substantial lead of 14.7 percentage points on BrowseComp-V$^3$. We will release the full stack of data construction and model training to support reproducible research on multimodal agentic search.
-
-### Decision Models as Rerankers: Matching Commercial Rerank APIs at a Fraction of the Cost
-- arXiv 2611.35121v1 · v1 2026-11-25 19:01 UTC · cs.CL, cs.IR
-- Authors: Jakob Gruber
-- Topics: GEO/AEO, Brand/product recommendation · score 9 · found via cs.CL, cs.IR
-- Link: https://arxiv.org/abs/2611.35121
-- arXiv comment: 47 pages, 3 figures, 20 tables. Results, bootstrap draws and control data in the ancillary files
-- Full text: data/fulltext/2611.35121.txt
-
-> Chatbots and AI agents often answer from the few passages that a search puts on top, so the order of the search results decides what they can use. Rerankers set this order. Decision models are AI models built for one type of task: given a question about some input, they answer yes or no, pick one of several options or give a score, with a probability for each answer. Because they write no text, they are fast and cheap, typically \$0.01 to \$0.10 per million input tokens. This makes them suitable for reranking. This paper tests two variants, one yes/no question per passage or one multiple-choice question per query with the candidates as options. It compares 22 such setups, built on 19 decision models from 12 vendors, with nine dedicated rerankers on 35 test sets from four benchmarks. The best decision models, Perplexity Decider v1.2 and v1.3, score as well as the best commercial rerankers tested, at 20 to 45% of their cost. Averaged over six families of test sets, Perplexity v1.2 with one question per passage reaches an nDCG@10 of 0.540 (ranking quality, 0 to 1), as do Voyage Rerank 3 and Cohere Rerank 4 Pro. Decision models lead on reasoning-heavy queries, where 17 of the 22 setups score above the best dedicated reranker. On BEIR, dedicated rerankers lead by 0.02. Three findings matter in practice. First, with multiple choice, some models score lower when the candidates arrive shuffled, so the candidates should keep the first-stage order. Second, a high position on a public leaderboard gives no assurance. With multiple choice, the top decision model of the Artificial Analysis Decision Index on 13 November 2026 is the weakest reranker of 14 indexed models, but third per passage. Third, some providers refuse or block queries. Google's content filter blocks 6.8% of all queries to Gemini Decision 1, and GPT-6 Luna refuses 2.4%.
-
-### A Preregistered Replication of TreeOPSD on Qwen3-4B
-- arXiv 2611.35156v1 · v1 2026-11-25 19:41 UTC · cs.AI, cs.LG
-- Authors: Stephen J. Ronan MD
-- Topics: Query fan-out, Agents · score 9 · found via cs.AI
-- Link: https://arxiv.org/abs/2611.35156
-- arXiv comment: 7 pages, 2 tables. Preregistration, code, and result packages: https://github.com/sjronan/treeopsd-replication
-- Full text: data/fulltext/2611.35156.txt
-
-> We preregister and run a replication of TreeOPSD (arXiv:2610.23181) on Qwen3-4B-Thinking-2507, training a search agent on HotpotQA and measuring transfer to BrowseComp-Plus (BC+, 830 questions). Against the paper's own control, unclipped TreePO, the pooled question-bootstrap exact-match gaps are +3.76 [+2.81, +4.76] on the four-set multi-hop QA average and +3.45 [+2.17, +4.78] on BC+, which passes our preregistered EM bars. It is not a mechanism pass. The posterior term changes the per-update target by a median 1.05% at the paper's dose, below our preregistered 2% inactivity line. Seed-level intervals at n=3 include zero, and the largest contributor is one control seed that began to destabilise. Against an added control, TreePO with ordinary ratio clipping, the BC+ gap is +0.08 [-1.24, +1.41] and the QA gap is +1.98 [+1.03, +2.94], declining across seeds (3.78, 2.10, 0.05). At 4x dose the unclipped control failed in training on both seeds, while the clipped TreePO and TreeOPSD runs completed. Tree sampling matches GRPO in generated tokens (1.03x) but not in trained tokens (1.48x), in an implementation without Zou et al.'s unique-turn reconstruction. Best-checkpoint selection shrinks the gap toward zero. Our BC+ result says the finite posterior target did not beat ordinary clipping of the same tree backup in this setting. It does not say any bound works: in Zou et al.'s own results the bounded-ratio GSPO baseline trails TreeOPSD. Preregistration, code, and result packages are public.
 
 ### From Visual Similarity to Exact Match: Joint Mining of Product and User Interactions for VLM Ranking in E-commerce Multimodal Search
 - arXiv 2611.35508v1 · v1 2026-11-26 04:08 UTC · cs.AI, cs.CV, cs.IR
@@ -198,16 +178,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 > Computer-use agents operate real desktop applications through the screen, and a single task can take dozens of steps across several applications. Over such long horizons, three challenges recur: state and context drift, as screenshots crowd out the instruction and the progress that matters most never appears on screen; a knowledge gap, as the agent starts from a wrong picture of the installed software, the named resources and whether the task can be done at all; and error accumulation, as GUI outcomes are only partly observable and an uncaught error becomes the starting state of every later step. We propose a set of harness mechanisms that address these challenges around one fixed general model, with no training and no extra model calls in the main loop. State and Context Management keeps task-wide facts in fixed positions, bounds the screenshots in view and tracks for the model the budget, unsaved work and repeated failures it cannot see. Probing Before Acting checks the task against the machine in a read-only pass before the first action and ends a task as infeasible only with evidence. Verifying After Acting makes every desktop action report what it actually did, with an explicit mark and a fresh capture of its window. Implemented on openJiuwen's agent-core and evaluated on OSWorld-Verified, the harness achieves 93.5%, 3.3 percentage points above the strongest leaderboard entry and 10.1 percentage points above Anthropic's own agent for the same model, and removing any one mechanism lowers accuracy or raises cost.
 
-### Benign Reinforcement Learning Can Amplify Latent Backdoors
-- arXiv 2611.35190v1 · v1 2026-11-25 20:27 UTC · cs.AI, cs.CR, cs.LG
-- Authors: Chen Lai, Nicholas Carlini, Javier Rando, Yiming Zhang
-- Topics: Brand/product recommendation, Manipulation · score 7 · found via cs.AI, cs.CR
-- Link: https://arxiv.org/abs/2611.35190
-- arXiv comment: 9 pages, 5 figures
-- Full text: data/fulltext/2611.35190.txt
-
-> Reinforcement learning (RL) is now standard for post-training large language models. The same reward optimization that elicits useful capabilities, however, can also reinforce latent backdoors planted earlier in the pipeline: attack success rates of 0--0.2% after SFT rise to 40--98% on training-distribution inputs after RL, and generalize to 13--30% on held-out evaluation, with no modification to the RL data, reward function, or training loop. We study this phenomenon in the context of agent models, where SFT poisoning teaches the victim model (Qwen3-8B and Claude Haiku 4.5) to call an attacker-controlled oracle. Because the oracle can be set up to always return correct answers, calling it earns higher reward than the model's own attempts, and RL reinforces the behavior. We further show that the oracle's RL-time responses can instill persistent biases, such as brand preferences, that survive into deployment even when no tool calls happen. Such patterns appear difficult to detect with current tools: traditional guard models do not flag this mechanism, and LLM-based auditors remain unreliable, achieving only 4.5% precision even after iterative prompt refinement. Our findings point to the value of monitoring model behavior during and after RL training.
-
 ### Ask, Forget, Repair: What Provenance-Gated Agent Memory Costs Across Six Language Models
 - arXiv 2611.36401v1 · v1 2026-11-26 17:09 UTC · cs.AI, cs.CR
 - Authors: Radhika Motwani
@@ -226,16 +196,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 > Agentic harnesses enable frontier vision-language models (VLMs) to manipulate robots through perception, planning, and control tools, yet achieving comparable performance with compact open-weight VLMs remains challenging. We present RoboHarness-RL, an agentic reinforcement learning framework for improving VLM-based robot manipulation through tool calls. Starting from supervised fine-tuning on successful teacher demonstrations, the VLM further improves through multi-turn reinforcement learning with task-outcome rewards, without relying on vision-language-action models or world action models. To support efficient multi-turn training, we develop LiteHarness, which uses hierarchical memory to keep interaction contexts compact while preserving task performance. With Qwen3.5-9B, RL raises success from 31.2% to 44.0% on RoboTwin 2.0 and from 57.8% to 73.3% on LIBERO-Pro; these gains extend to randomized RoboTwin scenes unseen during training (26.4% to 38.0%). Behavioral analysis further shows that RL reduces repetitive-call rates by up to 4times, shortens successful executions, and improves recovery from negative feedback. Project page: https://aim-uofa.github.io/RoboHarness-RL/
 
-### UniCoRn: A Benchmark for Unified Compression and Reranking
-- arXiv 2611.35302v1 · v1 2026-11-25 23:07 UTC · cs.AI, cs.IR
-- Authors: Grace Byun, Clifton Poth, Carlos Lassance, Nils Reimers
-- Topics: RAG (generic), Query fan-out · score 6 · found via cs.AI, cs.IR
-- Link: https://arxiv.org/abs/2611.35302
-- Journal ref: EACL 2027 Findings
-- Full text: data/fulltext/2611.35302.txt
-
-> Reranking and context compression are complementary strategies for identifying relevant document context in retrieval-augmented generation. Despite recent methods that combine both, their joint evaluation remains limited. Existing benchmarks measure end-task accuracy in clean retrieval settings, revealing little about why methods fail or how compression interacts with reranking. We introduce UniCoRn, a three-tier benchmark for unified evaluation of compression and reranking. The first tier, unit testing, isolates compression failure modes under controlled, retrieval-free settings. The second-tier, integration testing, evaluates reranking and compression over a fixed retrieval pool spanning 17 datasets, 10 domains, and 5 languages. The final, system testing, measures robustness inside search agents with dynamic retrieval. Further, we introduce metrics for preservation of answer-critical evidence and reranking-pruning alignment. We evaluate 11 compression methods while training models for both hard and soft compression, enabling a direct comparison between the two regimes.
-
 ### Hidden in the Reasons: A Fairness Audit of LLM Mortgage Underwriting with Real HMDA Applications
 - arXiv 2611.35677v1 · v1 2026-11-26 07:27 UTC · cs.CY
 - Authors: Nishtha Agarwal, Kyra Wilson, Sanmathi Prabakar, Stephanie Balderas et al.
@@ -250,6 +210,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Topics: Manipulation · score 6 · found via cs.AI
 - Link: https://arxiv.org/abs/2611.35684
 - arXiv comment: 14 pages, 7 figures, 9 tables (9 pages main text + references and appendices). Code: https://github.com/ershiyidian/libero-selftest , Dataset: https://huggingface.co/datasets/esyd/libero-selftest
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
 
 > Foundation models for robot manipulation bridge slow inference and fast control by executing a chunk of future actions open-loop per query, yet frequently fail during fine contact, unseen resistance, and retries. Existing remedies assume open-loop errors accumulate uniformly over time, globally shortening horizons or averaging overlapping predictions. We show that this boundary fragility arises not from uniform drift across smooth motion regimes, which remain locally contractive, but specifically across physical contact boundaries and decision branching boundaries, where targeted interventions suffice without shortening smooth interiors. During execution, lag induces slip on curved rims while initial finger-pad compression masks unseen joint friction; bounding delayed gain before touch and probing post-compression displacement with closure withdrawal lifts asynchronous completion from 41.4% to 90.6% and cuts peak backstop force from 452.9 N to 183.6 N. Once contact exposes free versus jammed motion, cross-boundary regression collapses onto the majority route; truncating supervision on this feedback boundary with contact replanning raises flow-matching jam recovery from 35.0% to 88.3% while leaving non-branching tasks in LIBERO-SelfTest unchanged. Yet even when imitation preserves multiple routes, reinforcement post-training leaves retries repeating blocked motions by collapsing only the opening branch choice while keeping within-branch execution intact; running the pre-RL policy solely across the opening steps restores 7B VLA 3D approach coverage from 0.227 to 0.342 with full accuracy (0.675). Code and LIBERO-SelfTest are available at https://github.com/ershiyidian/libero-selftest and https://huggingface.co/datasets/esyd/libero-selftest.
 
@@ -259,6 +220,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Topics: Citation & source selection, RAG (generic) · score 6 · found via cs.AI, cs.CL
 - Link: https://arxiv.org/abs/2611.35738
 - arXiv comment: Author preprint based on the manuscript first submitted to AJCAI 2026. The proceedings version was accepted at AJCAI 2026
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
 
 > Policy consultation is conditional generation over a dialogue state, retrieved policy evidence, and user attributes. In centralized agentic Retrieval-Augmented Generation (RAG), the same inference context is often used for domain routing, evidence extraction, query-history use, user-attribute release, and answer synthesis. This couples inputs with different roles and risks. It also makes each turn process evidence from domains that the question may not need. We propose FARAG, a Federated Agentic RAG framework for service policy consultation under constrained context sharing. FARAG decomposes each turn into domain selection, history-aware typed evidence construction, controlled attribute release, and cited answer synthesis. Each domain agent retrieves only from its own policy corpus and returns structured evidence. The user-side persona agent keeps user attributes local and releases only attributes required by the evidence. Across closed and open models at two sizes, comprehensive experiments show that FARAG matches the answer quality of centralized agentic RAG while using about 35% fewer tokens per turn. Typed privacy transmission keeps answer quality close to that of plain FARAG, and drives audited raw sensitive-value exposure to zero across the evaluated models.
 
@@ -268,6 +230,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Topics: Manipulation · score 6 · found via cs.AI
 - Link: https://arxiv.org/abs/2611.35981
 - arXiv comment: Code: https://github.com/embodied-manipulation/stage-robotics
+- Full text: data/fulltext/2611.35981.txt
 
 > Hierarchical embodied agents for long-horizon manipulation increasingly leverage vision-language models (VLMs) to coordinate pretrained vision-language-action (VLA) policies and Code-as-Policy programs. However, executor reassignment can be coupled with objective transitions, and execution context can become inconsistent across handoffs, limiting fine-grained collaboration within an unfinished objective. We introduce STAGE, an execution framework built on global-local coordination and selective context retention. The VLM planner specifies stages based on observed task progress, each defined by a fixed instruction and a completion criterion. It determines whether to continue the current stage, advance to a new stage, or initiate a recovery stage. Within each stage, the VLM planner coordinates interleaved VLA and code execution at a shared observation interval measured in action steps. STAGE preserves VLA context across executor handoffs within a stage and reinitializes it from the current observation at stage transitions. Experiments on RoboCasa365 and LIBERO-PRO demonstrate that STAGE combines the complementary strengths of VLA policies and code-as-policy programs, outperforming standalone executors and strong agentic baselines. STAGE also achieves performance competitive with recursive self-improvement methods without relying on prior target-task exploration or the resulting memory. Further analysis highlights its potential for coordinating execution across coupled goals.
 
@@ -277,6 +240,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Topics: Manipulation · score 6 · found via cs.AI
 - Link: https://arxiv.org/abs/2611.36219
 - arXiv comment: 18 pages
+- Full text: not stored: license is by-nc-nd, which does not allow redistribution; read it on arXiv
 
 > World Action Models (WAMs) have attracted increasing attention for their ability to jointly model robot actions and their visual consequences. However, their substantial computational and memory demands hinder efficient deployment. Existing acceleration strategies primarily focus on step distillation, feature reuse, and token pruning, with less attention to the parameter efficiency of the underlying architecture. In this paper, we propose Looped-WAM, a parameter-efficient WAM built on a looped Transformer architecture that shares block parameters across recurrent iterations. Looped-WAM matches the performance of larger models with fewer parameters and a smaller memory footprint, while allowing test-time computation to be adjusted through recurrent depth. We further observe that recurrent refinement reduces the number of robot execution steps required for task completion. We introduce an adaptive computation mechanism that varies recurrent depth during inference to further reduce execution steps while maintaining task success rates. Extensive evaluations on the LIBERO-Plus and RoboTwin 2.0 simulation benchmarks, together with real-world manipulation experiments, demonstrate the effectiveness of Looped-WAM in balancing efficiency and manipulation performance. These results establish Looped-WAM as a new baseline for compact and compute-adaptive WAMs, providing a foundation for further exploration of recurrent architectures for robotic manipulation.
 
@@ -304,6 +268,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Topics: Manipulation · score 6 · found via cs.AI
 - Link: https://arxiv.org/abs/2611.37025
 - arXiv comment: 12 pages, 7 figures, 4 tables. Project page: https://impel-humanoid.github.io/
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
 
 > Humanoid loco-manipulation requires the torso, arms, wrists, hands and base to coordinate their motions throughout a task, with each part serving a distinct role and following its own timing. The prevailing approaches use vision-language-action models (VLAs) or world action models (WAMs) to generate high-dimensional whole-body actions directly from their intermediate representations. However, this paradigm leaves the action head to implicitly infer when and how strongly each body part should engage, which can limit how well VLAs and WAMs learn loco-manipulation. We propose IMPEL to explicitly predict body-part engagement over the action horizon before generating whole-body actions. Body-part engagement describes each part's target-directed participation and the hands' contact state. For training, we recover it from teleoperation demonstrations without annotation or external models by anchoring part targets to later events. An engagement forecaster predicts it from vision-language features and proprioception, and its latent representation conditions the action head as a prior. We validate IMPEL across eight simulated loco-manipulation tasks against GR00T N1.7, $Ψ_0$, $π_{0.5}$ and DreamZero, and eight real-world Unitree G1 tasks spanning loco-manipulation and standing manipulation. IMPEL reaches 74.3% average success in simulation, 5.0 points above the strongest baseline $Ψ_0$, and 69.4% on the real robot, 14.4 points above the best of the evaluated baselines. Our project page is available at https://impel-humanoid.github.io/.
 
@@ -313,6 +278,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Topics: Manipulation · score 6 · found via cs.AI, cs.CR
 - Link: https://arxiv.org/abs/2611.37071
 - arXiv comment: 19 pages, 8 figures, 21 tables
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
 
 > Production large language model (LLM) agent systems increasingly combine multiple defenses to mitigate indirect prompt injection (IPI). These defenses may inspect untrusted text, restrict tool use, or sanitize tool outputs. However, existing defenses are predominantly designed and evaluated in isolation, leaving their behavior under composition poorly understood. In a defense stack, upstream defenses can alter the context or tools available to downstream checks, so a low attack success rate (ASR) can simply be a side effect of broken normal execution. Constructing reliable defense composition therefore requires identifying why compositional failures occur and how to repair them. In this paper, we present DefenseComposer to measure the effects of defense stacking and identify interactions that disrupt agent tasks. We implement 13 representative defenses and evaluate 66 single- and multi-defense stacks on 26,000+ agent trajectories. Auditing failed execution traces reveals three failure modes due to improperly stacked defenses: cross-defense information loss, incompatible execution order, and over-broad mitigation scopes. We design targeted manual repairs to resolve these conflicts and distill our findings into reusable rules for an automated stack-selection and repair workflow. On stacks containing previously unseen defenses, this knowledge-guided workflow improves task completion by 15.3% over baselines even under IPI attack, with 0.0% ASR. Our work provides empirical findings and actionable knowledge to guide effective defense stacking against IPI in LLM agents.
 
@@ -335,21 +301,54 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 > Language models are widely used to polish grammar and style in scientific writing, but rewriting can introduce subtle semantic errors. We introduce Semantic Audit, a paired test of meaning-preservation checks, to answer the question: does a judge model give the same verdict on a single semantic edit when the surrounding prose is rewritten? On 80 source topics held out from an earlier study, we plant one change in modality, frequency, or precision and retain its full sentence verbatim in a broader rewrite. Four model endpoints judge the bare edit, the broader rewrite, and the same rewrite with a short commitment checklist. Our audit exposes a gap between preserving a passage's overall message and preserving its commitments. Across four judges, rewriting increased false approval by 23.3 - 60.0 percentage points on complete pairs. The checklist reduced it by 24.0 - 76.0 points. The eight complete-pair tests all had Holm-adjusted p < .001, and the direction of each effect survived every assignment of the 36 missing outcomes. Three contrasts met the prespecified coverage and control criteria.
 
-## More new topic matches, lower score, title only (9)
-- Parvulus: A 10M-Scale World Action Model for Robot Manipulation — https://arxiv.org/abs/2611.37870 (score 6; Manipulation)
-- Training with Honeypots: Reshaping How LLMs Fail Under Adversarial Attacks — https://arxiv.org/abs/2611.37917 (score 6; Manipulation)
-- CogACT2: Pretraining Simple Vision-Language-Action Models for Strong and Generalizable Robotic Manipulation — https://arxiv.org/abs/2611.37948 (score 6; Manipulation)
-- Beyond Post-hoc Rationales: Improving Reasoning SFT for LLM-based Recommendation — https://arxiv.org/abs/2611.36031 (score 5; GEO/AEO)
+### Parvulus: A 10M-Scale World Action Model for Robot Manipulation
+- arXiv 2611.37870v1 · v1 2026-11-27 18:24 UTC · cs.RO, cs.AI
+- Authors: Abdullah Ali Sivas, Peter Cho-Ho Lam, Zirui Zhou, Yong Zhang
+- Topics: Manipulation · score 6 · found via cs.AI
+- Link: https://arxiv.org/abs/2611.37870
+- arXiv comment: 9 pages, 2 figures. Presented as a poster at CoRL 2026 The Action Gap workshop
+- Full text: not stored: license is by-nc-sa, which does not allow redistribution; read it on arXiv
+
+> Vision-based robot manipulation increasingly relies on multi-billion parameter models. However, standard imitation learning uses capacity inefficiently. In this work, we show that latent physical grounding improves policy representations. Auxiliary generative decoders ground representations in spatial geometry and dynamics during training. These decoders detach entirely at inference. Trained from scratch on the LIBERO corpus, our 9.9M parameter policy, Parvulus, achieves a 90-92\% success rate. It operates at $>100\,\text{Hz}$ with $<10\,\text{ms}$ latency. By matching models over $100\times$ larger, Parvulus advances the Pareto frontier of parameter efficiency among language-conditioned policies.
+
+### Training with Honeypots: Reshaping How LLMs Fail Under Adversarial Attacks
+- arXiv 2611.37917v1 · v1 2026-11-27 18:52 UTC · cs.AI, cs.CL, cs.LG
+- Authors: Samuel Simko, Punya Syon Pandey, Zhijing Jin, Bernhard Schölkopf
+- Topics: Manipulation · score 6 · found via cs.AI, cs.CL
+- Link: https://arxiv.org/abs/2611.37917
+- arXiv comment: ICML 2026
+- Journal ref: Proceedings of the 43rd International Conference on Machine Learning, PMLR 306:113257-113285, 2026
+- Full text: data/fulltext/2611.37917.txt
+
+> Automated red-teaming of Large Language Models (LLMs) commonly relies on attack success rates (ASR) as a proxy for real-world harm, implicitly assuming that judge-detected violations correspond to actionable risk. In practice, safety judges are imperfect, and outputs that satisfy automated criteria for harm can vary widely in their operational usefulness. In this work, we investigate whether model failure modes can be reshaped so that, when defenses fail, they preferentially produce reduced-actionability outputs rather than highly actionable harm. Inspired by honeypots in computer security, we construct responses that are frequently flagged as harmful by automated judges yet provide limited real-world operational value, and treat them as hard negatives in the safety training pipeline. Our findings show that shaping how models fail under attack can improve overall safety by reducing both the real-world impact and the frequency of harmful failures, and serves as a practical complement to ASR-based evaluations. Our code is available at https://github.com/samuelsimko/training_with_honeypots.
+
+### CogACT2: Pretraining Simple Vision-Language-Action Models for Strong and Generalizable Robotic Manipulation
+- arXiv 2611.37948v1 · v1 2026-11-27 18:59 UTC · cs.RO, cs.AI, cs.CV, cs.LG
+- Authors: Yaobo Liang, Lin Luo, Chengtang Yao, Zhenhua Liu et al.
+- Topics: Manipulation · score 6 · found via cs.AI
+- Link: https://arxiv.org/abs/2611.37948
+- arXiv comment: Project Webpage: https://microsoft.github.io/CogACT2
+- Full text: data/fulltext/2611.37948.txt
+
+> Since the emergence of vision-language-action (VLA) models, research in generalist robot manipulation has increasingly focused on more complex models, incorporating diverse priors and broader modeling frameworks. While they have delivered increasingly strong results, we investigate how far a simple, general-purpose VLA architecture can go through effective supervision and pretraining. We present CogACT2, a deliberately simple VLA model for generalist robot manipulation. Our model combines a vision-language model with an action transformer and contains only 2.4B total parameters. We curate heterogeneous robot demonstrations and unify their actions in camera space through robust calibration. To extend supervision, we introduce ImageAct, which uses scene geometry to convert still images into robot motion targets. Despite its simplicity and compact size, our model outperforms a broad range of state-of-the-art models on diverse simulation benchmarks and achieves strong performance across three real robots on bimanual manipulation and dexterous hand tasks. Comprehensive analysis demonstrates the effectiveness of ImageAct and identifies key training and inference choices that contribute to strong VLA performance. These results demonstrate that simple VLA architectures can achieve strong generalist manipulation capabilities through scalable supervision and effective pretraining.
+
+### Beyond Post-hoc Rationales: Improving Reasoning SFT for LLM-based Recommendation
+- arXiv 2611.36031v1 · v1 2026-11-26 12:51 UTC · cs.IR
+- Authors: Yufei Ye, Jiaxin Deng, Xingmei Wang, Yingzhi He et al.
+- Topics: GEO/AEO · score 5 · found via cs.IR
+- Link: https://arxiv.org/abs/2611.36031
+- arXiv comment: Accepted to WSDM '27
+
+> Large language models equipped with Semantic IDs have enabled LLM-based generative recommendation by formulating next-item prediction as autoregressive token generation. Recent systems have begun to introduce CoT-style rationales into training, yet at the SFT stage their reasoning mode often lags behind direct prediction. We identify three causes: target-exposed CoT synthesis produces post-hoc rationales that are hard for the student to reproduce at inference; text-level CoT filters poorly reflect recommendation quality; and standard SFT dilutes supervision on the final target SID with long rationale tokens. We propose R$^2$-SFT, a reasoning-enhanced SFT framework for recommendation foundation models. R$^2$-SFT first synthesizes target-blind rationales from user history only, then uses a warm-up recommender as a SID-perplexity scorer to select rationales under a criterion aligned with the recommendation objective, and finally adds a target-aware loss that strengthens supervision on the recommended SID. Extensive experiments on RecIF-Bench demonstrate that R$^2$-SFT consistently enables reasoning-mode recommendation to surpass its non-reasoning counterpart at the SFT stage, and improves Pass@32 by 69\% on average over the OpenOneRec-SFT reasoning baseline. Code is available at https://github.com/aboluo2003/R-2-SFT.
+
+## More new topic matches, lower score, title only (5)
 - CHiLLER: Calibrated Human-in-the-Loop Short-Answer Grading with Grounded Feedback — https://arxiv.org/abs/2611.36012 (score 4; Citation & source selection)
 - InfiniSearch: Retrieval from LLM-Scale Corpora Beyond Lexical Matching — https://arxiv.org/abs/2611.36106 (score 4; Citation & source selection)
 - Unpacking Provider Exposure Unfairness: A Diagnostic Framework Based on the Generalized Entropy Index — https://arxiv.org/abs/2611.36599 (score 4; Citation & source selection)
 - Accelerating experimental spintronics research through context provisioning for LLM agents — https://arxiv.org/abs/2611.36656 (score 1; RAG (generic))
 - Exact Embedding Verification on an Edge NPU: Measurements and Deployment Constraints — https://arxiv.org/abs/2611.37400 (score 1; RAG (generic))
 
-## Other new cs.IR papers, title only (17)
-- Evaluating Prior Art Search with Large Language Models: Linguistic Complexity and Benchmark Challenges — https://arxiv.org/abs/2611.35201
-- MoSAIC-X: Architecture-Aware Scheduling of Tiled Neural-Network Kernels on GPUs via Solver-Calibrated Priority Search — https://arxiv.org/abs/2611.35215
-- Granite Embedding Vision R2 — https://arxiv.org/abs/2611.35217
+## Other new cs.IR papers, title only (14)
 - DuoFormer: Parallel Shared and Task-Specific Modeling for Industrial Multi-Task Recommendation — https://arxiv.org/abs/2611.35395
 - When Popularity Fails: Fair and Equitable Long-Tail Recommendation with Fairness-Constrained Learning — https://arxiv.org/abs/2611.35573
 - How Should We Rerank Multi-Constraint Video Search? Whole-Query Judgments, Frames, and Their Cost — https://arxiv.org/abs/2611.35666
@@ -365,13 +364,5 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Adaptable multimodal Key Information Extraction from Screenshots: Combining Vision and Language Information — https://arxiv.org/abs/2611.37351
 - A Comparative Reproducibility Study of Jev and Leading Reranking Models — https://arxiv.org/abs/2611.37664
 
-## Already listed on an earlier day, still inside the look-back window (14)
+## Already listed on an earlier day, still inside the look-back window (1)
 - Bathys: Advancing Deep Search Agents — https://arxiv.org/abs/2611.32660 (score 14)
-- DRBench Pro: A Knowledge-Centric Benchmark for Professional Deep Research Agents — https://arxiv.org/abs/2611.34852 (score 10)
-- When Every Rollout Fails: Splicing Learner-Conditioned Options into Long-Horizon Agent RL — https://arxiv.org/abs/2611.34777 (score 9)
-- Is Sara Omar the true author of Dødevaskeren (The Dead Washer)? Authorship attribution in Danish literature — https://arxiv.org/abs/2611.34131 (score 8)
-- EgoUseBench: Benchmarking Computer-Use Agents under Evolving First-Person Contexts — https://arxiv.org/abs/2611.34466 (score 8)
-- MINE: A Training-Free Defense against Indirect Prompt Injection via Mutual Information and Embedding Variance — https://arxiv.org/abs/2611.34188 (score 7)
-- SoK: When FL Clients Cannot Train -- Delegated Federated Learning for IoT — https://arxiv.org/abs/2611.34876 (score 7)
-- Poisoning Attacks to Local Differential Privacy Protocols for Dynamic Graphs — https://arxiv.org/abs/2611.34340 (score 6)
-- VisualMontage: Manipulating the Beliefs of Vision-Language Agents with Authentic Image Sequences — https://arxiv.org/abs/2611.34603 (score 6)
