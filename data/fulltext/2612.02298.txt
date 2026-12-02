@@ -1,0 +1,3196 @@
+WebRelay: Plan-First Synthesis of Verifiable Long-Horizon Tasks for Browser Agents
+https://arxiv.org/abs/2612.02298
+License: CC by-sa (redistribution permitted)
+(source: arXiv html)
+
+
+
+\DeclareCaptionType
+
+prompt[Prompt][List of Prompts]
+
+WebRelay: Plan-First Synthesis of Verifiable
+
+Long-Horizon Tasks for Browser Agents
+
+Chenting Xu
+1,2
+
+  
+
+Chuang Peng
+1,3
+
+  
+
+Zilin Guo
+1,4
+
+  
+
+Qiang Lin
+1,5
+
+  
+
+Yichen Liu
+1
+
+  
+
+Tiankuo Yao
+1
+
+Affiliation: 
+Mingqian Li
+1
+
+  
+
+Zheng Ma
+1
+
+  
+
+Zehuan Wu
+1
+
+  
+
+Lewei Lu
+1,6
+
+  
+
+Dan Xu
+4
+
+Affiliation: 
+1
+SenseTime Research 
+2
+Peking University 
+3
+Beijing Jiaotong University 
+4
+The Hong Kong University of Science and Technology
+
+Affiliation: 
+5
+Beijing Institute of Technology 
+6
+The InnoHK Centre for Perceptual and Interactive Intelligence (CPII)
+
+Email: 
+prismxu@stu.pku.edu.cn mr.pengc@foxmail.com zguobd@connect.ust.hk 3120251832@bit.edu.cn
+
+Affiliation: 
+{liuyichen, yaotiankuo, limingqian, mazheng2, wuzehuan, luotto}@sensetime.com danxu@cse.ust.hk
+
+Abstract
+
+Long-horizon browser tasks require agents to gather live evidence across websites, carry intermediate values across steps, and synthesize structured artifacts. However, agents may rely on parametric knowledge rather than page content, thus producing plausible yet unsupported results. Furthermore, answer-only grading misses such failures in the execution process. Therefore, we address this with 
+WebRelay
+, a 
+plan-first, phrase-last
+ synthesis framework that locks cross-site routes, deliverables, and trajectory-checkable requirements over a 517-site typed information-flow graph before a language model chooses entities and phrases goals, yielding 3,549 tasks. From this pool, we curate 
+LH-LiveWeb
+, 100 human-audited live-web tasks across 100 distinct hosts with page-grounded, drift-tolerant answer keys, evaluated across artifact, process, and answer layers from recorded trajectories and screenshots. To unify execution, training, and evaluation, we develop 
+BrowseHarness
+, an integrated browser infrastructure that pairs consistent live interaction with grounding gates filtering covert execution shortcuts from teacher trajectories. On 
+LH-LiveWeb
+, seven frontier models achieve 45.0% to 70.0% strict success, averaging 56.7%, whereas answer-only grading overstates performance by 18 to 33 percentage points. Comparing four agent harnesses across the same five frontier models reveals a performance spread of nearly 20 points, with 
+BrowseHarness
+ ranking highest in mean delivery and performing on par with the best in strict success. Fine-tuning Qwen3.5-9B and Qwen3.5-27B solely on 733 verified 
+WebRelay
+ trajectories lifts strict success from 10.3% and 14.7% to 35.0% and 57.3%, placing the 27B model within the frontier range, and these gains transfer to three external web benchmarks.
+
+1 
+Introduction
+
+Figure 1
+: 
+Short-horizon lookups vs. verifiable long-horizon workflows.
+ 
+Top:
+ Single-site Open Library book retrieval in 6–7 steps. 
+Bottom:
+ An 
+LH-LiveWeb
+ workflow in 50 steps comparing seven BBC News sections across two 2020 snapshots to publish an SQL table. Cross-stage handoffs link live readings to the artifact, requiring provenance and output verification.
+
+Figure 2
+: 
+From typed graphs to verifiable tasks and trajectories.
+ 
+Left:
+ An information-flow graph over site cards defines valid handoffs; deterministic planning locks the route, entity constraints, and deliverable before phrasing. 
+Middle:
+ A writer instantiates the plan; constraint, dependency, and intent checks filter candidates, and the plan yields the rubric. 
+Right:
+ 
+BrowseHarness
+ records teacher rollouts for rubric and grounding checks; verified trajectories supervise training, while a disjoint audited set forms 
+LH-LiveWeb
+.
+
+Autonomous browser agents are rapidly advancing from isolated, single-site interactions 
+[
+2
+, 
+47
+, 
+12
+, 
+25
+, 
+9
+, 
+42
+]
+ toward multi-stage workflows across the open web 
+[
+11
+, 
+1
+]
+. Unlike elementary lookups, these tasks gather multi-page evidence to synthesize structured deliverables such as charts, diagrams, or tables, as exemplified by aggregating historical news snapshots into a published SQL table (Fig. 
+1
+). Scaling training and evaluation in this regime faces a fundamental bottleneck beyond execution length: 
+verifiability
+. Because stages are coupled by cross-site dependencies, confirming task success requires verifying both the final artifact and its provenance, ensuring that intermediate values are read from live pages and faithfully propagated downstream. This shift calls for 
+verifiable long-horizon tasks
+ designed to support both rigorous evaluation and agent training.
+
+Yet constructing verifiable workflows at scale remains challenging: human-curated benchmarks 
+[
+42
+, 
+11
+]
+ are labor-intensive to scale, while automated multi-hop generators 
+[
+10
+]
+ verify cross-page dependencies only with large language model (LLM) validators. Consequently, agents can bypass intermediate sites via parametric memory, solve stages in isolation, or emit plausible prose ungrounded in web observations, while unconstrained synthesis often yields infeasible live-web tasks. Scalable verifiability therefore requires three criteria: 
+(i) dependency
+, enforcing cross-stage handoffs where downstream steps strictly consume upstream outputs; 
+(ii) artifact grounding
+, requiring concrete deliverables that encode the retrieved values; and 
+(iii) assessability
+, enabling objective verification of both intermediate provenance and final outcomes.
+
+To satisfy these criteria, we introduce 
+WebRelay
+, a verifiability-driven synthesis framework built on a 
+plan-first, phrase-last
+ paradigm. Instead of unconstrained LLM generation, 
+WebRelay
+ first organizes 
+517
+ websites into a typed information-flow graph, where a deterministic planner fixes the cross-site route, entity constraints, and target deliverable. Only after this skeleton is locked does an LLM instantiate concrete entities and phrase the user-facing goal, while automated checks filter out dependency and semantic violations. By deriving evaluation rubrics directly from the plan, 
+WebRelay
+ grounds both intermediate handoffs and final artifacts in observable execution evidence, yielding 
+3,549
+ tasks that pass all construction-time checks.
+
+From this synthesized distribution, we curate 
+LH-LiveWeb
+, a human-audited benchmark for evaluating browser agents on verifiable live-web workflows. Spanning 100 tasks across 100 distinct hosts and 24 categories, 
+LH-LiveWeb
+ ensures controlled diversity across source domains, entity breadths, and visual or structured deliverables such as charts, diagrams, tables, badges, and geospatial maps. Beyond scoring final outputs alone, 
+LH-LiveWeb
+ pairs plan-derived process requirements verifying live-page acquisition and faithful cross-stage propagation with artifact checks and 841-field, page-derived answer keys tolerant of live content drift.
+
+To operationalize this layered evaluation and collect training data in a consistent browser environment, we build 
+BrowseHarness
+, an integrated infrastructure that pairs anti-shortcut grounding checks with teacher trajectory curation. On 
+LH-LiveWeb
+, seven frontier models achieve 45.0% to 70.0% strict success, averaging 56.7%, while supervised fine-tuning (SFT) on collected trajectories boosts Qwen3.5-9B and Qwen3.5-27B 
+[
+27
+]
+ from 10.3% and 14.7% to 35.0% and 57.3%, respectively. These gains generalize to Online-Mind2Web 
+[
+42
+]
+, WebBench 
+[
+8
+]
+, and Odysseys 
+[
+11
+]
+ with significant pooled improvements for both models, while the 27B model also extends to 
+LH-LiveWeb
+ tasks on unseen source websites. Notably, answer-only grading would overstate frontier success by 18–33 percentage points, confirming the necessity of verifying intermediate provenance alongside final artifacts.
+
+Our main contributions are summarized as follows:
+
+•
+
+Verifiable task synthesis.
+ We introduce 
+WebRelay
+, a 
+plan-first, phrase-last
+ framework that decouples deterministic cross-site dependency planning from LLM phrasing to construct verifiable workflows at scale.
+
+•
+
+Process- and artifact-grounded benchmark.
+ We present 
+LH-LiveWeb
+, a live-web evaluation suite spanning diverse visual and structured deliverables, verified jointly through process requirements, artifact checks, and drift-tolerant answer keys.
+
+•
+
+Unified harness and empirical insights.
+ Through 
+BrowseHarness
+, we integrate anti-shortcut trajectory collection with layered evaluation, achieving strong fine-tuning gains, cross-benchmark generalization, and clear evidence of answer-only overestimation.
+
+2 
+Related Work
+
+Web-agent benchmarks.
+
+Early benchmarks use controlled environments such as MiniWoB++ 
+[
+15
+]
+, WebShop 
+[
+43
+]
+, WebArena 
+[
+47
+]
+, VisualWebArena 
+[
+12
+]
+, and WorkArena 
+[
+3
+]
+, or offline demonstrations in Mind2Web 
+[
+2
+]
+. Live-web benchmarks assess interactive execution in WebVoyager 
+[
+9
+]
+, WebCanvas 
+[
+24
+]
+, and Online-Mind2Web 
+[
+42
+]
+, or information seeking in AssistantBench 
+[
+44
+]
+, GAIA 
+[
+17
+]
+, BrowseComp 
+[
+37
+]
+, and WideSearch 
+[
+38
+]
+. Closely related, Odysseys 
+[
+11
+]
+ curates long-horizon multi-site tasks from human browsing with rubric scoring, while BrowserBench 
+[
+1
+]
+ evaluates extended interactions. In contrast, 
+LH-LiveWeb
+ targets verifiable cross-site workflows with structured deliverables, graded via process, artifact, and drift-tolerant key checks.
+
+Synthesizing web tasks and trajectories.
+
+To scale agent supervision, exploration-based methods harvest trajectories and synthesize tasks retrospectively, as in NNetNav 
+[
+19
+]
+, OS-Genesis 
+[
+33
+]
+, and Explorer 
+[
+23
+]
+, or propose tasks on pages reached by graph search, as in Go-Browse 
+[
+4
+]
+. Other approaches leverage external knowledge, converting indirect documentation into demonstrations in Synatra 
+[
+22
+]
+ or replaying web tutorials in AgentTrek 
+[
+41
+]
+, while PAE 
+[
+48
+]
+, InSTA 
+[
+35
+]
+, and WebRL 
+[
+26
+]
+ couple automated task proposal with model-based evaluation for policy learning. Closer to our work, WebShaper 
+[
+34
+]
+ formalizes multi-step retrieval via set-theoretic projections. As summarized in 
+, 
+WebRelay
+ instead models cross-site tasks as typed handoffs, using a deterministic plan to govern phrasing, verification, and trajectory curation.
+
+3 
+WebRelay
+: Constructing Verifiable Long-Horizon Tasks
+
+A verifiable task requires more than a plausible instruction: every scored value must require reading a live page, and each requirement must be checkable from recorded execution without knowing the answer, as shown in 
+Fig.
+ 
+2
+.
+
+3.1 
+Task Contract and Design Principles
+
+Each task consists of a public specification for the agent and private data for evaluation. The agent sees only the goal, start URL, host allow-list, and step budget, whereas evaluation grades the recorded trajectory and artifacts against a private rubric derived from the plan. Structurally, each task forms a chain of 
+stages
+ across sites: initial stages gather entity values from source pages, and later stages process them or render the final deliverable. Each cross-site transfer of values is a 
+handoff
+, and task 
+breadth
+ is the number of target entities.
+
+Five principles govern every task. 
+D1 Read necessity:
+ every scored value requires reading a live page, so we exclude commonly memorized facts, rapidly changing values such as download counters, and direct API endpoints. 
+D2 Values carried by the artifact:
+ the deliverable must encode the retrieved values inside a concrete artifact such as a chart or table; free-text replies are not accepted. 
+D3 Answer-agnostic requirements:
+ each requirement specifies where a value is read and how it is used without revealing the value itself. 
+D4 Difficulty set by the plan:
+ task difficulty is governed by entity breadth and cross-site handoffs rather than step count. 
+D5 Agent–judge information symmetry:
+ the goal names every entity, source site, and deliverable that the judge checks.
+
+3.2 
+Plan First
+
+Natural language phrasing cannot create a dependency between sites, so 
+WebRelay
+ locks every structural component before calling any language model.
+
+Typed information-flow graph.
+
+We build a typed information-flow graph whose nodes are 517 site cards covering sources, long documents, transforms, marketplaces, and authoring tools. Each site card specifies which of 68 value types, such as geographic coordinates or numeric records, the site displays and accepts. A directed edge 
+ indicates that a value of type 
+ read at site 
+ can feed into site 
+ when 
+ expects 
+ as a 
+semantic
+ input, accepts 
+ as a 
+queryable
+ search term, or acts as a 
+wildcard
+ sink like an SQL sandbox. Value types violating D1, such as airport codes and download counters, are pruned from the graph.
+
+Deterministic workflow planning.
+
+From a seed, a deterministic planner selects a workflow skeleton and instantiates a compatible route along the typed edges of the flow graph, terminating at an authoring tool that determines the target deliverable. Eight skeletons govern route topology, led by an extraction-into-sink pattern with a 35% share that feeds entity-page readings directly into a wildcard tool, alongside multi-stage chains incorporating intermediate transforms. All eight skeletons are detailed in Appendix 
+C
+. Entity counts are sampled across short, medium, and long tiers of 1–2, 3–6, and 7–20 entities at 30%, 30%, and 40% shares. Finally, the planner derives the host allow-list from the sites on the route and scales the collection step budget with entity and stage counts, locking every structural constraint before phrasing.
+
+3.3 
+Phrase Last
+
+Writer.
+
+Given a locked plan and prior entity names used on the source site, the writer model claude-opus-4.8 selects concrete entities matching the planned entity kind, such as places with coordinates on dedicated reference pages. It then composes a goal listing them and declares the ordered stage chain specifying what each stage reads or produces. The writer determines only entity choices and wording and cannot alter the underlying plan, as in back-instruct 
+[
+29
+]
+.
+
+Three checks.
+
+Each candidate task undergoes three automated validation stages. First, 
+constraint and entity validation
+ checks that the instruction matches the plan’s entity count, start URL, and deliverable specification, and consults an entity ledger to prevent excessive reuse on the same site. Second, rule-based 
+dependency validation
+ verifies that downstream stages consume earlier outputs and map strictly to sites along the planned route. Third, 
+task intent validation
+ uses a majority panel of claude-opus-4.8, gpt-5.6-sol, and gpt-5.5 to confirm that the goal withholds target answers and avoids prescribing solution steps. Failed goals return to the writer once with the failed criteria for rewording under the fixed plan before rejection. Across 6,950 task plans, 3,549 tasks pass all checks, with most rejections occurring at the constraint and entity validation stage.
+
+Plan-derived rubric.
+
+From the validated plan and stage chain, 
+WebRelay
+ deterministically computes an evaluation rubric without additional model calls. The rubric spans five requirement families: 
+provenance
+, verifying that delivered values originate from the named source site; 
+breadth
+, requiring each entity to be read on its own page; 
+no shortcut
+, prohibiting reliance on search snippets; 
+deliverable
+, confirming that the target artifact exists and carries entity-labeled values; and 
+intermediate state
+, checking that retrieved values appear in downstream tool inputs. Because each criterion specifies only where evidence must appear rather than fixed values, the rubric remains valid when source pages change. End-to-end walkthroughs of two tasks are provided in Appendix 
+P
+.
+
+4 
+LH-LiveWeb
+
+LH-LiveWeb
+ evaluates browser agents across diverse sites and deliverables, maintaining answer keys under live-site drift and grading strictly from recorded observations.
+
+4.1 
+Curation and Composition
+
+From gpt-6-astra synthesis rollouts used as a difficulty prior, we exclude single-host or blocked domains and runs under 15 steps. A greedy selector then picks candidates that balance source domains, tool sites, categories, and breadths. Finally, a human audit verifies source reachability, repairs defective requirements or keys, and replaces invalid tasks.
+
+As shown in 
+ and 
+, the 100 tasks start on 100 distinct hosts in 24 categories and produce six machine-readable formats across nine tool sites. Tasks span two to four stages, three to seven requirements, and four breadth bands of 3–4, 5–9, 10–14, and 15–20 entities. Among the benchmarks in 
+, 
+LH-LiveWeb
+ is the only one that combines cross-site tasks, answer keys, and live values, and its generator also produces our training data.
+
+4.2 
+Answer Keys and Live Updates
+
+Answer keys cover 841 fields sourced from target pages, comprising 723 fixed fields, 115 volatile fields such as live prices, and 3 derived rankings. A judge drafts extraction recipes that are executed programmatically and cross-checked against an independent page read, with maintainers resolving conflicts. Where extraction fails, values come from page captures agreed upon by at least two systems, and keys carry canary version tags.
+
+An automated refresh pass keeps keys current by re-running live extraction for fixed fields before adding alternative values verified on source pages across at least two rollouts. Running live re-extraction first prevents older trajectories from restoring outdated values, and each pass outputs a new key version for review.
+
+4.3 
+Grading from the Record
+
+Grading relies solely on trajectories and artifacts recorded by 
+BrowseHarness
+ in 
+Sec.
+ 
+5.1
+, verifying source reads, value correspondence, and final artifacts as in 
+. The 
+artifact layer
+ checks that each deliverable exists, is complete, and matches its format. The 
+process layer
+ invokes a VLM judge in two passes: one scores rubric items across the trajectory and rendered deliverables, and one verifies that every entity was read on its own page. In the 
+answer layer
+, the judge transcribes reported values for deterministic comparison against fixed keys, marking unreported fields wrong. For volatile or unmatched values, a judge blinded to the deliverable quotes the supporting observation; code accepts the value only if the tool output from the named host contains the quote, refers to the entity, includes the value, and was not written by the agent. We also manually check sampled trajectories against the judge 
+[
+16
+]
+, with details in Appendix 
+K.5
+.
+
+Given binary verdicts 
+ on a task’s requirements 
+, with 
+ holding its breadth requirement, 
+substance
+ is the fraction met outside 
+, 
+. 
+Answer match
+ is the fraction of correct key fields, and 
+delivery
+ is the product of substance and answer match. 
+Strict success
+, our primary metric, requires artifact validity, substance of 1, and all key fields matched.
+
+5 
+Experiments
+
+We evaluate task difficulty, the effect of process verification, and whether training on 
+WebRelay
+ trajectories improves browser agents beyond the training sites.
+
+5.1 
+BrowseHarness
+ and Experimental Setup
+
+Unified browser environment.
+
+To ensure execution parity across data collection, training, and evaluation, 
+BrowseHarness
+ executes every task in a dedicated Chrome instance equipped with 36 tools covering navigation, reading, interaction, in-page scripts, and file access. Agents observe indexed page content alongside on-demand screenshots, while the harness enforces allowed hosts and triggers model-written history compaction 
+[
+40
+]
+ as context limits approach; network stalls are retried once, whereas agent failures are scored.
+
+Anti-shortcut trajectory curation.
+
+We collect one claude-opus-4.8 rollout for each of 3,468 synthesized tasks, from which a majority panel of gpt-5.5, claude-opus-4.8, and gpt-5.6-sol accepts 1,005 trajectories satisfying all rubric items. Because in-page scripts can retrieve content without browsing, deterministic grounding gates audit tool-call logs and filter out 223 trajectories that read source pages by script without navigating to them. Retaining completed runs outside all evaluation sets yields 733 clean trajectories. To preserve train–inference consistency across long episodes, we split these trajectories at compaction boundaries into 1,201 segments with repeated turns masked from loss, add 468 summary-writing samples, and fine-tune Qwen3.5-9B and Qwen3.5-27B on the resulting 1,669 rows with frozen vision encoders and aligners. We release the training settings (Appendix 
+O
+), model weights, and 
+LH-LiveWeb
+.
+
+Evaluation protocol.
+
+Seven frontier models at maximum reasoning effort and four student variants run once per 
+LH-LiveWeb
+ task with a 150-step budget. The layered judge of 
+Sec.
+ 
+4.3
+ uses gpt-5.5; frontier rollouts are judged once, whereas student scores average three judgings. For transfer in 
+BrowseHarness
+, students run with unrestricted hosts across 742 external tasks: 250 from Online-Mind2Web 
+[
+42
+]
+, 300 read-only tasks from WebBench 
+[
+8
+]
+, and 192 from Odysseys 
+[
+11
+]
+, each under its original protocol. We also compare 
+BrowseHarness
+ with Hermes 
+[
+20
+]
+, Browser Use 
+[
+18
+]
+, and OpenClaw 
+[
+21
+]
+ on five shared frontier models.
+
+5.2 
+Main Results and Layered Grading
+
+Task difficulty.
+
+Frontier strict success spans 45.0% to 70.0% in 
+, led by gpt-6-astra, while mean performance drops from 69.4% to 40.7% as breadth grows from 3–4 to 15–20 entities. Partitioning 
+LH-LiveWeb
+ by frontier solve count yields 31 hard, 34 medium, and 35 easy tasks solved by at most two, three to five, and six or seven models. Hard tasks occur across every breadth band, showing that entity count alone does not govern difficulty.
+
+Fine-tuning gains.
+
+Supervised fine-tuning lifts strict success on 
+LH-LiveWeb
+ from 10.3% to 35.0% for Qwen3.5-9B and from 14.7% to 57.3% for Qwen3.5-27B in 
+ and 
+, with paired sign tests significant at 
+ for both. Delivery and answer match rise sharply as well, reaching 72.7% and 81.7% for the 27B student, whose strict success is comparable to six of the seven frontier models and below only gpt-6-astra in paired tests; it improves across every breadth band and difficulty tier, up to 25.8% on hard tasks. Conversely, the 9B student advances mainly on easy tasks and drops 3.7 points on 10–14 entities, confirming that high-breadth workflows remain challenging at smaller scale.
+
+Verification layers.
+
+In 
+, removing answer checking raises frontier mean success by 7.7 points, whereas omitting process verification inflates it by 23.6 points and shrinks model spread from 25 to 21 points. Per-model breakdowns in Appendix 
+N.3
+ show that process-free grading also reorders models, lifting deepseek-v4.1-flash from fifth to second; for every frontier model, 33–50% of failures report correct values without completing the full workflow.
+
+5.3 
+Generalization and Efficiency
+
+Transfer.
+
+Fine-tuning improves both students on every external benchmark in 
+. Pooled across the 742 external tasks, paired gains are significant at 
+ for 9B and 
+ for 27B, with individual significance on WebBench and Odysseys for 9B. Within 
+LH-LiveWeb
+, 
+b shows that the 27B model gains 38.0 points on unseen source sites and 53.1 points on seen sites with novel entities, and the 9B model 20.4 and 27.1 points; on the 90 tasks that share no entity with any training task on their source site, both gains are significant (
+ for 9B and 
+ for 27B).
+
+Summary supervision.
+
+In 
+a, omitting the 468 summary-writing samples changes mean 9B success by only 1.7 points, but widens the three-rollout range from 1.0 to 12.0 points and raises pollution, summaries containing fabricated turns, from 2.7–4.0% to 15–22%. Summary supervision therefore stabilizes long-horizon execution across context compactions.
+
+Interaction efficiency.
+
+ compares strict success against interaction cost, measured as mean assistant turns per solved task. Fine-tuning reduces this cost from 532 to 200 turns for 9B and from 340 to 89 turns for 27B, bringing the 27B student squarely into the 61–115 turn frontier range.
+
+Harness comparison.
+
+ evaluates four agent harnesses across five shared frontier models. Mean success varies by nearly 20 points across harnesses, from 39.0% to 58.8%, so the execution substrate matters for measured performance. 
+BrowseHarness
+ achieves the highest mean success at 58.8% and delivery at 78.9%, leading delivery on four of five models and strict success on gpt-6-astra and claude-opus-5.5.
+
+6 
+Limitations and Conclusion
+
+Limitations.
+
+LH-LiveWeb
+ focuses on structured-artifact workflows rather than free-form prose, and therefore lacks task types involving subagent invocation or unconstrained exploration. It also requires periodic key refreshes as live sites evolve. Student training uses single-teacher supervision, leaving the empirical effects of mixing multiple teacher models unexplored.
+
+Conclusion.
+
+Long-horizon web tasks become verifiable when structure precedes phrasing. Grading 
+WebRelay
+-planned tasks from the record in 
+LH-LiveWeb
+ shows that answer-only grading would overstate frontier success by 18–33 points, and grounding-gated training in 
+BrowseHarness
+ lifts Qwen3.5-27B from 14.7% to 57.3% strict success. Future work will extend these rubric and grounding signals to reinforcement learning 
+[
+7
+]
+.
+
+References
+
+[1]
+
+AIMAE Team.
+
+Wuying-Browser-Agent: Real-world centric fundamental long-horizon
+browser agents.
+
+arXiv preprint arXiv:2608.17319
+, 2026.
+
+[2]
+
+Xiang Deng, Yu Gu, Boyuan Zheng, Shijie Chen, Samuel Stevens, Boshi Wang, Huan
+Sun, and Yu Su.
+
+Mind2Web: Towards a generalist agent for the web.
+
+In 
+Advances in Neural Information Processing Systems, Datasets
+and Benchmarks Track
+, 2023.
+
+[3]
+
+Alexandre Drouin, Maxime Gasse, Massimo Caccia, Issam H. Laradji, Manuel
+Del Verme, Tom Marty, David Vazquez, Nicolas Chapados, and Alexandre Lacoste.
+
+WorkArena: How capable are web agents at solving common knowledge
+work tasks?
+
+In 
+International Conference on Machine Learning
+, 2024.
+
+[4]
+
+Apurva Gandhi and Graham Neubig.
+
+Go-Browse: Training web agents with structured exploration.
+
+In 
+International Conference on Learning Representations
+, 2026.
+
+[5]
+
+Timnit Gebru, Jamie Morgenstern, Briana Vecchione, Jennifer Wortman Vaughan,
+Hanna Wallach, Hal Daumé III, and Kate Crawford.
+
+Datasheets for datasets.
+
+Communications of the ACM
+, 64(12):86–92,
+2021.
+
+[6]
+
+Boyu Gou, Zanming Huang, Yuting Ning, Yu Gu, Michael Lin, Weijian Qi, Andrei
+Kopanev, Botao Yu, Bernal Jiménez Gutiérrez, Yiheng Shu, Chan Hee
+Song, Jiaman Wu, Shijie Chen, Hanane Nour Moussa, Tianshu Zhang, Jian Xie,
+Yifei Li, Tianci Xue, Zeyi Liao, Kai Zhang, Boyuan Zheng, Zhaowei Cai, Viktor
+Rozgic, Morteza Ziyadi, Huan Sun, and Yu Su.
+
+Mind2Web 2: Evaluating agentic search with agent-as-a-judge.
+
+In 
+Advances in Neural Information Processing Systems, Datasets
+and Benchmarks Track
+, 2025.
+
+[7]
+
+Anisha Gunjal, Anthony Wang, Elaine Lau, Vaskar Nath, Yunzhong He, Bing Liu,
+and Sean Hendryx.
+
+Rubrics as rewards: Reinforcement learning beyond verifiable domains.
+
+In 
+International Conference on Learning Representations
+, 2026.
+
+[8]
+
+Halluminate and Skyvern.
+
+WebBench: AI web browsing agent benchmark.
+
+https://webbench.ai/
+, 2025.
+
+[9]
+
+Hongliang He, Wenlin Yao, Kaixin Ma, Wenhao Yu, Yong Dai, Hongming Zhang,
+Zhenzhong Lan, and Dong Yu.
+
+WebVoyager: Building an end-to-end web agent with large multimodal
+models.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association
+for Computational Linguistics (Volume 1: Long Papers)
+, pages 6864–6890,
+2024.
+
+[10]
+
+Tenghao Huang, Kung-Hsiang Huang, Prafulla Kumar Choubey, Yilun Zhou, Muhao
+Chen, Jonathan May, and Chien-Sheng Wu.
+
+GTA: Generating long-horizon tasks for web agents at scale.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association
+for Computational Linguistics (Volume 1: Long Papers)
+, pages 18805–18820,
+2026.
+
+[11]
+
+Lawrence Keunho Jang, Jing Yu Koh, Daniel Fried, and Ruslan Salakhutdinov.
+
+Odysseys: Benchmarking web agents on realistic long horizon tasks.
+
+In 
+Conference on Language Modeling
+, 2026.
+
+[12]
+
+Jing Yu Koh, Robert Lo, Lawrence Jang, Vikram Duvvur, Ming Chong Lim, Po-Yu
+Huang, Graham Neubig, Shuyan Zhou, Ruslan Salakhutdinov, and Daniel Fried.
+
+VisualWebArena: Evaluating multimodal agents on realistic visual
+web tasks.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association
+for Computational Linguistics (Volume 1: Long Papers)
+, pages 881–905, 2024.
+
+[13]
+
+Kuan Li, Zhongwang Zhang, Huifeng Yin, Liwen Zhang, Litu Ou, Jialong Wu,
+Wenbiao Yin, Baixuan Li, Zhengwei Tao, Xinyu Wang, Weizhou Shen, Junkai
+Zhang, Dingchu Zhang, Xixi Wu, Yong Jiang, Ming Yan, Pengjun Xie, Fei Huang,
+and Jingren Zhou.
+
+WebSailor: Navigating super-human reasoning for web agent.
+
+arXiv preprint arXiv:2507.02592
+, 2025.
+
+[14]
+
+Chengbo Liu, Lifang Zhou, Ruijie Yan, Pei Tan, Ao Sun, Haojun Huang, Guichun
+Hua, Sining Wei, Yining Chen, Yingying He, and Yutao Xie.
+
+RMSWeb: Reflection, failure-mode mining, and Salvage-DS for web
+agent reinforcement learning.
+
+arXiv preprint arXiv:2608.00335
+, 2026.
+
+[15]
+
+Evan Zheran Liu, Kelvin Guu, Panupong Pasupat, Tianlin Shi, and Percy Liang.
+
+Reinforcement learning on web interfaces using workflow-guided
+exploration.
+
+In 
+International Conference on Learning Representations
+, 2018.
+
+[16]
+
+Xing Han Lù, Amirhossein Kazemnejad, Nicholas Meade, Arkil Patel, Dongchan
+Shin, Alejandra Zambrano, Karolina Stańczak, Peter Shaw, Christopher J.
+Pal, and Siva Reddy.
+
+AgentRewardBench: Evaluating automatic evaluations of web agent
+trajectories.
+
+In 
+Conference on Language Modeling
+, 2025.
+
+[17]
+
+Grégoire Mialon, Clémentine Fourrier, Craig Swift, Thomas Wolf, Yann
+LeCun, and Thomas Scialom.
+
+GAIA: A benchmark for general AI assistants.
+
+In 
+International Conference on Learning Representations
+, 2024.
+
+[18]
+
+Magnus Müller and Gregor Žunič.
+
+Browser Use: Enable AI to control your browser.
+
+https://github.com/browser-use/browser-use
+, 2024.
+
+[19]
+
+Shikhar Murty, Hao Zhu, Dzmitry Bahdanau, and Christopher D. Manning.
+
+NNetNav: Unsupervised learning of browser agents through
+environment interaction in the wild.
+
+arXiv preprint arXiv:2410.02907
+, 2024.
+
+[20]
+
+Nous Research.
+
+Hermes Agent.
+
+https://github.com/NousResearch/hermes-agent
+, 2025.
+
+[21]
+
+OpenClaw Foundation.
+
+OpenClaw.
+
+https://github.com/openclaw/openclaw
+, 2026.
+
+[22]
+
+Tianyue Ou, Frank F. Xu, Aman Madaan, Jiarui Liu, Robert Lo, Abishek Sridhar,
+Sudipta Sengupta, Dan Roth, Graham Neubig, and Shuyan Zhou.
+
+Synatra: Turning indirect knowledge into direct demonstrations for
+digital agents at scale.
+
+In 
+Advances in Neural Information Processing Systems
+, 2024.
+
+[23]
+
+Vardaan Pahuja, Yadong Lu, Corby Rosset, Boyu Gou, Arindam Mitra, Spencer
+Whitehead, Yu Su, and Ahmed Hassan Awadallah.
+
+Explorer: Scaling exploration-driven web trajectory synthesis for
+multimodal web agents.
+
+In 
+Findings of the Association for Computational Linguistics:
+ACL 2025
+, pages 6300–6323, 2025.
+
+[24]
+
+Yichen Pan, Dehan Kong, Sida Zhou, Cheng Cui, Yifei Leng, Bing Jiang, Hangyu
+Liu, Yanyi Shang, Shuyan Zhou, Tongshuang Wu, and Zhengyang Wu.
+
+WebCanvas: Benchmarking web agents in online environments.
+
+arXiv preprint arXiv:2406.12373
+, 2024.
+
+[25]
+
+Chuang Peng, Wei Zhang, Renshuai Tao, Xinhao Zhang, and Jian Yang.
+
+From imitation to discrimination: Progressive curriculum learning for
+robust web navigation.
+
+In 
+Findings of the Association for Computational
+Linguistics: ACL 2026
+, pages 7160–7177, 2026.
+
+[26]
+
+Zehan Qi, Xiao Liu, Iat Long Iong, Hanyu Lai, Xueqiao Sun, Jiadai Sun, Xinyue
+Yang, Yu Yang, Shuntian Yao, Wei Xu, Jie Tang, and Yuxiao Dong.
+
+WebRL: Training LLM web agents via self-evolving online
+curriculum reinforcement learning.
+
+In 
+International Conference on Learning Representations
+, 2025.
+
+[27]
+
+Qwen Team.
+
+Qwen3.5: Towards native multimodal agents.
+
+https://qwen.ai/blog?id=qwen3.5
+, 2026.
+
+[28]
+
+Qwen Team and XLANG Lab.
+
+Qwen-CUA: Native computer use for (almost) everything.
+
+arXiv preprint arXiv:2608.02352
+, 2026.
+
+[29]
+
+Yongliang Shen, Kaitao Song, Xu Tan, Wenqi Zhang, Kan Ren, Siyu Yuan, Weiming
+Lu, Dongsheng Li, and Yueting Zhuang.
+
+TaskBench: Benchmarking large language models for task automation.
+
+In 
+Advances in Neural Information Processing Systems, Datasets
+and Benchmarks Track
+, 2024.
+
+[30]
+
+Dingfeng Shi, Jingyi Cao, Qianben Chen, Weichen Sun, Weizhen Li, Hongxuan Lu,
+Fangchen Dong, Tianrui Qin, King Zhu, Minghao Liu, Yuchen Eleanor Jiang, Jian
+Yang, Ge Zhang, Jiaheng Liu, Changwang Zhang, Jun Wang, and Wangchunshu Zhou.
+
+TaskCraft: Automated generation of agentic tasks.
+
+In 
+International Conference on Learning Representations
+, 2026.
+
+[31]
+
+Noah Shinn, Federico Cassano, Ashwin Gopinath, Karthik Narasimhan, and Shunyu
+Yao.
+
+Reflexion: Language agents with verbal reinforcement learning.
+
+In 
+Advances in Neural Information Processing Systems
+, 2023.
+
+[32]
+
+Giulio Starace, Oliver Jaffe, Dane Sherburn, James Aung, Jun Shern Chan, Leon
+Maksin, Rachel Dias, Evan Mays, Benjamin Kinsella, Wyatt Thompson, Johannes
+Heidecke, Amelia Glaese, and Tejal Patwardhan.
+
+PaperBench: Evaluating AI’s ability to replicate AI research.
+
+In 
+International Conference on Machine Learning
+, 2025.
+
+[33]
+
+Qiushi Sun, Kanzhi Cheng, Zichen Ding, Chuanyang Jin, Yian Wang, Fangzhi Xu,
+Zhenyu Wu, Chengyou Jia, Liheng Chen, Zhoumianze Liu, Ben Kao, Guohao Li,
+Junxian He, Yu Qiao, and Zhiyong Wu.
+
+OS-Genesis: Automating GUI agent trajectory construction via
+reverse task synthesis.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association
+for Computational Linguistics (Volume 1: Long Papers)
+, pages 5555–5579,
+2025.
+
+[34]
+
+Zhengwei Tao, Jialong Wu, Wenbiao Yin, Pu Wu, Junkai Zhang, Baixuan Li, Haiyang
+Shen, Kuan Li, Liwen Zhang, Xinyu Wang, Wentao Zhang, Yong Jiang, Pengjun
+Xie, Fei Huang, and Jingren Zhou.
+
+WebShaper: Agentically data synthesizing via information-seeking
+formalization.
+
+In 
+International Conference on Learning Representations
+, 2026.
+
+[35]
+
+Brandon Trabucco, Gunnar Sigurdsson, Robinson Piramuthu, and Ruslan
+Salakhutdinov.
+
+InSTA: Towards internet-scale training for agents.
+
+arXiv preprint arXiv:2502.06776
+, 2025.
+
+[36]
+
+Venus Team.
+
+UI-Venus-2 technical report.
+
+arXiv preprint arXiv:2609.00028
+, 2026.
+
+[37]
+
+Jason Wei, Zhiqing Sun, Spencer Papay, Scott McKinney, Jeffrey Han, Isa
+Fulford, Hyung Won Chung, Alex Tachard Passos, William Fedus, and Amelia
+Glaese.
+
+BrowseComp: A simple yet challenging benchmark for browsing agents.
+
+arXiv preprint arXiv:2504.12516
+, 2025.
+
+[38]
+
+Ryan Wong, Jiawei Wang, Junjie Zhao, Li Chen, Yan Gao, Long Zhang, Xuan Zhou,
+Zuo Wang, Kai Xiang, Ge Zhang, Wenhao Huang, Yang Wang, and Ke Wang.
+
+WideSearch: Benchmarking agentic broad info-seeking.
+
+In 
+International Conference on Learning Representations
+, 2026.
+
+[39]
+
+Jialong Wu, Baixuan Li, Runnan Fang, Wenbiao Yin, Liwen Zhang, Zhenglin Wang,
+Zhengwei Tao, Dingchu Zhang, Zekun Xi, Xiangru Tang, Yong Jiang, Pengjun Xie,
+Fei Huang, and Jingren Zhou.
+
+WebDancer: Towards autonomous information seeking agency.
+
+In 
+Advances in Neural Information Processing Systems
+,
+2025a.
+
+[40]
+
+Xixi Wu, Kuan Li, Yida Zhao, Liwen Zhang, Litu Ou, Huifeng Yin, Zhongwang
+Zhang, Xinmiao Yu, Dingchu Zhang, Yong Jiang, Pengjun Xie, Fei Huang, Minhao
+Cheng, Shuai Wang, Hong Cheng, and Jingren Zhou.
+
+ReSum: Unlocking long-horizon search intelligence via context
+summarization.
+
+arXiv preprint arXiv:2509.13313
+, 2025b.
+
+[41]
+
+Yiheng Xu, Dunjie Lu, Zhennan Shen, Junli Wang, Zekun Wang, Yuchen Mao, Caiming
+Xiong, and Tao Yu.
+
+AgentTrek: Agent trajectory synthesis via guiding replay with web
+tutorials.
+
+In 
+International Conference on Learning Representations
+, 2025.
+
+[42]
+
+Tianci Xue, Weijian Qi, Tianneng Shi, Chan Hee Song, Boyu Gou, Dawn Song, Huan
+Sun, and Yu Su.
+
+An illusion of progress? Assessing the current state of web agents.
+
+In 
+Conference on Language Modeling
+, 2025.
+
+[43]
+
+Shunyu Yao, Howard Chen, John Yang, and Karthik Narasimhan.
+
+WebShop: Towards scalable real-world web interaction with grounded
+language agents.
+
+In 
+Advances in Neural Information Processing Systems
+, 2022.
+
+[44]
+
+Ori Yoran, Samuel Joseph Amouyal, Chaitanya Malaviya, Ben Bogin, Ofir Press,
+and Jonathan Berant.
+
+AssistantBench: Can web agents solve realistic and time-consuming
+tasks?
+
+In 
+Proceedings of the 2024 Conference on Empirical Methods in
+Natural Language Processing
+, pages 8938–8968, 2024.
+
+[45]
+
+Lianmin Zheng, Wei-Lin Chiang, Ying Sheng, Siyuan Zhuang, Zhanghao Wu, Yonghao
+Zhuang, Zi Lin, Zhuohan Li, Dacheng Li, Eric P. Xing, Hao Zhang, Joseph E.
+Gonzalez, and Ion Stoica.
+
+Judging LLM-as-a-judge with MT-Bench and Chatbot Arena.
+
+In 
+Advances in Neural Information Processing Systems, Datasets
+and Benchmarks Track
+, 2023.
+
+[46]
+
+Hanzhang Zhou, Panrong Tong, Xu Zhang, Quyu Kong, Chenglin Cai, Tianyu Xia,
+Gongjie Zhang, Jianan Zhang, Long Li, Long Chen, Lei Wang, Gaole Dai,
+Pengxiang Li, Liangyu Chen, Yue Wang, and Steven Hoi.
+
+Qwen-UI-Agent technical report: Toward next-generation real-world
+centric foundation GUI agents.
+
+arXiv preprint arXiv:2607.28227
+, 2026.
+
+[47]
+
+Shuyan Zhou, Frank F. Xu, Hao Zhu, Xuhui Zhou, Robert Lo, Abishek Sridhar,
+Xianyi Cheng, Tianyue Ou, Yonatan Bisk, Daniel Fried, Uri Alon, and Graham
+Neubig.
+
+WebArena: A realistic web environment for building autonomous
+agents.
+
+In 
+International Conference on Learning Representations
+, 2024.
+
+[48]
+
+Yifei Zhou, Qianlan Yang, Kaixiang Lin, Min Bai, Xiong Zhou, Yu-Xiong Wang,
+Sergey Levine, and Li Erran Li.
+
+Proposer-agent-evaluator (PAE): Autonomous skill discovery for
+foundation model internet agents.
+
+In 
+International Conference on Machine Learning
+, 2025.
+
+[49]
+
+Mingchen Zhuge, Changsheng Zhao, Dylan Ashley, Wenyi Wang, Dmitrii Khizbullin,
+Yunyang Xiong, Zechun Liu, Ernie Chang, Raghuraman Krishnamoorthi, Yuandong
+Tian, Yangyang Shi, Vikas Chandra, and Jürgen Schmidhuber.
+
+Agent-as-a-judge: Evaluate agents with agents.
+
+In 
+International Conference on Machine Learning
+, 2025.
+
+Appendix
+
+A 
+Extended Related Work
+
+For each line of work, we summarize what it measures or produces and how 
+WebRelay
+ and 
+LH-LiveWeb
+ differ. All cited figures are taken directly from the respective papers. 
+Table
+ 
+S1
+ compares existing trajectory-synthesis methods with 
+WebRelay
+, and 
+Sec.
+ 
+A.1
+ covers recent browser and GUI agents.
+
+Sandboxed environments.
+
+MiniWoB++ 
+[
+15
+]
+ collects small synthetic web-interface tasks with programmatic rewards to study exploration in reinforcement learning. WebShop 
+[
+43
+]
+ simulates an e-commerce site containing 1.18 million real products and 12,087 crowdsourced instructions. WebArena 
+[
+47
+]
+ hosts self-contained websites across four domains (e-commerce, forums, collaborative software development, and content management) and checks final-state functional correctness; its best GPT-4 agent achieves 14.41% success compared to 78.24% for humans. VisualWebArena 
+[
+12
+]
+ adds visually grounded tasks on similar self-hosted sites, while WorkArena 
+[
+3
+]
+ defines 33 knowledge-work tasks on ServiceNow via BrowserGym. Controlled environments make state resettable and verification programmatic, which the live web cannot provide, at the cost of a small, fixed set of static sites whose tasks rarely transfer values across hosts. 
+LH-LiveWeb
+ instead accommodates live-site drift by replacing state checks with page-derived answer keys and an explicit refresh policy (
+Sec.
+ 
+J
+).
+
+Live-web benchmarks with short horizons or answers.
+
+Mind2Web 
+[
+2
+]
+ pairs over 2,000 open-ended tasks across 137 websites and 31 domains with crowdsourced action sequences. Online-Mind2Web 
+[
+42
+]
+ evaluates 300 tasks on 136 live websites and introduces WebJudge, an LLM judge achieving roughly 85% human agreement, showing that earlier automated evaluations overstated agent competence. WebVoyager 
+[
+9
+]
+ compiles 643 tasks across 15 websites using semi-automatic self-instruct generation and GPT-4V screenshot judging (85.3% human agreement). WebCanvas 
+[
+24
+]
+ evaluates agents online on Mind2Web-Live, a refreshed subset of 542 Mind2Web tasks annotated with 2,439 intermediate key nodes so that benign layout changes do not penalize agents; its top agent completes 23.1% of tasks. WebBench 
+[
+8
+]
+ comprises roughly 5,750 tasks across over 500 websites (with 2,454 tasks on 452 sites released); annotators filter LLM-proposed tasks for feasibility across read and write operations (creating, updating, deleting data, and downloading files), with each task confined to one site and trajectories graded by humans. We evaluate on 300 of its read-only tasks, one per site. AssistantBench 
+[
+44
+]
+ offers 214 realistic, time-consuming tasks with automatically checkable answers, on which SeeAct scored near zero. GAIA 
+[
+17
+]
+ poses 466 questions requiring reasoning, browsing, and tool use graded by exact match. BrowseComp 
+[
+37
+]
+ contains 1,266 questions requiring persistent search for hard-to-find short answers, and WideSearch 
+[
+38
+]
+ presents 200 bilingual questions requiring multi-fact table compilation, where the strongest system solved 5%. Answer-only grading verifies what was reported without checking provenance: a value recalled from pre-training, copied from a search snippet, or computed by the agent scores identically to one read on the target page. 
+LH-LiveWeb
+ evaluates reported values against keys and separately checks whether each value was read on the entity’s dedicated page during the episode (
+Sec.
+ 
+J
+).
+
+Long-horizon live-web benchmarks.
+
+Mind2Web 2 
+[
+6
+]
+ provides 130 long-horizon agentic-search tasks constructed with over 1,000 human hours and graded by task-specific judge agents using tree-structured rubrics covering answer correctness and source attribution. Odysseys 
+[
+11
+]
+ contains 200 tasks: an LLM generated or expanded 170 from 2,380 crowdsourced browsing journeys (248 workers) alongside 30 author-written tasks, followed by LLM prompt rewriting. Each task averages 6.1 LLM-generated, author-verified rubric items evaluated individually by an LLM, with the strongest reported model satisfying all items on 44.5% of tasks. BrowserBench 
+[
+1
+]
+ offers 350 curated bilingual tasks across 254 websites averaging 37.9 steps, paired with structured success criteria (using an LLM judge per its benchmark table) and Pass@1 scoring, with difficulty tiered by how many of three reference agents solve each task. 
+LH-LiveWeb
+ shares the per-requirement grading of Mind2Web 2 and Odysseys, but derives requirements deterministically from the planned stage chain rather than authoring or verifying them per task. Consequently, a defective requirement can be repaired and re-judged without re-collecting rollouts. Unlike collected benchmarks, its tasks are synthesized, and each transfers upstream values across sites into a final deliverable. The same generator also produces our training tasks, none of which overlap with 
+LH-LiveWeb
+.
+
+Synthesized trajectories for web and GUI agents.
+
+Exploration and relabeling.
+ NNetNav 
+[
+19
+]
+ retroactively labels exploration episodes and prunes prefixes that do not form meaningful sub-tasks; fine-tuning Llama-3.1-8B on 10k demonstrations reaches 16% on WebArena and 35% on WebVoyager. Explorer 
+[
+23
+]
+ scales exploration and intent refinement to over 94K multimodal trajectories across 49K URLs at roughly $0.28 each. OS-Genesis 
+[
+33
+]
+ interacts first, derives tasks retrospectively, and samples trajectories proportionally to a reward model’s score rather than discarding incomplete episodes.
+
+Tutorial conversion.
+ AgentTrek 
+[
+41
+]
+ converts harvested tutorials into task specifications, replays them with a VLM agent, and verifies outcomes via a GPT-4o evaluator reading the task, actions, and reasoning ($0.55 per trajectory). Synatra 
+[
+22
+]
+ translates indirect knowledge such as tutorials into 100k direct demonstrations at $0.031 each.
+
+Task proposal.
+ PAE 
+[
+48
+]
+ proposes tasks from website context using a VLM evaluator as the reinforcement learning reward. InSTA 
+[
+35
+]
+ prompts an LLM to annotate 150k sites with tasks and filters trajectories using an LLM judge (82.6% accuracy). Go-Browse 
+[
+4
+]
+ models exploration as graph search over site pages, proposing tasks at discovered pages and filtering with a VLM judge to collect 10K WebArena trajectories. WebRL 
+[
+26
+]
+ constructs a self-evolving curriculum from policy failures and trains open models with reinforcement learning against an outcome-supervised reward model, raising Llama-3.1-8B from 4.8% to 42.4% on WebArena-Lite.
+
+Structure-first instructions.
+ TaskBench 
+[
+29
+]
+ builds a tool-dependency graph, samples sub-graphs, and generates user requests via back-instruct, followed by LLM, rule-based, and human filtering.
+
+Information-seeking question synthesis.
+ WebShaper 
+[
+34
+]
+ formalizes search questions as set-theoretic knowledge projections expanded by an agent, contrasting with data-first pipelines such as TaskCraft 
+[
+30
+]
+ (36,000 depth- and width-extended atomic tasks), WebSailor 
+[
+13
+]
+ (structured sampling and obfuscation), and WebDancer 
+[
+39
+]
+ (browsing-data construction with SFT and RL).
+
+Catalogs and curricula.
+ UI-Venus-2 
+[
+36
+]
+ derives instructions from a capability catalog, and Wuying-Browser-Agent 
+[
+1
+]
+ trains on a structured curriculum (
+Sec.
+ 
+A.1
+).
+
+Two properties distinguish 
+WebRelay
+ from these methods. First, evaluation criteria are fixed at construction. Before phrasing or execution, the plan locks which values must be read, which deliverable must encode them, and which process requirements hold; the rubric panel and grounding gates then verify each rollout against these requirements and recorded tool calls. In exploration- and proposal-based approaches, a model judges trajectories post hoc without fixed requirements, allowing recited or computed values to pass. Second, planning invokes no language model, enabling corpus-wide auditing prior to spending browsing budget. TaskBench and WebShaper are closest in fixing task structure before phrasing. However, TaskBench samples offline tool graphs and checks predicted tool calls, while WebShaper targets short search answers. 
+WebRelay
+ instead plans routes across live sites: it prunes values obtainable without reading a page, terminates every route in a mechanically readable deliverable, and compiles process requirements directly from the plan. 
+Section
+ 
+H
+ compares 
+WebRelay
+ tasks against phrase-first outputs from the same writer.
+
+Table S1
+: 
+Comparison of trajectory-synthesis approaches and 
+WebRelay
+.
+
+Family
+
+Where tasks come from
+
+How trajectories are accepted
+
+What a task ends in
+
+Exploration and relabeling 
+[
+19
+, 
+23
+, 
+33
+]
+
+Exploration comes first; the task is written or refined from what was done
+
+Model-based labeling, a VLM verifier, or reward-weighted sampling
+
+Interactions on a site
+
+Tutorial conversion 
+[
+41
+, 
+22
+]
+
+Human-written tutorials turned into task specifications that an agent replays 
+[
+41
+]
+, or into demonstrations by an LLM 
+[
+22
+]
+
+A GPT-4o evaluator checks the replay from its actions and reasoning 
+[
+41
+]
+
+Interactions on a site
+
+Task proposal 
+[
+48
+, 
+35
+, 
+4
+, 
+26
+]
+
+An LLM proposes tasks for each website, for each page reached by graph-search exploration 
+[
+4
+]
+, or from the policy’s failed attempts 
+[
+26
+]
+
+A VLM or LLM success judge, or an outcome reward model 
+[
+26
+]
+
+Interactions on a site
+
+Structure-first instructions 
+[
+29
+]
+
+A sub-graph sampled from a graph of tools and their dependencies, which an LLM then phrases as a request
+
+LLM and rule-based critics, then human verification
+
+A tool-invocation graph
+
+Information-seeking questions 
+[
+34
+, 
+30
+, 
+13
+, 
+39
+]
+
+Questions generated from collected web data; WebShaper formalizes the question structure first
+
+Agreement with the constructed answer
+
+A short answer
+
+Capability catalog 
+[
+36
+]
+
+A deep-research catalog of application functions
+
+Trace-level and sample-level evaluators
+
+Interactions in an application
+
+WebRelay
+ (ours)
+
+A deterministic plan over a typed graph of live sites; a model only verbalizes it
+
+A rubric panel over chain-derived requirements, plus deterministic gates
+
+A deliverable that carries the values read
+
+Judging agents.
+
+Strong LLM judges such as GPT-4 match human chat preferences over 80% of the time (comparable to human inter-annotator agreement) but exhibit position, verbosity, and self-enhancement biases 
+[
+45
+]
+. For web agents, WebJudge 
+[
+42
+]
+ and WebVoyager’s screenshot judge 
+[
+9
+]
+ report around 85% human agreement on binary success. Agent-as-a-Judge 
+[
+49
+]
+ equips judges with agentic tools to check intermediate requirements, matching human reliability across 55 development tasks (365 hierarchical requirements); Mind2Web 2 extends this to search via rubric trees 
+[
+6
+]
+. PaperBench 
+[
+32
+]
+ decomposes the replication of 20 papers into 8,316 leaf tasks with author-coauthored rubrics and an LLM judge validated on a dedicated benchmark. Rubrics as Rewards 
+[
+7
+]
+ converts instance-specific rubrics into on-policy RL rewards. AgentRewardBench 
+[
+16
+]
+ collects expert reviews of 1,302 web trajectories across five benchmarks and four agents, finding that no single LLM judge among 12 leads across all benchmarks and that rule-based checks under-report success. 
+LH-LiveWeb
+ adopts per-requirement grading while treating the judge as a noisy instrument. Specifically, the answer layer never accepts a value on the judge’s word alone: each value is compared against its key or, if volatile or mismatched, accepted only via an exact quote verified in code against the tool output of the cited step (
+Sec.
+ 
+J
+). 
+Section
+ 
+K
+ measures re-judging agreement, rollout-batch variance, cross-judge agreement, and human audit accuracy.
+
+Learning from agent trajectories.
+
+Reflexion 
+[
+31
+]
+ stores verbal feedback reflections in episodic memory to improve subsequent trials without weight updates. RMSWeb 
+[
+14
+]
+ uses reflection-conditioned retries to increase collection yield, cutting action counts on solved tasks by up to 19.7%, alongside failure-mode mining and Salvage-DS (an offline group-relative RL method). By contrast, our teacher rollouts use no reflection-conditioned retries (
+Sec.
+ 
+Q.1
+). For long episodes, Qwen-CUA (
+Sec.
+ 
+A.1
+) folds older screenshots into placeholders, and ReSum 
+[
+40
+]
+ invokes a separate summarization tool near context limits before adapting the agent with RL. In 
+BrowseHarness
+, the acting model writes its own compaction summaries. Each continuation row begins from the post-compaction context, and students are explicitly trained to generate these summaries (
+Secs.
+ 
+I
+ and 
+O
+).
+
+A.1 
+Recent Browser and GUI Agents
+
+UI-Venus-2 
+[
+36
+]
+ builds a capability catalog via deep research, generates function-grounded instructions, and filters trajectories using trace- and sample-level evaluators with visual keypoints and multi-model voting. Wuying-Browser-Agent 
+[
+1
+]
+ trains on recovery trajectories and complex UI interactions using a specialized curriculum and introduces BrowserBench. Qwen-CUA 
+[
+28
+]
+ folds older screenshots into placeholders and slices trajectories for RL under matching context folding. Qwen-UI-Agent 
+[
+46
+]
+ interleaves GUI operations with command-line execution across mobile, desktop, web, and search environments, using online RL to support trajectories exceeding 100 turns. In contrast, our students are trained solely via supervised fine-tuning on single-teacher rollouts that passed every rubric requirement and grounding gate (
+Sec.
+ 
+G
+).
+
+B 
+Site Catalog
+
+The catalog is stored in a single YAML file, 
+site-roles.yaml
+, organizing 517 site cards by role alongside the probe protocol, an exclusion list, and a list of conditionally admitted hosts. A rebuild script regenerates the catalog from stored probe evidence and a curation file. Probe-generated cards (385 cards) inherit their role’s default vocabulary (
+Tab.
+ 
+S3
+) and carry the 
+declared_by
+ marker, whereas hand-written cards (132 cards) pass through rebuilds unchanged. The task corpus in 
+Sec.
+ 
+G
+ is planned against this catalog, with every site on a task route corresponding to a catalog card. Development checks used an earlier 285-card catalog (
+Sec.
+ 
+F
+).
+
+Card schema.
+
+Each card is a YAML mapping. 
+Section
+ 
+B
+ shows an example card for the geojson.io map editor (role 
+authoring_tool
+), with comments omitted and lists formatted inline; 
+Tab.
+ 
+S2
+ defines every field.
+
+{prompt*}
+
+[tp]
+
+- id: geojson-io
+
+  url_template: https://geojson.io/
+
+  category: Reference Materials > Maps
+
+  verified_headed: http 200, canvas present, 324 chars
+
+  robots: no_robots_txt
+
+  artifact: geojson_export
+
+  verify: read the GeoJSON panel; assert feature count and coordinates.
+
+  consumes: [coordinates]
+
+  confirmed: anonymous_flow_exists_not_submitted
+
+  note: The editor loads anonymously and the GeoJSON panel is live, but a
+
+    full place-then-export pass was not exercised. Run one by hand first.
+
+  queryable_with: [quantity, text, place]
+
+  terminal: true
+
+Example site card
+
+The 
+verified_headed
+ record logs the HTTP status, awaited element, and rendered character count (324 characters here, representing the editor’s page shell prior to application mounting). Because the editor failed to render under a virtual display without software rendering enabled, authoring tools are admitted only after verifying that the application mounts properly. Since the source card 
+atlas-obscura
+ emits 
+coordinates
+, 
+consumes: [coordinates]
+ establishes a semantic handoff from Atlas Obscura to geojson.io. The 
+artifact
+ and 
+verify
+ fields specify the output format and verification method, 
+confirmed
+ notes that the anonymous editing flow loaded without a full export test, and 
+terminal
+ marks the site as a valid workflow endpoint.
+
+Table S2
+: 
+Site-card schema fields and counts across all 517 catalog cards. Counts for 
+terminal
+ and 
+standalone
+ reflect cards where the flag is true; three fields present on at most two cards are omitted.
+
+Field
+
+Meaning
+
+Cards
+
+id
+, 
+url_template
+
+Identifier; a page on the site that was opened, with placeholders where the site takes parameters
+
+517
+
+category
+
+Subject, as 
+Top > Leaf
+
+480
+
+verified_headed
+
+Probe record: HTTP status, awaited element, rendered characters
+
+482
+
+measured_with
+
+Browser used, where it was not Chrome
+
+23
+
+robots
+
+robots.txt
+ verdict for the probed path
+
+480
+
+emits
+
+Value types readable on the site’s pages
+
+468
+
+consumes
+
+Value types the site takes through a purpose-built input; an 
+any_
+ prefix marks a container that takes any value
+
+46
+
+queryable_with
+
+Value kinds its search box, URL, or form accepts
+
+479
+
+terminal
+; 
+standalone
+
+A task ends here; nothing in the catalog can hand the site a value
+
+40; 10
+
+passes
+
+Independent passes a long document supports
+
+25
+
+artifact
+; 
+verify
+; 
+confirmed
+
+What the site produces; how to read it back; how much of the flow was exercised
+
+18; 18; 11
+
+serves_data
+
+The URL returns JSON or XML rather than a page; inferred from the probe record (a rendered 
+<pre>
+ block) or the URL where not declared, and true on 100 cards
+
+2
+
+declared_by
+
+The vocabulary is the role default of a generated card
+
+385
+
+stability
+; 
+rate_limit
+
+How long the values stay true; access limits
+
+46; 7
+
+ephemeral
+; 
+unusable
+
+Listings turn over, so the site supplies no entities; the card is kept only as a record, with its vocabulary removed
+
+5; 4
+
+slug_is_not_a_name
+
+The distinctive word in the URL does not appear on the page
+
+6
+
+note
+; 
+probe_note
+; 
+probe_id
+
+Free-text caveats; the probe that produced the record
+
+99; 234; 11
+
+Roles.
+
+Table
+ 
+S3
+ defines the five site roles and reports their counts. Only hand-written long documents declare 
+passes
+; the 23 documents declaring two or more passes serve as sources for 
+census-into-ledger
+ (
+Sec.
+ 
+C
+). Ten authoring tools accept arbitrary values (
+any_numeric
+ or 
+any_string
+) as wildcard sinks in the handoff graph; seven of these, together with two coordinate-consuming map editors, constitute the tool sites for the deliverable forms in 
+Sec.
+ 
+C
+.
+
+Table S3
+: 
+The five catalog roles, with definitions abridged from catalog descriptions. Default vocabulary lists the values assigned to probe-generated cards (
+queryable_with
+ 
+ 
+emits
+); hand-written cards specify their own vocabularies.
+
+Role
+
+Definition
+
+Cards
+
+Default vocabulary
+
+Source
+
+Produces an identifier or a value that a later step consumes; values must stay true for weeks (a historical exchange rate or a census figure, not a stock price or a “3 hours ago” count).
+
+310
+
+name, identifier, place, date 
+ name, quantity, identifier
+
+Transform
+
+Takes an upstream value and returns a derived one deterministically, so a judge can check the hop without a mirror.
+
+96
+
+identifier, name, place, quantity 
+ quantity, name, identifier, date
+
+Authoring tool
+
+Accepts upstream values and produces something checkable.
+
+40
+
+quantity, text, place 
+ nothing (terminal)
+
+Long document
+
+One page or one work large enough that several dependent passes over it are a long-horizon task on their own.
+
+59
+
+name, text, identifier 
+ quantity, name, text
+
+Marketplace
+
+Consumer listings whose specifications sit below the fold; one product can have two listing identifiers, so a deliverable carries quantities rather than identity.
+
+12
+
+name, identifier 
+ model, quantity, grade
+
+Total
+
+517
+
+Handoff graph.
+
+Cards span 68 emitted value types, 29 consumed types, and 6 queryable kinds. Enumerated using the planner’s graph functions, the 517-card graph contains 168 semantic edges, 159,793 queryable edges, and 14,640 wildcard edges. Semantic edges are sparse because only 40 cards declare typed 
+consumes
+ entries for specialized inputs; coordinates account for the most semantic edges (72), followed by package names (30) and place names (20). Queryable edges are dense because search interfaces accept any value matching their queryable kind.
+
+Probe protocol.
+
+Two probe scripts are recorded, both driving Playwright at a 
+ viewport with the 
+en-US
+ locale. The catalog’s protocol block reflects the first script, which launches headed Chrome (
+channel="chrome"
+), waits up to 9 s for network idle after 
+domcontentloaded
+, and pauses an additional 9 s. If no awaited element appears, fewer than 500 characters render, and no challenge marker is detected, it waits 20 s more before re-reading. Probes are spaced by 12 s plus up to 40% random jitter. A candidate is rejected upon HTTP 403, a challenge marker, or an empty page after the second read. The category sweeps that produced all 
+declared_by
+ cards preserve the jittered 12 s host spacing but differ in three ways. First, each candidate specifies a required page proof (a CSS selector, a text string, or both). Second, each page is read once after a 9 s default settle time (5–14 s where specified). Third, failed candidates are re-probed in subsequent passes, with curation consolidating repeat probes per site into a single record. Verdicts are assigned as 
+http_
+code
+ for status codes 
+; 
+challenged
+ if any of 14 challenge markers (e.g., “just a moment” or 
+cdn-cgi/challenge
+) appears without the proof; 
+usable
+ when the proof is present (
+usable_flagged
+ if a challenge marker also appears); 
+empty
+ below 400 rendered characters; 
+selector_missed
+ otherwise; and 
+error
+ on navigation failure. Each probed path also receives a 
+robots.txt
+ verdict. The sweep uses Chrome when available and Playwright’s bundled Chromium otherwise, logging the binary used: all 679 probes in the sweep used bundled Chromium, 23 cards record headed bundled Chromium, and 35 hand-written cards lack probe records.
+
+Admission and exclusions.
+
+A probed candidate becomes a card only if its verdict starts with 
+usable
+, its 
+robots.txt
+ verdict is 
+allowed
+, 
+no_robots_txt
+, or 
+allowed_no_star_group
+ (no wildcard user-agent rule), and curation neither drops it nor merges it into another probe of the same site. Curation discards candidates that pass mechanical checks yet fail to serve the expected content, such as HTTP 200 error pages, mismatched site data, or navigation chrome without content. 
+Table
+ 
+S4
+ breaks down excluded candidates by reason, and 
+Tab.
+ 
+S5
+ lists 11 manually excluded hosts. Six hosts are admitted conditionally: 
+sec.gov
+ requires a User-Agent containing a contact address; 
+pypi.org
+, 
+arxiv.org
+, and 
+excalidraw.com
+ are restricted to paths permitted by 
+robots.txt
+; and 
+csrc.nist.gov
+ and 
+datatracker.ietf.org
+ sit behind Cloudflare but are reachable without challenges during probing (challenges are never bypassed). Five marketplaces with rapidly turning-over listings (
+eventbrite-search
+, 
+indeed-search
+, 
+theknot-venue
+, 
+usajobs-search
+, and 
+weworkremotely
+) remain as cards but supply no entities, as a development batch shows only 5 usable rollouts out of 180 (2.8%) compared to 236 of 2,367 (10.0%) across other sites. Finally, 
+slug_is_not_a_name
+ flags six sites whose URL slugs differ from on-page entity names (e.g., BART’s 
+embr
+ for Embarcadero), instructing the writer to read entity names directly from the page rather than inferring them from URLs.
+
+Table S4
+: 
+Probed candidates excluded from the catalog by rejection reason, based on the latest verdict across all 610 probed candidates. Among remaining candidates, 385 become probe-generated cards, while the rest are merged into existing site probes or correspond to hand-written cards.
+
+Reason
+
+Candidates
+
+Examples
+
+HTTP status 400 or above
+
+54
+
+etsy-search
+, 
+seatguru-seatmap
+ (403); 
+chewy-search
+ (429); 
+worldtimebuddy
+ (500)
+
+Challenge page
+
+6
+
+marriott-hotel
+, 
+target-search
+, 
+rei-search
+
+Empty page (under 400 characters)
+
+4
+
+photopea-editor
+, 
+mta-subway-map
+
+Awaited element absent
+
+8
+
+hilton-hotel
+, 
+aliexpress-search
+, 
+census-api
+
+Navigation error
+
+5
+
+nrel-solar
+, Geekdo XML API
+
+robots.txt
+ disallows the path
+
+33
+
+ClinicalTrials.gov API, 
+pubmed-esummary
+, 
+imdb-title
+, 
+walmart-search
+
+Dropped on review
+
+25
+
+restcountries
+ (deprecation notice under HTTP 200), 
+kayak-flights
+ (marketing copy only), 
+greatcirclemap
+ (WebGL canvas only)
+
+Repeat probe of an excluded site
+
+3
+
+usda-plants-value
+, 
+wayback-retry
+
+Total
+
+138
+
+Table S5
+: 
+Manually excluded hosts in the catalog, along with recorded exclusion reasons and replacements.
+
+Entry
+
+Reason
+
+Replacement
+
+etsy-search
+
+HTTP 403 in headed Chrome, confirmed on a second probe
+
+–
+
+w3.org/TR
+
+Cloudflare challenge on a plain request (403, “Just a moment”)
+
+html.spec.whatwg.org
+, 
+tc39.es
+
+catalog.data.gov
+ CKAN API
+
+every 
+/api/3/action/*
+ path returns 404
+
+data.gov.uk
+, 
+data.europa.eu
+, Socrata portals
+
+gutendex.com
+
+unreachable on repeated attempts
+
+Project Gutenberg plain-text files
+
+dpaste.org
+
+announced end of service
+
+0x0.st
+, 
+paste.rs
+, 
+rentry.co
+
+timeanddate.com
+
+Cloudflare challenge plus captcha
+
+date.nager.at
+, 
+api.sunrise-sunset.org
+
+overpass-api.de
+
+406 for every Accept header tried; mirrors timed out
+
+none (Nominatim, or OurAirports coordinates)
+
+worldcat.org
+
+HTTP 429
+
+DNB SRU, K10plus SRU, Open Library
+
+eur-lex.europa.eu
+
+HTTP 202 with an empty body
+
+–
+
+search.maven.org
+
+timeout
+
+repo1.maven.org
+ metadata files
+
+en.wikinews.org
+
+renders, but announces the closure of all Wikinews projects, so its pages cannot stay stable
+
+dated snapshots on 
+web.archive.org
+, dated articles on 
+theguardian.com
+
+Category distribution.
+
+Categories follow a SimilarWeb-style 
+Top > Leaf
+ taxonomy (
+Tab.
+ 
+S6
+). Among the 517 cards, 480 carry a category spanning 22 top-level categories and 84 leaves. The 37 uncategorized cards comprise the 35 unprobed hand-written cards and two marketplace searches (Amazon and eBay). Science and Education is the largest top-level category, accounting for 70 of the 480 categorized cards (14.6%).
+
+Table S6
+: 
+Catalog cards by top-level category. Abbreviations: Computers Electronics and Technology; Business and Consumer Services; Heavy Industry and Engineering.
+
+Category
+
+Cards
+
+Category
+
+Cards
+
+Science and Education
+
+70
+
+Business & Consumer Serv.
+
+13
+
+Computers Electr. & Tech.
+
+56
+
+Finance
+
+11
+
+Arts & Entertainment
+
+53
+
+Health
+
+11
+
+Law and Government
+
+37
+
+Jobs and Career
+
+11
+
+Travel and Tourism
+
+35
+
+Heavy Industry and Eng.
+
+10
+
+Reference Materials
+
+33
+
+Community and Society
+
+9
+
+Food and Drink
+
+20
+
+Lifestyle
+
+9
+
+Home and Garden
+
+20
+
+Ecommerce & Shopping
+
+8
+
+Games
+
+19
+
+News and Media
+
+8
+
+Hobbies and Leisure
+
+19
+
+Pets and Animals
+
+7
+
+Sports
+
+16
+
+Vehicles
+
+5
+
+Categorized
+
+480
+
+Uncategorized
+
+37
+
+C 
+Skeletons, Deliverable Forms, and Excluded Values
+
+A skeleton specifies a route template rather than fixed websites. Given a skeleton, the resolver enumerates matching routes in the handoff graph and assigns one per slot (the structural unit for a single task plan), allowing underlying sites to vary as the catalog updates. Each skeleton sets the site count, allowed breadth bands, minimum entity count, entity noun for the writer, and default share of planned slots (
+Tabs.
+ 
+S7
+ and 
+S8
+).
+
+Table S7
+: 
+Overview of the eight workflow skeletons. In the route column, 
+ denotes a semantic edge and 
+ a handoff into a deliverable tool (an authoring tool producing a form in 
+Tab.
+ 
+S10
+ and accepting the transferred value); a 
+page
+ denotes a URL serving HTML rather than JSON or XML. For 
+marketplace-comparison
+ and 
+census-into-ledger
+, the final handoff is constructed directly from the two cards rather than sampled from enumerated edges. 
+ is the number of declared passes for the document (2 or 3 in the catalog). Bands: S, M, L denote short, medium, and long breadth tiers. Min.: minimum entity count. Bands and minima are the planner defaults.
+
+Skeleton
+
+Route
+
+Entity noun
+
+Sites
+
+Stages
+
+Bands
+
+Min.
+
+canvas-from-source
+
+site emitting coordinates 
+ map editor
+
+“place with coordinates on its own reference page”
+
+2
+
+2
+
+S M L
+
+1
+
+extraction-into-sink
+
+page with a category 
+ tool that accepts any value; the value is not the entity’s name
+
+derived per slot from the source card: “thing with its own page on 
+host
+, a 
+subject
+ site”, anchored on the card’s example URL
+
+2
+
+2
+
+S M L
+
+3
+
+marketplace-comparison
+
+marketplace whose listings do not turn over 
+ chart, badge, or SQL tool, carrying a quantity
+
+“specific product, pinned by model designation or url”
+
+2
+
+2
+
+M L
+
+3
+
+census-into-ledger
+
+long document with 
+ passes 
+ SQL sandbox or spreadsheet, one handoff per pass
+
+“volume, chapter or section of the document”
+
+2
+
+M L
+
+3
+
+form-calculation
+
+page 
+ calculator page 
+ tool
+
+“input the calculator needs one reading for”
+
+3
+
+3
+
+S M
+
+1
+
+relay-through-lookup
+
+page 
+ lookup page 
+ tool
+
+“package the audit covers”
+
+3
+
+3
+
+M L
+
+1
+
+long-relay-through-lookups
+
+page 
+ lookup page 
+ lookup page 
+ tool; drawn by subject, then by route
+
+“subject the chain follows”
+
+4
+
+4
+
+L
+
+1
+
+single-document-archaeology
+
+one long document with 
+ passes; no tool
+
+“volume, clause or section the census ranges over”
+
+1
+
+L
+
+7
+
+Table S8
+: 
+Default planning shares and accepted task counts by skeleton for the synthesis corpus and 
+LH-LiveWeb
+.
+
+Skeleton
+
+Default share
+
+Accepted tasks
+
+LH-LiveWeb
+ tasks
+
+canvas-from-source
+
+0.16
+
+256
+
+8
+
+extraction-into-sink
+
+0.35
+
+1,949
+
+81
+
+marketplace-comparison
+
+0.05
+
+186
+
+0
+
+census-into-ledger
+
+0.18
+
+437
+
+7
+
+form-calculation
+
+0.20
+
+590
+
+2
+
+relay-through-lookup
+
+0.04
+
+92
+
+1
+
+long-relay-through-lookups
+
+0.02
+
+39
+
+1
+
+single-document-archaeology
+
+0.00
+
+0
+
+0
+
+Total
+
+1.00
+
+3,549
+
+100
+
+Deliverable forms.
+
+Table
+ 
+S9
+ defines the four deliverable tiers. A slot’s deliverable form is determined by mapping the terminal site of its route to its corresponding form. 
+WebRelay
+ rejects routes that lack a deliverable tool and accepts only tier 1 or 2 forms. All accepted tasks use tier 2 forms (
+Tab.
+ 
+S10
+).
+
+Table S9
+: 
+Deliverable tiers under design principle D2 of the main paper. 
+WebRelay
+ admits only tiers 1 and 2, whose values can be verified programmatically without an LLM judge; all accepted tasks and all 
+LH-LiveWeb
+ tasks belong to tier 2 (
+Tab.
+ 
+S10
+).
+
+Tier
+
+Property
+
+Example
+
+Forgeable
+
+1
+
+Identity is the conclusion
+
+a release archive such as 
+tokio-1.38.2.crate
+; an ISBN; a page revision id
+
+No
+
+2
+
+Values travel in the artifact
+
+a chart URL whose query encodes the plotted values; a GeoJSON export of read coordinates
+
+No
+
+3
+
+Structured reply with named fields
+
+{selected_cycle, eol_date, source_url}
+
+Partly
+
+4
+
+Prose for a judge
+
+a written comparison
+
+Yes (refused)
+
+Table S10
+: 
+Deliverable forms by tier (
+Tab.
+ 
+S9
+), showing authoring sites, read-back mechanisms, and counts for the accepted tasks and 
+LH-LiveWeb
+. Every task in these two sets uses a tier 2 form.
+
+Tier
+
+Form
+
+Produced at
+
+Read back by
+
+Accepted
+
+LH-LiveWeb
+
+1
+
+registry_identifier
+
+a registry page (ISBN, barcode, VIN, advisory id, Wikidata id)
+
+the identifier itself
+
+0
+
+0
+
+1
+
+exact_file
+
+an archive or package index
+
+the file name
+
+0
+
+0
+
+1
+
+pinned_revision
+
+a wiki revision URL
+
+the 
+oldid
+ parameter
+
+0
+
+0
+
+2
+
+chart_url
+
+quickchart
+, 
+image-charts
+
+the values in the URL’s chart specification (QuickChart: 
+datasets[0].data
+ in the 
+c
+ parameter)
+
+908
+
+23
+
+2
+
+badge_json
+
+shields-badge
+
+the 
+message
+ field of the badge’s 
+.json
+ variant
+
+245
+
+12
+
+2
+
+diagram_text_render
+
+plantuml
+, 
+kroki
+
+the text the server returns for a 
+/txt/
+ rendering
+
+767
+
+26
+
+2
+
+geojson_export
+
+umap
+, 
+geojson-io
+
+feature count, coordinates, and names in the export
+
+365
+
+11
+
+2
+
+query_result_grid
+
+dbfiddle
+
+the result grid after the aggregate query
+
+646
+
+14
+
+2
+
+spreadsheet_export
+
+ethercalc
+
+cell values and the server-computed total row in 
+/_/{sheet}/csv
+
+618
+
+14
+
+3
+
+named_field_set
+
+no artifact; a reply with named fields
+
+the reply, field by field
+
+0
+
+0
+
+4
+
+prose for a judge
+
+refused
+
+a judge only
+
+–
+
+–
+
+Total
+
+3,549
+
+100
+
+Three wildcard tools are omitted from this mapping: 
+goqr
+ encodes an arbitrary string directly into a QR code rather than reflecting read values, 
+cyberchef
+ persists no server-side state, and 
+compiler-explorer
+ requires source code, which no source card emits. Remaining authoring tools (calculators, editors, and map views) never serve as terminal route nodes. Note that deliverable forms come from the tool-to-form mapping rather than the card’s 
+artifact
+ field, which uses distinct labels for five tools (e.g., 
+permanent_url
+ for 
+dbfiddle
+).
+
+Excluded values.
+
+Under read necessity (D1), the task specifies live sources for scored values. During edge and route enumeration, the planner prunes value types designated as memorizable or rapidly drifting from all three edge types and removes unknowable value types from enumeration ranges. It also bars identity values from 
+extraction-into-sink
+ handoffs, which pass read values into generic containers. Marketplaces with high listing turnover supply no entities (
+Sec.
+ 
+B
+). Values are added to exclusion sets only after observed failures. Canonical identifiers (such as postcodes, chemical formulas, and ISBNs) are retained because they yield valid training examples, and annually updated figures (such as population and GDP) remain because rollouts complete well before they change.
+
+Structured-data sources.
+
+The planner filters JSON and XML endpoints by skeleton and route position. The filter applies to the source of 
+extraction-into-sink
+ and to every site in the calculation and relay skeletons. The map and ledger skeletons can use a structured-data source when the workflow requires reading its live response. For example, the Nominatim landmark task in 
+LH-LiveWeb
+ (
+lh-009
+) starts at a JSON search endpoint. Its rubric checks that the GeoJSON map uses coordinates read from Nominatim.
+
+D 
+Prompts
+
+Prompts for the 
+LH-LiveWeb
+ judge appear alongside the judge study in 
+Sec.
+ 
+K
+.
+Each prompt is sent as a single user message with no system message through a shared HTTP client specifying only the model name, message, and reply budget. No sampling parameters (temperature, top-
+, or seed) are passed because some models reject parameters that others require. Consequently, a task’s plan is reproducible from its seed, whereas its phrasing is not.
+Template variables appear as 
+{name}
+ while literal JSON braces remain unescaped; 
+[...]
+ marks omitted passages, and long lines are wrapped for typesetting.
+
+Writer
+
+The writer verbalizes a single planned slot. The content prompt (
+Sec.
+ 
+D
+) requests the entities, goal, start URL, and deliverable, while the stage prompt (
+Sec.
+ 
+D
+) requests the stage chain, which must terminate at its single terminal stage and include at least one stage consuming an earlier stage’s output.
+Style guidelines in the prompt (such as the proportion of goals opening with a motivating context) come from target statistics measured on fifty earlier long-horizon tasks assembled before corpus generation. 
+{criteria}
+ inserts the six intent criteria below, and omitted passages contain empirical justifications for specific instructions.
+
+{prompt*}
+
+[tp]
+
+You are writing the prose for one web task. The route has already been decided and is not yours
+
+to change: the sites below were measured, and a task moved to a site that was not measured cannot
+
+be run at all.
+
+THE ROUTE (fixed)
+
+  start at: {source_site_id} ({source_url_template})
+
+  finish at: {sink_site_id} ({sink_url_template})
+
+  handoffs:
+
+  {i}. {from_site_id} --{value_type}--> means something at {to_site_id}
+
+WHAT TO CHOOSE
+
+  {entities} x {entity_noun}
+
+  Name them concretely. They have to exist on the starting site, and a reader has to be able to
+
+  tell which one you meant.
+
+  Do NOT attach an identifier - a QID, a product code, an accession number - unless you are
+
+  certain it belongs to that entity. It becomes the rubric, so a wrong one refuses a run that did
+
+  the work right [...]. The name alone is safer than a guess.
+
+  Name them IN THE GOAL as well. Your entity list goes to the judge; the agent is given the goal
+
+  and the start url and nothing else. A goal that says ’these nineteen landmarks’ without saying
+
+  which ones describes a task nobody can do [...]. If the task is meant to start by finding them,
+
+  say where they are written instead.
+
+{taken_block}
+
+WHAT THE TASK ENDS WITH
+
+  {deliverable_form}: this is how the work gets checked, so the values read upstream have to end
+
+  up inside it.
+
+{sink_instruction}{pinning_block}
+
+HOW THE GOAL SHOULD READ
+
+  Around 297 characters (the fifty tasks this corpus is aimed at run 122 to 641).
+
+  70% of them open with why somebody wanted it - a report to illustrate, a decision to settle, a
+
+  purchase to make. Write one.
+
+  82% read as ’first go to A, then B, finally produce X’.
+
+  Say what is wanted and where to look. Do NOT say how: no filter order, no tie-break rule, no
+
+  query parameters, no advice about how the browser will behave, no list of field names to
+
+  report. [...]
+
+  The goal must not contain any value a later step is supposed to derive from an earlier one.
+
+IT WILL BE JUDGED ON
+
+{criteria}
+
+Reply with JSON only, shaped {"entities": [str], "business_framing": str, "goal": str,
+
+"start_url": str, "deliverable": str}. Give exactly {entities} entities. start_url must be a
+
+concrete page on {source_host} that the task starts from, and it must be one of the pages the
+
+goal itself names: if the goal points the run at particular item pages, start on one of them, not
+
+on a search for them. [...] deliverable says in one sentence what will be produced and which
+
+derived values will be readable in it.
+
+Writer: content prompt
+
+{taken_block}
+ lists up to 60 entities already used by prior tasks on the source site. 
+{sink_instruction}
+ directs the writer to name the authoring tool in the goal and, where applicable, request that the rendered file be saved with each value legible inside it. 
+{pinning_block}
+ requires one URL per item when the subject lacks a canonical identifier.
+The final paragraph shows the tightened start-URL constraint used in the comparison in 
+Sec.
+ 
+H
+.
+
+{prompt*}
+
+[tp]
+
+Break this task into its stages. A stage is one unit of work whose output something later depends
+
+on - that dependency is where the run can fail in a way that matters, and it is where credit is
+
+given.
+
+GOAL
+
+{goal}
+
+ROUTE
+
+  {site_1} -> {site_2} -> ...
+
+  the document’s declared passes, in order: {pass_1}, {pass_2}, ...
+
+  what the task ranges over: {entity_1}, {entity_2}, ...
+
+  a stage here is one {stage_noun}
+
+Give exactly {stages} stages. The last one is the deliverable ({deliverable_form}) and is the only
+
+one marked terminal. Every stage after the first has to name what it needs from an earlier stage
+
+and which stage that was - if none of them does, this is a list of errands rather than one task,
+
+and it will be rejected.
+
+produces names a thing, not an action: ’the chapter count for volume 3’, not ’count the chapters’.
+
+Reply with JSON only: a list of {stages} objects, each shaped {"index": int, "at": str,
+
+"objective": str, "produces": str, "consumes": str, "consumes_from": int|null, "terminal": bool}.
+
+Index from 0.
+
+Writer: stage prompt
+
+Intent panel
+
+Each judge receives the prompt in 
+Sec.
+ 
+D
+ and observes only the goal and the source site’s landing URL. A criterion passes when a strict majority of responding judges approve it, and a goal is deemed natural only if all six criteria pass.
+Phrasings flagged by a pattern pre-filter (such as 
+keep only
+, 
+tie-break
+, or an unfilled 
+{placeholder}
+) are forwarded to the judges for contextual evaluation.
+
+{prompt*}
+
+[tp]
+
+You are checking whether a web task is phrased the way a person would actually ask for it.
+
+The distinction that matters: a natural request says what is wanted and where to look. A
+
+procedural one hands over the method - the filter order, the tie-break, the query parameters, how
+
+to interpret a browser error. Both can be long. Length is not the question.
+
+Do not reward or penalise politeness, formatting, or language. A request in Chinese, or written as
+
+an imperative, can be perfectly natural.
+
+CRITERIA
+
+0. states_a_destination: The goal says where to go - a site, a kind of site, or a named starting
+
+page. A request with no destination at all is a wish, not a task.
+
+1. states_an_outcome: The goal says what the person wants to end up with: a fact, a comparison, a
+
+file, a diagram, a filled form. Not how to get it.
+
+2. withholds_the_filtering_method: The goal does NOT spell out the filter chain. Naming the thing
+
+wanted (’the release that reaches end-of-life first’) is natural; dictating the procedure (’keep
+
+only rows numbered 600-699, then keep only status=Superseded, then take the smallest number’) is
+
+the algorithm written into the request, and no one asks that way.
+
+3. withholds_technical_workarounds: The goal does NOT explain how to handle the machinery: which
+
+query parameters to send, that a download will look like a failed navigation, which element to
+
+click. A person asking for this would not know any of it.
+
+4. withholds_the_answer: The goal does NOT contain the value being asked for, or a value a later
+
+step is supposed to derive from an earlier one. Naming a starting entity is fine; naming the thing
+
+to be found is not a task.
+
+5. reads_as_a_human_request: Read aloud, this sounds like a person with a reason - a report to
+
+illustrate, a decision to make, a comparison to settle. A bare instruction list is admissible but
+
+weaker; a parameter list is not a request at all.
+
+Phrasings a pre-read flagged as possibly procedural: {flagged_phrases}. Judge them in context;
+
+some are natural.
+
+STARTING URL
+
+{landing_url}
+
+GOAL
+
+{goal}
+
+Reply with JSON only: a list of 6 objects, one per criterion, each shaped {"criterion": str,
+
+"quote": str, "reason": str, "satisfied": bool}. Put the quote and the reason before the verdict.
+
+Quote the exact words from the goal that decided it, or an empty string when the criterion is
+
+about something absent.
+
+Intent panel
+
+A goal judged unnatural undergoes one rewrite by the writer and is re-evaluated. The rewrite prompt lists the failed criteria and instructs the writer to retain the destination, outcome, and starting entities while removing procedural instructions and adding at most a one-clause motivating context without fabricating facts. Rewrites shorter than 20 characters,

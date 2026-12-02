@@ -1,0 +1,1908 @@
+DQ-Flow: Depth-Supervised Query Flow Matching for Humanoid Whole-Body Loco-Manipulation
+https://arxiv.org/abs/2612.01427
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+DQ-Flow: Depth-Supervised Query Flow Matching for Humanoid Whole-Body Loco-Manipulation
+
+Xinyi Liao
+
+Affiliation: 
+Beihang University
+
+  
+
+Yibo Wang
+
+Affiliation: 
+Phybot Technology Co., Ltd, China
+
+  
+
+Hongyi Chen
+
+Affiliation: 
+Phybot Technology Co., Ltd, China
+
+  
+
+Kairan Yao
+
+Affiliation: 
+Phybot Technology Co., Ltd, China
+
+  
+
+Jincheng Fu
+
+Affiliation: 
+Phybot Technology Co., Ltd, China
+
+  
+
+Xiaoyu Ren
+
+Affiliation: 
+Phybot Technology Co., Ltd, China
+
+  
+
+Xueyun Wang
+
+Affiliation: 
+Beihang University
+
+Abstract
+
+Humanoid loco-manipulation requires a robot to coordinate object manipulation with whole-body motions, which continuously change the viewpoint and body configuration, making it challenging for visuomotor policies to maintain reliable execution. To address these challenges,
+we present an integrated framework that couples a hybrid whole-body execution interface with 
+DQ-Flow
+,
+a depth-supervised visuomotor policy for reference generation.
+The execution interface combines RL-based tracking of root and knee/ankle references
+with direct waist–arm and gripper commands, and synchronizes these control paths during asynchronous replanning.
+DQ-Flow predicts references for this interface from RGB observations and proprioception.
+During training, learnable depth and action queries interact over a shared RGB–proprioceptive
+spatiotemporal representation, while auxiliary depth supervision encourages query features to
+capture geometric information useful for action generation. The resulting query representation
+conditions a flow-matching U-Net through a residual adapter. Depth is only used for training,
+and we just need a single head-mounted RGB stream and proprioception at deployment.
+We evaluate the full system on four real-world loco-manipulation tasks using a 27-DoF humanoid,
+with task-specific policies trained from 100 demonstrations per task.
+DQ-Flow achieves 61/80 strict successes (76.25%), compared to 36/80 (45.00%) for FM U-Net (Base)
+under the same control and execution settings.
+A matched 
+ ablation shows complementary benefits from depth supervision and query conditioning,
+with their combination achieving the best overall performance.
+Experiments demonstrate reliable whole-body execution under asynchronous replanning across the evaluated
+real-world humanoid loco-manipulation tasks.
+Our project page is available at 
+https://dq-flow.github.io/
+.
+
+†
+†
+aftertitle: 
+
+Fig. 1: 
+Whole-body task suite.
+T1: tabletop shuttlecock grasping (14 s);
+T2: shuttlecock transport and box placement (19 s);
+T3: glue transfer between cart shelves via squatting (22 s);
+T4: tape placement in an open drawer via turning and bending,
+followed by drawer closure (25 s).
+Parentheses report mean demonstration durations in the training set.
+
+I 
+Introduction
+
+Humanoid systems have demonstrated a growing range of whole-body
+capabilities, including locomotion, posture transition, and interactive object manipulation 
+[
+1
+, 
+2
+, 
+3
+, 
+4
+, 
+5
+]
+.
+Some of these recent systems organize these capabilities hierarchically, with an
+upper visuomotor policy generating task-level references and a lower
+controller tracking them while maintaining balance 
+[
+1
+, 
+2
+, 
+3
+, 
+4
+]
+.
+These works focus on action representation 
+[
+1
+]
+, policy learning 
+[
+2
+]
+, planner–controller coordination 
+[
+3
+]
+,
+and reference tracking 
+[
+4
+]
+, improving the capability and reliability of hierarchical loco-manipulation systems.
+However, reliable upper-level reference
+generation under the changing onboard viewpoints, body configurations,
+and robot–scene relationships induced by whole-body motion remains
+comparatively less explored.
+
+This challenge is particularly pronounced in multi-stage
+loco-manipulation, where grasping, locomotion or posture change,
+placement, and recovery must be coordinated across stage transitions. The upper policy
+must therefore maintain task-relevant visual and proprioceptive context
+and continue generating coordinated leg–waist–arm references across
+stage transitions.
+
+These stage transitions create substantial geometric variation in the robot’s observations, making spatial understanding particularly important for reference generation.
+Previous work has shown that depth supervision provides geometric training signals and improves
+RGB-based manipulation policies 
+[
+6
+, 
+7
+, 
+8
+]
+.
+However, geometry alone does not address how the temporal visual and
+proprioceptive context should be integrated when the whole-body motion changes
+the observation distribution. We therefore investigate a complementary
+design in which learnable queries interact with shared RGB–proprioceptive
+spatiotemporal memory, while privileged depth supervision shapes the
+representation during training.
+
+We present an integrated framework for humanoid whole-body loco-manipulation that combines visuomotor reference generation
+with a hybrid execution stack. Within this framework, we introduce 
+DQ-Flow
+, a depth-supervised query flow-matching policy for structured whole-body reference generation. Depth and action queries
+read shared RGB–proprioceptive memory; training-only depth supervision
+shapes their interaction, and the pooled action-query representation
+residually conditions an action flow-matching U-Net. In deployment, the
+policy requires only a single head-mounted RGB stream and proprioception. Then, a frozen hybrid execution stack converts predicted references into
+whole-body motion. An RL controller tracks root and knee/ankle references,
+while waist–arm and gripper commands follow direct paths. Timestamp-aligned
+committed-prefix replanning synchronizes these paths during asynchronous
+inference. Teleoperation and autonomous execution share the same reference
+interface, which is fixed in upper-policy comparisons.
+
+Across four real-robot tasks, DQ-Flow achieves 61/80 strict successes
+(76.25%), compared to 36/80 (45.00%) for the FM U-Net baseline matched
+under the same control and execution settings. A matched 
+
+ablation shows complementary benefits from depth supervision and query
+conditioning. Stage-wise analysis further shows that depth supervision
+more consistently benefits grasp acquisition, whereas query conditioning
+is more beneficial for post-grasp progression. Separate interface and runtime experiments
+further support the hybrid reference representation and asynchronous execution design.
+
+Our contributions are:
+
+•
+
+DQ-Flow, a whole-body visuomotor policy.
+ DQ-Flow uses training-time depth supervision and introduces depth–action query interaction to condition an action flow-matching U-Net. At deployment, the policy requires only RGB observations and proprioceptive states.
+
+•
+
+A hybrid whole-body reference and execution interface.
+ The interface uses RL-based root, knee, and ankle tracking for robust and expressive locomotion, while using a numerical command for the waist, arms, and grippers to achieve precise end-effector tracking.
+
+•
+
+An integrated real-robot system.
+ We evaluate the system on four humanoid whole-body tasks and conduct component ablations and stage-wise analysis of DQ-Flow, tracking comparisons for the hybrid interface, and timing evaluations of RTC-based asynchronous execution.
+
+II 
+Related Work
+
+II-A
+ 
+Hierarchical Humanoid Loco-Manipulation
+
+Hierarchical loco-manipulation systems combine task-level planning with
+whole-body feedback control 
+[
+9
+, 
+10
+]
+. A central design choice in this hierarchy is the reference interface between the upper policy and the low-level controller.
+Some prior work explores reference interfaces ranging from hand/base targets
+and sparse key-body references to upper-body joints and full-body
+poses 
+[
+3
+, 
+11
+, 
+12
+, 
+13
+, 
+2
+, 
+14
+, 
+1
+]
+.
+Recent studies further show that interface design, demonstration quality, and planner–controller adaptation can strongly affect whole-body execution:
+OpenHLM 
+[
+1
+]
+ studies how interface expression and demonstration quality affect policy learning and task performance,
+while REFINE-DP 
+[
+3
+]
+ studies how RL-based planner–controller adaptation can reduce reference–tracking mismatch.
+Teleoperation, retargeting, and RL tracking provide complementary tools for collecting demonstrations and executing these references while maintaining balance  
+[
+15
+, 
+16
+, 
+17
+, 
+18
+, 
+19
+]
+.
+In contrast, our focus is on the upper-level visuomotor problem: generating reliable structured whole-body references from onboard observations under a fixed downstream control stack.
+
+II-B
+ 
+Generative Visuomotor Policies and Depth Supervision
+
+Generative visuomotor policies, including ACT 
+[
+20
+]
+,
+Diffusion Policy 
+[
+21
+]
+, and flow-matching
+policies 
+[
+22
+]
+, provide flexible models for predicting reference trajectories from observations.
+Recent work has improved these policies by incorporating richer representations such as latent motion,
+future observations, or 3-D structure 
+[
+23
+, 
+24
+, 
+25
+]
+.
+In particular, Depth Helps 
+[
+6
+]
+, DepthVLA 
+[
+7
+]
+, and QDepth-VLA 
+[
+8
+]
+ incorporate depth information
+or supervision into RGB-based manipulation policies, while HumanPlus 
+[
+14
+]
+ and 
+-0 
+[
+26
+]
+ use
+auxiliary prediction or query interaction in humanoid control.
+
+However, these directions have largely been studied in isolation: depth-supervised manipulation methods do not explicitly address how geometric
+information should influence temporally coordinated whole-body reference generation,
+while existing humanoid query-based methods do not use privileged depth supervision to structure this interaction.
+DQ-Flow bridges these ideas by combining depth-supervised query interaction with whole-body
+reference generation for humanoid loco-manipulation under changing
+viewpoints and body configurations.
+
+Fig. 2: 
+DQ-Flow architecture and the hybrid execution stack. (a) DQ-Flow retains both query groups at deployment; the auxiliary depth-decoding branch is used only during training. (b) A frozen RL controller tracks root and lower-body references, while waist–arm and gripper commands follow direct paths. (c) During teleoperation-based demonstration collection, motion-capture retargeting and VR inverse kinematics share the execution interface in (b).
+
+III 
+Method
+
+DQ-Flow generates structured whole-body references for a fixed hybrid
+execution stack (Fig. 
+2
+). We define its observations
+and references, then describe the policy architecture, training, and
+asynchronous execution.
+
+Observation and reference representations.
+
+At observation step t, DQ-Flow receives a history of five timestamp-aligned RGB–proprioceptive observations
+
+,
+where 
+ is a head-mounted RGB image and
+
+(1)
+
+where 
+ is a head-mounted RGB image and 
+
+comprises 27 joint positions, base angular velocity, projected gravity,
+and two gripper states.
+
+The policy predicts a full reference chunk
+
+with 
+ on a 50-Hz grid anchored at the latest state
+timestamp. Each row is
+
+(2)
+
+Here, 
+ denotes the root-height increment,
+
+ the projected gravity vector,
+
+ the planar base velocity, and
+
+ the base yaw rate. The remaining terms are ten whole-body keypoint positions
+
+, waist–arm joint targets
+
+, and gripper commands
+
+. All 54 fields are supervised.
+
+For execution, the keypoint block retains only the left/right knees and
+ankles, giving 
+ and
+
+(3)
+
+Keypoints use root-heading-aligned coordinates. The server returns the
+first 
+ full-reference rows; the execution layer
+selects their 36 control fields and retains the corresponding 54-D
+references for committed-prefix construction.
+
+III-A
+ 
+DQ-Flow Policy Architecture
+
+DQ-Flow uses depth and action queries to extract information from a shared RGB–proprioceptive
+spatiotemporal memory (Fig. 
+2
+(a)). During training, depth supervision shapes the depth-query representation; the pooled action-query representation then conditions reference
+generation through a residual adapter.
+
+Shared observation encoding.
+
+A ResNet-18 
+[
+27
+]
+, shared across the five observation frames, encodes each RGB frame.
+Spatial softmax on the final feature map produces a 64-D visual vector, which
+is concatenated with the normalized 35-D proprioception to form
+
+.
+In parallel, the ResNet feature map is pooled and projected into 15 visual tokens per frame.
+Appending one projected proprioceptive token to each frame and adding
+temporal and modality embeddings yields shared spatiotemporal memory
+
+, where 256 denotes the embedding dimension of each memory token.
+
+Depth–action query interaction.
+
+Learnable depth queries
+
+and action queries
+
+initialize 
+,
+where 
+ and 
+ denote the two query-group sizes.
+Two mixer layers apply cross-attention to 
+, followed by masked
+self-attention and a feed-forward network.
+With depth/action block ordering, the additive self-attention mask is
+
+(4)
+
+Rows index queries and columns index keys/values.
+
+ permits attention and 
+ blocks it. Thus, depth queries attend only to depth queries,
+whereas action queries attend to both depth and action queries.
+This asymmetric interaction allows action queries to use depth-supervised features
+while preventing action features from directly influencing the depth-query pathway.
+
+Residual action conditioning.
+
+After applying a final LayerNorm to the mixer outputs and performing group-wise mean pooling, we obtain summaries
+
+.
+The action summary updates the latest observation feature through a
+residual adapter:
+
+(5)
+
+Here 
+ denotes LayerNorm, and
+
+ concatenates the five observation features.
+The adapter parameters
+
+ and
+
+ are initialized to zero,
+so that 
+ at initialization and the model initially recovers the baseline observation conditioning.
+A temporal U-Net then generates the full reference chunk conditioned on
+
+.
+
+Training-only depth branch.
+
+A feature pyramid network (FPN) fuses the latest RGB frame’s layer-2–4
+features and applies feature-wise linear modulation (FiLM) across channels
+using 
+.
+The resulting feature 
+ conditions a pixel flow-matching
+U-Net for depth prediction.
+This auxiliary depth-decoding branch supervises the depth queries through depth loss during
+training and is skipped at deployment, while the depth queries are still retained
+and remain active together with the action queries.
+
+III-B
+ 
+Policy Training and Inference
+
+We jointly optimize action flow matching objective and auxiliary depth prediction objective.
+The latter supervises the shared visual representation and depth-query
+pathway during training.
+
+Action flow matching.
+
+For a demonstration reference chunk
+
+,
+let 
+ denote its normalized form.
+We set
+
+and sample
+
+.
+We then sample a flow time 
+, distinct from physical time,
+and construct the flow-matching path 
+[
+22
+]
+
+(6)
+
+where 
+.
+The temporal U-Net
+
+predicts the flow velocity conditioned on the observation representation 
+.
+The action objective is
+
+(7)
+
+Privileged depth supervision.
+
+The auxiliary branch predicts the latest aligned depth image in
+normalized log-depth space using the same flow-matching formulation.
+Let 
+ denote the clamped, normalized log-depth target,
+
+ the initial
+noise, and 
+ the sampled depth flow time.
+We define
+
+(8)
+
+The depth flow network
+
+predicts 
+.
+For endpoint supervision, the corresponding depth estimate is
+
+(9)
+
+The depth objective combines squared flow-velocity error, absolute
+endpoint error, and absolute spatial-gradient error, averaged over
+originally valid pixels or valid horizontal/vertical neighboring pairs:
+
+(10)
+
+where the latter two terms supervise the reconstructed endpoint and its spatial gradients over valid pixels.
+
+The full training objective is
+
+(11)
+
+Online inference.
+
+Starting from Gaussian noise, 
+ Euler steps of size
+
+ and inverse normalization produce
+
+. Both query groups remain active, while
+the depth FPN, query-derived FiLM modulation, and depth decoder are
+skipped. Inference uses only RGB and proprioception.
+
+III-C
+ 
+Hybrid Whole-Body Execution
+
+To faithfully execute the denoised references, we introduce a hybrid reference interface that combines
+RL-based tracking for lower-body locomotion with a numerically solved joint target for precise
+upper-body tracking (Fig. 
+2
+(b)). Root references alone do not uniquely determine lower-body posture. We therefore augment them with the root-heading-aligned keypoint
+positions in Eq. 
+3
+.
+
+Fig. 3: 
+RL controller architecture and training.
+(a) A shared encoder feeds lower- and upper-body policy
+heads conditioned on their respective references.
+(b) Motion-capture-based PPO pretraining is followed by
+alternating head updates with the other head fixed.
+The controller is frozen at deployment, and only its
+leg targets are applied.
+
+Controller training.
+
+A split-head policy is first pretrained on human motion-capture data
+using PPO and heading-frame-aligned whole-body tracking rewards (Fig. 
+3
+(a)).
+Both heads observe proprioception and their part-specific reference.
+Following adversarial training approaches 
+[
+28
+, 
+29
+]
+,
+we then alternate head updates while holding the other fixed (Fig. 
+3
+(b)).
+Upper-body updates use 
+, where 
+ and 
+ are
+tracking reward advantages and the curriculum coefficient 
+ controls
+adversarial pressure. The lower head learns to track under these attacking conditions.
+The resulting controller is frozen across upper-policy training and
+evaluation; only its leg targets are applied at deployment.
+
+At each 50-Hz control cycle 
+, the tracker receives proprioceptive
+history together with a five-row reference window containing the current
+row 
+ and four future root/lower-body references. Future height targets
+accumulate the intervening height increments.
+Let 
+ denote the leg targets embedded in the
+full-body motor ordering, and let 
+ index the waist–arm joints.
+The synchronized waist–arm targets overwrite the corresponding joint
+entries, while gripper commands are routed separately:
+
+(12)
+
+A 500-Hz local position loop tracks the merged joint targets.
+
+During demonstration collection, motion-capture retargeting and
+inverse kinematics supply references through the same interface
+(Fig. 
+2
+(c)); RGB, proprioception, reference trajectories,
+and aligned depth are recorded for training.
+
+III-D
+ 
+Timestamp-Aligned Reference-Chunk Execution
+
+Policy inference runs asynchronously while the active reference chunk
+continues to execute.
+We adopt RTC-style committed-prefix execution 
+[
+30
+]
+ to preserve references
+already scheduled for execution.
+In our hybrid stack, timestamp alignment maps replacement chunks onto the execution timeline,
+and atomic handoffs synchronize the root/lower-body, waist-arm, and gripper reference paths.
+
+For request 
+, let 
+ denote the action-start timestamp,
+
+ the normalized full
+reference trajectory at flow time 
+, and
+
+ the committed
+prefix.
+The prefix is constructed by resampling the still-valid suffix of the
+active full reference chunk onto the new plan’s time grid, where
+
+ is the number of committed rows.
+
+With request-fixed Gaussian noise 
+, the committed
+rows are constrained during flow integration as
+
+(13)
+
+where 
+, 
+.
+The first assignment precedes each Euler evaluation and the second fixes
+the final prefix; the remaining rows are generated freely. Bootstrap uses 
+.
+
+A returned chunk atomically replaces the active plan only when its
+request identifier and action-start timestamp match the outstanding request.
+Execution then resumes from the row corresponding to the current time,
+skipping elapsed rows.
+Root/lower-body, waist–arm, and gripper references are always read from
+the same plan snapshot, preserving synchronization across control paths.
+If no valid replacement arrives before the active chunk expires, its
+final reference is held without accumulating further height
+increments.
+
+IV 
+Experiments
+
+We evaluate task success, component contributions, task progression,
+and execution reliability. Upper-policy comparisons use the same frozen
+controller and execution procedure to control downstream settings.
+
+TABLE I: 
+Base-policy comparison and DQ-Flow ablation: strict success within 60 s
+(20 trials per method/task). DepthSup denotes training-only depth
+supervision; Query denotes query conditioning
+(
+✓
+/
+✗
+: enabled/disabled). The bottom four rows form the
+FM U-Net 
+ ablation. All methods share the execution stack.
+
+Variant
+
+DepthSup
+
+Query
+
+T1
+
+T2
+
+T3
+
+T4
+
+Overall
+
+ACT
+
+✗
+
+✗
+
+12/20 (60%)
+
+2/20 (10%)
+
+3/20 (15%)
+
+1/20 (5%)
+
+18/80 (22.50%)
+
+DP U-Net
+
+✗
+
+✗
+
+10/20 (50%)
+
+6/20 (30%)
+
+4/20 (20%)
+
+5/20 (25%)
+
+25/80 (31.25%)
+
+FM Transformer
+
+✗
+
+✗
+
+5/20 (25%)
+
+3/20 (15%)
+
+3/20 (15%)
+
+2/20 (10%)
+
+13/80 (16.25%)
+
+FM U-Net (Base)
+
+✗
+
+✗
+
+12/20 (60%)
+
+8/20 (40%)
+
+6/20 (30%)
+
+10/20 (50%)
+
+36/80 (45.00%)
+
+Depth-only
+
+✓
+
+✗
+
+14/20 (70%)
+
+13/20 (65%)
+
+9/20 (45%)
+
+12/20 (60%)
+
+48/80 (60.00%)
+
+Query-only
+
+✗
+
+✓
+
+11/20 (55%)
+
+9/20 (45%)
+
+14/20 (70%)
+
+9/20 (45%)
+
+43/80 (53.75%)
+
+DQ-Flow
+
+✓
+
+✓
+
+15/20 (75%)
+
+15/20 (75%)
+
+15/20 (75%)
+
+16/20 (80%)
+
+61/80 (76.25%)
+
+IV-A
+ 
+Experimental Setup and Evaluation Protocol
+
+Platform and deployment.
+
+A 27-DoF humanoid carries grippers and a head-mounted ZED Mini stereo
+camera. Demonstrations include left RGB images and aligned SDK depth;
+online control uses only 
+ RGB images and proprioception.
+The upper policy runs offboard on an NVIDIA RTX 4090 over Ethernet;
+the RL controller runs on the onboard NVIDIA Orin. All upper policies
+use the same frozen RL checkpoint and execution procedure
+(Sec. 
+III-D
+), with 
+ committed rows during replanning
+and identical refresh-trigger settings within each task.
+
+Training settings.
+
+For each task, every method uses the same 100 demonstrations to train a
+task-specific policy. Base-policy comparisons follow each implementation’s
+default network and training configuration. The four FM U-Net ablation
+variants instead share the same training schedule and deployment settings,
+differing only in depth supervision and query conditioning. Each model’s
+final checkpoint is evaluated, without selection based on real-robot test
+performance. Query-enabled variants use 
+; depth-supervised
+variants use 
+, 
+, and
+
+, otherwise 
+.
+FM inference uses 
+ Euler steps.
+
+Tasks and evaluation protocol.
+
+The tasks range from grasping to multi-stage whole-body manipulation (Fig. 
+)
+Specifically, 
+T1
+ contains 
+grasp
+ only; 
+T2
+ consists of 
+grasp
+,
+
+move-and-place
+, and 
+stand
+; 
+T3
+ consists of 
+grasp
+, 
+squat-and-place
+, and
+
+stand
+; and 
+T4
+ consists of 
+grasp
+, 
+turn-and-place
+, and 
+close-and-stand
+.
+
+Objects are randomly placed within demonstrated ranges, and the robot
+is manually reset within training-time position and posture ranges.
+Each method has 20 trials per task; Base trials are shared between the
+base-policy comparison and ablation.
+
+Stage outcomes are annotated from robot states and videos
+using predefined grasp, placement, and state-transition criteria.
+Timing starts at policy-inference mode entry.
+Strict success requires all stages in order within 60 s,
+including standing recovery on T2/T3 and full drawer closure with standing
+recovery on T4. Drops, collisions, loss of balance, and human safety
+interventions count as failures; no trials are excluded. Execution may
+continue after 60 s for diagnostics, but late completions remain strict
+failures.
+
+For 
+ trials completing all stages through stage 
+ and 
+,
+conditional and cumulative completion rates are 
+ and
+
+. Stage counts include separately marked late completions.
+Hesitation is labeled offline as more than 10 s without visually apparent
+motion between stages.
+
+IV-B
+ 
+Base-Policy Comparison and DQ-Flow Ablation
+
+Compared policies.
+
+We compare ACT, Diffusion Policy with U-Net (DP U-Net), and flow matching
+with Transformer or temporal U-Net backbones (FM Transformer and
+FM U-Net). All share the observation history, reference representation,
+demonstrations, controller, and evaluation protocol. Among these base
+policies, FM U-Net has the highest observed aggregate strict success
+(Table 
+I
+) and serves as the ablation base.
+The lower success rate of FM Transformer may partly stem from
+sensitivity to hyperparameter choices, as also reported for
+Transformer backbones in diffusion-policy
+experiments 
+[
+21
+]
+.
+
+The 
+ variants are defined here:
+
+Base
+ is FM U-Net without either component;
+
+Depth-only
+ adds the auxiliary depth objective using encoder visual
+features directly, without query modulation of either branch;
+
+Query-only
+ adds both query groups but uses only action supervision;
+and 
+DQ-Flow
+ combines query conditioning and depth supervision.
+Base and Depth-only share the action-branch architecture; Query-only and
+DQ-Flow share the online architecture. Query-only is not initialized from
+a depth-supervised model. All variants deploy with RGB and proprioception.
+
+Component effects.
+
+DQ-Flow achieves the highest aggregate success (76.25%), outperforming Base by 31.25 points. Depth supervision alone improves all four tasks, whereas query conditioning shows task-dependent gains (Table 
+I
+).
+Together, these results suggest complementary contributions from depth
+supervision and query-based action conditioning.
+
+IV-C
+ 
+Task-Progression and Failure-Mode Analysis
+
+The aggregate success rates establish that DQ-Flow improves task
+completion but do not reveal where the improvement arises.
+We therefore analyze stage completion and T3 reference predictions to locate the
+observed gains.
+
+Success decomposition.
+
+To locate the observed gains, we decompose multi-stage completion as
+
+(14)
+
+Completion includes late trials; strict success additionally imposes the
+60-s deadline.
+
+Fig. 4(b) shows distinct effects on grasp acquisition.
+Relative to Base, Depth-only improves grasp completion on T1, T2, and T4
+and matches it on T3, whereas Query-only yields fewer successful grasps
+on all four tasks. DQ-Flow shows mixed effects on grasp acquisition,
+improving T1 and T2, matching T4, and slightly decreasing T3.
+
+Post-grasp progression shows a different trend. Relative to Base,
+Depth-only improves conditional completion on T2 and T4 but slightly
+decreases it on T3. Query-only improves conditional completion on all
+three multi-stage tasks despite its lower grasp counts. DQ-Flow provides
+the strongest and most consistent post-grasp gains, increasing
+conditional completion by 38.5, 31.3, and 35.3 percentage points on
+T2–T4, respectively.
+
+These trends suggest complementary roles for the two components.
+Depth supervision more consistently benefits grasp acquisition, whereas
+query conditioning appears more useful for post-grasp progression,
+consistent with its role in aggregating temporal visual and proprioceptive
+context. Their combination therefore appears to benefit both precise
+object interaction and subsequent whole-body task execution.
+
+Low-motion planning during hesitation.
+
+The success decomposition suggests that query conditioning is particularly
+beneficial after grasp. We therefore analyze post-grasp hesitation in T3,
+where complete logs are available for all 20 trials per variant.
+Prolonged hesitation occurs in 7/20 Base and 5/20 Depth-only trials,
+but in none of the Query-only or DQ-Flow trials. Inference continues
+during these episodes, with a median latency of approximately 23 ms.
+
+To examine whether hesitation is reflected in the generated references,
+we compare planned waist–arm motion during hesitation with the subsequent
+squat-and-place phase. For chunk 
+, we define the dimension-normalized
+net motion rate of its freely generated suffix as
+
+(15)
+
+where 
+, 
+, 
+, and
+
+ s. Lower 
+ indicates less net waist–arm motion.
+
+All 12 hesitation trials show lower 
+ than in the following
+squat-and-place phase (Fig. 
+4
+(a)).
+The median hesitation-to-squat/place ratio is
+0.232 for Base and 0.297 for Depth-only, while the corresponding
+joint-velocity RMS ratios are 0.151 and 0.095.
+
+These results associate hesitation with continued inference but
+low-motion reference generation. Its absence in the query-enabled
+variants is consistent with their stronger post-grasp progression.
+
+Fig. 4: 
+Task-progression analysis. (a) T3 planned net waist–arm motion during hesitation and subsequent squat-and-place; bars denote rollout medians. Query-only and DQ-Flow exhibit no prolonged hesitation. (b) Conditional stage completion for T1–T4; dashed boxes denote post-grasp stages and † marks completion after 60 s; T2/T3 stand stages are omitted because all trials reaching these stages completed them.
+
+IV-D
+ 
+Validation of the Hybrid Reference Interface
+
+The upper-policy experiments hold downstream control settings fixed.
+We therefore separately evaluate the hybrid reference interface
+against Joint-space and Decoupled alternatives
+under identical root and waist–arm commands.
+
+Hybrid
+ explicitly tracks 4 lower-body keypoints;
+
+Joint-space
+ tracks the 12 leg joints; 
+Decoupled
+ receives
+the same lower-body quantities as Hybrid but without the explicit
+posture-tracking targets. Controllers share Isaac Gym training settings
+and are evaluated in MuJoCo on 100 motion clips, each replayed 20 times.
+To evaluate both nominal tracking and robustness to imperfect upstream references,
+we test each interface under clean and perturbed reference conditions.
+
+Reference perturbations.
+
+All interfaces receive zero-mean Gaussian root-command noise with
+standard deviations of 0.05 m for height increment, 0.1 for projected gravity
+(followed by renormalization), 0.25 m/s for planar velocity,
+and 0.5 rad/s for yaw rate. Hybrid receives 0.05-m noise on the four knee/ankle keypoints;
+Joint-space receives 0.15-rad offsets on the 12 leg joints. The latter is chosen to induce
+approximately 0.05-m keypoint displacement around the default pose.
+Waist–arm commands remain clean, and both conditions
+are scored against the original unperturbed motions.
+
+Table 
+II
+ reports root height error
+
+ (m), global orientation error 
+ (rad),
+linear velocity error 
+ (m/s), and lower-/upper-body
+heading-local mean per-joint position errors (MPJPE),
+
+ and 
+ (m).
+Heading-local position errors remove root yaw to assess body configuration.
+
+TABLE II: 
+Mean tracking errors over 100 motion clips 
+ 20 replays
+per interface. Clean references are unperturbed. Lower is better; bold marks
+the best value within each condition.
+
+Interface
+
+Clean references
+
+Joint-space
+
+0.030
+
+0.144
+
+0.210
+
+0.061
+
+0.042
+
+Decoupled
+
+0.031
+
+0.151
+
+0.227
+
+0.072
+
+0.046
+
+Hybrid
+
+0.027
+
+0.143
+
+0.212
+
+0.058
+
+0.042
+
+Perturbed references
+
+Joint-space
+
+0.036
+
+0.249
+
+0.283
+
+0.082
+
+0.056
+
+Decoupled
+
+0.070
+
+0.323
+
+0.429
+
+0.121
+
+0.055
+
+Hybrid
+
+0.038
+
+0.217
+
+0.264
+
+0.071
+
+0.047
+
+With clean references, Hybrid matches or outperforms Joint-space on all metrics
+except linear velocity, where the two are comparable.
+Under perturbed references, Hybrid achieves the lowest error
+in four of five metrics, reducing orientation and lower-body position errors
+by 12.9% and 13.4% relative to Joint-space, respectively.
+Decoupled performs substantially worse in root and lower-body tracking
+despite receiving the same lower-body quantities as Hybrid,
+highlighting the importance of explicit posture targets.
+These results support using keypoints as posture guidance
+while leaving joint-level realization to the feedback controller.
+
+IV-E
+ 
+Runtime and Asynchronous Execution
+
+The asynchronous execution stack maintains reference availability
+within both timing budgets in the recorded steady-state deployment.
+The independent trace characterizes the eight-step FM policy running on an RTX 4090 with the controller on the onboard Orin.
+Observation-to-apply latency is measured from the request’s latest state timestamp to first controller use.
+Across 1,076 steady-state chunk applications,
+P99 observation-to-apply latency is 65.35 ms;
+all but two cold-start RL evaluations satisfy the 20-ms control period (Table 
+III
+).
+
+TABLE III: 
+Independent deployment timing (ms). Steady-state summaries exclude the
+first reference-chunk application and two cold-start RL evaluations.
+
+Measurement
+
+P50
+
+P99
+
+Max
+
+Observation-to-apply
+
+1076
+
+61.92
+
+65.35
+
+82.57
+
+RL computation
+
+15181
+
+4.31
+
+6.43
+
+13.91
+
+Reference availability.
+
+For committed-prefix length 
+, row spacing 
+ s,
+and tracker window 
+, the refresh and full-context
+budgets are
+
+(16)
+
+The latter reserves the tracker’s future rows.
+Both budgets share the latency origin, giving 180 and 100 ms,
+respectively, for 
+.
+All 1,076 steady-state applications meet both budgets, with no
+recorded receive or commit deadline misses.
+
+Recorded handoffs.
+
+Across three T4 handoffs (Fig. 
+5
+), the preceding
+chunk executes for 44.2–65.0 ms after server request reception.
+Replacements enter at rows 4, 4, and 3 (zero-based), within the nine-row
+committed prefixes. Resampling reproduces these prefixes to within
+
+ across the 36 execution fields.
+The three recorded T4 handoffs preserve synchronized committed references across all 36 execution fields,
+with replacement chunks entering within their nine-row committed prefixes.
+Together, the timing and handoff measurements demonstrate timely reference delivery
+and coordinated execution in the recorded deployment segments.
+
+Fig. 5: 
+Three T4 handoffs. (a) Predicted waist-yaw references, committed prefixes,
+and consumed references. (b) Request reception (dashed) and first use
+(solid). The preceding chunk executes during inference; replacements
+enter within their nine-row committed prefixes.
+
+V 
+Conclusion
+
+We presented an integrated framework for humanoid whole-body loco-manipulation, centered on DQ-Flow, a depth-supervised query flow-matching policy for structured whole-body reference generation, together with a hybrid whole-body execution stack. Across four real-robot tasks, DQ-Flow achieves 61/80 strict successes (76.25%), compared with 36/80 (45.00%) for FM U-Net under identical execution settings. Ablations show complementary roles of depth supervision in grasp acquisition and query conditioning in post-grasp progression, while interface and timing evaluations support the hybrid execution design. Future work will investigate multi-task learning, broader generalization, cross-stage recovery, and onboard inference.
+
+Acknowledgment
+
+OpenAI ChatGPT and Codex assisted with manuscript drafting and editing
+(Abstract and Sections I–V), analysis scripts (Section IV), and
+figure/table preparation. The authors are responsible for verifying all
+technical content, citations, experimental data, and claims.
+
+References
+
+[1]
+
+Y. Hu, H. Zhu, B. Zheng, Y. Hu, T. Zhang, Z. Chen, J. Zhao, R. Nai, and Y. Gao
+ (2026)
+
+OpenHLM: an empirical recipe for whole-body humanoid loco-manipulation
+.
+
+arXiv preprint arXiv:2606.22174
+.
+
+External Links: 
+Document
+
+Cited by: 
+§I
+,
+
+§II-A
+.
+
+[2]
+
+S. Wei, H. Jing, B. Li, Z. Zhao, J. Mao, Z. Ni, S. He, J. Liu, X. Liu, K. Kang, S. Zang, W. Yuan, M. Pavone, D. Huang, and Y. Wang
+ (2026)
+
+: an open foundation model towards universal humanoid loco-manipulation
+.
+
+arXiv preprint arXiv:2603.12263
+.
+
+External Links: 
+Document
+
+Cited by: 
+§I
+,
+
+§II-A
+.
+
+[3]
+
+Z. Gu 
+et al.
+ (2026)
+
+REFINE-DP: diffusion policy fine-tuning for humanoid loco-manipulation via reinforcement learning
+.
+
+arXiv preprint arXiv:2603.13707
+.
+
+External Links: 
+Document
+
+Cited by: 
+§I
+,
+
+§II-A
+.
+
+[4]
+
+Z. Cao, L. Yan, Y. Zhang, S. Chen, J. Ma, T. Zhan, S. Fu, Y. Jia, C. Lu, and Y. Gao
+ (2026)
+
+HiWET: hierarchical world-frame end-effector tracking for long-horizon humanoid loco-manipulation
+.
+
+arXiv preprint arXiv:2602.06341
+.
+
+Cited by: 
+§I
+.
+
+[5]
+
+D. Wang, X. Wang, C. Zhang, J. Shi, Y. Zhao, C. Bai, and X. Li
+ (2026)
+
+X-loco: towards generalist humanoid locomotion control via synergetic policy distillation
+.
+
+arXiv preprint arXiv:2603.03733
+.
+
+Cited by: 
+§I
+.
+
+[6]
+
+X. Pang, W. Xia, Z. Wang, B. Zhao, D. Hu, D. Wang, and X. Li
+ (2024)
+
+Depth helps: improving pre-trained RGB-based policy with depth information injection
+.
+
+arXiv preprint arXiv:2408.05107
+.
+
+External Links: 
+Document
+
+Cited by: 
+§I
+,
+
+§II-B
+.
+
+[7]
+
+T. Yuan, Y. Liu, C. Lu, Z. Chen, T. Jiang, and H. Zhao
+ (2025)
+
+DepthVLA: enhancing vision-language-action models with depth-aware spatial reasoning
+.
+
+arXiv preprint arXiv:2510.13375
+.
+
+External Links: 
+Document
+
+Cited by: 
+§I
+,
+
+§II-B
+.
+
+[8]
+
+Y. Li, Y. Chen, M. Zhou, H. Li, Z. Zhang, and D. Zhao
+ (2025)
+
+QDepth-VLA: quantized depth prediction as auxiliary supervision for vision-language-action models
+.
+
+arXiv preprint arXiv:2510.14836
+.
+
+External Links: 
+Document
+
+Cited by: 
+§I
+,
+
+§II-B
+.
+
+[9]
+
+A. Rigo, M. Hu, S. K. Gupta, and Q. Nguyen
+ (2024)
+
+Hierarchical optimization-based control for whole-body loco-manipulation of heavy objects
+.
+
+arXiv preprint arXiv:2311.00112
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II-A
+.
+
+[10]
+
+Z. Xie, J. Tseng, S. Starke, M. van de Panne, and C. K. Liu
+ (2023)
+
+Hierarchical planning and control for box loco-manipulation
+.
+
+arXiv preprint arXiv:2306.09532
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II-A
+.
+
+[11]
+
+S. Yin, Y. Ze, H.-X. Yu, C. K. Liu, and J. Wu
+ (2025)
+
+VisualMimic: visual humanoid loco-manipulation via motion tracking and generation
+.
+
+arXiv preprint arXiv:2509.20322
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II-A
+.
+
+[12]
+
+Q. Ben, F. Jia, J. Zeng, J. Dong, D. Lin, and J. Pang
+ (2025)
+
+HOMIE: humanoid loco-manipulation with isomorphic exoskeleton cockpit
+.
+
+In 
+Robotics: Science and Systems
+,
+
+External Links: 
+Document
+
+Cited by: 
+§II-A
+.
+
+[13]
+
+H. Jiang, J. Chen, Q. Bu, L. Chen, M. Shi, Y. Zhang, D. Li, C. Suo, C. Wang, Z. Peng, and H. Li
+ (2025)
+
+WholeBodyVLA: towards unified latent VLA for whole-body loco-manipulation control
+.
+
+arXiv preprint arXiv:2512.11047
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II-A
+.
+
+[14]
+
+Z. Fu, Q. Zhao, Q. Wu, G. Wetzstein, and C. Finn
+ (2024)
+
+HumanPlus: humanoid shadowing and imitation from humans
+.
+
+arXiv preprint arXiv:2406.10454
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II-A
+,
+
+§II-B
+.
+
+[15]
+
+T. He 
+et al.
+ (2024)
+
+Learning human-to-humanoid real-time whole-body teleoperation
+.
+
+arXiv preprint arXiv:2403.04436
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II-A
+.
+
+[16]
+
+Y. Ze, Z. Chen, X. B. Peng, J. Wu, and C. K. Liu
+ (2025)
+
+TWIST: teleoperated whole-body imitation system
+.
+
+arXiv preprint arXiv:2505.02833
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II-A
+.
+
+[17]
+
+J. P. Araujo, Y. Ze, P. Xu, J. Wu, and C. K. Liu
+ (2025)
+
+Retargeting matters: general motion retargeting for humanoid motion tracking
+.
+
+arXiv preprint arXiv:2510.02252
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II-A
+.
+
+[18]
+
+X. Cheng, Y. Ji, J. Chen, R. Yang, G. Yang, and X. Wang
+ (2024)
+
+Expressive whole-body control for humanoid robots
+.
+
+arXiv preprint arXiv:2402.16796
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II-A
+.
+
+[19]
+
+T. He 
+et al.
+ (2025)
+
+HOVER: versatile neural whole-body controller for humanoid robots
+.
+
+In 
+2025 IEEE International Conference on Robotics and Automation (ICRA)
+,
+
+pp. 9989–9996
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II-A
+.
+
+[20]
+
+T. Z. Zhao, V. Kumar, S. Levine, and C. Finn
+ (2023)
+
+Learning fine-grained bimanual manipulation with low-cost hardware
+.
+
+In 
+Robotics: Science and Systems
+,
+
+External Links: 
+Document
+
+Cited by: 
+§II-B
+.
+
+[21]
+
+C. Chi, S. Feng, Y. Du, Z. Xu, E. Cousineau, B. C. M. Burchfiel, and S. Song
+ (2023)
+
+Diffusion Policy: visuomotor policy learning via action diffusion
+.
+
+In 
+Robotics: Science and Systems
+,
+
+External Links: 
+Document
+
+Cited by: 
+§II-B
+,
+
+§IV-B
+.
+
+[22]
+
+Y. Lipman, R. T. Q. Chen, H. Ben-Hamu, M. Nickel, and M. Le
+ (2023)
+
+Flow matching for generative modeling
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+§II-B
+,
+
+§III-B
+.
+
+[23]
+
+Y. Ze, G. Zhang, K. Zhang, C. Hu, M. Wang, and H. Xu
+ (2024)
+
+3D diffusion policy: generalizable visuomotor policy learning via simple 3D representations
+.
+
+arXiv preprint arXiv:2403.03954
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II-B
+.
+
+[24]
+
+Y. Chen 
+et al.
+ (2025)
+
+Moto: latent motion token as the bridging language for learning robot manipulation from videos
+.
+
+arXiv preprint arXiv:2412.04445
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II-B
+.
+
+[25]
+
+Y. Li 
+et al.
+ (2026)
+
+WAM4D: fast 4D world action model via spatial register tokens
+.
+
+arXiv preprint arXiv:2606.14048
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II-B
+.
+
+[26]
+
+Z. Li, Z. Zhang, Y. Wei, W. Zhang, X. Yuan, P. Zhi, G. Li, X. Guo, F. Gao, J. Yang, and S. Zhang
+ (2026)
+
+-0: a latent predictive world action model for concurrent humanoid loco-manipulation
+.
+
+arXiv preprint arXiv:2608.06375
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II-B
+.
+
+[27]
+
+K. He, X. Zhang, S. Ren, and J. Sun
+ (2016)
+
+Deep residual learning for image recognition
+.
+
+In 
+IEEE Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 770–778
+.
+
+External Links: 
+Document
+
+Cited by: 
+§III-A
+.
+
+[28]
+
+F. Shi, C. Zhang, T. Miki, J. Lee, M. Hutter, and S. Coros
+ (2024)
+
+Rethinking robustness assessment: adversarial attacks on learning-based quadrupedal locomotion controllers
+.
+
+In 
+Robotics: Science and Systems
+,
+
+External Links: 
+Document
+
+Cited by: 
+§III-C
+.
+
+[29]
+
+J. Shi, X. Liu, D. Wang, O. Lu, S. Schwertfeger, C. Zhang, F. Sun, C. Bai, and X. Li
+ (2025)
+
+Adversarial locomotion and motion imitation for humanoid policy learning
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+38
+, 
+pp. 73918–73949
+.
+
+External Links: 
+Document
+
+Cited by: 
+§III-C
+.
+
+[30]
+
+K. Black, M. Y. Galliker, and S. Levine
+ (2025)
+
+Real-time execution of action chunking flow policies
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+38
+.
+
+External Links: 
+Document
+
+Cited by: 
+§III-D
+.
+

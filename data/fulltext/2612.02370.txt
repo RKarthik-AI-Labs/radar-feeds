@@ -1,0 +1,6205 @@
+Controlled Attribution for Selective Visual Reinspection in Multimodal LLMs
+https://arxiv.org/abs/2612.02370
+License: CC zero (redistribution permitted)
+(source: arXiv html)
+
+
+
+Controlled Attribution for Selective Visual Reinspection in Multimodal LLMs
+
+Chenghao Yue
+
+  
+
+Yu Luo
+
+  
+
+Yuanlong Zhang
+
+Abstract
+
+Multimodal large language models typically apply one visual processing path to questions with sharply different evidence requirements. A localized second view can reveal small objects or text, but it can also add cost, remove global context, or induce a generic second-pass effect. Accuracy gains alone therefore leave the source of improvement ambiguous. We present a controlled study of selective visual reinspection for frozen multimodal models. Active utility records repairs of incorrect direct answers and harms to correct ones, while matched controls replace the question-conditioned crop with a repeated original image, center crop, or random crop. On the pooled detail-centric family, localized reinspection outperforms all three controls under cluster-aware tests, while confidence routing concentrates positive utility on selected examples. A fixed-answerer intervention raises InternVL3 accuracy when its self-predicted crop is replaced by a Qwen-predicted crop, indicating that localization quality is a major bottleneck on V
+. MMVP and Diagram+Table reveal generic reconsideration and lost-context failure modes. Reinspection helps when the acquired view supplies relevant evidence without removing necessary context.
+The code is publicly available at 
+https://github.com/detimage123/SVR
+.
+
+1
+School of Life Sciences, Tsinghua University
+
+2
+SEEN-E Robotics
+
+yuech26@mails.tsinghua.edu.cn, roythu95@gmail.com, yuanlongzhang@mail.tsinghua.edu.cn
+
+*
+Corresponding author
+
+Introduction
+
+Multimodal large language models have achieved strong performance in visual question answering, document understanding, grounding, and multimodal reasoning 
+(
+Alayrac et al. 2022
+; 
+Li et al. 2023
+; 
+Liu et al. 2023
+; 
+OpenAI 2023
+; 
+Bai et al. 2025
+; 
+Zhu and others 2025
+)
+. Under a standard inference configuration, however, the same visual processing strategy is generally applied to every question despite substantial variation in the evidence required for answering. A global scene question may be resolved from the initial representation, whereas recognizing a distant object, a small logo, or a compact text field may require a finer view. Detail centric benchmarks such as V
+ 
+(
+Wu and Xie 2024
+)
+ and HR-Bench 
+(
+Wang et al. 2024
+)
+ make this mismatch particularly visible.
+
+Figure 1: 
+Selective visual reinspection. The low-confidence direct pass selects “White” incorrectly, and a question-conditioned crop exposes the blue tissue box and recovers the correct answer. The later matched-control analysis tests whether this repair is localization-specific or a generic second-pass effect.
+
+Prior work enables MLLMs to revisit visual evidence at inference time 
+(
+Wu and Xie 2024
+; 
+Shen et al. 2025
+; 
+Yu et al. 2025
+; 
+Wang et al. 2025
+; 
+Fu et al. 2025
+; 
+Wu et al. 2026
+)
+. Their gains may come from question-conditioned evidence, any second image, or another decoding opportunity.
+
+This distinction matters as visual computation becomes adaptive. Existing work routes capacity across experts or reduces visual-token cost 
+(
+Li et al. 2025
+; 
+Bengio et al. 2016
+; 
+Fedus et al. 2022
+; 
+Vasu et al. 2025
+; 
+Yang et al. 2025
+)
+. Visual reasoning systems also interleave image operations with longer inference traces 
+(
+Shao et al. 2024
+; 
+Dong et al. 2025
+; 
+Gu et al. 2026
+)
+. Confidence-gated cropping alone leaves the attribution question unresolved. A useful second view should have 
+positive relative utility
+. It should repair errors more often than it harms correct answers, and its gain should survive controls that remove question-conditioned localization.
+
+A direct-versus-active comparison leaves that question open. Localized reinspection simultaneously changes image content, visual-token allocation, multimodal context, and the number of decoding opportunities. Its apparent benefit may therefore be reproduced by repeating the original image or by using a question-independent crop. An uncertain direct answer also has several possible outcomes. Reinspection can correct it, leave it wrong, or overturn a correct prediction. The relevant routing target is the utility of the active prediction relative to the already available direct prediction.
+
+Reinspection helps only when the direct error is repairable, the crop captures the missing evidence, and the answerer can use it without losing necessary context. This decomposition links selective routing to controlled attribution and separates failures that end-to-end accuracy conflates.
+
+We study selective visual reinspection as a controlled test-time resource for frozen MLLMs. A frozen Qwen2.5-VL model answers directly and exposes option confidence. Selected examples use a fixed one-step find-then-zoom procedure and answer from the original image and crop. Our evaluation combines matched two-view controls, a predefined detail-centric family with cluster-aware inference, boundary regimes with limited crop utility, and a localization-source intervention that separates acquiring evidence from using it.
+
+Localized reinspection outperforms all matched controls in the predefined pooled detail-centric family. MMVP instead reveals a generic second-pass effect, while Diagram+Table shows failures caused by lost global context. Selective routing retains much of the available gain while avoiding many second views. The fixed-answerer intervention indicates that localization quality is a major bottleneck on V
+.
+
+Our contributions are threefold.
+
+•
+
+We formulate selective visual reinspection through relative active utility, separating repair opportunities from direct-answer difficulty while accounting for harm.
+
+•
+
+We develop matched two-view controls and cluster-aware family-level tests that isolate the contribution of question-conditioned localization from generic second-pass and magnification effects.
+
+•
+
+We characterize when reinspection helps and where it fails through routing, robustness, boundary-regime, and fixed-answerer localization-source analyses.
+
+Related Work
+
+Visual search and active looking.
+
+V
+ and ZoomEye search high-resolution images for task-relevant evidence, while Zoom-Refine predicts a relevant box and revises an initial answer from the resulting crop 
+(
+Wu and Xie 2024
+; 
+Shen et al. 2025
+; 
+Yu et al. 2025
+)
+. ActiView evaluates active perception, while ReFocus and VTool-R1 integrate image operations into longer reasoning 
+(
+Wang et al. 2025
+; 
+Fu et al. 2025
+; 
+Wu et al. 2026
+)
+. We hold a one-step backend fixed and test whether the selected region, rather than a generic second view, explains the gain.
+
+Adaptive visual computation.
+
+Conditional computation selects whether to invoke additional capacity 
+(
+Bengio et al. 2016
+; 
+Fedus et al. 2022
+)
+, and R2-T2 reroutes multimodal mixture-of-experts inference 
+(
+Li et al. 2025
+)
+. AdaptVision learns coarse-to-fine visual acquisition, while LazyMCoT uses first-token statistics to route uncertain examples before collaborative grounding 
+(
+Lin et al. 2026
+; 
+Wang et al. 2026
+)
+. Our RouterV2 experiment uses LazyMCoT’s released router with our backend; we study utility and attribution rather than propose a router.
+
+Multimodal test-time reasoning.
+
+Visual CoT, Insight-V, and ThinkMorph demonstrate that interleaving visual evidence with extended reasoning can improve multimodal inference 
+(
+Shao et al. 2024
+; 
+Dong et al. 2025
+; 
+Gu et al. 2026
+)
+. We provide an attribution protocol for a single additional view before scaling the visual reasoning loop. Repeat-original, center-crop, and random-crop controls separate question-conditioned localization from generic second-pass and magnification effects. Treating the second image as an experimental variable reveals which evidence transformation changes the answer.
+
+Method
+
+Problem Setup and Direct Pass
+
+Let 
+ be an image, 
+ a multiple-choice question with option set 
+, and 
+ the correct option. A frozen base MLLM produces a direct prediction 
+. Let 
+ be the first-answer-position logit for option 
+. We normalize only over valid option tokens,
+
+(1)
+
+The prompt constrains the response to an option label, and 
+ denotes direct correctness. This yields a single-pass confidence score; we also evaluate option entropy and the top-one-to-top-two margin.
+
+The direct pass serves two purposes. It supplies an answer that can be returned immediately, and it exposes a low-cost signal for deciding whether another visual view is worth acquiring. This differs from systems that choose a processing route before seeing any answer. The active path must improve an already available prediction.
+
+Figure 2: 
+Deployed reinspection pipeline. A frozen MLLM returns a direct answer and confidence signal, and low-confidence examples trigger a fixed question-conditioned find-then-zoom pass that reanswers from the original image and crop. Matched controls and repair–harm evaluation are defined separately and are used only for analysis.
+
+Localized Reinspection and Active Utility
+
+For selected examples, a fixed find-then-zoom procedure predicts a question-conditioned bounding box 
+. The corresponding crop 
+ is extracted once, and the same frozen MLLM reanswers from 
+ to obtain 
+. A single reinspection step supports controlled attribution without recursive search or model training.
+
+Let 
+. A repair and a harm are
+
+(2)
+
+The per sample active utility is 
+, and the aggregate net uplift is 
+. This decomposition distinguishes three questions that are often merged. Direct uncertainty measures whether the original answer may be wrong. Repairability measures whether the active path can correct it. Net utility additionally penalizes cases in which reinspection overrides a correct answer. The estimand is paired and relative to the direct prediction on each example. A dataset can contain many uncertain or incorrect direct answers while offering little active utility if the second view cannot repair them. Conversely, a small routed subset can carry substantial utility when repair is concentrated. This paired formulation prevents direct error rate from being interpreted as the expected benefit of reinspection. It also distinguishes datasets with repairable failures from those in which reinspection redistributes errors. Consequently, aggregate uplift and the locations of repair and harm across confidence levels are both needed to determine whether selective allocation is worthwhile.
+
+Matched Two View Controls
+
+Localized reinspection adds a second image, another visual encoding, a modified multimodal prompt, and a second answer opportunity. We therefore construct three controls that retain the answer stage while removing question-conditioned localization.
+
+The 
+repeat-original
+ control supplies 
+ to test whether another view or decoding opportunity is sufficient. The 
+center-crop
+ control uses a deterministic central crop to test question-independent magnification, while the 
+random-crop
+ control follows the localized crop-size distribution. We evaluate four random seeds on each detail-centric benchmark. A localized crop should outperform repeat-original when selected content matters, center crop when the target is off center, and random crop across realizations when question conditioning reliably finds useful evidence.
+
+Localization Source Intervention
+
+End-to-end active accuracy conflates evidence acquisition with evidence use. We fix InternVL3-8B as the final answerer and replace only its self-predicted box with a saved Qwen2.5-VL box. Questions, prompts, decoding, benchmark examples, and the answer model remain unchanged; Qwen provides only box coordinates, not answer text, option scores, or other language output.
+
+We also construct center and deterministic random controls that preserve the transferred boxes’ width, height, and aspect-ratio distribution while changing location. These geometry-matched controls hold crop scale fixed and test whether location-specific content accounts for the gain. The intervention therefore separates a localization bottleneck from an evidence-utilization bottleneck without changing the final answerer.
+
+Selective Routing and Cost
+
+A threshold router returns the direct answer when 
+ and the active answer otherwise,
+
+(3)
+
+Let 
+ and 
+. The routed gain is
+
+(4)
+
+which makes explicit that routing quality depends on selected relative utility, not simply on the selected direct-error rate.
+
+We use five-fold target cross-validation for the main routed operating point. Thresholds are selected on four folds to maximize accuracy, with lower visual cost as the tie-breaker, and evaluated on the held-out fold. Because this setting uses target labels, it characterizes an attainable calibrated operating point rather than a label-free deployment protocol. Fixed thresholds, cross-benchmark transfer, and an empirical harm-constrained variant provide complementary stress tests.
+
+Direct inference has normalized visual encode cost 1. Each routed example that supplies a second view adds one visual encode, so the reported proxy is 
+, where 
+ accounts for valid crop production. We additionally perform processor-based visual-token accounting and a limited wall-clock audit. The proxy measures visual encoding allocation, while the audit provides a limited systems view.
+
+Statistical Protocol
+
+Direct, active, routed, and control methods answer the same examples, so we use paired McNemar tests and paired bootstrap confidence intervals. We organize benchmark-level active utility, alternative gate signals, matched controls, and threshold transfer into four multiple-testing families and apply Holm correction within each family. The InternVL3 intervention separately corrects its four planned comparisons. The primary mechanism and routing analyses pool the predefined detail-centric family. HR-Bench-4K and HR-Bench-8K instances sharing a question identifier are treated as one cluster, and we report cluster-aware sign-flip tests and bootstrap intervals.
+
+Family-level pooling follows the declared evidence regime without counting shared HR-Bench questions independently. Benchmark-level results expose within-family heterogeneity.
+
+Figure 3: 
+Confidence as a routing signal. (a) Direct maximum-option confidence distributions. (b) AUC-wrong measures discrimination of direct errors, whereas AUCPR-repair measures enrichment of repair opportunities; their absolute heights are not directly comparable. The gray dashed line is chance ROC-AUC; green annotations mark repair prevalence, the AUCPR random baseline.
+
+Experiments
+
+Setup
+
+Qwen2.5-VL-7B-Instruct 
+(
+Bai et al. 2025
+)
+ is the primary frozen backbone. The active procedure predicts one box, extracts one crop, and reanswers from the original image and crop using identical answer prompts across active and control conditions. Models run in bfloat16 on A100-40GB GPUs. Invalid boxes fall back to direct inference; control construction is detailed in the supplement.
+
+We evaluate V
+ 
+(
+Wu and Xie 2024
+)
+, HR-Bench-4K and HR-Bench-8K 
+(
+Wang et al. 2024
+)
+, MMVP 
+(
+Tong et al. 2024
+)
+, and the Diagram+Table and OCR_CC subsets of MME-RealWorld 
+(
+Zhang and others 2024
+)
+. V
+ and HR-Bench form the predefined detail-centric family. The remaining datasets test natural-image, global-structure, and text-reading boundary regimes. Prompts, crop handling, decoding settings, hardware details, seed-level controls, and threshold sweeps are provided with the submission artifacts.
+
+Active Utility Across Evidence Regimes
+
+Table 
+2
+ decomposes always-active reinspection into repairs and harms. V
+ gains 9.42 points with 13.61 percent repair and 4.19 percent harm. HR-Bench-4K also shows positive net utility with an interval excluding zero. HR-Bench-8K and MMVP are directionally positive, although their intervals include zero. Diagram+Table and aggregate OCR_CC are treated as boundary regimes.
+
+Bench (
+)
+
+Direct
+
+Active
+
+Repair
+
+Harm
+
+Net
+
+V
+ (191)
+
+78.53
+
+87.96
+
+13.61
+
+4.19
+
+HR-4K (800)
+
+71.50
+
+74.00
+
+4.50
+
+2.00
+
+HR-8K (800)
+
+68.12
+
+68.88
+
+5.00
+
+4.25
+
+MMVP (300)
+
+72.67
+
+75.33
+
+5.67
+
+3.00
+
+Dgm.+Tbl. (5933)
+
+79.79
+
+79.94
+
+3.47
+
+3.32
+
+OCR_CC (5739)
+
+88.88
+
+89.46
+
+2.81
+
+2.23
+
+Table 1: 
+Always-active localized reinspection. Repair and harm are percentages of all examples, and net is their difference. Confidence intervals and ranking diagnostics are supplementary.
+
+Bench (
+)
+
+Direct
+
+Active
+
+Routed
+
+Route
+
+Cost
+
+V
+ (191)
+
+78.53
+
+87.96
+
+85.86
+
+52.36
+
+1.50
+
+HR-4K (800)
+
+71.50
+
+74.00
+
+73.88
+
+51.25
+
+1.50
+
+HR-8K (800)
+
+68.12
+
+68.88
+
+69.00
+
+23.00
+
+1.23
+
+MMVP (300)
+
+72.67
+
+75.33
+
+75.00
+
+33.67
+
+1.24
+
+Dgm.+Tbl. (5933)
+
+79.79
+
+79.94
+
+80.08
+
+19.64
+
+1.19
+
+OCR_CC (5739)
+
+88.88
+
+89.46
+
+89.48
+
+24.78
+
+1.24
+
+Table 2: 
+Five-fold target-CV routing of the same reinspection path. Active denotes always active. Route is the percentage sent to reinspection, and cost is the normalized visual-encode proxy. Benchmark-level paired tests are supplementary.
+
+Low confidence also enriches for repairable examples. Repair AUCPR is 0.443 on V
+ and 0.142 on HR-Bench-4K, compared with prevalences of 0.136 and 0.045. Figure 
+3
+ reports direct-error ROC-AUC and repair AUCPR as distinct diagnostics; we do not compare their absolute values. In each case, repair AUCPR is interpreted against its prevalence baseline. Complete intervals, paired tests, and ranking diagnostics are supplementary.
+
+Figure 
+4
+ makes the routing target explicit. The lowest confidence bin yields net gains of 30.77 points on V
+ and 8.12 points on HR-Bench-4K, whereas high confidence bins provide almost no benefit.
+
+Figure 4: 
+Repair, harm, and net utility across benchmark-specific equal-frequency confidence quintiles, ordered from lowest (L) to highest (H). Low-confidence examples concentrate repair opportunities on V
+ and HR-Bench-4K; at high confidence, repair and harm nearly cancel.
+
+Can Confidence Allocate Reinspection?
+
+Table 
+2
+ reports benchmark-level operating points. Routing retains most always-active gains on V
+ and HR-Bench-4K, with smaller or nondecisive gains elsewhere. On the predefined detail-centric family, it improves accuracy from 70.74 to 72.98 while routing 38.75 percent of examples at normalized cost 1.38. The cluster-aware gain is 2.23 points with 
+ and 95% CI 
+; always active reaches 73.20 at cost 1.96.
+
+Figure 5: 
+Accuracy–cost frontiers as the confidence threshold varies. In the legend, “AVC .5” denotes fixed 
+ and “AVC CV” denotes target-CV; DT and OCR denote Diagram+Table and OCR_CC. Routing approaches always-active accuracy at lower cost on V
+ and HR-Bench-4K, while the remaining regimes have shallow or nonmonotonic frontiers.
+
+Figure 
+5
+ shows steep early gains and broad near-optimal regions on V
+ and HR-Bench-4K, but shallow or nonmonotonic frontiers elsewhere. HR-Bench-8K peaks before maximum routing, whereas Diagram+Table and OCR_CC are nearly flat. The plateau on favorable datasets indicates that conclusions are not tied to one finely tuned threshold, whereas weak-regime curves make aggressive routing visibly costly.
+
+Alternative Gate Signals
+
+Table 
+3
+ compares top-one confidence, option entropy, and top-one-to-top-two margin under the same target-CV protocol. All three recover the same 7.33-point gain on V
+ and positive gains on HR-Bench-4K, though their routing rates differ. OCR_CC is more signal-sensitive. Margin routes 8.35 percent while obtaining the strongest gain.
+
+Bench
+
+Signal
+
+Routed
+
+Rt.
+
+Cost
+
+Holm
+
+V
+
+Top1 conf.
+
+85.86
+
+52.36
+
+1.50
+
+0.2007
+
+Entropy
+
+85.86
+
+47.12
+
+1.46
+
+0.2007
+
+Top1–2 margin
+
+85.86
+
+48.17
+
+1.47
+
+0.2007
+
+HR-4K
+
+Top1 conf.
+
+73.88
+
+51.25
+
+1.50
+
+0.1866
+
+Entropy
+
+73.75
+
+49.50
+
+1.48
+
+0.2007
+
+Top1–2 margin
+
+73.50
+
+42.88
+
+1.42
+
+0.3517
+
+OCR_CC
+
+Top1 conf.
+
+89.48
+
+24.78
+
+1.24
+
+0.3705
+
+Entropy
+
+89.44
+
+27.84
+
+1.27
+
+0.5247
+
+Top1–2 margin
+
+89.61
+
+8.35
+
+1.08
+
+0.0126
+
+Table 3: 
+Representative gate-signal ablation under the same five-fold target-CV protocol. Similar point estimates on the detail-centric benchmarks show qualitative consistency across simple uncertainty summaries, although selected routing rates differ. The complete six-benchmark table is supplementary.
+
+After Holm correction over the complete gate-signal family, only the OCR_CC margin remains individually significant. The similar point estimates show qualitative consistency across simple uncertainty summaries rather than establishing a universally robust gate; benchmark-specific score distributions still change the selected operating point.
+
+Does the Gain Come from Localization?
+
+Table 
+4
+ provides the primary attribution test. Localized reinspection exceeds repeat-original, center-crop, and random-crop controls by 1.95, 3.07, and 2.62 points, respectively, with all cluster-aware intervals excluding zero. The repeat-original comparison controls for both an additional image and a second answer opportunity, while center and random crops test generic magnification. Across four deterministic random seeds, localized accuracy remains higher on V
+, HR-Bench-4K, and HR-Bench-8K. The full seed table is reported with the submission artifacts.
+
+Second view
+
+Control acc.
+
+Cluster 95% CI
+
+Repeat original
+
+71.25
+
+Center crop
+
+70.13
+
+Random crop
+
+70.58
+
+Table 4: 
+Primary cluster-aware attribution test on the predefined detail-centric family. Localized accuracy is 73.20 in every row and exceeds all matched controls. The random-crop row uses realization S0; all four realizations appear in Table 
+5
+.
+
+At the benchmark level, localization clearly helps on V
+ and HR-Bench-4K, ties repeat original on MMVP, and trails it slightly on Diagram+Table. The pooled result scopes the mechanism to compact, question-localizable evidence that preserves enough surrounding context for the answerer. Boundary datasets favor another pass or global context.
+
+Random Crop Robustness
+
+A single random crop can be unrepresentative, so we repeat the control with four deterministic seeds on every detail-centric benchmark. Table 
+5
+ reports every realization alongside the mean. Localized reinspection remains above every random seed on V
+, HR-Bench-4K, and HR-Bench-8K. The first two benchmarks show a consistent positive separation. HR-Bench-8K provides directional and weaker single-benchmark evidence.
+
+Bench
+
+Active
+
+S0
+
+S1
+
+S2
+
+S3
+
+Act.–rnd. range
+
+V
+
+87.96
+
+81.68
+
+78.53
+
+80.10
+
+79.06
+
+HR-4K
+
+74.00
+
+71.75
+
+70.62
+
+71.50
+
+72.12
+
+HR-8K
+
+68.88
+
+66.75
+
+67.12
+
+66.50
+
+66.75
+
+Table 5: 
+Robustness to four deterministic random-crop realizations (S0–S3). Localized reinspection is more accurate than every random control on all three detail-centric benchmarks.
+
+The pooled cluster-aware active-versus-random comparison remains significant across control realizations. We retain the full seed table in the main paper because random-crop instability directly affects the matched-control claim and its attribution strength.
+
+Disentangling Localization from Evidence Utilization
+
+The original InternVL3 active pipeline mixes localization quality with crop utilization. We therefore fix InternVL3-8B as the final answerer on V
+ and replace only its self-predicted box with a saved Qwen2.5-VL box. Qwen provides bounding-box coordinates without answer text or scores. Geometry-matched center and random controls preserve the transferred box size and aspect ratio while changing its location.
+
+Condition
+
+Accuracy
+
+ vs. direct
+
+Direct
+
+72.77
+
+0.00
+
+Self-localized active
+
+72.77
+
+0.00
+
+Repeat original
+
+73.82
+
+Geom.-matched center
+
+68.06
+
+Geom.-matched random
+
+67.02
+
+Qwen-localized crop
+
+83.77
+
+Table 6: 
+Localization-source intervention on V
+ with a fixed InternVL3 answerer. Only the second-view localization source changes. Qwen contributes box coordinates without answer text or scores.
+
+The Qwen-localized crop exceeds direct inference by 10.99 points (
+), repeat original by 9.95 points (
+), and geometry-matched center and random controls by 15.71 and 16.75 points (
+ and 
+). All four comparisons remain significant after Holm correction. The fixed answerer, prompt, decoding, and sample set isolate the effect of evidence acquisition. Together with the original InternVL3 matched controls, the intervention indicates that self-localization quality is a major bottleneck for this InternVL3 pipeline on V
+. The complete InternVL3 benchmark-level matched-control table remains supplementary because V
+ supplies the localization-source intervention needed for this diagnosis.
+
+Whole Image and Closest Router Boundaries
+
+Bench
+
+Direct
+
+2MP
+
+Active
+
+Ours A/C
+
+Rv2 A/C
+
+Rv2 Rt.
+
+V
+
+78.53
+
+72.77
+
+87.96
+
+85.86/1.50
+
+86.91/1.34
+
+35.08
+
+HR-4K
+
+71.50
+
+65.12
+
+74.00
+
+73.88/1.50
+
+73.75/1.35
+
+36.62
+
+HR-8K
+
+68.12
+
+61.00
+
+68.88
+
+69.00/1.23
+
+69.12/1.46
+
+47.50
+
+MMVP
+
+72.67
+
+72.67
+
+75.33
+
+75.00/1.24
+
+74.33/1.33
+
+44.67
+
+Table 7: 
+Whole-image and closest-router boundary checks. 2MP is a fixed whole-image stress test with unmatched token counts. “Ours” is the cross-validated confidence router. “Rv2” denotes LazyMCoT RouterV2 with our saved direct features and reinspection backend at 
+, not the full LazyMCoT pipeline. Ours/Rv2 cells report accuracy and cost; Rt. is routing rate.
+
+Table 
+7
+ addresses two alternative explanations. First, a controlled 2MP whole-image setting trails localized reinspection and serves as a larger-image stress test with unmatched token counts. Second, the released LazyMCoT RouterV2 
+(
+Wang et al. 2026
+)
+ uses our direct features and reinspection backend and reaches a competitive operating point. This is not the full LazyMCoT grounding pipeline.
+
+The 2MP rows weaken a simple larger-image explanation. Processor accounting also shows that the default high-resolution path uses substantially more visual tokens than the 2MP stress test on HR-Bench. RouterV2 reaches similar accuracy–cost operating points to the scalar threshold, showing that the routing result is not specific to our confidence rule.
+
+Boundary Regimes
+
+MMVP and Diagram+Table expose distinct limits. On MMVP, localized and repeat original inference both reach 75.33 percent, so the gain is better interpreted as generic reconsideration than localization. On Diagram+Table, repair and harm nearly balance and repeat original slightly exceeds localized inference, consistent with crops removing global structural context.
+
+OCR_CC has a 0.58-point aggregate gain. In an exploratory subgroup analysis, license-plate and phone-or-address questions improve by 1.41 and 1.73 points; their union improves by 1.54 points (nominal 
+), while the broad remainder changes by 0.26 points. We treat this as secondary evidence rather than a replacement for the predefined detail-centric test.
+
+Discussion
+
+Controlled Evidence and Attribution
+
+Question-conditioned localization provides positive relative utility in a predefined detail-centric regime after controlling for another image, another decoding opportunity, and question-independent magnification. Repair and harm distinguish genuine correction from exchanging one set of errors for another. Repeat-original measures reconsideration, geometry controls generic magnification, and random realizations accidental crop placement; surviving all three supports a content-specific localization effect.
+
+For Qwen2.5-VL, matched controls and the whole-image stress test address generic second-pass, arbitrary-crop, and larger-input explanations. The InternVL3 intervention asks a separate question: whether a fixed answerer benefits when only the localization source changes. Replacing its self-predicted crop with a Qwen-predicted crop improves V
+ accuracy, indicating that evidence acquisition and evidence use should be evaluated separately.
+
+Boundary Regimes and Failure Modes
+
+MMVP and Diagram+Table expose different boundaries. On MMVP, repeat-original matches localized reinspection, indicating generic reconsideration. On Diagram+Table, cropping can enlarge one element while removing global relations among rows, columns, legends, or diagram components. OCR_CC is heterogeneous, with compact targeted reading benefiting more than the aggregate.
+
+Reinspection can also fail through inaccurate boxes, excess background, omitted evidence, or nonvisual errors. A relevant crop may leave an error unresolved or overturn a correct answer, so low confidence ranks opportunities imperfectly. Small or distant evidence favors localization, whereas relational questions require preserved context; routing should therefore consider evidence scale and context dependence.
+
+Implications for Routing and Test Time Compute
+
+The desired routing score is the active-over-direct advantage, only partly captured by direct error probability. A stronger router could combine confidence with crop quality, cross-view disagreement, or a verifier. Simple uncertainty summaries are useful diagnostics but choose different operating points.
+
+Our cost measure covers selective visual-encode allocation rather than optimized latency, FLOPs, or energy. Routing avoids many second views while retaining most available gain on V
+ and HR-Bench-4K. A practical extension would first estimate expected active utility and then validate the proposed crop before replacing the direct answer; end-to-end efficiency claims would additionally require caching, batching, and hardware-specific timing.
+
+Conclusion
+
+We studied selective visual reinspection as a controlled test-time resource for multimodal LLMs. Repair-and-harm analysis shows that low-confidence examples are enriched for useful reinspection, while matched two-view controls identify localization-specific gains in the pooled detail-centric family. A fixed-answerer intervention shows that InternVL3 benefits from Qwen-predicted crops even when its self-localized pipeline has no net gain. Reinspection can be neutral or harmful when another pass is sufficient or when cropping removes necessary global context. Its utility therefore depends on whether the acquired view supplies relevant evidence that the answerer can use without discarding essential context across diverse visual reasoning settings.
+
+Acknowledgments
+
+This work was supported by the National Natural Science Foundation of China (62522510), Beijing Academy of Artificial Intelligence (BAAI), and the Tsinghua University Dushi Program.
+
+References
+
+Alayrac 
+et al.
+ (2022)
+
+J. Alayrac, J. Donahue, P. Luc, A. Miech, I. Barr, Y. Hasson, K. Lenc, A. Mensch, K. Millican, M. Reynolds, 
+et al.
+
+Flamingo: a visual language model for few-shot learning
+.
+
+In 
+NeurIPS
+,
+
+Cited by: 
+Introduction
+.
+
+Bai 
+et al.
+ (2025)
+
+S. Bai, K. Chen, X. Liu, J. Wang, W. Ge, S. Song, K. Dang, P. Wang, S. Wang, J. Tang, 
+et al.
+
+Qwen2.5-VL technical report
+.
+
+arXiv preprint arXiv:2502.13923
+.
+
+Cited by: 
+Introduction
+,
+
+Setup
+.
+
+Bengio 
+et al.
+ (2016)
+
+E. Bengio, P. Bacon, J. Pineau, and D. Precup
+
+Conditional computation in neural networks for faster models
+.
+
+ICLR Workshop
+.
+
+Cited by: 
+Introduction
+,
+
+Adaptive visual computation.
+.
+
+Dong 
+et al.
+ (2025)
+
+Y. Dong, Z. Liu, H. Sun, J. Yang, W. Hu, Y. Rao, and Z. Liu
+
+Insight-V: exploring long-chain visual reasoning with multimodal large language models
+.
+
+In 
+CVPR
+,
+
+Cited by: 
+Introduction
+,
+
+Multimodal test-time reasoning.
+.
+
+Fedus 
+et al.
+ (2022)
+
+W. Fedus, B. Zoph, and N. Shazeer
+
+Switch transformers: scaling to trillion parameter models with simple and efficient sparsity
+.
+
+JMLR
+.
+
+Cited by: 
+Introduction
+,
+
+Adaptive visual computation.
+.
+
+Fu 
+et al.
+ (2025)
+
+X. Fu, M. Liu, Z. Yang, J. Corring, Y. Lu, J. Yang, D. Roth, D. Florencio, and C. Zhang
+
+ReFocus: visual editing as a chain of thought for structured image understanding
+.
+
+In 
+ICML
+,
+
+Cited by: 
+Introduction
+,
+
+Visual search and active looking.
+.
+
+Gu 
+et al.
+ (2026)
+
+J. Gu, Y. Hao, H. W. Wang, L. Li, M. Q. Shieh, Y. Choi, R. Krishna, and Y. Cheng
+
+ThinkMorph: emergent properties in multimodal interleaved chain-of-thought reasoning
+.
+
+ICLR
+.
+
+Cited by: 
+Introduction
+,
+
+Multimodal test-time reasoning.
+.
+
+Li 
+et al.
+ (2023)
+
+J. Li, D. Li, S. Savarese, and S. Hoi
+
+BLIP-2: bootstrapping language-image pre-training with frozen image encoders and large language models
+.
+
+In 
+ICML
+,
+
+Cited by: 
+Introduction
+.
+
+Li 
+et al.
+ (2025)
+
+Z. Li, Z. Li, and T. Zhou
+
+R2-T2: re-routing in test-time for multimodal mixture-of-experts
+.
+
+In 
+ICML
+,
+
+Cited by: 
+Introduction
+,
+
+Adaptive visual computation.
+.
+
+Lin 
+et al.
+ (2026)
+
+Z. Lin, Y. Liu, Y. Yang, L. Tao, and D. Ye
+
+AdaptVision: efficient vision-language models via adaptive visual acquisition
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 11923–11932
+.
+
+Cited by: 
+Adaptive visual computation.
+.
+
+Liu 
+et al.
+ (2023)
+
+H. Liu, C. Li, Q. Wu, and Y. J. Lee
+
+Visual instruction tuning
+.
+
+NeurIPS
+.
+
+Cited by: 
+Introduction
+.
+
+OpenAI (2023)
+
+OpenAI
+
+GPT-4V(ision) system card
+.
+
+Technical report
+.
+
+Cited by: 
+Introduction
+.
+
+Shao 
+et al.
+ (2024)
+
+H. Shao, S. Qian, H. Xiao, G. Song, Z. Zong, L. Wang, Y. Liu, and H. Li
+
+Visual cot: advancing multi-modal language models with a comprehensive dataset and benchmark for chain-of-thought reasoning
+.
+
+NeurIPS
+.
+
+Cited by: 
+Introduction
+,
+
+Multimodal test-time reasoning.
+.
+
+Shen 
+et al.
+ (2025)
+
+H. Shen, K. Zhao, T. Zhao, R. Xu, Z. Zhang, M. Zhu, and J. Yin
+
+ZoomEye: enhancing multimodal LLMs with human-like zooming capabilities through tree-based image exploration
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing
+,
+
+Suzhou, China
+, 
+pp. 6602–6618
+.
+
+Cited by: 
+Introduction
+,
+
+Visual search and active looking.
+.
+
+Tong 
+et al.
+ (2024)
+
+S. Tong, Z. Liu, Y. Zhai, Y. Ma, Y. LeCun, and S. Xie
+
+Eyes wide shut? exploring the visual shortcomings of multimodal llms
+.
+
+CVPR
+.
+
+Cited by: 
+Setup
+.
+
+Vasu 
+et al.
+ (2025)
+
+P. K. A. Vasu, F. Faghri, C. Li, C. Koc, N. True, A. Antony, G. Santhanam, J. Gabriel, P. Grasch, O. Tuzel, and H. Pouransari
+
+FastVLM: efficient vision encoding for vision language models
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 19769–19780
+.
+
+Cited by: 
+Introduction
+.
+
+Wang 
+et al.
+ (2024)
+
+W. Wang, L. Ding, M. Zeng, X. Zhong, L. Shen, Y. Liu, and D. Tao
+
+Divide, conquer and combine: a training-free framework for high-resolution image perception in multimodal large language models
+.
+
+arXiv preprint arXiv:2408.15556
+.
+
+Cited by: 
+Introduction
+,
+
+Setup
+.
+
+Wang 
+et al.
+ (2026)
+
+Y. Wang, P. Li, S. Li, Z. Hu, X. Yang, W. Yang, Y. Tang, and Z. Wei
+
+Focus when necessary: adaptive routing and collaborative grounding for training-free visual grounding
+.
+
+arXiv preprint arXiv:2606.16158
+.
+
+Cited by: 
+Adaptive visual computation.
+,
+
+Whole Image and Closest Router Boundaries
+.
+
+Wang 
+et al.
+ (2025)
+
+Z. Wang, C. Chen, F. Luo, Y. Dong, Y. Zhang, Y. Xu, X. Wang, P. Li, and Y. Liu
+
+ActiView: evaluating active perception ability for multimodal large language models
+.
+
+In 
+ACL
+,
+
+Cited by: 
+Introduction
+,
+
+Visual search and active looking.
+.
+
+Wu 
+et al.
+ (2026)
+
+M. Wu, J. Yang, J. Jiang, M. Li, K. Yan, H. Yu, M. Zhang, C. Zhai, and K. Nahrstedt
+
+VTool-R1: VLMs learn to think with images via reinforcement learning on multimodal tool use
+.
+
+In 
+ICLR
+,
+
+Cited by: 
+Introduction
+,
+
+Visual search and active looking.
+.
+
+Wu and Xie (2024)
+
+P. Wu and S. Xie
+
+V*: guided visual search as a core mechanism in multimodal llms
+.
+
+arXiv preprint arXiv:2312.14135
+.
+
+Cited by: 
+Introduction
+,
+
+Introduction
+,
+
+Visual search and active looking.
+,
+
+Setup
+.
+
+Yang 
+et al.
+ (2025)
+
+S. Yang, Y. Chen, Z. Tian, C. Wang, J. Li, B. Yu, and J. Jia
+
+VisionZip: longer is better but not necessary in vision language models
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 19792–19802
+.
+
+Cited by: 
+Introduction
+.
+
+Yu 
+et al.
+ (2025)
+
+X. Yu, D. Guan, M. Y. Yang, and Y. Gu
+
+Zoom-Refine: boosting high-resolution multimodal understanding via localized zoom and self-refinement
+.
+
+arXiv preprint arXiv:2506.01663
+.
+
+Cited by: 
+Introduction
+,
+
+Visual search and active looking.
+.
+
+Zhang 
+et al.
+ (2024)
+
+Y. Zhang 
+et al.
+
+MME-RealWorld: high-resolution real-world multimodal evaluation
+.
+
+arXiv preprint arXiv:2408.13257
+.
+
+Cited by: 
+Setup
+.
+
+Zhu 
+et al.
+ (2025)
+
+J. Zhu 
+et al.
+
+InternVL3: exploring advanced training and test-time recipes for open-source multimodal models
+.
+
+arXiv preprint arXiv:2504.10479
+.
+
+Cited by: 
+Introduction
+.
+
+Supplementary Material
+
+Appendix A 
+Implementation and Reproducibility Details
+
+Scope of the additional analyses.
+
+The main paper preserves the submitted manuscript. Sections H onward
+collect the additional experiments and updated inference, keeping their
+protocols separate from the original results. The implementation
+clarifications below apply when interpreting those original descriptions.
+
+Confidence implementation.
+
+Main-paper Equation (1) defines an option-normalized score. The original
+saved default runs instead used the maximum first-token probability under
+the full-vocabulary softmax. The confidence figures summarize those saved
+scores. Section K reports the option-normalized sensitivity alongside
+scene-grouped routing, transfer, and fixed-threshold results. The score
+definitions and their measurements are not interchangeable.
+
+Global context and workflow illustrations.
+
+The original answer stage retains both original and crop. Its
+Diagram+Table errors do not by themselves demonstrate physical removal
+of the global image. Section L tests global-view availability directly.
+Main-paper Figures 1 and 2 illustrate the workflow, not saved routing
+traces. In the saved cart/dog example, direct predicts B/right and active
+predicts A/left, with direct confidence 0.9953. This example is not selected
+by the evaluated fixed, target-CV, or source-transfer thresholds.
+
+Evaluation protocols.
+
+Sections A–G document the original broad evaluation and its additional
+descriptive statistics. The original localized input used a relevance-specific
+cue and a 5% expanded box, while the original geometry controls used a neutral
+cue and unexpanded dimensions. Those controls alone do not isolate localization.
+Sections H onward report the complete clean replication, same-grounder
+interventions, source-by-margin factorial, token brackets, global-view
+counterfactuals, and executed routing measurements. Each experiment retains its
+own direct baseline. Accuracy differences across protocols are not attributed
+to one factor. Updated scene-level inference supersedes the earlier
+question-ID-cluster estimates.
+
+Tool assistance.
+
+Generative AI tools assisted manuscript editing, analysis-code development,
+and source preparation.
+
+A.1 
+Models and Inference Configuration
+
+The primary experiments use Qwen2.5-VL-7B-Instruct as a frozen model.
+The source diagnostics also use InternVL3-8B, LLaVA-OneVision-Qwen2-7B,
+MiniCPM-V-4, and Phi-3.5-Vision-Instruct as frozen answerers. No weights
+are updated. Table 
+S1
+ gives the original settings.
+
+Setting
+
+Value
+
+Decoding
+
+greedy (
+do_sample=False
+)
+
+Answer tokens
+
+8 maximum
+
+Localization tokens
+
+64 maximum
+
+Precision
+
+bfloat16
+
+Qwen crop margin
+
+5% of image width/height
+
+Minimum valid box area
+
+64 pixels
+
+Maximum valid box area
+
+95% of image area
+
+Minimum crop extent
+
+2% per image dimension
+
+Minimum crop short side
+
+448 pixels
+
+InternVL input tile
+
+InternVL maximum tiles
+
+12 plus thumbnail
+
+Hardware
+
+A100-40GB class GPUs
+
+Table S1: 
+Frozen-model inference configuration. All active and matched-control
+conditions share the answer question and decoding settings. The original
+second-view cue differs between localized and control inputs. The clean
+replication replaces it with one neutral cue.
+
+A.2 
+Prompts
+
+Direct and final-answer prompt.
+
+For question text 
+ and options 
+, both direct inference and
+the final active answer use:
+
+[question]
+
+(A) [option A]
+
+(B) [option B]
+
+Answer with the option’s letter from the given choices directly.
+
+V
+ includes two- and four-choice items. HR-Bench uses its native
+option cycles, the MME-RealWorld subsets use their provided choices,
+and MMVP uses two choices. The prompt contains no
+ground-truth label, rationale, or dataset-specific hint.
+
+Question-conditioned localization prompt.
+
+Qwen localization receives the original image and:
+
+Look at the image and locate the region most relevant to answering:
+’[question]’. Output ONLY the bounding box as [x1, y1, x2, y2] in
+absolute pixel coordinates of the original image. No other text.
+
+The active answer then receives the original image, the crop, and:
+
+[Original image above; zoomed-in region most relevant to the question
+is shown next.]
+
+[question and choices]
+
+InternVL3 uses its native 
+–
+ grounding convention,
+
+<box>[[x1,y1,x2,y2]]</box>
+, but the final multiple-choice
+prompt is unchanged across its active and control conditions.
+
+A.3 
+Box Parsing, Cropping, and Fallback
+
+The Qwen parser selects the first bracketed four-integer box satisfying
+
+, 
+, area at least 64
+pixels, and area at most 
+. We expand each side by 5% of the
+corresponding image dimension, clip to the image, and reject crops whose
+width or height is below 2% of the image. Valid crops preserve aspect
+ratio and are Lanczos-upsampled only when their short side is below 448
+pixels. Invalid, empty, malformed, or out-of-range boxes fall back to
+the original-image answer path and incur no crop encode.
+
+A.4 
+Matched-Control Construction
+
+Repeat-original supplies 
+. Center and random controls preserve
+the localized crop width and height for each question; when no valid
+source box exists, they use a square with side 
+.
+Center crops place this shape at the image center. Random crops draw a
+valid top-left coordinate from a pseudo-random generator seeded by
+
+qid:seed-suffix
+. Thus each realization is deterministic and
+paired sample by sample. Every crop undergoes the same 448-pixel
+short-side upsampling as the localized crop.
+
+A.5 
+Option Probabilities and Gate Signals
+
+The direct run stores first-generated-token logits. The default confidence
+
+ is the maximum next-token probability under a full-vocabulary softmax.
+It is not a sum of alternative option-letter tokenizations and is not
+renormalized over choices. Option entropy is computed after renormalizing
+the option-letter probabilities, and the margin signal is one minus the
+top-one-to-top-two option-probability gap, so larger values mean greater
+uncertainty for every routing signal.
+
+A.6 
+Benchmarks and Evaluation Units
+
+Benchmark
+
+Role in the study
+
+V
+
+191
+
+localized visual detail
+
+HR-Bench-4K
+
+800
+
+high-resolution detail
+
+HR-Bench-8K
+
+800
+
+high-resolution detail
+
+MMVP
+
+300
+
+natural-image boundary
+
+Diagram+Table
+
+5933
+
+global-structure boundary
+
+OCR_CC
+
+5739
+
+heterogeneous text reading
+
+Table S2: 
+Evaluation sets. V
+ and both HR-Bench resolutions form
+the predefined detail-centric family.
+
+All accuracies use the benchmark-provided test examples and exact
+multiple-choice labels. Direct, active, routed, and control methods are
+joined by question identifier before paired analysis. HR-Bench-4K and
+HR-Bench-8K instances with the same question identifier form one
+cluster in the original analysis. Updated inference additionally joins shared
+image content and option cycles, giving 151 HR scene components and 342
+pooled components. V
+ examples each form one component.
+
+Appendix B 
+Complete Active-Utility Statistics
+
+B.1 
+Benchmark-Level Utility and Confidence Intervals
+
+Tables 
+S3
+ and 
+S4
+ report the
+benchmark-level utility, uncertainty ranking, and corrected inference
+behind the main-paper summaries.
+
+Benchmark
+
+Direct
+
+Active
+
+Repair
+
+Harm
+
+Net
+
+Net 95% CI
+
+Holm 
+
+V
+
+78.53
+
+87.96
+
+13.61
+
+4.19
+
+9.42
+
+[3.66, 15.18]
+
+0.0029
+
+0.0176
+
+HR-Bench-4K
+
+71.50
+
+74.00
+
+4.50
+
+2.00
+
+2.50
+
+[0.75, 4.25]
+
+0.0078
+
+0.0389
+
+HR-Bench-8K
+
+68.12
+
+68.88
+
+5.00
+
+4.25
+
+0.75
+
+[
+, 2.75]
+
+0.5614
+
+1.0000
+
+MMVP
+
+72.67
+
+75.33
+
+5.67
+
+3.00
+
+2.67
+
+[
+, 6.00]
+
+0.1686
+
+0.5059
+
+Diagram+Table
+
+79.79
+
+79.94
+
+3.47
+
+3.32
+
+0.15
+
+[
+, 0.83]
+
+0.6903
+
+1.0000
+
+OCR_CC
+
+88.88
+
+89.46
+
+2.81
+
+2.23
+
+0.58
+
+[
+, 1.12]
+
+0.0596
+
+0.2384
+
+Table S3: 
+Complete always-active utility statistics. Rates and intervals
+are percentage points. 
+ is the paired McNemar test against direct;
+Holm correction covers the six benchmark-level tests.
+
+Benchmark
+
+Repair 95% CI
+
+Harm 95% CI
+
+Error AUC
+
+Repair AUC
+
+Repair AUCPR
+
+Prev.
+
+AUCPR/Prev.
+
+V
+
+[9.42, 18.86]
+
+[1.57, 7.33]
+
+0.821
+
+0.822
+
+0.443
+
+0.136
+
+3.25
+
+HR-Bench-4K
+
+[3.12, 6.00]
+
+[1.00, 3.00]
+
+0.907
+
+0.839
+
+0.142
+
+0.045
+
+3.15
+
+HR-Bench-8K
+
+[3.62, 6.50]
+
+[2.88, 5.88]
+
+0.859
+
+0.870
+
+0.201
+
+0.050
+
+4.01
+
+MMVP
+
+[3.33, 8.67]
+
+[1.33, 5.00]
+
+0.678
+
+0.771
+
+0.164
+
+0.057
+
+2.89
+
+Diagram+Table
+
+[3.03, 3.93]
+
+[2.87, 3.79]
+
+0.833
+
+0.860
+
+0.137
+
+0.035
+
+3.94
+
+OCR_CC
+
+[2.42, 3.24]
+
+[1.85, 2.61]
+
+0.817
+
+0.903
+
+0.181
+
+0.028
+
+6.44
+
+Table S4: 
+Complete ranking diagnostics. Error AUC ranks incorrect direct
+answers using low confidence; Repair AUC and AUCPR rank direct-wrong,
+active-correct events. AUCPR/Prev. normalizes average precision by event
+prevalence.
+
+Calibration.
+
+Figure S1: 
+Original broad-cohort confidence diagnostics. Distributions and
+ranking statistics describe the stored direct-pass score. Error ranking,
+repair ranking, and calibration are distinct quantities.
+
+Expected calibration error is 0.083 on V
+, 0.094 on
+HR-Bench-4K, and 0.130 on MMVP. These values are descriptive: routing
+uses confidence for ranking and threshold selection, not as a calibrated
+probability of repair. Reliability data and bin counts are stored in
+
+artifacts/eval/calibration_metrics.json
+.
+
+B.2 
+Complete Confidence-Bin Utility
+
+Table 
+S5
+ exposes the full distribution
+behind the aggregate repair, harm, and routing results.
+
+ range
+
+Direct
+
+Active
+
+Repair
+
+Harm
+
+Net
+
+V
+
+.409–.684
+
+39
+
+48.72
+
+79.49
+
+35.90
+
+5.13
+
+30.77
+
+.705–.924
+
+38
+
+68.42
+
+84.21
+
+21.05
+
+5.26
+
+15.79
+
+.931–.971
+
+38
+
+84.21
+
+84.21
+
+5.26
+
+5.26
+
+0.00
+
+.973–.992
+
+38
+
+97.37
+
+97.37
+
+2.63
+
+2.63
+
+0.00
+
+.992–1.000
+
+38
+
+94.74
+
+94.74
+
+2.63
+
+2.63
+
+0.00
+
+HR-4K
+
+.278–.577
+
+160
+
+22.50
+
+30.63
+
+15.00
+
+6.88
+
+8.12
+
+.577–.840
+
+160
+
+50.62
+
+54.37
+
+6.88
+
+3.12
+
+3.75
+
+.844–.969
+
+160
+
+84.38
+
+85.00
+
+0.62
+
+0.00
+
+0.62
+
+.969–.989
+
+160
+
+100.00
+
+100.00
+
+0.00
+
+0.00
+
+0.00
+
+.990–.999
+
+160
+
+100.00
+
+100.00
+
+0.00
+
+0.00
+
+0.00
+
+HR-8K
+
+.291–.530
+
+160
+
+31.25
+
+40.00
+
+18.12
+
+9.38
+
+8.75
+
+.531–.729
+
+160
+
+45.00
+
+43.12
+
+6.25
+
+8.12
+
+.730–.947
+
+160
+
+71.25
+
+68.12
+
+0.62
+
+3.75
+
+.949–.989
+
+160
+
+93.12
+
+93.12
+
+0.00
+
+0.00
+
+0.00
+
+.989–1.000
+
+160
+
+100.00
+
+100.00
+
+0.00
+
+0.00
+
+0.00
+
+ range
+
+Direct
+
+Active
+
+Repair
+
+Harm
+
+Net
+
+MMVP
+
+.495–.703
+
+60
+
+58.33
+
+66.67
+
+11.67
+
+3.33
+
+8.33
+
+.704–.834
+
+60
+
+65.00
+
+73.33
+
+11.67
+
+3.33
+
+8.33
+
+.835–.930
+
+60
+
+66.67
+
+63.33
+
+1.67
+
+5.00
+
+.931–.989
+
+60
+
+86.67
+
+86.67
+
+3.33
+
+3.33
+
+0.00
+
+.989–1.000
+
+60
+
+86.67
+
+86.67
+
+0.00
+
+0.00
+
+0.00
+
+Dgm.+Tbl.
+
+.230–.565
+
+1187
+
+44.82
+
+46.76
+
+11.96
+
+10.03
+
+1.94
+
+.565–.790
+
+1187
+
+71.44
+
+70.85
+
+4.55
+
+5.14
+
+.790–.907
+
+1187
+
+88.96
+
+88.46
+
+0.84
+
+1.35
+
+.907–.956
+
+1186
+
+97.47
+
+97.39
+
+0.00
+
+0.08
+
+.956–.999
+
+1186
+
+96.29
+
+96.29
+
+0.00
+
+0.00
+
+0.00
+
+OCR_CC
+
+.233–.791
+
+1148
+
+64.29
+
+67.68
+
+11.85
+
+8.45
+
+3.40
+
+.792–.934
+
+1148
+
+89.20
+
+89.11
+
+1.83
+
+1.92
+
+.934–.971
+
+1148
+
+96.08
+
+95.73
+
+0.35
+
+0.70
+
+.971–.987
+
+1148
+
+96.95
+
+96.86
+
+0.00
+
+0.09
+
+.987–1.000
+
+1147
+
+97.91
+
+97.91
+
+0.00
+
+0.00
+
+0.00
+
+Table S5: 
+Complete equal-count confidence-bin statistics, ordered from
+lowest to highest direct confidence. Rates are percentages within each
+bin.
+
+Appendix C 
+Additional Routing Analyses
+
+Figure S2: 
+Original-backend accuracy versus the crop-encode proxy across
+thresholds. CV markers use the original question-ID folds. The proxy
+omits localization and repeated original-image processing. Updated
+scene-grouped inference and executed measurements are reported separately.
+
+C.1 
+Fixed Threshold and Five-Fold Target CV
+
+The original target-CV protocol uses labels from the target benchmark and is a
+calibrated diagnostic of how much utility a simple scalar can recover.
+The fixed-threshold and cross-benchmark-transfer results impose stronger
+deployment restrictions. Tables in this section retain the original
+question-ID-fold operating points. Section 
+K
+ reports
+the recomputed scene-grouped protocol and the five-protocol correction.
+
+Benchmark
+
+Acc.
+
+Route
+
+Cost
+
+V
+
+81.15
+
+2.62
+
+4.19
+
+1.04
+
+HR-Bench-4K
+
+72.38
+
+0.88
+
+13.00
+
+1.12
+
+HR-Bench-8K
+
+69.63
+
+1.50
+
+16.50
+
+1.16
+
+MMVP
+
+72.33
+
+1.33
+
+1.01
+
+Diagram+Table
+
+79.99
+
+0.20
+
+13.35
+
+1.13
+
+OCR_CC
+
+89.14
+
+0.26
+
+4.58
+
+1.04
+
+Table S6: 
+Fixed 
+ routing. This threshold is fixed
+across benchmarks and is included as a deployment-oriented reference
+point.
+
+Fold
+
+Direct
+
+Routed
+
+Route
+
+Cost
+
+V
+
+1
+
+.1831
+
+39
+
+82.05
+
+87.18
+
+28.21
+
+1.28
+
+2
+
+.0047
+
+38
+
+81.58
+
+92.11
+
+81.58
+
+1.79
+
+3
+
+.1831
+
+38
+
+76.32
+
+86.84
+
+26.32
+
+1.24
+
+4
+
+.0047
+
+38
+
+76.32
+
+86.84
+
+89.47
+
+1.84
+
+5
+
+.0678
+
+38
+
+76.32
+
+76.32
+
+36.84
+
+1.37
+
+HR-4K
+
+1
+
+.0516
+
+160
+
+70.62
+
+72.50
+
+50.62
+
+1.48
+
+2
+
+.0516
+
+160
+
+73.12
+
+75.62
+
+56.88
+
+1.56
+
+3
+
+.1679
+
+160
+
+66.88
+
+66.25
+
+43.75
+
+1.42
+
+4
+
+.0516
+
+160
+
+75.00
+
+78.75
+
+51.88
+
+1.50
+
+5
+
+.0516
+
+160
+
+71.88
+
+76.25
+
+53.12
+
+1.53
+
+HR-8K
+
+1
+
+.4553
+
+160
+
+66.25
+
+65.62
+
+20.00
+
+1.19
+
+2
+
+.3244
+
+160
+
+68.75
+
+67.50
+
+38.12
+
+1.38
+
+3
+
+.5264
+
+160
+
+65.62
+
+68.75
+
+16.25
+
+1.16
+
+4
+
+.4702
+
+160
+
+70.00
+
+73.75
+
+23.75
+
+1.22
+
+5
+
+.4802
+
+160
+
+70.00
+
+69.38
+
+16.88
+
+1.17
+
+Fold
+
+Direct
+
+Routed
+
+Route
+
+Cost
+
+MMVP
+
+1
+
+.2258
+
+60
+
+71.67
+
+71.67
+
+30.00
+
+1.23
+
+2
+
+.2123
+
+60
+
+70.00
+
+73.33
+
+36.67
+
+1.30
+
+3
+
+.2258
+
+60
+
+78.33
+
+81.67
+
+20.00
+
+1.07
+
+4
+
+.1337
+
+60
+
+76.67
+
+80.00
+
+46.67
+
+1.33
+
+5
+
+.2481
+
+60
+
+66.67
+
+68.33
+
+35.00
+
+1.28
+
+Dgm.+Tbl.
+
+1
+
+.4618
+
+1187
+
+79.19
+
+79.11
+
+18.62
+
+1.18
+
+2
+
+.4754
+
+1187
+
+79.44
+
+79.36
+
+15.50
+
+1.15
+
+3
+
+.3002
+
+1187
+
+81.13
+
+80.62
+
+30.08
+
+1.29
+
+4
+
+.4743
+
+1186
+
+81.11
+
+81.79
+
+15.35
+
+1.14
+
+5
+
+.4644
+
+1186
+
+78.08
+
+79.51
+
+18.63
+
+1.18
+
+OCR_CC
+
+1
+
+.2224
+
+1148
+
+89.63
+
+91.03
+
+18.73
+
+1.18
+
+2
+
+.0924
+
+1148
+
+87.89
+
+88.24
+
+34.67
+
+1.33
+
+3
+
+.0924
+
+1148
+
+89.46
+
+89.63
+
+32.84
+
+1.31
+
+4
+
+.2001
+
+1148
+
+89.02
+
+89.81
+
+20.64
+
+1.19
+
+5
+
+.2404
+
+1147
+
+88.40
+
+88.67
+
+17.00
+
+1.16
+
+Table S7: 
+Fold-level top-one-confidence routing. The reported threshold
+is on uncertainty 
+; each fold is evaluated only with the
+threshold selected on the other four folds.
+
+C.2 
+All Gate Signals
+
+Table 
+S8
+ applies one protocol and one correction
+family to all three uncertainty summaries on every benchmark.
+
+Signal
+
+Acc.
+
+Holm 
+
+Cost
+
+Route
+
+ range
+
+V
+
+Top1
+
+85.86
+
+7.33
+
+.0125
+
+.2007
+
+1.50
+
+52.36
+
+.005–.183
+
+Entropy
+
+85.86
+
+7.33
+
+.0125
+
+.2007
+
+1.46
+
+47.12
+
+.030–.476
+
+Margin
+
+85.86
+
+7.33
+
+.0125
+
+.2007
+
+1.47
+
+48.17
+
+.009–.345
+
+HR-4K
+
+Top1
+
+73.88
+
+2.38
+
+.0110
+
+.1866
+
+1.50
+
+51.25
+
+.052–.168
+
+Entropy
+
+73.75
+
+2.25
+
+.0153
+
+.2007
+
+1.48
+
+49.50
+
+.212–.635
+
+Margin
+
+73.50
+
+2.00
+
+.0293
+
+.3517
+
+1.42
+
+42.88
+
+.097–.590
+
+HR-8K
+
+Top1
+
+69.00
+
+0.88
+
+.4011
+
+1.000
+
+1.23
+
+23.00
+
+.324–.526
+
+Entropy
+
+68.88
+
+0.75
+
+.4514
+
+1.000
+
+1.23
+
+23.38
+
+.774–1.107
+
+Margin
+
+69.50
+
+1.38
+
+.1352
+
+1.000
+
+1.19
+
+19.12
+
+.727–.825
+
+Signal
+
+Acc.
+
+Holm 
+
+Cost
+
+Route
+
+ range
+
+MMVP
+
+Top1
+
+75.00
+
+2.33
+
+.1435
+
+1.000
+
+1.24
+
+33.67
+
+.134–.248
+
+Entropy
+
+74.67
+
+2.00
+
+.2379
+
+1.000
+
+1.29
+
+40.67
+
+.074–.557
+
+Margin
+
+74.67
+
+2.00
+
+.2379
+
+1.000
+
+1.29
+
+40.67
+
+.028–.490
+
+Dgm.+Tbl.
+
+Top1
+
+80.08
+
+0.29
+
+.3106
+
+1.000
+
+1.19
+
+19.64
+
+.300–.475
+
+Entropy
+
+80.21
+
+0.42
+
+.1776
+
+1.000
+
+1.28
+
+29.82
+
+.765–.769
+
+Margin
+
+79.81
+
+0.02
+
+1.000
+
+1.000
+
+1.22
+
+23.18
+
+.439–.879
+
+OCR_CC
+
+Top1
+
+89.48
+
+0.59
+
+.0337
+
+.3705
+
+1.24
+
+24.78
+
+.092–.240
+
+Entropy
+
+89.44
+
+0.56
+
+.0525
+
+.5247
+
+1.27
+
+27.84
+
+.255–.558
+
+Margin
+
+89.61
+
+0.73
+
+.0007
+
+.0126
+
+1.08
+
+8.35
+
+.690–.700
+
+Table S8: 
+All 18 alternative-signal tests under the same target-CV
+protocol. Top1 and Margin denote top-one confidence and the top-one–top-two margin. Holm correction covers the full 18-test family.
+
+C.3 
+Cross-Benchmark Threshold Transfer
+
+Table 
+S9
+ tests whether a threshold calibrated on
+one benchmark transfers without target labels to each other benchmark.
+
+Target
+
+Holm 
+
+Target acc.
+
+Route
+
+Cost
+
+V
+
+HR-4K
+
+.817
+
+2.12
+
+.5324
+
+73.62
+
+38.25
+
+1.37
+
+HR-8K
+
+.817
+
+0.88
+
+1.000
+
+69.00
+
+48.00
+
+1.47
+
+MMVP
+
+.817
+
+3.33
+
+.7103
+
+76.00
+
+38.00
+
+1.28
+
+Dgm.+Tbl.
+
+.817
+
+0.32
+
+1.000
+
+80.11
+
+43.64
+
+1.42
+
+OCR_CC
+
+.817
+
+0.59
+
+.7409
+
+89.48
+
+21.90
+
+1.21
+
+HR-4K
+
+V
+
+.948
+
+9.95
+
+.0164
+
+88.48
+
+48.17
+
+1.46
+
+HR-8K
+
+.948
+
+0.75
+
+1.000
+
+68.88
+
+60.00
+
+1.58
+
+MMVP
+
+.948
+
+2.33
+
+1.000
+
+75.00
+
+63.00
+
+1.45
+
+Dgm.+Tbl.
+
+.948
+
+0.15
+
+1.000
+
+79.94
+
+75.90
+
+1.73
+
+OCR_CC
+
+.948
+
+0.63
+
+.7760
+
+89.51
+
+45.13
+
+1.43
+
+HR-8K
+
+V
+
+.522
+
+2.62
+
+1.000
+
+81.15
+
+4.71
+
+1.05
+
+HR-4K
+
+.522
+
+1.12
+
+1.000
+
+72.62
+
+15.38
+
+1.15
+
+MMVP
+
+.522
+
+1.000
+
+72.33
+
+1.33
+
+1.01
+
+Dgm.+Tbl.
+
+.522
+
+0.42
+
+1.000
+
+80.21
+
+15.56
+
+1.15
+
+OCR_CC
+
+.522
+
+0.31
+
+1.000
+
+89.20
+
+5.77
+
+1.05
+
+Target
+
+Holm 
+
+Target acc.
+
+Route
+
+Cost
+
+MMVP
+
+V
+
+.775
+
+7.33
+
+.0381
+
+85.86
+
+23.04
+
+1.21
+
+HR-4K
+
+.775
+
+2.12
+
+.4842
+
+73.62
+
+35.25
+
+1.34
+
+HR-8K
+
+.775
+
+1.12
+
+1.000
+
+69.25
+
+44.50
+
+1.44
+
+Dgm.+Tbl.
+
+.775
+
+0.30
+
+1.000
+
+80.09
+
+38.31
+
+1.36
+
+OCR_CC
+
+.775
+
+0.70
+
+.2605
+
+89.58
+
+18.99
+
+1.18
+
+Dgm.+Tbl.
+
+V
+
+.526
+
+2.62
+
+1.000
+
+81.15
+
+4.71
+
+1.05
+
+HR-4K
+
+.526
+
+1.25
+
+1.000
+
+72.75
+
+16.00
+
+1.15
+
+HR-8K
+
+.526
+
+1.75
+
+.8712
+
+69.88
+
+19.62
+
+1.19
+
+MMVP
+
+.526
+
+0.00
+
+1.000
+
+72.67
+
+1.67
+
+1.01
+
+OCR_CC
+
+.526
+
+0.35
+
+1.000
+
+89.23
+
+5.94
+
+1.06
+
+OCR_CC
+
+V
+
+.778
+
+7.33
+
+.0381
+
+85.86
+
+23.04
+
+1.21
+
+HR-4K
+
+.778
+
+2.00
+
+.7033
+
+73.50
+
+35.38
+
+1.34
+
+HR-8K
+
+.778
+
+1.12
+
+1.000
+
+69.25
+
+44.75
+
+1.44
+
+MMVP
+
+.778
+
+3.00
+
+.9318
+
+75.67
+
+32.33
+
+1.23
+
+Dgm.+Tbl.
+
+.778
+
+0.29
+
+1.000
+
+80.08
+
+38.56
+
+1.37
+
+Table S9: 
+Complete 30-cell cross-benchmark threshold transfer. Holm
+correction covers all source–target tests. Transfer is reliably
+significant only for three targets into V
+.
+
+C.4 
+Empirical Harm-Constrained Routing
+
+For each repeated split, candidate thresholds whose calibration harm
+exceeds budget 
+ are excluded; among feasible candidates we
+maximize calibration accuracy and break ties by lower cost. This is an
+empirical selection rule and supplies no finite-sample harm guarantee.
+
+Budget
+
+Harm
+
+Repair
+
+Route
+
+Cost
+
+Viol.
+
+V
+
+1%
+
+2.27
+
+0.88
+
+3.16
+
+8.89
+
+1.09
+
+46.0
+
+.000
+
+2%
+
+7.19
+
+1.82
+
+9.01
+
+28.63
+
+1.27
+
+41.0
+
+.817
+
+5%
+
+8.87
+
+2.34
+
+11.22
+
+43.06
+
+1.41
+
+8.5
+
+.904
+
+HR-4K
+
+1%
+
+0.81
+
+1.12
+
+1.92
+
+14.61
+
+1.14
+
+48.0
+
+.483
+
+2%
+
+1.79
+
+1.71
+
+3.50
+
+33.46
+
+1.32
+
+28.5
+
+.700
+
+5%
+
+1.92
+
+1.91
+
+3.83
+
+41.35
+
+1.40
+
+0.0
+
+.833
+
+HR-8K
+
+1%
+
+0.66
+
+1.05
+
+1.70
+
+7.90
+
+1.08
+
+35.5
+
+.406
+
+2%
+
+1.04
+
+1.74
+
+2.77
+
+15.40
+
+1.15
+
+30.0
+
+.476
+
+5%
+
+0.89
+
+2.06
+
+2.95
+
+18.37
+
+1.18
+
+1.0
+
+.521
+
+Budget
+
+Harm
+
+Repair
+
+Route
+
+Cost
+
+Viol.
+
+MMVP
+
+1%
+
+1.82
+
+1.11
+
+2.93
+
+24.13
+
+1.17
+
+51.5
+
+.727
+
+2%
+
+2.19
+
+1.32
+
+3.51
+
+31.27
+
+1.22
+
+12.0
+
+.775
+
+5%
+
+2.19
+
+1.64
+
+3.82
+
+35.32
+
+1.25
+
+0.5
+
+.775
+
+Dgm.+Tbl.
+
+1%
+
+0.03
+
+0.57
+
+0.60
+
+4.24
+
+1.04
+
+18.5
+
+.377
+
+2%
+
+0.30
+
+1.60
+
+1.90
+
+15.35
+
+1.15
+
+12.5
+
+.528
+
+5%
+
+0.25
+
+1.93
+
+2.18
+
+20.16
+
+1.19
+
+0.0
+
+.536
+
+OCR_CC
+
+1%
+
+0.39
+
+0.91
+
+1.30
+
+7.18
+
+1.07
+
+41.5
+
+.557
+
+2%
+
+0.50
+
+1.59
+
+2.09
+
+18.56
+
+1.18
+
+17.5
+
+.760
+
+5%
+
+0.52
+
+1.67
+
+2.19
+
+21.30
+
+1.20
+
+0.0
+
+.767
+
+Table S10: 
+Empirical harm-constrained routing over repeated calibration/test
+splits. The threshold column gives the median. Viol. is the percentage of test splits exceeding the stated
+harm budget.
+
+The complete unique-threshold trajectories underlying the main
+accuracy–cost figure are generated directly from the paired JSONL files
+by 
+scripts/plot_publication_data_figures.py
+. The machine-readable
+fold, transfer, and harm-selection outputs are
+
+artifacts/eval/pre_review_experiment_pack.json
+ and
+
+artifacts/eval/risk_controlled_router.json
+.
+
+Appendix D 
+Full Matched-Control Results
+
+Table 
+S11
+ retains the original benchmark-level control
+comparisons. These descriptive results have the cue and geometry differences
+identified in Section A. Section 
+H
+ supplies the primary clean
+attribution tests on the complete original cohort.
+
+Benchmark
+
+Active
+
+Repeat
+
+Center
+
+Random
+
+V
+
+87.96
+
+79.58
+
+8.38
+
+.0090
+
+79.58
+
+8.38
+
+.0113
+
+81.68
+
+6.28
+
+.0730
+
+HR-4K
+
+74.00
+
+71.88
+
+2.12
+
+.0363
+
+71.75
+
+2.25
+
+.0175
+
+71.75
+
+2.25
+
+.0175
+
+HR-8K
+
+68.88
+
+68.62
+
+0.25
+
+.9088
+
+66.25
+
+2.62
+
+.0275
+
+66.75
+
+2.12
+
+.0639
+
+MMVP
+
+75.33
+
+75.33
+
+0.00
+
+1.000
+
+70.67
+
+4.67
+
+.0436
+
+72.00
+
+3.33
+
+.1325
+
+Dgm.+Tbl.
+
+79.94
+
+80.47
+
+.1558
+
+79.89
+
+0.05
+
+.9220
+
+80.08
+
+.7345
+
+OCR_CC
+
+89.46
+
+88.64
+
+0.82
+
+.0099
+
+87.91
+
+1.55
+
+87.91
+
+1.55
+
+Table S11: 
+Benchmark-level matched controls and raw paired McNemar tests.
+
+Holm-adjusted 
+-values for repeat/center/random respectively are
+V
+ (.1447/.1586/.5116), HR-4K (.3634/.2279/.2279),
+HR-8K (1/.3029/.5116), MMVP (1/.3920/.7950), Diagram+Table
+(.7950/1/1), and OCR_CC (.1485/
+/
+
+).
+
+Updated inference for the original outputs.
+
+With 342 scene components, the original localized-minus-repeat, center, and
+random differences are 1.95, 3.07, and 2.62 points. Their CIs are
+
+, 
+, and 
+, with Holm-adjusted
+
+, 
+, and 
+ in the three-test family.
+Clustering addresses dependence but does not repair input confounding.
+The clean replication is the primary evidence for attribution.
+
+Seed-level paired tests.
+
+For V
+, base/S1/S2/S3 random controls yield active-minus-random
+deltas of 6.28/9.42/7.85/8.90, paired 
+-values of
+.0730/.0039/.0237/.0095, and discordant 
+ counts of
+25/13, 27/9, 27/12, and 28/11. For HR-4K, the corresponding values are
+2.25/3.38/2.50/1.88, .0175/.0004/.0078/.0400, and
+35/17, 41/14, 36/16, and 31/16. For HR-8K, they are
+2.12/1.75/2.38/2.12, .0639/.1405/.0370/.0675, and
+46/29, 46/32, 47/28, and 47/30. Active accuracy is fixed at
+87.96/74.00/68.88 for V
+/HR-4K/HR-8K; the four random accuracies
+are 81.68/78.53/80.10/79.06, 71.75/70.62/71.50/72.12, and
+66.75/67.12/66.50/66.75, respectively.
+
+The original analysis used 1,000 ordinary bootstrap draws, 500 cluster
+bootstrap draws, and 1,000 cluster sign assignments. Updated scene-level
+analyses use 10,000 bootstrap draws and 20,000 sign assignments, with exact
+enumeration when there are at most 17 nonzero clusters. The fixed analysis
+seed is 20261025. Each sign applies to a scene-summed paired difference.
+
+Appendix E 
+InternVL3 Diagnostics
+
+E.1 
+Original Self-Localized Pipeline
+
+Table 
+S12
+ separates the original
+InternVL3 active result from generic second-view and crop controls.
+
+Benchmark
+
+Direct
+
+Active
+
+Repeat
+
+Center
+
+Random
+
+V
+
+72.77
+
+72.77
+
+1.000
+
+73.82
+
+65.45
+
+65.45
+
+HR-4K
+
+70.00
+
+71.25
+
+.3584
+
+68.62
+
+69.75
+
+65.50
+
+HR-8K
+
+59.25
+
+60.62
+
+.2997
+
+60.38
+
+58.75
+
+55.75
+
+MMVP
+
+78.67
+
+77.33
+
+.3438
+
+77.33
+
+79.33
+
+80.00
+
+Table S12: 
+Complete original InternVL3 self-localized matched controls.
+
+ compares Active with Direct; other 
+-values compare Active
+with the named control.
+
+Corrected pooled inference.
+
+The original InternVL aggregation helper was superseded after joining raw
+predictions and shared scenes. Across 1,791 questions in 342 components,
+active accuracy is 66.67%, compared with 65.49% repeat, 64.38% center,
+and 61.14% random. The paired differences are 1.17, 2.29, and 5.53 points,
+with scene CIs 
+, 
+, and 
+.
+Holm-adjusted 
+-values are 0.4129, 0.3098, and 0.00015 in the
+three-test family. Only the random comparison is established by this family.
+
+E.2 
+Qwen-Box Localization-Source Intervention
+
+This historical diagnostic uses Qwen boxes expanded by 10%, while its
+self-localized reference used 5%. It is not an isolated source contrast.
+Section 
+J.3
+ reports the equal-margin factorial.
+Qwen boxes are saved once from the Qwen active run, expanded by 10% for
+this diagnostic, and supplied to InternVL3. InternVL3 remains the final
+answerer in all rows. Geometry-matched center and random controls retain
+each expanded box’s width, height, and aspect ratio while moving its
+location.
+
+Control
+
+Baseline
+
+Qwen-box
+
+Holm 
+
+Direct
+
+72.77
+
+83.77
+
+10.99
+
+.005486
+
+.010973
+
+Repeat
+
+73.82
+
+83.77
+
+9.95
+
+.014454
+
+.014454
+
+Center
+
+68.06
+
+83.77
+
+15.71
+
+.000220
+
+Random
+
+67.02
+
+83.77
+
+16.75
+
+Table S13: 
+Historical V
+ transferred-crop comparisons (
+).
+These preserve the original 10% external-crop diagnostic. Center and random preserve transferred geometry. Equal-margin
+source tests are reported separately. The four displayed tests form one
+Holm family.
+
+The complete records are
+
+internvl3_vstar_active_qwenbbox_m010.jsonl
+,
+
+internvl3_vstar_control_qwenbbox_m010_center_crop.final.jsonl
+, and
+
+internvl3_vstar_control_qwenbbox_m010_random_crop.final.jsonl
+
+under 
+artifacts/eval/
+. Each row records the question identifier,
+gold and predicted answer, crop source, coordinate convention, margin,
+and whether a valid crop was encoded.
+
+Artifact map.
+
+Tables are computed from paired JSONL predictions. The experiment
+pack stores utility, routing, controls, and random seeds;
+
+risk_controlled_router.json
+ stores harm-budget splits; the two
+
+INTERNVL3_*CONTROLS.json
+ files store cross-backbone diagnostics;
+and the RouterV2, token-accounting, and latency artifacts store the
+remaining boundary and compute analyses. Evaluation scripts parse boxes,
+generate controls, run paired tests, select thresholds, and render
+Figure 
+S3
+.
+
+Appendix F 
+Compute and RouterV2 Details
+
+F.1 
+Visual-Token and Runtime Audits
+
+Tables 
+S14
+–
+S16
+ distinguish visual
+token allocation, the 2MP whole-image stress test, and measured runtime.
+
+Setting
+
+V
+
+MMVP
+
+HR-4K
+
+HR-8K
+
+Direct .5MP
+
+604.5
+
+64.0
+
+621.2
+
+617.1
+
+Direct 2MP
+
+2504.8
+
+64.0
+
+2501.3
+
+2513.3
+
+Direct default
+
+4471.8
+
+64.0
+
+14971.6
+
+16224.3
+
+Active default
+
+4834.9
+
+344.4
+
+15930.5
+
+17402.4
+
+Active/direct
+
+1.1
+
+5.4
+
+1.1
+
+1.1
+
+2MP/active
+
+0.5
+
+0.4
+
+0.2
+
+0.1
+
+Table S14: 
+Mean merged visual-token estimates from Qwen2.5-VL
+
+smart_resize
+ with factor 28. Default processing already uses
+far more tokens than the nominal 2MP setting on HR-Bench. The 2MP
+condition consequently differs in token count and compute.
+
+Benchmark
+
+Direct
+
+2MP
+
+Active
+
+V
+
+78.53
+
+72.77
+
+87.96
+
+HR-Bench-4K
+
+71.50
+
+65.12
+
+74.00
+
+HR-Bench-8K
+
+68.12
+
+61.00
+
+68.88
+
+MMVP
+
+72.67
+
+72.67
+
+75.33
+
+Table S15: 
+Controlled whole-image 2MP stress test. Active exceeds
+2MP by 15.18, 8.88, 7.88, and 2.67 points; the first three paired
+
+-values are 
+, 
+, and
+
+.
+
+Benchmark
+
+Direct sec./sample
+
+Active sec./sample
+
+V
+
+1.33
+
+3.00
+
+HR-Bench-4K
+
+4.80
+
+8.74
+
+Table S16: 
+Limited A100-40GB wall-clock audit from complete
+standalone logs. Values include Python and I/O overhead and are not
+optimized serving latency.
+
+The original proxy counts additional crop encoding and omits other calls.
+The displayed standalone-log timings are historical throughput measurements,
+not the complete executed-pipeline timings. Section 
+M
+
+adds the latter measurements and nominal model-side FLOPs. Neither study
+establishes optimized serving latency or attributable energy consumption.
+
+F.2 
+LazyMCoT RouterV2 Boundary
+
+We extract the public CORE5 direct-pass features and apply the released
+LazyMCoT RouterV2 decision boundary to our saved direct/active outputs.
+The active branch is always our reinspection backend. This condition is
+therefore 
+LazyMCoT RouterV2 + Our Reinspection Backend
+. The full
+GRACE + SAM3 collaborative-grounding pipeline lies outside this
+evaluation.
+
+Routed
+
+Cost
+
+Route
+
+V
+
+.00
+
+87.96
+
+9.42
+
+.0029
+
+1.77
+
+81.68
+
+.05
+
+87.43
+
+8.90
+
+.0015
+
+1.41
+
+43.46
+
+.10
+
+86.91
+
+8.38
+
+.0025
+
+1.34
+
+35.08
+
+.20
+
+84.82
+
+6.28
+
+.0169
+
+1.26
+
+26.70
+
+HR-4K
+
+.00
+
+74.00
+
+2.50
+
+.0078
+
+1.74
+
+75.88
+
+.05
+
+73.88
+
+2.38
+
+.0110
+
+1.42
+
+43.50
+
+.10
+
+73.75
+
+2.25
+
+.0133
+
+1.35
+
+36.62
+
+.20
+
+73.12
+
+1.62
+
+.0660
+
+1.29
+
+30.12
+
+Routed
+
+Cost
+
+Route
+
+HR-8K
+
+.00
+
+68.88
+
+0.75
+
+.5614
+
+1.78
+
+80.12
+
+.05
+
+69.00
+
+0.88
+
+.4767
+
+1.52
+
+54.12
+
+.10
+
+69.12
+
+1.00
+
+.3961
+
+1.46
+
+47.50
+
+.20
+
+69.50
+
+1.38
+
+.2074
+
+1.39
+
+40.38
+
+MMVP
+
+.00
+
+75.33
+
+2.67
+
+.1686
+
+1.64
+
+85.67
+
+.05
+
+75.33
+
+2.67
+
+.1153
+
+1.39
+
+52.67
+
+.10
+
+74.33
+
+1.67
+
+.3323
+
+1.33
+
+44.67
+
+.20
+
+73.67
+
+1.00
+
+.5811
+
+1.24
+
+33.00
+
+Table S17: 
+Complete RouterV2 
+ sweep on the four
+available benchmarks. The sweep positions the scalar router relative
+to the reinspection backend studied here.
+
+Appendix G 
+Boundary Regimes and Qualitative Examples
+
+G.1 
+MMVP and Diagram+Table
+
+Table 
+S11
+ contains the complete matched controls.
+On MMVP, localized and repeat-original both reach 75.33, so the gain
+over direct is a generic reconsideration effect. On Diagram+Table,
+repeat-original (80.47) exceeds localized reinspection (79.94), and
+localized repair (3.47) nearly balances harm (3.32). These results
+bound the localization claim when evidence depends on global relations.
+
+G.2 
+OCR_CC Category Decomposition
+
+Table 
+S18
+ gives category-level accuracy and paired
+repair–harm statistics, including the targeted union.
+
+Category
+
+Direct
+
+Active
+
+Repair
+
+Harm
+
+Repeat
+
+Advertising/product
+
+1558
+
+87.93
+
+88.32
+
+3.47
+
+3.08
+
+0.39
+
+.6208
+
+88.06
+
+Book/map/poster
+
+1555
+
+89.90
+
+90.10
+
+2.44
+
+2.25
+
+0.19
+
+.8151
+
+89.65
+
+Text recognition
+
+1198
+
+87.65
+
+87.81
+
+2.92
+
+2.75
+
+0.17
+
+.9036
+
+87.06
+
+License plate
+
+851
+
+89.42
+
+90.83
+
+2.23
+
+0.82
+
+1.41
+
+.0290
+
+89.54
+
+Phone/address
+
+577
+
+90.47
+
+92.20
+
+2.60
+
+0.87
+
+1.73
+
+.0414
+
+89.43
+
+Targeted union
+
+1428
+
+89.85
+
+91.39
+
+2.38
+
+0.84
+
+1.54
+
+.0016
+
+89.50
+
+Broad remainder
+
+4311
+
+88.56
+
+88.82
+
+2.95
+
+2.69
+
+0.26
+
+.5213
+
+88.36
+
+Table S18: 
+OCR_CC decomposition. The targeted union is license
+plate plus phone/address. Active versus repeat-original 
+-values are
+.0003 for the targeted union and .2440 for the broad remainder.
+
+Figure S3: 
+Eight paired qualitative cases. The first two rows show
+accurate localization that repairs an incorrect direct answer. The last
+two rows show localization failures that overturn a correct direct
+answer. The failures include wrong or uninformative crops and crops that
+omit the reference object required by a relational question. Each panel
+shows the predicted box, the corresponding crop without the box overlay,
+and all four answer options. Green marks the correct answer, orange an
+incorrect direct answer, and red an incorrect active answer. “Polychr.”
+abbreviates “polychromatic.”
+
+Appendix H 
+Complete Clean Matched-Control Replication
+
+The original controls differ from localized inference in their second-view
+cue and physical crop dimensions. The clean replication holds both fixed
+on the entire original detail-centric cohort. All 191 V
+, 800 HR-4K,
+and 800 HR-8K questions remain, including native HR option orderings.
+The saved Qwen boxes are fixed. No new localization, margin selection,
+seed selection, or correctness-based filtering is performed.
+Table 
+S19
+ reports every condition.
+
+Condition
+
+V
+
+HR-4K
+
+HR-8K
+
+Pooled
+
+191
+
+800
+
+800
+
+1791
+
+Scenes
+
+191
+
+151
+
+151
+
+342
+
+Direct
+
+79.06
+
+71.12
+
+67.38
+
+70.30
+
+Local.
+
+89.53
+
+72.00
+
+65.88
+
+71.13
+
+Repeat
+
+78.01
+
+61.00
+
+68.00
+
+65.94
+
+Masked
+
+78.01
+
+61.38
+
+68.00
+
+66.11
+
+Center
+
+76.96
+
+72.00
+
+63.62
+
+68.79
+
+Rnd. mean
+
+78.01
+
+70.91
+
+65.47
+
+69.24
+
+Table S19: 
+Complete clean replication. Masked repeat uses the localized invalid-box fallback policy. Random mean averages four fixed positions per question. HR scene components are shared across resolutions.
+
+H.1 
+Inputs and Geometry
+
+Each two-image answer uses the same neutral second-view cue,
+
+[A second visual view is shown next.]
+
+The question, choices, native chat template, greedy eight-token decoding,
+and frozen Qwen2.5-VL-7B-Instruct answerer are identical across conditions.
+The inference seed is 20261025, with batch size one and bfloat16 precision.
+Center and all four random crops retain the actual expanded localized
+width and height. Per-question checks verify physical dimensions,
+processor grids, and post-expansion text/token hashes. The crops are
+extracted from unannotated original pixels. An overlay appears only in
+the explanatory figure, never in a model input.
+
+Center places the matched rectangle at the image center. Random positions
+are drawn from the valid top-left-coordinate range using a metadata-only
+seed containing the study, benchmark family, question ID, and realization.
+Paired HR resolutions use the same random uniforms at their native sizes.
+All four realizations are evaluated. Invalid localized crops, geometry
+controls, and masked repeats fall back to the fresh direct input. Always
+repeat supplies two originals regardless of source validity. Thus both
+repeat policies are visible without excluding invalid localization.
+
+There are 1,734 valid sources and 57 invalid sources among 1,791 questions.
+Identical deterministic inputs can reuse one generated answer with an
+explicit provenance alias. The nine semantic conditions give 16,119
+records, not 16,119 independent examples. After completion, 216 fixed
+condition-level checks with preprocessing and feature caches disabled
+reproduce every raw answer and input trace. Throughput from the cached
+accuracy run is not used as a latency measurement.
+
+H.2 
+Primary and Benchmark-Level Inference
+
+The primary estimand is localized accuracy minus each control on all
+1,791 questions. Bootstrap and sign-flip units are the 342 connected
+scenes. The four pooled contrasts share a Holm family
+(Table 
+S20
+). Benchmark-level contrasts form a
+separate twelve-test family (Table 
+S21
+).
+Intervals are pointwise and all tests are two-sided. Correction is
+within each stated family, without a project-wide error-rate guarantee.
+The protocol was fixed before these new predictions but followed
+inspection of the earlier study. It is an adaptive replication using
+existing public test questions.
+
+Comparison
+
+95% CI
+
+Holm
+
+Pooled/Repeat
+
+5.19
+
+[2.54, 7.88]
+
+0.00010
+
+0.00040
+
+Pooled/Masked
+
+5.03
+
+[2.42, 7.68]
+
+0.00010
+
+0.00040
+
+Pooled/Center
+
+2.35
+
+[0.63, 4.23]
+
+0.01150
+
+0.01520
+
+Pooled/Rnd. mean
+
+1.90
+
+[0.52, 3.40]
+
+0.00760
+
+0.01520
+
+Table S20: 
+Four pooled primary localized-minus-control tests. Each displayed group has its own Holm family. Intervals and differences are percentage points.
+
+Comparison
+
+95% CI
+
+Holm
+
+V
+/Repeat
+
+11.52
+
+[5.24, 17.80]
+
+0.00050
+
+0.00400
+
+V
+/Masked
+
+11.52
+
+[5.24, 17.80]
+
+0.00050
+
+0.00400
+
+V
+/Center
+
+12.57
+
+[6.28, 18.85]
+
+0.00030
+
+0.00270
+
+V
+/Rnd. mean
+
+11.52
+
+[5.76, 17.28]
+
+0.00015
+
+0.00150
+
+HR-4K/Repeat
+
+11.00
+
+[6.47, 15.64]
+
+0.00005
+
+0.00060
+
+HR-4K/Masked
+
+10.62
+
+[6.25, 15.16]
+
+0.00005
+
+0.00060
+
+HR-4K/Center
+
+0.00
+
+[-2.73, 2.68]
+
+1.0000
+
+1.0000
+
+HR-4K/Rnd. mean
+
+1.09
+
+[-0.77, 3.24]
+
+0.31493
+
+1.0000
+
+HR-8K/Repeat
+
+-2.12
+
+[-5.37, 1.28]
+
+0.25139
+
+1.0000
+
+HR-8K/Masked
+
+-2.12
+
+[-5.37, 1.28]
+
+0.25139
+
+1.0000
+
+HR-8K/Center
+
+2.25
+
+[-0.37, 4.92]
+
+0.11564
+
+0.69387
+
+HR-8K/Rnd. mean
+
+0.41
+
+[-1.59, 2.50]
+
+0.72076
+
+1.0000
+
+Table S21: 
+Twelve benchmark-level localized-minus-control tests. Each displayed group has its own Holm family. Intervals and differences are percentage points.
+
+The pooled advantage survives all four primary controls. Benchmark-level
+effects are heterogeneous. V
+ exceeds every control, HR-4K ties
+center, and HR-8K has a negative localized-minus-repeat estimate. The
+clean direct comparison is a different estimand. Its pooled repair and
+harm counts are 91 and 76, with a 0.84-point net gain and an interval
+including zero (Table 
+S22
+). This distinction
+prevents a control-surviving localization contribution from being
+mistaken for significant aggregate improvement over direct inference.
+
+Benchmark
+
+Repair/Harm
+
+95% CI
+
+Holm
+
+V
+
+28/8
+
+10.47
+
+[4.71, 16.23]
+
+0.00460
+
+HR-4K
+
+33/26
+
+0.88
+
+[-1.66, 3.73]
+
+1.0000
+
+HR-8K
+
+30/42
+
+-1.50
+
+[-4.70, 1.54]
+
+1.0000
+
+Pooled
+
+91/76
+
+0.84
+
+[-1.09, 2.83]
+
+1.0000
+
+Table S22: 
+Clean active versus fresh direct. Repair and harm are counts, not rates. The four utility tests form one Holm family.
+
+H.3 
+Random Realizations and Validity Sensitivity
+
+Table 
+S23
+ gives all random accuracies, and
+Table 
+S24
+ reports all sixteen per-realization
+contrasts. The primary mean-random comparison pools repeated binary
+outcomes with their original scene labels. It does not round fractional
+correctness or treat realizations as independent examples. Although the
+mean-random primary contrast is significant, no pooled individual-seed
+contrast survives the larger sixteen-test family.
+
+Benchmark
+
+S0
+
+S1
+
+S2
+
+S3
+
+Mean
+
+V
+
+79.06
+
+75.92
+
+78.01
+
+79.06
+
+78.01
+
+HR-4K
+
+70.62
+
+71.00
+
+71.25
+
+70.75
+
+70.91
+
+HR-8K
+
+65.50
+
+66.88
+
+64.75
+
+64.75
+
+65.47
+
+Pooled
+
+69.24
+
+69.68
+
+69.07
+
+68.96
+
+69.24
+
+Table S23: 
+All clean random-crop realizations. These positions are fixed by metadata-only seeds. Repeated crops do not increase the number of independent scenes.
+
+Comparison
+
+95% CI
+
+Holm
+
+V
+/S0
+
+10.47
+
+[4.19, 16.75]
+
+0.00135
+
+0.01755
+
+V
+/S1
+
+13.61
+
+[7.33, 19.90]
+
+0.00010
+
+0.00160
+
+V
+/S2
+
+11.52
+
+[5.24, 17.80]
+
+0.00055
+
+0.00825
+
+V
+/S3
+
+10.47
+
+[4.71, 16.23]
+
+0.00080
+
+0.01120
+
+HR-4K/S0
+
+1.38
+
+[-0.67, 3.63]
+
+0.26469
+
+1.0000
+
+HR-4K/S1
+
+1.00
+
+[-1.05, 3.32]
+
+0.44013
+
+1.0000
+
+HR-4K/S2
+
+0.75
+
+[-1.53, 3.29]
+
+0.62632
+
+1.0000
+
+HR-4K/S3
+
+1.25
+
+[-0.57, 3.33]
+
+0.27144
+
+1.0000
+
+HR-8K/S0
+
+0.38
+
+[-1.64, 2.55]
+
+0.81531
+
+1.0000
+
+HR-8K/S1
+
+-1.00
+
+[-3.19, 1.12]
+
+0.42803
+
+1.0000
+
+HR-8K/S2
+
+1.12
+
+[-1.29, 3.68]
+
+0.43043
+
+1.0000
+
+HR-8K/S3
+
+1.12
+
+[-1.11, 3.55]
+
+0.40108
+
+1.0000
+
+Pooled/S0
+
+1.90
+
+[0.46, 3.41]
+
+0.01065
+
+0.11714
+
+Pooled/S1
+
+1.45
+
+[-0.05, 3.02]
+
+0.06925
+
+0.62322
+
+Pooled/S2
+
+2.07
+
+[0.41, 3.86]
+
+0.01880
+
+0.18799
+
+Pooled/S3
+
+2.18
+
+[0.65, 3.80]
+
+0.00725
+
+0.08700
+
+Table S24: 
+All sixteen localized-minus-individual-random comparisons, corrected together. Pooled individual-seed tests do not survive this family, despite the significant four-random-mean primary contrast.
+
+The valid-source sensitivity in Table 
+S25
+ conditions
+on localization validity, not correctness. It is secondary because
+conditioning changes the population and omits acquisition failures.
+All primary analyses retain the full cohort.
+
+Comparison
+
+95% CI
+
+Holm
+
+Masked
+
+5.19
+
+[2.51, 7.95]
+
+0.00035
+
+0.00105
+
+Center
+
+2.42
+
+[0.61, 4.37]
+
+0.01055
+
+0.01650
+
+Rnd. mean
+
+1.96
+
+[0.52, 3.52]
+
+0.00825
+
+0.01650
+
+Table S25: 
+Valid-source pooled sensitivity on 1,734 questions in 331 scenes. Holm correction covers these three secondary contrasts. This subset does not replace the full-cohort primary result.
+
+Appendix I 
+Question Conditioning and Object-Level Controls
+
+Uniform random positions test generic magnification, but a question-blind
+selector can still prefer plausible foreground objects. We therefore use
+an image-only Faster R-CNN ResNet-50-FPN-v2 detector and a question-blind
+version of the same Qwen grounder. Neither receives the question, choices,
+answer, or target annotations. Four fixed detector realizations are
+evaluated. Full controls use the selected region’s extent. Shape controls
+retain the question-conditioned crop dimensions at the blind location.
+Table 
+S26
+ reports the complete eight-test family.
+On V
+, all four alternatives trail question-conditioned crops.
+These results concern the tested selectors and do not establish
+superiority to every possible question-independent proposal method.
+
+Benchmark/control
+
+95% CI
+
+Holm
+
+V
+/obj. full
+
+11.39
+
+[5.76, 17.02]
+
+0.00020
+
+0.00160
+
+V
+/obj. shape
+
+10.60
+
+[5.24, 16.10]
+
+0.00035
+
+0.00245
+
+V
+/blind full
+
+10.99
+
+[4.71, 17.28]
+
+0.00145
+
+0.00810
+
+V
+/blind shape
+
+9.95
+
+[4.19, 15.71]
+
+0.00135
+
+0.00810
+
+HR-4K/obj. full
+
+1.62
+
+[-2.35, 5.49]
+
+0.45903
+
+0.97195
+
+HR-4K/obj. shape
+
+2.00
+
+[-1.66, 5.71]
+
+0.32398
+
+0.97195
+
+HR-4K/blind full
+
+1.50
+
+[-2.27, 5.26]
+
+0.60724
+
+0.97195
+
+HR-4K/blind shape
+
+3.00
+
+[-0.52, 6.70]
+
+0.17957
+
+0.71826
+
+Table S26: 
+Complete object-level and same-Qwen-grounder blind comparisons. Eight tests across V* and HR-4K form one family. Detector conditions average four realizations.
+
+I.1 
+HR Same-Grounder Intervention
+
+Both HR query and blind boxes are generated by InternVL3-8B. The study
+contains all 200 original HR-4K questions, 177 raw image files, and 151
+connected scenes. There are 200 query-grounding calls and 177 blind-image
+calls. The grounder receives
+
+Please provide the bounding box coordinate of the region this sentence
+describes: <ref>[reference]</ref>
+
+The query reference is the question stem with trailing punctuation removed.
+The blind reference is exactly “the most visually salient foreground object
+in the image.” Both use the same parser, accepting fractions or legal
+thousand-scale coordinates with each extent greater than five normalized
+units. Both receive a 5% image-relative margin and clipping. Blind shape
+uses query dimensions at the raw blind-box center. It requires both boxes
+to be valid and otherwise uses the original-only fallback.
+The blind result is reused only for questions sharing that image.
+The answerers remain fixed and use the same final question and options.
+Tables 
+S27
+ and 
+S28
+ give all
+conditions and six primary contrasts.
+
+Answerer
+
+Query
+
+Blind
+
+Shape
+
+Repeat
+
+LLaVA
+
+51.00
+
+39.50
+
+42.00
+
+49.00
+
+MiniCPM
+
+66.00
+
+62.50
+
+60.50
+
+61.50
+
+Phi
+
+52.00
+
+42.50
+
+44.00
+
+41.50
+
+Table S27: 
+HR-4K same-grounder intervention on 200 questions in 151 scenes. Both query-conditioned and question-blind boxes come from InternVL3-8B. Shape controls retain query dimensions at blind locations.
+
+Comparison
+
+95% CI
+
+Holm
+
+LLaVA/full
+
+11.50
+
+[5.34, 17.73]
+
+0.00060
+
+0.00300
+
+LLaVA/shape
+
+9.00
+
+[3.50, 14.63]
+
+0.00365
+
+0.01367
+
+MiniCPM/full
+
+3.50
+
+[-0.96, 8.10]
+
+0.19544
+
+0.19544
+
+MiniCPM/shape
+
+5.50
+
+[2.30, 9.19]
+
+0.00342
+
+0.01367
+
+Phi/full
+
+9.50
+
+[4.52, 14.84]
+
+0.00045
+
+0.00270
+
+Phi/shape
+
+8.00
+
+[2.86, 13.40]
+
+0.00565
+
+0.01367
+
+Table S28: 
+Six primary HR query-minus-blind tests with a common grounder. Holm correction covers both blind controls for all three answerers.
+
+Query boxes are valid for 143 of 200 questions. Blind boxes are valid for
+127 question-weighted cases, corresponding to 114 of 177 image files.
+The full-population effect therefore combines acquisition validity and
+selected content. The both-valid subset contains 100 questions in 85
+scenes. Its unadjusted sensitivities appear in
+Table 
+S29
+. For shape matching, raw scene-level
+
+-values are 0.0742, 0.0391, and 0.0412 for LLaVA, MiniCPM, and Phi.
+These subset tests are distinct from the significant full-population
+family and are not substituted for it.
+
+Comparison
+
+95% CI
+
+Raw 
+
+LLaVA/full
+
+14.00
+
+[4.85, 23.40]
+
+0.00910
+
+LLaVA/shape
+
+10.00
+
+[0.00, 20.00]
+
+0.07425
+
+MiniCPM/full
+
+5.00
+
+[-1.98, 12.24]
+
+0.26685
+
+MiniCPM/shape
+
+7.00
+
+[1.90, 13.00]
+
+0.03906
+
+Phi/full
+
+14.00
+
+[6.48, 22.00]
+
+0.00090
+
+Phi/shape
+
+10.00
+
+[1.94, 18.37]
+
+0.04120
+
+Table S29: 
+Unadjusted both-valid sensitivity on 100 questions in 85 scenes. This post-acquisition subset separates some content differences from validity changes but does not identify all source effects.
+
+The complementary HR geometry study matches center and four random
+controls to the InternVL query boxes themselves
+(Table 
+S30
+). Query crops exceed mean random for all
+three answerers, while center contrasts remain inconclusive. Thus
+question-conditioned acquisition has useful relative effects on HR, but
+the data do not establish a universally superior crop source or a
+uniform advantage over every geometry control.
+
+Comparison
+
+95% CI
+
+Holm
+
+LLaVA/Center
+
+4.00
+
+[-0.52, 8.82]
+
+0.15344
+
+0.30688
+
+LLaVA/Rnd. mean
+
+8.62
+
+[4.15, 13.45]
+
+0.00055
+
+0.00275
+
+MiniCPM/Center
+
+3.50
+
+[0.00, 7.11]
+
+0.09229
+
+0.27686
+
+MiniCPM/Rnd. mean
+
+4.88
+
+[1.70, 8.33]
+
+0.00575
+
+0.02300
+
+Phi/Center
+
+4.00
+
+[-1.00, 9.05]
+
+0.16949
+
+0.30688
+
+Phi/Rnd. mean
+
+9.75
+
+[5.17, 14.68]
+
+0.00010
+
+0.00060
+
+Table S30: 
+InternVL-source HR controls matched to its own geometry. The six source-minus-center/random-mean tests share one Holm family. All center comparisons remain inconclusive.
+
+I.2 
+Same-Image Question Shuffle
+
+The shuffle diagnostic uses 18 distinct HR-4K images with usable boxes for
+multiple questions. A target question and its donor question refer to
+byte-identical image content. Thirty-nine question IDs and four native
+option cycles yield 156 option instances per condition, with three
+conditions and 468 answer records. The independent unit remains the
+image. Own-question crops reach 53.21%, shuffled-question crops 51.28%,
+and shape-matched shuffled crops 58.33%. The two scene sign-flip
+
+-values are 0.7832 and 0.3740, with Holm values 0.7832 and 0.7480.
+This small experiment detects no question-specific effect. It does not
+establish equivalence, and it does not replace the larger blind and
+object-level interventions.
+
+Appendix J 
+Cross-Answerer Sources and Crop Framing
+
+J.1 
+Models and Coordinate Conventions
+
+The added frozen answerers use the official checkpoints
+
+llava-hf/llava-onevision-qwen2-7b-ov-hf
+,
+
+openbmb/MiniCPM-V-4
+, and
+
+microsoft/Phi-3.5-vision-instruct
+.
+Their pinned revisions are
+
+0d50680527681998e456c7b78950205bedd8a068
+,
+
+6f69a8235885be89608f3a71ffd40695b379e1e7
+, and
+
+12b77fb40b63a2c73c68243d3f767aab688a1b2a
+, respectively.
+Each uses its native image processor and chat template, bfloat16,
+greedy decoding, at most 64 grounding tokens, and at most eight answer
+tokens. Phi uses 
+num_crops=4
+ for every condition. LLaVA and
+MiniCPM retain their checkpoint-nat
