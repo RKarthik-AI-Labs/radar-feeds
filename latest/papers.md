@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-03 (IST)
 
-Generated 2026-12-02 23:18 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 32 new topic matches · 16 other new cs.IR · 72 seen in earlier runs.
+Generated 2026-12-03 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 32 new topic matches · 16 other new cs.IR · 70 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (32), highest score first
@@ -334,7 +334,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Symbolic Category Entropy: A New Entropy Metric for Order-Sensitive Narrative Semantics — https://arxiv.org/abs/2612.02310
 - OpenEmbed: A Family of Frontier Multimodal Embedding Models with Open Data, Code, and Weights — https://arxiv.org/abs/2612.02432
 
-## Already listed on an earlier day, still inside the look-back window (72)
+## Already listed on an earlier day, still inside the look-back window (70)
 - LaunderBench: A Controlled Diagnostic of Provenance Use and Handoffs in LLM Research Agents — https://arxiv.org/abs/2611.38579 (score 14)
 - Aligning Tool Descriptions and Implementations to Detect Prompt Injections in LLM Agents — https://arxiv.org/abs/2611.39112 (score 11)
 - Video Harness: Evidence-Constrained Video Editing with Agentic Search — https://arxiv.org/abs/2611.39366 (score 10)
@@ -362,7 +362,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - ANTIDOTE: A Defense Harness for Retrieval Diversification and Evidence Consolidation in Agentic Recommender Systems — https://arxiv.org/abs/2611.40294 (score 7)
 - Orchestration reliability and failure modes of tool-using LLM agents for manufacturing decision support — https://arxiv.org/abs/2611.41691 (score 7)
 - Do AI Assistants Fetch Empty Pages More? A Pre-Specified Log Study of ChatGPT-User Fetches, Referred Visits and Index Crawls on a Long-Tail Site — https://arxiv.org/abs/2611.41860 (score 7)
-- Real2Worlds2Real: Scaling Self-Improving Agentic Real2Sim2Real for Robot Manipulation — https://arxiv.org/abs/2611.31098 (score 6)
 - SafeCasa: A Benchmark Dataset for Physical Safety in Household Robotic Manipulation — https://arxiv.org/abs/2611.38430 (score 6)
 - Robo3D-VLM: Grounding Embodied Reasoning in 3D for Robotic Manipulation — https://arxiv.org/abs/2611.38702 (score 6)
 - GapAttack: Beyond Target Alignment in Multi-Modal Adversarial Attacks — https://arxiv.org/abs/2611.39045 (score 6)
@@ -373,7 +372,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Where to Look and at What Precision: Action-Conditioned Visual Allocation for Robot Manipulation — https://arxiv.org/abs/2611.39803 (score 6)
 - Point-and-Shoot Targeting for Efficient Neurosurgical Trajectory Planning in Mobile Augmented Reality — https://arxiv.org/abs/2611.39957 (score 6)
 - Poisoning the Evidence: Document and Data Attacks on LLM-driven Retrieval-Assisted Analytical Process-Property Model Generation — https://arxiv.org/abs/2611.40001 (score 6)
-- Harness^2: Building Robotic Harnesses with a VLM Harness for Fine-Grained Manipulation — https://arxiv.org/abs/2611.41846 (score 6)
 - Eq.Bot: Model-Agnostic Canonicalization for Equivariant Robotic Manipulation — https://arxiv.org/abs/2611.40348 (score 6)
 - SieveVL: A Sub-Billion Dual-Granularity Evidence Reranker and Localizer for Multimodal Retrieval-Augmented Generation — https://arxiv.org/abs/2611.40413 (score 6)
 - RoboMATCH: Monitoring-Augmented Task and Control Hierarchy for Adaptive Multi-Timescale Coordination in Generalist Robot Manipulation — https://arxiv.org/abs/2611.40428 (score 6)
