@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-04 (IST)
 
-Generated 2026-12-04 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 28 new topic matches · 9 other new cs.IR · 106 seen in earlier runs.
+Generated 2026-12-04 01:25 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 28 new topic matches · 9 other new cs.IR · 105 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (28), highest score first
@@ -287,7 +287,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Rebalance to Retrieve: Closed-Loop Semantic Supplementation for Image-Text Matching — https://arxiv.org/abs/2612.04324
 - FlashRetrieve: Ultrafast and High-Throughput Sparse Retrieval using GPU Acceleration — https://arxiv.org/abs/2612.04332
 
-## Already listed on an earlier day, still inside the look-back window (106)
+## Already listed on an earlier day, still inside the look-back window (105)
 - Who Gets Cited? A Game-Theoretic Approach to Generative Engine Optimization — https://arxiv.org/abs/2612.00972 (score 21)
 - What Do Evaluations of LLM Defenses Report? An Audit of Papers on Jailbreak and Prompt Injection Defenses — https://arxiv.org/abs/2612.00254 (score 16)
 - MedResearch: A Screening-Guided Agent for Medical Deep Research — https://arxiv.org/abs/2612.01212 (score 11)
@@ -346,7 +346,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Different Threats Leave Different Traces: Conformal Multi-Expert Detection of Adversarial Attacks on Detection Transformers — https://arxiv.org/abs/2612.01937 (score 6)
 - Supervise, Intervene, Improve: Interface Design for Human Oversight of Multiple Autonomous Robot Manipulators — https://arxiv.org/abs/2612.02316 (score 6)
 - AETHON: Deterministic Pre-Inference Defense for LLM Prompt Injection — https://arxiv.org/abs/2612.02318 (score 6)
-- Toryx Stratum: Evidence Selection for Local Multi-Document QA — https://arxiv.org/abs/2611.39207 (score 4)
 - The Revision Is the Evidence: Evolution-Aware Retrieval for Auditing 5G Security Standards — https://arxiv.org/abs/2611.39386 (score 4)
 - OmniPreRank: Progressive Computation Reuse for Pre-Ranking as a Step towards Unified Ranking — https://arxiv.org/abs/2611.40289 (score 4)
 - Trust Matters: Unbiased Interleaving for Ranker Selection Under User Trust Bias — https://arxiv.org/abs/2611.41307 (score 4)
