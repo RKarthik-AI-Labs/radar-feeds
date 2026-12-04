@@ -1,0 +1,5385 @@
+Rethinking Cross-View Geo-Localization: A Probabilistic Motivation
+https://arxiv.org/abs/2612.02623
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Rethinking Cross-View Geo-Localization: A Probabilistic Motivation
+
+Zonglin Lyu
+1
+
+  
+
+Xiaohan Zhang
+2
+
+  
+
+Yancheng Zhang
+1
+
+Affiliation: 
+Guangyu Sun
+1
+
+  
+
+Safwan Wshah
+2
+
+  
+
+Chen Chen
+1
+
+Affiliation: 
+1
+University of Central Florida
+
+  
+
+2
+University of Vermont
+
+Abstract
+
+Cross-view geo-localization (CVGL) matches a street-view query, typically a panorama, to a geo-tagged satellite reference image of the same location. Existing methods primarily address the severe viewpoint gap between the two modalities, but pay much less attention to appearance variation caused by weather and daylight. We model a CVGL image as 
+, where 
+ is an image formation function and 
+ denotes location-preserving content, 
+ viewpoint, 
+ appearance, and 
+ residual nuisance. This formulation clarifies the learning objective: preserve information about 
+ while reducing sensitivity to the remaining factors. This probabilistic view motivates ProbInfoNCE, which replaces the shared temperature in InfoNCE with a learned pair-dependent scale to account for sample-dependent ambiguity during training. We also introduce CAV-Geo, a large-scale global dataset with appearance variation, with 256K street-view locations and 440K satellite-view images. CAV-Geo further includes a cross-continental split designed to evaluate out-of-distribution generalization. It is the largest CVGL benchmark with explicit weather and daylight variation, and its cross-continental protocol provides a substantially more challenging evaluation setting than existing standard splits. With the same DINOv3 initialization, ProbInfoNCE improves R@1 over InfoNCE by 
+ on VIGOR cross-area and 
+ on CVACT
+CVUSA. Appearance augmentation with dual-matrix training and query-to-query alignment further improves R@1 on original VIGOR cross-area queries by 
+ relative to ProbInfoNCE trained without appearance augmentation. All percentage gains in this paper are computed as ratios to their stated baselines. Project is available 
+here
+.
+
+1 
+Introduction
+
+Cross-view geo-localization (CVGL) estimates the location of street-view images, usually panoramas, by matching them against a reference database of geo-tagged satellite imagery 
+(
+Wilson et al., 2024
+)
+. CVGL is usually optimized by contrastive objectives such as InfoNCE 
+(
+van den Oord et al., 2018
+; 
+Deuser et al., 2023
+)
+, which bring matching latent embeddings closer while pushing unmatched pairs apart. Unlike same-view geo-localization 
+(
+Berton et al., 2022
+)
+, CVGL introduces a drastic geometric mismatch: a positive query-reference pair corresponds to the same place but is observed from radically different viewpoints, such as ground and aerial views. Beyond this viewpoint difference, a significant practical challenge arises from environmental domain shifts, yet most recent CVGL methods 
+(
+Zhang et al., 2023b
+; 
+Zhang et al., 2026
+; 
+Ye et al., 2024
+; 
+Deuser et al., 2023
+; 
+Zhu et al., 2021
+)
+ assume both views are captured under ideal, clear-weather conditions. However, real-world ground query images are frequently subject to appearance variations due to weather and daylight. Consequently, the CVGL model must robustly match the distorted ground query to the reference satellite imagery despite these variations, which remains a primary hurdle for reliable real-world localization.
+
+To reason about this challenge, we consider CVGL image formation in terms of location-preserving content, viewpoint, appearance, and other nuisance factors. Specifically, 
+we write the image formation process as 
+ to provide a probabilistic motivation for our training design
+, where 
+ denotes location-preserving content, 
+ viewpoint, 
+ appearance, and 
+ residual nuisance. A positive query–reference pair shares a location, so its expected squared embedding distance measures the feature disagreement that retrieval must overcome. Under conditional independence, this distance decomposes into 
+query-side variation
+, 
+reference-side variation
+, and 
+cross-view mismatch
+ (Section 
+3.2
+). While the cross-view mismatch is the standard problem that CVGL handles, the other two terms are often overlooked. The query-side and reference-side variation can be due to 
+. For example, the variation in viewpoint 
+ can be the result of the FOV of the camera or whether an equirectangular panorama or perspective crops are used 
+(
+Zhang et al., 2026
+)
+. The variation in appearance 
+ alters texture and color statistics across weather or times of day. The residual nuisance 
+ captures other domain-specific artifacts such as the camera sensor. None of these factors changes the location 
+, but each relates to the difficulty of retrieval.
+
+Figure 1: 
+Illustration of our model structure (
+left
+) and comparison between InfoNCE and ProbInfoNCE (
+right
+). Standard InfoNCE applies cross-entropy losses to cosine similarities scaled by a learnable 
+ shared across all samples. We predict the scales in a sample-adaptive way via a lightweight MLP to handle query-side and reference-side variation.
+
+This perspective clarifies the role of common methodologies. Hard negative mining 
+(
+Deuser et al., 2023
+)
+ encourages separation from confusable reference locations. Recent methods such as PanoBEV 
+(
+Ye et al., 2024
+)
+ and Geo
+2
+ 
+(
+Zhang et al., 2026
+)
+ tackle the internal viewpoint variation of the query by introducing new views simulated by image transforms (details in Section 
+3.2
+). However, these approaches mainly handle variation through data sampling or deterministic transformations, rather than explicitly modeling the reliability of individual samples. This is important because many recent CVGL methods are optimized with contrastive objectives such as InfoNCE 
+(
+van den Oord et al., 2018
+; 
+Deuser et al., 2023
+)
+, where a single temperature is shared by all query-reference pairs. Such a shared-temperature formulation does not explicitly account for sample-dependent ambiguity, even though some images may be intrinsically more ambiguous due to variations in viewpoint, appearance, or residual nuisance factors. For example, a query may be degraded by adverse weather, low illumination, or camera artifacts. Motivated by this observation, we propose 
+ProbInfoNCE
+, 
+a sample-adaptive contrastive loss
+ that learns pair-dependent temperatures to account for query-side and reference-side ambiguity during training.
+As shown in Fig. 
+1
+, we retain deterministic query and reference embeddings and learn scalar scores to modulate their contrastive similarities. Specifically, a lightweight MLP with a softplus activation predicts individual scores, 
+ and 
+, from the extracted features. 
+ is used as the temperature of InfoNCE loss, where 
+ ensures numerical stability (details in Section 
+3.3
+).
+
+The same perspective also highlights a crucial limitation of existing CVGL datasets. The query images are collected during the day 
+under well-lit, clear weather conditions
+, resulting in a lack of variation in appearance 
+, whereas real-world applications usually encounter changes in weather and daylight. 
+Clear-weather daytime evaluation alone does not establish robustness to weather and daylight changes
+. Collecting real observations of the same locations across these conditions is extremely challenging, requiring repeated, geographically aligned acquisition. Recent work 
+(
+Zhang and Zhu, 2024
+)
+ attempted to address this by applying simple synthetic augmentations to simulate environmental degradations, but failed to synthesize photorealistic ground imagery under severe weather conditions. Diffusion-based editing 
+(
+Ho et al., 2020
+; 
+Rombach et al., 2022
+; 
+Black Forest Labs et al., 2025
+)
+ can generate photorealistic weather and daylight variants. We assess whether the edits preserve location cues using visual inspection, SIFT, CLIP, and DINOv3 comparisons (Appendix 
+E
+). 
+We use these variants for appearance augmentation, providing same-location positives under different weather and daylight conditions to encourage robustness to query-side variation
+. Moreover, we curate a global dataset based on VIGOR 
+(
+Zhu et al., 2021
+)
+ and DRESS 
+(
+Xia et al., 2025
+)
+ to include 11 cities from all inhabited continents and introduce a cross-continental setting (see Tab. 
+1
+).
+
+Contribution.
+ 
+(1) Probabilistic interpretation framework.
+ We introduce a probabilistic framework for interpreting query-side variation, reference-side variation, and cross-view mismatch in CVGL (Section 
+3.2
+). It clarifies the roles of existing methods and motivates ProbInfoNCE and appearance augmentation. 
+(2) Sample-adaptive contrastive loss.
+ We propose ProbInfoNCE, which learns pair-dependent temperatures with deterministic embeddings. 
+Compared with InfoNCE using the same DINOv3 initialization
+, ProbInfoNCE improves R@1 by 
+5.1
+% on VIGOR cross-area and 
+13.6
+% on CVACT
+CVUSA (Section 
+5.2
+ and Appendix 
+A
+). 
+(3) Appearance augmentation.
+ We propose appearance augmentation to introduce weather and daylight changes, enhancing R@1 on VIGOR cross-area by 
+3.0
+% (Section 
+5.2
+). 
+(4) Global dataset with appearance variation.
+ Based on VIGOR 
+(
+Zhu et al., 2021
+)
+ and DRESS 
+(
+Xia et al., 2025
+)
+, we introduce CAV-Geo, a global 
+C
+ross-view 
+A
+ppearance 
+V
+ariation 
+Geo
+-localization dataset with weather and daylight variation and a challenging cross-continental split. All percentage improvements are relative to the stated baseline: 
+.
+
+2 
+Related Works
+
+Cross-view geo-localization.
+
+Cross-view geo-localization aims to identify, for a given query street-view image, the satellite image in a reference set that corresponds to the same location. Most prior work focuses on reducing the severe geometric gap between ground imagery and aerial imagery. Early methods exploit approximate azimuth correspondence between the two views 
+(
+Shi et al., 2019
+; 
+Yang et al., 2021
+; 
+Shi et al., 2020
+; 
+Zhang et al., 2023b
+; 
+Zhang et al., 2024
+; 
+Zhu et al., 2021
+; 
+Zhu et al., 2022
+)
+. For instance, SAFA 
+(
+Shi et al., 2019
+)
+ applies a polar transform to warp aerial images toward the panoramic domain and then aggregates multiple spatial embeddings, while GeoDTR 
+(
+Zhang et al., 2023b
+; 
+Zhang et al., 2024
+)
+ explicitly disentangles geometric layout descriptors from raw appearance features to improve same-area and cross-area generalization. Moreover, TransGeo 
+(
+Zhu et al., 2022
+)
+ and L2LTR 
+(
+Yang et al., 2021
+)
+ introduced the transformer architecture to capture the global correspondence between two views. Another line of work couples retrieval with cross-view generation: CDE 
+(
+Toker et al., 2021
+)
+ jointly learns satellite-to-street synthesis and localization in a multi-task architecture, showing that synthesis can regularize retrieval features. More recent methods simplify or enrich the retrieval pipeline in different ways. Sample4Geo 
+(
+Deuser et al., 2023
+)
+ relies on symmetric InfoNCE with hard negative sampling in a lightweight retrieval framework. Building upon that, PanoBEV 
+(
+Ye et al., 2024
+)
+ converts panoramas into bird’s-eye-view representations and performs collaborative retrieval with both street-view and BEV branches. Geo
+2
+ 
+(
+Zhang et al., 2026
+)
+ further leverages geometric foundation models such as VGGT 
+(
+Wang et al., 2025
+)
+ to build a shared geometry-aware latent space and jointly address geo-localization and bidirectional cross-view synthesis.
+
+CVGL under appearance changes.
+ Compared with geometric alignment, robustness to appearance shift remains much less explored. 
+Zhang and Zhu (2024)
+ provide a robustness benchmark by introducing 16 corruption types on CVUSA and CVACT, revealing substantial degradation under adverse weather and sensor noise. These benchmarks are valuable for robustness evaluation, but they are synthesized corruption benchmarks rather than semantically consistent edited image pairs. Recent advances in diffusion models make such editing increasingly practical. DDPM 
+(
+Ho et al., 2020
+)
+ and Stable Diffusion 
+(
+Rombach et al., 2022
+)
+ establish high-fidelity generative backbones. ControlNet 
+(
+Zhang et al., 2023a
+)
+ enables spatially conditioned generation from controls such as depth, edges, segmentation, and even in/out-painting. More recent methods 
+(
+Li et al., 2024
+; 
+Lyu et al., 2025
+; 
+Li et al., 2025
+)
+ improve conditional faithfulness and supervision quality for image-conditioned generation and editing. In addition, FLUX.1 Kontext 
+(
+Black Forest Labs et al., 2025
+)
+ unifies image generation and editing in a single flow-matching framework with strong context preservation. These advances suggest that modern diffusion-based editing is a more suitable tool than pattern-based corruption for introducing realistic weather and daylight variation while preserving scene structure.
+
+Adaptive contrastive temperatures.
+ Prior works learn input-dependent temperatures 
+(
+Zhang et al., 2021
+)
+ or individualized temperatures for each training example 
+(
+Qiu et al., 2023
+)
+. ProbInfoNCE uses an additive query–reference temperature for each pair, with a comparison to the method of 
+Zhang et al. (2021)
+ in Appendix 
+A
+.
+
+3 
+Method
+
+3.1 
+Preliminary: InfoNCE
+
+Following Sample4Geo 
+(
+Deuser et al., 2023
+)
+, many recent CVGL works 
+(
+Ye et al., 2024
+; 
+Mi et al., 2024
+; 
+Xia et al., 2025
+; 
+Zhang et al., 2026
+; 
+Zhang et al., 2025
+)
+ adopt InfoNCE loss for training. In this section, we first introduce the definition of the commonly used InfoNCE loss for CVGL. Let 
+ be the shared pre-normalization encoder, instantiated as ConvNeXt-B 
+(
+Liu et al., 2022
+)
+ in Fig. 
+1
+, and define the final retrieval embedding map by
+
+(1)
+
+Let 
+ and 
+ denote the 
+-normalized query and reference features extracted by the shared encoder. Standard symmetric InfoNCE 
+(
+van den Oord et al., 2018
+; 
+Radford et al., 2021
+)
+ is
+
+(2)
+
+3.2 
+Probabilistic motivation
+
+We use 
+ to motivate sample-adaptive contrastive learning and appearance augmentation. We first characterize variation in query and reference observations.
+
+Let 
+ denote the geographic location variable shared by a positive query–reference pair. Given a specific location 
+, the query observation and the reference observation are generated by two branch-specific sensing processes:
+
+(3)
+
+where 
+ denote query and reference, and 
+ and 
+ collect nuisance factors in the query and reference branches, respectively. Here 
+ denotes structural viewpoint, 
+ denotes appearance factors such as illumination and weather, and 
+ denotes residual domain-specific factors, such as sensor artifacts. Thus, a positive pair shares the same retrieval variable 
+ but may differ substantially in viewpoint, appearance, and sensor.
+
+Let 
+ be the normalized embeddings. Ideally, all observations from the same location should collapse to a common location prototype:
+
+(4)
+
+while prototypes of different locations should remain separated.
+
+To characterize embedding variation, define the conditional mean and covariance of query and reference branches:
+
+(5)
+
+Assuming 
+, we obtain the following bias–variance decomposition:
+
+(6)
+
+This decomposition concerns positive-pair embedding distance, while retrieval also depends on separation from negative references. From this perspective, the shared temperature 
+ in Eq. (
+2
+) does not explicitly account for sample-dependent uncertainty, although contrastive training can affect all three terms in Eq. (
+6
+). Hard negative mining in Sample4Geo 
+(
+Deuser et al., 2023
+)
+ encourages separation from confusable references, while PanoBEV 
+(
+Ye et al., 2024
+)
+ and Geo
+2
+ 
+(
+Zhang et al., 2026
+)
+ address viewpoint variation through geometric or viewpoint-based image transformations. 
+However, appearance-induced query variation remains underexplored in CVGL.
+ This perspective motivates two complementary choices: adapting contrastive scaling to individual samples and providing query images with appearance variation.
+
+For the loss design, consider independent Gaussian perturbations around the deterministic unit-norm features:
+
+(7)
+
+(8)
+
+where 
+, 
+, 
+, and 
+ denotes the embedding dimension. The positive semidefinite covariance matrices 
+ and auxiliary variables 
+ describe perturbations for analysis only. The loss uses deterministic embeddings and learned scalar scores.
+
+Because independent Gaussian noises add under subtraction, we have
+
+(9)
+
+which, under the independence assumption, implies
+
+(10)
+
+Eq. (
+10
+) has the same second-moment form as Eq. (
+6
+) (see Appendix 
+B
+): the query- and reference-side covariance traces add to the deterministic squared distance. Since 
+ and 
+ are unit norm, 
+. We preserve the additive uncertainty structure in ProbInfoNCE with two nonnegative, feature-dependent learned surrogates whose sum defines a pairwise scale. The learned scales are optimized for retrieval and do not directly estimate the covariance traces.
+
+Table 1: 
+Comparison with existing datasets.
+
+CVUSA 
+(
+Zhai et al., 2017
+)
+
+CVACT 
+(
+Liu and Li, 2019
+)
+
+VIGOR 
+(
+Zhu et al., 2021
+)
+
+CVGlobal 
+(
+Ye et al., 2024
+)
+
+DRESS 
+(
+Xia et al., 2025
+)
+
+CAV-Geo
+
+Query locations
+
+44,416
+
+128,334
+
+105,214
+
+134,233
+
+174,934
+
+255,875
+
+Query images
+
+44,416
+
+128,334
+
+105,214
+
+134,233
+
+174,934
+
+511,750
+
+Satellite images
+
+44,416
+
+128,334
+
+90,618
+
+134,233
+
+422,760
+
+439,846
+
+Global
+
+✕
+
+✕
+
+✕
+
+✓
+
+✓
+
+✓
+
+Regions
+
+Suburban
+
+Urban
+
+Urban
+
+Urban
+
+Urban + Suburban
+
+Urban + Suburban
+
+Weather
+
+Sunny
+
+Sunny
+
+Sunny
+
+Sunny
+
+Sunny
+
+Sunny + Rainy + Snowy + Foggy
+
+Daylight
+
+daytime
+
+daytime
+
+daytime
+
+daytime
+
+daytime
+
+daytime + night
+
+Figure 2: 
+(a) Visualization of our weather and daylight changes. The images are photorealistic and preserve scene layouts. 
+Red
+ boxes show the reflection generated in the rainy case. (b) Examples from robustness benchmark 
+(
+Zhang and Zhu, 2024
+)
+. We use existing examples from this benchmark for the comparison.
+
+3.3 
+ProbInfoNCE: uncertainty-aware contrastive learning
+
+The additive scale leads to the contrastive logit 
+ under the isotropic Gaussian likelihood ratio against a zero-similarity reference (Appendix 
+C
+). A lightweight softplus MLP predicts its nonnegative query and reference components, whose sum replaces the shared temperature in Eq. (
+2
+):
+
+(11)
+
+where 
+ predicts a scalar uncertainty score. For brevity, 
+ and 
+ denote scores computed from the corresponding pre-normalization features 
+ and 
+. We define the ProbInfoNCE losses as
+
+(12)
+
+Here the reverse direction uses 
+ because the candidate pair is 
+. The final objective is
+
+(13)
+
+ and 
+ are learned jointly with the encoder as effective uncertainty scales for the contrastive logits. They do not directly estimate the conditional covariance terms in Eq. (
+6
+). The learned scales need not increase with appearance degradation (see Appendix 
+G
+). The regularizer in Eq. (
+13
+) penalizes large scores. At inference, we rank reference candidates by 
+, retaining the uncertainty predictor.
+
+3.4 
+Training with appearance augmentation
+
+We use appearance augmentation to provide same-location query variants under different weather and daylight conditions. Let 
+ denote a batch of appearance-augmented queries, 
+ their original counterparts, and 
+ the reference batch. Matching indices correspond to the same geolocation. We consider the following training strategies (visualized in Fig. 
+9
+):
+
+•
+
+MixBatch.
+ Construct 
+ by randomly partitioning indices 
+, where 
+ is batch size, into two disjoint sets 
+ and 
+ with 
+. Then set 
+ and 
+ (in torch-like notation). Compute the loss as 
+.
+
+•
+
+Dual matrix.
+ Compute 
+.
+
+•
+
+Query-to-query (q2q) alignment.
+ 
+.
+
+Here, ProbInfoNCE adapts contrastive scaling to individual samples, while appearance augmentation provides supervision for appearance-induced variation in the query branch. MixBatch and Dual matrix encourage robustness to query-side variation by feeding additional training data to the model. Query-to-query (q2q) alignment directly encourages consistency between original and appearance-augmented query embeddings. We find that the dual matrix strategy with query-to-query alignment achieves the best performance, which supports the effectiveness of training for robustness to query-side variation. Therefore, our final training loss is:
+
+(14)
+
+4 
+Dataset Curation
+
+Table 2: 
+Quantitative results on VIGOR. Each block reports recall at top-K (R@K) and Hit Rate. 
+†
+ indicates Polar Transformation is applied. * means our reproduction. We mark PanoBEV and Geo
+2
+ with 
+gray
+ and 
+exclude them from ranking
+ as they require additional inputs and models. The best results are 
+boldfaced
+ and the second-best results are 
+underlined
+.
+
+Method
+
+VIGOR Same
+
+VIGOR Cross
+
+R@1
+
+R@5
+
+R@10
+
+R@1%
+
+Hit Rate
+
+R@1
+
+R@5
+
+R@10
+
+R@1%
+
+Hit Rate
+
+SAFA
+†
+ 
+(
+Shi et al., 2019
+)
+
+33.93
+
+58.42
+
+68.12
+
+98.24
+
+36.87
+
+8.20
+
+19.59
+
+26.36
+
+77.61
+
+8.85
+
+TransGeo 
+(
+Zhu et al., 2022
+)
+
+61.48
+
+87.54
+
+91.88
+
+99.56
+
+73.09
+
+18.99
+
+38.24
+
+46.91
+
+88.94
+
+21.21
+
+SAIG-D 
+(
+Zhu et al., 2023
+)
+
+65.23
+
+88.08
+
+-
+
+99.68
+
+74.11
+
+33.05
+
+55.94
+
+-
+
+94.64
+
+36.71
+
+GeoDTR 
+(
+Zhang et al., 2023b
+)
+
+56.51
+
+80.37
+
+86.21
+
+99.25
+
+61.76
+
+30.02
+
+52.67
+
+61.45
+
+94.40
+
+30.19
+
+GeoDTR+ 
+(
+Zhang et al., 2024
+)
+
+59.01
+
+81.77
+
+87.10
+
+99.07
+
+67.41
+
+36.01
+
+59.06
+
+67.22
+
+94.95
+
+39.40
+
+Sample4Geo 
+(
+Deuser et al., 2023
+)
+
+77.86
+
+95.66
+
+97.21
+
+99.61
+
+89.82
+
+61.70
+
+83.50
+
+88.00
+
+98.17
+
+69.87
+
+PanoBEV
+∗
+ 
+(
+Ye et al., 2024
+)
+
+80.07
+
+96.84
+
+98.03
+
+99.77
+
+91.98
+
+67.20
+
+87.31
+
+90.77
+
+98.51
+
+76.39
+
+Geo
+2
+ 
+(
+Zhang et al., 2026
+)
+
+81.59
+
+96.53
+
+98.62
+
+99.68
+
+90.35
+
+66.71
+
+87.34
+
+91.02
+
+98.25
+
+72.13
+
+Ours
+
+81.92
+
+97.46
+
+98.35
+
+99.72
+
+94.13
+
+70.10
+
+89.60
+
+92.39
+
+98.55
+
+79.73
+
+Raw Data Curation:
+
+To curate CAV-Geo, we first combine DRESS 
+(
+Xia et al., 2025
+)
+ and VIGOR 
+(
+Zhu et al., 2021
+)
+. We chose DRESS for its large scale and coverage of both urban and suburban areas. VIGOR is chosen because it is one of the most popular benchmarks. By doing so, in addition to our dataset, we also provide appearance variation data for VIGOR. Among the cities in VIGOR (Chicago, New York, Seattle, and San Francisco), only Chicago is also included in DRESS. We retain the VIGOR version of Chicago because its satellite images have higher resolution (
+ in VIGOR, 
+ in DRESS). In addition to resolution, VIGOR collects all images from Google Maps, but DRESS collects street-view images from Google Maps and satellite images from Esri World Imagery. To unify them, we re-collect the satellite images in DRESS (excluding Chicago) via Google Maps Static API based on the provided GPS, following the satellite-image collection process of VIGOR 
+(
+Zhu et al., 2021
+)
+. The comparison of our dataset with existing datasets is shown in Tab. 
+1
+.
+
+Appearance Variation:
+
+Notably, collecting a dataset under different weather and daylight conditions is extremely challenging, as these conditions cannot be directly controlled during real-world data collection. To obtain diverse query images under such conditions, we therefore employ FLUX.2 [klein] 9B 
+(
+Black Forest Labs, 2026
+)
+ to edit the query to include one or more of rainy, snowy, foggy, and night conditions (details in 
+Appendix
+ 
+D
+). We select this model for its strong editing quality, publicly available weights, and efficient distilled inference, balancing image quality and computational cost at the scale of CAV-Geo. To identify potential failure cases that may change geolocation cues after editing, we visually inspect 100 examples each with the lowest SIFT 
+(
+Lowe, 2004
+)
+ Inlier ratio with RANSAC 
+(
+Fischler and Bolles, 1981
+)
+, CLIP similarity 
+(
+Radford et al., 2021
+)
+, and DINOv3 similarity 
+(
+Siméoni et al., 2025
+)
+. Among the inspected examples, we observed no changes to major geolocation cues, such as road layout or building structure. We provide visualizations in Fig. 
+2
+ and the similarity values with corresponding visualization in 
+Appendix
+ 
+E
+ as evidence. In Fig. 
+2
+ (a), the structures of the buildings and road are preserved, and the generation model can generate realistic reflections in the rainy case. The pattern-based corruption shown in Fig. 
+2
+ (b), proposed by 
+Zhang and Zhu (2024)
+, is not photorealistic. Note that we do not include appearance variation for the reference set because the reference set is supposed to be a 
+fixed offline database
+ with good quality, whereas the query is an online input.
+
+Evaluation Protocols
+: Following prior work 
+(
+Zhu et al., 2021
+; 
+Xia et al., 2025
+; 
+Ye et al., 2024
+)
+, we define two evaluation protocols, 
+Same-Area
+ and 
+Cross-Continent
+. Under the Same-Area setting, all query locations from all cities are randomly split into a training and testing set, resulting in 128,056 training query locations and 127,819 testing query locations. To benchmark the model in an extreme scenario, we establish a challenging Cross-Continent protocol. We choose to train on cities outside North America (Johannesburg, London, Rio De Janeiro, Sydney, Taipei, and Tokyo) while testing in North American cities (Chicago, New York, San Francisco, Seattle, and Vancouver), totaling 129,094 training query locations and 126,781 testing query locations. Both partitions use satellite images acquired from Google Maps under the VIGOR collection protocol described above. More details can be found in 
+Appendix
+ 
+F
+.
+
+5 
+Experiments
+
+Table 3: 
+Quantitative results on CVUSA, CVACT Val, and CVACT Test in recall at top-K retrievals (R@K). 
+†
+ indicates Polar Transformation is applied. * indicates we reproduce the results based on its codebase. We mark PanoBEV and Geo
+2
+ with 
+gray
+ and 
+exclude them from ranking
+ as they require additional inputs and models. The best results are 
+boldfaced
+ and the second-best results are 
+underlined
+.
+
+Method
+
+CVUSA
+
+CVACT Val
+
+CVACT Test
+
+R@1
+
+R@5
+
+R@10
+
+R@1%
+
+R@1
+
+R@5
+
+R@10
+
+R@1%
+
+R@1
+
+R@5
+
+R@10
+
+R@1%
+
+SAFA
+†
+ 
+(
+Shi et al., 2019
+)
+
+89.84
+
+96.93
+
+98.14
+
+99.64
+
+81.03
+
+92.80
+
+94.84
+
+-
+
+-
+
+-
+
+-
+
+-
+
+TransGeo 
+(
+Zhu et al., 2022
+)
+
+94.08
+
+98.36
+
+99.04
+
+99.77
+
+84.95
+
+94.14
+
+95.78
+
+98.37
+
+-
+
+-
+
+-
+
+-
+
+GeoDTR 
+(
+Zhang et al., 2023b
+)
+
+93.76
+
+98.47
+
+99.22
+
+99.85
+
+85.43
+
+94.81
+
+96.11
+
+98.26
+
+62.96
+
+87.35
+
+90.70
+
+98.61
+
+GeoDTR+ 
+(
+Zhang et al., 2024
+)
+
+95.05
+
+98.42
+
+98.92
+
+99.77
+
+87.76
+
+95.50
+
+96.50
+
+98.32
+
+67.75
+
+90.15
+
+92.73
+
+98.53
+
+SAIG-D
+†
+ 
+(
+Zhu et al., 2023
+)
+
+96.34
+
+99.10
+
+99.50
+
+99.86
+
+89.06
+
+96.11
+
+97.08
+
+98.89
+
+67.49
+
+89.39
+
+92.30
+
+96.80
+
+Sample4Geo 
+(
+Deuser et al., 2023
+)
+
+98.68
+
+99.68
+
+99.78
+
+99.87
+
+90.35
+
+96.61
+
+97.53
+
+98.78
+
+71.51
+
+92.42
+
+94.45
+
+98.70
+
+PanoBEV
+∗
+ 
+(
+Ye et al., 2024
+)
+
+98.71
+
+99.63
+
+99.79
+
+99.88
+
+89.49
+
+96.12
+
+96.96
+
+98.73
+
+72.30
+
+92.78
+
+94.73
+
+98.86
+
+Geo
+2
+ 
+(
+Zhang et al., 2026
+)
+
+98.83
+
+99.72
+
+99.79
+
+99.91
+
+94.36
+
+97.41
+
+97.97
+
+99.05
+
+75.08
+
+94.89
+
+95.77
+
+99.01
+
+Ours
+
+99.24
+
+99.76
+
+99.83
+
+99.90
+
+92.56
+
+97.47
+
+98.10
+
+98.93
+
+74.06
+
+94.18
+
+95.79
+
+98.95
+
+Table 4: 
+Cross-dataset results in R@K. CVUSA
+CVACT means training on CVUSA and evaluating on CVACT, and similarly for CVACT
+CVUSA. 
+†
+ indicates Polar Transformation is applied. * means our reproduction. We mark PanoBEV and Geo
+2
+ with 
+gray
+ and 
+exclude them from ranking
+ as they require additional inputs and models. The best results are 
+boldfaced
+ and the second-best results are 
+underlined
+.
+
+Method
+
+CVUSA
+CVACT
+
+CVACT
+CVUSA
+
+R@1
+
+R@5
+
+R@10
+
+R@1%
+
+R@1
+
+R@5
+
+R@10
+
+R@1%
+
+SAFA
+†
+ 
+(
+Shi et al., 2019
+)
+
+30.40
+
+52.93
+
+62.29
+
+85.82
+
+21.45
+
+36.55
+
+43.79
+
+69.83
+
+TransGeo 
+(
+Zhu et al., 2022
+)
+
+37.81
+
+61.57
+
+69.86
+
+89.14
+
+17.45
+
+32.49
+
+40.48
+
+69.14
+
+GeoDTR 
+(
+Zhang et al., 2023b
+)
+
+43.72
+
+66.99
+
+74.61
+
+91.83
+
+29.85
+
+49.25
+
+57.11
+
+82.47
+
+GeoDTR+ 
+(
+Zhang et al., 2024
+)
+
+60.16
+
+79.97
+
+84.67
+
+94.48
+
+52.56
+
+73.08
+
+79.82
+
+94.80
+
+SAIG-D
+†
+ 
+(
+Zhu et al., 2023
+)
+
+15.29
+
+33.07
+
+42.14
+
+72.95
+
+18.97
+
+35.60
+
+44.28
+
+75.33
+
+Sample4Geo 
+(
+Deuser et al., 2023
+)
+
+56.62
+
+77.79
+
+87.02
+
+94.69
+
+44.95
+
+64.36
+
+72.10
+
+90.65
+
+PanoBEV
+∗
+ 
+(
+Ye et al., 2024
+)
+
+65.79
+
+86.17
+
+90.33
+
+96.70
+
+29.30
+
+50.61
+
+59.99
+
+86.70
+
+Geo
+2
+ 
+(
+Zhang et al., 2026
+)
+
+63.17
+
+82.53
+
+87.88
+
+95.09
+
+55.14
+
+73.58
+
+80.03
+
+95.33
+
+Ours
+
+65.65
+
+86.36
+
+90.27
+
+96.89
+
+55.72
+
+76.07
+
+82.82
+
+96.23
+
+Datasets, baselines, and evaluation metrics.
+
+We follow the most recent work 
+(
+Zhang et al., 2026
+)
+ to report the evaluation results on three existing datasets: CVUSA 
+(
+Workman et al., 2015
+; 
+Zhai et al., 2017
+)
+, CVACT 
+(
+Liu and Li, 2019
+)
+, and VIGOR 
+(
+Zhu et al., 2021
+)
+, as well as our own CAV-Geo dataset. Details of the dataset can be found in Tab. 
+1
+. SAFA 
+(
+Shi et al., 2019
+)
+, TransGeo 
+(
+Zhu et al., 2022
+)
+, GeoDTR 
+(
+Zhang et al., 2023b
+)
+, SAIG 
+(
+Zhu et al., 2023
+)
+, Sample4Geo 
+(
+Deuser et al., 2023
+)
+, PanoBEV 
+(
+Ye et al., 2024
+)
+, and Geo
+2
+ 
+(
+Zhang et al., 2026
+)
+ are selected as our baselines. We report recall accuracy at K (R@K, K = 1,5,10, and 1%) for all datasets and hit rate for VIGOR and our dataset. R@K checks whether the designated ground-truth satellite image is among the top K. For both VIGOR and CAV-Geo, Hit Rate is the percentage of queries for which no negative tile scores higher than the main ground-truth tile, with the three semi-positive tiles ignored.
+
+Training protocol.
+
+We follow the training protocol of Sample4Geo to train our models. However, we initialize ConvNeXt-B 
+(
+Liu et al., 2022
+)
+ with weights distilled from DINOv3 
+(
+Siméoni et al., 2025
+)
+ and replace InfoNCE with ProbInfoNCE. Our ablation study in Section 
+5.2
+ shows that the performance is not solely due to DINOv3. We set 
+, 
+ in dual matrix to be 0.5, 0.5, and 
+ in q2q to be 0.1 for our loss function shown in Eq. (
+14
+), and 
+ to 0.5 in Eq. (
+13
+). For CVUSA and CVACT, we use ProbInfoNCE on original queries, without FLUX-generated variants or q2q alignment. More details are provided in 
+Appendix
+ 
+I
+.
+
+5.1 
+Experimental results
+
+Fair comparison.
+ Since PanoBEV is partially open-sourced, we reproduce the results based on its codebase (details in 
+Appendix
+ 
+H
+). It is important to note that PanoBEV 
+(
+Ye et al., 2024
+)
+ and Geo
+2
+ 
+(
+Zhang et al., 2026
+)
+ 
+require substantially more GFLOPs and model parameters and can be implemented in parallel with any existing methods
+. To ensure a fair comparison, we exclude PanoBEV and Geo
+2
+ from direct ranking in standard benchmarks 
+but keep them in the table for reference
+. 
+We additionally plug PanoBEV into our method for a comparison under the same setting
+ in Sec. 
+5.2
+. As Geo
+2
+ requires distributed training on at least four A100/H100 GPUs, we are unable to reproduce it with our resources.
+
+Table 5: 
+Initial reference results on CAV-Geo. Appearance variation uses FLUX-edited queries with synthetic weather and daylight changes. Baselines are trained on ideal clear-weather daytime queries, while our Dual+q2q model uses appearance augmentation (Appendix 
+I
+). 
+∗
+ denotes our reproduction. The best results are 
+boldfaced
+, excluding PanoBEV (gray) because it uses additional inputs and models.
+
+Method
+
+Original queries
+
+Appearance variation
+
+Same Area
+
+Cross-Continent
+
+Same Area
+
+Cross-Continent
+
+R@1
+
+R@5
+
+R@10
+
+R@1%
+
+Hit
+
+R@1
+
+R@5
+
+R@10
+
+R@1%
+
+Hit
+
+R@1
+
+R@5
+
+R@10
+
+R@1%
+
+Hit
+
+R@1
+
+R@5
+
+R@10
+
+R@1%
+
+Hit
+
+GeoDTR 
+(
+Zhang et al., 2023b
+)
+
+9.50
+
+25.99
+
+35.76
+
+98.33
+
+10.73
+
+3.21
+
+13.19
+
+20.09
+
+56.69
+
+3.78
+
+0.75
+
+2.95
+
+5.12
+
+32.73
+
+0.81
+
+0.28
+
+1.36
+
+2.47
+
+12.58
+
+0.32
+
+SAIG-S 
+(
+Zhu et al., 2023
+)
+
+8.51
+
+22.51
+
+31.28
+
+96.97
+
+9.13
+
+1.10
+
+4.37
+
+7.77
+
+25.33
+
+1.21
+
+0.61
+
+2.72
+
+4.54
+
+28.45
+
+0.66
+
+0.06
+
+0.36
+
+0.66
+
+4.63
+
+0.07
+
+SAIG-D 
+(
+Zhu et al., 2023
+)
+
+11.40
+
+26.31
+
+36.31
+
+97.46
+
+12.94
+
+4.61
+
+15.30
+
+20.20
+
+59.89
+
+4.93
+
+0.63
+
+2.68
+
+4.09
+
+27.00
+
+0.67
+
+0.24
+
+1.76
+
+2.43
+
+12.76
+
+0.29
+
+Sample4Geo 
+(
+Deuser et al., 2023
+)
+
+57.64
+
+78.47
+
+82.94
+
+98.42
+
+63.78
+
+13.64
+
+33.41
+
+42.06
+
+91.89
+
+18.45
+
+3.00
+
+6.28
+
+8.00
+
+37.43
+
+3.31
+
+0.69
+
+2.21
+
+3.31
+
+26.05
+
+0.91
+
+PanoBEV
+∗
+ 
+(
+Ye et al., 2024
+)
+
+61.79
+
+81.91
+
+85.95
+
+98.95
+
+68.11
+
+18.50
+
+41.77
+
+50.53
+
+93.37
+
+25.91
+
+3.62
+
+7.63
+
+9.75
+
+48.61
+
+3.94
+
+0.91
+
+3.04
+
+4.50
+
+37.87
+
+1.25
+
+Ours
+
+67.35
+
+85.22
+
+88.37
+
+98.63
+
+74.28
+
+22.02
+
+47.76
+
+56.95
+
+96.04
+
+30.34
+
+63.58
+
+82.15
+
+85.79
+
+98.30
+
+70.18
+
+18.32
+
+41.56
+
+50.57
+
+94.80
+
+25.05
+
+Table 6: 
+Comparison across benchmarks, model size, and GFLOPs. We abbreviate Same to S, Cross to C, Val to V, Test to T, and remove ‘CV’ from the data name, like CVUSA, to save space. GFLOPs is measured with a query (
+) - reference (
+) pair. GFLOPs of Geo
+2
+ is estimated by simulating with VGGT and Sample4Geo. * means our reproduction.
+
+Methods
+
+VIGOR S
+
+VIGOR C
+
+CAV-Geo S
+
+CAV-Geo C
+
+USA
+
+ACT V
+
+ACT T
+
+USA
+ACT
+
+ACT
+USA
+
+# Params
+
+GFLOPs
+
+Sample4Geo 
+(
+Deuser et al., 2023
+)
+
+77.86
+
+61.70
+
+57.64
+
+13.64
+
+98.68
+
+90.35
+
+71.51
+
+56.62
+
+44.95
+
+88.6M
+
+151.20
+
+PanoBEV
+∗
+ 
+(
+Ye et al., 2024
+)
+
+80.07
+
+67.20
+
+61.79
+
+18.50
+
+98.71
+
+89.49
+
+72.30
+
+65.79
+
+29.30
+
+88.6M
+
+241.25
+
+Geo
+2
+ 
+(
+Zhang et al., 2026
+)
+
+81.59
+
+66.71
+
+-
+
+-
+
+98.83
+
+94.36
+
+75.08
+
+63.17
+
+55.14
+
+1.05B
+
+5000
+
+Ours
+
+81.92
+
+70.10
+
+67.35
+
+22.02
+
+99.24
+
+92.56
+
+74.06
+
+65.65
+
+55.72
+
+89.1M
+
+151.22
+
+Table 7: 
+Ablation studies on loss, training strategy, and BEV transform. 
+ means our reproduction with DINOv3 initialization.
+
+Method
+
+Strategy
+
+VIGOR Cross
+
+VIGOR Cross Appearance Change
+
+R@1
+
+R@5
+
+R@10
+
+R@1%
+
+Hit
+
+R@1
+
+R@5
+
+R@10
+
+R@1%
+
+Hit
+
+InfoNCE
+†
+
+Original ①
+
+64.74
+
+86.18
+
+90.00
+
+98.50
+
+73.74
+
+12.21
+
+22.68
+
+27.19
+
+56.47
+
+13.82
+
+MixBatch ②
+
+65.26
+
+86.35
+
+90.24
+
+98.52
+
+74.16
+
+61.50
+
+83.41
+
+87.86
+
+98.16
+
+69.64
+
+Dual matrix ③
+
+66.90
+
+87.36
+
+90.96
+
+98.62
+
+75.58
+
+62.91
+
+84.20
+
+88.49
+
+98.22
+
+70.93
+
+Dual matrix w/ q2q ④
+
+65.57
+
+86.14
+
+89.99
+
+98.38
+
+74.10
+
+61.80
+
+83.39
+
+87.83
+
+98.02
+
+69.84
+
+ProbInfoNCE
+
+Original ⑤
+
+68.07
+
+88.72
+
+91.89
+
+98.71
+
+75.64
+
+13.82
+
+24.44
+
+28.83
+
+55.19
+
+15.45
+
+MixBatch ⑥
+
+68.48
+
+88.85
+
+91.98
+
+98.60
+
+78.25
+
+63.01
+
+84.31
+
+88.47
+
+97.95
+
+71.45
+
+Dual matrix ⑦
+
+69.26
+
+89.42
+
+92.23
+
+98.57
+
+78.99
+
+64.01
+
+84.80
+
+88.66
+
+97.92
+
+72.35
+
+Dual matrix w/ q2q ⑧
+
+70.10
+
+89.60
+
+92.39
+
+98.55
+
+79.73
+
+66.69
+
+87.05
+
+90.58
+
+98.17
+
+75.83
+
+BEV transform
+
+PanoBEV
+ 
+(
+Ye et al., 2024
+)
+ ⑨
+
+68.77
+
+88.39
+
+91.30
+
+98.81
+
+77.95
+
+10.21
+
+20.77
+
+24.38
+
+56.39
+
+12.02
+
+Dual matrix w/ q2q ⑩
+
+73.12
+
+91.19
+
+93.69
+
+98.76
+
+82.63
+
+68.09
+
+87.83
+
+91.24
+
+98.34
+
+77.03
+
+Quantitative results on standard benchmarks.
+ Tables 
+2
+, 
+3
+, and 
+4
+ report results on VIGOR, CVUSA, CVACT, and cross-dataset transfer. Under the ranking protocol above, our method achieves the highest R@1 across all settings. Relative to Sample4Geo 
+(
+Deuser et al., 2023
+)
+, R@1 improves by 
+ on VIGOR cross-area and 
+ on CVACT
+CVUSA. Even compared with PanoBEV 
+(
+Ye et al., 2024
+)
+ and Geo
+2
+ 
+(
+Zhang et al., 2026
+)
+, which require additional inputs and models, our method achieves higher R@1 on VIGOR, CVUSA, and CVACT
+CVUSA, while remaining competitive on CVACT and CVUSA
+CVACT. Together with the controlled ablations, these standard-benchmark results provide the primary evidence for our method’s effectiveness.
+
+CAV-Geo: initial reference results.
+ For CAV-Geo, we report reproduced baselines alongside our results to establish initial references for future research (Tab. 
+5
+). Our primary method comparisons use the established benchmarks above. The original-query results highlight the difficulty of the dataset even under ideal conditions. Sample4Geo achieves only 57.64 R@1 in the same-area setting, below its 61.70 on VIGOR cross-area. The cross-continental setting is especially challenging, with several existing methods achieving less than 10% R@1. Our model reaches 67.35 R@1 on Same-Area and 22.02 on Cross-Continent, while the low absolute recall underscores the difficulty of cross-continental generalization.
+
+Appearance variation diagnostic.
+ The appearance variation results in Tab. 
+5
+ illustrate the difficulty that models trained under ideal clear-weather daytime conditions face when handling weather and daylight changes. On the same-area split, Sample4Geo drops from 57.64 R@1 on original queries to 3.00 on FLUX-edited queries. Our model, trained with appearance augmentation, achieves 63.58 R@1 on Same-Area and 18.32 on Cross-Continent for edited queries. Matched comparisons in Appendix 
+A.3
+ examine the loss under the same appearance supervision. Appendix 
+F.1
+ reports the Cross-Continent results by held-out city.
+
+Qualitative visualization.
+ Fig. 
+3
+ compares retrievals on original and FLUX-edited queries. In the edited examples, Sample4Geo, trained only on clear-weather queries, misses the correct location. Some top-ranked candidates share the edited query’s broad colors (white for snow or dark blue for night) despite different road layouts, illustrating its sensitivity to appearance changes. Additional examples are in 
+Appendix
+ 
+J
+.
+
+Overall, our method achieves state-of-the-art performance on most datasets and is competitive with, and in several cases outperforms, heavier models while requiring substantially less computation, as shown in Tab. 
+6
+. Our method adds negligible computational cost compared with Sample4Geo, while PanoBEV and Geo
+2
+ require substantially more GFLOPs.
+
+5.2 
+Ablation study
+
+Joint effect of the loss and appearance supervision.
+ Table 
+7
+ compares the objectives and training strategies on VIGOR Cross-Area and tests compatibility with PanoBEV. Within each loss setting, the Original and MixBatch rows compare training with and without appearance augmentation under the same initialization, isolating its effect. Row ① uses Sample4Geo 
+(
+Deuser et al., 2023
+)
+ with the DINOv3 distilled backbone. We find:
+
+•
+
+①versus ⑧ shows that DINOv3 alone does not explain our improvement.
+
+•
+
+Across matched strategies, ProbInfoNCE yields 3.5–6.9% relative R@1 gains over InfoNCE (rows ①–⑧). Appendix 
+A
+ examines the scale structure, learning objective, and inference score.
+
+•
+
+②–④ outperform ①, and ⑥–⑧ outperform ⑤, on the test split without appearance changes. Appearance augmentation thus also improves performance on original clear-weather queries, consistent with Eq. (
+6
+).
+
+•
+
+Query-to-query (q2q) alignment raises Dual-matrix R@1 with ProbInfoNCE (⑦ vs. ⑧) and lowers it with InfoNCE (③ vs. ④). This pattern is consistent with adaptive scaling helping q2q alignment.
+
+•
+
+PanoBEV 
+(
+Ye et al., 2024
+)
+ is compatible with our method (⑨ vs. ⑩). With the same initialization, our training protocol raises its R@1 by 6% relative. 
+The BEV transform is not our contribution
+, so we report it only as an ablation.
+
+Figure 3: 
+Qualitative Comparisons. Positives are in 
+green
+, negatives are in 
+red
+.
+
+6 
+Conclusion
+
+We motivate ProbInfoNCE through a probabilistic view of CVGL that distinguishes location-preserving content from viewpoint, appearance, and residual nuisance factors. ProbInfoNCE is an uncertainty-aware contrastive loss that adaptively accounts for sample-dependent ambiguity during training. We further introduce CAV-Geo, a large-scale global benchmark with explicit weather and daylight variation and a challenging cross-continental split. Experiments across standard and proposed benchmarks show that combining ProbInfoNCE with appearance augmentation improves robustness and generalization under both cross-view and appearance shifts.
+
+AI use statement
+
+We used FLUX to generate weather and daylight variations of street-view images for CAV-Geo, as described in Appendix 
+D
+. We also used GPT6-Astra as an image-pair evaluator of geolocation preservation, as reported in Appendix 
+E
+. The manuscript reports quantitative similarity checks and visual inspection of edited images, together with the limitations of these checks. We used GPT-6 to polish the writing and OpenAI Codex to assist with manuscript editing and LaTeX formatting. The authors take responsibility for the final content of this work, including text, claims, and artifacts produced with the aid of generative AI.
+
+Ethics statement
+
+Cross-view geo-localization can aid localization, disaster response, and map updating, but can also expose private locations and enable surveillance, stalking, or unauthorized tracking. We discuss these risks in Appendix 
+M
+. CAV-Geo includes generatively edited street-view images. The checks for changes to geolocation cues and their limitations are described in Appendices 
+E
+ and 
+L
+. The source-data terms and access arrangements are described in Appendix 
+F
+.
+
+Reproducibility statement
+
+Section 
+5
+ describes the experimental setup. Appendices 
+D
+ and 
+F
+ document image editing and dataset splits, and Appendix 
+I
+ specifies optimization, architecture, and hardware settings. Appendices 
+B
+ and 
+C
+ provide supporting derivations, and Appendix 
+H
+ documents the PanoBEV reproduction.
+
+References
+
+Berton 
+et al.
+ (2022)
+
+G. Berton, C. Masone, and B. Caputo
+
+Rethinking visual geo-localization for large-scale applications
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 4878–4888
+.
+
+Cited by: 
+§1
+.
+
+Black Forest Labs 
+et al.
+ (2025)
+
+Black Forest Labs, S. Batifol, A. Blattmann, F. Boesel, S. Consul, C. Diagne, T. Dockhorn, J. English, Z. English, P. Esser, S. Kulal, K. Lacey, Y. Levi, C. Li, D. Lorenz, J. Müller, D. Podell, R. Rombach, H. Saini, A. Sauer, and L. Smith
+
+FLUX.1 Kontext: flow matching for in-context image generation and editing in latent space
+.
+
+External Links: 
+2506.15742
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Black Forest Labs (2026)
+
+Black Forest Labs
+
+FLUX.2 [klein]: Towards Interactive Visual Intelligence
+.
+
+Note: 
+https://bfl.ai/blog/flux2-klein-towards-interactive-visual-intelligence
+
+Cited by: 
+Appendix K
+,
+
+item 2
+,
+
+§4
+.
+
+Deuser 
+et al.
+ (2023)
+
+F. Deuser, K. Habel, and N. Oswald
+
+Sample4Geo: hard negative sampling for cross-view geo-localisation
+.
+
+In 
+Proceedings of the IEEE/CVF International Conference on Computer Vision
+,
+
+pp. 16847–16856
+.
+
+Cited by: 
+§A.5
+,
+
+§A.5
+,
+
+Appendix K
+,
+
+Appendix H
+,
+
+Appendix H
+,
+
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§3.1
+,
+
+§3.2
+,
+
+Table 2
+,
+
+§5
+,
+
+§5.1
+,
+
+§5.2
+,
+
+Table 3
+,
+
+Table 4
+,
+
+Table 5
+,
+
+Table 6
+.
+
+Duka 
+et al.
+ (2026)
+
+D. Duka, B. Schiele, H. Kuehne, and A. Kukleva
+
+TeMo: temperature modulation for multimodal contrastive learning
+.
+
+arXiv preprint arXiv:2609.07540
+.
+
+Cited by: 
+Table 10
+.
+
+Fischler and Bolles (1981)
+
+M. A. Fischler and R. C. Bolles
+
+Random sample consensus: a paradigm for model fitting with applications to image analysis and automated cartography
+.
+
+Communications of the ACM
+ 
+24
+ (
+6
+), 
+pp. 381–395
+.
+
+Cited by: 
+§4
+.
+
+Ho 
+et al.
+ (2020)
+
+J. Ho, A. Jain, and P. Abbeel
+
+Denoising diffusion probabilistic models
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Li 
+et al.
+ (2025)
+
+M. Li, X. Gu, F. Chen, X. Xing, L. Wen, C. Chen, and S. Zhu
+
+SuperEdit: rectifying and facilitating supervision for instruction-based image editing
+.
+
+In 
+Proceedings of the IEEE/CVF International Conference on Computer Vision
+,
+
+pp. 19206–19215
+.
+
+Cited by: 
+§2
+.
+
+Li 
+et al.
+ (2024)
+
+M. Li, T. Yang, H. Kuang, J. Wu, Z. Wang, X. Xiao, and C. Chen
+
+ControlNet++: improving conditional controls with efficient consistency feedback
+.
+
+In 
+European Conference on Computer Vision
+,
+
+pp. 129–147
+.
+
+Cited by: 
+§2
+.
+
+Liu and Li (2019)
+
+L. Liu and H. Li
+
+Lending orientation to neural networks for cross-view geo-localization
+.
+
+In 
+Proceedings of the IEEE/CVF conference on computer vision and pattern recognition
+,
+
+pp. 5624–5633
+.
+
+Cited by: 
+Table 1
+,
+
+§5
+.
+
+Liu 
+et al.
+ (2022)
+
+Z. Liu, H. Mao, C. Wu, C. Feichtenhofer, T. Darrell, and S. Xie
+
+A ConvNet for the 2020s
+.
+
+In 
+Proceedings of the IEEE/CVF conference on computer vision and pattern recognition
+,
+
+pp. 11976–11986
+.
+
+Cited by: 
+§3.1
+,
+
+§5
+.
+
+Loshchilov and Hutter (2019)
+
+I. Loshchilov and F. Hutter
+
+Decoupled weight decay regularization
+.
+
+In 
+International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+Appendix I
+.
+
+Lowe (2004)
+
+D. G. Lowe
+
+Distinctive image features from scale-invariant keypoints
+.
+
+International journal of computer vision
+ 
+60
+, 
+pp. 91–110
+.
+
+Cited by: 
+§4
+.
+
+Lyu 
+et al.
+ (2025)
+
+Z. Lyu, M. Li, X. Liu, and C. Chen
+
+CPO: condition preference optimization for controllable image generation
+.
+
+In 
+The Thirty-ninth Annual Conference on Neural Information Processing Systems
+,
+
+Cited by: 
+§2
+.
+
+Manna 
+et al.
+ (2023)
+
+S. Manna, S. Chattopadhyay, R. Dey, S. Bhattacharya, and U. Pal
+
+Dynamically scaled temperature in self-supervised contrastive learning
+.
+
+arXiv preprint arXiv:2308.01140
+.
+
+Cited by: 
+Table 10
+.
+
+Mi 
+et al.
+ (2024)
+
+L. Mi, C. Xu, J. Castillo-Navarro, S. Montariol, W. Yang, A. Bosselut, and D. Tuia
+
+ConGeo: robust cross-view geo-localization across ground view variations
+.
+
+In 
+European Conference on Computer Vision
+,
+
+pp. 214–230
+.
+
+Cited by: 
+§3.1
+.
+
+Qiu 
+et al.
+ (2024)
+
+Z. Qiu, S. Guo, M. Xu, T. Zhao, L. Zhang, and T. Yang
+
+To cool or not to cool? temperature network meets large foundation models via dro
+.
+
+In 
+International Conference on Machine Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+235
+, 
+pp. 41604–41643
+.
+
+External Links: 
+Link
+
+Cited by: 
+Table 10
+.
+
+Qiu 
+et al.
+ (2023)
+
+Z. Qiu, Q. Hu, Z. Yuan, D. Zhou, L. Zhang, and T. Yang
+
+Not all semantics are created equal: contrastive self-supervised learning with automatic temperature individualization
+.
+
+In 
+Proceedings of the 40th International Conference on Machine Learning
+,
+
+Vol. 
+202
+, 
+pp. 28389–28421
+.
+
+External Links: 
+Link
+
+Cited by: 
+Table 10
+,
+
+§2
+.
+
+Qwen Team (2026)
+
+Qwen Team
+
+Qwen-Image-2.1
+.
+
+Note: 
+https://huggingface.co/Qwen/Qwen-Image-2.1
+
+Cited by: 
+§A.4
+.
+
+Radford 
+et al.
+ (2021)
+
+A. Radford, J. W. Kim, C. Hallacy, A. Ramesh, G. Goh, S. Agarwal, G. Sastry, A. Askell, P. Mishkin, J. Clark, 
+et al.
+
+Learning transferable visual models from natural language supervision
+.
+
+In 
+International conference on machine learning
+,
+
+pp. 8748–8763
+.
+
+Cited by: 
+Appendix E
+,
+
+§3.1
+,
+
+§4
+.
+
+Rombach 
+et al.
+ (2022)
+
+R. Rombach, A. Blattmann, D. Lorenz, P. Esser, and B. Ommer
+
+High-resolution image synthesis with latent diffusion models
+.
+
+In 
+Proceedings of the IEEE/CVF conference on computer vision and pattern recognition
+,
+
+pp. 10684–10695
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Sheludzko 
+et al.
+ (2026)
+
+S. Sheludzko, D. Duka, B. Schiele, H. Kuehne, and A. Kukleva
+
+MM-TS: multi-modal temperature and margin schedules for contrastive learning with long-tail data
+.
+
+In 
+IEEE/CVF Winter Conference on Applications of Computer Vision
+,
+
+Cited by: 
+Table 10
+.
+
+Shi 
+et al.
+ (2019)
+
+Y. Shi, L. Liu, X. Yu, and H. Li
+
+Spatial-aware feature aggregation for image based cross-view geo-localization
+.
+
+Advances in Neural Information Processing Systems
+ 
+32
+, 
+pp. 10090–10100
+.
+
+Cited by: 
+§2
+,
+
+Table 2
+,
+
+§5
+,
+
+Table 3
+,
+
+Table 4
+.
+
+Shi 
+et al.
+ (2020)
+
+Y. Shi, X. Yu, D. Campbell, and H. Li
+
+Where am i looking at? joint location and orientation estimation by cross-view matching
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+,
+
+pp. 4064–4072
+.
+
+Cited by: 
+§2
+.
+
+Siméoni 
+et al.
+ (2025)
+
+O. Siméoni, H. V. Vo, M. Seitzer, F. Baldassarre, M. Oquab, C. Jose, V. Khalidov, M. Szafraniec, S. Yi, M. Ramamonjisoa, 
+et al.
+
+DINOv3
+.
+
+arXiv preprint arXiv:2508.10104
+.
+
+Cited by: 
+Appendix E
+,
+
+§4
+,
+
+§5
+.
+
+Toker 
+et al.
+ (2021)
+
+A. Toker, Q. Zhou, M. Maximov, and L. Leal-Taixé
+
+Coming down to earth: satellite-to-street view synthesis for geo-localization
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 6488–6497
+.
+
+Cited by: 
+§2
+.
+
+van den Oord 
+et al.
+ (2018)
+
+A. van den Oord, Y. Li, and O. Vinyals
+
+Representation learning with contrastive predictive coding
+.
+
+arXiv preprint arXiv:1807.03748
+.
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§3.1
+.
+
+Wang 
+et al.
+ (2025)
+
+J. Wang, M. Chen, N. Karaev, A. Vedaldi, C. Rupprecht, and D. Novotny
+
+VGGT: visual geometry grounded transformer
+.
+
+In 
+Proceedings of the Computer Vision and Pattern Recognition Conference
+,
+
+pp. 5294–5306
+.
+
+Cited by: 
+§2
+.
+
+Wang 
+et al.
+ (2024)
+
+L. Wang, P. Koniusz, T. Gedeon, and L. Zheng
+
+Adaptive multi-head contrastive learning
+.
+
+In 
+European Conference on Computer Vision
+,
+
+Cited by: 
+Table 10
+.
+
+Wilson 
+et al.
+ (2024)
+
+D. Wilson, X. Zhang, W. Sultani, and S. Wshah
+
+Image and object geo-localization
+.
+
+International Journal of Computer Vision
+ 
+132
+ (
+4
+), 
+pp. 1350–1392
+.
+
+Cited by: 
+§1
+.
+
+Workman 
+et al.
+ (2015)
+
+S. Workman, R. Souvenir, and N. Jacobs
+
+Wide-area image geolocalization with aerial reference imagery
+.
+
+In 
+Proceedings of the IEEE International Conference on Computer Vision
+,
+
+pp. 3961–3969
+.
+
+Cited by: 
+§5
+.
+
+Xia 
+et al.
+ (2025)
+
+P. Xia, L. Yu, Y. Wan, Q. Wu, P. Chen, L. Zhong, Y. Yao, D. Wei, X. Liu, L. Ru, 
+et al.
+
+Cross-view geo-localization with panoramic street-view and VHR satellite imagery in decentrality settings
+.
+
+ISPRS Journal of Photogrammetry and Remote Sensing
+ 
+227
+, 
+pp. 1–11
+.
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§3.1
+,
+
+Table 1
+,
+
+§4
+,
+
+§4
+.
+
+Yang 
+et al.
+ (2021)
+
+H. Yang, X. Lu, and Y. Zhu
+
+Cross-view geo-localization with layer-to-layer transformer
+.
+
+In 
+Advances in Neural Information Processing Systems
+,  
+M. Ranzato, A. Beygelzimer, Y. Dauphin, P.S. Liang, and J. W. Vaughan (Eds.)
+,
+
+Vol. 
+34
+, 
+pp. 29009–29020
+.
+
+Cited by: 
+§2
+.
+
+Ye 
+et al.
+ (2024)
+
+J. Ye, Z. Lv, W. Li, J. Yu, H. Yang, H. Zhong, and C. He
+
+Cross-view image geo-localization with Panorama-BEV co-retrieval network
+.
+
+In 
+European Conference on Computer Vision
+,
+
+pp. 74–90
+.
+
+Cited by: 
+8th item
+,
+
+Appendix L
+,
+
+Appendix H
+,
+
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§3.1
+,
+
+§3.2
+,
+
+Table 1
+,
+
+§4
+,
+
+Table 2
+,
+
+5th item
+,
+
+§5
+,
+
+§5.1
+,
+
+§5.1
+,
+
+Table 3
+,
+
+Table 4
+,
+
+Table 5
+,
+
+Table 6
+,
+
+Table 7
+.
+
+Zhai 
+et al.
+ (2017)
+
+M. Zhai, Z. Bessinger, S. Workman, and N. Jacobs
+
+Predicting ground-level scene layout from aerial imagery
+.
+
+In 
+Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR)
+,
+
+pp. 867–875
+.
+
+Cited by: 
+Table 1
+,
+
+§5
+.
+
+Zhang 
+et al.
+ (2023a)
+
+L. Zhang, A. Rao, and M. Agrawala
+
+Adding conditional control to text-to-image diffusion models
+.
+
+In 
+Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)
+,
+
+pp. 3836–3847
+.
+
+Cited by: 
+§2
+.
+
+Zhang 
+et al.
+ (2021)
+
+O. Zhang, M. Wu, J. Bayrooti, and N. Goodman
+
+Temperature as uncertainty in contrastive learning
+.
+
+arXiv preprint arXiv:2110.04403
+.
+
+Cited by: 
+§A.1
+,
+
+§A.2
+,
+
+Table 9
+,
+
+§2
+.
+
+Zhang and Zhu (2024)
+
+Q. Zhang and Y. Zhu
+
+Benchmarking the robustness of cross-view geo-localization models
+.
+
+In 
+European Conference on Computer Vision
+,
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+Figure 2
+,
+
+§4
+.
+
+Zhang 
+et al.
+ (2024)
+
+X. Zhang, X. Li, W. Sultani, C. Chen, and S. Wshah
+
+GeoDTR+: toward generic cross-view geolocalization via geometric disentanglement
+.
+
+IEEE Transactions on Pattern Analysis and Machine Intelligence
+ 
+46
+ (
+12
+), 
+pp. 10419–10433
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+,
+
+Table 2
+,
+
+Table 3
+,
+
+Table 4
+.
+
+Zhang 
+et al.
+ (2023b)
+
+X. Zhang, X. Li, W. Sultani, Y. Zhou, and S. Wshah
+
+Cross-view geo-localization via learning disentangled geometric layout correspondence
+.
+
+In 
+Proceedings of the AAAI conference on artificial intelligence
+,
+
+Vol. 
+37
+, 
+pp. 3480–3488
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+Table 2
+,
+
+§5
+,
+
+Table 3
+,
+
+Table 4
+,
+
+Table 5
+.
+
+Zhang 
+et al.
+ (2025)
+
+X. Zhang, T. Shore, C. Chen, O. Mendez, S. Hadfield, and S. Wshah
+
+VICI: VLM-instructed cross-view image-localisation
+.
+
+In 
+Proceedings of the 3rd International Workshop on UAVs in Multimedia: Capturing the World from a New Perspective
+,
+
+Cited by: 
+§3.1
+.
+
+Zhang 
+et al.
+ (2026)
+
+Y. Zhang, X. Zhang, G. Sun, Z. Lyu, S. Wshah, and C. Chen
+
+Geo
+: geometry-guided cross-view geo-localization and image synthesis
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 19432–19442
+.
+
+Cited by: 
+Appendix L
+,
+
+§1
+,
+
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§3.1
+,
+
+§3.2
+,
+
+Table 2
+,
+
+§5
+,
+
+§5.1
+,
+
+§5.1
+,
+
+Table 3
+,
+
+Table 4
+,
+
+Table 6
+.
+
+Zhu 
+et al.
+ (2022)
+
+S. Zhu, M. Shah, and C. Chen
+
+TransGeo: transformer is all you need for cross-view image geo-localization
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+,
+
+pp. 1162–1171
+.
+
+Cited by: 
+§2
+,
+
+Table 2
+,
+
+§5
+,
+
+Table 3
+,
+
+Table 4
+.
+
+Zhu 
+et al.
+ (2021)
+
+S. Zhu, T. Yang, and C. Chen
+
+VIGOR: cross-view image geo-localization beyond one-to-one retrieval
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 3640–3649
+.
+
+Cited by: 
+Appendix F
+,
+
+Appendix F
+,
+
+§1
+,
+
+§1
+,
+
+§1
+,
+
+§2
+,
+
+Table 1
+,
+
+§4
+,
+
+§4
+,
+
+§5
+.
+
+Zhu 
+et al.
+ (2023)
+
+Y. Zhu, H. Yang, Y. Lu, and Q. Huang
+
+Simple, effective and general: a new backbone for cross-view image geo-localization
+.
+
+arXiv preprint arXiv:2302.01572
+.
+
+Cited by: 
+Table 2
+,
+
+§5
+,
+
+Table 3
+,
+
+Table 4
+,
+
+Table 5
+,
+
+Table 5
+.
+
+Appendix
+
+The appendix is structured as follows:
+
+•
+
+Section 
+A
+: Additional ablation studies.
+
+•
+
+Section 
+B
+: Proof of Eq. 
+10
+.
+
+•
+
+Section 
+C
+: Exact score equivalence and contrastive likelihood derivation.
+
+•
+
+Section 
+D
+: Details on image editing.
+
+•
+
+Section 
+E
+: Evidence to show strong similarity between original and edited queries.
+
+•
+
+Section 
+F
+: CAV-Geo dataset and city-level evaluation.
+
+•
+
+Section 
+G
+: Understanding the predicted uncertainty 
+.
+
+•
+
+Section 
+H
+: Details on reproducing PanoBEV 
+(
+Ye et al., 2024
+)
+.
+
+•
+
+Section 
+I
+: More details on the training setup.
+
+•
+
+Section 
+J
+: Additional visual examples for our dataset and visual comparisons.
+
+•
+
+Section 
+K
+: No-change FLUX editing control.
+
+•
+
+Section 
+L
+: Limitations and future work.
+
+•
+
+Section 
+M
+: Broader impact.
+
+Appendix A 
+Additional Ablation Studies
+
+The expected-distance decomposition in Eq. (
+6
+) motivates two complementary ways to preserve location identity. ProbInfoNCE adjusts matching evidence using the scale of each observation. Location-preserving editing supplies appearance-varied queries, which Dual aligns to a shared satellite reference and q2q aligns to one another. The following experiments test the score structure and how the objective learns from this supervision.
+
+Unless stated otherwise, retrieval results in this section are R@1 (%), and VIGOR comparisons use the Cross-Area split with the same DINOv3-initialized ConvNeXt-B, original and FLUX-edited training queries, and Dual+q2q supervision. Cosine scoring uses the inner product of 
+-normalized embeddings. Native scoring uses Eq. (
+33
+) with the two image scales from the shared softplus MLP and 
+. ProbInfoNCE uses native scoring unless otherwise specified. Recall differences are given in percentage points (pp).
+
+A.1 
+Scale parameterization and regularization
+
+The independent isotropic perturbation model gives the exact additive logit in Eq. (
+32
+). We test this structure by holding the training framework fixed and varying how the scales enter the score. Query-only and reference-only controls use the same MLP architecture on retrieval features. Multiplication retains both image scales but changes their combination. The learned-bias control adds a learned pairwise bias to the similarity logit.
+
+Table 8: 
+Scale parameterizations on VIGOR Cross-Area. The query-only condition is the anchor-scaling control in Table 
+9
+.
+
+Scale parameterization
+
+Original
+
+FLUX
+
+Query-only
+
+66.27
+
+62.10
+
+Reference-only
+
+68.51
+
+64.62
+
+Multiplicative
+
+68.67
+
+65.07
+
+Learned pairwise similarity bias
+
+67.07
+
+63.20
+
+Additive (ProbInfoNCE)
+
+70.10
+
+66.69
+
+Among the tested parameterizations, only addition implements Eq. (
+32
+) under the stated model, and it achieves the highest recall on both original and edited queries (Table 
+8
+).
+ This agreement between the derived structure and the empirical ranking supports the probabilistically motivated additive design. Addition improves on query-only scaling by 3.83 pp on original queries and 4.59 pp on FLUX-edited queries. The multiplicative control tests the combination rule with both endpoints retained, while the reference-only and learned-bias controls test whether candidate information or a more flexible logit suffices in this setting. For fixed embeddings, a positive query-only scale preserves the candidate ranking because it rescales all scores for that query equally. It can nevertheless affect optimization and the learned embeddings. Appendix 
+A.4
+ examines inference scoring with the checkpoint held fixed.
+
+Scale regularization.
+
+Table 
+9
+ reports the full retrieval metrics for the query-only temperature control adapted from 
+Zhang et al. (2021)
+, along with an ablation of the scale penalty in Eq. (
+13
+). Removing the penalty lowers R@1 from 70.10 to 68.24 on original VIGOR Cross-Area queries.
+
+Table 9: 
+Ablation study on the regularization term and temperature scaling.
+
+Method
+
+VIGOR Cross
+
+R@1
+
+R@5
+
+R@10
+
+R@1%
+
+Hit rate
+
+Temperature scaling 
+(
+Zhang et al., 2021
+)
+
+66.27
+
+87.17
+
+90.85
+
+98.57
+
+75.70
+
+Ours
+
+70.10
+
+89.60
+
+92.39
+
+98.55
+
+79.73
+
+Ours w/o reg
+
+68.24
+
+88.47
+
+91.68
+
+98.57
+
+78.25
+
+A.2 
+Comparisons with adaptive-temperature methods
+
+We compare CVGL adaptations of six adaptive-temperature methods with matched DINOv3 initialization, training data, and optimization settings. Table 
+10
+ summarizes their mechanisms and results. The comparison evaluates these adaptations within the same location-matching task and appearance-supervision framework.
+
+Table 10: 
+Adaptive-temperature methods with matched VIGOR Cross-Area inputs and supervision.
+
+Method
+
+Mechanism
+
+Original
+
+FLUX
+
+TempNet 
+(
+Qiu et al., 2024
+)
+
+Anchor-temperature predictor for a distributionally robust objective
+
+61.86
+
+58.47
+
+iSogCLR 
+(
+Qiu et al., 2023
+)
+
+Per-training-example temperatures for a distributionally robust objective
+
+57.68
+
+54.34
+
+DySTreSS 
+(
+Manna et al., 2023
+)
+
+Pair-similarity modulation
+
+29.66
+
+26.43
+
+MM-TS 
+(
+Sheludzko et al., 2026
+)
+
+Training schedule with a cluster-frequency shift
+
+48.34
+
+42.95
+
+TeMo 
+(
+Duka et al., 2026
+)
+
+Pair-similarity modulation with cross- and within-view alignment
+
+62.92
+
+48.42
+
+AMCL 
+(
+Wang et al., 2024
+)
+
+Three-head pair-interaction adaptation
+
+Training collapse
+
+ProbInfoNCE
+
+Additive image scales
+
+70.10
+
+66.69
+
+The substantive differences concern the modeled variables, learning objectives, and retrieval scores.
+ The following comparisons explain how each method in Table 
+10
+ relates to our endpoint-additive formulation.
+
+TempNet.
+
+TempNet predicts anchor temperatures for a KL-distributionally robust objective. ProbInfoNCE combines separately predicted query and reference scales, so its denominator depends on the candidate reference as well as the query. This implements the two-endpoint variation model underlying Eq. (
+32
+).
+
+iSogCLR.
+
+iSogCLR learns individualized temperature variables indexed by training examples through KL-distributionally robust optimization. ProbInfoNCE predicts scales from image features, including unseen queries and references. Its additive score has the exact log-density-ratio interpretation in Eq. (
+32
+), followed by the specified matching model’s contrastive NLL in Eqs. (
+34
+)–(
+37
+).
+
+DySTreSS.
+
+DySTreSS modulates temperature from pairwise cosine similarity to control contrastive repulsion. Our scales are predicted separately from each image’s pre-normalization features. Consequently, pairs with equal cosine similarity can receive different native scores through their different learned image scales.
+
+MM-TS.
+
+MM-TS uses a cluster-frequency-dependent training schedule. ProbInfoNCE learns scales for individual observations, whose additive combination enters both contrastive logits and native retrieval scoring. The distinction is between a training schedule informed by cluster frequency and an observation-dependent matching model.
+
+TeMo.
+
+TeMo combines cosine-based temperature modulation with cross- and within-modal alignment. Our Dual and q2q objectives likewise organize cross- and within-view consistency. The scoring distinction lies in our independently predicted image scales and their additive combination derived from the endpoint-perturbation model.
+
+AMCL.
+
+AMCL models head-wise pair uncertainty from interactions between transformed feature vectors within an MLE-derived objective. Our independently predicted image scales preserve covariance addition under the stated perturbation model and require only one extra cached scalar per image for retrieval. The distinction therefore includes both the uncertainty parameterization and its use in matching.
+
+The tested AMCL adaptation uses its three-head implementation with the DINOv3-initialized CVGL encoder. Corresponding temperatures are applied to positive and top-
+ negative similarities, with temperature regularization. In this adaptation, temperatures approach zero and cosine similarities between different inputs approach one. We report this outcome as training collapse, rather than assigning a retrieval score or generalizing it to other AMCL configurations.
+
+Anchor-only uncertainty.
+
+Zhang et al. (2021)
+ use an input-dependent anchor temperature shared across its candidates. The query-only control in Table 
+8
+ implements this anchor-scaling idea. ProbInfoNCE includes the reference observation’s scale as well, connecting two-endpoint variation to candidate-dependent retrieval. The reference-only and multiplicative controls further test whether reference information alone explains the improvement.
+
+ProbInfoNCE achieves the highest recall under both query conditions among the tested adaptations.
+ Together, Tables 
+8
+ and 
+10
+ support using the score derived from two location-matched observations with independently predicted scales. The comparison is specific to the matched CVGL training setup.
+
+A.3 
+Joint effect of objective and appearance supervision
+
+Table 
+7
+ compares the objectives under four matched VIGOR training strategies. ProbInfoNCE improves original and FLUX-edited retrieval even when both models train on original queries alone. Appearance supervision substantially improves edited-query recall under both objectives. Adding q2q to Dual raises original and FLUX-edited recall by 0.84 and 2.68 pp with ProbInfoNCE, whereas recall with InfoNCE decreases by 1.33 and 1.11 pp. This interaction is consistent with adaptive scoring supporting the use of the same-location consistency signal.
+
+Table 
+11
+ extends the matched comparison to CAV-Geo.
+
+Table 11: 
+Matched InfoNCE and ProbInfoNCE comparisons on CAV-Geo. Dual and Dual+q2q use original and FLUX-edited training queries. The Cross-Continent Original-only comparison and Dual+q2q use batch 256 and an 80-epoch schedule (Appendix 
+I
+).
+
+InfoNCE
+
+ProbInfoNCE
+
+Split
+
+Strategy
+
+Original
+
+FLUX
+
+Original
+
+FLUX
+
+Cross-Continent
+
+Original only
+
+14.75
+
+0.79
+
+20.41
+
+0.86
+
+Cross-Continent
+
+Dual
+
+16.47
+
+12.62
+
+19.11
+
+15.24
+
+Cross-Continent
+
+Dual+q2q
+
+18.78
+
+15.39
+
+22.02
+
+18.32
+
+Same-Area
+
+Dual
+
+62.61
+
+56.74
+
+65.06
+
+60.84
+
+Same-Area
+
+Dual+q2q
+
+62.66
+
+56.48
+
+67.35
+
+63.58
+
+The Original-only Cross-Continent comparison isolates the objective with no edited training queries. ProbInfoNCE improves original and edited recall by 5.66 and 0.07 pp in this setting. Moving from Original-only ProbInfoNCE to its full appearance-supervised training setup increases original and edited recall by 1.61 and 17.46 pp. Under matched Dual+q2q training, ProbInfoNCE improves original and edited recall by 3.24 and 2.93 pp on Cross-Continent and by 4.69 and 7.10 pp on Same-Area. These comparisons show how the objective and appearance supervision each support retrieval from observations of the same location.
+
+On Same-Area, ProbInfoNCE has higher recall under Dual+q2q than under Dual on both query conditions. For InfoNCE, original-query recall rises by 0.05 pp and edited-query recall drops by 0.26 pp. These strategy comparisons complement the controlled VIGOR interaction. The training and checkpoint-selection protocols for the CAV-Geo results are detailed in Appendix 
+I
+, and the Cross-Continent comparison by city is reported in Appendix 
+F.1
+.
+
+A.4 
+Inference scoring and cross-editor transfer
+
+Table 
+12
+ holds the trained ProbInfoNCE model fixed and compares cosine and pair-dependent ranking. The native score improves original-query recall in all nine settings.
+
+Table 12: 
+Fixed-checkpoint inference scoring on original queries, R@1 (%). Both rows use the same ProbInfoNCE checkpoint within each column.
+
+Score
+
+VIGOR S
+
+VIGOR C
+
+CAV-Geo S
+
+CAV-Geo C
+
+USA
+
+ACT V
+
+ACT T
+
+USA
+ACT
+
+ACT
+USA
+
+Cosine 
+
+81.26
+
+69.33
+
+66.33
+
+20.55
+
+99.11
+
+92.08
+
+73.49
+
+64.84
+
+54.29
+
+Pair-dependent 
+
+81.92
+
+70.10
+
+67.33
+
+20.82
+
+99.24
+
+92.56
+
+74.06
+
+65.65
+
+55.72
+
+We re-edit the full VIGOR Cross-Area test split with Qwen-Image-2.1 
+(
+Qwen Team, 2026
+)
+ and evaluate the existing checkpoints on the same test locations and retrieval protocol. Training continues to use the original and FLUX-edited images, without Qwen training or fine-tuning. The second editor tests whether location matching generalizes beyond the synthetic appearance variations supplied during training.
+
+Table 
+13
+ also separates learned-embedding gains from inference-scoring gains. The two ProbInfoNCE columns use the same checkpoint and embeddings, changing only the scoring rule. The InfoNCE column uses the separately InfoNCE-trained checkpoint under the matched training configuration.
+
+Table 13: 
+VIGOR Cross-Area representation and scoring comparison under Dual+q2q training. Qwen appears only at evaluation. Embedding gain compares the two cosine columns. Scoring gain compares native and cosine ranking of the same ProbInfoNCE checkpoint.
+
+InfoNCE
+
+ProbInfoNCE
+
+Gain (pp)
+
+Test queries
+
+Cosine
+
+Cosine
+
+Native
+
+Embeddings
+
+Scoring
+
+Original
+
+65.57
+
+69.33
+
+70.10
+
++3.76
+
++0.77
+
+FLUX
+
+61.80
+
+64.56
+
+66.69
+
++2.76
+
++2.13
+
+Qwen
+
+63.01
+
+65.46
+
+67.36
+
++2.45
+
++1.90
+
+The gains arise from both better learned embeddings and useful scale-dependent scoring at inference.
+ ProbInfoNCE outperforms InfoNCE even when both use cosine retrieval, and native scoring further improves the same ProbInfoNCE checkpoint on all three query conditions (Table 
+13
+). The scoring benefit is larger on edited queries than on original queries. Native scoring reduces the original-to-FLUX drop from 4.77 to 3.41 pp and the original-to-Qwen drop from 3.87 to 2.74 pp, providing evidence that the learned scales help adjust matching evidence under appearance change.
+
+Both gains persist on Qwen edits without Qwen fine-tuning. The fidelity checks in Appendix 
+E
+ address whether editing preserves the location cues needed for this evaluation. Transfer to naturally captured weather and daylight variation remains unmeasured (Appendix 
+L
+).
+
+A.5 
+Backbone and initialization
+
+To test whether the advantage depends on DINOv3 initialization or a single backbone, we compare objectives with ImageNet-initialized ConvNeXt-B and ResNet-50 on VIGOR Cross-Area. This tests whether the same location-preserving objective remains useful when the representation family or pretraining changes. Each row in Table 
+14
+ holds the backbone, initialization, training data, and supervision fixed between objectives. The ImageNet-22K setting also covers the initialization used by Sample4Geo 
+(
+Deuser et al., 2023
+)
+. The existing DINOv3 comparison is available in Table 
+7
+ and is not repeated here.
+
+Table 14: 
+Additional backbone and initialization comparisons on VIGOR Cross-Area.
+
+InfoNCE
+
+ProbInfoNCE
+
+Backbone
+
+Initialization
+
+Original
+
+FLUX
+
+Original
+
+FLUX
+
+ConvNeXt-B
+
+ImageNet-1K
+
+58.99
+
+53.95
+
+59.92
+
+55.20
+
+ConvNeXt-B
+
+ImageNet-22K
+
+63.41
+
+58.16
+
+66.47
+
+61.20
+
+ResNet-50
+
+ImageNet-1K
+
+25.99
+
+21.30
+
+32.90
+
+26.67
+
+ProbInfoNCE’s advantage extends beyond DINOv3 initialization and the ConvNeXt-B backbone.
+ It improves both query conditions in all three additional comparisons, including ImageNet-initialized ResNet-50 (Table 
+14
+). The magnitude varies across architectures and initializations, while the direction is consistent. Together with the original matched DINOv3 controls, these results support the objective’s usefulness across the tested representation-learning settings.
+
+Original-only comparisons on CVUSA and CVACT.
+ Tab. 
+A.5
+ compares Sample4Geo, an InfoNCE model with DINOv3 initialization, and our method on CVUSA and CVACT. All three use original queries without appearance augmentation. The DINOv3-initialized InfoNCE model improves R@1 over Sample4Geo, and our method further improves R@1 in all five settings.
+
+Table 15: 
+Ablation of DINOv3 initialization and ProbInfoNCE on CVUSA and CVACT. We report R@1 (%) using only original queries, without appearance augmentation.
+
+Method
+
+CVUSA
+
+CVACT Val
+
+CVACT Test
+
+CVUSA
+CVACT
+
+CVACT
+CVUSA
+
+Sample4Geo 
+(
+Deuser et al., 2023
+)
+
+98.68
+
+90.35
+
+71.51
+
+56.62
+
+44.95
+
+InfoNCE + DINOv3 init.
+
+98.86
+
+91.27
+
+72.89
+
+60.12
+
+49.03
+
+Ours
+
+99.24
+
+92.56
+
+74.06
+
+65.65
+
+55.72
+
+Appendix B 
+Proof of Eq. (
+10
+)
+
+We show that the auxiliary uncertainty model yields the same second-moment identity as Eq. (
+6
+). Let
+
+(15)
+
+where
+
+(16)
+
+Assume that 
+ and 
+ are independent, or more generally uncorrelated. Then
+
+(17)
+
+Thus,
+
+(18)
+
+and
+
+(19)
+
+Applying 
+ to 
+ gives
+
+(20)
+
+which proves Eq. (
+10
+).
+
+Appendix C 
+Probabilistic Motivation for ProbInfoNCE
+
+We provide an additional probabilistic motivation for the proposed uncertainty-normalized
+contrastive objective. Let 
+ denote the deterministic
+query and reference embeddings, respectively. We assume that both embeddings
+are 
+-normalized, i.e., 
+. Their stochastic
+counterparts are modeled as
+
+(21)
+
+where 
+ and 
+ are independent zero-mean noises as in Section 
+3.2
+.
+
+Following Eq. (
+10
+), the expected squared distance
+between the stochastic embeddings can be written as
+
+(22)
+
+We summarize the embedding uncertainty by learned scalar scores. Since these
+scores are learned and are used only as an effective contrastive uncertainty
+scale, any fixed global factor, such as the embedding dimension 
+, can be
+absorbed into the uncertainty parameterization. Therefore, we define the
+effective pairwise uncertainty as
+
+(23)
+
+where 
+ is a learnable uncertainty predictor. In this auxiliary model, 
+ serves as a learned scalar variance surrogate, not a direct estimate of embedding covariance.
+
+Define the stochastic difference variable
+
+(24)
+
+For a scoring interpretation, we use the local isotropic Gaussian approximation
+
+(25)
+
+This form uses 
+ as the effective per-dimension uncertainty. If one
+instead starts from a raw trace-level uncertainty, the corresponding covariance
+would be 
+. Because 
+ is learned, this
+fixed factor can be absorbed by redefining
+
+.
+
+To score the compatibility of a pair, we evaluate the density of 
+ at zero:
+
+(26)
+
+(27)
+
+where 
+ is independent of the candidate index 
+.
+
+Since 
+ and 
+ are unit-normalized,
+
+(28)
+
+Substituting Eq. (
+28
+) into
+Eq. (
+27
+) gives
+
+(29)
+
+(30)
+
+Eq. (
+30
+) contains one similarity-dependent term,
+
+, and two uncertainty-only terms,
+
+ and 
+. Since 
+
+depends on the candidate 
+, these uncertainty-only terms are also
+candidate-dependent and do not cancel in a softmax over reference candidates.
+Therefore, directly using the full Gaussian log-density as the contrastive
+logit would allow the uncertainty predictor to rank candidates through
+uncertainty-only effects, rather than only modulating the reliability of the
+semantic similarity.
+
+To isolate the similarity-dependent evidence, we define the matching evidence
+as a likelihood ratio against a zero-similarity baseline with the same
+uncertainty level. Specifically, let 
+ denote
+the density under a baseline pair whose uncertainty is 
+ but whose
+cosine similarity is zero, i.e., 
+. From
+Eq. (
+30
+), the baseline log-density is
+
+(31)
+
+The log-likelihood ratio is therefore
+
+(32)
+
+This likelihood-ratio formulation removes the candidate-dependent
+uncertainty-only terms by construction while preserving the
+similarity-dependent term normalized by pairwise uncertainty. Under this model, the log-density ratio is exactly the logit implemented by ProbInfoNCE. The reference has the same scale as the candidate pair, so the scale-only terms cancel. Zero cosine specifies the reference without imposing orthogonality on actual negatives. The isotropic scales are variance-like effective quantities. Their statistical calibration is a separate question. We use the resulting score
+
+(33)
+
+The conditional probability that reference 
+ matches query 
+ is modeled
+by a softmax over all reference candidates:
+
+(34)
+
+Maximizing the likelihood of the positive reference 
+ yields the
+query-to-reference loss
+
+(35)
+
+The reverse direction is defined analogously. For the pair 
+, the
+corresponding uncertainty is
+
+(36)
+
+Thus, the reference-to-query loss is
+
+(37)
+
+Finally, including the uncertainty regularizer in Eq. (
+13
+), the bidirectional ProbInfoNCE loss is
+
+(38)
+
+The softmax model and its bidirectional negative log-likelihood specify the contrastive term. The scale penalty is added separately, and the training configuration in Appendix 
+I
+ also uses label smoothing. Appendix 
+A.1
+ evaluates alternative scale structures under matched supervision.
+
+Appendix D 
+Image Editing
+
+Our dataset contains cities worldwide, including Johannesburg, London, Rio, Sydney, Taipei, Tokyo, Chicago, New York, San Francisco, Seattle, and Vancouver. Depending on the GPS location, we do not include snowy settings for Taipei, Johannesburg, Rio, San Francisco, and Sydney. We have the following choices:
+
+Cities with snow edits:
+
+•
+
+rain
+
+•
+
+fog
+
+•
+
+night
+
+•
+
+rain + fog
+
+•
+
+rain + night
+
+•
+
+fog + night
+
+•
+
+rain + fog + night
+
+•
+
+snow
+
+•
+
+snow + fog
+
+•
+
+snow + night
+
+•
+
+snow + fog + night
+
+Cities without snow edits:
+
+•
+
+rain
+
+•
+
+fog
+
+•
+
+night
+
+•
+
+rain + fog
+
+•
+
+rain + night
+
+•
+
+fog + night
+
+•
+
+rain + fog + night
+
+We sample the choices with equal probability and let the editing model change the weather or time of day. For each input query, we provide FLUX.2 [klein] 9B with a text prompt specifying the sampled conditions and retain all default inference settings, including CFG and the number of steps. We do not manually override other generation parameters. The final distribution of weather conditions is shown in Tab. 
+16
+.
+
+Table 16: 
+Per-city and partition-level weather condition distribution. Values are percentages.
+
+City / Partition
+
+N
+
+Rain
+
+Fog
+
+Night
+
+Rain+
+
+Fog
+
+Rain+
+
+Night
+
+Fog+
+
+Night
+
+Rain+
+
+Fog+
+
+Night
+
+Snow
+
+Snow+
+
+Fog
+
+Snow+
+
+Night
+
+Snow+
+
+Fog+
+
+Night
+
+Chicago
+
+25,479
+
+8.79
+
+9.35
+
+9.49
+
+8.85
+
+8.82
+
+8.96
+
+9.28
+
+9.12
+
+8.85
+
+9.16
+
+9.33
+
+London
+
+22,383
+
+8.69
+
+9.42
+
+9.34
+
+8.89
+
+8.85
+
+8.95
+
+9.23
+
+9.24
+
+8.87
+
+9.11
+
+9.40
+
+Johannesburg
+
+21,697
+
+14.08
+
+14.13
+
+14.14
+
+14.58
+
+14.02
+
+14.93
+
+14.11
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+Seattle
+
+23,751
+
+8.82
+
+9.41
+
+9.39
+
+8.80
+
+8.83
+
+8.97
+
+9.23
+
+9.17
+
+8.93
+
+9.11
+
+9.33
+
+Taipei
+
+21,541
+
+14.08
+
+14.13
+
+14.16
+
+14.58
+
+14.00
+
+14.93
+
+14.13
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+New York
+
+27,769
+
+8.93
+
+9.36
+
+9.52
+
+8.85
+
+8.85
+
+8.92
+
+9.27
+
+9.10
+
+8.91
+
+9.14
+
+9.15
+
+Rio
+
+20,365
+
+14.11
+
+14.10
+
+14.17
+
+14.63
+
+13.99
+
+14.98
+
+14.03
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+Vancouver
+
+21,567
+
+8.62
+
+9.37
+
+9.34
+
+8.92
+
+8.88
+
+9.03
+
+9.25
+
+9.25
+
+8.87
+
+9.05
+
+9.43
+
+Sydney
+
+21,707
+
+14.08
+
+14.13
+
+14.14
+
+14.58
+
+14.02
+
+14.93
+
+14.12
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+Tokyo
+
+21,401
+
+8.64
+
+9.38
+
+9.29
+
+8.91
+
+8.89
+
+9.04
+
+9.27
+
+9.23
+
+8.86
+
+9.06
+
+9.43
+
+San Francisco
+
+28,215
+
+14.21
+
+14.33
+
+13.97
+
+14.49
+
+14.05
+
+14.71
+
+14.23
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+North America
+
+126,781
+
+10.00
+
+10.47
+
+10.45
+
+10.11
+
+10.00
+
+10.24
+
+10.37
+
+7.12
+
+6.91
+
+7.09
+
+7.23
+
+Non-North America
+
+129,094
+
+12.25
+
+12.52
+
+12.51
+
+12.66
+
+12.27
+
+12.93
+
+12.45
+
+3.13
+
+3.01
+
+3.08
+
+3.19
+
+Overall
+
+255,875
+
+11.14
+
+11.51
+
+11.49
+
+11.40
+
+11.14
+
+11.60
+
+11.42
+
+5.11
+
+4.94
+
+5.07
+
+5.19
+
+Appendix E 
+Evidence for geolocation
+
+Table 17: 
+SIFT inlier ratios, CLIP feature similarity, and DINOv3 patch-feature similarity.
+
+Average Inlier Ratio
+
+Weighted Average Inlier Ratio
+
+CLIP similarity
+
+DINOv3 similarity
+
+0.5999
+
+0.7619
+
+0.7660
+
+0.8111
+
+We include the average inlier ratio, weighted average inlier ratio for SIFT+RANSAC, as well as CLIP feature similarity and DINOv3 patch-feature similarity between the original queries and edited queries in our CAV-Geo dataset in Tab. 
+17
+. The average inlier ratio is defined as
+
+The weighted inlier ratio is defined as
+
+Both CLIP and DINOv3 similarities remain high after editing. CLIP 
+(
+Radford et al., 2021
+)
+ assesses broad semantic similarity, while our DINOv3 
+(
+Siméoni et al., 2025
+)
+ comparison uses patch features to assess local visual similarity. The high DINOv3 patch-feature similarity supports local visual consistency between original and edited queries. The weighted average inlier ratio is much higher than the simple average, which means that for the pairs with more points of interest (more confidence), the inlier ratio turns out to be higher, also representing strong structural similarity.
+
+In addition to quantitative numbers, we include additional visualizations to show that editing does not change the structure in Fig. 
+4
+ (random selection), Fig. 
+5
+ (lowest SIFT inlier ratio), Fig. 
+6
+ (lowest CLIP similarity), and Fig. 
+7
+ (lowest DINOv3 similarity). Though there are some hallucinated patterns in transient objects, such as light sources (in 
+red
+ boxes) and changing the face direction of pedestrians (in 
+red
+ circles), we did not observe any structural changes altering the geolocation cues.
+
+MLLM judge.
+ As there is no existing method to detect whether the image editing changes geolocation cues, we use GPT6-Astra via Codex to directly inspect all 255,875 original-edited query pairs in CAV-Geo. We ask the MLLM “Do the two provided images describe the same geolocation? Think carefully with the structures and layouts. Output 1 if yes and 0 otherwise.” We average the response value from GPT6-Astra and get a value > 0.9999, meaning that GPT6-Astra consistently believes the image after editing still describes the same location. This agreement is an auxiliary consistency check on original-edited pairs and does not measure false-positive rates on mismatched locations. The feature, geometry, and visual checks assess the location-preserving premise of appearance supervision. Appendix 
+A.4
+ separately evaluates transfer to a different editor.
+
+Figure 4: 
+Additional comparisons of original street-view images and edited street-view images with random selection. Overall, we did not observe any geolocation cues, such as building and road structures, being changed.
+
+Figure 5: 
+Additional comparisons of original street-view images and edited street-view images with the lowest SIFT inlier ratio (all 0). Overall, we did not observe any changes in geolocation cues, such as building and road structures.
+
+Figure 6: 
+Additional comparisons of original street-view images and edited street-view images with the lowest CLIP similarity. Numbers indicate CLIP similarity. The 
+red
+ box marks a hallucinated light source. The 
+red
+ circle marks a case where FLUX changes a person from facing toward the camera to facing away. However, there are no structural differences. Overall, we did not observe any geolocation cues, such as building and road structures, being changed.
+
+Figure 7: 
+Additional comparisons of original street-view images and edited street-view images with the lowest DINOv3 similarity. Numbers indicate DINOv3 similarity. Overall, we did not observe any geolocation cues, such as building and road structures, being changed.
+
+Appendix F 
+Dataset Details
+
+Table 18: 
+Detailed training and testing split statistics of the proposed CAV-Geo dataset. “NA” is short for “North American”.
+
+Same-Area
+
+Cross-Continent
+
+Number
+
+City
+
+Number
+
+City
+
+Train
+
+Reference
+
+439,846
+
+All
+
+277,742
+
+Outside NA
+
+Query Locations
+
+128,056
+
+All
+
+129,094
+
+Test
+
+Reference
+
+439,846
+
+All
+
+162,104
+
+NA
+
+Query Locations
+
+127,819
+
+All
+
+126,781
+
+Satellite-image collection and the definitions of the main-positive and three semi-positive reference tiles follow exactly the VIGOR protocol 
+(
+Zhu et al., 2021
+)
+. Table 
+18
+ details the distribution of training and testing samples across the same-area and cross-continent settings. Notably, each query location has an image pair: a clear-weather ground query image and its weather-augmented counterpart. Recall that cities outside North America are Johannesburg, London, Rio De Janeiro, Sydney, Taipei, and Tokyo, while North American cities are Chicago, New York, San Francisco, Seattle, and Vancouver. This setup supports evaluation on both original clear-weather queries and queries with synthetic weather and daylight changes, as shown in Table 
+5
+. Note that we use the Non-NA 
+ NA as the default cross-continent split because it c
