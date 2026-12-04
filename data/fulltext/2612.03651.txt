@@ -1,0 +1,2729 @@
+AutoCache: Agentic Search for LLM Prefix Cache Compression
+https://arxiv.org/abs/2612.03651
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+$\ast$
+$\ast$
+footnotetext: 
+Work done at Meta
+
+AutoCache: Agentic Search for LLM Prefix Cache Compression
+
+Chi-Chih Chang
+
+Affiliation: 
+Cornell University
+
+  
+
+Chien-Yu Lin
+
+Affiliation: 
+Meta
+
+  
+
+Yahya Emara
+
+Affiliation: 
+Cornell University
+
+  
+
+Ziang Song
+
+Affiliation: 
+Meta
+
+  
+
+Zihao Lin
+
+Affiliation: 
+Meta
+
+  
+
+Xilai Dai
+
+Affiliation: 
+Cornell University
+
+  
+
+Xuan Kelvin Zou
+
+Affiliation: 
+Meta
+
+  
+
+Kai-Chiang Wu
+
+Affiliation: 
+National Yang Ming Chiao Tung University
+
+  
+
+Carole-Jean Wu
+
+Affiliation: 
+Meta
+
+  
+
+Yang Song
+
+Affiliation: 
+Meta
+
+  
+
+Qifan Wang
+
+Affiliation: 
+Meta
+
+  
+
+Ziheng Jiang
+
+Affiliation: 
+Meta
+
+  
+
+Mohamed S. Abdelfattah
+
+Affiliation: 
+Cornell University
+
+Affiliation: 
+University of California, Davis
+
+Abstract
+
+Storing and reusing computed states allows LLM serving systems to avoid redundant prefill computation for shared prefixes, reducing time to first token. As context lengths and the number of reusable prefixes grow, however, limited cache capacity forces evictions and expensive recomputation, making storage efficiency critical. This challenge is further complicated by modern hybrid architectures that maintain recurrent and sliding-window states in addition to KV caches, requiring compression strategies that account for model architecture, workload characteristics, and reconstruction cost.
+We present 
+AutoCache
+, an agent-driven framework that automatically discovers compression and reconstruction programs for prefix caches. Given a model, dataset, and accuracy target, 
+AutoCache
+ explores a large combinatorial space of compression techniques to compose effective cache-compression recipes, refine existing methods, and discover data- and model-architecture-specific compression opportunities. On the RULER benchmark with 32K context, 
+AutoCache
+ achieves 
+ KV-cache compression on Qwen3.5-9B, compared with 
+ for the strongest evaluated baseline. It does so by composing factorization, quantization, entropy coding, and protection of high-saliency cache entries in ways that would be difficult to design manually. More importantly, 
+AutoCache
+ can seamlessly extend compression beyond KV caches to recurrent states in hybrid models. By discovering and exploiting a previously unexploited low-rank structure in these recurrent states, 
+AutoCache
+ achieves 
+ compression of the total cache memory footprint. These results demonstrate the potential of automatically discovering compression algorithms that are tailored to the model architecture and workload, therefore enabling substantially more storage-efficient prefix caching for LLM serving.
+
+1 
+Introduction
+
+LLM-powered chatbots, coding assistants, and agents increasingly depend on reusing long contexts across requests.
+Prefix caching makes this reuse efficient by retaining the model state computed for a shared prefix, allowing subsequent requests to skip repeated computation 
+(
+Zheng et al., 2024
+; 
+Kwon et al., 2023
+)
+.
+Its effectiveness, however, depends on how much reusable state the server can retain: as contexts and workloads grow, the limited cache storage triggers cache evictions, forcing the server to recompute the states that were previously cached 
+(
+Xie, 2025
+)
+.
+Compression can expand effective cache capacity, provided that the retained representation preserves model quality and can be restored efficiently.
+
+Figure 1: 
+Left: comparison of general compression plugins (top) and agentic search (bottom).
+Given a model, workload, and objective, the agent iteratively proposes, implements, and evaluates compression programs to produce a dedicated compressor.
+Right: whole-cache compression versus retained RULER quality for Qwen3.5-9B at 32K context; the 
+AutoCache
+ curve traces compressors found during search, and baselines compress only attention KV.
+
+Designing such a representation requires decisions that depend on both the model and its workload. A compressor must determine which redundancies to exploit, how to combine compression mechanisms, and where approximation can be tolerated. These decisions become more complex in hybrid architectures, whose 
+cached state
+ may combine full-attention KV, sliding-window KV, and recurrent state with different structures and sensitivities 
+(
+Pan et al., 2025
+; 
+Jiang et al., 2023
+)
+. Existing compression methods leverage particular mechanisms such as quantization 
+(
+Liu et al., 2024b
+; 
+Zandieh et al., 2025
+)
+, low-rank approximation 
+(
+Chang et al., 2025
+; 
+Chang et al., 2026
+)
+, and sparsity 
+(
+Zhang et al., 2024
+; 
+Li et al., 2024
+)
+, or combine multiple mechanisms through direct composition 
+(
+Staniszewski & Łańcucki, 2026
+)
+.
+
+Only the full-attention KV cache has been tackled thus far, while other prefix cache components such as the recurrent state of hybrid models have been largely untouched (Section 
+2
+). Additionally, across different workloads the different data characteristics in the cache itself can lead to different effectiveness of each mechanism. Finding the different traits and integrating a dedicated compressor for each model and data by hand does not scale. These challenges motivate a broader research question: can we automatically design a compression recipe that adapts to the complete cached state and is tailored to the requirements of the target workload?
+
+We present 
+AutoCache
+, a framework for automatically designing compression algorithms for reusable LLM state (Figure 
+1
+).
+Given a model, a workload, and accuracy requirements, 
+AutoCache
+ searches for compression algorithms that determine how the prefix state is stored and reconstructed, building on agentic program search 
+(
+Romera-Paredes et al., 2024
+; 
+Novikov et al., 2025
+; 
+Lee et al., 2026
+)
+.
+The search can alter cache representations, compose compression mechanisms, and specialize strategies across layers and state components, allowing 
+AutoCache
+ to explore a large combinatorial design space and discover new compression algorithms tailored to the model and data as illustrated in Figure 
+1
+.
+
+AutoCache
+ enables this search through an abstraction that decouples compression design from the serving system.
+Candidates implement only 
+compress()
+ and 
+decompress()
+, while the framework handles architecture-specific state extraction, storage, and restoration within SGLang’s prefix-cache path 
+(
+Zheng et al., 2024
+)
+.
+This abstraction allows the search to explore diverse cache representations and evaluate them directly in a high-performance inference setting, measuring both persisted-byte savings and accuracy.
+
+Across four hybrid models and long-context benchmarks, 
+AutoCache
+ discovers compressors adapted to different architectures and workloads. In the controlled KV-only comparison, it outperforms the strongest evaluated baseline on every model–workload pair while retaining approximately 95% of uncompressed accuracy, reaching 
+ compression on Qwen3.5-9B compared with 
+ for the strongest human-designed baseline, KVTC 
+(
+Staniszewski & Łańcucki, 2026
+)
+, which combines a transform, adaptive quantization, and entropy coding. Extending the search to recurrent and sliding-window state raises whole-cache compression from 
+ to 
+ on Qwen3.5-9B, yielding an order of magnitude higher compression ratio than the hand-tuned baselines, which leave the recurrent state untouched.
+These results demonstrate the value of searching over compression designs tailored to the complete cached state.
+
+We find that 
+AutoCache
+ achieves these high compression rates by discovering sophisticated compression recipes that go well beyond applying existing techniques independently. The discovered recipes compose multiple compression mechanisms in non-obvious ways, specialize compression across layers and state components, and even introduce new algorithms that selectively preserve salient cache entries while aggressively compressing the remainder. On RULER, 
+AutoCache
+ also discovers a data-dependent signal for identifying salient entries, despite searching with only a handful of examples. These results suggest that agentic search can uncover compression strategies that would be difficult to design manually, opening a new approach to prefix-cache optimization in modern LLM serving systems.
+
+2 
+Background and Motivation
+
+Figure 2: 
+Cached-state composition, prefix reuse, and compressibility.
+(a) Tokens whose state each component retains (top), and total cached
+state for 256 prefixes of 32K tokens (bottom).
+(b) Prefix-cache hit rate and median time to first token (TTFT) per turn
+for Qwen3.5-9B served with SGLang HiCache 
+(
+Xie, 2025
+)
+ on
+TraceLab traces 
+(
+Zhu et al., 2026
+)
+.
+(c) Highest tested compression ratio of full-attention KV that retains
+approximately 95% of each model’s uncompressed RULER-32K
+accuracy 
+(
+Hsieh et al., 2024
+)
+.
+
+2.1 
+Cached State in Modern LLMs
+
+Prefix caching lets a server reuse computation for a shared prefix,
+skipping its prefill 
+(
+Zheng et al., 2024
+; 
+Pan et al., 2025
+)
+. We call all
+information needed to resume from a prefix its 
+cached state
+.
+In a standard Transformer, this is the KV cache, which grows with
+prefix length.
+
+Hybrid models combine full attention with sliding-window
+attention 
+(
+Jiang et al., 2023
+)
+ or recurrent layers such as
+Mamba 
+(
+Gu & Dao, 2023
+)
+, Gated
+DeltaNet 
+(
+Yang et al., 2025
+; 
+Kimi Team et al., 2025
+)
+ and Kimi Delta Attention 
+(
+Kimi Team et al., 2025
+; 
+inclusionAI, 2026
+)
+. Sliding-window layers retain KV only for recent tokens, while recurrent
+layers maintain a fixed-size state. Hybrid cached state thus combines
+tensors with different shapes and statistics, with the mix varying
+across architectures (Table 
+1
+).
+
+Table 1: 
+Hybrid model architectures. GDN: Gated DeltaNet; KDA: Kimi Delta Attention; GQA, MQA, MLA: grouped-query, multi-query, and multi-head latent attention; SWA: sliding-window attention.
+
+Model
+
+Architecture
+
+Qwen3.5-9B 
+(
+Qwen Team, 2026
+)
+
+GDN + GQA
+
+Nemotron-3.5-L-30B 
+(
+NVIDIA, 2026
+)
+
+Mamba2 + GQA
+
+Ling-3.0-tiny 
+(
+inclusionAI, 2026
+)
+
+KDA + MLA
+
+Gemma-4-12B 
+(
+Gemma Team, 2026
+)
+
+SWA (GQA) + global MQA
+
+At 32K tokens, state outside full-attention KV accounts for 4.5% of
+the cache in Qwen3.5-9B and 38% in Gemma-4-12B
+(Figure 
+2
+(a)). If left uncompressed, even a small
+share can dominate the remaining cache after aggressive compression of
+full-attention KV. Compression must therefore cover the entire cached state.
+
+2.2 
+Cache Capacity and Time to First Token
+
+Prefix caching trades memory for computation. Every hit saves a prefill, and
+every miss pays for one. How often the cache hits, in turn, depends largely on
+how much state it can hold. Hierarchical caches such as SGLang
+HiCache 
+(
+Xie, 2025
+)
+ expand this capacity by spilling cached state
+from GPU memory to host memory and storage.
+
+To see how much capacity matters in practice, we served Qwen3.5-9B with
+HiCache on multi-turn coding-agent traces from
+TraceLab 
+(
+Zhu et al., 2026
+)
+ (Figure 
+2
+(b)). With
+GPU memory alone, the cache almost never hits, and median TTFT keeps rising as
+conversations grow. Adding 200 GB of host memory helps for the first few
+turns, but around turn 5 the conversation histories no longer fit: the hit
+rate drops to nearly zero, and TTFT climbs back to the GPU-only level. With
+360 GB, the histories keep fitting. The hit rate rises above 90%, and median
+TTFT stays around 5 s, about ten times lower than in the other two settings
+by turn 15. On this workload, reuse falls off a cliff once the working set
+outgrows the cache capacity.
+
+The sharp capacity threshold in Figure 
+2
+(b) shows
+that more storage translates directly into more reuse and lower TTFT.
+Compression offers this extra capacity without adding memory: by shrinking
+each cached prefix, it lets a fixed memory budget hold more reusable state and
+sustain prefix reuse for longer. The more compactly a compressor can store the
+cached state, the more of this TTFT gain it can recover.
+
+2.3 
+One Compressor, Different Behaviors Across Models
+
+Many KV-cache compressors have been proposed, each built around a particular
+kind of redundancy. Quantization assumes that keys and values tolerate low
+precision 
+(
+Liu et al., 2024b
+; 
+Zandieh et al., 2025
+)
+, low-rank projection assumes that
+they lie close to a small subspace 
+(
+Chang et al., 2025
+)
+, and cross-layer
+methods assume that neighboring layers store similar
+information 
+(
+Chang et al., 2026
+)
+. Composite methods such as GEAR 
+(
+Kang et al., 2024
+)
+
+and KVTC 
+(
+Staniszewski & Łańcucki, 2026
+)
+ go a step further,
+combining several of these ideas and adding transforms, residual correction,
+or entropy coding on top.
+
+In practice, we observe that how far a compressor can go depends strongly on
+the model it is applied to. Figure 
+2
+(c) reports the
+highest compression ratio each method reaches while keeping approximately 95% of
+the model’s RULER accuracy. The same method can land in very different places
+across models: xKV ranks second on Qwen3.5-9B at 
+ but last on
+Gemma-4-12B at only 
+, likely because Gemma already shares KV across
+layers, leaving little cross-layer redundancy for xKV to remove. The ranking
+among methods shifts as well: KIVI trails TurboQuant on Qwen3.5-9B and
+Gemma-4-12B but outperforms it on Nemotron-3.5-L-30B. Combining techniques does
+not make this go away. KVTC, which chains a transform, adaptive quantization,
+and entropy coding, is the strongest method on all three models, yet its ratio
+still drops from 
+ on Qwen3.5-9B and 
+ on Gemma-4-12B to
+
+ on Nemotron-3.5-L-30B. Compressibility thus depends on the model as
+much as on the compressor, and a pipeline fixed in advance suits some models
+better than others.
+
+3 
+AutoCache
+
+AutoCache
+ searches for compression designs tailored to a model and
+workload. It combines a compression design harness, which gives a proposer
+agent the interface and resources to implement and test candidates, with a
+controller that allocates the search budget and evaluates finalized designs.
+Figure 
+3
+ summarizes the system.
+
+Figure 3: 
+Overview of 
+AutoCache
+. The proposer develops a
+compressor in a harness, runs local experiments, and can
+request a limited number of development evaluations. Candidates implement
+
+compress()
+ and 
+decompress()
+ within the serving engine’s
+cache manager. After each session, the controller evaluates the finalized
+candidate and records its implementation and measurements for subsequent
+sessions.
+
+3.1 
+Search Objective
+
+Section 
+2
+ motivates compressing the complete cached state
+while preserving task accuracy and fast prefix reuse. For a given model and
+workload, let 
+ denote a compression design that maps a prefix’s cached
+state to a stored representation and reconstructs it when the prefix is
+reused. Depending on the architecture, this state includes full-attention KV,
+sliding-window KV, and recurrent state.
+
+We measure compression ratio 
+ and effective decompression bandwidth
+
+, and maximize compression subject to accuracy and bandwidth floors:
+
+(1)
+
+Stored bytes include all metadata required for reconstruction.
+
+ is the task accuracy when inference resumes from the
+reconstructed state. The accuracy floor limits quality degradation, while
+the bandwidth floor constrains the cost of restoring a cached prefix.
+
+3.2 
+Compression Design Harness
+
+Compression Interface.
+
+The harness isolates compression design from serving-system integration.
+Each candidate implements two operations: 
+compress()
+, which maps
+the cached state to a stored representation, and 
+decompress()
+,
+which reconstructs the state needed to resume inference. The representation
+may contain tensors of arbitrary shapes and data types, together with
+reconstruction metadata. Candidates can therefore combine compression
+mechanisms and specialize them across layers and state components.
+
+We implement this interface in SGLang’s cache manager 
+(
+Zheng et al., 2024
+)
+.
+On cache insertion, the manager passes the complete cached state to
+
+compress()
+ and persists the returned representation. On reuse, it
+invokes 
+decompress()
+ and restores the reconstructed state before
+inference resumes. The framework handles architecture-specific cache layouts,
+storage, and interaction with the inference engine.
+
+Workspace Design.
+
+Each proposer works in an isolated workspace containing the target model’s
+weights, captured cached states, a small set of development inputs with
+reference answers removed, and artifacts from previous sessions. Access to
+the model and these examples allows the proposer to investigate compression
+opportunities specific to the model and workload, including outliers,
+low-rank structure, and cross-layer redundancy
+(Section 
+2
+). The proposer can freely write and run GPU
+programs to inspect these properties, prototype compression mechanisms,
+measure reconstruction error, and benchmark decompression bandwidth against
+
+. The harness provides these resources without prescribing a fixed
+experimental sequence. The proposer chooses which analyses to run and when
+to request development evaluation based on its current design hypothesis
+and observed results. Proposers also build their own proxies; one, for
+example, used the weights to recompute attention queries and weight key
+error by them.
+
+Quota-Limited Development Evaluation.
+
+Each proposer receives a limited number of development evaluations to refine
+its candidate before final submission. The proposer may submit intermediate
+candidates through the 
+Eval Bridge
+ in Figure 
+3
+.
+The evaluator runs them through the same serving path and returns aggregate
+task accuracy and compression ratio on the development examples. Reference
+answers and per-example evaluation outputs are withheld from the proposer.
+
+This feedback allows the proposer to compare reconstruction proxies against task accuracy and revise misleading proxies. It also enables adjustment of the compression recipe, including ranks, bit widths, and other design settings. A promising mechanism may appear ineffective under an overly aggressive configuration; development evaluations allow the proposer to calibrate its operating point before assessing the mechanism itself. This reduces the risk of prematurely discarding useful mechanisms due to poorly chosen hyperparameters and provides the controller with a more informative basis for selecting promising designs.
+
+3.3 
+Search Controller
+
+Session Lifecycle.
+
+The controller repeatedly launches proposer sessions, each of which produces
+one finalized compression candidate. After a session finishes, the controller
+freezes the implementation, independently measures its decompression
+bandwidth, and evaluates its task accuracy on validation examples disjoint
+from the development examples. It records the implementation and measurements in the
+search history, which subsequent proposers can inspect. The validation
+examples and per-example outputs remain accessible only to the controller;
+the recorded aggregate scores guide later search. Final selection chooses
+the evaluated candidate with the highest compression ratio that satisfies
+both the accuracy and bandwidth floors.
+
+Search Policy.
+
+The controller assigns sessions to exploration or refinement using an
+annealed 
+-greedy policy. With probability 
+, a session is
+an 
+exploration
+ session: it receives no designated parent and is asked
+to develop a new compression design, with access to the complete search
+history. Otherwise, it is a 
+refinement
+ session: it starts from a
+candidate on the current Pareto frontier of accuracy and compression ratio
+and is asked to improve it.
+When several refinement sessions run in parallel, the controller distributes
+them across frontier candidates. As the search progresses, 
+
+decreases, shifting the budget toward refining existing designs.
+The search budget and development-evaluation quota are specified in
+Section 
+4.1
+.
+
+4 
+Experiments
+
+4.1 
+Experimental Setup
+
+Models and Datasets.
+
+We evaluate 
+AutoCache
+ on four hybrid models that combine full attention with recurrent or sliding-window layers, as summarized in Table 
+1
+. This diversity yields substantially different forms of persistent inference state, allowing us to test whether a single search framework can discover effective compression designs across heterogeneous state representations rather than specializing to conventional KV caches only. We evaluate compression at a context length of 32K tokens using RULER 
+(
+Hsieh et al., 2024
+)
+ and MRCR 
+(
+Vodrahalli et al., 2024
+)
+. RULER is a synthetic long-context benchmark that stresses retrieval and reasoning over information distributed throughout the context.
+MRCR evaluates multi-round co-reference resolution and provides a complementary
+workload in which the model must repeatedly distinguish and recover relevant
+information from a long conversational context.
+
+Search Configuration.
+
+Each proposer session has a development-evaluation quota of three submissions, and each campaign places development samples with their labels stripped in the proposer workspace. The validation and test examples and their per-example outputs are never exposed to the proposer. We use Claude Code with Claude Opus 5 as the backend. We set the decompression-bandwidth floor 
+ to 10 GB/s in all campaigns, run three proposer sessions in parallel in each iteration, and use four H100 GPUs for the accuracy evaluations within the loop. For each campaign we search for 20 iterations. Appendix 
+C
+ details the evaluation protocol.
+
+Baselines.
+
+We compare against four representative KV-cache compression methods:
+KIVI 
+(
+Liu et al., 2024b
+)
+, TurboQuant 
+(
+Zandieh et al., 2025
+)
+, KVTC 
+(
+Staniszewski & Łańcucki, 2026
+)
+, and xKV 
+(
+Chang et al., 2026
+)
+. These baselines operate on attention
+key–value caches and do not compress other forms of persistent inference
+state, such as Mamba state or sliding-window-attention state. Therefore, for
+a controlled comparison, we report each discovered compressor’s
+full-attention KV ratio, with all shared metadata and overhead charged to the
+KV cache (Appendix 
+B
+). These compressors also compress the
+recurrent or sliding-window state, which can only lower the accuracy we
+report.
+KIVI applies low-bit quantization to cached keys and values; TurboQuant uses
+rotation-based low-bit quantization; KVTC combines a transform, adaptive quantization, and entropy coding; and xKV exploits redundancy across layers through low-rank
+representations.
+
+4.2 
+Main Evaluation Results
+
+Figure 4: 
+Main KV-Cache Results. Maximum achievable KV-cache compression ratios subject to retaining approximately 95% of each model and task’s uncompressed accuracy.
+
+Figure 
+4
+ reports KV compression ratios at 32K context. We
+count only the attention KV cache of each 
+AutoCache
+ compressor so that it is
+directly comparable with existing KV-only baselines. Across both workloads,
+
+AutoCache
+ consistently finds more aggressive compression schemes, while the
+achievable compression varies substantially across architectures.
+
+KV-Cache Compression Results.
+
+Figure 5: 
+Whole-cache compression ratios, with accuracy (%) under each configuration.
+
+On RULER, the largest gains are observed on Qwen3.5-9B and Nemotron-3.5-L-30B:
+
+ and 
+ are reached by 
+AutoCache
+, compared with
+
+ and 
+ for KVTC, the strongest baseline. Lower compression is achieved on
+Ling-3.0-tiny and Gemma-4-12B, since their KV representations are already
+compact: MLA is used in Ling and KV sharing in Gemma, so less redundancy is left
+in the KV cache. Even so, 
+AutoCache
+ still improves over the
+strongest baseline on both models. MRCR is harder to compress than RULER for every method. We attribute this to a difference in dataset characteristics. On RULER, the agents exploit the repetitive haystack, which compresses well, and the needle, which stands out from the haystack as an outlier and is kept at higher precision (Section 
+4.3
+). Even on MRCR, which lacks this structure,
+
+AutoCache
+ still outperforms the strongest baseline on every model.
+
+Whole-Cache Joint Compression Results.
+
+Figure 
+5
+ demonstrates the importance of co-designing
+compression across heterogeneous cache states rather than optimizing the KV
+cache in isolation. As KV compression becomes more aggressive, previously secondary
+states can become the new memory bottleneck. On Qwen3.5-9B and Ling-3.0-tiny,
+leaving the recurrent state uncompressed limits whole-cache compression to
+
+ and 
+ respectively, despite it occupying only a small fraction of
+the original cache. Jointly compressing KV and recurrent state raises these ratios to
+
+ and 
+ at comparable accuracy. On Gemma-4-12B, also compressing the sliding-window KV reaches 
+, again at comparable accuracy.
+
+4.3 
+What Does the Agent Discover and Exploit?
+
+Novel Combinations Over a Wide Range of Methods.
+
+AutoCache
+ discovers compression algorithms that coordinate multiple mechanisms and adapt their settings across components. For Qwen3.5-9B on RULER, a joint low-rank projection across all layers’ keys and values reduces KV dimensionality, prediction exploits redundancy across tokens in the projected representation, and entropy coding further compresses the quantized prediction residuals. The compressor selectively allocates extra bits to correct tokens poorly captured by the low-rank representation, while encoding recurrent state through separate low-rank factors. It also selects ranks and precision at a fine granularity, combining aggressive compression with targeted error correction. This example illustrates the sophistication of the discovered design: the agent determines how compression stages fit together and how precision is allocated within the resulting pipeline. Appendix 
+A
+ examines this compressor in detail.
+
+Token Protection (RULER-Specific).
+
+On RULER, the search discovers a 
+token-protection
+ policy: it keeps a few token entries at higher precision while compressing the rest more aggressively. The Qwen3.5-9B compressor projects the keys and values onto a low-rank basis, and
+the tokens with the largest projection error receive an extra correction,
+selected without reading the query. Our analysis shows
+that on RULER’s repetitive haystacks these tokens include the needle
+(Appendix 
+A.4
+). We read this discovery in two ways. First,
+
+AutoCache
+ can identify a trait of the dataset and exploit it automatically.
+Second, it exposes a limitation of synthetic benchmarks for long-context
+capability: the needle can often be located from statistics of the cache
+alone.
+
+Low-Rank Recurrent State (Architecture Trait).
+
+Figure 
+5
+ shows that 
+AutoCache
+ also compresses the
+recurrent state. The proposers found that each head’s recurrent state is low-rank and can be reconstructed with a few singular vectors
+(Appendix 
+A.5
+). This property holds across Qwen3.5-9B,
+Ling-3.0-tiny, and Nemotron-3.5-L-30B, but their number is
+model-specific: the median head holds 90% of its energy in one direction on
+Nemotron-3.5-L-30B and in two to three on the other two models. On Qwen3.5-9B,
+two RULER compressors keep rank one in all or most heads, because RULER accuracy barely depends on the state. To the best of our knowledge, this is the first work that discovers and exploits the low-rank property of the recurrent state.
+
+4.4 
+Ablation Studies
+
+Figure 6: 
+
+Ablations on Qwen3.5-9B with RULER-32K. Left and middle: best compression ratio
+over wall-clock time and search iteration as search components are added.
+Right: restore bandwidth with and without the 10 GB/s bandwidth gate; without
+the gate, search favors more compact but slower-to-restore designs.
+
+We ablate each search component on Qwen3.5-9B with RULER-32K, running each
+ablation campaign for 10 iterations (about 20 hours).
+
+Plain
+ has neither development evaluations nor model access;
+
++ Dev eval
+ and 
++ Data/Weights
+ add one each; and 
+All
+ has both.
+These four let proposers choose their own parents, while
+
+All + 
+-greedy
+ has the controller assign them.
+
+Impact of Different Customized Components in the Agent Loops.
+
+Providing model access substantially improves search performance: at 20 hours,
+the best compression ratio increases from 
+ to 
+
+without development evaluations, and from 
+ to 
+ with
+them. Development evaluation provides an additional improvement, raising the
+best ratio from 
+ to 
+ without model access and from
+
+ to 
+ with it, although the wall-clock curves show the
+additional evaluation cost. Finally, adding the controller’s
+
+-greedy strategy further increases the best ratio to 
+,
+compared with 
+ for 
+All
+. These trends suggest that compression design is strongly model-dependent and
+that repeatedly refining the current best candidate may miss better design
+directions. Grounding, development feedback, and explicit exploration therefore
+play complementary roles in the search.
+
+Decompression Bandwidth Gate.
+
+Figure 
+6
+ (right) compares the gated
+
+All + 
+-greedy
+ campaign with a separate ungated campaign timed
+under the same protocol. Without an explicit bandwidth
+constraint, proposers are biased toward designs that maximize memory savings, even when they require expensive reconstruction. Some candidates’ decompression speeds even drop below that of re-prefill, losing the benefit of caching. With the gate, none of the candidates falls below 10 GB/s, with a median of 95 GB/s in the plotted range. The fitted trends differ by more than 
+ across the range. Thus, the bandwidth gate changes the search preference itself, steering proposers away from compact but computationally inefficient representations toward designs that are both memory-efficient and fast to restore.
+
+5 
+Related Work
+
+KV-Cache Compression.
+
+KV-cache compression has been explored along several dimensions. Token-eviction methods reduce the number of cached positions by retaining tokens estimated to be important, scored by attention 
+(
+Zhang et al., 2024
+)
+, by context reconstruction without access to the query 
+(
+Kim et al., 2025
+)
+, or by the distance of each key from the key centroid 
+(
+Datta et al., 2026
+)
+; quantization methods reduce the precision of retained keys and values 
+(
+Liu et al., 2024b
+; 
+Zandieh et al., 2025
+)
+; low-rank methods exploit structure within the hidden dimension 
+(
+Chang et al., 2025
+)
+; and cross-layer methods exploit redundancy between layers 
+(
+Liu et al., 2024a
+; 
+Chang et al., 2026
+)
+. Recent work increasingly combines multiple mechanisms. GEAR 
+(
+Kang et al., 2024
+)
+ augments quantization with low-rank and sparse error correction, while KVTC combines a transform, adaptive quantization, and entropy coding 
+(
+Staniszewski & Łańcucki, 2026
+)
+. Recent work has begun to automate parts of KV-cache optimization. KVTuner searches
+layer-wise precision assignments 
+(
+Li et al., 2025
+)
+, while EvolKV searches layer-wise
+cache budgets 
+(
+Yu & Chai, 2025
+)
+. Vortex searches programmable sparse-attention and
+index-selection strategies 
+(
+Chen et al., 2026
+)
+, and concurrent CacheCraft uses LLM-guided program evolution to discover executable token-eviction policies 
+(
+Poudel et al., 2026
+)
+. 
+AutoCache
+ differs in the breadth of its design space: rather than fixing the
+compression mechanism in advance, it searches over how KV tensors are represented
+in compact form and how that representation is reconstructed for model execution.
+
+Agentic Search.
+
+A growing body of work uses LLM-powered agents to propose executable programs and iteratively improve them using feedback from external evaluators 
+(
+Novikov et al., 2025
+; 
+Cheng et al., 2025
+)
+. FunSearch 
+(
+Romera-Paredes et al., 2024
+)
+ combines program generation with evolutionary selection, while Meta-Harness 
+(
+Lee et al., 2026
+)
+ enables proposers to inspect prior programs, scores, and execution traces. For LLM efficiency, CAKE 
+(
+Ye et al., 2026
+)
+ applies agentic search to GPU kernels, while VibeServe 
+(
+Kamahori et al., 2026
+)
+ uses coding agents to generate complete serving-system implementations from scratch, assuming the underlying algorithms are fixed. 
+AutoCache
+ extends this paradigm to the cache-compression algorithms themselves.
+
+6 
+Conclusion
+
+We present 
+AutoCache
+, a framework for automatically designing compression recipes tailored to the target architecture and data. Across four models and two long-context workloads, we find that 
+AutoCache
+ discovers model-specific and data-specific compression recipes that incorporate combinations of existing and new compression methods. We believe that the discovered methods would be difficult to design manually, and we hope that the 
+AutoCache
+ framework and our studies can bring forth a new paradigm of prefix cache compression in LLM serving systems.
+
+AI Use Statement
+
+Generative AI was used both as a component of the research methodology and
+as an assistant during the development and preparation of this work.
+
+As part of the methodology evaluated in this paper, 
+AutoCache
+ uses
+coding agents based on Claude Opus 5 through Claude Code to propose, implement,
+analyze, and iteratively refine cache-compression programs. The agents were
+provided with controlled access to model artifacts, local analysis tools, and
+a quota-limited development evaluator. Candidate compressors produced by the
+agents were executed and evaluated by our external evaluation harness; reported
+accuracy, compression ratio, and decompression performance were obtained from
+these executions rather than from the agents’ own assessments.
+
+Generative AI tools, including ChatGPT and Claude, were also used by the
+authors during research development for brainstorming and refining research
+ideas, providing feedback on experimental methodology, assisting with software
+development and debugging, analyzing and interpreting experimental results,
+drafting and editing portions of the manuscript, improving presentation and
+organization, and assisting with the creation and refinement of figures.
+
+The authors reviewed and revised all AI-assisted research artifacts, code,
+analyses, figures, and manuscript text used in the final submission. Experimental
+claims and quantitative results were verified using the authors’ evaluation
+infrastructure. The authors take responsibility for the final content of the
+paper and for all claims and artifacts produced with the assistance of
+generative AI.
+
+References
+
+Chang et al. (2025)
+
+Chi-Chih Chang, Wei-Cheng Lin, Chien-Yu Lin, Chong-Yan Chen, Yu-Fang Hu,
+Pei-Shuo Wang, Ning-Chi Huang, Luis Ceze, Mohamed S. Abdelfattah, and
+Kai-Chiang Wu.
+
+Palu: KV-cache compression with low-rank projection.
+
+In 
+The Thirteenth International Conference on Learning
+Representations
+, 2025.
+
+URL 
+https://openreview.net/forum?id=LWMS4pk2vK
+.
+
+Chang et al. (2026)
+
+Chi-Chih Chang, Wei-Cheng Lin, Chien-Yu Lin, Hung-Yueh Chiang, Yash Akhauri,
+Xilai Dai, Huiqiang Jiang, Yucheng Li, Luis Ceze, Kai-Chiang Wu, and
+Mohamed S. Abdelfattah.
+
+xKV: Cross-layer KV-cache compression via aligned singular vector
+extraction.
+
+In 
+International Conference on Machine Learning
+, 2026.
+
+URL 
+https://arxiv.org/abs/2503.18893
+.
+
+Chen et al. (2026)
+
+Zhuoming Chen, Xinrui Zhong, Qilong Feng, Ranajoy Sadhukhan, Yang Zhou,
+Michael Qizhe Shieh, Zhihao Jia, and Beidi Chen.
+
+Vortex: Efficient and programmable sparse attention serving for
+AI agents, 2026.
+
+URL 
+https://arxiv.org/abs/2606.06453
+.
+
+Cheng et al. (2025)
+
+Audrey Cheng, Shu Liu, Melissa Pan, Zhifei Li, Shubham Agarwal, Mert Cemri,
+Bowen Wang, Alexander Krentsel, Tian Xia, Jongseok Park, Shuo Yang, Jeff
+Chen, Lakshya Agrawal, Ashwin Naren, Shulu Li, Ruiying Ma, Aditya Desai,
+Jiarong Xing, Koushik Sen, Matei Zaharia, and Ion Stoica.
+
+Let the barbarians in: How AI can accelerate systems performance
+research, 2025.
+
+URL 
+https://arxiv.org/abs/2512.14806
+.
+
+Datta et al. (2026)
+
+Debajyoti Datta, Trishala Neeraj, Bibek Paudel, Vyom Sharma, and Subhabrata
+Mukherjee.
+
+ManifoldKV: Training-free KV cache compression via Euclidean
+outlier detection.
+
+In 
+Proceedings of the 43rd International Conference on Machine
+Learning
+, volume 306 of 
+Proceedings of Machine Learning Research
+,
+pp.  23070–23095. PMLR, 2026.
+
+URL 
+https://proceedings.mlr.press/v306/datta26b.html
+.
+
+Gemma Team (2026)
+
+Gemma Team.
+
+Gemma 4 Technical Report, 2026.
+
+URL 
+https://arxiv.org/abs/2607.02770
+.
+
+Gu & Dao (2023)
+
+Albert Gu and Tri Dao.
+
+Mamba: Linear-time sequence modeling with selective state spaces,
+2023.
+
+URL 
+https://arxiv.org/abs/2312.00752
+.
+
+Hsieh et al. (2024)
+
+Cheng-Ping Hsieh, Simeng Sun, Samuel Kriman, Shantanu Acharya, Dima Rekesh, Fei
+Jia, Yang Zhang, and Boris Ginsburg.
+
+RULER: What’s the real context size of your long-context language
+models?
+
+arXiv preprint arXiv:2404.06654
+, 2024.
+
+inclusionAI (2026)
+
+inclusionAI.
+
+Ling-3.0-tiny, 2026.
+
+URL 
+https://huggingface.co/inclusionAI/Ling-3.0-tiny
+.
+
+Model checkpoint.
+
+Jiang et al. (2023)
+
+Albert Q. Jiang, Alexandre Sablayrolles, Arthur Mensch, Chris Bamford,
+Devendra Singh Chaplot, Diego de las Casas, Florian Bressand, Gianna Lengyel,
+Guillaume Lample, Lucile Saulnier, Lélio Renard Lavaud, Marie-Anne Lachaux,
+Pierre Stock, Teven Le Scao, Thibaut Lavril, Thomas Wang, Timothée Lacroix,
+and William El Sayed.
+
+Mistral 7B, 2023.
+
+Kamahori et al. (2026)
+
+Keisuke Kamahori, Shihang Li, Simon Peter, and Baris Kasikci.
+
+VibeServe: Can AI agents build bespoke LLM serving systems?,
+2026.
+
+URL 
+https://arxiv.org/abs/2605.06068
+.
+
+Kang et al. (2024)
+
+Hao Kang, Qingru Zhang, Souvik Kundu, Geonhwa Jeong, Zaoxing Liu, Tushar
+Krishna, and Tuo Zhao.
+
+GEAR: An efficient KV cache compression recipe for near-lossless
+generative inference of LLM, 2024.
+
+Kim et al. (2025)
+
+Jang-Hyun Kim, Jinuk Kim, Sangwoo Kwon, Jae W. Lee, Sangdoo Yun, and Hyun Oh
+Song.
+
+KVzip: Query-agnostic KV cache compression with context
+reconstruction.
+
+In 
+The Thirty-ninth Annual Conference on Neural Information
+Processing Systems
+, 2025.
+
+URL 
+https://openreview.net/forum?id=JFygzwx8SJ
+.
+
+Kimi Team et al. (2025)
+
+Kimi Team, Yu Zhang, Zongyu Lin, Xingcheng Yao, Jiaxi Hu, Fanqing Meng,
+Chengyin Liu, Xin Men, Songlin Yang, Zhiyuan Li, Wentao Li, Enzhe Lu, Weizhou
+Liu, Yanru Chen, Weixin Xu, Longhui Yu, Yejie Wang, Yu Fan, Longguang Zhong,
+Enming Yuan, Dehao Zhang, Yizhi Zhang, T. Y. Liu, Haiming Wang, Shengjun
+Fang, Weiran He, Shaowei Liu, Yiwei Li, Jianlin Su, Jiezhong Qiu, Bo Pang,
+Junjie Yan, Zhejun Jiang, Weixiao Huang, Bohong Yin, Jiacheng You, Chu Wei,
+Zhengtao Wang, Chao Hong, Yutian Chen, Guanduo Chen, Yucheng Wang, Huabin
+Zheng, Feng Wang, Yibo Liu, Mengnan Dong, Zheng Zhang, Siyuan Pan, Wenhao Wu,
+Yuhao Wu, Longyu Guan, Jiawen Tao, Guohong Fu, Xinran Xu, Yuzhi Wang, Guokun
+Lai, Yuxin Wu, Xinyu Zhou, Zhilin Yang, and Yulun Du.
+
+Kimi Linear: An expressive, efficient attention architecture, 2025.
+
+URL 
+https://arxiv.org/abs/2510.26692
+.
+
+Kwon et al. (2023)
+
+Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu,
+Joseph Gonzalez, Hao Zhang, and Ion Stoica.
+
+Efficient memory management for large language model serving with
+PagedAttention.
+
+In Jason Flinn, Margo I. Seltzer, Peter Druschel, Antoine Kaufmann,
+and Jonathan Mace (eds.), 
+Proceedings of the 29th Symposium on
+Operating Systems Principles, SOSP 2023, Koblenz, Germany, October 23-26,
+2023
+, pp.  611–626. ACM, 2023.
+
+doi: 
+10.1145/3600006.3613165
+.
+
+URL 
+https://doi.org/10.1145/3600006.3613165
+.
+
+Lee et al. (2026)
+
+Yoonho Lee, Roshen Nair, Qizheng Zhang, Kangwook Lee, Omar Khattab, and Chelsea
+Finn.
+
+Meta-Harness: End-to-end optimization of model harnesses, 2026.
+
+URL 
+https://arxiv.org/abs/2603.28052
+.
+
+Li et al. (2025)
+
+Xing Li, Zeyu Xing, Yiming Li, Linping Qu, Hui-Ling Zhen, Wulong Liu, Yiwu Yao,
+Sinno Jialin Pan, and Mingxuan Yuan.
+
+KVTuner: Sensitivity-aware layer-wise mixed-precision KV cache
+quantization for efficient and nearly lossless LLM inference.
+
+In 
+International Conference on Machine Learning
+, 2025.
+
+URL 
+https://arxiv.org/abs/2502.04420
+.
+
+Li et al. (2024)
+
+Yuhong Li, Yingbing Huang, Bowen Yang, Bharat Venkitesh, Acyr Locatelli,
+Hanchen Ye, Tianle Cai, Patrick Lewis, and Deming Chen.
+
+SnapKV: LLM knows what you are looking for before generation.
+
+In 
+The Thirty-eighth Annual Conference on Neural Information
+Processing Systems
+, 2024.
+
+URL 
+https://openreview.net/forum?id=poE54GOq2l
+.
+
+Liu et al. (2024a)
+
+Akide Liu, Jing Liu, Zizheng Pan, Yefei He, Gholamreza Haffari, and Bohan
+Zhuang.
+
+MiniCache: KV cache compression in depth dimension for large
+language models.
+
+In 
+The Thirty-eighth Annual Conference on Neural Information
+Processing Systems
+, 2024a.
+
+URL 
+https://openreview.net/forum?id=sgVOjDqUMT
+.
+
+Liu et al. (2024b)
+
+Zirui Liu, Jiayi Yuan, Hongye Jin, Shaochen Zhong, Zhaozhuo Xu, Vladimir
+Braverman, Beidi Chen, and Xia Hu.
+
+KIVI: A tuning-free asymmetric 2bit quantization for KV cache.
+
+arXiv preprint arXiv:2402.02750
+, 2024b.
+
+Novikov et al. (2025)
+
+Alexander Novikov, Ngân Vũ, Marvin Eisenberger, Emilien Dupont, Po-Sen Huang,
+Adam Zsolt Wagner, Sergey Shirobokov, Borislav Kozlovskii, Francisco J. R.
+Ruiz, Abbas Mehrabian, M. Pawan Kumar, Abigail See, Swarat Chaudhuri, George
+Holland, Alex Davies, Sebastian Nowozin, Pushmeet Kohli, and Matej Balog.
+
+AlphaEvolve: A coding agent for scientific and algorithmic
+discovery, 2025.
+
+URL 
+https://arxiv.org/abs/2506.13131
+.
+
+NVIDIA (2026)
+
+NVIDIA.
+
+NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16, 2026.
+
+URL
+
+https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
+.
+
+Hugging Face model card. Accessed September 26, 2026.
+
+Pan et al. (2025)
+
+Rui Pan, Zhuang Wang, Zhen Jia, Can Karakus, Luca Zancato, Tri Dao, Yida Wang,
+and Ravi Netravali.
+
+Marconi: Prefix caching for the era of hybrid LLMs.
+
+In 
+Proceedings of Machine Learning and Systems
+, volume 7,
+2025.
+
+Poudel et al. (2026)
+
+Pratik Poudel, Yanzhao Wu, Sumit Jha, and Jason Liu.
+
+Discovering KV cache eviction policies via LLM-guided program
+evolution, 2026.
+
+URL 
+https://arxiv.org/abs/2608.14555
+.
+
+Qwen Team (2026)
+
+Qwen Team.
+
+Qwen3.5: Towards native multimodal agents, 2026.
+
+URL 
+https://qwen.ai/blog?id=qwen3.5
+.
+
+Romera-Paredes et al. (2024)
+
+Bernardino Romera-Paredes, Mohammadamin Barekatain, Alexander Novikov, Matej
+Balog, M. Pawan Kumar, Emilien Dupont, Francisco J. R. Ruiz, Jordan S.
+Ellenberg, Pengming Wang, Omar Fawzi, Pushmeet Kohli, and Alhussein Fawzi.
+
+Mathematical discoveries from program search with large language
+models.
+
+Nature
+, 625(7995):468–475, 2024.
+
+Staniszewski & Łańcucki (2026)
+
+Konrad Staniszewski and Adrian Łańcucki.
+
+KV cache transform coding for compact storage in LLM inference,
+2026.
+
+URL 
+https://arxiv.org/abs/2511.01815
+.
+
+Vodrahalli et al. (2024)
+
+Kiran Vodrahalli, Santiago Ontanon, Nilesh Tripuraneni, Kelvin Xu, Sanil Jain,
+Rakesh Shivanna, Jeffrey Hui, Nishanth Dikkala, Mehran Kazemi, Bahare Fatemi,
+Rohan Anil, Ethan Dyer, Siamak Shakeri, Roopali Vij, Harsh Mehta, Vinay
+Ramasesh, Quoc Le, Ed Chi, Yifeng Lu, Orhan Firat, Angeliki Lazaridou,
+Jean-Baptiste Lespiau, Nithya Attaluri, and Kate Olszewska.
+
+Michelangelo: Long context evaluations beyond haystacks via latent
+structure queries, 2024.
+
+Introduces the MRCR (multi-round co-reference resolution) benchmark.
+
+Xie (2025)
+
+Zhiqiang Xie.
+
+SGLang HiCache: Fast hierarchical KV caching with your favorite
+storage backends.
+
+LMSYS Org blog, September 2025.
+
+URL 
+https://www.lmsys.org/blog/2025-09-10-sglang-hicache/
+.
+
+Yang et al. (2025)
+
+Songlin Yang, Jan Kautz, and Ali Hatamizadeh.
+
+Gated delta networks: Improving Mamba2 with delta rule.
+
+In 
+International Conference on Learning Representations
+, 2025.
+
+URL 
+https://arxiv.org/abs/2412.06464
+.
+
+Ye et al. (2026)
+
+Zihao Ye, Yingyi Huang, Hongyi Jin, Bohan Hou, Junru Shao, Zhongming Yu, Jinqi
+Chen, Meghan Cowan, Shiyi Cao, Shanli Xing, Hanfeng Chen, Vinod Grover,
+Tianqi Chen, and Luis Ceze.
+
+CAKE: Compiler-agent co-design for frontier kernel evolution, 2026.
+
+URL 
+https://arxiv.org/abs/2608.12629
+.
+
+Yu & Chai (2025)
+
+Bohan Yu and Yekun Chai.
+
+EvolKV: Evolutionary KV cache compression for LLM inference,
+2025.
+
+URL 
+https://arxiv.org/abs/2509.08315
+.
+
+Zandieh et al. (2025)
+
+Amir Zandieh, Majid Daliri, Majid Hadian, and Vahab Mirrokni.
+
+TurboQuant: Online vector quantization with near-optimal distortion
+rate, 2025.
+
+URL 
+https://arxiv.org/abs/2504.19874
+.
+
+Zhang et al. (2024)
+
+Zhenyu Zhang, Ying Sheng, Tianyi Zhou, Tianlong Chen, Lianmin Zheng, Ruisi Cai,
+Zhao Song, Yuandong Tian, Christopher Ré, Clark Barrett, et al.
+
+H2O: Heavy-hitter oracle for efficient generative inference of
+large language models.
+
+Advances in Neural Information Processing Systems
+, 36, 2024.
+
+Zheng et al. (2024)
+
+Lianmin Zheng, Liangsheng Yin, Zhiqiang Xie, Chuyue Livia Sun, Jeff Huang,
+Cody Hao Yu, Shiyi Cao, Christos Kozyrakis, Ion Stoica, Joseph E Gonzalez,
+et al.
+
+SGLang: Efficient execution of structured language model programs.
+
+Advances in Neural Information Processing Systems
+,
+37:62557–62583, 2024.
+
+Zhu et al. (2026)
+
+Kan Zhu, Mathew Jacob, Chenxi Ma, Yi Pan, Stephanie Wang, Arvind Krishnamurthy,
+and Baris Kasikci.
+
+TraceLab: Characterizing coding agent workloads for LLM serving,
+2026.
+
+URL 
+https://arxiv.org/abs/2606.30560
+.
+
+Appendix A 
+Case Study: Agent-Discovered Findings from the Qwen3.5-9B Campaign
+
+This section details the findings of Section 
+4.3
+.
+Appendix 
+A.1
+ describes how the Qwen3.5-9B RULER
+compressor is composed. Appendix 
+A.2
+ shows what it gains by
+fitting one low-rank basis to all layers, keys and values, unlike xKV.
+Appendix 
+A.3
+ explains how it predicts tokens from earlier
+tokens and entropy-codes the rest. Appendix 
+A.4
+ covers the
+few tokens that hold the answer, and Appendix 
+A.5
+ the
+recurrent state.
+
+A.1 
+Anatomy of the Qwen3.5-9B RULER Compressor
+
+The reported Qwen3.5-9B RULER compressor (the shaded 
+AutoCache
+ row of
+Table 
+4
+) compresses the cache of one prompt at a
+time; we call this prompt and its cache a request. The compressor rests on
+three observations about the cache. A token’s keys and values in different layers are correlated, so a few
+shared directions describe them. Tokens resemble earlier tokens, so most of a
+token can be predicted. A few tokens fit neither pattern, so they need a
+separate correction. Figure 
+7
+ shows the six stages built
+on these observations. One rule, given before the stages, sets how much each
+stage keeps.
+
+(1) Standardize
+(2) Join and project
+(3) Choose rank and precision
+(4) Predict across tokens
+(5) Quantize and entropy-code
+(6) Patch outlier tokens
+keys, values 
+
+zero mean, same scale; then weighted
+
+joined row 
+basis 
+1 of 3 sources
+coefficients 
+
+one long row 
+ a few numbers
+
+dropped
+kept
+directions 
+
+stronger 
+ relatively finer step
+
+matched 
+
+predict 
+; keep 
+
+0.1
+0
+0
+-1.1
+-1
+110
+0.0
+0
+0
+2.2
+2
+1110
+integers 
+bits
+
+frequent values cost few bits
+
++ patch
+error 
+ per token
+
+only tokens far above the typical error
+
+Recurrent state (24 layers)
+each head’s matrix as
+two thin matrices
+Restore
+
+unpack 
+ undo prediction 
+ joined rows 
+ rescale
+
+ add patch 
+ undo (1) 
+ restore key norm
+
+Figure 7: 
+The Qwen3.5-9B RULER compressor; symbols are defined in the paragraphs below.
+Stages (1)–(6) turn the key and value vectors 
+ of token 
+ into a
+standardized and sensitivity-weighted joined row 
+, its coefficients
+
+, and the differences 
+, stored as integers. Blue:
+keys; orange: values. (1) Bar height is a vector’s scale (four of
+the 16 vectors shown). (2) Gray cells are
+coefficients. (3) Bar height is how much of the cache a direction explains;
+white bars are dropped. (4) Green: the two matched tokens; purple: the
+previous two; outlined: the current token. (5) 
+ is the step of
+direction 
+ and 
+ the stored integer; the bit strings are
+illustrative (a real entropy coder spends less than one bit on a frequent 0).
+(6) Bars are per-token errors 
+; red is a patched token. Bottom: the
+recurrent state (cyan), and restoration, which undoes the stages. A
+
+ mark: the choice minimizes 
+
+(Equation 
+2
+).
+
+What Is Compressed.
+
+Qwen3.5-9B has 32 layers. Eight are full-attention layers, which keep a
+KV cache: for each token, a key and a value of 1,024 numbers each. A token
+therefore has 
+ such vectors. We number them
+
+: each 
+ is the key or the value of one layer, and
+
+ is vector 
+ of token 
+. The other 24 are
+linear-attention layers. They keep no entry per token; instead they summarize
+all past tokens in a recurrent state, one matrix of fixed shape per attention
+head.
+The compressor receives the keys, the values and the recurrent state.
+
+One Rule for Every Choice.
+
+Several stages below make a choice: which basis to use, how many
+directions to keep, and how finely to round each. Every choice is made anew
+for each request, by one rule that balances reconstruction error against
+stored size. Among the candidates 
+ for a choice, the compressor picks the
+one that minimizes
+
+(2)
+
+where 
+ is the reconstruction error, measured on the vectors as
+stage (1) leaves them, and 
+ is the number of stored bits. The trade-off
+parameter 
+ is the error reduction required per extra bit: a larger
+
+ gives a smaller output, with fewer directions and coarser rounding.
+
+ is a fixed setting of the compressor, the same for every request;
+only the basis, the number of directions kept and the rounding it yields
+differ. The rule uses
+reconstruction error only; task accuracy is measured separately.
+
+(1) Standardize.
+
+The 16 vectors differ in offset and scale: each layer’s keys, and each
+layer’s values, have their own. The compressor removes both, one vector at a
+time. For vector 
+, it first subtracts from each of the 1,024 entries that
+entry’s average over the request’s tokens. It then divides the vector by its
+root-mean-square over the request. All 16 vectors now have zero mean and the
+same scale (Figure 
+7
+, panel 1). The averages and one
+scale per 
+ are stored, since restoration needs them. Last, the compressor
+multiplies each vector by a fixed sensitivity weight, one per 
+. The
+sensitivity weight reflects how strongly the model’s output reacts to an
+error in that layer’s keys (or values), so that later stages spend more bits
+where an error costs more. The sensitivity weights were measured once,
+offline, by adding noise to the keys or the values of one layer at a time. We
+write 
+ for the standardized and sensitivity-weighted vector.
+
+(2) Join and Project.
+
+The 16 vectors 
+ of token 
+ are joined into one row
+
+ of 
+ numbers, the joined row. Each
+joined row is described by its coordinates along a small set of directions
+shared by all tokens of the request, the basis 
+. We
+call these coordinates the coefficients
+
+ of the token; its
+entry 
+ belongs to direction 
+ (panel 2). Throughout, a hat marks a
+quantity as the decompressor will have it: the basis is itself rounded before
+it is stored, and the joined rows are projected onto the rounded basis.
+
+The basis must be stored too. It can come from three sources, which
+trade accuracy for size. The request’s 
+own basis
+, its principal
+directions stored in full, fits best and costs the most bits. A
+
+dictionary subset
+ costs the least: the dictionary is a fixed set of
+directions, computed once from the caches of other prompts and shipped with
+the compressor, so only the positions of the chosen directions are stored.
+
+Dictionary combinations
+ lie in between: for each combination, the
+compressor stores how much of each dictionary direction it contains. The
+compressor tries all three sources and keeps the one with the lowest error
+plus 
+ times bits (Equation 
+2
+). Before
+this comparison, a source whose error exceeds that of the best-fitting source
+by more than a fixed margin is excluded, even if it costs fewer bits. Appendix 
+A.2
+ measures what
+fitting one basis to the whole joined row gains over xKV.
+
+(3) Choose Rank and Precision.
+
+Directions differ in how much of the cache they explain, so the
+compressor chooses how finely to round each and how many to keep (the rank).
+We describe the rounding first. Each direction 
+ gets a step 
+,
+the spacing of the grid that stage (5) rounds to. The step is the direction’s spread (the
+standard deviation of its coefficients over the request) times a step factor
+taken from a fixed list. The compressor picks the step factor with the lowest
+estimated error plus 
+ times bits
+(Equation 
+2
+); the estimate for each step factor is
+precomputed. Strong directions end up with steps that are fine relative to
+their spread, weak ones with coarse steps. The rank follows from the same
+rule. Directions are ordered from strongest to weakest, and every direction
+from the first one whose error reduction is less than 
+ times its
+bits is dropped (panel 3). The rank, and so the number of
+entries of 
+, therefore differs from request to request.
+
+(4) Predict Across Tokens.
+
+The compressor forms a prediction 
+ of 
+
+from four earlier tokens: the previous two, and two matched tokens 
+ and
+
+ whose coefficients best explain what the previous two miss. It keeps
+only the difference 
+ (panel 4). The
+prediction reads the earlier tokens as the decompressor will restore them,
+that is, after rounding (hence the hats in panel 4). A token must therefore
+be rounded (stage (5)) before the next token is predicted, so stages (4) and
+(5) run together, one token at a time.
+
+(5) Quantize and Entropy-Code.
+
+Each entry 
+ of the difference is divided by its direction’s
+step and rounded to an integer,
+
+, which is stored. Most
+integers are zero or small. An entropy coder, which spends fewer bits on frequent
+values than on rare ones, then packs the integers without further loss
+(panel 5). Appendix 
+A.3
+ describes stages (4) and (5) in
+detail.
+
+(6) Patch Outlier Tokens.
+
+The compressor then measures each token’s error 
+: how far its
+keys and values, as restored from stages (2)–(5), are from the originals,
+with each vector’s error multiplied by its sensitivity weight. For the few
+tokens whose 
+ is far above that of a typical token, it stores the
+remaining error as an extra correction, the outlier patch (panel 6). Many
+requests need no patch. Appendix 
+A.4
+ describes the patch
+and the tokens it selects.
+
+Recurrent State.
+
+Each head’s state matrix is stored in low-rank form, as the product of
+two thin matrices (Appendix 
+A.5
+). Its rank and precision
+follow the same rule as the KV cache, but with a smaller trade-off parameter
+derived from 
+, so that the state is kept more precise than the KV
+cache. If the state’s relative error would still exceed the KV cache’s, the
+parameter is adjusted until it does not.
+
+Restoring the Cache.
+
+Restoration unpacks the integers, undoes the prediction, and maps the
+coefficients back to joined rows. Dropping directions and rounding small
+values to zero both make the restored vectors smaller in norm than the originals, so
+each of the 16 vectors is rescaled until its root-mean-square over the
+request matches the original’s. The outlier patch is then added, and stage (1) is undone, which gives
+keys and values. Last, each restored key is rescaled, head by head, toward
+the root-mean-square key norm stored for that layer and head (key-norm restoration,
+Appendix 
+A.2
+).
+
+A.2 
+Joint Low-Rank Factorization Across Layers, Keys and Values
+
+Finding.
+ A low-rank factorization of the Qwen3.5-9B KV cache
+retains far more accuracy when one basis covers every layer’s keys and values
+than when each group of layers gets its own basis (RULER at 
+,
+Table 
+2
+). The discovered compressor fits a single
+basis per request to the joined row: the keys and values of all eight
+full-attention layers, 16,384 numbers per token (stage (2),
+Appendix 
+A.1
+). We call this the joint factorization. Keys
+and values of different layers are correlated, so a joint basis stores the
+directions they share once instead of once per layer. xKV, the cross-layer
+baseline, stops short of this: it fits one basis per group of four layers,
+keeps keys and values in separate matrices, and fits each basis to the raw
+vectors (Figure 
+8
+).
+
+(a) xKV
+keys of 8 layers
+values of 8 layers
+basis
+basis
+basis
+basis
+4 bases: one per 4 layers, keys and values apart
+(b) Joint factorization
+keys of 8 layers
+values of 8 layers
+basis
+1 basis for the whole joined row, after standardization
+
+Figure 8: 
+One token’s cached keys and values in Qwen3.5-9B: eight
+full-attention layers, each with a key and a value of 1,024 numbers.
+(a) xKV fits a separate basis to each group of four layers, for keys and for
+values. (b) The discovered compressor standardizes each of the 16 vectors (each entry’s
+mean removed, vector scaled to unit root-mean-square), joins all 16 into one joined
+row of 16,384 numbers, and fits a single basis.
+Table 
+2
+ reports (b) both without and with the
+standardization.
+
+Joint Factorization Alone.
+
+At 
+ compression of the KV cache, xKV reaches 46.7% accuracy
+and the joint factorization 86.5% (Table 
+2
+). The two
+rows differ only in what one basis covers: four layers of keys, or of values,
+for xKV; all eight layers of both for the joint factorization. Everything else
+follows the xKV baseline. Both rows use the same held-out test examples, fit
+the request’s own basis, store the basis and the coefficients as 16-bit
+floats, and count every stored byte. In both, the rank of a request follows
+from the target size alone. The gap therefore comes from what one basis
+covers.
+
+Centering and Scaling Each Layer’s Keys and Values Before Factorization.
+
+This step, which we call 
+standardization
+, raises accuracy at
+
+ from 86.5% to 92.0% (Table 
+2
+). Before the basis is fitted, each
+entry of the joined row is centered by subtracting its mean over the request’s
+tokens, and each layer’s keys and each layer’s values are divided by their
+root-mean-square over the request. All 16 vectors then have zero mean and unit
+scale, so the basis spends its directions on how tokens differ, and every
+layer’s keys and values count equally. The means and the 16 scales are stored
+and put back exactly on restoration.
+
+Key-Norm Restoration.
+
+Key-norm restoration
+ raises accuracy to 95.5%, which is
+99.5% of the uncompressed score; its bytes are counted in the same 
+
+(Table 
+2
+). Qwen3.5-9B applies an RMSNorm to each
+head’s part of a key before caching it, so within one layer and head the
+original keys all have nearly the same 
+ norm. Low-rank compression drops
+directions, which makes the restored keys smaller in norm than the originals,
+and keys with a smaller norm give smaller attention logits. To correct this,
+the compressor stores one number for each layer and head, the root-mean-square
+norm of its original keys (128 bytes per request), and after restoration
+rescales each restored key toward that norm.
+
+What This Shows.
+
+Widening what one basis covers recovers most of the accuracy that xKV
+loses. Putting keys and values on one scale, then restoring key norms, recovers
+most of the rest (Table 
+2
+). The table isolates the low-rank
+factorization, so it compares with xKV, which stores the same kind of
+factors.
+
+Table 2: 
+RULER accuracy of Qwen3.5-9B at 
+ KV compression,
+averaged over the 11 tasks. Retained is relative
+to the uncompressed model (96.0) and computed from unrounded accuracies. Each
+task has 64 examples, 704 in total. Each compression ratio is measured from the stored bytes, all of which are
+counted. Each row is one run with greedy decoding.
+
+Method (
+)
+
+Accuracy (%)
+
+Retained (%)
+
+xKV (4 layers; keys and values apart)
+
+46.7
+
+48.7
+
+Joint low-rank (8 layers; keys and values joined)
+
+86.5
+
+90.1
+
+   + standardization (centering and scaling)
+
+92.0
+
+95.9
+
+   + key-norm restoration
+
+95.5
+
+99.5
+
+A.3 
+Token Prediction and Entropy Coding
+
+Design.
+ Stages (4) and (5) of Figure 
+7
+
+rely on one observation: even after the projection of stage (2)
+(Appendix 
+A.1
+), a token’s coefficients can largely be
+predicted from earlier tokens. The two stages work together. Prediction makes
+the numbers to store small, and entropy coding turns small numbers into few
+bits (Figure 
+9
+).
+
+(a) Coefficients
+directions 
+tokens
+one row per token
+(b) Predict row 
+matched tokens: what the previous two miss
+previous two: gradual drift
+tokens along the prompt
+(c) Rounding to the step 
+integer
+one step 
+coefficients 
+:
+many integers
+differences 
+:
+mostly 0
+
+Figure 9: 
+Token prediction and rounding. (a) After projection, the
+request is a matrix of coefficients with one coefficient row 
+
+per token and one column per direction 
+; the colored and outlined rows are
+those used in (b). (b) The same rows drawn along the prompt: row 
+
+(outlined) is predicted from the rows of the previous two tokens (purple) and
+of the two matched tokens 
+ and 
+ (green), each as it will be
+restored (hat). (c) Rounding maps every value inside one dashed interval, one
+step 
+ wide, to the same integer. The differences 
+ fall
+into fewer intervals than the coefficients 
+ would (schematic), so
+most of them become 0, which the entropy coder stores in few bits.
+
+Prediction.
+
+For each direction 
+, the prediction 
+ of the coefficient
+
+ and the difference 
+ are
+
+(3)
+
+where a hat again marks a value as the decompressor will have it,
+here after the rounding described below, and 
+ and 
+ are the two
+tokens matched to token 
+. The four numbers 
+ are the multipliers of direction 
+: they say how much of each of
+the four earlier tokens goes into the prediction, and they are the same for
+every token of the request. They are fitted by least squares, separately for
+each direction, once every token’s matches are fixed (next paragraph). The
+four tokens play two roles
+(Figure 
+9
+(b)). 
+The previous two tokens
+ capture the
+smooth part: along a prompt, the cache usually drifts gradually from one
+token to the next. 
+The two matched tokens
+ capture what the previous two miss.
+Sometimes a token’s coefficients are close to those of a token further back.
+The previous two tokens carry no information about that distant token; a
+match does.
+
+How the Matches Are Found.
+
+A match for token 
+ is an earlier token whose coefficient row
+resembles the part of 
+ that the previous two tokens do not
+predict. The search runs once per request, before any token is rounded, so it
+reads original coefficients only (no hats). It has three parts
+(Figure 
+10
+).
+
+The leftover.
+ The compressor predicts 
+ from
+tokens 
+ and 
+ only, using two numbers per direction that are fitted
+for the search and then discarded, and subtracts that prediction from
+
+. What remains is the leftover 
+
+(Figure 
+10
+(a)).
+
+The score.
+ For an earlier token 
+, the compressor asks how
+much of the leftover the row 
+ could remove, if it were scaled by
+the best single number and subtracted. The length of the removed part is the
+score of 
+,
+
+(4)
+
+The score depends on the pattern of 
+ across the
+directions, not on its length. In Figure 
+10
+(b), the first
+row has the same pattern as the leftover at twice the length, so it could
+remove the leftover entirely, and its score equals the leftover’s length. The
+third row has an unrelated pattern and scores zero. Before scoring, every
+entry of 
+ and 
+ is divided by its direction’s
+spread, so that all directions contribute on the same scale;
+Equation 
+4
+ is applied to the scaled entries.
+
+The two matches.
+ The two tokens with the highest scores are
+
+ and 
+. The compressor stores how many tokens back each one lies.
+One pair is chosen per token and serves all of its directions. Only tokens of
+the same segment, up to a fixed distance back, are scored: the prompt is cut
+into equal consecutive segments that are compressed independently, so that
+they can be restored in parallel. The search reads the coefficients and
+nothing else; the compressor never sees the prompt’s text.
+
+(a) The leftover of token 
+coefficient row  
+predicted from 
+, 
+leftover  
+length 
+(b) Score earlier tokens 
+, keep the two best
+rows 
+2.45
+1.73
+0.00
+not used
+
+Figure 10: 
+Finding the matches of one token, on a small example with
+four directions and three of the earlier tokens. (a) Subtracting what the
+previous two tokens predict (gray) from 
+ (outlined) leaves the
+leftover 
+ (teal). (b) Every earlier token 
+ is scored by how
+much of the leftover its row could remove
+(Equation 
+4
+). The first row could remove all of the
+leftover, the second part of it, the third none. The two rows with the highest scores
+(green) become the matches 
+ and 
+. The numbers are illustrative.
+
+Quantization.
+
+Each difference is divided by its direction’s step 
+
+(stage (3)) and rounded to the nearest integer,
+
+. Every difference within
+half a step of zero thus becomes the integer 0, the next ones 
+, and so
+on (Figure 
+9
+(c)). How many distinct integers occur depends on
+how wide the distribution of the values is compared with the step. Prediction
+narrows it, so at the same step the differences fall into fewer intervals
+than the coefficients would. For a weak direction the chosen step is wider
+than the direction’s spread, so nearly all of its differences become 0 and
+only its occasional large values cost bits; a strong direction gets a finer
+step relative to its spread and uses more integers.
+
+The restored coefficient is
+
+, where 
+
+is 
+ with each nonzero value moved toward zero by a small shift. The
+reason is that the differences are denser near zero. Those that round to
+
+, for example, lie mostly in the lower half of their interval, so their
+average is a better stand-in than the middle of the interval. One shift is
+fitted on the request for each group of directions that share a frequency
+table (see Entropy Coding), and it is stored.
+
+One Token at a Time.
+
+Each prediction reads restored coefficients, and a coefficient is
+restored only after its own difference has been rounded. The compressor
+therefore walks along the prompt and finishes one token before it starts the
+next (Figure 
+11
+). For token 
+ it (i) forms the prediction
+
+ from the restored coefficients of tokens 
+, 
+, 
+
+and 
+, all of which precede 
+; (ii) takes the difference
+
+; (iii) rounds it to the integers
+
+, which are stored; and (iv) restores
+
+ as above, for later tokens to read. The decompressor runs the same loop without (ii)
+and (iii): it reads 
+ from storage, forms the same
+
+, and obtains the same 
+. Because both sides
+predict from the same restored values, rounding errors do not accumulate
+along the prompt. The first tokens of each segment have no earlier tokens and
+are predicted from zero.
+
+Compressor: storing token 
+matched  
+matched  
+previous  
+previous  
+already
+restored
+combination, Eq. 
+3
+(i) prediction  
+actual coefficients  
+(ii) difference  
+(iv) restored  
+(iii) integers  
+stored
+Decompressor: restoring token 
+the same four restored rows
+same multipliers
+prediction  
+ joins the restored rows: tokens 
+ and 
+ read it as a previous row, and a later token of the same segment may read it as a match.
+
+Figure 11: 
+The prediction loop for one token, on a small example with
+four directions that all use the step 
+ and no shift toward zero, so
+
+. 
+Compressor:
+ (i) the prediction
+
+ (gray) combines four rows that are already restored, each times
+its multiplier (Equation 
+3
+; multipliers not
+shown): the rows of the two matched tokens (green) and of the previous two
+(purple). Here token 
+ repeats content from further back, the case the
+matches exist for: the matched rows resemble 
+ (outlined) and the
+previous rows do not. (ii) The difference from the actual coefficients is
+small, so (iii) it rounds mostly to zeros. Only these integers (yellow) are
+stored. (iv) The restored row is what later tokens read; it is purple because
+it becomes a previous row for token 
+. 
+Decompressor:
+ it holds
+the same four restored rows and the same multipliers, so it forms the same
+
+, adds the stored integers, and obtains the same
+
+. The example matrix is synthetic; the matches, the
+multipliers and every value shown were computed from it with the compressor’s
+procedure.
+
+Entropy Coding.
+
+After prediction and rounding, the integers 
+ are concentrated
+on zero and the integers next to it. The entropy coder spends on each integer a number of
+bits that follows how often it occurs: a value that occurs with probability
+
+ costs about 
+ bits, so a very frequent 0 costs well under
+one bit. Directions with the same step factor share one table of frequencies,
+which is measured on the request and stored with it. The same coder packs
+everything else that is stored as integers: the basis, the outlier patch and
+the recurrent state.
+
+What Stages (4) and (5) Store.
+
+The two stages store four things: the coded integers and their
+frequency tables; for each direction, its step and its four multipliers; the
+shifts, one per group of directions that share a frequency table; and, for
+each token, the distances back to its two matches. The decompressor does not
+repeat the search.
+
+A.4 
+Token Protection on RULER
+
+The Qwen3.5-9B RULER compressor stores an extra correction, the outlier patch,
+for the few tokens with the largest reconstruction error.
+This is related to query-agnostic and outlier-based token eviction 
+(
+Kim et al., 2025
+; 
+Datta et al., 2026
+)
+; the discovered policy differs in that it stores every token and spends extra bits only on the outliers, instead of dropping the rest.
+
+How the Patch Works.
+
+Let 
+ be vector 
+ of token 
+, the key or the
+value of one of the 8 full-attention layers
+(Appendix 
+A.1
+). The tokens 
+ run over the
+compressed span, the part of the prompt whose cache is compressed. The
+compressor standardizes each vector as in stage (1) of
+Appendix 
+A.1
+: it subtracts each entry’s average over the
+span’s tokens (the vector 
+, which is stored), divides the
+vector by its root-mean-square 
+, and multiplies it by its sensitivity
+weight 
+. It joins each token’s 16 vectors into the joined row 
+
+of 
+ numbers and projects it onto the basis
+
+, exactly as the decompressor will rebuild that basis
+from storage, with each direction scaled to unit length. The resulting
+coefficients, one number per direction, then pass through stages (4) and (5),
+which we write as 
+. The basis is the one kept for the request, the best of
+the three sources of stage (2); the patch is computed for each source when the
+three are compared:
+
+(5)
+
+Here 
+ stands for everything applied to the coefficients: the
+prediction from earlier tokens, the rounding, and the shift toward zero
+(Appendix 
+A.3
+). The gain 
+ is one factor per 
+ that
+rescales the restored vector so that its root-mean-square matches the
+original’s, and 
+ is the restored joined row before the
+patch. When the cache is restored, the patch is added after this
+gain is applied and before the key-norm restoration, which moves each restored key’s norm
+partway toward a stored target norm.
+The squared sensitivity weight 
+ is proportional to the
+sensitivity of vector 
+, measured offline as the change in model output
+when noise is added to that layer’s keys (or values) alone, and floored at a tenth of the largest. The
+compressor ranks the tokens by their error 
+ (“residual energy” in
+Figure 
+12
+), taken before the patch and the key-norm
+restoration: each vector’s squared residual, multiplied by 
+, summed over
+
+. This equals the squared error of the token’s restored keys and values,
+with each vector multiplied by 
+:
+
+(6)
+
+where 
+
+is the restored vector before the patch.
+The patched set 
+ holds the tokens whose 
+ exceeds
+
+ times the median over the span’s 
+ tokens, capped at the
+
+ highest, with 
+:
+
+(7)
+
+For each 
+, the compressor stores the position 
+,
+the token’s own rounding step 
+, and the residual rounded to
+integers, 
+. The integers are packed by the entropy coder of
+stage (5). Each run of 256 entries (one head’s part of a vector) forms a group,
+and groups are sorted into classes by how large their residual is relative to
+
+; each class has its own table of frequencies, and each group’s
+class is stored with the patch. When the cache is restored, the patch is added back to
+
+:
+
+(8)
+
+The constant 
+ starts at the value for which the standard
+estimate for evenly spaced rounding (an average squared error of one twelfth
+of the squared step per value) makes the patch error
+
+equal 
+. Here 
+ is the total error that an
+
+-bit reference quantizer makes on the same residuals 
+,
+
+; this quantizer rounds each value to one of 
+
+evenly spaced levels, with its own step for each group of 256 entries of a
+token. The compressor shrinks 
+ by 10% at a time only if the measured
+patch error exceeds 
+, which never happens on the 11
+development caches the proposer captured, one per RULER task. The reference width is 
+ bits. The compressor also tests 2 and 8 bits
+with the trade-off parameter 
+ of Appendix 
+A.1
+. For
+each patched token and width, it compares the error reduction, 
+ minus
+the reference quantizer’s error on 
+ (both on the joined row,
+without the factor 
+ of 
+), with 
+ times the size of a plain
+fixed-width field: 
+ bits per entry plus a 16-bit step per 256 entries,
+not the bits the patch takes after entropy coding. At the reported 
+
+no patched token’s reduction exceeds that amount at any width, so 
+
+stays 4.
+When the cache is restored, each nonzero integer of 
+ is also
+shifted toward zero by a fitted fraction of a step (less than one half),
+one fraction per class, as for the coefficients
+(Appendix 
+A.3
+). If no
+token clears the threshold, the request carries no patch. The error
+
+ reads only
+the cached keys and values of the compressed span; the question lies in the
+uncompressed remainder of the prompt.
+
+Figure 12: 
+The outlier patch on one single-needle example. Top: the
+whole span. Middle: token errors 
+ around the needle. Bottom: the same tokens as
+text, with patched tokens filled and the needle underlined.
+
+The Patch Lands on the Needle.
+
+Figure 
+12
+ shows one 
+niah_single_1
+ example.
+The haystack repeats five sentences, and the needle is the only line that breaks
+the pattern. The patch admits 72 of 30,720 tokens (0.23%) and covers 20 of the
+23 needle tokens, including the key and every digit of the answer. The three it
+misses (“is”, a space, and the final period) have errors just under the threshold.
+The best needle token ranks 6th. Of the other 52 patched tokens, 38 lie in the
+system prompt and instructions at the start of the span, 5 in the first two
+haystack lines right after them, 4 within about 110 tokens after the needle,
+and 5 elsewhere in the haystack.
+
+A.5 
+Low-Rank Recurrent State
+
+Three of the four models (Table 
+1
+) keep a recurrent state, a
+fixed-size memory matrix per head, beside the KV cache: Mamba2 in
+Nemotron-3.5-L-30B (64
+128 per head), Gated
+DeltaNet 
+(
+Yang et al., 2025
+)
+ in Qwen3.5-9B, and Kimi Delta Attention
+(KDA) 
+(
+Kimi Team et al., 2025
+)
+ in Ling-3.0-tiny (both
+128
+128 per head). KV-only compressors leave this state uncompressed,
+which caps whole-cache compression (Figure 
+5
+).
+
+Prevalence.
+
+The discovered compressors often store each head’s state in low-rank form, as
+the product of two thin matrices. This holds for the best compressor of each
+Nemotron-3.5-L-30B campaign that met its accuracy floor, of each of the six
+Qwen3.5-9B campaigns we inspected, and of the two Ling-3.0-tiny campaigns that
+compress the state most. Across these compressors, the mean stored rank
+(directions kept per head) ranges from about one to 16; individual heads keep
+between zero and 64.
+
+Spectrum.
+
+Figure 
+13
+ shows how much of each head’s energy its
+top 
+ singular vectors hold: a head’s energy is the sum of its squared
+singular values, and its top 
+ singular vectors are the 
+ directions of
+the state matrix that hold the most of it.
+In Nemotron-3.5-L-30B, one direction holds 97.5% of the
+median head’s energy and two hold 99%. In Qwen3.5-9B and Ling-3.0-tiny, one
+direction holds 70–82%; the median head needs two to three directions to reach
+90% and 10–13 to reach 99%. Each model’s RULER and MRCR curves differ by at
+most 6.3 points.
+
+Figure 13: 
+Share of each head’s recurrent-state energy held by its top 
+
+singular vectors, median over heads. Every median exceeds 99.9% at 
+.
+
+Effect of Rank on Accuracy.
+
+Figure 
+14
+ isolates the effect of state rank. On
+MRCR, we run the prompt to the end of the span the serving engine compresses,
+replace each head’s state by its best rank-
+ approximation (the closest
+matrix built from its top 
+ singular vectors, 
+)
+or by zeros, then process the rest of the prompt with the KV cache and
+convolution state exact and generate the answer greedily.
+
+Figure 14: 
+MRCR accuracy (as a fraction) when only the recurrent state is truncated to rank 
+.
+
+Discarding the state entirely is costly: a zero state lowers accuracy by 15
+points on Nemotron-3.5-L-30B, 20 on Ling-3.0-tiny, and 8 on Qwen3.5-9B. A
+single direction brings Nemotron-3.5-L-30B to within 2 points of the exact
+state, but leaves Qwen3.5-9B and Ling-3.0-tiny 8 and 10 points below it. From
+rank two on, every model stays within 
+ to 
+ points of the exact state,
+and Qwen3.5-9B and Ling-3.0-tiny match it by rank eight. On RULER, a zero state moves Ling-3.0-tiny by
+
+ point, and five Qwen3.5-9B compressors with the same KV payload (within
+0.012%) and states ranging from one value per head to a mean rank of 8 differ
+by at most 1.4 points.
+
+Appendix B 
+Compression Ratio Accounting
+
+Every compression ratio in this paper is original bytes divided by stored
+bytes, summed over all prefixes cached during an evaluation run. Stored bytes
+include the compressed payload and everything needed to reconstruct it:
+per-prefix metadata, tensors shared across prefixes (such as a fitted basis),
+and the persistent decompression workspace. Shared tensors and the workspace
+are charged once per run. We report two ratios.
+
+KV Ratio.
+
+Original full-attention KV bytes divided by the KV payload plus all metadata,
+shared tensors, and workspace. Both sides count full-attention KV only, and
+all shared overhead is charged to KV, including any part that serves other
+state. This is the ratio in Figure 
+4
+, and the one comparable with the baselines, which
+compress only KV.
+
+Whole-Cache Ratio.
+
+All cached state divided by all stored bytes. Both sides add the recurrent
+state, the sliding-window KV, and the convolution state of hybrid models. The
+framework keeps the convolution state losslessly and never passes it to
+
+compress()
+, so it is stored at 
+. This is the ratio in
+Figure 
+5
+.
+
+Why the Whole-Cache Ratio Is Lower.
+
+Table 
+3
+ works through the Qwen3.5-9B RULER compressor
+with the highest KV ratio. Its recurrent state compresses even better than its
+KV (
+ against 
+ on payload alone), so adding it does not
+lower the ratio: KV and recurrent state together reach 
+. The drop
+to 
+ comes from the convolution state. It is 0.1% of the original
+bytes but, stored raw, 25% of the stored bytes.
+
+Table 3: 
+Byte accounting for the Qwen3.5-9B RULER compressor with the highest
+KV ratio, summed over the RULER evaluation requests (GB 
+ bytes).
+
+Component
+
+Original (GB)
+
+Stored (GB)
+
+Full-attention KV
+
+1399.82
+
+3.846
+
+Recurrent (GDN) state
+
+70.87
+
+0.145
+
+Convolution state (lossless)
+
+1.66
+
+1.661
+
+Per-prefix metadata
+
+–
+
+0.198
+
+Shared tensors
+
+–
+
+0.134
+
+Decompression workspace
+
+–
+
+0.631
+
+Total
+
+1472.35
+
+6.616
+
+Ratio
+
+Value
+
+KV payload only: 
+
+KV ratio: 
+
+KV and recurrent state: 
+
+Whole cache: 
+
+Appendix C 
+Evaluation Details
+
+We report the per-task scores behind Figure 
+4
+, organized
+by model.
+
+Evaluation Protocol.
+
+We split the dataset into three disjoint sets:
+
+•
+
+Development
+: the first 16 examples, reserved for the
+label-stripped samples placed in the proposer workspace.
+
+•
+
+Validation
+: half of the remaining examples. The search loop
+scores candidate compressors on this set to obtain the search reward, and the top-1 compressor is selected
+on it.
+
+•
+
+Test
+: the other half, held out. No proposer session, search-loop
+evaluation, or selection step uses these examples or the model outputs on them.
+The final evaluations of both the searched compressors and the
+baselines are measured on this set.
+
+RULER.
+
+Tables 
+4
+–
+7
+ report
+RULER per-task accuracy, one model per table. For 
+AutoCache
+, each table gives the top-1
+searched compressor, the labeled point in Figure 
+4
+. S1–S3 are
+single-needle tasks; MK1–MK2, MV, and MQ are multi-key, multi-value, and
+multi-query tasks. VT denotes variable tracking, CWE common words, and QA1–QA2
+question answering. Every row (the uncompressed model, each baseline at its
+fixed published setting, and the 
+AutoCache
+ compressor) is scored on
+the same test examples. Decoding is greedy, and Avg. is the macro average
+of the 11 per-task accuracies.
+
+Table Conv

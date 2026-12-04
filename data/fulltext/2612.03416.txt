@@ -1,0 +1,2870 @@
+Hypergraph Reasoning and Clustering-based Aspect Enhancement for Explainable Recommendation
+https://arxiv.org/abs/2612.03416
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Hypergraph Reasoning
+
+and Clustering-based Aspect Enhancement
+
+for Explainable Recommendation
+
+Quang-Huy Nguyen
+
+Email: 
+22028077@vnu.edu.vn
+
+Affiliation: 
+ VNU University of Engineering and Technology, Hanoi, Vietnam
+
+  
+
+Duc-Hoang Pham
+
+Email: 
+22021200@vnu.edu.vn
+
+Affiliation: 
+ VNU University of Engineering and Technology, Hanoi, Vietnam
+
+  
+
+Huy-Son Nguyen
+
+Email: 
+h.s.nguyen@tudelft.nl
+
+Affiliation: 
+Delft University of Technology, Delft, The Netherlands
+
+  
+
+Cam-Van Thi Nguyen
+
+Email: 
+vanntc@vnu.edu.vn
+
+Affiliation: 
+ VNU University of Engineering and Technology, Hanoi, Vietnam
+
+  
+
+Duc-Trong Le
+
+Email: 
+trongld@vnu.edu.vn
+
+Affiliation: 
+ VNU University of Engineering and Technology, Hanoi, Vietnam
+
+  
+
+Hoang-Quynh Le
+
+Email: 
+lhquynh@vnu.edu.vn
+
+Affiliation: 
+ VNU University of Engineering and Technology, Hanoi, Vietnam
+
+Abstract
+
+Explainable recommendation requires identifying the aspect-level rationales that drive user preferences, yet most existing methods rely on shallow interaction graphs or coarse-grained embeddings and thus fail to capture heterogeneous, higher-order dependencies among users, items, and aspects. We present H-CLARE, a graph-based framework that unifies hypergraph reasoning with cluster-aware representation learning to improve both interpretability and scalability. H-CLARE constructs a user-item-aspect hypergraph to model triadic semantic relations and applies a dual-stage attention mechanism to propagate information between nodes and hyperedges, producing expressive aspect-level embeddings. To mitigate data sparsity and computational cost, a multi-scale clustering module groups users and items into semantically coherent clusters, enabling efficient retrieval of aspect descriptors. Retrieved cluster-level evidence is integrated into a retrieval-augmented fine-tuning pipeline for a large language model, aligning generation with verifiable aspect signals and reducing hallucination.
+Experimental results on Yelp, Amazon, and Google datasets show that H-CLARE improves explanatory quality by up to 12.09% in BERTScore-Precision and 20.88% in BARTScore, while maintaining competitive stability. These results demonstrate that modeling heterogeneous dependencies through hypergraph reasoning, coupled with clustering-enhanced scalability, offers a principled and effective path toward interpretable and efficient graph-based recommendation.
+Resources is publicly available at: 
+https://github.com/L2R-UET/CLARE
+.
+
+keywords
+Explainable Recommendation, Graph Neural Network, Large Language Model
+
+†
+†
+equal-contributors: 
+These authors contributed equally to this work.
+†
+†
+equal-contributors: 
+These authors contributed equally to this work.
+
+1 
+Introduction
+
+With the rapid expansion of digital content and online services, recommendation systems have become essential for mitigating information overload and guiding user decisions across domains such as e-commerce, entertainment, and social media 
+(
+Zhang et al., 2019a
+; 
+Hasan et al., 2025
+)
+. While accuracy remains a core objective, users increasingly expect to understand why certain items are recommended.
+Explainability has therefore emerged as a key requirement for modern recommender systems. It enhances user trust, promotes informed engagement, and supports responsible, user-centric design 
+(
+Peake and Wang, 2018
+; 
+Wang et al., 2018
+; 
+Zhang et al., 2020
+)
+.
+However, many existing approaches focus primarily on improving predictive performance, offering limited transparency into the underlying reasoning behind recommendations. As recommender systems are deployed in more personalized and high-stakes settings, developing methods that can generate faithful, interpretable, and user-aligned explanations has become an essential step toward reliable and accountable recommendation.
+
+Despite recent advances, existing models still struggle to generate faithful explanations that reflect the true factors behind user-item interactions. We identify three key challenges that remain insufficiently addressed.
+First, 
+identifying aspect-level preference reasons
+: A fundamental requirement of explanation is to clarify why a user prefers an item at the aspect level (e.g., design, comfort, battery life). However, user feedback is often sparse and incomplete. In practice, users typically comment on only a subset of an item’s aspects rather than all of them, and these aspect-related cues may be implicit or appear only sporadically in textual feedback.
+Therefore, a crucial step is to determine which aspects are most relevant to a given user-item interaction.
+However, existing graph-based models struggle to represent aspect-level preference structure.
+Most prior work relies on pairwise relational graphs, such as user-item interaction graphs 
+(
+He et al., 2020
+)
+ or user-aspect / item-aspect bipartite graphs 
+(
+He et al., 2015
+; 
+Dong et al., 2017
+)
+.
+Because these structures capture only binary associations, they cannot express the 
+triadic
+ dependency among users, items, and aspects as a single reasoning unit.
+As a consequence, aspect-level preference inference becomes ambiguous, and generated explanations often degrade into generic or weakly justified statements 
+(
+Ma et al., 2024
+)
+.
+Recent architectures such as XRec 
+(
+Ma et al., 2024
+)
+ incorporate collaborative signals into LLM-based explanation generators, yet they rely on static embeddings rather than reasoning about aspect relevance, resulting in generic or weakly justified explanations.
+
+Second, 
+retrieving aspect-coherent evidence
+: Even when the relevant aspects can be inferred, 
+the explanation must be supported by evidence
+. A faithful explanation should not only indicate which aspect matters, but also illustrate how that aspect is perceived or valued by similar users. However, retrieval based solely on user similarity or item similarity is insufficient: two users with comparable profiles may prioritize entirely different aspects, and two items within the same category may be evaluated in very different ways.
+Earlier retrieval-based methods 
+(
+Ni et al., 2019
+)
+ gather textual or neighborhood-based evidence, but they do not guarantee aspect-level alignment between the target interaction and the retrieved descriptors. As a result, the retrieved evidence often becomes generic, weakly relevant, or semantically off-target, reducing the credibility of the explanation.
+The core gap is that retrieval must operate in an aspect-aware semantic space, where users and items are grouped not merely by collaborative similarity, but by how they discuss and evaluate specific aspects. Without this aspect-coherent retrieval, explanations inevitably drift toward vague or templated statements.
+
+Third, 
+generating faithful grounded explanations
+: While large language models (LLMs) offer strong fluency and expressive power, fluency alone does not ensure faithfulness. Without explicit grounding, LLMs may produce coherent but unsupported explanations. Template-based or fine-tuned generators 
+(
+Li et al., 2021
+; 
+Li et al., 2023
+)
+ provide more control but often yield generic phrasing, whereas LLM-based methods such as XRec 
+(
+Ma et al., 2024
+)
+ improve fluency yet fail to rely on aspect-level evidence, leading to plausible but unjustified statements. Recent studies 
+(
+Liao et al., 2025
+; 
+Shimizu et al., 2025
+)
+ revisit aspect modeling but treat aspects as auxiliary features rather than grounding signals. Therefore, to ensure transparency and prevent hallucination, the generation process must be explicitly conditioned on both the inferred aspect-level reasons and the retrieved aspect-coherent evidence, producing explanations that are fluent, faithful, and verifiable.
+
+To address these challenges, we propose 
+H-CLARE
+ (
+H
+ypergraph reasoning and 
+Cl
+ustering-based 
+A
+spect Enhancement for Explainable 
+Re
+commendation). H-CLARE constructs a hypergraph over the triadic relationships among users, items, and aspects, and employ a dual-stage attention mechanism for aspect-level reasoning. Additionally, we introduce a clustering module on two attributed aspect graphs to provide coherent supporting evidence. Finally, the explanation generator produces grounded explanations that faithfully integrate both sources, ensuring that the outputs are interpretable, aspect-aware, and trustworthy.
+
+To address the challenge of identifying aspect-level preferences
+, our approach aims to clarify which aspect influences a user’s preference, who else values that aspect similarly, and how such reasoning can be articulated in a way that remains grounded in evidence. However, simply connecting users, items, and aspects through standard pairwise relational structures cannot capture their joint dependency, since these structures only represent binary associations.
+To overcome this limitation, we introduce a hypergraph reasoning module that explicitly models the triadic relationship among users, items, and aspects. Following the principle of hypergraph modeling in 
+Ouvrard (2020)
+, we represent each user-item interaction along with its associated set of aspects as a hyperedge in a hypergraph, allowing the model to naturally encode higher-order interactions beyond pairwise connections. Unlike standard graphs, a hypergraph allows a single hyperedge to connect multiple nodes simultaneously, enabling both cross-entity reasoning and inter-aspect contextualization. This richer relational structure allows the model to infer which aspects are most relevant to each user-item pair, providing a reliable and expressive foundation for subsequent explanation generation.
+
+To provide aspect-coherent evidence
+, it is crucial to retrieve content from the explanation corpus that is both sufficient and relevant for reasoning. This involves augmenting information for a target user-item pair by leveraging knowledge from similar users and items. Similarity can be considered from two complementary perspectives: (i) profile-level similarity, ensuring that entities share comparable global preferences or characteristics, and (ii) aspect-level similarity, ensuring consistent reasoning patterns regarding specific aspects across different items.
+Building on the concept of attributed bipartite graphs 
+(
+Yang et al., 2024b
+)
+, we construct two attributed aspect graphs: a user-aspect graph, reflecting how users discuss aspects, and an item-aspect graph, capturing how items are evaluated across aspects. In these graphs, node attributes encode global preference information (perspective i), while edges represent associations between users or items and their corresponding aspects (perspective ii).
+By performing clustering on these graphs, we identify groups of users and items with similar aspect-level patterns. This enables retrieval of evidence that aligns with the inferred aspect reasoning, rather than simply retrieving nearest neighbors in the collaborative embedding space. Additionally, this approach reduces inference-time complexity by avoiding exhaustive corpus-wide similarity searches during explanation generation.
+
+To address the challenge of generating faithful and grounded explanations
+, we design the explanation generator to explicitly leverage both the inferred aspect-level preference reasons and the retrieved aspect-coherent evidence. By integrating these two sources, the generator is guided to produce explanations that are fluent, natural, and verifiable, which faithfully reflects the actual reasons behind user preferences. This explicit conditioning constrains the model from generating unsupported justifications, effectively mitigating the hallucination problem common in LLM-based approaches.
+
+The main contributions of this work are summarized as follows:
+
+•
+
+We propose a user-item-aspect hypergraph that captures triadic relationships beyond pairwise graphs. A dual-stage attention mechanism enables fine-grained aspect-level reasoning and interpretable preference inference.
+
+•
+
+We build two heterogeneous attributed aspect graphs (user-aspect and item-aspect) and perform clustering to retrieve aspect-coherent evidence from semantically similar user-item groups.
+
+•
+
+We integrate hypergraph reasoning and the cluster-retrieved evidence from the attributed aspect graphs into a retrieval-augmented fine-tuning (RAFT) framework with a large language model, generating faithful and scalable explanations aligned with verifiable aspect signals.
+
+•
+
+Extensive experiments on Amazon, Yelp, and Google demonstrate that H-CLARE consistently outperforms strong baselines in both explainability and stability.
+
+2 
+Related Work
+
+2.1 
+Explainable Recommendation
+
+Early research on explainable recommendation primarily leveraged attribute information to guide textual justification generation 
+(
+He et al., 2015
+; 
+Dong et al., 2017
+; 
+Li et al., 2019
+)
+.
+For instance, Dong et al. 
+(
+Dong et al., 2017
+)
+ applied attention mechanisms over user and item attributes to compose explanations, while Li et al. 
+(
+Li et al., 2017
+)
+ employed a multi-task learning framework to jointly predict ratings and generate explanations conditioned on user-item identifiers.
+Although these studies introduced the paradigm of unifying recommendation and explanation, they were largely based on recurrent neural architectures such as LSTM 
+(
+Hochreiter and Schmidhuber, 1997
+)
+ and GRU 
+(
+Chung et al., 2014
+)
+, which struggle to capture long-range dependencies and nuanced semantic cues, resulting in limited fluency and diversity in generated text.
+
+Subsequent work advanced this line of research by exploiting transformer-based sequence models, variational autoencoders, and large-scale pretrained architectures 
+(
+Hada et al., 2021
+; 
+Li et al., 2021
+; 
+Li et al., 2023
+; 
+Cai and Cai, 2022
+; 
+Wang et al., 2023
+)
+.
+Notably, transformer frameworks such as PETER 
+(
+Li et al., 2021
+)
+ demonstrated that aligning user-item identifiers with linguistic tokens enhances contextual coherence, while PEPLER 
+(
+Li et al., 2023
+)
+ incorporated GPT-based language models to improve semantic alignment between recommendation prompts and pretrained representations.
+These approaches substantially improved the naturalness of generated explanations but remained heavily reliant on discrete ID-based embeddings, limiting generalization to unseen users or items and weakening aspect-level interpretability.
+
+To address the challenge of ID dependency, recent studies have investigated the integration of graph learning with LLMs to more effectively capture complex relational and collaborative patterns among users and items 
+(
+Ma et al., 2024
+; 
+Tang et al., 2024
+; 
+Luo et al., 2024
+; 
+Yang et al., 2024a
+)
+. A representative work in this direction is XRec 
+(
+Ma et al., 2024
+)
+, which combines graph neural network (GNN)-based collaborative embeddings with an LLM via a Mixture-of-Experts adapter 
+(
+Shazeer et al., 2017
+)
+, thereby unifying recommendation knowledge and generative reasoning. However, existing models still face several critical limitations. First, they typically treat graph embeddings as static inputs and neglect latent semantic signals, such as aspect-level and sentiment dependencies, embedded in user reviews, which are crucial for generating fine-grained and faithful explanations. Second, these approaches provide limited interpretability in elucidating how collaborative signals influence the generative process, often resulting in semantic drift or hallucination. Third, relying solely on static GNN embeddings and adapter-based alignment restricts the diversity and variability of aspect-level representations. To overcome these issues, our work introduces an aspect-augmented reasoning framework built upon a heterogeneous hypergraph that dynamically models high-order user-item-aspect dependencies beyond pairwise interactions. Furthermore, we adopt a fine-tuning strategy in place of adapter-only learning, enabling deeper semantic alignment and more robust aspect-based reasoning within the LLM.
+
+Recent retrieval-augmented LLM approaches, such as G-Refer 
+(
+Li et al., 2025
+)
+, aim to enhance the reasoning capability of LLMs by retrieving related profiles explicitly from user-item graphs during generation. While this paradigm effectively injects factual grounding into the generative process, it still exhibits two main weaknesses. First, the retrieval path in G-Refer is executed on the CPU, which introduces substantial latency, especially when processing large-scale recommendation graphs. Second, G-Refer retrieves entire user or item profiles as holistic inputs, lacking fine-grained control over aspect-level relevance. As a result, the retrieved evidence may contain redundant or loosely related information, reducing both retrieval efficiency and explanation precision. In contrast, our cluster-based retrieval mechanism operates on attributed aspect graphs, where users and items are grouped into semantically coherent clusters. This design significantly reduces search cost by limiting retrieval to cluster-local regions while preserving aspect-level coherence. Consequently, the retrieved evidence is more focused, interpretable, and aligned with the specific reasoning context required for generating aspect-grounded explanations.
+
+Concurrent with these efforts, several studies have aimed to improve the integration of aspect information into LLMs to achieve more reasonable and user-aligned explanations. For example, Liao et al. 
+(
+Liao et al., 2025
+)
+ proposed a framework that incorporates user-item-aspect tuples directly into the LLM input to enable controlled explanation generation, while employing contrastive learning to align the contextual representations of interaction tuples with their corresponding explanations. However, in their approach, aspect selection for each user-item pair is determined solely by semantic similarity between the pair and candidate aspects, overlooking the higher-order collaborative dependencies among users, items, and aspects that are crucial for identifying the most informative and faithful rationales. Moreover, aspects are treated merely as auxiliary signals that align with explanation features through contrastive learning, which limits their influence on the generative reasoning process and may lead to shallow or inconsistent explanations. In contrast, our work treats aspects as grounding signals that directly guide the explanation generation process. Specifically, we employ a hypergraph-based structure to infer the most semantically and collaboratively relevant aspects for each user-item pair, and integrate these with cluster-based retrieval evidence to ensure that the LLM produces explanations that are both aspect-grounded and verifiable.
+
+2.2 
+Hypergraph Neural Network in Recommendation
+
+A hypergraph is a generalization of a conventional graph that can capture high-order relationships among multiple entities 
+(
+Feng et al., 2019
+)
+.
+Unlike traditional graphs, where each edge connects only two nodes, a hypergraph employs hyperedges that can simultaneously link an arbitrary number of nodes, thereby enabling the modeling of complex multi-entity dependencies.
+Early studies explored hypergraph modeling to represent domain-specific relational structures.
+For instance, Bu et al. 
+(
+Bu et al., 2010
+)
+ constructed a unified hypergraph encompassing six music-related entities to enrich contextual signals in music recommendation.
+Ji et al. 
+(
+Ji et al., 2020
+)
+ introduced grouping rules that cluster users and items into hyperedges to capture shared preferences.
+In social recommendation, Zheng et al. 
+(
+Zheng et al., 2018
+)
+ and Khan et al. 
+(
+Khan et al., 2025
+)
+ leveraged social relations to form multi-user and multi-item connections, integrating them with user-item interactions into a social hypergraph.
+These efforts demonstrated the potential of hypergraph structures to model non-pairwise relations, yet most of them focused on collaborative patterns without explicitly addressing semantic or aspect-level reasoning.
+
+To exploit the rich structural properties of hypergraphs, Hypergraph Neural Networks (HGNNs) have been proposed as an extension of graph neural networks 
+(
+Bai et al., 2021
+)
+.
+HGNNs typically follow two message-passing paradigms: hypergraph convolution and hypergraph attention.
+Hypergraph convolution extends standard GNN aggregation by enabling each hyperedge to mediate information exchange among all its incident nodes, thereby capturing complex higher-order dependencies 
+(
+Bu et al., 2010
+; 
+Xia et al., 2021
+; 
+Ji et al., 2020
+)
+.
+In contrast, hypergraph attention introduces adaptive weighting over nodes or hyperedges, allowing the network to emphasize more informative relationships during aggregation 
+(
+Li et al., 2022
+; 
+Khan et al., 2025
+)
+.
+This mechanism not only improves representational flexibility but also enhances interpretability through learnable attention scores.
+
+In the context of aspect-based explainable recommendation, we propose a user-item-aspect hypergraph where each hyperedge encodes a user, an item, and their semantically relevant aspects from textual explanations.
+This design enables information propagation across heterogeneous entities, linking collaborative behavior with semantic rationale and improving both interpretability and scalability.
+
+2.3 
+Node Clustering on Attributed Graph
+
+Node clustering is a fundamental task in graph mining with broad applications across numerous real-world domains. In the context of attributed graphs, effective clustering requires the integration of both topological structure and node attribute information. Existing methods can generally be categorized into four main directions: edge-weight-enhanced approaches, distance-based approaches, probabilistic approaches, and embedding-based approaches.
+
+The edge-weight-enhanced approach is a classical method that assigns weights to edges based on both attribute and topological similarity between directly connected nodes 
+(
+Ruan et al., 2013
+; 
+Neville et al., 2003
+)
+. However, as it only considers local pairwise attributes and relies on manually designed weights, it often produces suboptimal clustering performance. The distance-based approach 
+(
+Falih et al., 2017
+; 
+Nawaz et al., 2015
+)
+ constructs a distance matrix that combines topological and attribute similarities between nodes and subsequently applies conventional clustering algorithms (e.g., K-means 
+(
+Hartigan and Wong, 1979
+)
+) to partition the graph. The probabilistic approach 
+(
+Yang et al., 2009
+; 
+Zanghi et al., 2010
+; 
+Xu et al., 2012
+)
+ infers a statistical model for attributed graph clustering, assuming that graph structure, attributes, and clusters are generated from an underlying distribution.
+Embedding-based approaches 
+(
+Zhang et al., 2019c
+; 
+Yang et al., 2021
+; 
+Fanseu Kamhoua et al., 2023
+; 
+Yang et al., 2024b
+)
+ have recently become dominant by learning low-dimensional representations that jointly encode topology and attributes, enabling more expressive and efficient clustering. Among existing approaches, Yang et al. 
+(
+Yang et al., 2024b
+)
+ was the first to effectively address node clustering in attributed bipartite graphs by introducing a three-phase clustering framework that enables efficient cluster formation within a short computational time. Building upon this paradigm, our work extends the method to the domain of user and item clustering, where it is essential to jointly exploit both the semantic information contained in user and item profiles and the topological relations encoded within aspect graphs. Specifically, by adapting the clustering process to bipartite attributed user-aspect and item-aspect graphs, our method captures both aspect-level and semantic similarities, thereby facilitating more accurate and informative aspect-related information retrieval.
+
+3 
+Methodology
+
+3.1 
+Problem Formulation
+
+In an explainable recommendation setting, the goal is not only to predict user preferences but also to generate faithful textual rationales that clarify the underlying causes of such preferences.
+Let the recommendation environment be represented as a heterogeneous user-item graph:
+
+(1)
+
+where 
+ and 
+ denote the sets of users and items, respectively, and 
+ represents observed user-item interactions.
+Each user 
+ and item 
+ is associated with a textual profile 
+ and 
+, describing user preferences and item characteristics.
+All mathematical symbols used throughout the paper are summarized in Table 
+1
+.
+
+Formally, given a user-item pair 
+ and the contextual information derived from 
+ and 
+, the task is to learn a mapping function:
+
+(2)
+
+which outputs 
+ faithfully reflecting the rationale behind the predicted user-item affinity.
+The model is optimized to maximize the likelihood of human-aligned explanations conditioned on the graph and semantic context:
+
+(3)
+
+where 
+ denotes the model parameters.
+
+Figure 1: 
+Overview of our methodology. 
+The figure is organized into four main components arranged around the figure (labeled 1-4), corresponding to the core processing stages. The central block (5) shows how the outputs from these components are integrated to produce the final explanation.
+
+Table 1: 
+List of notations used throughout the paper.
+
+Notation
+
+Description
+
+Sets of users, items, and aspects
+
+Textual profiles of users and items
+
+Set of explanation sentences associated with 
+ pairs
+
+Cardinality (size) of a set or sequence
+
+User-item interaction graph
+
+User-aspect and item-aspect attributed graphs
+
+User-item-aspect hypergraph
+
+Hyperedge connecting user 
+, item 
+, and related aspects
+
+Weighted adjacency matrices for 
+ and 
+
+Diagonal degree matrices for users and aspects
+
+Initial embeddings of node 
+ in the hypergraph
+
+Transformed node and hyperedge features after message passing
+
+Attention weights in node-to-hyperedge and hyperedge-to-node propagation
+
+Type-specific transformation weights for node type 
+
+Non-linear activation function
+
+Predicted relevance score of aspect 
+ for 
+
+Sentence-BERT embeddings of user and item profiles
+
+User representation matrix after propagation
+
+Multi-scale affinity approximation matrix
+
+Factorized matrices in orthogonal NMF
+
+Cluster indicator matrix
+
+Cluster assignment functions for user and item
+
+Cluster-level subset of relevant 
+ pairs
+
+Enriched aspect-descriptor dictionary for 
+
+Cluster-augmented summary text generated by the LLM
+
+Descriptor summary text generated by the LLM
+
+Bayesian Personalized Ranking loss for aspect prediction
+
+Retrieval-Augmented Fine-Tuning objective
+
+Trainable parameters introduced by the LoRA adapter
+
+3.2 
+Framework Overview
+
+In this section, we present H-CLARE, a graph-based framework that integrates aspect-level reasoning and clustering-enhanced representation learning for explainable recommendation.
+At its core, H-CLARE constructs a 
+user-item-aspect hypergraph
+ to capture higher-order relations among users, items, and aspects, serving as the backbone for semantic propagation and reasoning.
+In parallel, a clustering mechanism groups users and items into semantically coherent clusters, enhancing structural consistency and retrieval efficiency.
+
+As illustrated in Fig. 
+1
+, the framework proceeds through five stages.
+It starts with 
+(1) Aspect Extraction
+, which identifies key aspect descriptors from explanation sentences in the training corpus.
+Next, 
+(2) Hypergraph-based Aspect Prediction
+ performs hypergraph-based reasoning to infer aspects most relevant to user-item interactions.
+
+(3) Aspect Graph-based Clustering
+ subsequently groups nodes into semantically and aspect-similar clusters to refine graph representations and enable more efficient retrieval.
+Based on the predicted aspects and clusters, 
+(4) Descriptor Retrieval and Augmentation
+ aggregates corresponding aspect descriptors to build enriched user/item summaries.
+Finally, 
+(5) Retrieval-Augmented Fine-tuning
+ adapts a large language model (LLM) to generate personalized and faithful explanations conditioned on the profiles and aggregated aspect information.
+
+3.3 
+Aspect Extraction
+
+This section corresponds to block 
+1. Aspect Extraction
+ in Fig. 
+1
+. We extract 
+aspect-descriptor
+ pairs as evidence that grounds subsequent hypergraph construction and retrieval.
+Here, an 
+aspect
+ names the rationale (e.g., 
+battery
+, 
+fabric
+), and a 
+descriptor
+ is a short textual span that substantiates the aspect in context. Let 
+ be the corpus of explanation sentences.
+An extractor 
+ maps each 
+ to a finite set of aspect-descriptor pairs
+
+(4)
+
+where 
+ is an aspect (explicitly mentioned or implicitly implied) and 
+ is a supporting span for 
+.
+For implementation, we store 
+ as a dictionary from aspect names to descriptor spans.
+
+We instantiate 
+ with the instruction-tuned LLM GPT-4o-mini
+1
+1
+
+1
+
+https://platform.openai.com/docs/models/gpt-4o-mini
+,
+guided by a concise few-shot prompt to (i) enforce the schema 
+{(aspect, descriptor)}
+,
+(ii) encourage concise, faithful descriptors for 
+, and (iii) suppress generic or opinion-only content.
+Prompt templates and illustrative examples are shown in Prompt 
+6
+.
+
+Figure 2: 
+Hypergraph-based Aspect Prediction module
+
+3.4 
+Hypergraph-based Aspect Prediction
+
+This section corresponds to block 
+2. Hypergraph-based Aspect Prediction
+ in Fig. 
+1
+ and the detailed procedure is illustrated in Fig. 
+2
+. The goal of the Hypergraph-based Aspect Prediction module is to identify the most relevant aspects that underlie a user’s interaction with a specific item. Toward the goal, we implement this process using a Hypergraph Neural Networks (HGNN) 
+(
+Li et al., 2022
+)
+, which effectively captures higher-order dependencies among users, items, and aspects to enhance prediction accuracy.
+
+3.4.1 
+Hypergraph Construction
+
+Conventional recommendation models are typically built on bipartite graphs and perform link prediction between users and items.
+In contrast, aspect prediction considers triadic relations. They describe why a user interacts with an item through specific aspects, which are not naturally represented in pairwise graph structures.
+To model higher-order relations, we represent the data as a hypergraph, where each hyperedge connects a user, an item, and one or more aspects that appear in the same explanation.
+
+Formally, a hypergraph is defined as 
+, where 
+ denotes the set of user, item, and aspect nodes, with 
+ and 
+.
+Each hyperedge 
+ jointly connects a user node 
+, an item node 
+, and one or more aspect nodes 
+ extracted from the 
+Aspect Extraction module
+.
+For each user-item pair 
+ and its corresponding explanation sentence 
+, we construct a hyperedge as:
+
+(5)
+
+where 
+ is the set of extracted aspects from 
+ associated with 
+.
+
+3.4.2 
+Hypergraph Neural Network Modeling
+
+Inspired by the success of hypergraph neural network models 
+(
+Li et al., 2022
+; 
+Bai et al., 2021
+; 
+Feng et al., 2019
+)
+,
+we adopt a hypergraph attention mechanism within a heterogeneous graph framework to model high-order dependencies among users, items, and aspects.
+We consider three types of node embeddings: user, item, and aspect.
+To map heterogeneous node features into a shared latent space, we first apply a type-specific linear transformation:
+
+(6)
+
+where 
+ denotes a non-linear activation, 
+
+and 
+ are learnable parameters specific to node type 
+ (user, item, or aspect).
+This projection ensures that all node embeddings 
+ reside in a unified feature space while preserving type-specific semantics.
+
+After feature projection, the hypergraph attention network proceeds in two stages:
+(i) 
+Node-to-hyperedge propagation
+, where information flows from nodes to hyperedges to compute hyperedge embeddings; and
+(ii) 
+Hyperedge-to-node propagation
+, where hyperedge representations are aggregated back to update node embeddings.
+
+Node-to-hyperedge propagation.
+
+Each hyperedge aggregates information from its incident nodes via a type-specific attention mechanism:
+
+(7)
+
+where 
+ denotes the attention weight reflecting the contribution of node 
+ to hyperedge 
+ with attention head 
+.
+The set 
+ includes all nodes incident to hyperedge 
+, and 
+ is the learnable attention vector shared across all hyperedges corresponding to head 
+.
+
+ is a non-linear activation function, 
+ denotes concatenation across 
+ attention heads,
+and the resulting 
+ represents the learned representation of hyperedge 
+ after aggregation.
+
+Hyperedge-to-node propagation.
+
+Next, each node aggregates messages from all connected hyperedges via a node attention mechanism:
+
+(8)
+
+where 
+ denotes the attention weight indicating the contribution of hyperedge 
+ to node 
+ corresponding to attention head 
+.
+The set 
+ contains all hyperedges connected to node 
+,
+and 
+ represents the learnable attention parameters of head 
+ specific to node type 
+ (user, item, or aspect).
+Finally, 
+ denotes the updated node representation obtained after aggregation,
+which is subsequently used for score prediction in the next stage.
+
+3.4.3 
+Aspect Prediction as Link Prediction
+
+After obtaining the final node embeddings from the hypergraph encoder, we denote them as 
+, 
+, and 
+ for user 
+, item 
+, and aspect 
+, respectively.
+To estimate the relevance of an aspect 
+ for a given user-item pair 
+, we compute a semantic matching score between their representations.
+Specifically, the user and item embeddings are first combined via vector addition, and their alignment with the aspect embedding is measured by cosine similarity:
+
+(9)
+
+Cosine similarity is adopted because it captures directional alignment between embeddings while being invariant to their magnitude, which helps emphasize semantic correlation rather than vector scale.
+
+Following prior work, we optimize the model using the Bayesian Personalized Ranking (BPR) loss 
+(
+Rendle et al., 2012
+)
+, which encourages relevant aspects to receive higher scores than irrelevant ones.
+A positive aspect 
+ refers to an aspect extracted from the explanation associated with 
+, while a negative aspect 
+ is randomly sampled from the global aspect set, ensuring it does not appear in the extracted set for that pair.
+The loss is defined as:
+
+(10)
+
+where 
+ is the sigmoid function, 
+ represents all trainable parameters of the hypergraph neural network, 
+ is the regularization coefficient, and 
+ is the training set of quadruples 
+.
+
+After scoring, we retain the top-
+ aspects 
+ with the highest scores for each user-item pair 
+. These selected aspects, together with the corresponding item content, serve as key inputs for generating faithful and personalized explanations in the subsequent stage.
+
+3.5 
+Aspect Graph-based Clustering
+
+This section corresponds to block 
+3. Aspect Graph-based Clustering
+ in Fig. 
+1
+. Aspect evidence is sparse and uneven across users/items.
+We therefore enrich aspect representations by borrowing signals from semantically similar users and items: 
+users with similar profiles tend to express similar aspect opinions, and items with similar attributes tend to receive similar aspect feedback.
+
+Clustering narrows the search space and yields more reliable aspect signals for sparsely observed user-item-aspect tuples.
+
+3.5.1 
+Attributed Aspect Graph Construction
+
+We first convert user and item textual profiles into dense semantic embeddings using Sentence-BERT (SBERT) 
+(
+Reimers and Gurevych, 2019
+)
+.
+Each user or item profile is treated as an independent document and encoded into a fixed-length vector, forming embedding matrices for users and items:
+
+(11)
+
+where 
+ and 
+ are the user/item embedding matrices.
+
+Direct similarity computation between profile embeddings can capture general semantics, but not fine-grained aspect-level relations.
+To make similarity aspect-aware, we construct two attributed bipartite graphs:
+the user-aspect graph 
+
+and the item-aspect graph 
+.
+In 
+, a user 
+ is connected to an aspect 
+ if they co-occur in at least one hyperedge of the user-item-aspect hypergraph,
+and the edge weight 
+ corresponds to their co-occurrence frequency.
+The user-aspect graph is represented by a bipartite adjacency matrix 
+,
+where 
+.
+A similar process is used to build the item-aspect graph 
+.
+These aspect-oriented graphs allow the model to jointly leverage textual semantics and graph topology for similarity estimation.
+
+3.5.2 
+User-Item Clustering
+
+To cluster users (and similarly items) based on both semantic and structural proximity, we represent each user node 
+ by a feature vector 
+ that integrates its textual embedding and topological signals from the user-aspect graph.
+Collectively, these features form the user representation matrix 
+.
+We define a multi-scale attribute affinity (MSA) score to measure the similarity between two users 
+ across multiple structural and attribute levels:
+
+(12)
+
+where 
+ is the normalized representation of user 
+.
+The MSA score jointly considers local structural similarity and global attribute consistency, making it more robust to sparsity and noise compared to simple cosine-based metrics.
+The clustering objective seeks to minimize inter-cluster affinity while maximizing intra-cluster cohesion:
+
+(13)
+
+Since the above problem is NP-complete 
+(
+Yang et al., 2024b
+)
+, obtaining an exact partition is infeasible for large attributed graphs.
+We therefore employ an approximate clustering framework that balances accuracy and scalability through three sequential phases:
+(1) 
+MSA Approximation
+, which estimates the full affinity matrix efficiently using sampling and local graph propagation;
+(2) 
+Greedy Orthonormal Non-negative Matrix Factorization (NMF)
+, which produces continuous soft cluster assignments; and
+(3) 
+Normalized Cluster Indicator (NCI) Generation
+, which converts the continuous representation into discrete cluster groups.
+This three-phase clustering (TPC) procedure is applied independently to users and items, and the resulting clusters are later used to restrict descriptor retrieval and fine-tuning to semantically coherent groups, improving both interpretability and efficiency.
+
+Algorithm 1
+ 
+ User Clustering with Attributed User-Aspect Graph
+
+1:
+
+                
+                
+              Attributed user-aspect graph 
+) represented by an adjacency matrix 
+, user set 
+, user 
+, maximum number of clusters 
+, the number 
+ of iterations
+
+2:
+
+                
+                
+              Cluster ID 
+
+3:
+
+4:
+
+/
+∗
+ Stage 1: MSA Approximation 
+∗
+/
+
+5:
+
+                
+                
+              Calculate incidence matrix 
+ and 
+ according to Equation 
+14
+ and 
+15
+
+6:
+
+                
+                
+              Calculate 
+ according to Equation 
+16
+
+7:
+
+8:
+
+for
+ 
+ to 
+ 
+do
+
+9:
+
+                
+                
+                Update 
+ according to Equation 
+16
+
+10:
+
+end
+ 
+for
+
+11:
+
+ 
+ normalization for each row of 
+
+12:
+
+                
+                
+              Sample Gaussian random matrix 
+
+13:
+
+                
+                
+              Compute orthogonal matrix 
+ by a QR decomposition over 
+
+14:
+
+                
+                
+              Compute 
+ and 
+ according to Equation 
+17
+
+15:
+
+16:
+
+for
+ 
+ 
+do
+
+17:
+
+                
+                
+                Compute 
+ according to Equation 
+18
+
+18:
+
+end
+ 
+for
+
+19:
+
+20:
+
+/
+∗
+ Stage 2: Greedy Orthogonal NMF 
+∗
+/
+
+21:
+
+RandomizedSVD(
+)
+
+22:
+
+23:
+
+24:
+
+for
+ 
+ to 
+ 
+do
+
+25:
+
+                
+                
+                Update 
+ and 
+ according to Equation 
+20
+
+26:
+
+end
+ 
+for
+
+27:
+
+28:
+
+/
+∗
+ Stage 3: NCI Generation
+∗
+/
+
+29:
+
+30:
+
+for
+ 
+ to 
+ 
+do
+
+31:
+
+                
+                
+                
+for
+ 
+ 
+do
+
+32:
+
+                
+                
+                 Determine cluster ID 
+ according to Equation 
+21
+
+33:
+
+                
+                
+                 Update 
+ according to 
+22
+
+34:
+
+                
+                
+                
+end
+ 
+for
+
+35:
+
+                
+                
+                
+ normalization for each column of 
+
+36:
+
+                
+                
+                
+
+37:
+
+end
+ 
+for
+
+38:
+
+                
+                
+              Determine final cluster ID 
+ according to Equation 
+23
+ with 
+
+Multi-Scale Attribute Affinity Approximation
+
+The goal of this stage is to approximate the multi-scale attribute affinity (MSA) matrix through a low-rank product 
+.
+This approximation enables scalable estimation of pairwise user affinities without explicitly computing all pairwise similarities.
+
+We first define two diagonal incidence matrices for users and aspects,
+
+ and
+
+,
+where each diagonal element represents the total edge weight incident to the corresponding node:
+
+(14)
+
+(15)
+
+The user feature matrix 
+ is initialized as 
+ and iteratively refined to propagate structural information from the user-aspect graph:
+
+(16)
+
+After convergence, each row of 
+ is 
+-normalized to produce 
+.
+To construct 
+, we generate a Gaussian random matrix
+
+,
+apply QR decomposition to obtain an orthogonal matrix
+
+,
+and compute an intermediate representation:
+
+(17)
+
+where 
+ denotes the Euler constant.
+Finally, 
+ is obtained by row-normalizing 
+:
+
+(18)
+
+This yields a compact representation 
+
+whose product 
+ approximates the original MSA matrix with greatly reduced computational cost.
+
+Greedy Orthogonal Non-negative Matrix Factorization
+
+The second stage factorizes the affinity approximation 
+
+to obtain an intermediate continuous cluster representation.
+We employ an orthogonal non-negative matrix factorization (NMF) that decomposes
+
+into
+
+and
+
+,
+where 
+ is the maximum number of clusters.
+
+Initialization is performed using the randomized SVD algorithm 
+(
+Halko et al., 2011
+)
+ to extract the top-
+ singular vectors:
+
+(19)
+
+where 
+ and 
+ are the left and right singular vectors, and 
+ is the diagonal matrix of singular values.
+Then, 
+ and 
+ are iteratively refined through multiplicative updates:
+
+(20)
+
+This step enforces non-negativity and orthogonality constraints while yielding smooth, continuous cluster memberships suitable for subsequent discretization.
+
+Normalized Cluster Indicator Generation
+
+The final stage converts the continuous membership matrix
+
+into a discrete cluster indicator matrix
+
+.
+We initialize a row-orthogonal matrix
+
+as the identity matrix and iteratively refine it along with 
+.
+
+For each user 
+,
+the cluster assignment is determined by selecting the cluster with the highest projection score:
+
+(21)
+
+The indicator vector 
+ is then updated as
+
+(22)
+
+and each column of 
+ is 
+-normalized.
+At the end of each iteration,
+
+ is updated as
+
+.
+Finally, the cluster identity of user 
+ is determined by
+
+(23)
+
+3.6 
+Descriptor Retrieval and Augmentation
+
+This section corresponds to block 
+4. Descriptor Retrieval and Augmentation
+ in Fig. 
+1
+, with the detailed methodology illustrated in Fig. 
+3
+. After clustering users and items based on their semantic representations, we perform a detailed descriptor retrieval and augmentation process to enhance the information used for explanation generation. This enriched information is then utilized by a large language model (LLM) to conduct reasoning and knowledge augmentation, enabling the model to infer implicit relationships and complementary details that may not be explicitly present in the original data. The process is illustrated in Figure 
+3
+.
+
+Figure 3: 
+Descriptor Retrieval and Augmentation module
+
+3.6.1 
+Descriptor Summary
+
+For each user-item pair 
+, we conduct a retrieval process to collect auxiliary contextual information that enhances the model’s reasoning capability. Specifically, for a target item 
+, we retrieve the aspect-descriptor pairs extracted from sentences associated with 
+ in the training corpus; similar retrieval process is performed for the target user 
+. This bidirectional retrieval strategy enables the model to integrate both user-side and item-side contextual information, thereby enriching the subsequent explanation generation process. To ensure relevance, we filter the retrieved aspect-descriptor pairs by retaining only those whose aspects belong to the predicted top-
+ aspects 
+. We then leverage the reasoning and summarization abilities of LLMs to synthesize and interpret the retrieved aspect information. The objective of this step is to transform the retrieved aspect-descriptor pairs into a concise, semantically coherent summary that emphasizes the most influential factors underlying the user’s potential interest in the item. To achieve this, we design a structured prompt that guides the LLM to reason over and summarize the retrieved information, as detailed in Prompt 
+6
+. Consequently, we obtain the descriptor summary 
+ associated with the pair.
+
+3.6.2 
+Augmented Summary
+
+The goal of this stage is to leverage the cluster-level structure derived from user and item clustering to retrieve semantically related aspect information for each target user-item pair 
+.
+By aggregating aspect evidence from users and items in the same semantic clusters, the model can access richer contextual information while maintaining relevance to the target pair.
+
+Cluster-based retrieval.
+
+Let 
+ and 
+ denote the cluster assignments of user 
+ and item 
+, respectively, where 
+ is the total number of clusters.
+Users and items belonging to the same clusters are considered semantically similar.
+The neighbor sets for user 
+ and item 
+ are defined as:
+
+(24)
+
+(25)
+
+Based on these clusters, we identify cluster-relevant interactions from the training data that involve users and items belonging to the same groups as 
+:
+
+(26)
+
+This filtering process confines subsequent retrieval to cluster-coherent samples, improving both efficiency and semantic consistency.
+
+Aspect retrieval and enrichment.
+
+Since the aspect predictor provides only aspect names without their corresponding descriptors,
+we enrich these aspects with semantic details from the filtered subset 
+.
+For each interaction 
+ in 
+, we extract its aspect-value dictionary
+
+.
+The combined pool of retrieved aspect dictionaries is given by:
+
+(27)
+
+Then, for each predicted aspect 
+, we collect all associated values in 
+ that correspond to the same aspect name:
+
+(28)
+
+The enriched aspect dictionary for the target pair is then constructed as:
+
+(29)
+
+Each 
+ thus represents a set of semantically related textual values aggregated from cluster-relevant users and items, providing a richer context for the subsequent reasoning step.
+
+Cluster-level summarization via LLM.
+
+Finally, we employ a large language model (LLM) to summarize and reason over the retrieved aspect-detail information.
+The goal is to condense the potentially verbose and overlapping aspect descriptions into a concise, coherent textual summary that encapsulates the key semantic evidence relevant to the target user-item pair.
+Formally, for each 
+, the input prompt to the LLM is defined as:
+
+(30)
+
+where 
+ represents the process of inserting the retrieved aspect-detail dictionary into a predefined natural-language instruction.
+The template used in our implementation is shown in Prompt 
+6
+.
+
+The summarization process performed by the LLM is formally defined as:
+
+(31)
+
+where 
+ denotes the pretrained summarization model parameterized by 
+,
+and 
+ represents the generated aspect-level summary corresponding to the user-item pair 
+.
+
+3.7 
+Retrieval-augmented Fine-tuning
+
+This section corresponds to block 
+5. Retrieval-augmented Fine-tuning
+ in Fig. 
+1
+. To generate faithful and context-aware explanations, we fine-tune a pretrained large language model (LLM) using the enriched contextual signals obtained from the previous modules. The intuition is that aspect-level evidence retrieved from semantically related users and items provides complementary cues that guide the LLM toward producing explanations grounded in actual interaction patterns.
+
+We employ a parameter-efficient tuning strategy based on Low-Rank Adaptation (LoRA) 
+(
+Hu et al., 2022
+)
+, which introduces low-rank matrices into the LLM’s weight updates. This allows effective domain adaptation with a small number of trainable parameters while mitigating catastrophic forgetting of pretrained knowledge.
+
+Each training instance integrates three key components: the user profile 
+, the item profile 
+, the cluster-augmented summary 
+, and the descriptor summary 
+ derived in the previous stage. These are concatenated to form the input prompt:
+
+(32)
+
+Given this context, the model is optimized to generate the target explanation 
+ aligned with the ground-truth rationale. The retrieval-augmented fine-tuning (RAFT) objective is formulated as:
+
+(33)
+
+where 
+ are the trainable LoRA parameters.
+
+4 
+Experimental Study
+
+In this section, we present our experimental study, covering both the setup and results. We first describe the datasets, evaluation metrics, baseline models, and hyperparameter configurations used in the experiments.
+We then report the overall performance of H-CLARE compared with state-of-the-art (SOTA) baselines, followed by detailed analyses of model components and hyperparameters.
+
+4.1 
+Experimental Setup
+
+4.1.1 
+Datasets
+
+We utilize three well-known benchmark datasets: Amazon 
+(
+Ni et al., 2019
+)
+, Yelp
+2
+2
+
+2
+
+                
+                
+                
+                
+                
+                
+                
+              https://business.yelp.com/data/resources/open-dataset/
+ and Google 
+(
+Yan et al., 2023
+)
+ to evaluate the performance of the proposed model
+3
+3
+
+3
+
+                
+                
+                
+                
+                
+                
+                
+              https://github.com/HKUDS/XRec/tree/main/data
+. The Amazon dataset comprises user ratings and textual reviews of books purchased on Amazon, reflecting post-purchase preferences and satisfaction levels. The Google dataset is derived from the Google Maps
+4
+4
+
+4
+
+                
+                
+                
+                
+                
+                
+                
+              https://www.google.com/maps
+ platform and encompasses diverse information, including business metadata and user feedback. The Yelp dataset centers on the service industry, providing comprehensive user ratings and reviews that capture customer experiences across a wide range of local businesses. Summary statistic of the datasets are presented in Table 
+2
+.
+
+Table 2: 
+The statistics of three benchmark datasets.
+
+Dataset
+
+#U
+
+#I
+
+#Interactions
+
+#Train
+
+#Test
+
+#Val
+
+Avg.Tokens
+
+Amazon
+
+15,349
+
+15,247
+
+360,839
+
+95,841
+
+3,000
+
+11,980
+
+55.15
+
+Yelp
+
+15,942
+
+14,085
+
+393,680
+
+74,212
+
+3,000
+
+9,277
+
+46.00
+
+Google
+
+22,582
+
+16,557
+
+411,840
+
+94,663
+
+3,000
+
+11,833
+
+34.50
+
+4.1.2 
+Evaluation Metrics
+
+Following the evaluation protocol of XRec 
+(
+Ma et al., 2024
+)
+, we adopt a comprehensive set of metrics to assess semantic explainability and metric stability.
+Beyond traditional n-gram metrics such as BLEU 
+(
+Papineni et al., 2002
+)
+ and ROUGE 
+(
+Chin-Yew, 2004
+)
+, which rely on lexical overlap, we employ BERTScore 
+(
+Zhang et al., 2019b
+)
+, BARTScore 
+(
+Yuan et al., 2021
+)
+, and BLEURT 
+(
+Sellam et al., 2020
+)
+ to capture semantic fidelity between generated and reference explanations.
+These metrics leverage pretrained language models to measure contextual similarity, providing a more accurate reflection of faithfulness and fluency.
+Among them, BERTScore-F1 serves as the main indicator of semantic alignment, while BARTScore and BLEURT offer complementary evaluations from generative-likelihood and human-aligned perspectives, respectively.
+
+To ensure robustness, we further report the standard deviation of each metric across runs.
+A lower deviation indicates greater metric stability and consistent evaluation behavior, providing a more reliable basis for comparative analysis.
+
+4.1.3 
+Comparative Models
+
+To validate the effectiveness of the proposed model, we conduct a comparative analysis against several SOTA methods, including:
+
+•
+
+NRT
+ 
+(
+Li et al., 2017
+)
+: Employs a multi-task learning framework to jointly model rating prediction and abstractive tip generation through shared parameter optimization.
+
+•
+
+Att2Seq
+ 
+(
+Dong et al., 2017
+)
+: Generates review texts by leveraging attribute representations through an attention-enhanced sequence generation model.
+
+•
+
+PETER
+ 
+(
+Li et al., 2021
+)
+: Encodes user and item identifiers into a shared semantic space and decodes them into natural-language explanations, effectively linking user-item representations with textual content
+
+•
+
+PEPLER
+ 
+(
+Li et al., 2023
+)
+: Employs a pretrained Transformer 
+(
+Vaswani et al., 2017
+)
+ to generate explainable recommendations using prompts derived from user and item ID embeddings. To align these prompts with the pretrained model, it applies sequential tuning and recommendation-based regularization.
+
+•
+
+XRec
+ 
+(
+Ma et al., 2024
+)
+: Utilizing a lightweight adaptor to incorporate collaborative signals, the framework empowers LLMs to represent nuanced user-item interactions and accurately infer preferences.
+
+4.1.4 
+Implementation Details
+
+For the top-
+ aspect prediction task, the embedding dimension is set to 
+. The value of 
+ is tuned from the set 
+, while the number of attention heads 
+ is searched within 
+. The model is trained using the Adam optimizer 
+(
+Kingma, 2014
+)
+ with a learning rate of 
+, and Xavier initialization 
+(
+Glorot and Bengio, 2010
+)
+ is applied to all parameters. The training is conducted for 500 epochs on two NVIDIA Tesla T4 GPUs. For the user and item clustering module, we employ the 
+all-MiniLM-L6-v2
+5
+5
+
+5
+
+https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2
+ model from Sentence-BERT to obtain profile representations. The number of iterations for the clustering process, denoted as 
+, 
+, and 
+, is fixed at 20. The maximum number of clusters 
+ is tuned within the range 
+. For the aspect-descriptor summarization, we employ GPT-4o-mini
+6
+6
+
+6
+
+https://platform.openai.com/docs/models/gpt-4o-mini
+ to generate concise and semantically consistent summaries. Finally, for the retrieval-augmented fine-tuning stage, we utilize 
+Llama-3.1-8B-Instruct
+7
+7
+
+7
+
+https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct
+. The fine-tuning process is performed for 2 epochs using the Adam optimizer 
+(
+Kingma, 2014
+)
+ with a learning rate of 
+, and executed on a single NVIDIA RTX A6000 GPU.
+
+4.2 
+Experimental Results and Discussion
+
+To analyze the performance of our proposed H-CLARE, we conduct the following experimental scenarios:
+
+•
+
+Scenario 1 (Overall Effectiveness and Explainability):
+ We evaluate the overall performance of H-CLARE by comparing it with representative graph-based and LLM-based explainable recommendation baselines across multiple datasets and evaluation metrics. This scenario aims to verify whether H-CLARE achieves superior effectiveness and explainability in diverse contexts.
+
+•
+
+Scenario 2 (Component Contribution):
+ We perform an ablation study to assess the contribution of each key component in H-CLARE. By systematically removing or replacing specific modules, we analyze how different architectural elements influence the overall recommendation accuracy and explanation quality.
+
+•
+
+Scenario 3 (Hyperparameter Analysis):
+ We investigate the sensitivity of H-CLARE to crucial hyperparameters, particularly those related to the heterogeneous hypergraph neural network and multi-scale clustering mechanism. This scenario examines how variations in these parameters affect the explainability and stability of the model’s outputs.
+
+•
+
+Scenario 4 (Qualitative Evaluation):
+ We conduct qualitative case studies to examine the coherence, faithfulness, and human interpretability of the generated explanations. This scenario provides intuitive insights into how H-CLARE produces meaningful and contextually aligned explanations in real-world settings.
+
+4.2.1 
+Overall Effectiveness and Explainability
+
+Table 3: 
+Performance Comparison on Three Datasets in Terms of Explainability. Superscripts 
+P
+, 
+R
+, and 
+F1
+ represent 
+Precision
+, 
+Recall
+, and 
+F1
+-Score, respectively. 
+Bold
+ values indicate the best results, while 
+underlined
+ values denote the second-best. 
+%Impr.
+ refers to the relative improvement of our model over the strongest baseline, expressed as a percentage.
+
+Models
+
+Amazon
+
+NRT
+
+0.3444
+
+0.3440
+
+0.3443
+
+-3.9806
+
+-0.4073
+
+Att2Seq
+
+0.3746
+
+0.3624
+
+0.3687
+
+-3.9440
+
+-0.3302
+
+PETER
+
+0.4279
+
+0.3799
+
+0.4043
+
+-3.8968
+
+-0.2937
+
+PEPLER
+
+0.3506
+
+0.3569
+
+0.3543
+
+-3.9142
+
+-0.2950
+
+XRec
+
+0.4193
+
+0.4038
+
+0.4122
+
+-3.8035
+
+-0.1061
+
+H-CLARE
+
+0.4700
+
+0.4106
+
+0.4408
+
+-3.0476
+
+-0.0971
+
+%Impr.
+
+12.09%
+
+1.68%
+
+6.94%
+
+19.87%
+
+8.48%
+
+Yelp
+
+NRT
+
+0.0795
+
+0.2225
+
+0.1495
+
+-4.6142
+
+-0.7913
+
+Att2Seq
+
+0.2099
+
+0.2658
+
+0.2379
+
+-4.5316
+
+-0.6707
+
+PETER
+
+0.2102
+
+0.2983
+
+0.2513
+
+-4.4100
+
+-0.5816
+
+PEPLER
+
+0.2920
+
+0.3183
+
+0.3052
+
+-4.4563
+
+-0.3354
+
+XRec
+
+0.3946
+
+0.3506
+
+0.3730
+
+-4.3911
+
+-0.2287
+
+H-CLARE
+
+0.4354
+
+0.3674
+
+0.4016
+
+-3.6277
+
+-0.3323
+
+%Impr.
+
+10.34%
+
+4.79%
+
+7.67%
+
+17.39%
+
+-45.30%
+
+Google
+
+NRT
+
+0.3509
+
+0.3495
+
+0.3496
+
+-4.2915
+
+-0.4838
+
+Att2Seq
+
+0.3619
+
+0.3653
+
+0.3636
+
+-4.2627
+
+-0.4671
+
+PETER
+
+0.3892
+
+0.3905
+
+0.3881
+
+-4.1527
+
+-0.3375
+
+PEPLER
+
+0.3373
+
+0.3711
+
+0.3546
+
+-4.1744
+
+-0.2892
+
+XRec
+
+0.4546
+
+0.4069
+
+0.4311
+
+-4.1647
+
+-0.2437
+
+H-CLARE
+
+0.4867
+
+0.4302
+
+0.4587
+
+-3.2953
+
+-0.2348
+
+%Impr.
+
+7.06%
+
+5.73%
+
+6.40%
+
+20.88%
+
+3.65%
+
+Table 4: 
+Performance Comparison on Three Datasets in Terms of Stability. Superscripts 
+P
+, 
+R
+, and 
+F1
+ represent 
+Precision
+, 
+Recall
+, and 
+F1
+-Score, respectively. 
+Bold
+ values indicate the best results, while 
+underlined
+ values denote the second-best. The subscript “std” indicates the standard deviation of each metric. 
+%Impr.
+ refers to the relative improvement of our model over the strongest baseline, expressed as a percentage.
+
+Models
+
+Amazon
+
+NRT
+
+0.1804
+
+0.1035
+
+0.1321
+
+0.5101
+
+0.3104
+
+Att2Seq
+
+0.1691
+
+0.1051
+
+0.1275
+
+0.5080
+
+0.2990
+
+PETER
+
+0.1334
+
+0.1035
+
+0.1098
+
+0.5144
+
+0.2677
+
+PEPLER
+
+0.1105
+
+0.0935
+
+0.0893
+
+0.5064
+
+0.2195
+
+XRec
+
+0.0836
+
+0.0920
+
+0.0800
+
+0.4832
+
+0.1780
+
+H-CLARE
+
+0.0893
+
+0.0989
+
+0.0871
+
+0.4006
+
+0.2105
+
+%Impr.
+
+-6.82%
+
+-7.50%
+
+-8.87%
+
+17.09%
+
+-18.26%
+
+Yelp
+
+NRT
+
+0.2293
+
+0.1134
+
+0.1581
+
+0.5612
+
+0.2728
+
+Att2Seq
+
+0.1583
+
+0.1074
+
+0.1147
+
+0.5616
+
+0.2470
+
+PETER
+
+0.3315
+
+0.1298
+
+0.2230
+
+0.5800
+
+0.3555
+
+PEPLER
+
+0.1476
+
+0.1044
+
+0.1050
+
+0.5777
+
+0.2524
+
+XRec
+
+0.0969
+
+0.1048
+
+0.0852
+
+0.5770
+
+0.2322
+
+H-CLARE
+
+0.0953
+
+0.1025
+
+0.0838
+
+0.4524
+
+0.2276
+
+%Impr.
+
+1.65%
+
+2.19%
+
+1.64%
+
+21.59%
+
+1.98%
+
+Google
+
+NRT
+
+0.2176
+
+0.1267
+
+0.1571
+
+0.6620
+
+0.3118
+
+Att2Seq
+
+0.1855
+
+0.1247
+
+0.1403
+
+0.6663
+
+0.3198
+
+PETER
+
+0.2819
+
+0.1356
+
+0.2005
+
+0.6701
+
+0.3272
+
+PEPLER
+
+0.1134
+
+0.1161
+
+0.0999
+
+0.6752
+
+0.2484
+
+XRec
+
+0.0972
+
+0.1163
+
+0.0938
+
+0.6591
+
+0.2452
+
+H-CLARE
+
+0.0906
+
+0.1156
+
+0.0904
+
+0.5307
+
+0.2492
+
+%Impr.
+
+6.79%
+
+0.60%
+
+3.62%
+
+19.48%
+
+-1.63%
+
+The overall performance across the three datasets is summarized in Table 
+3
+ and Table 
+4
+.
+H-CLARE  consistently outperforms all baseline methods across most explainability-related metrics. This result demonstrates the effectiveness of explicitly incorporating accurate aspect-level information for each user-item pair, thereby improving the interpretability of the generated explanations. Moreover, fine-tuning the LLM, rather than merely adjusting the user and item embeddings within the prompt, allows the model to better identify latent rationales from the provided prompts. Notably, the most significant improvements are observed in BERTScore-Precision and BARTScore (up to a 
+ increase on the Amazon dataset), indicating that precise aspect guidance enables the model to generate explanations that contain fewer irrelevant details and are more faithful to users’ preferences.
+
+Second, in terms of stability, H-CLARE maintains a comparable level of consistency and even achieves better stability on the Yelp and Google datasets. This suggests that our model can ensure reliable explanation quality across diverse user-item profiles. Although its stability on the Amazon dataset is slightly lower than that of XRec 
+(
+Ma et al., 2024
+)
+, this can be attributed to the larger amount of information required to generate explanations in this domain, which may occasionally hinder rationale prediction. Nevertheless, this can be considered an acceptable trade-off given the substantial improvement in explainability.
+
+Finally, among the baseline methods, XRec, a representative LLM-based approach, achieves the best performance compared to non-LLM counterparts, further highlighting the superior capability of LLMs in understanding and representing semantic information within the input.
+
+4.2.2 
+Model Component Contribution Analysis
+
+To thoroughly evaluate the effectiveness and individual contribution of each module in H-CLARE, we perform a comprehensive ablation study. We first investigate the impact of major components within the framework by selectively removing or replacing one module at a time. Specifically, we consider the following variants:
+(1) removing the profile information (
+w/o item 
+ user profile
+);
+(2) removing the summaries (
+w/o descriptor 
+ augmented summary
+);
+(3) replacing the aspect prediction module with randomly selected aspects (
+w/o hypergraph
+); and
+(4) substituting our proposed clustering algorithm with the conventional K-means clustering 
+(
+Hartigan and Wong, 1979
+)
+ applied to the profile embeddings (
+w/o TPC
+).
+
+In addition, we examine the influence of individual components that constitute the LLM reasoning prompt by incrementally excluding each element, resulting in four additional variants: 
+w/o user profile
+, 
+w/o item profile
+, 
+w/o descriptor summary
+, and 
+w/o augmented summary
+.
+
+Figure 4: 
+Ablation study on different model components
+
+Table 5: 
+Ablation study on prompt components. 
+ denotes the relative decrease of the variants compared to our original model, expressed as a percentage.
+
+Models
+
+Amazon
+
+w/o user profile
+
+0.4504 (
+4.17
+)
+
+0.3980 (
+3.07
+)
+
+0.4176 (
+5.26
+)
+
+w/o item profile
+
+0.4454 (
+5.23
+)
+
+0.3721 (
+9.38
+)
+
+0.4092 (
+7.17
+)
+
+w/o user & item profile
+
+0.4311 (
+8.28
+)
+
+0.3716 (
+9.50
+)
+
+0.4066 (
+7.76
+)
+
+w/o descriptor summary
+
+0.4626 (
+1.57
+)
+
+0.4097 (
+0.22
+)
+
+0.4352 (
+1.27
+)
+
+w/o augmented summary
+
+0.4632 (
+1.45
+)
+
+0.4095 (
+0.27
+)
+
+0.4354 (
+1.23
+)
+
+w/o descriptor & augmented summary
+
+0.4563 (
+2.79
+)
+
+0.4089 (
+0.41
+)
+
+0.4332 (
+1.73
+)
+
+H-CLARE
+
+0.4700
+
+0.4106
+
+0.4408
+
+Yelp
+
+w/o user profile
+
+0.4008 (
+7.95
+)
+
+0.3412 (
+7.13
+)
+
+0.3762 (
+6.32
+)
+
+w/o item profile
+
+0.3233 (
+25.75
+)
+
+0.3145 (
+14.40
+)
+
+0.3196 (
+20.42
+)
+
+w/o user & item profile
+
+0.3094 (
+28.94
+)
+
+0.3095 (
+15.76
+)
+
+0.3101 (
+22.78
+)
+
+w/o descriptor summary
+
+0.4253 (
+2.32
+)
+
+0.3654 (
+0.54
+)
+
+0.3960 (
+1.39
+)
+
+w/o augmented summary
+
+0.4240 (
+2.62
+)
+
+0.3662 (
+0.33
+)
+
+0.3977 (
+0.97
+)
+
+w/o descriptor & augmented summary
+
+0.4231 (
+2.82
+)
+
+0.3638 (
+0.98
+)
+
+0.3937 (
+1.97
+)
+
+H-CLARE
+
+0.4354
+
+0.3674
+
+0.4016
+
+Google
+
+w/o user profile
+
+0.4828 (
+0.80
+)
+
+0.4161 (
+3.28
+)
+
+0.4496 (
+1.98
+)
+
+w/o item profile
+
+0.4497 (
+7.60
+)
+
+0.3863 (
+10.20
+)
+
+0.4183 (
+8.81
+)
+
+w/o user & item profile
+
+0.4340 (
+10.83
+)
+
+0.3756 (
+12.69
+)
+
+0.4001 (
+12.78
+)
+
+w/o descriptor summary
+
+0.4875(
+-0.16
+)
+
+0.4263 (
+0.91
+)
+
+0.4572(
+0.33
+)
+
+w/o augmented summary
+
+0.4853(
+0.29
+)
+
+0.4262(
+0.93
+)
+
+0.4560(
+0.59
+)
+
+w/o descriptor & augmented summary
+
+0.4767 (
+2.06
+)
+
+0.4046 (
+5.95
+)
+
+0.4408 (
+3.90
+)
+
+H-CLARE
+
+0.4867
+
+0.4302
+
+0.4587
+
+Role of different model components
+
+As illustrated in Figure 
+4
+, removing or replacing individual components of the proposed model consistently results in a decline in explainability performance. Excluding the user profile and item profile (
+”w/o item & user profile”
+) leads to a substantial drop in performance, with decreases of up to 28.94% in BERTScore-Precision on the Yelp dataset. This demonstrates that profile information serves as a crucial identifier, encapsulating general contextual knowledge that allows the LLM to reason more effectively about the underlying rationale behind user decisions. Similarly, the aspect-enhanced summary information contributes significantly to explanation quality, as reflected by a 5.95% reduction in BERTScore-Recall on the Google dataset when this component is removed (
+”w/o descriptor & augmented summary”
+). Compared with ”
+w/o user & item profile
+” variants, the performance drop of ”
+w/o descriptor & augmented summary
+” is smaller. This suggests that the descriptor and augmented summaries act as additional contextual cues that strengthen, rather than replace, the representational information from user and item profiles.
+
+The significance of adopting a hypergraph-based architecture for aspect prediction is clearly demonstrated by the substantial performance drop observed in the 
+”w/o hypergraph”
+ variant. This decline is most evident on the Amazon dataset, where the degradation surpasses even that of removing profile information (
+”w/o item & user profile”
+). This phenomenon can be explained by the dense and information-rich nature of Amazon reviews. When aspect predictions are inaccurate, the additional complexity of these reviews amplifies input noise, making it harder for the LLM to discern and extract meaningful signals. Meanwhile, this effect is less pronounced in datasets with simpler or less detailed content, such as Yelp and Google. These results emphasize the essential role of the hypergraph structure in accurately identifying relevant aspects for each user-item pair, especially in complex and information-dense environments.
+
+Furthermore, the results show that removing the attributed graph clustering module (
+”w/o TPC”
+) causes a noticeable decline in BERTScore across dataset, especially in the Amazon and Google datasets. This finding emphasizes that incorporating graph-structured information or capturing the user-item-aspect topology enhances the coherence and semantic alignment of generated explanations compared to conventional feature-based clustering methods such as K-means 
+(
+Hartigan and Wong, 1979
+)
+.
+
+Role of different prompt components
+
+We begin by evaluating the contribution of user and item profiles through three ablation settings: removing the item profile (
+”w/o item profile”
+), removing the user profile (
+”w/o user profile”
+), and removing both simultaneously (
+”w/o user & item profile
+). As illustrated in Table  
+5
+, all three variants exhibit a noticeable performance decline compared to the full model, confirming the effectiveness of incorporating both types of profiles. Furthermore, the performance drop is more pronounced when both profiles are removed, suggesting that user and item profiles provide complementary rather than redundant information. Notably, the degradation is greater when the item profile is excluded than when the user profile is removed, indicating that the item profile serves as the primary source of content for generating explanations. In contrast, the user profile functions as a guiding component that helps align user preferences with item attributes to produce more personalized and coherent explanations.
+
+Next, we analyze the impact of the descriptor and augmented summaries using three ablation variants: removing the descriptor summary (
+”w/o descriptor summary”
+), removing the augmented summary (
+”w/o augmented summary”
+), and removing both (
+”w/o descriptor & augmented summary”
+).
+The results show that most evaluation metrics drop when either summary is removed, except for a small 0.16% increase in 
+BERTScore-Precision
+ on the Google dataset, which is negligible.
+When both summaries are removed, the performance decreases more noticeably, showing that the two summaries provide complementary information.
+
+4.2.3 
+Hyperparameter Analysis
+
+We conduct hyperparameter analysis to evaluate the impact of different hyperparameter settings across two main modules. For the aspect prediction module, we examine the effects of varying the number of attention heads 
+ and the value of top-
+ retrieved aspects. For the user/item clustering module, we investigate how performance changes with different values of the maximum number of clusters 
+.
+
+Figure 5: 
+Effect of different number of attentions heads 
+
+Effect of different number of attention heads
+
+We experiment with different numbers of attention heads 
+ to analyze their impact on model performance, as illustrated in Figure 
+5
+. As shown across all three datasets, the performance reaches its peak when 
+, corresponding to a relatively small number of attention heads. The model performs poorly when 
+, suggesting that too few attention heads limit its ability to capture the diverse latent relationships among users, items, and aspects. Conversely, increasing 
+ beyond 4 does not lead to further improvement and even slightly degrades performance. This highlights that introducing too many attention heads may cause redundant feature learning and over-fragmentation of attention, leading to inefficiencies in capturing meaningful relational dependencies between users, items, and aspects. Therefore, a moderate number of attention heads provides the best balance between model expressiveness and computational efficiency in our aspect prediction module.
+
+Figure 6: 
+Effect of different top-
+ retrieved aspects
+
+Effect of different number of retrieved aspects
+
+Figure 
+6
+ presents the sensitivity analysis of selecting the top-
+ aspects for each user-item pair across three datasets. The results show that increasing the number of retrieved aspects generally enhances model performance while maintaining stability, indicating that a richer aspect set helps capture users’ latent preferences and item characteristics. However, beyond a certain threshold, performance declines, as seen in the Amazon and Google datasets when 
+ increases from 20 to 80. This degradation likely stems from the excessive inclusion of aspect information, introducing irrelevant or noisy content into the prompt. Such noise can obscure key semantic cues that guide the LLM in generating meaningful explanations. These findings underscore the need to select an appropriate number of aspects to balance information richness and semantic precision, ensuring that the model utilizes relevant context without overwhelming the LLM with redundant details.
+
+Figure 7: 
+Effect of different maximum number of clusters 
+. Mean/Max refers to the average/maximum number of explanation sentences in a single cluster.
+
+Effect of different maximum number of clusters
+
+We conduct experiments to examine the effect of varying the maximum number of clusters, denoted as 
+, as illustrated in Figure 
+7
+. As 
+ increases, both the mean and maximum number of explanation sentences contained within each cluster decrease sharply, indicating that finer-grained clustering substantially reduces the information retrieval burden. Interestingly, the performance in terms of BERTScore-Precision, BERTScore-Recall, and BERTScore-F1 remains stable, and even slightly improves when 
+ approaches 50 across all datasets. These results suggest that employing user and item clustering allows the model to efficiently balance interpretability and scalability, achieving comparable or better performance while requiring significantly fewer explanation sentences per cluster.
+
+Table 6: 
+A case from Amazon. Phrases in 
+red
+ demonstrate the similar information between inputs and generated explanations.
+
+Amazon Inputs
+
+User Profile
+
+This user is likely to enjoy books that fall into the contemporary romance and romantic suspense genres, with elements of danger, strong emotional depth, and 
+captivating characters
+. They appreciate books that offer sizzling sex scenes and explore themes of love and heartbreak. They also enjoy police procedurals with a touch of romance, accurate details, and suspenseful plots. Additionally, they are drawn to books with alpha male characters and series formats that focus on close and supportive family dynamics.
+
+Item Profile
+
+Fans of exciting stories with adventure, romance, and 
+strong characters
+ will enjoy When Snow Falls. This book has been praised by bestselling authors and readers alike for Brenda Novak’s seamless plotting and ability to create true-to-life characters that jump off the page. With gripping action, emotional intensity, and a 
+well-written
+, multifaceted story, this is a 
+must-read for anyone who loves a great storyteller
+.
+
+Augmented Summary
+
+The aspect-detail dictionary highlights several compelling reasons why the user would purchase the given book. The story is described as intriguing, 
+captivating
+, and 
+emotional
+, often focusing on themes of personal growth, family struggles, and overcoming challenges. The authors are noted for their 
+engaging storytelling abilities
+, with many being highly recommended for their impactful narratives. The book is also suggested as 
+a must-read for fans of the genre
+, indicating a strong community endorsement. Additionally, the content explores meaningful themes such as sisterly love and family history, which resonate with readers seeking depth in their reading experience. Overall, the combination of a 
+compelling story
+, talented authors, and strong recommendations aligns well with the user’s interests, making the book an appealing choice.
+
+Descriptor Summary
+
+The aspect-detail dictionary indicates that the user is drawn to works by various authors known for their 
+strong storytelling
+, particularly in the genres of Amish and Christian historical fiction. Reviews highlight a consistent recommendation for these genres, emphasizing 
+emotional, heartwarming, and captivating narratives
+. The user has expressed a desire to read more from authors who weave faith into their stories, aligning with the positive feedback from other readers who describe the given book as a must-read for fans of Amish fiction and Christian themes. The strong recommendations and the focus on emotional depth and spiritual themes suggest that the user would find the book appealing, reinforcing their likelihood of purchasing it.
+
+Amazon Explanations
+
+Ground Truth
+
+The user would buy the book because they are a dedicated fan of Brenda Novak’s writing and have enjoyed all of her books in the last five years. They highly recommend this book for its 
+outstanding characters, engaging plot
+, relatable storyline, and 
+compelling
+ writing style, making it a 
+must-read for book lovers
+.
+
+XRec
+
+Nature lover and outdoor enthusiasts will appreciate ”When Snow Falls” because it takes them on a journey to the beautiful Whiskey Creek Valley, where they can immerse themselves in the captivating scenery and enjoy the romantic and suspenseful plot. The book’s focus on the natural beauty of the area and the compelling characters will appeal to readers who enjoy outdoor adventures and romance
+
+Ours
+
+The user would buy the book because it offers a 
+compelling
+ and emotional story with 
+well-developed characters, a gripping plot
+, and a satisfying ending, making it a 
+must-read for fans
+ of the Whiskey Creek series.
+
+4.2.4 
+Qualitative Evaluation
+
+We present three representative cases drawn from three different datasets to demonstrate the effectiveness of incorporating descriptor summaries and augmented summaries. We compare the outputs generated by our model with those produced by the XRec 
+(
+Ma et al., 2024
+)
+ model. It is important to note that XRec 
+(
+Ma et al., 2024
+)
+ does not utilize descriptor summaries or augmented summaries.
+
+Amazon dataset
+ (Table 
+6
+): Our model’s output aligns more closely with the ground truth compared to XRec. This improvement arises from our model focus on key aspects such as emotions, characters, and plot elements, whereares XRec introduces irrelevant features such as ”
+nature/outdoor
+”, which are absent from the original data and inconsistent with the user profile. Furthermore, by examining the red-highlighted words in the table, we can observe that the descriptor summary and augmented summary provide critical aspect-related information through semantically terms.
+
+Table 7: 
+A case from Yelp. Phrases in 
+red
+ demonstrate the similar information between inputs and generated explanations.
+
+Yelp Inputs
+
+User Profile
+
+The user is likely to enjoy businesses that offer unique experiences, informative narratives, historical tours, 
+delicious
+ breakfast options, reasonable prices, and a cozy environment with a variety of menu choices.
+
+Item Profile
+
+Seafood enthusiasts, fans of 
+Cajun/Creole cuisine
+, and those seeking a quintessential New Orleans dining experience would enjoy Acme Oyster House.
+
+Augmented Summary
+
+The aspect-detail dictionary indicates that users appreciate businesses that offer generous portions. In similar user-business pairs, customers have highlighted the value of large serving sizes, which enhances their dining experience. Users have expressed satisfaction with the quantity of food provided, often leading to a perception of better value for money. Additionally, generous portions are frequently associated with comfort food and family-style dining, which resonate well with those seeking 
+hearty meals
+. This aspect aligns with preferences for satisfying and filling meals, suggesting that the user would likely enjoy a business known for its ample servings.
+
+Descriptor Summary
+
+The user enjoys 
+contemporary Cajun/Creole
+ cuisine and appreciates generous portion sizes. This suggests that they value innovative takes on traditional dishes and ample servings, which aligns well with businesses that offer similar culinary experiences and hearty meals.
+
+Yelp Explanations
+
+Ground Truth
+
+The user would enjoy the business for its 
+bustling atmosphere
+, fast seating, and 
+delicious chargrilled oysters
+ and 
+New Orleans platter
+, despite minor issues with oyster cleanliness and bread.
+
+XRec
+
+The user would enjoy Acme Oyster House because it offers a unique experience with a wide variety of fresh oysters, a lively atmosphere, and a long history of serving the city’s seafood lovers. The user appreciates the oyster selection, the ”sight and taste” of the dishes, and the ability to enjoy the dining experience with friends, making it a memorable experience for them.
+
+Ours
+
+The user would enjoy the business for its 
+delicious chargrilled oysters
+, flavorful 
+gumbo
+, and well-seasoned fried seafood, despite the long wait and 
+crowded atmosphere
+.
+
+Yelp dataset
+ (Table 
+7
+): the descriptor summary explicitly highlights the user’s appreciation for contemporary Cajun/Creole cuisine, while the augmented summary further reinforces the preference for hearty meals. Using these cues, our model produces an output centered on 
+chargrilled oysters, flavorful gumbo
+, and 
+fried seafood
+, reflecting both the user’s culinary taste and their desire for hearty dishes. In contrast, XRec lacks these enriched summaries that focus on general experimental factors such as unique atmosphere and long history, thus overlooking the central theme of hearty Cajun dining that defines the ground truth. However, our model makes a minor factual error by describing a long wait, whereas the ground truth indicates fast seating. This discrepancy likely arises from the lack of temporal information in the data.
+
+Table 8: 
+A case from Google. Phrases in 
+red
+ demonstrate the similar information between inputs and generated explanations.
+
+Google Inputs
+
+User Profile
+
+This user is likely to enjoy businesses that offer casual dining experiences with a variety of food options, such as pizza, Greek and Mediterranean cuisine, and spicy fried chicken. They also enjoy shopping for sports equipment and apparel at stores with a wide selection.
+
+Item Profile
+
+Individuals who enjoy quick and casual dining with a focus on Philly cheesesteaks and meat-topped salads would appreciate this modest outlet.
+
+Augmented Summary
+
+The aspect-detail dictionary highlights a vibrant and welcoming atmosphere, characterized by unique and trendy vibes, making it a great spot for socializing and unwinding. Users appreciate the cozy, friendly, and lively environment, often noting its appeal for both vegans and omnivores. The recommendations emphasize its status as a must-visit, particularly for those who enjoy diverse offerings and a relaxed dining experience. The variety of food and drink options is frequently mentioned, showcasing a range of 
+delicious
+ and healthy choices. Comparisons to other establishments suggest that this business stands out for its charm and quality, providing a memora
