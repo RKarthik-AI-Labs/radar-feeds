@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-05 (IST)
 
-Generated 2026-12-05 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 12 new topic matches · 4 other new cs.IR · 127 seen in earlier runs.
+Generated 2026-12-05 08:20 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 12 new topic matches · 4 other new cs.IR · 116 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (12), highest score first
@@ -127,7 +127,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - REMAIN: Remembering Past the Context in Streaming Egocentric Video — https://arxiv.org/abs/2612.05562
 - MESH: Towards Efficient and Accurate Multi-Hop Retrieval of Enterprise Information for Confidential AI Systems — https://arxiv.org/abs/2612.05915
 
-## Already listed on an earlier day, still inside the look-back window (127)
+## Already listed on an earlier day, still inside the look-back window (116)
 - Who Gets Cited? A Game-Theoretic Approach to Generative Engine Optimization — https://arxiv.org/abs/2612.00972 (score 21)
 - What Do Evaluations of LLM Defenses Report? An Audit of Papers on Jailbreak and Prompt Injection Defenses — https://arxiv.org/abs/2612.00254 (score 16)
 - An Approach to the External Auditing of Query Fan-Out: Derived Queries, Sources, and Observability in Web-Search-Enabled LLM APIs — https://arxiv.org/abs/2612.03698 (score 16)
@@ -135,7 +135,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - MedResearch: A Screening-Guided Agent for Medical Deep Research — https://arxiv.org/abs/2612.01212 (score 11)
 - From Vendor-Neutral Request to Paid Backend: Procurement Integrity at the Commitment Boundary of AI Coding Agents — https://arxiv.org/abs/2612.02980 (score 11)
 - Copanion: Towards a Trustworthy Autonomous Research Agent — https://arxiv.org/abs/2612.04936 (score 11)
-- When Does Query Expansion Help Agent Memory? A Multi-Seed Study of Selective Expansion and Gate Reliability — https://arxiv.org/abs/2611.40323 (score 10)
 - StreamDR: Benchmarking Deep Research on Streaming Video — https://arxiv.org/abs/2611.41405 (score 10)
 - The Placebo Improvement: Stress-Testing False Claims by Autonomous Research Agents — https://arxiv.org/abs/2612.02507 (score 10)
 - MExAS: Measuring Exhaustive Agentic Search — https://arxiv.org/abs/2611.41869 (score 10)
@@ -146,8 +145,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - AutoCache: Agentic Search for LLM Prefix Cache Compression — https://arxiv.org/abs/2612.03651 (score 10)
 - Scalable Tokenization of Transactional Payment Data for Generative AI Modeling — https://arxiv.org/abs/2612.03736 (score 10)
 - Restricted (Over)view: Audit of Google's and Bing's AI Summaries in the Context of Switzerland's "10 Million Initiative" — https://arxiv.org/abs/2612.03748 (score 10)
-- Finbot: From Payment Ambiguity to Evidence-Grounded Answers — https://arxiv.org/abs/2611.40576 (score 8)
-- Do VLMs Answer Without Looking? Quantifying Language Prior Bias via Shapley Attribution — https://arxiv.org/abs/2611.40609 (score 8)
 - Wattribution: Every Joule, Every Layer - Tracing and Predicting the Energy of Language Models — https://arxiv.org/abs/2611.40821 (score 8)
 - Reranker Helps, but Not Enough: Towards Strong Poisoning Attacks Against Retrieval-Augmented Generation — https://arxiv.org/abs/2611.41116 (score 8)
 - TutorialGUI: Towards Generalizable GUI Agents via Tutorial-Driven Skill Learning — https://arxiv.org/abs/2611.41263 (score 8)
@@ -165,16 +162,11 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Abductive Real-Crash Elicitation for Egocentric Safe Planning — https://arxiv.org/abs/2612.03231 (score 8)
 - RLEF: Reinforcement Learning from Ecosystem Feedback for LLM-Powered Industrial Retrieval — https://arxiv.org/abs/2612.03359 (score 8)
 - Grounded Policy Learning for Computer Use Agents — https://arxiv.org/abs/2612.04357 (score 8)
-- ANTIDOTE: A Defense Harness for Retrieval Diversification and Evidence Consolidation in Agentic Recommender Systems — https://arxiv.org/abs/2611.40294 (score 7)
 - Orchestration reliability and failure modes of tool-using LLM agents for manufacturing decision support — https://arxiv.org/abs/2611.41691 (score 7)
 - Do AI Assistants Fetch Empty Pages More? A Pre-Specified Log Study of ChatGPT-User Fetches, Referred Visits and Index Crawls on a Long-Tail Site — https://arxiv.org/abs/2611.41860 (score 7)
 - One Encoder, Many Nuances: Adding On-Device Text Classification Tasks in Closed Form — https://arxiv.org/abs/2612.00445 (score 7)
 - Rethinking Active Perception with Passive VLMs — https://arxiv.org/abs/2612.03306 (score 7)
 - Prompt Injection as a Systemic Vulnerability in LLM-Based Tools: Threat Models, Empirical Analysis, and Mitigation Strategies — https://arxiv.org/abs/2612.04847 (score 7)
-- Eq.Bot: Model-Agnostic Canonicalization for Equivariant Robotic Manipulation — https://arxiv.org/abs/2611.40348 (score 6)
-- SieveVL: A Sub-Billion Dual-Granularity Evidence Reranker and Localizer for Multimodal Retrieval-Augmented Generation — https://arxiv.org/abs/2611.40413 (score 6)
-- RoboMATCH: Monitoring-Augmented Task and Control Hierarchy for Adaptive Multi-Timescale Coordination in Generalist Robot Manipulation — https://arxiv.org/abs/2611.40428 (score 6)
-- Toward Robust, Contact-aware, and Autonomous Humanoid Loco-manipulation — https://arxiv.org/abs/2611.40646 (score 6)
 - MIKASA-Robo-MMM: Evaluating Memory in Mobile Manipulation — https://arxiv.org/abs/2611.41642 (score 6)
 - Source Exclusion and Datamarking in Scientific Claim Verification under Prompt Injection — https://arxiv.org/abs/2612.00409 (score 6)
 - When the Question Changes the Grade: A Paired Benchmark and an Empirical Audit of Mathematical Answer Verifiers — https://arxiv.org/abs/2612.00605 (score 6)
@@ -190,7 +182,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - LLM-Compiled Wiki versus RAG for Classroom Question Answering — https://arxiv.org/abs/2612.02851 (score 6)
 - DexUnison: A Benchmark and Automated Data Engine for Dexterous Manipulation — https://arxiv.org/abs/2612.03165 (score 6)
 - MetricBridge: Metric State Readout from a Frozen Embodied Model for Multi-Embodiment Manipulation — https://arxiv.org/abs/2612.03290 (score 6)
-- OmniPreRank: Progressive Computation Reuse for Pre-Ranking as a Step towards Unified Ranking — https://arxiv.org/abs/2611.40289 (score 4)
 - Trust Matters: Unbiased Interleaving for Ranker Selection Under User Trust Bias — https://arxiv.org/abs/2611.41307 (score 4)
 - Scenario- and Value-Aware Model Scaling for Ad Ranking on Heterogeneous Traffic — https://arxiv.org/abs/2612.00834 (score 4)
 - KuaFu-Credit: Reward-Penalty Decoupling and Turn-Level Differencing for Credit Assignment in Long-Horizon RL with Lifelong User Memory — https://arxiv.org/abs/2612.01942 (score 4)
