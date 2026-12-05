@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-05 (IST)
 
-Generated 2026-12-05 08:31 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 12 new topic matches · 4 other new cs.IR · 116 seen in earlier runs.
+Generated 2026-12-05 09:09 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 12 new topic matches · 4 other new cs.IR · 113 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (12), highest score first
@@ -127,7 +127,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - REMAIN: Remembering Past the Context in Streaming Egocentric Video — https://arxiv.org/abs/2612.05562
 - MESH: Towards Efficient and Accurate Multi-Hop Retrieval of Enterprise Information for Confidential AI Systems — https://arxiv.org/abs/2612.05915
 
-## Already listed on an earlier day, still inside the look-back window (116)
+## Already listed on an earlier day, still inside the look-back window (113)
 - Who Gets Cited? A Game-Theoretic Approach to Generative Engine Optimization — https://arxiv.org/abs/2612.00972 (score 21)
 - What Do Evaluations of LLM Defenses Report? An Audit of Papers on Jailbreak and Prompt Injection Defenses — https://arxiv.org/abs/2612.00254 (score 16)
 - An Approach to the External Auditing of Query Fan-Out: Derived Queries, Sources, and Observability in Web-Search-Enabled LLM APIs — https://arxiv.org/abs/2612.03698 (score 16)
@@ -197,7 +197,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - EGBO: Execution-Grounded Blueprint Optimization via Reinforcement Learning for RAG — https://arxiv.org/abs/2612.01200 (score 2)
 - Generating Assignments for Domain-Specific Programming Languages with Retrieval-Augmented Generation — https://arxiv.org/abs/2612.02668 (score 2)
 - Web-to-Table: A Comparison of RAG Pipelines for Web-based Table Completion — https://arxiv.org/abs/2612.03623 (score 2)
-- Adapting Graph Construction with Learned Matrices for Cross-Modal Vector Search — https://arxiv.org/abs/2611.40712 (score 1)
 - A Multi-Layer Reference-Free Completeness Framework for Retrieval Tuning in ESG KPI Extraction — https://arxiv.org/abs/2611.41053 (score 1)
 - Ledger: Learned Budget Allocation For Approximate Nearest Neighbor Search — https://arxiv.org/abs/2611.41192 (score 1)
 - Beyond Global Top-k: Certified Soft Aggregation over Semantic Facets — https://arxiv.org/abs/2612.00507 (score 1)
