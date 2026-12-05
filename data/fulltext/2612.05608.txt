@@ -1,0 +1,3461 @@
+PRProducer: Automated Video Creation with a Human-Like Creative Workflow
+https://arxiv.org/abs/2612.05608
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+PRProducer: Automated Video Creation with a Human-Like Creative Workflow
+
+Tingshu Mou
+
+Affiliation: 
+Fudan University
+
+Affiliation: 
+StepFun
+
+  
+
+Jiayu Li
+
+Affiliation: 
+Fudan University
+
+  
+
+Xincheng Shuai
+
+Affiliation: 
+Fudan University
+
+  
+
+Wei Cheng
+
+Affiliation: 
+StepFun
+
+  
+
+Yixiao Fang
+
+Affiliation: 
+StepFun
+
+  
+
+Xianfang Zeng
+
+Affiliation: 
+StepFun
+
+  
+
+Yuchen Zhang
+
+Affiliation: 
+Shanghai Jiao Tong University
+
+  
+
+Yiying Yang
+
+Affiliation: 
+Fudan University
+
+  
+
+Tiehua Zhang
+
+Affiliation: 
+Tongji University
+ Project Page
+   
+ Code
+
+  
+
+Gang Yu
+
+Affiliation: 
+StepFun
+
+  
+
+Xingjun Ma
+
+Affiliation: 
+Fudan University
+
+Abstract
+
+Video creation is a creative process central to applications such as
+advertising, marketing, and digital storytelling. However, building an
+automated system that faithfully translates user intentions into editable
+video projects remains challenging. Although recent approaches employ
+video generation models and multimodal large language models to assist
+video creation, they often simplify professional editing workflows,
+limiting control over composition and subsequent editing. To address
+these limitations, we introduce 
+PRProducer
+, an automated video creation
+system that follows the creative workflow of professional editors.
+Through four specialized components, PRProducer collects assets based on
+user instructions, organizes them into a nested sequence hierarchy, and
+formulates editing guidance for each asset according to the available
+content and editing goals. Conditioned on this guidance and the current
+composition, it predicts and executes tool calls to progressively compose
+an editable video project. To equip the system with tool-use capabilities,
+we construct 
+CreativePR
+, a dataset of 10,504 video projects with annotated
+operation traces spanning diverse creation tasks and visual styles,
+enabling the model to learn professional editing procedures.
+Extensive experiments demonstrate that PRProducer outperforms existing
+methods across diverse video creation and composition tasks, enabling
+non-specialists to create high-quality, editable videos.
+
+Figure 1
+: 
+Comparison between the video creation workflows of
+human experts (top) and PRProducer (bottom). Both begin by collecting
+theme-related assets from user instructions and planning how to integrate
+them into a coherent composition. PRProducer organizes the assets into a
+nested sequence hierarchy and composes the project through a bottom-up
+traversal, first at the sequence level and then at the asset level.
+Before composing each sequence, 
+EditPlanner
+ uses the
+sequence goal and asset captions to generate guidance specifying each
+asset’s function, temporal placement, spatial layout, clip relations,
+and effect behavior. At each insertion step, 
+PREditor
+
+predicts tool calls conditioned on this guidance, the current asset,
+sequence metadata, and rendered video. 
+ToolExecutor
+ executes
+the calls and returns the updated composition for the next step.
+This process repeats until all assets and child sequences have been
+integrated into the final editable video project.
+
+†
+†
+footnotetext: 
+*
+Equal contribution; † Project lead; ‡ Corresponding authors.
+
+1 
+Introduction
+
+Video creation combines visual, textual, and auditory information to
+communicate ideas, playing an important role in advertising, branding,
+and marketing. Traditional workflows require professional editors to
+manually organize media assets and configure their attributes using
+professional video editing software such as Adobe Premiere Pro. This process demands
+substantial expertise and human effort, making it difficult for
+non-specialists to turn their ideas into finished videos. Developing an
+automated system that follows user intentions while preserving the
+flexibility of professional editing therefore remains an important challenge.
+
+We begin by examining the video creation workflow of human experts.
+As illustrated at the top of Fig. 
+1
+, editors first collect
+theme-related assets and formulate an editing plan based on the available
+content, determining how it should unfold over time and be arranged
+within the frame.
+Fig. 
+2
+ shows an example PRPROJ project, in
+which assets belonging to the same scene are organized into a sequence.
+A sequence can in turn be inserted as a nested clip into another sequence.
+In particular, human editors compose videos in Premiere Pro by placing
+clips on the timeline and configuring their attributes, such as motion,
+opacity, and other effects.
+
+Recent studies have explored video generation models and multimodal
+large language models to automate video creation. However, these methods
+often simplify the professional workflow described above. One line of
+research employs text-to-video models 
+[
+45
+, 
+41
+, 
+29
+]
+
+to synthesize video clips from textual prompts. Although these models
+produce visually appealing results, their outputs lack editable project
+structures, limiting users’ ability to replace individual assets,
+adjust clip timing, or modify compositional attributes. Generated videos
+can also exhibit unrealistic human appearance and motion, as well as
+physically implausible interactions, reducing their suitability for
+applications that require authentic visual content.
+
+Another line of research develops automated production workflows that
+retrieve media assets and assemble them into a timeline. Systems such as
+MoneyPrinterTurbo 
+[
+28
+]
+ and
+VideoAgent 
+[
+47
+]
+ connect content planning, asset
+retrieval, and video assembly to produce finished videos from user
+instructions. These workflows support the use of real footage and
+separate media assets, but their editing processes often emphasize
+clip selection, concatenation, and subtitle placement. Consequently,
+they provide comparatively coarse control over composition, with limited
+support for detailed spatial arrangements, coordinated motion, and
+interactions among overlapping clips. Translating creative intentions into the fine-grained temporal and spatial
+operations used by professional editors remains challenging.
+
+To address these challenges, we introduce PRProducer, an
+automated video creation system with a human-like creative workflow.
+Built around Premiere Pro’s project representation and editing
+operations, PRProducer supports fine-grained control over layering,
+temporal arrangement, motion, and visual effects, while preserving
+an editable PRPROJ-format project. As illustrated at the bottom of
+Fig. 
+1
+, four coordinated components translate user
+instructions into the editing operations required to construct the video.
+
+Figure 2
+: 
+A typical sequence–track–clip hierarchy in a PRPROJ project,
+where clips composing the same scene are organized into a sequence,
+and scene sequences are nested as clips within the final sequence.
+
+AssetCollector first identifies the visual concepts in the user
+instruction, collects the corresponding assets, and organizes them
+into a nested sequence hierarchy. Like human editors, EditPlanner
+considers the overall creation goal and the content of all assets
+to formulate a composition plan for the project, assigning each
+asset a role and corresponding editing guidance. PRProducer composes
+assets into sequences and integrates these into parent sequences until
+the final sequence is complete. Within each sequence, clips
+are incorporated iteratively. At each iteration, PREditor predicts
+tool calls conditioned on the current asset, its guidance, and the
+current composition. ToolExecutor executes these calls to manipulate
+the project, integrating the clip and configuring its editing
+attributes. The updated composition provides the context for the
+next iteration. This process continues until all sequences have
+been composed into the final video project.
+
+To equip PREditor with the required tool-use capabilities, we construct
+CreativePR, a dataset of 10,504 PRPROJ-format video projects
+covering diverse creation tasks and visual styles.
+Our contributions are:
+
+1.
+
+We propose PRProducer, an automated video creation system that
+follows a human-like creative workflow, using hierarchical sequence
+planning and guidance-driven tool calls to produce editable video projects.
+
+2.
+
+We introduce CreativePR, a dataset of PRPROJ-format video projects
+with operation traces and step-level guidance, enabling models to learn
+professional editing procedures involving spatial composition, temporal
+arrangement, and animated effects.
+
+3.
+
+Extensive experiments demonstrate that PRProducer outperforms
+existing methods across diverse video creation and composition tasks.
+
+Figure 3
+: 
+The three-stage construction pipeline of CreativePR.
+We first collect PRPROJ files and replace media placeholders in template
+projects with real assets to obtain content-complete projects.
+We then parse these projects to extract raw assets, metadata, and
+intermediate renders. Finally, we use the extracted information to
+construct guidance annotations and tool-use training samples for PREditor.
+
+2 
+Related Work
+
+Generative Video Creation.
+
+Recently, a line of studies 
+[
+21
+, 
+24
+, 
+17
+, 
+46
+, 
+25
+, 
+3
+]
+ has made efforts to automate video creation by leveraging T2V models 
+[
+14
+, 
+38
+, 
+4
+, 
+40
+, 
+45
+, 
+18
+, 
+41
+, 
+29
+]
+.
+However, most of these approaches have greatly simplified this procedure compared with human experts.
+Early works 
+[
+21
+, 
+24
+]
+ focus on generating a plan before video synthesis and then guiding a video generator to produce scenes according to that plan.
+However, this makes it difficult to address issues that arise during video generation.
+To alleviate this challenge, some studies 
+[
+46
+, 
+25
+]
+ maintain dynamically updated conditioning context during video generation.
+For example, StoryMem 
+[
+46
+]
+ updates a memory bank of previously generated keyframes to guide subsequent shots.
+Moreover, Qwen-Video-Edit 
+[
+3
+]
+ proposes a recipe that connects an image editing transformer to a video VAE.
+
+Automatic Video Creation.
+
+Automatic video creation has been explored through production workflows 
+[
+28
+, 
+33
+, 
+47
+, 
+20
+]
+ and code-based agentic systems 
+[
+6
+, 
+26
+, 
+23
+, 
+36
+, 
+42
+, 
+5
+]
+.
+Workflows like MoneyPrinterTurbo 
+[
+28
+]
+ automate video by combining script generation, media sourcing, voice synthesis, subtitles, background music, and video assembly.
+VideoWeaver 
+[
+43
+]
+ evaluates and evolves reusable skills for agentic long-video generation.
+Code-based agentic systems such as Code2Video 
+[
+6
+]
+ coordinate content planning, Manim program synthesis, and visual critique to generate educational videos. HyperFrames 
+[
+13
+]
+ supports programmatic video creation through reusable web-based compositions.
+
+Automated Graphic Design.
+
+Image-design research explores hierarchical layout planning and editable composition 
+[
+16
+, 
+34
+, 
+22
+]
+. COLE 
+[
+16
+]
+ decomposes design generation into layer-wise planning and rendering, while PosterLlama 
+[
+34
+]
+ predicts content-aware layouts via LLM-generated HTML. LaDeCo 
+[
+22
+]
+ progressively composes multimodal elements by conditioning each layer on previous renders, and PSDesigner 
+[
+37
+]
+ models professional design as iterative tool use over editable PSD files. These methods target static image designs, whereas our work orchestrates editing operations over a video timeline.
+
+3 
+Dataset: CreativePR
+
+3.1 
+Data Construction Pipeline
+
+We introduce a dataset of PRPROJ-format video projects with editing traces
+for training video editing agents. Each training sample pairs step-level
+guidance with the tool calls that progressively integrate an asset into
+the current sequence, coordinating its spatial layout, timing, and
+animation. As illustrated in Fig. 
+3
+, we construct the dataset through the following three stages.
+
+Stage I: Collection of PRPROJ Files.
+
+We collect templates and completed video projects from three paid websites.
+We then fill the
+empty media placeholders in templates with assets that match their themes,
+obtaining content-complete projects for subsequent processing.
+
+Stage II: Parsing of PRPROJ Files.
+
+We parse the collected projects to extract raw assets, metadata, and
+intermediate renders. For clips sourced from videos, audio, images, or
+text, we acquire the corresponding media assets or text content.
+For clips sourced from nested sequences, we consider two cases:
+if the nested sequence contains a single asset, we flatten the nesting
+and acquire the underlying leaf asset; if it contains multiple assets,
+we retain the nested composition and treat its rendered result as a video
+asset.
+
+We then extract metadata describing the sequence–track–clip hierarchy
+illustrated in Fig. 
+2
+.
+Each sequence records its canvas dimensions, frame rate, and duration.
+Each clip node contains its source, track index, timeline interval, source
+in/out points, position, size, rotation, opacity, blending mode, and effects.
+For animated attributes, we also extract the corresponding keyframe times,
+values, and interpolation information. Finally, we record intermediate renders by inserting clips from lower to
+higher video tracks and, within each track, in chronological order.
+Each render shows the sequence at the corresponding reconstruction step.
+
+Stage III: Construction of Tool-Use Training Data.
+
+Using the information extracted in Stage II, we first annotate editing
+guidance and then construct the corresponding tool-use training samples.
+
+(1) Guidance Annotation.
+
+First, we annotate source assets and rendered sequences with captions
+using visually salient frames and their timestamps, describing both
+content and temporal progression. Let 
+ denote the captions associated
+with sequence 
+ and its assets. Second, a language model identifies
+each sequence’s function 
+ within the project from the complete
+sequence hierarchy and asset captions. Third, we parse the sequence metadata to extract engineering
+evidence 
+, including timeline intervals, spatial transforms,
+keyframes, effects, and clip relationships. Finally, conditioned on these
+annotations and evidence, a language model generates guidance for the
+
+-th clip of sequence 
+:
+
+(1)
+
+The fields specify function, clip relations, temporal placement, spatial
+layout, and effect behavior, respectively. The visual-saliency sampling rules and annotation prompts are provided
+in Appendix 
+A.5
+. We then use the annotated guidance to construct the asset-insertion
+training samples described below.
+
+(2) Asset Insertion 
+.
+
+The model integrates a new asset while considering the clips already
+present in the sequence. We denote the editing context by
+
+, where 
+ is the current metadata, 
+ is the
+current rendered video, and 
+ is the annotated step guidance.
+The training sample for the 
+-th clip of sequence 
+ is constructed as
+
+(2)
+
+Here 
+ is the asset associated with the selected clip.
+
+ contains the attributes of the preceding clips in the same
+sequence, and 
+ is retrieved from the recorded intermediate renders.
+We convert the selected clip’s metadata into tool calls
+
+ that insert the asset and set its temporal,
+spatial, and appearance attributes, including their keyframes.
+Executing these calls transforms the current state into the next recorded
+state. By predicting 
+ from
+
+, the model learns to translate the
+step guidance into editing operations within the current sequence.
+
+Figure 4
+: 
+Dataset statistics of CreativePR. The bar chart on the left
+shows the distribution of clip counts per project, with many projects
+containing hundreds of clips, reflecting the compositional complexity
+of professional video editing. The two-ring doughnut chart on the right
+shows the distributions of clip types (inner ring) and editing tasks
+(outer ring), highlighting the prevalence of nested sequences and the
+diversity of media assets and video creation tasks covered by the dataset.
+
+3.2 
+Dataset Characteristics
+
+To highlight the strengths of our dataset, we present its statistics in
+Fig. 
+4
+. Benefiting from the hierarchical
+structure of the PRPROJ format, our dataset
+offers several notable advantages:
+
+1) Scale and task diversity.
+
+Our collection contains 10,504 cases collected from three paid websites.
+These cases cover a variety of video editing tasks, including intros and
+logo reveals, slideshows, transitions, titles, lower thirds, advertisements,
+and social videos (the right-hand doughnut chart’s outer ring in
+Fig. 
+4
+).
+
+2) Complex sequence hierarchies.
+
+Each project organizes clips into tracks and sequences, with nested
+sequences forming larger compositions. The 10,493 projects
+with available metadata contain 653,489 sequences and 2,074,176 clip instances.
+On average, each case contains 62.28 sequences, and
+each sequence contains 3.17 clips. The largest sequence
+in each case contains an average of 25.75 clips. The left-hand bar chart
+in Fig. 
+4
+ shows total clip counts per project.
+These structures provide editing
+examples at both the individual-clip and nested-composition levels.
+
+3) Diverse clip and attribute types.
+
+Our dataset contains multiple clip types, including images, videos, audio,
+text, adjustment layers, and nested sequences (the right-hand doughnut
+chart’s inner ring in Fig. 
+4
+).
+Each clip carries editing attributes
+such as temporal placement, spatial transforms, opacity, blending modes,
+and effects, together with the keyframes of animated properties.
+This variety supports learning both static composition and changes over time.
+
+Figure 5
+: 
+Qualitative comparison with Qwen-MM-Edit, VideoAgent, and Wan3.0
+on the video creation task. Given the
+user instructions on the left, our method produces coherent compositions
+with expressive scene transitions and visually appealing text and logo
+layouts. From left to right, the six frames show Scene 1, three
+successive frames of the transition from Scene 1 to Scene 2, Scene 2,
+and the finale.
+
+4 
+Method: PRProducer
+
+Inspired by the workflow of professional video editors, we introduce
+PRProducer, an automated video editing system that produces
+PRPROJ-format video projects from user instructions. Its workflow
+(Sec. 
+4.1
+) brings together four components:
+AssetCollector, EditPlanner, PREditor, and ToolExecutor. AssetCollector
+(Sec. 
+4.2
+) gathers assets relevant to the requested
+theme and organizes them into a sequence hierarchy. EditPlanner
+(Sec. 
+4.3
+) generates editing guidance from the sequence
+goal and asset captions. Trained on our curated video editing dataset,
+PREditor (Sec. 
+4.4
+) predicts tool calls conditioned on
+this guidance and the current sequence state. ToolExecutor
+(Sec. 
+4.5
+) executes the predicted calls, updating
+the project metadata and rendering the resulting video.
+
+4.1 
+Editing Workflow of PRProducer
+
+The bottom of Fig. 
+1
+ shows the video editing workflow of
+PRProducer. First, AssetCollector identifies the visual concepts from
+user instructions, grouping them into sequences according to their scenes
+and compositional roles, and collects the related assets. Then, the system
+is ready to iteratively integrate these assets into the video project,
+where a bottom-up traversal is performed on the nested hierarchy, first
+at the sequence level and then at the asset level. We now introduce the
+editing procedure within each sequence.
+
+For clarity, we denote the current sequence by 
+ and its insertion
+step by 
+, which increases by one after each asset insertion.
+Before composing the sequence, EditPlanner generates guidance 
+
+for each asset from the sequence goal and asset captions.
+PRProducer performs the following steps to construct each sequence:
+
+1)
+ Based on the current asset 
+ and observation
+
+,
+PREditor operates in 
+ mode to predict
+the tool calls 
+ for asset integration.
+Here, 
+ and 
+ denote the current rendered video and metadata.
+
+2)
+ ToolExecutor executes 
+ to incorporate
+the asset into the sequence and returns the updated metadata and render,
+after which the insertion index becomes 
+. These two steps repeat
+until all assets and completed child sequences have been integrated.
+The resulting sequence is then available for insertion into its parent,
+and the procedure continues along the hierarchy until all assets and
+child sequences have been integrated into the final video project.
+
+4.2 
+AssetCollector
+
+AssetCollector turns the user instruction into a structured plan for
+asset acquisition and sequence construction. A large, open-source
+pretrained LLM identifies the relevant visual concepts and, through a
+task-specific prompt, specifies 
+1)
+ the nested sequence hierarchy,
+
+2)
+ the assets and child sequences assigned to each sequence and
+their insertion order, and 
+3)
+ each asset’s compositional role
+and acquisition requirements. Roles include background, decoration,
+subject, and text; acquisition requirements are expressed as retrieval
+queries or generation prompts. The role describes an asset’s function
+in the composition rather than its media type.
+
+Following this plan, AssetCollector gathers the required assets and
+pairs them with captions describing their content. Text content is
+provided directly in the plan. The resulting sequence goals, ordered
+assets, and captions form the input to EditPlanner.
+Appendix 
+B
+ details the planning prompts and asset
+acquisition procedure.
+
+Table 1
+: 
+VLM and human evaluation of video creation from user instructions.
+All scores range from 1 to 9.
+
+Metric
+
+Ours
+
+Ours +
+
+DS Editor 
+[
+8
+]
+
+Qwen-MM-
+
+Edit 
+[
+32
+]
+
+MoneyPrinter
+
+Turbo 
+[
+28
+]
+
+VideoAgent
+
+[
+47
+]
+
+Wan3.0
+
+[
+2
+]
+
+MiniMax H3
+
+[
+27
+]
+
+VLM
+
+Human
+
+VLM
+
+Human
+
+VLM
+
+Human
+
+VLM
+
+Human
+
+VLM
+
+Human
+
+VLM
+
+Human
+
+VLM
+
+Human
+
+Timing
+
+8.16
+
+7.42
+
+5.42
+
+6.07
+
+7.95
+
+7.24
+
+3.44
+
+1.73
+
+7.82
+
+6.83
+
+8.01
+
+7.26
+
+7.59
+
+6.72
+
+Layout
+
+8.23
+
+7.14
+
+6.06
+
+4.14
+
+8.19
+
+6.42
+
+6.13
+
+2.26
+
+8.00
+
+5.91
+
+8.14
+
+6.59
+
+7.47
+
+6.33
+
+Visual Richness
+
+7.74
+
+7.42
+
+5.81
+
+4.69
+
+7.42
+
+6.25
+
+4.48
+
+1.32
+
+5.87
+
+5.48
+
+7.15
+
+7.03
+
+6.66
+
+6.17
+
+Transition
+
+7.69
+
+7.78
+
+4.89
+
+2.98
+
+5.84
+
+5.78
+
+4.70
+
+4.13
+
+5.51
+
+5.48
+
+6.06
+
+5.95
+
+6.07
+
+5.89
+
+Realism
+
+7.85
+
+7.65
+
+7.18
+
+7.29
+
+7.81
+
+7.41
+
+6.82
+
+5.83
+
+7.55
+
+7.30
+
+6.03
+
+5.77
+
+6.85
+
+5.76
+
+Avg.
+
+7.94
+
+7.48
+
+5.87
+
+5.03
+
+7.44
+
+6.62
+
+5.11
+
+3.05
+
+6.95
+
+6.20
+
+7.08
+
+6.52
+
+6.93
+
+6.17
+
+4.3 
+EditPlanner
+
+EditPlanner translates the sequence goal and asset captions into guidance
+for individual inputs. For a sequence 
+ with 
+ ordered inputs,
+this planning stage is expressed as
+
+(3)
+
+where 
+ denotes the sequence goal and 
+ is the caption of
+an asset or a child sequence. The guidance 
+ specifies
+the intended editing result for the corresponding input, covering its
+function, temporal placement, spatial layout, clip relations, and effect
+behavior. By considering all input captions together, EditPlanner
+coordinates the intended contributions of the assets within the sequence.
+
+Figure 6
+: 
+Qualitative results on the video composition task using CreativePR.
+Our method produces visually appealing compositions across diverse editing
+tasks, including, from top to bottom, intros and logo reveals, lower third, title,
+transition, and slideshow.
+
+4.4 
+PREditor
+
+PREditor uses the current asset, its guidance, and the current rendered
+video and metadata to predict the tool calls that realize the editing
+intent. Separating editing intent from executable operations allows
+EditPlanner to coordinate assets at the sequence level and PREditor to
+determine concrete parameters from the current composition.
+We train the tool-call predictor using supervised fine-tuning.
+
+Supervised Fine-Tuning Stage.
+
+To jointly process rendered video, metadata, and editing guidance,
+we build PREditor upon a pretrained vision–language model and
+fine-tune it with the following objective:
+
+(4)
+
+where 
+ contains the training tuples
+
+ constructed in the dataset section, and 
+
+denotes the model parameters. The observation 
+ includes the
+step guidance together with the current metadata and render. Learning
+to predict the target tool calls teaches the model to translate the
+guidance into spatial, temporal, and appearance edits within the sequence.
+
+4.5 
+ToolExecutor
+
+ToolExecutor implements the editing operations predicted by PREditor.
+We build a simulator that follows the Premiere Pro tool-call interface,
+updates the project metadata according to each operation, and renders
+the video from the updated representation.
+Specifically, we implement standard operations for canvas settings,
+sequences, tracks, timeline editing, motion, opacity, and other clip
+attributes. We also provide approximate implementations of a range of
+special effects available as Premiere Pro presets. The model-facing
+interface defines 46 editing tools. Implementation scope
+and the complete tool definitions are provided in
+Appendix 
+H
+.
+
+5 
+Experiments
+
+5.1 
+Experimental Setup
+
+Table 2: 
+Evaluation scores for video composition using the CreativePR dataset.
+All scores range from 0 to 1.
+
+Method
+
+Timing
+
+Layout
+
+Effect
+
+Relation
+
+Avg.
+
+Ours
+
+0.8507
+
+0.7224
+
+0.6135
+
+0.8238
+
+0.7526
+
+Ours + DS Editor 
+[
+8
+]
+
+0.7589
+
+0.3718
+
+0.1987
+
+0.4410
+
+0.4426
+
+Qwen-MM-Edit 
+[
+32
+]
+
+0.4081
+
+0.4229
+
+0.0997
+
+0.2673
+
+0.2995
+
+Table 3: 
+Ablation studies on video creation and composition.
+
+Video Creation
+
+Method
+
+Timing
+
+Transition
+
+Layout
+
+Richness
+
+Realism
+
+Avg.
+
+Ours
+
+8.161
+
+7.692
+
+8.232
+
+7.743
+
+7.850
+
+7.935
+
+Ours w/o guidance
+
+5.998
+
+5.077
+
+6.387
+
+5.606
+
+7.362
+
+6.086
+
+Ours w/o 
+
+6.239
+
+7.050
+
+6.435
+
+5.930
+
+7.431
+
+6.617
+
+Composition
+
+Method
+
+Timing
+
+Layout
+
+Effect
+
+Relation
+
+Avg.
+
+Ours
+
+0.8507
+
+0.7224
+
+0.6135
+
+0.8238
+
+0.7526
+
+Ours w/o guidance
+
+0.7872
+
+0.6041
+
+0.2684
+
+0.7783
+
+0.6095
+
+Ours w/o 
+
+0.6559
+
+0.5785
+
+0.4906
+
+0.4722
+
+0.5493
+
+Implementation Details.
+
+We implement PREditor based on Qwen3.5-9B 
+[
+30
+]
+ and train it on 64 HW910 NPUs. LoRA 
+[
+15
+]
+ is applied to the linear layers of the language
+model, with rank 8, scaling factor 32, and dropout 0.05, while the visual
+encoder and alignment module are frozen. During supervised fine-tuning,
+we train PREditor on the insertion dataset for 6,830 steps, with a batch
+size of 64 and a learning rate of 
+ with cosine decay.
+We use DeepSeek-V4.1 
+[
+8
+]
+ for asset planning in AssetCollector and for guidance
+generation in EditPlanner.
+
+Evaluation Details.
+
+We evaluate our method in the following settings.
+
+1)
+ We first assess its ability to directly translate user
+intentions into finished videos using 200 user queries. The compared
+methods include the Video Edit skill from
+Qwen-MM-Plugins 
+[
+32
+]
+, which composes videos through
+HyperFrames 
+[
+13
+]
+ and is denoted as Qwen-MM-Edit.
+This skill-based baseline uses DeepSeek-V4.1 
+[
+8
+]
+
+as its language-model backbone.
+We also compare with MoneyPrinterTurbo 
+[
+28
+]
+ and
+VideoAgent 
+[
+47
+]
+, which collect and assemble media
+assets, and the video generation models Wan3.0 
+[
+2
+]
+ and
+MiniMax H3 
+[
+27
+]
+. We further include a variant of our system
+that replaces PREditor with DeepSeek-V4.1, denoted as Ours + DS Editor.
+We evaluate generated videos using VLMs across five dimensions: 
+timing
+,
+
+layout
+, 
+visual richness
+, 
+transition quality
+, and 
+realism
+.
+Moreover, we conduct a user study to evaluate these dimensions.
+
+2)
+ We further evaluate editing capability given source assets
+and editing guidance. We construct a held-out test set of 841 sequences
+from 116 CreativePR projects, covering slideshow, title, lower third,
+intros and logo reveals, and transition tasks. We compare with Qwen-MM-Edit and Ours + DS Editor, both of which
+produce editable timelines. Evaluation measures agreement with the
+ground-truth timeline in 
+timing
+, 
+layout
+,
+
+effects
+, and 
+clip relations
+.
+
+5.2 
+Video Creation and Composition
+
+We first evaluate our method’s ability to directly translate user
+intentions into finished videos.
+In Table 
+1
+, MoneyPrinterTurbo and VideoAgent are constrained by coarse-grained
+editing operations and rank among the lowest in visual richness and
+transition quality. Text-to-video methods achieve competitive timing and
+layout scores, but exhibit lower realism and do not produce editable
+timelines. The skill-based baseline Qwen-MM-Edit benefits from its
+backbone’s code-generation capabilities and achieves strong overall
+results, but trails our method in visual richness and transition quality. Our method achieves the highest average score, balancing strong timing,
+layout, and realism with leading visual richness and transition quality
+through fine-grained editing operations and Premiere Pro’s rich effect presets.
+Notably, despite identical assets and guidance, Ours + DS Editor performs
+substantially worse, highlighting the value of training for accurate
+guidance interpretation and tool use.
+In both cases in Fig. 
+5
+, our method uses
+animated mask effects to produce smooth scene transitions, whereas the
+baseline examples show abrupt cuts or brief flashes. In the wedding
+finale (top), decorative typography and balanced text and logo placement
+create a harmonious layout, while falling petals add visual richness.
+Qwen-MM-Edit and VideoAgent exhibit less cohesive layouts, while Wan3
+provides fewer decorative details. These examples highlight our method’s
+ability to coordinate temporal effects, spatial layout, and decorative
+elements into cohesive video compositions.
+
+Next, we assess editing performance with given assets and editing guidance.
+Table 
+2
+ shows that our method achieves the closest
+agreement with the ground-truth edits, particularly in the correct
+application of effects, while Ours + DS Editor and Qwen-MM-Edit are less
+accurate in configuring basic clip attributes, such as timing and layout,
+and struggle to apply the appropriate effects. Learning from the operation
+traces in CreativePR
+helps PREditor predict the tool calls and parameters required for
+these editing operations. Fig. 
+6
+ presents
+results across different tasks, illustrating the model’s ability to
+translate editing goals into coordinated compositions.
+
+5.3 
+Ablation Study
+
+Table 
+3
+ evaluates two variants: without step-level
+guidance (w/o guidance) and without metadata (w/o 
+). In the first variant, we remove the per-step
+semantic plan while retaining the overall sequence goal and the remaining
+inputs.
+The w/o 
+ variant evaluates the role of the current sequence structure and
+clip attributes in guiding subsequent edits.
+
+As shown in Table 
+3
+, both variants underperform the full
+model. Without guidance, the model struggles to infer the intended visual
+role of each asset, resulting in a substantial performance drop on video
+creation and a marked decline in effect agreement on composition.
+Without metadata, the model lacks sufficient awareness of the other
+elements in the sequence and exhibits an even larger overall performance
+drop on composition, where each inserted asset must be precisely
+coordinated with existing clips. These results indicate that both guidance
+and metadata are essential for achieving strong editing performance and
+visually coherent results.
+
+6 
+Conclusion
+
+Video creation requires substantial professional
+expertise and manual effort, making it difficult for non-specialists to
+turn their ideas into finished videos. To lower this barrier, we introduce
+PRProducer, an automated video creation system that translates user
+intentions into editable PRPROJ-format projects. AssetCollector collects relevant assets and organizes them into a sequence
+hierarchy. EditPlanner then generates step-level guidance from the overall
+goal and asset captions. PREditor and ToolExecutor predict and execute
+tool calls to configure the assets’ timing, spatial layout,
+and animated effects. To equip PREditor with the required tool-use
+capabilities, we construct CreativePR, a large-scale dataset of video
+projects with editing traces and step-level guidance annotations, teaching
+the model to translate editing intentions into concrete operations. Extensive experiments validate PRProducer’s effectiveness
+across diverse video creation and composition tasks, enabling
+non-specialists to create high-quality, fully editable videos.
+
+References
+
+[1]
+
+Alibaba Cloud.
+
+Alibaba unveils Wan2.6 series enabling everyone to star in videos.
+
+https://www.alibabacloud.com/blog/alibaba-unveils-wan2-6-series-enabling-everyone-to-star-in-videos_602742
+,
+2025.
+
+[2]
+
+Alibaba Cloud.
+
+Video generation model Wan3.0 officially launched.
+
+https://www.alibabacloud.com/en/news/product/video-generation-model-wan30-officially-launched-nsb
+,
+2026.
+
+Released August 24, 2026; accessed November 7, 2026.
+
+[3]
+
+Yunpeng Bai, Yossi Gandelsman, Michaël Gharbi, and Qixing Huang.
+
+Instruction-based video editing by repurposing an image editing
+model, 2026.
+
+[4]
+
+Andreas Blattmann, Tim Dockhorn, Sumith Kulal, Daniel Mendelevitch, Maciej
+Kilian, Dominik Lorenz, Yam Levi, Zion English, Vikram Voleti, Adam Letts,
+Varun Jampani, and Robin Rombach.
+
+Stable Video Diffusion: Scaling latent video diffusion models to
+large datasets.
+
+arXiv preprint arXiv:2311.15127
+, 2023.
+
+[5]
+
+Junhao Chen, Kejun Gao, Yuehan Cui, Mingze Sun, Mingjin Chen, Shaohui Wang,
+Xiaoxiao Long, Fei Ma, Qi Tian, Hao Zhao, and Ruqi Huang.
+
+LottieGPT: Tokenizing vector animation for autoregressive
+generation.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition
+, pages 31639–31651, 2026a.
+
+[6]
+
+Yanzhe Chen, Kevin Qinghong Lin, and Mike Zheng Shou.
+
+Code2Video: A code-centric paradigm for educational video creation.
+
+In 
+Proceedings of the 43rd International Conference on Machine
+Learning
+, pages 15370–15396. PMLR, 2026b.
+
+[7]
+
+Creatify AI.
+
+Creatify.
+
+https://creatify.ai/
+, 2026.
+
+Accessed November 8, 2026.
+
+[8]
+
+DeepSeek-AI.
+
+DeepSeek-V4.1-Flash: Pushing the limits of kv cache compression.
+
+arXiv preprint arXiv:2609.19969
+, 2026.
+
+[9]
+
+Google.
+
+Veo 3.1.
+
+https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/veo/3-1-generate
+,
+2026.
+
+Accessed November 8, 2026.
+
+[10]
+
+Google DeepMind.
+
+Gemini 3.1 Pro model card.
+
+https://deepmind.google/models/model-cards/gemini-3-1-pro/
+,
+2026.
+
+[11]
+
+Yoav HaCohen, Benny Brazowski, Nisan Chiprut, Yaki Bitterman, Andrew Kvochko,
+Avishai Berkowitz, Daniel Shalem, Daphna Lifschitz, Dudu Moshe, Eitan Porat,
+Eitan Richardson, Guy Shiran, Itay Chachy, Jonathan Chetboun, Michael
+Finkelson, Michael Kupchick, Nir Zabari, Nitzan Guetta, Noa Kotler, Ofir
+Bibi, Ori Gordon, Poriya Panet, Roi Benita, Shahar Armon, Victor Kulikov,
+Yaron Inger, Yonatan Shiftan, Zeev Melumian, and Zeev Farbman.
+
+LTX-2: Efficient joint audio-visual foundation model.
+
+arXiv preprint arXiv:2601.03233
+, 2026.
+
+[12]
+
+HeyGen.
+
+HeyGen.
+
+https://www.heygen.com/
+, 2026.
+
+Accessed November 8, 2026.
+
+[13]
+
+HeyGen.
+
+HyperFrames.
+
+https://github.com/heygen-com/hyperframes
+, n.d.
+
+Accessed October 31, 2026.
+
+[14]
+
+Wenyi Hong, Ming Ding, Wendi Zheng, Xinghan Liu, and Jie Tang.
+
+CogVideo: Large-scale Pretraining for Text-to-Video Generation via
+Transformers.
+
+In 
+International Conference on Learning Representations
+, 2023.
+
+[15]
+
+Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean
+Wang, Lu Wang, and Weizhu Chen.
+
+LoRA: Low-rank adaptation of large language models.
+
+In 
+International Conference on Learning Representations
+, 2022.
+
+[16]
+
+Peidong Jia, Chenxuan Li, Yuhui Yuan, Zeyu Liu, Yichao Shen, Bohan Chen, Xingru
+Chen, Yinglin Zheng, Dong Chen, Ji Li, Xiaodong Xie, Shanghang Zhang, and
+Baining Guo.
+
+COLE: A hierarchical generation framework for multi-layered and
+editable graphic design.
+
+arXiv preprint arXiv:2311.16974
+, 2023.
+
+[17]
+
+Ozgur Kara, Krishna Kumar Singh, Feng Liu, Duygu Ceylan, James M Rehg, and
+Tobias Hinz.
+
+ShotAdapter: Text-to-multi-shot video generation with diffusion
+models.
+
+In 
+2025 IEEE/CVF Conference on Computer Vision and Pattern
+Recognition (CVPR)
+, pages 28405–28415. IEEE, 2025.
+
+[18]
+
+Weijie Kong, Qi Tian, Zijian Zhang, Rox Min, Zuozhuo Dai, Jin Zhou, Jiangfeng
+Xiong, Xin Li, Bo Wu, Jianwei Zhang, Kathrina Wu, Qin Lin, Junkun Yuan,
+Yanxin Long, Aladdin Wang, Andong Wang, Changlin Li, Duojun Huang, Fang Yang,
+Hao Tan, Hongmei Wang, Jacob Song, Jiawang Bai, Jianbing Wu, Jinbao Xue, Joey
+Wang, Kai Wang, Mengyang Liu, Pengyu Li, Shuai Li, Weiyan Wang, Wenqing Yu,
+Xinchi Deng, Yang Li, Yi Chen, Yutao Cui, Yuanbo Peng, Zhentao Yu, Zhiyu He,
+Zhiyong Xu, Zixiang Zhou, Zunnan Xu, Yangyu Tao, Qinglin Lu, Songtao Liu, Dax
+Zhou, Hongfa Wang, Yong Yang, Di Wang, Yuhong Liu, Jie Jiang, and Caesar
+Zhong.
+
+HunyuanVideo: A Systematic Framework For Large Video Generative
+Models.
+
+arXiv preprint arXiv:2412.03603
+, 2024.
+
+[19]
+
+Kuaishou.
+
+Kling Video 3.0 Omni.
+
+https://app.klingai.com/global/omni/new
+, 2026.
+
+Accessed November 8, 2026.
+
+[20]
+
+Zhendong Li, Lei Sun, Letian Shi, Deheng Zhang, Ruibo Ming, Mengshun Hu,
+Dannong Xu, Jian Wang, Danda Paudel, Luc Van Gool, et al.
+
+FRAMEWORKERS: A dynamic multi-agent framework for ai-generated
+video production.
+
+arXiv preprint arXiv:2608.29814
+, 2026.
+
+[21]
+
+Han Lin, Abhay Zala, Jaemin Cho, and Mohit Bansal.
+
+VideoDirectorGPT: Consistent multi-scene video generation via
+llm-guided planning.
+
+In 
+Conference on Language Modeling
+, 2024.
+
+[22]
+
+Jiawei Lin, Shizhao Sun, Danqing Huang, Ting Liu, Ji Li, and Jiang Bian.
+
+From elements to design: A layered approach for automatic graphic
+design composition.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition
+, pages 8128–8137, 2025.
+
+[23]
+
+Vivian Liu, Rubaiat Habib Kazi, Li-Yi Wei, Matthew Fisher, Timothy Langlois,
+Seth Walker, and Lydia Chilton.
+
+LogoMotion: Visually-Grounded Code Synthesis for Creating and
+Editing Animation.
+
+In 
+Proceedings of the 2025 CHI Conference on Human Factors in
+Computing Systems
+, pages 1–16, 2025.
+
+[24]
+
+Fuchen Long, Zhaofan Qiu, Ting Yao, and Tao Mei.
+
+VideoStudio: Generating Consistent-Content and Multi-Scene Videos.
+
+In 
+European Conference on Computer Vision
+, 2024.
+
+[25]
+
+Yawen Luo, Xiaoyu Shi, Junhao Zhuang, Yutian Chen, Quande Liu, Xintao Wang,
+Pengfei Wan, and Tianfan Xue.
+
+ShotStream: Streaming Multi-Shot Video Generation for Interactive
+Storytelling.
+
+arXiv preprint arXiv:2603.25746
+, 2026.
+
+[26]
+
+Ridwan Mahbub, Syem Aziz, Mizanur Rahman, Mahir Ahmed, Shadikur Rahman, Shafiq
+Joty, and Enamul Hoque.
+
+DATAREEL: Automated Data-Driven Video Story Generation with
+Animations.
+
+arXiv preprint arXiv:2604.25220
+, 2026.
+
+[27]
+
+MiniMax.
+
+MiniMax H3: An open model breaking the boundaries between tasks and
+modalities.
+
+https://www.minimax.io/blog/minimax-h3
+, 2026.
+
+Released July 31, 2026; accessed November 7, 2026.
+
+[28]
+
+MoneyPrinterTurbo Contributors.
+
+MoneyPrinterTurbo.
+
+https://github.com/harry0703/MoneyPrinterTurbo
+, n.d.
+
+Accessed October 31, 2026.
+
+[29]
+
+Adam Polyak, Amit Zohar, Andrew Brown, Andros Tjandra, Animesh Sinha, Ann Lee,
+Apoorv Vyas, Bowen Shi, Chih-Yao Ma, Ching-Yao Chuang, David Yan, Dhruv
+Choudhary, Dingkang Wang, Geet Sethi, Guan Pang, Haoyu Ma, Ishan Misra, Ji
+Hou, Jialiang Wang, Kiran Jagadeesh, Kunpeng Li, Luxin Zhang, Mannat Singh,
+Mary Williamson, Matt Le, Matthew Yu, Mitesh Kumar Singh, Peizhao Zhang,
+Peter Vajda, Quentin Duval, Rohit Girdhar, Roshan Sumbaly, Sai Saketh
+Rambhatla, Sam Tsai, Samaneh Azadi, Samyak Datta, Sanyuan Chen, Sean Bell,
+Sharadh Ramaswamy, Shelly Sheynin, Siddharth Bhattacharya, Simran Motwani,
+Tao Xu, Tianhe Li, Tingbo Hou, Wei-Ning Hsu, Xi Yin, Xiaoliang Dai, Yaniv
+Taigman, Yaqiao Luo, Yen-Cheng Liu, Yi-Chiao Wu, Yue Zhao, Yuval Kirstain,
+Zecheng He, Zijian He, Albert Pumarola, Ali Thabet, Artsiom Sanakoyeu, Arun
+Mallya, Baishan Guo, Boris Araya, Breena Kerr, Carleigh Wood, Ce Liu, Cen
+Peng, Dimitry Vengertsev, Edgar Schonfeld, Elliot Blanchard, Felix Juefei-Xu,
+Fraylie Nord, Jeff Liang, John Hoffman, Jonas Kohler, Kaolin Fire, Karthik
+Sivakumar, Lawrence Chen, Licheng Yu, Luya Gao, Markos Georgopoulos, Rashel
+Moritz, Sara K. Sampson, Shikai Li, Simone Parmeggiani, Steve Fine, Tara
+Fowler, Vladan Petrovic, and Yuming Du.
+
+Movie Gen: A Cast of Media Foundation Models.
+
+arXiv preprint arXiv:2410.13720
+, 2024.
+
+[30]
+
+Qwen Team.
+
+Qwen3.5: Towards native multimodal agents, 2026a.
+
+[31]
+
+Qwen Team.
+
+Qwen3.8: Large language model series.
+
+https://github.com/QwenLM/Qwen3.8
+, 2026b.
+
+[32]
+
+Qwen Team.
+
+Qwen-MM-Plugins: Video edit skill.
+
+https://github.com/QwenLM/Qwen-MM-Plugins/blob/main/src/capabilities/video-edit/skill/SKILL.md
+,
+2026c.
+
+Accessed November 7, 2026.
+
+[33]
+
+Marcelo Sandoval-Castañeda, Bryan Russell, Josef Sivic, Gregory
+Shakhnarovich, and Fabian Caba Heilbron.
+
+EditDuet: A multi-agent system for video non-linear editing.
+
+In 
+ACM SIGGRAPH Conference Papers
+, 2025.
+
+[34]
+
+Jaejung Seol, Seojun Kim, and Jaejun Yoo.
+
+PosterLlama: Bridging design ability of language model to
+content-aware layout generation.
+
+In 
+European Conference on Computer Vision
+, 2024.
+
+[35]
+
+Haoyuan Shi, Yunxin Li, Xinyu Chen, Longyue Wang, Baotian Hu, and Min Zhang.
+
+AniMaker: Multi-agent animated storytelling with mcts-driven clip
+generation.
+
+arXiv preprint arXiv:2506.10540
+, 2025.
+
+[36]
+
+Takahiro Shirakawa, Tomoyuki Suzuki, Takuto Narumoto, and Daichi Haraguchi.
+
+MG-Gen: Single image to motion graphics generation.
+
+In 
+Proceedings of the IEEE/CVF International Conference on
+Computer Vision Workshops
+, 2025.
+
+[37]
+
+Xincheng Shuai, Song Tang, Yutong Huang, Henghui Ding, and Dacheng Tao.
+
+PSDesigner: Automated graphic design with a human-like creative
+workflow.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, pages 10165–10175, 2026.
+
+[38]
+
+Uriel Singer, Adam Polyak, Thomas Hayes, Xi Yin, Jie An, Songyang Zhang, Qiyuan
+Hu, Harry Yang, Oron Ashual, Oran Gafni, Devi Parikh, Sonal Gupta, and Yaniv
+Taigman.
+
+Make-A-Video: Text-to-Video Generation without Text-Video Data.
+
+In 
+International Conference on Learning Representations
+, 2023.
+
+[39]
+
+Yale Song, Yiwen Song, Nick Losier, Nathan Hodson, Ye Jin, Rhyard Zhu, Yan Xu,
+Daniel Vlasic, Carina Claassen, Jasmine Leon, Khanh G. LeViet, Zack Chomyn,
+Joe Timmons, Brett Slatkin, Scott Penberthy, and Tomas Pfister.
+
+Co-Director: Agentic generative video storytelling, 2026.
+
+[40]
+
+Ruben Villegas, Mohammad Babaeizadeh, Pieter-Jan Kindermans, Hernan Moraldo,
+Han Zhang, Mohammad Taghi Saffar, Santiago Castro, Julius Kunze, and Dumitru
+Erhan.
+
+Phenaki: Variable length video generation from open domain textual
+descriptions.
+
+In 
+International Conference on Learning Representations
+, 2023.
+
+[41]
+
+Team Wan, Ang Wang, Baole Ai, Bin Wen, Chaojie Mao, Chen-Wei Xie, Di Chen,
+Feiwu Yu, Haiming Zhao, Jianxiao Yang, Jianyuan Zeng, Jiayu Wang, Jingfeng
+Zhang, Jingren Zhou, Jinkai Wang, Jixuan Chen, Kai Zhu, Kang Zhao, Keyu Yan,
+Lianghua Huang, Mengyang Feng, Ningyi Zhang, Pandeng Li, Pingyu Wu, Ruihang
+Chu, Ruili Feng, Shiwei Zhang, Siyang Sun, Tao Fang, Tianxing Wang, Tianyi
+Gui, Tingyu Weng, Tong Shen, Wei Lin, Wei Wang, Wei Wang, Wenmeng Zhou, Wente
+Wang, Wenting Shen, Wenyuan Yu, Xianzhong Shi, Xiaoming Huang, Xin Xu, Yan
+Kou, Yangyu Lv, Yifei Li, Yijing Liu, Yiming Wang, Yingya Zhang, Yitong
+Huang, Yong Li, You Wu, Yu Liu, Yulin Pan, Yun Zheng, Yuntao Hong, Yupeng
+Shi, Yutong Feng, Zeyinzi Jiang, Zhen Han, Zhi-Fan Wu, and Ziyu Liu.
+
+Wan: Open and Advanced Large-Scale Video Generative Models.
+
+arXiv preprint arXiv:2503.20314
+, 2025.
+
+[42]
+
+Haomin Wang, Jinhui Yin, Qi Wei, Wenguang Zeng, Lixin Gu, Shenglong Ye,
+Zhangwei Gao, Yaohui Wang, Yanting Zhang, Yuanqi Li, Yanwen Guo, Wenhai Wang,
+Kai Chen, Yu Qiao, and Hongjie Zhang.
+
+InternSVG: Towards Unified SVG Tasks with Multimodal Large Language
+Models.
+
+In 
+International Conference on Learning Representations
+, 2026.
+
+[43]
+
+Jianhui Wei, Yan Zhang, Jie Tan, Hengchuan Zhu, Xiaotian Zhang, Ziyi Chen,
+Daoan Zhang, Wei Xu, Yeying Jin, and Zuozhu Liu.
+
+Videoweaver: Evaluating and evolving skills for agentic long video
+generation.
+
+arXiv preprint arXiv:2606.08091
+, 2026.
+
+[44]
+
+Weijia Wu, Zeyu Zhu, and Mike Zheng Shou.
+
+Automated Movie Generation via Multi-Agent CoT Planning.
+
+arXiv preprint arXiv:2503.07314
+, 2025.
+
+[45]
+
+Zhuoyi Yang, Jiayan Teng, Wendi Zheng, Ming Ding, Shiyu Huang, Jiazheng Xu,
+Yuanming Yang, Wenyi Hong, Xiaohan Zhang, Guanyu Feng, Da Yin, Yuxuan Zhang,
+Weihan Wang, Yean Cheng, Bin Xu, Xiaotao Gu, Yuxiao Dong, and Jie Tang.
+
+CogVideoX: Text-to-Video Diffusion Models with An Expert
+Transformer.
+
+In 
+International Conference on Learning Representations
+, 2025.
+
+[46]
+
+Kaiwen Zhang, Liming Jiang, Angtian Wang, Jacob Zhiyuan Fang, Tiancheng Zhi,
+Qing Yan, Hao Kang, Xin Lu, and Xingang Pan.
+
+StoryMem: Multi-shot Long Video Storytelling with Memory.
+
+arXiv preprint arXiv:2512.19539
+, 2025.
+
+[47]
+
+Hengji Zhou, Lingxuan Huang, Jian Wang, Bing Zhou, Si Wu, Lianghao Xia, and
+Chao Huang.
+
+VideoAgent: All-in-one framework for video understanding and
+editing.
+
+arXiv preprint arXiv:2606.23327
+, 2026.
+
+Appendix A 
+More Details of CreativePR
+
+This section details the construction of CreativePR, including the
+project metadata, template completion, the reduction of nested
+sequences, the conversion from metadata to tool calls, and the guidance
+annotation.
+
+A.1 
+Project Representation and Metadata
+
+Figure 
+I
+ illustrates the project
+representation with expanded attributes and empty tracks, linking the selected clip’s
+metadata to its geometry in the rendered composition.
+
+Figure I
+: 
+An example of CreativePR metadata. The project and sequence
+structure (left) links to the selected clip’s expanded attributes (middle).
+Its normalized position and size define the selection box in the rendered
+composition (right), with the timeline showing its track placement.
+
+Table 
+I
+ summarizes the source and clip types.
+Table 
+II
+ describes the main exported fields
+and their normalized meanings.
+The metadata and the tool interface share one schema: each editable
+attribute in the metadata has a tool parameter with the same name and
+value domain (Sec. 
+A.4
+), so a reconstruction step can be
+written directly as tool calls that set these attributes.
+
+Table I
+: 
+Source and clip types in the project representation.
+
+Type
+
+Description and use
+
+Video
+
+Time-varying footage with source in/out points; it may contain linked audio.
+
+Image
+
+A still raster placed for an explicit timeline duration. Its complete raster can include transparent padding.
+
+Audio
+
+A sound clip on an audio track, with its own source interval and timeline placement.
+
+Text / graphic
+
+A source-less graphic clip containing text layers, or an artistic text image handled as raster media. These two representations are distinguished during conversion.
+
+Color matte
+
+A generated constant-color source; the reconstruction pipeline can materialize it as a deterministic raster asset.
+
+Adjustment layer
+
+A generated clip whose components modify the composite beneath it.
+
+Nested sequence
+
+A clip that references a child sequence. The child can remain editable as a composition while its completed render supplies the visual source representation for insertion.
+
+Table II: 
+Basic project information and attributes of the project hierarchy.
+Labels denote native fields or semantic properties derived during conversion.
+Coordinate and clock conventions are defined in Sec. 
+H
+.
+
+Attribute
+
+Description
+
+1. Attributes of the Project
+
+name
+
+The name of the project.
+
+path
+
+The provenance path of the project file.
+
+root_item
+
+The project-item hierarchy containing bins and reusable sources.
+
+sequences
+
+The sequence definitions contained in the project.
+
+2. Attributes of a Project Item
+
+node_id
+
+The identity of a reusable source item, distinct from the identity of a timeline clip.
+
+media_path
+
+The file path of a media source, when available.
+
+is_sequence
+
+A boolean flag indicating whether the source item references a sequence.
+
+3. Attributes of a Sequence
+
+sequence_id
+
+The native identity of the sequence.
+
+name
+
+The display name of the sequence.
+
+frame_size
+
+The canvas dimensions in pixels, with pixel-aspect information when available.
+
+Frame rate
+
+The number of frames per second, resolved from sequence or export settings.
+
+Duration
+
+The timeline extent in seconds, resolved from sequence settings or clip intervals.
+
+video_tracks
+
+The video tracks in the sequence, ordered by track index.
+
+audio_tracks
+
+The audio tracks in the sequence, indexed independently of video tracks.
+
+markers
+
+Optional sequence annotations with names and time intervals.
+
+4. Attributes of a Track
+
+index
+
+The zero-based index within the video or audio track collection.
+
+clips
+
+The clip instances placed on this track.
+
+transitions
+
+The separately recorded transitions associated with this track.
+
+5. Attributes of a Clip
+
+node_id
+
+The identity of this timeline clip instance.
+
+name
+
+The display name of this clip instance.
+
+project_item
+
+The reusable source item referenced by this clip.
+
+components
+
+The component collection attached to a clip, including Motion, Opacity, and additional effects.
+
+start
+
+The start of the clip on the destination sequence timeline.
+
+end
+
+The end of the clip on the destination sequence timeline.
+
+in_point
+
+The beginning of the selected source-media interval.
+
+out_point
+
+The end of the selected source-media interval.
+
+duration
+
+The clip duration, checked against its timeline and source intervals.
+
+disabled
+
+A boolean flag indicating whether this clip instance is disabled.
+
+Playback direction
+
+Whether the source plays forward or in reverse, when recorded.
+
+Time remapping
+
+The mapping between timeline and source time, when recorded.
+
+6. Attributes of Motion
+
+Position
+
+The location of the clip in its declared coordinate space.
+
+Anchor point
+
+The pivot used to apply spatial transformations.
+
+Scale
+
+The native scaling factor, folded into the normalized size during conversion.
+
+Rotation
+
+The orientation of the clip.
+
+size
+
+The unrotated displayed width and height divided by the canvas dimensions, with scale folded in.
+
+referenceSize
+
+The unscaled source width and height divided by the canvas dimensions.
+
+7. Attributes of Opacity
+
+Opacity
+
+The visibility of the clip.
+
+Blend mode
+
+The rule used to composite the clip with lower tracks.
+
+8. Attributes of an Effect Component
+
+match_name
+
+The stable native identifier of the component.
+
+display_name
+
+The readable name of the component.
+
+properties
+
+The parameter records of the component, including native indices and values.
+
+value
+
+The static value of an individual parameter; its type depends on the parameter.
+
+9. Attributes of an Animated Property
+
+keyframes
+
+Native keyframe records with times, values, and available interpolation information.
+
+timeSeconds
+
+The absolute keyframe times in seconds on the active sequence timeline.
+
+values
+
+The corresponding keyframe values, with one entry per timestamp.
+
+10. Attributes of a Text Document
+
+text
+
+The textual content; required in the compact text document.
+
+fontName
+
+The supplied font identity.
+
+fontSize
+
+The text size under the text-document convention.
+
+fillColor
+
+The text fill color in RGB hexadecimal format.
+
+tracking
+
+The character spacing.
+
+alignment
+
+The text alignment.
+
+textMode
+
+The point-text or paragraph-text mode.
+
+Table 
+III
+ summarizes six commonly used effects
+and their principal parameters. These parameters are identical to the
+arguments of the corresponding effect tools in Table 
+XII
+.
+
+Table III: 
+Common editing effects and their principal parameters. Parameter
+names follow the tool interface; complete definitions are provided in
+Table 
+XII
+.
+
+Parameter
+
+Description
+
+1. Gaussian Blur
+: blurs the clip to soften details or create a blur-to-sharp reveal.
+
+blurriness
+
+The amount of blur applied to the clip.
+
+blurDimensions
+
+The axes along which the blur is applied: horizontal, vertical, or both.
+
+2. Drop Shadow
+: adds a shadow behind the clip to separate it from the background.
+
+shadowColor
+
+The color of the shadow in RGB hexadecimal format.
+
+opacity
+
+The visibility of the shadow.
+
+direction
+
+The angle at which the shadow is cast, in degrees.
+
+distance
+
+The offset between the clip and its shadow.
+
+softness
+
+The blur applied to the shadow edge.
+
+shadowOnly
+
+A boolean flag indicating whether only the shadow is rendered.
+
+3. Crop
+: removes regions along the edges of the clip.
+
+left
+
+The amount cropped from the left edge.
+
+top
+
+The amount cropped from the top edge.
+
+right
+
+The amount cropped from the right edge.
+
+bottom
+
+The amount cropped from the bottom edge.
+
+edgeFeather
+
+The softness of the crop boundary.
+
+4. Mirror
+: reflects the clip about a specified axis.
+
+reflectionCenter
+
+The point through which the reflection axis passes.
+
+reflectionAngle
+
+The orientation of the reflection axis, in degrees.
+
+5. Linear Wipe
+: progressively reveals or conceals the clip along a direction.
+
+transitionCompletion
+
+The progress of the wipe; animating it produces the reveal.
+
+wipeAngle
+
+The direction along which the wipe advances, in degrees.
+
+feather
+
+The softness of the wipe boundary.
+
+6. Track Matte
+: uses another clip or video track as a mask for the clip.
+
+matteClipAlias
+
+The clip supplying the matte.
+
+matteVideoTrackIndex
+
+The video track supplying the matte, used when no matte clip is given.
+
+compositeUsing
+
+Whether the matte alpha (
+matte_alpha
+) or luminance (
+matte_luma
+) determines visibility.
+
+reverse
+
+A boolean flag indicating whether the matte is inverted.
+
+A.2 
+Template Completion
+
+Many purchased templates ship with empty media slots that the buyer is
+expected to fill with their own footage. Before conversion, we fill
+these slots with stock media that match the theme of each template, so
+that every project renders as a content-complete video.
+
+Identifying placeholders.
+
+In a PRPROJ template, a media slot is an empty nested sequence. We start
+from the output sequences, i.e., sequences stored in bins whose names
+indicate final renders (e.g., 
+Final
+, 
+Render
+,
+
+Export
+, 
+Output
+, 
+Main Comp
+), follow nested-sequence
+references, and collect every reachable sequence that contains no clip.
+Sequences that are reachable only from asset bins (e.g.,
+
+Assets
+, 
+Footage
+) are left untouched. The duration of a slot
+is the longest interval over which a parent uses it. Each slot is then
+assigned a media type from its name, its bin path, and its frame size:
+names containing 
+video
+, 
+footage
+, 
+shot
+, or
+
+clip
+ receive a video; 
+photo
+, 
+image
+, 
+media
+,
+
+logo
+, or 
+slide
+ receive an image, as do unnamed slots of at
+least 
+. Slots for screens, device mock-ups, avatars,
+icons, and audio, as well as slots smaller than 
+, are
+kept empty.
+
+Asset library.
+
+The replacement media come from a stock library of 1,909 assets
+(1,464 images and 445 videos) retrieved from free
+stock-media websites. The library is organized into 24 theme packs, such as
+
+business
+, 
+travel and lifestyle
+, 
+sports and action
+,
+and 
+abstract background
+. Each pack is collected with 7–8
+handwritten search queries, restricted to landscape media with a long
+edge of at least 1,200 pixels and a short edge of at least 700 pixels.
+Logos, icons, maps, diagrams, and screenshots are filtered by title, and
+off-theme assets are removed by manual inspection.
+
+Theme matching and insertion.
+
+Each pack is described by a list of keywords. The theme of a template is
+the pack whose keywords best match the template’s listing tags,
+description, and URL: each matched phrase scores 3 and each matched word
+scores 1. When no keyword matches, a default pack for the template
+category is used (e.g., 
+abstract background
+ for titles and
+
+business
+ for intros). For each slot, an asset of the required
+type is drawn from the pack; videos must be at least as long as the
+slot, and assets are not repeated within a template. The asset is
+inserted at the start of the slot sequence, trimmed to the slot
+duration, centered, and scaled to cover the slot frame. The completed
+project is saved by Premiere Pro and re-exported for the subsequent
+processing.
+In total, template completion fills 21,143 slots (15,646 images and
+5,497 videos) in 2,376 cases, using 1,644 distinct library assets.
+
+A.3 
+Reduction of Nested Sequences
+
+Professional projects are organized for human editors, and nesting is
+often deep: a single text object may be wrapped in several levels of
+nested sequences. Each level adds one more sequence to construct and one
+more set of attributes to predict, without changing the rendered result.
+To reduce training complexity and avoid unnecessary training cost, we
+flatten such nesting before constructing trajectories.
+
+Selecting objects to flatten.
+
+Sequences are processed in dependency order, from the innermost child
+to its parents, and each nested clip instance is handled separately.
+An instance is flattened when its child sequence contains a single text
+or visual clip and no audio. Children with several clips remain nested
+composite sources. A child sequence is removed once no instance
+references it.
+
+Composing attributes.
+
+The inner clip is replaced by a clip on the parent track whose
+attributes compose those of the two levels.
+
+Timing.
+ Let the outer clip occupy parent time 
+ and
+select child time 
+, and let the inner clip occupy child time
+
+ and select source time 
+. The visible part of the
+inner clip is
+
+(5)
+
+and, for 
+, the merged clip has parent and source intervals
+
+(6)
+
+(7)
+
+Keyframe times of the inner clip are shifted by 
+ to the parent
+timeline.
+
+Space.
+ Let 
+ map the inner clip to the child canvas and 
+
+map the child canvas to the parent canvas, each composed of position,
+anchor, scale, and rotation. The merged transform is
+
+(8)
+
+re-expressed as position, scale, and rotation relative to the parent
+canvas. The child-canvas boundary is kept as a crop on the merged clip.
+
+Appearance.
+ Opacities multiply, 
+; the
+blend mode, effects, and a parent-track matte are carried over to the
+merged clip. Instances whose attributes cannot be composed in this
+form, such as speed changes, animation on both levels, or transitions
+inside the child, remain nested.
+In total, flattening is applied to 95,637 nested sequence instances.
+
+A.4 
+From Metadata to Tool-Use Trajectories
+
+We construct reconstruction operations from the extracted metadata and
+then express them with the model-facing tools. The
+dependency order ensures that a child sequence is available before a
+parent clip references it. Within a sequence, video tracks are traversed
+from lower to higher indices, and clips within each track are ordered by
+timeline start and their original index. Audio is handled separately
+after the video content.
+
+For each clip, the converter emits an insertion operation followed by
+the motion, opacity, text, and effect operations owned by that clip.
+Separately recorded transitions have their own records. Native
+component snapshots are mapped to typed effect tools when a definition
+exists, with a generic effect-creation fallback for long-tail components.
+The model-facing adapters resolve implicit operands, normalize geometry,
+and express animation keyframes in absolute sequence seconds.
+Visual assets are inserted using 
+create_clip_from_project_item
+
+with 
+trackType
+ set to 
+video
+; audio assets use the same tool
+with 
+trackType
+ set to 
+audio
+. Editable text is inserted using
+
+insert_text_clip
+.
+
+Tool-call interface.
+
+We define 46 model-facing operations: 35 effect tools, six operations
+for insertion, text, motion, opacity, and generic component creation,
+and five independent transition operations. Each call names an
+operation and supplies its arguments; the active sequence and current
+asset or clip are bound by the application. The optional
+
+clipAlias
+ explicitly identifies a target clip.
+Table 
+XI
+ summarizes shared parameter types and units,
+and Table 
+XII
+ lists the operations and their arguments.
+
+As in Stage III of Sec. 
+3.1
+, an insertion and its
+owned follow-up calls form one asset-insertion sample.
+Before applying them, we save the current metadata 
+ and render
+
+. The calls produce the next state. Guidance is attached after
+the relevant state and target have been reconstructed, yielding
+
+(9)
+
+Algorithm 1
+ 
+ Conversion of project metadata into insertion samples
+
+1:
+
+              
+              
+            Normalized project metadata 
+ and acquired source assets
+
+2:
+
+              
+              
+            Reconstruction trajectory and supervised insertion samples 
+
+3:
+
+              
+              
+            Index source items, sequences, and dependency references
+
+4:
+
+              
+              
+            Flatten single-object nested sequences (Sec. 
+A.3
+)
+
+5:
+
+6:
+
+for
+ sequence 
+ in child-before-parent order 
+do
+
+7:
+
+              
+              
+              Construct/activate 
+ and ensure its required tracks
+
+8:
+
+              
+              
+              Initialize its reconstruction state
+
+9:
+
+              
+              
+              
+for
+ video track in increasing index order, then each audio track 
+do
+
+10:
+
+              
+              
+               
+for
+ clip 
+ ordered by (timeline start, original index) 
+do
+
+11:
+
+              
+              
+                 Resolve the source media, text, or completed child sequence
+
+12:
+
+              
+              
+                 
+ insertion call for 
+
+13:
+
+              
+              
+                 Append the clip’s text, motion, opacity, and component calls to 
+
+14:
+
+              
+              
+                 Map snapshots to typed tools or the generic component fallback
+
+15:
+
+              
+              
+                 Normalize source intervals, geometry, identifiers, and keyframe clocks
+
+16:
+
+              
+              
+                 Save 
+ before applying 
+
+17:
+
+              
+              
+                 Apply 
+ and record the updated reconstruction/render
+
+18:
+
+              
+              
+                 Attach or regenerate the corresponding guidance 
+
+19:
+
+              
+              
+                 Append 
+ to 
+
+20:
+
+              
+              
+               
+end
+ 
+for
+
+21:
+
+              
+              
+               Preserve separately recorded track-transition operations
+
+22:
+
+              
+              
+              
+end
+ 
+for
+
+23:
+
+              
+              
+              Mark the completed sequence as available to its parents
+
+24:
+
+end
+ 
+for
+
+25:
+
+return
+ 
+
+A.5 
+Guidance Annotation
+
+This section details the guidance annotation of Stage III in
+Sec. 
+3.1
+: salient-frame captioning, sequence function, engineering
+evidence, and the five-field guidance.
+
+Visual-saliency frame sampling.
+
+Each source video, sequence render, and intermediate render of
+duration 
+ seconds is scanned at a width of 320 pixels and
+
+(10)
+
+frames per second. For scanned
+frame 
+, we compute four normalized change signals: the absolute
+difference to the previous frame 
+, the absolute difference to the
+frame 
+ s earlier 
+, the change of the edge map 
+, and the
+change of mean brightness 
+. Each signal is rescaled to 
+ by
+its 10th and 95th percentiles, and the saliency score is
+
+(11)
+
+smoothed by the kernel 
+. From a budget of 16 frames we
+always keep the first and last frames and four uniform anchors at
+
+. We then add up to four change peaks, i.e., local maxima of
+
+ above its 60th percentile and at least 
+ s apart, and
+one frame 
+ s before and after each of the three strongest peaks.
+Remaining slots are filled with high-saliency frames at least 
+ s
+apart. Selected frames are exported at a width of 640 pixels together
+with their timestamps. Still images are represented by a single frame,
+with transparency shown on a checkerboard.
+
+Captioning.
+
+A VLM receives the selected frames, each labeled with its timestamp,
+and returns an overall description and a list of temporal segments
+(Fig. 
+II
+). The prompt asks for the position,
+motion direction, scale, rotation, opacity, masking, and text of the
+visible elements, with time ranges taken from the given timestamps.
+
+Sequence function and engineering evidence.
+
+A language model reads the sequence hierarchy, the root sequences, and
+the captions, and describes the function of each sequence within the
+project and how its nested sequences are used by their parents. The
+engineering evidence of each clip is parsed from the metadata: its
+source type and caption, track, timeline interval and source in/out
+points, the composed spatial states of its subjects at the start,
+keyframes, and end, crop and canvas occupancy, effects, and its
+overlaps, layering, and matte relations with other clips.
+
+Guidance generation.
+
+Conditioned on the sequence function, the evidence, and the captions,
+the language model writes the five guidance fields for every clip of
+the sequence in one call (Fig. 
+III
+). The
+output is constrained by a JSON schema with exactly one entry per clip.
+The guidance stays qualitative: numeric values from the evidence are not
+copied, so that PREditor must derive concrete parameters from the
+guidance and the current composition. Captions and guidance are
+generated with Qwen3.8-27B 
+[
+31
+]
+ at temperature 0 and
+0.1, respectively.
+
+The prompt for salient-frame captioning
+
+You are producing a temporally precise visual caption for video-editing supervision. The supplied images are sparse observations from ONE source video. Each image is paired with its source-video timestamp below.
+
+Describe, for each visible element: canvas position and motion direction, scale, rotation, opacity or fade, crop, wipe, mask or blur, and text appearance. Use concrete timestamp ranges from the given timestamps; do not invent sub-frame timing. […]
+
+Return {"overall_description": string, "temporal_segments": [{"time_range": string, "description": string}]}
+
+Figure II
+: 
+The query prompt for salient-frame captioning.
+
+The prompt for guidance annotation
+
+Each clip has five fields:
+
+ 
+function
+: what the clip contributes to the sequence.
+
+ 
+temporal_placement
+: source trimming and placement.
+
+ 
+spatial_layout
+: position, scale, rotation, anchor, crop, occupancy.
+
+ 
+clip_relations
+: overlap, ordering, layer/occlusion, matte, linked media.
+
+ 
+effect_behavior
+: non-spatial effects and their temporal behavior.
+
+Output must remain qualitative: never copy seconds, coordinates, percentages, dimensions, angles, track indices, parameter values, keyframe values, or interpolation codes. […]
+
+Return {"sequence_id": …, "clip_annotations": [{"clip_id", "function", "temporal_placement", "spatial_layout", "clip_relations", "effect_behavior"}]}
+
+Figure III
+: 
+The query prompt for guidance annotation.
+
+Appendix B 
+More Details of AssetCollector and EditPlanner
+
+AssetCollector is designed to collect and organize the assets required by
+the user query, and EditPlanner generates the guidance for composing
+these assets. This section details their prompts, outputs, and the
+asset acquisition procedure.
+
+Asset Plan.
+
+Given a user query, AssetCollector prompts a powerful large language model to
+produce an asset plan. The plan specifies the nested sequence hierarchy, the ordered
+items in each sequence, and the acquisition requirement of every item.
+Before writing any query or prompt, the planner fixes a shared
+film style so that independently acquired materials form one coherent
+video. Table 
+IV
+ lists the attributes of the plan,
+and Table 
+V
+ lists the roles of decorative
+effects.
+
+Table IV: 
+Attributes of the asset plan produced by AssetCollector.
+
+Attribute
+
+Description
+
+1. Attributes of the Film Style
+
+look
+
+A short phrase describing the footage look shared by every scene.
+
+palette
+
+Three to five colors in RGB hexadecimal format.
+
+title_style
+
+The typography style of the scene titles, selected from a font-style catalog.
+
+title_color
+
+The color of the scene titles, selected from the palette.
+
+brand_style
+
+The typography style of the brand name in the finale.
+
+brand_color
+
+The color of the brand name, selected from the palette.
+
+title_region
+
+The screen region of the scene titles: lower-center, lower-left, upper-left, or center.
+
+effect_family
+
+The single family of ambient decoration used across the video.
+
+finale_background
+
+Whether the finale continues the last content shot or uses a dedicated brand backdrop.
+
+2. Attributes of a Sequence
+
+sequence_id
+
+The locally assigned identity of the sequence.
+
+sequence_name
+
+A short name of the sequence.
+
+scene_role
+
+The role of the sequence: content, finale, or main.
+
+assets
+
+The ordered items placed in the sequence.
+
+3. Attributes of an Item
+
+asset_order
+
+The insertion order of the item, contiguous from one. Visual items run from lower to higher layers and, within a layer, from earlier to later; audio follows.
+
+type
+
+The media type: image, video, audio, text, or sequence.
+
+composition_role
+
+The compositional role: background, subject, decoration, or text.
+
+asset_class
+
+Whether the item is semantic content, a decorative effect, a mask, or audio.
+
+effect_role
+
+The role of a decorative effect (Table 
+V
+).
+
+query
+
+An English retrieval query, used when the item is retrieved.
+
+prompt
+
+An English generation prompt, used when the item is generated.
+
+source_asset_id
+
+The identity of a user-supplied asset, used when the item is reused.
+
+text_content
+
+The exact displayed text of a text item.
+
+source_sequence_id
+
+The child sequence referenced by a sequence item.
+
+usage_scope
+
+Whether the item serves one sequence or the whole video.
+
+Figure IV
+: 
+An example of AssetCollector. (a) The user request and planning
+prompt produce a structured asset plan. (b) Assets are retrieved or
+generated and reviewed for visual quality and relevance. (c) Foreground
+matting and asset captioning prepare the materials for EditPlanner.
+
+Table V: 
+Roles of decorative effects. Each decorative item declares exactly
+one role.
+
+Effect role
+
+Description
+
+base_wash
+
+A color or gradient bed under the content, placed on the lowest visual layer.
+
+atmosphere
+
+Particles, snow, haze, or similar ambient decoration.
+
+accent_hit
+
+A short flare, burst, glint, or spark on one specific beat.
+
+transition
+
+A brief treatment at the seam between two shots.
+
+frame_graphic
+
+Lines, frames, or geometric decoration.
+
+grade_finish
+
+Grain, vignette, or texture applied over the whole composition.
+
+Table VI: 
+Fields of the guidance generated by EditPlanner.
+
+Field
+
+Description
+
+1. Attributes of the Sequence
+
+sequence_target
+
+A detailed caption of the intended complete sequence, covering its style, palette, background, visible subjects, exact title text, screen regions, and the progression from opening to closing.
+
+2. Attributes of an Asset
+
+function
+
+The contribution of the asset to the finished composition.
+
+temporal_placement
+
+The relative entrance, hold, and exit of the asset, such as “in the early-to-middle section” or “near the end”.
+
+spatial_layout
+
+The position, occupancy, scale, rotation, anchor, and crop of the asset, including their changes over time.
+
+clip_relations
+
+The overlaps, succession, layer order, and occlusion with other assets. For Track Matte, it identifies the mask source, the visible consumer, and the alpha or luminance channel.
+
+effect_behavior
+
+The non-spatial effects and their evolution, such as opacity, blending, blur, color, and effect-controlled reveals. It is 
+None
+ when no additional effect is needed.
+
+Asset Acquisition.
+
+Each image, video, or audio item specifies exactly one source: a reused
+user asset, a retrieval query, or a generation prompt. Text items specify
+only their content. The acquisition procedure is as follows.
+
+•
+
+Retrieval.
+ Background footage, decorative effects, masks,
+and music are retrieved from the asset library and stock providers.
+Effect queries name one concrete look from the chosen effect family
+and request a subtle, sparse overlay.
+
+•
+
+Generation.
+ Bespoke images are generated from the plan prompt. Prompts never request
+letters or typography, so that all displayed text stays editable.
+
+•
+
+Review and preparation.
+ A VLM reviews the candidates of
+each item. Foreground images and videos are matted when transparency is
+required.
+
+•
+
+Text.
+ Text items are rendered from their content with the
+font style and color specified by the film style.
+
+•
+
+Captioning.
+ Every prepared asset is captioned. These
+captions, together with the sequence goals and the asset order, form
+the input to EditPlanner.
+
+Figure 
+IV
+ illustrates AssetCollector
+with a wedding-themed example, from the input prompt and asset plan to
+candidate review, foreground matting, and asset captioning.
+
+Guidance Generation.
+
+EditPlanner receives the sequence goal and the captions of the prepared
+assets of one sequence, and returns a sequence target together with five-field
+guidance for every asset (Table 
+VI
+).
+The sequence target describes the intended complete sequence. The
+guidance is kept qualitative: exact timestamps, coordinates,
+percentages, angles, keyframes, and tool-call syntax are excluded, and
+PREditor determines the concrete parameters.
+Figure 
+V
+ shows the abridged prompt.
+
+The prompt of EditPlanner
+
+You are phase two of AssetCollector. All sources have ALREADY been acquired, reviewed, prepared and captioned. Now design one coherent layered edit using precisely these sources, respecting the original user query. Use actual captions, dimensions, durations, alpha and compositing decisions. Do not select, reject, retrieve or regenerate assets, or change the text.
+
+Plan spatial relationships, relative timing, occlusion and supported editing effects globally across all assets. Keep timing and space descriptions qualitative, not numeric seconds or coordinates.
+
+Return ONLY {"sequence_target": string, "assets": [{"asset_order": integer, "function": string, "temporal_placement": string, "spatial_layout": string, "clip_relations": string, "effect_behavior": string}]}. Every selected asset exactly once.
+
+…
+
+ 
+temporal_placement
+: source trimming, placement in the sequence, relative entrance/hold/exit and duration. Describe each item’s placement qualitatively: at the beginning, in the early-to-middle section, in the first or second half, throughout the sequence, or near the end. Do not specify numeric timestamps.
+
+ 
+effect_behavior
+: non-spatial effects and their temporal behavior: opacity, blending, blur, color, glow, transitions and effect-controlled reveals. Describe their start/change/end behavior, not raw parameter values. Do not invent an unlisted effect. If no additional effect is needed, use None.
+
+…
+
+Refer to other items by visible content or semantic role, never clip IDs, asset order, sequence IDs or track numbers.
+
+Figure V
+: 
+The query prompt of EditPlanner. The full prompt additionally
+contains the effect vocabulary, Track Matte rules, and text style rules.
+
+Example.
+
+Figure 
+VI
+ shows an abridged asset plan for the
+query of a romantic camping video. The plan first fixes a dusk-to-night
+live-action style with a shared palette, an upper-left serif title, and
+floating bokeh as the effect family. The two content sequences each
+contain a retrieved background, a title, and an atmospheric effect; the
+finale contains a generated logo and the brand name; and the main
+sequence places the three child sequences and the music.
+
+The asset plan produced by AssetCollector
+
+{"film_style": {"look": "romantic dusk-to-night live action, soft lantern and starlight, shallow depth of field",
+
+"palette": ["#0D1B2A","#2C4A3B","#E6A15C","#F4E7D3","#7A9A7E"], "title_style": "regular serif",
+
+"title_color": "#F4E7D3", "title_region": "upper-left", "effect_family": "floating bokeh / dust particles / soft sparkles"},
+
+"sequences": [
+
+{"sequence_id": "seq_scene_1", "sequence_name": "Dusk Tent", "scene_role": "content", "assets": [
+
+{"asset_order": 1, "type": "video", "composition_role": "background", "query": "two people pitching tent at campsite"},
+
+{"asset_order": 2, "type": "text", "composition_role": "text", "text_content": "Meet the Dusk Mountains"},
+
+{"asset_order": 3, "type": "video", "asset_class": "effect", "effect_role": "atmosphere",
+
+"query": "warm floating bokeh specks drifting slowly, subtle and sparse, suits overlay on live action"}]},
+
+{"sequence_id": "seq_scene_2", "sequence_name": "Starry Night Camp", "scene_role": "content", "assets": […]},
+
+{"sequence_id": "seq_finale", "scene_role": "finale", "assets": [
+
+{"asset_order": 1, "type": "video", "composition_role": "background", "query": "two campers sitting by glowing lantern at night"},
+
+{"asset_order": 2, "type": "image", "composition_role": "subject", "prompt": "A simple, elegant leaf emblem … no text, no typography"},
+
+{"asset_order": 3, "type": "text", "composition_role": "text", "text_content": "WILDERNESS LIGHT"}]},
+
+{"sequence_id": "seq_main", "scene_role": "main", "assets": [
+
+{"asset_order": 1, "type": "sequence", "source_sequence_id": "seq_scene_1"},
+
+{"asset_order": 2, "type": "sequence", "source_sequence_id": "seq_scene_2"},
+
+{"asset_order": 3, "type": "sequence", "source_sequence_id": "seq_finale"},
+
+{"asset_order": 4, "type": "audio", "usage_scope": "global", "query": "romantic acoustic guitar with soft ambient pads"}]}]}
+
+Figure VI
+: 
+An example of the asset plan produced by AssetCollector.
+
+Appendix C 
+More Details of PREditor
+
+PREditor predicts the tool calls that insert each asset and configure its
+editing attributes. This section details its input and output formats and
+the construction of a complete project.
+
+Input and Output Format.
+
+At each step, PREditor receives the asset to insert 
+ and the context
+
+. The asset is provided as a video, an image, an
+audio clip, or the render of a nested sequence. The metadata 
+ is
+serialized as JSON: only the active sequence is shown, empty tracks are
+omitted, and properties at their default values are not listed. The
+render 
+ is the current rendered video of the sequence and is omitted
+when the sequence is still empty. The guidance 
+ is the five-field guidance
+of the step. Figure 
+VII
+ shows the structure
+of the input. The output is a JSON object containing only tool calls, as
+in Figure 
+VIII
+: the first call inserts the
+asset, and the following calls set its spatial and appearance
+attributes. Times are absolute seconds on the sequence timeline.
+
+The input format of PREditor in 
+ mode
+
+Source asset video: <video>
+
+Current state video: <video>
+
+source_asset_json: {…}
+
+sequence_name: …
+
+sequence_duration_seconds: …
+
+project_state_json: {…}
+
+You are training an editing agent for Adobe Premiere Pro. …
+
+In project_state_json, only the active sequence listed in active_sequence_alias is shown; empty tracks are omitted and default-valued properties are not listed.
+
+Guidance: [{"function": …, "temporal_placement": …, "spatial_layout": …, "clip_relations": …, "effect_behavior": …}]
+
+Use the guidance to determine the edit and its concrete parameters. Return a JSON object containing only ToolCalls.
+
+Figure VII
+: 
+The input format of PREditor in 
+ mode.
+
+The output format of PREditor in 
+ mode
+
+{"ToolCalls": [
+
+{"tool": "create_clip_from_project_item", "args": {"trackType": "video", "trackIndex": 3, "startTimeSeconds": 0, "endTimeSeconds": 2.4024, "sourceInSeconds": 0, "sourceOutSeconds": 2.4024, "name": "Text.png"}},
+
+{"tool": "set_clip_motion", "args": {"position": [0.35, 0.4], "anchorPoint": [0.5, 0.5], "size": [0.4, 0.3], "rotation": 0}},
+
+{"tool": "set_clip_opacity", "args": {"opacity": {"timeSeconds": [0.3670, 0.7674], "values": [0, 100], "interpolation": "linear"}}}]}
+
+Figure VIII
+: 
+The output format of PREditor in 
+ mode.
+
+Sequence Construction.
+
+Algorithm 
+2
+ summarizes how PREditor and
+ToolExecutor construct a project. Sequences are built bottom-up, so that
+every child sequence is complete and rendered before its parent inserts
+it. Within a sequence, assets are inserted in the planned order, and the
+metadata and render are updated after every step.
+
+Algorithm 2
+ 
+ Project construction with PREditor and ToolExecutor
+
+1:
+
+            
+            
+          Sequences 
+ with ordered assets and guidance
+
+2:
+
+            
+            
+          An editable PRPROJ project
+
+3:
+
+for
+ sequence 
+ in child-before-parent order 
+do
+
+4:
+
+            
+            
+            Create 
+; 
+ empty metadata; 
+
+5:
+
+            
+            
+            
+for
+ 
+ 
+do
+
+6:
+
+            
+            
+             
+ 
+ a child sequence is given by its render
+
+7:
+
+            
+            
+             
+
+8:
+
+            
+            
+             
+
+9:
+
+            
+            
+             
+
+10:
+
+            
+            
+            
+end
+ 
+for
+
+11:
+
+            
+            
+            Mark 
+ as available to its parents
+
+12:
+
+end
+ 
+for
+
+13:
+
+return
+ the project containing all sequences
+
+Appendix D 
+More Details of V
