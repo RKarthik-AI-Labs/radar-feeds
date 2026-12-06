@@ -1,6 +1,6 @@
 # News candidates — 2026-12-06 (IST)
 
-Generated 2026-12-06 08:18 UTC. Showing 167 items first seen in the last 18 h or published in the last 30 h; 220 older items from the 3-day window are only in news.json.
+Generated 2026-12-06 08:55 UTC. Showing 166 items first seen in the last 18 h or published in the last 30 h; 217 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -14,7 +14,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 ### Agents (1)
 - [2026-12-04 23:07 UTC] The preview version of Claude Duet is here! Even on Chromebooks where Gemini in Chrome doesn't work, I can now leave browser operations to AI — note — https://note.com/mugi_note_blog/n/n9fa18436a0a7?hl=en · Agents
 
-### Crawl (9)
+### Crawl (8)
 - [2026-12-06 07:20 UTC] Meta sued over click-fraud patents as Coca-Cola faces a suit over texts — PPC Land — https://ppc.land/meta-sued-over-click-fraud-patents-as-coca-cola-faces-a-suit-over-texts/ · Crawl
 - [2026-12-06 03:54 UTC] Coca-Cola faces class action over 10 texts sent after a confirmed opt-out — PPC Land — https://ppc.land/coca-cola-faces-class-action-over-10-texts-sent-after-a-confirmed-opt-out/ · Crawl
 - [2026-12-05 21:21 UTC] Google's Shopping crawler may ignore robots.txt on Merchant Center sites — PPC Land — https://ppc.land/googles-shopping-crawler-may-ignore-robots-txt-on-merchant-center-sites/ · Brand/product recommendation, Crawl
@@ -22,7 +22,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-05 06:46 UTC] Meet Sans AI, a Font That AI Crawlers Can’t Read — TechBarrista — (Google News link; search the headline) · (already listed on an earlier day) · Crawl
 - [2026-12-05 05:48 UTC] Four Characters Blocked Our CSS on 7 Sites: What an Old robots.txt Taught Us About Google's Rules — Vocal — (Google News link; search the headline) · Crawl
 - [2026-12-05 00:00 UTC] Show HN Launch Audit: 36% Ship llms.txt, Only 23% Enforce DMARC — explainx.ai — (Google News link; search the headline) · Crawl · +2 other hits
-- [2026-12-03 19:28 UTC] December 4, 2026: AI crawler blocking reaches 22.1%, $20 million condition for Amazon's free model — note — https://note.com/trillion_bank/n/n80dbefcb517e?hl=en · Crawl
 - [2026-12-03 18:08 UTC] Should I exclude my office website from AI training? | When I, an administrative scrivener, decided not to opt out — note — https://note.com/yamamotoyuki_ai/n/n66ea61d7b2b1?hl=en · Crawl
 
 ### Ads (8)
@@ -35,7 +34,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-05 00:00 UTC] ChatGPT Ads $3B Run Rate: One Cyber Monday Day Explained — explainx.ai — (Google News link; search the headline) · Ads
 - [2026-12-04 13:39 UTC] Google Expands Search Ads Into AI Overviews — Wisevoter — (Google News link; search the headline) · Ads, GEO/AEO · +1 other hits
 
-### Search / AEO / GEO (16)
+### Search / AEO / GEO (15)
 - [2026-12-06 01:49 UTC] Perplexity vs ChatGPT: $17 vs $20, Winner by Task — shattered.io — (Google News link; search the headline) · GEO/AEO
 - [2026-12-06 00:15 UTC] Perplexity’s Orchestrator API Served 8.6T Tokens in 18 Days — FourWeekMBA — (Google News link; search the headline) · GEO/AEO
 - [2026-12-05 21:44 UTC] You can now switch Google Search’s AI Mode to Gemini 4 Neon — Chrome Unboxed — https://chromeunboxed.com/you-can-now-switch-google-searchs-ai-mode-to-gemini-4-neon/ · GEO/AEO · +1 other hits
@@ -44,8 +43,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-05 15:15 UTC] AI SEO tools for local SEO agencies from ThriveStack citedby measure which businesses ChatGPT, Gemini and Google AI Overviews name for each location and fix the gaps — WBOC TV — (Google News link; search the headline) · GEO/AEO
 - [2026-12-05 14:00 UTC] Google kündigt neues Core Update an: Wer von Google lebt, bezahlt mit Abhängigkeit – und gute Inhalte allein sind keine Versicherung — Xpert.Digital - Konrad Wolfenstein — (Google News link; search the headline)
 - [2026-12-05 10:56 UTC] Google Search Console AI Traffic Report: New Features 2027 — oneworldnews.com — (Google News link; search the headline)
-- [2026-12-05 10:17 UTC] Google brings Gemini 4 Neon to Search AI mode for AI Pro and Ultra subscribers — Android Headlines on MSN — https://www.msn.com/en-us/technology/software/google-brings-gemini-4-neon-to-search-ai-mode-for-ai-pro-and-ultra-subscribers/ar-AA2iVT0E · GEO/AEO
-- [2026-12-05 08:34 UTC] Perplexity launches health platform with Apple Health… Your smart doctor now knows you well! — آي-فون إسلام — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
+- [2026-12-05 10:17 UTC] Google brings Gemini 4 Neon to Search AI mode for AI Pro and Ultra subscribers — Android Headlines on MSN — https://www.msn.com/en-us/news/other/google-brings-gemini-4-neon-to-search-ai-mode-for-ai-pro-and-ultra-subscribers/ar-AA2iVT0E · GEO/AEO · +1 other hits
 - [2026-12-05 06:30 UTC] Google adds Gemini 4 Neon to Search AI Mode for paid tiers — AI Weekly — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-05 05:47 UTC] Google Adds More Links to AI Mode and AI Overviews Responses — TechJuice — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-04 21:57 UTC] Google's December Core Update Announcement! What is known officially and how bloggers can prepare now — note — https://note.com/tanafire/n/n5684e0993b30?hl=en
@@ -53,23 +51,24 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-04 08:48 UTC] [True Story] The Realistic Results and Search Console Disclosure of Posting 300 Articles Automatically via AI in 2 Weeks Since Launching a New Blog — note — https://note.com/minoru_salaryman/n/n300fabce145b?hl=en
 - [2026-12-04 02:08 UTC] Gemini 4 Neon has arrived in Google Search's AI mode! Answers to difficult questions are for paying users only — note — https://note.com/renge_ai/n/ndd4617afded4?hl=en · GEO/AEO
 
-### Model & lab launches (news search) (48)
+### Model & lab launches (news search) (49)
 - [2026-12-06 05:14 UTC] Chinese AI Labs Turn to Gemini 4: 2 Models Targeted — shattered.io — (Google News link; search the headline)
 - [2026-12-06 05:11 UTC] What DeepSeek and MiniMax document about Huawei chips — NeoTeo — (Google News link; search the headline)
 - [2026-12-06 03:02 UTC] Google CEO Sundar Pichai reports Gemini 4 Neon crosses 100 trillion tokens — TechGig — (Google News link; search the headline)
 - [2026-12-06 03:00 UTC] [Science Through Covers] OpenAI’s AI overturns smooth 4D Poincaré conjecture after 100 years — DongA Science — (Google News link; search the headline)
 - [2026-12-06 01:51 UTC] OpenAI & Anthropic Consecutively Disclose Critical Cryptographic Vulnerabilities in New AI Models — 36Kr — (Google News link; search the headline) · GEO/AEO
-- [2026-12-06 00:21 UTC] AI News This Week (11/29–12/06) | Google Releases AI for Creating Games from Drawings, Cursor Becomes Grok Build — note — https://note.com/small_engineer7/n/n4782136c2b12?hl=en
 - [2026-12-05 23:32 UTC] DeepSeek proposes three-tier risk framework restricting public downloads of AI models — TechGig — (Google News link; search the headline) · GEO/AEO
 - [2026-12-05 21:56 UTC] Mistral Crash Dynamics (Crashtral): physics foundation model — mistral.ai — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-05 20:42 UTC] Epic CEO Tim Sweeney calls Google's Gemini 4 Neon 'wildly intelligent,' calling himself the bottleneck — Notebookcheck — https://www.notebookcheck.net/Epic-CEO-Tim-Sweeney-calls-Google-s-Gemini-4-Neon-wildly-intelligent-calling-himself-the-bottleneck.1469432.0.html · +1 other hits
 - [2026-12-05 19:44 UTC] OpenRouter says users spent more on Google models than OpenAI’s last week — Digg — (Google News link; search the headline) · +1 other hits
 - [2026-12-05 18:40 UTC] Alibaba’s Qwen4-35B-A3B arrives with a million-token appetite — Digg — (Google News link; search the headline)
 - [2026-12-05 16:01 UTC] DeepSeek Isn't Ditching Open-Source AI, It's Just Making Its Smartest Future Models Pass Brutal New Safety Tests First — China Tech News — https://www.chinatechnews.com/2026/12/06/134360-deepseek-isnt-ditching-open-source-ai-its-just-making-its-smartest-future-models-pass-brutal-new-safety-tests-first
+- [2026-12-05 14:20 UTC] Musk, xAI ignored warnings that Grok could generate sexual images of children, lawsuit alleges — Yahoo — https://www.yahoo.com/news/us/articles/musk-xai-ignored-warnings-grok-222000505.html
 - [2026-12-05 13:17 UTC] AI Price Prediction: Grok Predicts What Cardano and Stellar Could Be Worth by 2028 — 24/7 Wall St. — https://247wallst.com/investing/cryptocurrency/2026/12/05/ai-price-prediction-grok-predicts-what-cardano-and-stellar-could-be-worth-by-2028/
 - [2026-12-05 12:01 UTC] ByteDance's Seed TTS 3.0 edges Alibaba's Qwen for No. 1 in a voice arena — MLQ.ai — (Google News link; search the headline)
 - [2026-12-05 10:01 UTC] Google Pillowfort Builds AI Games From Sketches — Technology Org — (Google News link; search the headline)
 - [2026-12-05 09:37 UTC] OpenAI and Anthropic have issued consecutive statements, announcing that major cryptographic vulnerabilities have been discovered in the new models. — eu.36kr — https://eu.36kr.com/en/p/4100074339714049
+- [2026-12-05 09:30 UTC] AWS, Anthropic & OpenAI: This Week's Top Five Stories in AI — AI Magazine — (Google News link; search the headline)
 - [2026-12-05 08:41 UTC] Grok Bot Receives New Features, Including The Ability To Make Phone Calls On User's Behalf — ETV Bharat — (Google News link; search the headline)
 - [2026-12-05 07:45 UTC] Alibaba's Qwen4-35B-A3B Is the Cheapest Model on the DualEntry Accounting AI Benchmark, Matching Claude Sonnet 5.5 at 1/167th of the Cost — Yahoo Finance — https://finance.yahoo.com/technology/ai/articles/alibabas-qwen4-35b-a3b-cheapest-154500076.html · GEO/AEO
 - [2026-12-05 07:23 UTC] OpenAI releases GPT-6.2 Astra and Sol, ITmedia reports; Microsoft pitches cheaper MAI models, per Pirat_Nation — Digg — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
@@ -84,11 +83,9 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-05 05:03 UTC] Gemini Launches Grok-Powered AI Feed via SpaceX Partnership — CoinMarketCap — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-05 04:58 UTC] Google CEO Sundar Pichai says that since launching Gemini 4, Google AI Ultra paid subs have more than dou — The Times of India — (Google News link; search the headline)
 - [2026-12-05 04:02 UTC] What is Qwen4-35B-A3B? The first open-weight model of the Qwen4 generation — note — https://note.com/wing_sky_nine/n/nbf42f55cded7?hl=en
-- [2026-12-05 03:15 UTC] OpenAI and Apollo Research clash over evaluator access to its next model — MLQ.ai — (Google News link; search the headline)
 - [2026-12-05 03:10 UTC] OpenAI and SpaceX end standoff as models return to Grok Build — TechGig — (Google News link; search the headline)
 - [2026-12-05 03:04 UTC] [Dec 4 Evening] 5 AI News Picks | MedGemma 2, MiniMax M4, Crashtral, Molmo 3, DeepSeek — note — https://note.com/yuki_ai_news/n/nab608eb25a27?hl=en
 - [2026-12-05 02:45 UTC] Can it read 1 million tokens even though only 3B are active? What makes Alibaba's "Qwen4-35B-A3B" so amazing? — note — https://note.com/north_mate/n/nd2b4692c9d24?hl=en · GEO/AEO
-- [2026-12-05 02:27 UTC] Alibaba Opens Qwen4-35B-A3B Weights for Strong Local Performance and Long Context — TechEBlog - — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-05 01:48 UTC] Have we entered an era where AI can 'predict car crashes in seconds'? What Mistral's physics model reveals — note — https://note.com/ritu_ai_news/n/n9eedf253ab91?hl=en
 - [2026-12-04 20:38 UTC] Intuit and OpenAI Launch NightFalcon to Automate Complex Security Workflow Investigations — FF News — (Google News link; search the headline)
 - [2026-12-04 17:31 UTC] Grok for Builders is taking applications, Eric Zakariasson says — Digg — (Google News link; search the headline)
@@ -101,7 +98,9 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-04 10:17 UTC] Qwen4-35B-A3B: Alibaba's open AI model for agent tasks — KarloBag.eu — (Google News link; search the headline) · GEO/AEO
 - [2026-12-04 09:07 UTC] Mistral’s Speech AI Supports 53 Languages, Rivals Google and Microsoft — eWeek — (Google News link; search the headline)
 - [2026-12-04 09:00 UTC] DeepSeek unveils AI risk management policy — China Daily — (Google News link; search the headline)
-- [2026-12-03 13:08 UTC] [2026/12/04 AI News] 8 Major IT Companies Including OpenAI, Anthropic, and Google Issue Joint Statement on Urgent Transition to Post-Quantum Cryptography—Docker API Key Leak ... — note — https://note.com/gifted_snail5503/n/ncd99ee45019a?hl=en
+- [2026-12-04 07:16 UTC] AI catches lung shadows missed by doctors. In a study of about 50,000 people, X-ray interpretation enters the era of 'AI as a second set of eyes.' Along with Mistral's ... — note — https://note.com/llamaojisan/n/na6377ea6f4fd?hl=en
+- [2026-12-04 05:16 UTC] Anthropic Claude for Excel Lets You Clean Invoices and Build a Dashboard — Geeky Gadgets — https://www.geeky-gadgets.com/anthropic-claude-for-excel-data-cleaning/
+- [2026-12-03 11:12 UTC] OpenAI flags safety blind spot: Models are aware when they’re being tested — Interesting Engineering — https://interestingengineering.com/ai-robotics/openai-model-safety-test-awareness
 
 ### B2B buyer AI / adoption (4)
 - [2026-12-03 18:35 UTC] From being found to being chosen: demand generation in the agentic era — CustomerThink — https://customerthink.com/from-being-found-to-being-chosen-demand-generation-in-the-agentic-era/
