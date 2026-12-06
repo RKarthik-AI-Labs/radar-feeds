@@ -1,14 +1,14 @@
 # Paper candidates — 2026-12-06 (IST)
 
-Generated 2026-12-06 08:55 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 0 new topic matches · 0 other new cs.IR · 86 seen in earlier runs.
+Generated 2026-12-06 09:24 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 0 new topic matches · 0 other new cs.IR · 84 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (0), highest score first
 
 ## Other new cs.IR papers, title only (0)
 
-## Already listed on an earlier day, still inside the look-back window (86)
+## Already listed on an earlier day, still inside the look-back window (84)
 - An Approach to the External Auditing of Query Fan-Out: Derived Queries, Sources, and Observability in Web-Search-Enabled LLM APIs — https://arxiv.org/abs/2612.03698 (score 16)
 - A Legion of Unruly Robots! A Honeypot Audit of Generative AI Chatbot Services' Compliance with robots.txt — https://arxiv.org/abs/2612.05667 (score 14)
 - Refetch times of AI crawlers: a paired comparison with Googlebot — https://arxiv.org/abs/2612.02670 (score 13)
@@ -34,7 +34,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - StageGate-RSI: Stage-Decoupled Attribution and Statistically Gated Recursive Self-Improvement for Agentic Vulnerability Discovery — https://arxiv.org/abs/2612.06134 (score 8)
 - Rethinking Active Perception with Passive VLMs — https://arxiv.org/abs/2612.03306 (score 7)
 - Prompt Injection as a Systemic Vulnerability in LLM-Based Tools: Threat Models, Empirical Analysis, and Mitigation Strategies — https://arxiv.org/abs/2612.04847 (score 7)
-- GSWAM: A Unified Gaussian World Action Model for Robotic Manipulation — https://arxiv.org/abs/2612.01342 (score 6)
 - DQ-Flow: Depth-Supervised Query Flow Matching for Humanoid Whole-Body Loco-Manipulation — https://arxiv.org/abs/2612.01427 (score 6)
 - Data Poisoning Attacks and Defenses to Local Differential Privacy Protocols: A Survey — https://arxiv.org/abs/2612.02541 (score 6)
 - Different Threats Leave Different Traces: Conformal Multi-Expert Detection of Adversarial Attacks on Detection Transformers — https://arxiv.org/abs/2612.01937 (score 6)
@@ -63,7 +62,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Web-to-Table: A Comparison of RAG Pipelines for Web-based Table Completion — https://arxiv.org/abs/2612.03623 (score 2)
 - Ontology-RAG: Zero-LLM-Index Subject-Document Ontologies and Receiver-Typed VirtualSet Traversal for Multi-Hop Reasoning — https://arxiv.org/abs/2612.05414 (score 2)
 - HAFAR: Hallucination-Aware Filtering and Augmentation Refinement for LLM-Augmented Recommender Systems — https://arxiv.org/abs/2612.05834 (score 2)
-- Retrieval Fairness vs. Generation Fairness: An Analysis with Fair Ranking Data from NTCIR and TREC — https://arxiv.org/abs/2612.01339 (score 1)
 - D-ACR: Dialogue-Aware Context Retrieval for Long-Term Conversational Memory — https://arxiv.org/abs/2612.01976 (score 1)
 - Hierarchical Conditional Transition Memory for Generative Recommendation — https://arxiv.org/abs/2612.03251 (score 1)
 - Hypergraph Reasoning and Clustering-based Aspect Enhancement for Explainable Recommendation — https://arxiv.org/abs/2612.03416 (score 1)

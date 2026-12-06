@@ -1,6 +1,6 @@
 # News candidates — 2026-12-06 (IST)
 
-Generated 2026-12-06 08:55 UTC. Showing 166 items first seen in the last 18 h or published in the last 30 h; 217 older items from the 3-day window are only in news.json.
+Generated 2026-12-06 09:24 UTC. Showing 175 items first seen in the last 18 h or published in the last 30 h; 205 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -11,8 +11,9 @@ Each item appears once, in the first section it matches. Dates are as reported b
 ### Query fan-out (0)
 - nothing new
 
-### Agents (1)
+### Agents (2)
 - [2026-12-04 23:07 UTC] The preview version of Claude Duet is here! Even on Chromebooks where Gemini in Chrome doesn't work, I can now leave browser operations to AI — note — https://note.com/mugi_note_blog/n/n9fa18436a0a7?hl=en · Agents
+- [2026-12-04 10:33 UTC] Amazon対Perplexity：CometのiOS請求が生き残った理由 — eWeek — https://www.eweek.com/ja/news/amazon-perplexity-comet-ios-cfaa-ruling-ja/ · Agents, GEO/AEO
 
 ### Crawl (8)
 - [2026-12-06 07:20 UTC] Meta sued over click-fraud patents as Coca-Cola faces a suit over texts — PPC Land — https://ppc.land/meta-sued-over-click-fraud-patents-as-coca-cola-faces-a-suit-over-texts/ · Crawl
@@ -24,7 +25,9 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-05 00:00 UTC] Show HN Launch Audit: 36% Ship llms.txt, Only 23% Enforce DMARC — explainx.ai — (Google News link; search the headline) · Crawl · +2 other hits
 - [2026-12-03 18:08 UTC] Should I exclude my office website from AI training? | When I, an administrative scrivener, decided not to opt out — note — https://note.com/yamamotoyuki_ai/n/n66ea61d7b2b1?hl=en · Crawl
 
-### Ads (8)
+### Ads (10)
+- [2026-12-06 09:24 UTC] Google's Search app pins its own contact banner over advertisers' pages — PPC Land — https://ppc.land/googles-search-app-pins-its-own-contact-banner-over-advertisers-pages/ · Ads
+- [2026-12-06 09:01 UTC] In-stream video — PPC Land — https://ppc.land/in-stream-video/ · Ads
 - [2026-12-05 22:10 UTC] Canada's privacy watchdog gives firms up to 90 days to comment on guidance — PPC Land — https://ppc.land/canadas-privacy-watchdog-gives-firms-up-to-90-days-to-comment-on-guidance/ · Ads
 - [2026-12-05 21:58 UTC] Freecash owner Almedia passes $1bn in 2026 revenue without investors — PPC Land — https://ppc.land/freecash-owner-almedia-passes-1bn-in-2026-revenue-without-investors/ · Ads
 - [2026-12-05 21:19 UTC] Google turns Insights Finder into YouTube Insights for advertisers — PPC Land — https://ppc.land/google-turns-insights-finder-into-youtube-insights-for-advertisers/ · Ads
@@ -34,7 +37,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-05 00:00 UTC] ChatGPT Ads $3B Run Rate: One Cyber Monday Day Explained — explainx.ai — (Google News link; search the headline) · Ads
 - [2026-12-04 13:39 UTC] Google Expands Search Ads Into AI Overviews — Wisevoter — (Google News link; search the headline) · Ads, GEO/AEO · +1 other hits
 
-### Search / AEO / GEO (15)
+### Search / AEO / GEO (14)
 - [2026-12-06 01:49 UTC] Perplexity vs ChatGPT: $17 vs $20, Winner by Task — shattered.io — (Google News link; search the headline) · GEO/AEO
 - [2026-12-06 00:15 UTC] Perplexity’s Orchestrator API Served 8.6T Tokens in 18 Days — FourWeekMBA — (Google News link; search the headline) · GEO/AEO
 - [2026-12-05 21:44 UTC] You can now switch Google Search’s AI Mode to Gemini 4 Neon — Chrome Unboxed — https://chromeunboxed.com/you-can-now-switch-google-searchs-ai-mode-to-gemini-4-neon/ · GEO/AEO · +1 other hits
@@ -45,23 +48,25 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-05 10:56 UTC] Google Search Console AI Traffic Report: New Features 2027 — oneworldnews.com — (Google News link; search the headline)
 - [2026-12-05 10:17 UTC] Google brings Gemini 4 Neon to Search AI mode for AI Pro and Ultra subscribers — Android Headlines on MSN — https://www.msn.com/en-us/news/other/google-brings-gemini-4-neon-to-search-ai-mode-for-ai-pro-and-ultra-subscribers/ar-AA2iVT0E · GEO/AEO · +1 other hits
 - [2026-12-05 06:30 UTC] Google adds Gemini 4 Neon to Search AI Mode for paid tiers — AI Weekly — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
-- [2026-12-05 05:47 UTC] Google Adds More Links to AI Mode and AI Overviews Responses — TechJuice — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-04 21:57 UTC] Google's December Core Update Announcement! What is known officially and how bloggers can prepare now — note — https://note.com/tanafire/n/n5684e0993b30?hl=en
 - [2026-12-04 17:08 UTC] Google Explains Where Structured Data Fits In AI Mode — Search Engine Journal — (Google News link; search the headline) · GEO/AEO
 - [2026-12-04 08:48 UTC] [True Story] The Realistic Results and Search Console Disclosure of Posting 300 Articles Automatically via AI in 2 Weeks Since Launching a New Blog — note — https://note.com/minoru_salaryman/n/n300fabce145b?hl=en
 - [2026-12-04 02:08 UTC] Gemini 4 Neon has arrived in Google Search's AI mode! Answers to difficult questions are for paying users only — note — https://note.com/renge_ai/n/ndd4617afded4?hl=en · GEO/AEO
 
-### Model & lab launches (news search) (49)
+### Model & lab launches (news search) (52)
+- [2026-12-06 09:05 UTC] Mistral Crash Dynamics (Crashtral): physics foundation model — mistral.ai — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-06 05:14 UTC] Chinese AI Labs Turn to Gemini 4: 2 Models Targeted — shattered.io — (Google News link; search the headline)
 - [2026-12-06 05:11 UTC] What DeepSeek and MiniMax document about Huawei chips — NeoTeo — (Google News link; search the headline)
+- [2026-12-06 04:56 UTC] What Is Claude Duet? How to Get Access and Use It Safely — Online Tech Tips — (Google News link; search the headline)
 - [2026-12-06 03:02 UTC] Google CEO Sundar Pichai reports Gemini 4 Neon crosses 100 trillion tokens — TechGig — (Google News link; search the headline)
 - [2026-12-06 03:00 UTC] [Science Through Covers] OpenAI’s AI overturns smooth 4D Poincaré conjecture after 100 years — DongA Science — (Google News link; search the headline)
 - [2026-12-06 01:51 UTC] OpenAI & Anthropic Consecutively Disclose Critical Cryptographic Vulnerabilities in New AI Models — 36Kr — (Google News link; search the headline) · GEO/AEO
 - [2026-12-05 23:32 UTC] DeepSeek proposes three-tier risk framework restricting public downloads of AI models — TechGig — (Google News link; search the headline) · GEO/AEO
-- [2026-12-05 21:56 UTC] Mistral Crash Dynamics (Crashtral): physics foundation model — mistral.ai — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-05 20:42 UTC] Epic CEO Tim Sweeney calls Google's Gemini 4 Neon 'wildly intelligent,' calling himself the bottleneck — Notebookcheck — https://www.notebookcheck.net/Epic-CEO-Tim-Sweeney-calls-Google-s-Gemini-4-Neon-wildly-intelligent-calling-himself-the-bottleneck.1469432.0.html · +1 other hits
 - [2026-12-05 19:44 UTC] OpenRouter says users spent more on Google models than OpenAI’s last week — Digg — (Google News link; search the headline) · +1 other hits
+- [2026-12-05 19:03 UTC] OpenAI and Anthropic Confirm Their AI Found Flaws in Today's Encryption — Glitchwire — (Google News link; search the headline)
 - [2026-12-05 18:40 UTC] Alibaba’s Qwen4-35B-A3B arrives with a million-token appetite — Digg — (Google News link; search the headline)
+- [2026-12-05 16:29 UTC] What Is Muse Spark? Meta’s New AI Strategy — TechJuice — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-05 16:01 UTC] DeepSeek Isn't Ditching Open-Source AI, It's Just Making Its Smartest Future Models Pass Brutal New Safety Tests First — China Tech News — https://www.chinatechnews.com/2026/12/06/134360-deepseek-isnt-ditching-open-source-ai-its-just-making-its-smartest-future-models-pass-brutal-new-safety-tests-first
 - [2026-12-05 14:20 UTC] Musk, xAI ignored warnings that Grok could generate sexual images of children, lawsuit alleges — Yahoo — https://www.yahoo.com/news/us/articles/musk-xai-ignored-warnings-grok-222000505.html
 - [2026-12-05 13:17 UTC] AI Price Prediction: Grok Predicts What Cardano and Stellar Could Be Worth by 2028 — 24/7 Wall St. — https://247wallst.com/investing/cryptocurrency/2026/12/05/ai-price-prediction-grok-predicts-what-cardano-and-stellar-could-be-worth-by-2028/
@@ -88,33 +93,33 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-05 02:45 UTC] Can it read 1 million tokens even though only 3B are active? What makes Alibaba's "Qwen4-35B-A3B" so amazing? — note — https://note.com/north_mate/n/nd2b4692c9d24?hl=en · GEO/AEO
 - [2026-12-05 01:48 UTC] Have we entered an era where AI can 'predict car crashes in seconds'? What Mistral's physics model reveals — note — https://note.com/ritu_ai_news/n/n9eedf253ab91?hl=en
 - [2026-12-04 20:38 UTC] Intuit and OpenAI Launch NightFalcon to Automate Complex Security Workflow Investigations — FF News — (Google News link; search the headline)
+- [2026-12-04 19:18 UTC] Google Labs launches Pillowfort AI game creation canvas — BetaNews — (Google News link; search the headline)
 - [2026-12-04 17:31 UTC] Grok for Builders is taking applications, Eric Zakariasson says — Digg — (Google News link; search the headline)
 - [2026-12-04 16:00 UTC] OpenAI claims another maths breakthrough as Poincaré conjecture falls to AI — Nature — https://www.nature.com/articles/d41586-026-03994-0 · GEO/AEO
 - [2026-12-04 15:07 UTC] Mistral’s Crashtral puts a physics model inside an engineering-agent preview — Forkast News — (Google News link; search the headline)
+- [2026-12-04 13:00 UTC] Mistral’s Crash-Test AI Needs Data Carmakers Won’t Share — Business Model Analyst — (Google News link; search the headline)
 - [2026-12-04 12:42 UTC] DeepSeek opens Huawei inference code for its V4.1 Flash model — RuntimeWire — (Google News link; search the headline)
 - [2026-12-04 12:15 UTC] Anthropic’s Claude Now Connects Microsoft Excel, PowerPoint Workflows — TechRepublic — (Google News link; search the headline)
 - [2026-12-04 12:15 UTC] DeepSeek recruits for embodied AI as Moonshot hiring push is reported — PRESS Insider — (Google News link; search the headline)
+- [2026-12-04 11:35 UTC] China's DeepSeek moves to restrict access to its most powerful AI models — Türkiye Today — (Google News link; search the headline) · GEO/AEO
 - [2026-12-04 10:50 UTC] Alibaba Releases Qwen4-35B-A3B: Open-Weight MoE Model With 1M Context — MarkTechPost — (Google News link; search the headline)
 - [2026-12-04 10:17 UTC] Qwen4-35B-A3B: Alibaba's open AI model for agent tasks — KarloBag.eu — (Google News link; search the headline) · GEO/AEO
-- [2026-12-04 09:07 UTC] Mistral’s Speech AI Supports 53 Languages, Rivals Google and Microsoft — eWeek — (Google News link; search the headline)
-- [2026-12-04 09:00 UTC] DeepSeek unveils AI risk management policy — China Daily — (Google News link; search the headline)
-- [2026-12-04 07:16 UTC] AI catches lung shadows missed by doctors. In a study of about 50,000 people, X-ray interpretation enters the era of 'AI as a second set of eyes.' Along with Mistral's ... — note — https://note.com/llamaojisan/n/na6377ea6f4fd?hl=en
-- [2026-12-04 05:16 UTC] Anthropic Claude for Excel Lets You Clean Invoices and Build a Dashboard — Geeky Gadgets — https://www.geeky-gadgets.com/anthropic-claude-for-excel-data-cleaning/
+- [2026-12-03 12:25 UTC] Claude Comes to Apple Watch: What Users Can Do From Their Wrist — TechRepublic — https://www.techrepublic.com/article/news-claude-apple-watch/
 - [2026-12-03 11:12 UTC] OpenAI flags safety blind spot: Models are aware when they’re being tested — Interesting Engineering — https://interestingengineering.com/ai-robotics/openai-model-safety-test-awareness
 
 ### B2B buyer AI / adoption (4)
-- [2026-12-03 18:35 UTC] From being found to being chosen: demand generation in the agentic era — CustomerThink — https://customerthink.com/from-being-found-to-being-chosen-demand-generation-in-the-agentic-era/
+- [2026-12-03 18:35 UTC] From being found to being chosen: demand generation in the agentic era — CustomerThink — https://customerthink.com/from-being-found-to-being-chosen-demand-generation-in-the-agentic-era/ · +1 other hits
 - [2026-12-03 17:40 UTC] What are AI Agents? From "AI that answers questions" to "AI that handles tasks." How our way of working will change by 2027 — note — https://note.com/convenitech/n/n1b3a91275ff5?hl=en
 - [2026-12-03 17:28 UTC] From AI that 'Answers' to AI that 'Acts' | How AI Agents Are Becoming the New Normal — note — https://note.com/ai_gazou_lab/n/n2aa5c38a7f3f?hl=en
 - [2026-12-03 16:33 UTC] 36% of AI Search Results Cite Competitors Even When Asked by Brand Name: New Data — note — https://note.com/ideatech_llmo/n/nb1b3622af9ea?hl=en · Brand/product recommendation, Citation & source selection, GEO/AEO
 
 ### Sites with no usable feed (via Google News site: search) (9)
-- [2026-12-06 04:08 UTC] Perplexity AI Business Fellow — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-05 19:34 UTC] As an seo-content writer, write an informative blog post on [Puratek Peptides... — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-05 19:10 UTC] Disguised Alpha Coupon Code [$SOM10$] – Get 40% Off at Checkout Today Looking... — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-05 19:08 UTC] Disguised Alpha Promo Code [+SOM10+] – Get 40% Off at Checkout Today Looking... — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-05 17:18 UTC] As an seo-content writer, write an informative blog post on Ramp Peptides... — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-05 17:04 UTC] - Search Engine Land — Search Engine Land — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-05 16:12 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO · +1 other hits
 - [2026-12-05 09:18 UTC] Non GamStop Casinos No Deposit Bonuses 2026: 10 UK-Facing Offers Compared — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-04 21:24 UTC] Research with premium sources — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-04 18:05 UTC] Timo Dinkelman shares how a major Q4 PPC campaign never went live — Search Engine Land — (Google News link; search the headline)
@@ -144,7 +149,11 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-05 06:14 UTC] Quoting Lawrence Lessig — Simon Willison — https://simonwillison.net/2026/Dec/5/lawrence-lessig/ · (already listed on an earlier day)
 - [date unknown] Joint statement from Anthropic and OpenAI on recent advances in cryptography — Anthropic News — https://www.anthropic.com/news/joint-statement-cryptography
 
-### SEO / search press (48)
+### SEO / search press (52)
+- [2026-12-06 09:21 UTC] Viant cuts 8% of staff, and most of the $7.3m cost comes in shares — PPC Land — https://ppc.land/viant-cuts-8-of-staff-and-most-of-the-7-3m-cost-comes-in-shares/
+- [2026-12-06 09:02 UTC] Intrusion upon seclusion — PPC Land — https://ppc.land/intrusion-upon-seclusion/
+- [2026-12-06 09:00 UTC] In-store pickup — PPC Land — https://ppc.land/in-store-pickup/
+- [2026-12-06 08:59 UTC] IMA SDK — PPC Land — https://ppc.land/ima-sdk/
 - [2026-12-06 04:13 UTC] Game: The television in connected TV is doing less work every year — PPC Land — https://ppc.land/game-the-television-in-connected-tv-is-doing-less-work-every-year/
 - [2026-12-06 03:56 UTC] Authenticlick co-founder's firm sues Meta over 5 click-fraud patents — PPC Land — https://ppc.land/authenticlick-co-founders-firm-sues-meta-over-5-click-fraud-patents/
 - [2026-12-06 03:53 UTC] EDPB drops clause telling regulators to abandon cases they refer — PPC Land — https://ppc.land/edpb-drops-clause-telling-regulators-to-abandon-cases-they-refer/
