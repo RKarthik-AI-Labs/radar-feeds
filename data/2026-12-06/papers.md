@@ -1,32 +1,26 @@
 # Paper candidates — 2026-12-06 (IST)
 
-Generated 2026-12-06 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 0 new topic matches · 0 other new cs.IR · 99 seen in earlier runs.
+Generated 2026-12-06 08:04 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 0 new topic matches · 0 other new cs.IR · 86 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (0), highest score first
 
 ## Other new cs.IR papers, title only (0)
 
-## Already listed on an earlier day, still inside the look-back window (99)
-- Who Gets Cited? A Game-Theoretic Approach to Generative Engine Optimization — https://arxiv.org/abs/2612.00972 (score 21)
+## Already listed on an earlier day, still inside the look-back window (86)
 - An Approach to the External Auditing of Query Fan-Out: Derived Queries, Sources, and Observability in Web-Search-Enabled LLM APIs — https://arxiv.org/abs/2612.03698 (score 16)
 - A Legion of Unruly Robots! A Honeypot Audit of Generative AI Chatbot Services' Compliance with robots.txt — https://arxiv.org/abs/2612.05667 (score 14)
 - Refetch times of AI crawlers: a paired comparison with Googlebot — https://arxiv.org/abs/2612.02670 (score 13)
 - How soon AI crawlers fetch new pages: a paired comparison with Googlebot — https://arxiv.org/abs/2612.05157 (score 13)
-- MedResearch: A Screening-Guided Agent for Medical Deep Research — https://arxiv.org/abs/2612.01212 (score 11)
 - From Vendor-Neutral Request to Paid Backend: Procurement Integrity at the Commitment Boundary of AI Coding Agents — https://arxiv.org/abs/2612.02980 (score 11)
 - Copanion: Towards a Trustworthy Autonomous Research Agent — https://arxiv.org/abs/2612.04936 (score 11)
-- Can Coding-Agent Leaderboards Tell Whether a Harness Advantage Is Model-Specific? An Audit of Terminal-Bench and SWE-bench — https://arxiv.org/abs/2612.00693 (score 10)
-- Benchmarking Small Language Models for Legal Retrieval-Augmented Generation: Structural Validity, Citation Compliance, and Inference Efficiency — https://arxiv.org/abs/2612.01130 (score 10)
 - Knowing Where Is Not Enough: Evaluating Multimodal Evidence Acquisition in Search Agents — https://arxiv.org/abs/2612.02456 (score 10)
 - DR Tulu 2: Scaling Simulated Environments for Deep Research Agents — https://arxiv.org/abs/2612.02821 (score 10)
 - AutoCache: Agentic Search for LLM Prefix Cache Compression — https://arxiv.org/abs/2612.03651 (score 10)
 - Scalable Tokenization of Transactional Payment Data for Generative AI Modeling — https://arxiv.org/abs/2612.03736 (score 10)
 - Restricted (Over)view: Audit of Google's and Bing's AI Summaries in the Context of Switzerland's "10 Million Initiative" — https://arxiv.org/abs/2612.03748 (score 10)
 - MMSearchArt: Training Unified Multimodal Deep Research Agents with Scalable Synthetic Task Mixtures — https://arxiv.org/abs/2612.05121 (score 10)
-- SPAR: Sparse-space Poisoning Attack on Retrieval-Augmented Generation Systems — https://arxiv.org/abs/2612.00859 (score 8)
-- HybridSpec-CUA: Accelerating Long-Horizon Computer-Use Agents with Hybrid Interfaces via Irreversibility-Aware Speculation — https://arxiv.org/abs/2612.00870 (score 8)
 - RADA: Residual-Aware Dual Adaptation for Online Traffic Allocation in E-Commerce — https://arxiv.org/abs/2612.01571 (score 8)
 - AdLoop: An Agentic Feedback Loop for Domain-Specific LLMs Post-Training in Local-Life Service Advertising — https://arxiv.org/abs/2612.01814 (score 8)
 - WebRelay: Plan-First Synthesis of Verifiable Long-Horizon Tasks for Browser Agents — https://arxiv.org/abs/2612.02298 (score 8)
@@ -40,8 +34,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - StageGate-RSI: Stage-Decoupled Attribution and Statistically Gated Recursive Self-Improvement for Agentic Vulnerability Discovery — https://arxiv.org/abs/2612.06134 (score 8)
 - Rethinking Active Perception with Passive VLMs — https://arxiv.org/abs/2612.03306 (score 7)
 - Prompt Injection as a Systemic Vulnerability in LLM-Based Tools: Threat Models, Empirical Analysis, and Mitigation Strategies — https://arxiv.org/abs/2612.04847 (score 7)
-- CoIntent: A Mixture of Intent-Skill Experts for Vision-Language Robotic Manipulation — https://arxiv.org/abs/2612.00805 (score 6)
-- Now You See It, Now You Don't: Manipulating Perception and Attention in Code Vulnerability Detection LLM Agents — https://arxiv.org/abs/2612.00836 (score 6)
 - GSWAM: A Unified Gaussian World Action Model for Robotic Manipulation — https://arxiv.org/abs/2612.01342 (score 6)
 - DQ-Flow: Depth-Supervised Query Flow Matching for Humanoid Whole-Body Loco-Manipulation — https://arxiv.org/abs/2612.01427 (score 6)
 - Data Poisoning Attacks and Defenses to Local Differential Privacy Protocols: A Survey — https://arxiv.org/abs/2612.02541 (score 6)
@@ -55,7 +47,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - HandoffSelect: External Skill Retrieval and World-Model-Guided Selection for Robotic Manipulation — https://arxiv.org/abs/2612.05107 (score 6)
 - Generation of Cryptography Algorithms Using AI Agents — https://arxiv.org/abs/2612.05468 (score 6)
 - PvP: Intent-Conditioned Anomaly Detection Against Tool Poisoning Attacks in Agentic AI — https://arxiv.org/abs/2612.05593 (score 6)
-- Scenario- and Value-Aware Model Scaling for Ad Ranking on Heterogeneous Traffic — https://arxiv.org/abs/2612.00834 (score 4)
 - KuaFu-Credit: Reward-Penalty Decoupling and Turn-Level Differencing for Credit Assignment in Long-Horizon RL with Lifelong User Memory — https://arxiv.org/abs/2612.01942 (score 4)
 - GovernRAG: Governance of Retrieval and Response Generation — https://arxiv.org/abs/2612.02208 (score 4)
 - VMFSTREAM: An Online Memory for Story Discovery That Adapts to the News Stream at Two Time Scales — https://arxiv.org/abs/2612.02360 (score 4)
@@ -68,7 +59,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - PRProducer: Automated Video Creation with a Human-Like Creative Workflow — https://arxiv.org/abs/2612.05608 (score 4)
 - Efficient Business-Controllable Autoregressive Re-ranking for Industrial Recommendation — https://arxiv.org/abs/2612.04447 (score 3)
 - CURE: Coupled User-Grouped Reinforcement Learning for Cross-Domain Recommendation with Non-Overlapping Users — https://arxiv.org/abs/2612.04785 (score 3)
-- EGBO: Execution-Grounded Blueprint Optimization via Reinforcement Learning for RAG — https://arxiv.org/abs/2612.01200 (score 2)
 - Generating Assignments for Domain-Specific Programming Languages with Retrieval-Augmented Generation — https://arxiv.org/abs/2612.02668 (score 2)
 - Web-to-Table: A Comparison of RAG Pipelines for Web-based Table Completion — https://arxiv.org/abs/2612.03623 (score 2)
 - Ontology-RAG: Zero-LLM-Index Subject-Document Ontologies and Receiver-Typed VirtualSet Traversal for Multi-Hop Reasoning — https://arxiv.org/abs/2612.05414 (score 2)
