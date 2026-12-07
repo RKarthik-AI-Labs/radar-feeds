@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-07 (IST)
 
-Generated 2026-12-07 09:05 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 13 new topic matches · 11 other new cs.IR · 42 seen in earlier runs.
+Generated 2026-12-07 09:53 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 13 new topic matches · 11 other new cs.IR · 41 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (13), highest score first
@@ -143,7 +143,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Beyond Query Resampling: Reference-Pool Intervals for System Differences under LLM Relevance Judgments — https://arxiv.org/abs/2612.07802
 - LLM-Enhanced Multi-Hypergraph Diffusion Network for API Recommendation — https://arxiv.org/abs/2612.07840
 
-## Already listed on an earlier day, still inside the look-back window (42)
+## Already listed on an earlier day, still inside the look-back window (41)
 - An Approach to the External Auditing of Query Fan-Out: Derived Queries, Sources, and Observability in Web-Search-Enabled LLM APIs — https://arxiv.org/abs/2612.03698 (score 16)
 - A Legion of Unruly Robots! A Honeypot Audit of Generative AI Chatbot Services' Compliance with robots.txt — https://arxiv.org/abs/2612.05667 (score 14)
 - How soon AI crawlers fetch new pages: a paired comparison with Googlebot — https://arxiv.org/abs/2612.05157 (score 13)
