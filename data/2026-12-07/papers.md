@@ -1,0 +1,47 @@
+# Paper candidates — 2026-12-07 (IST)
+
+Generated 2026-12-07 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 0 new topic matches · 0 other new cs.IR · 52 seen in earlier runs.
+Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
+
+## New papers matching your topics (0), highest score first
+
+## Other new cs.IR papers, title only (0)
+
+## Already listed on an earlier day, still inside the look-back window (52)
+- An Approach to the External Auditing of Query Fan-Out: Derived Queries, Sources, and Observability in Web-Search-Enabled LLM APIs — https://arxiv.org/abs/2612.03698 (score 16)
+- A Legion of Unruly Robots! A Honeypot Audit of Generative AI Chatbot Services' Compliance with robots.txt — https://arxiv.org/abs/2612.05667 (score 14)
+- How soon AI crawlers fetch new pages: a paired comparison with Googlebot — https://arxiv.org/abs/2612.05157 (score 13)
+- From Vendor-Neutral Request to Paid Backend: Procurement Integrity at the Commitment Boundary of AI Coding Agents — https://arxiv.org/abs/2612.02980 (score 11)
+- Copanion: Towards a Trustworthy Autonomous Research Agent — https://arxiv.org/abs/2612.04936 (score 11)
+- AutoCache: Agentic Search for LLM Prefix Cache Compression — https://arxiv.org/abs/2612.03651 (score 10)
+- Scalable Tokenization of Transactional Payment Data for Generative AI Modeling — https://arxiv.org/abs/2612.03736 (score 10)
+- Restricted (Over)view: Audit of Google's and Bing's AI Summaries in the Context of Switzerland's "10 Million Initiative" — https://arxiv.org/abs/2612.03748 (score 10)
+- MMSearchArt: Training Unified Multimodal Deep Research Agents with Scalable Synthetic Task Mixtures — https://arxiv.org/abs/2612.05121 (score 10)
+- Abductive Real-Crash Elicitation for Egocentric Safe Planning — https://arxiv.org/abs/2612.03231 (score 8)
+- RLEF: Reinforcement Learning from Ecosystem Feedback for LLM-Powered Industrial Retrieval — https://arxiv.org/abs/2612.03359 (score 8)
+- Grounded Policy Learning for Computer Use Agents — https://arxiv.org/abs/2612.04357 (score 8)
+- A Survey for LLM Agent Trajectory Analysis: From Failure Attribution to Enhancement — https://arxiv.org/abs/2612.05702 (score 8)
+- StageGate-RSI: Stage-Decoupled Attribution and Statistically Gated Recursive Self-Improvement for Agentic Vulnerability Discovery — https://arxiv.org/abs/2612.06134 (score 8)
+- Rethinking Active Perception with Passive VLMs — https://arxiv.org/abs/2612.03306 (score 7)
+- Prompt Injection as a Systemic Vulnerability in LLM-Based Tools: Threat Models, Empirical Analysis, and Mitigation Strategies — https://arxiv.org/abs/2612.04847 (score 7)
+- DexUnison: A Benchmark and Automated Data Engine for Dexterous Manipulation — https://arxiv.org/abs/2612.03165 (score 6)
+- MetricBridge: Metric State Readout from a Frozen Embodied Model for Multi-Embodiment Manipulation — https://arxiv.org/abs/2612.03290 (score 6)
+- HandoffSelect: External Skill Retrieval and World-Model-Guided Selection for Robotic Manipulation — https://arxiv.org/abs/2612.05107 (score 6)
+- Generation of Cryptography Algorithms Using AI Agents — https://arxiv.org/abs/2612.05468 (score 6)
+- PvP: Intent-Conditioned Anomaly Detection Against Tool Poisoning Attacks in Agentic AI — https://arxiv.org/abs/2612.05593 (score 6)
+- NavOCR: A Dataset Generator for Navigation-Relevant Text Detection in Mobile Robots — https://arxiv.org/abs/2612.03322 (score 4)
+- An artist ranking system based on social media mining — https://arxiv.org/abs/2612.03582 (score 4)
+- Exploratory Decoding: Navigating Continuous Behavioral Spaces for Diverse Open-Ended LLM Generation — https://arxiv.org/abs/2612.03587 (score 4)
+- REAL: A Rubric- and Evidence-driven Agentic Labeling Framework for Search Relevance — https://arxiv.org/abs/2612.03806 (score 4)
+- Good Papers: Telling Which Research Papers Are Worth Reading — https://arxiv.org/abs/2612.04552 (score 4)
+- Are They Really Multi-Agent? Architectures, Claims, and Containers in LangGraph Systems — https://arxiv.org/abs/2612.05071 (score 4)
+- PRProducer: Automated Video Creation with a Human-Like Creative Workflow — https://arxiv.org/abs/2612.05608 (score 4)
+- Efficient Business-Controllable Autoregressive Re-ranking for Industrial Recommendation — https://arxiv.org/abs/2612.04447 (score 3)
+- CURE: Coupled User-Grouped Reinforcement Learning for Cross-Domain Recommendation with Non-Overlapping Users — https://arxiv.org/abs/2612.04785 (score 3)
+- Web-to-Table: A Comparison of RAG Pipelines for Web-based Table Completion — https://arxiv.org/abs/2612.03623 (score 2)
+- Ontology-RAG: Zero-LLM-Index Subject-Document Ontologies and Receiver-Typed VirtualSet Traversal for Multi-Hop Reasoning — https://arxiv.org/abs/2612.05414 (score 2)
+- HAFAR: Hallucination-Aware Filtering and Augmentation Refinement for LLM-Augmented Recommender Systems — https://arxiv.org/abs/2612.05834 (score 2)
+- Hierarchical Conditional Transition Memory for Generative Recommendation — https://arxiv.org/abs/2612.03251 (score 1)
+- Hypergraph Reasoning and Clustering-based Aspect Enhancement for Explainable Recommendation — https://arxiv.org/abs/2612.03416 (score 1)
+- ENCORE: Private Retrieval Beyond Vector Similarity — https://arxiv.org/abs/2612.03596 (score 1)
