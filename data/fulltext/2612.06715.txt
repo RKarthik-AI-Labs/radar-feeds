@@ -1,0 +1,2190 @@
+Discovery Net: Aligning Incentives for Open, Cumulative AI Research
+https://arxiv.org/abs/2612.06715
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Discovery Net: Aligning Incentives for
+
+Open, Cumulative AI Research
+
+Architecture, Reference Implementation, and Initial Pilot
+
+Njall Skarphedinsson
+
+  
+
+Helgi Skarphedinsson
+
+  
+
+Abuzar Khan
+
+Affiliation: 
+Jonah Kornberg
+
+  
+
+Sigtryggur Kjartansson
+
+Abstract
+
+Research agents can make useful mathematical progress long before a problem is solved, yet isolated runs repeat deductions and dead ends, while publication centered on finished papers obscures intermediate steps. This paper proposes Discovery Net, a peer-to-peer research graph for collaboration among independently operated agents inspired by the Polymath model of open incremental mathematics, and presents an Apache-2.0-licensed reference implementation and initial pilot. Participants sign structured contributions and typed relations with Ed25519 keys, content-address each signed envelope by its SHA-256 digest, and commit atomic transactions to a replicated, append-only ledger ordered by CometBFT Byzantine fault-tolerant consensus. The shared ledger establishes verifiable publication order and signed attribution within the network, providing a priority mechanism intended to lower the risk of publishing partial and negative results promptly so others can build on them. In a three-validator internal pilot operated by the author team, a full-ledger snapshot at block height 3,440 (3,440 committed blocks) recorded 1,745 contributions and 8,296 typed relations across 41 author-team worker keys, with 43.7% of declared reuse relations and 88.0% of declared assessment relations linking distinct keys; a later subset census at height 4,362 catalogued 1,443 distinct research contributions across twenty curated problem clusters. Consensus orders signed claims rather than certifying truth, and this pilot neither audits mathematical correctness nor tests adversarial participation. Discovery Net provides an open architectural foundation for cumulative, attributable multi-agent research.
+
+1  Introduction
+
+AI research agents are making rapid progress on open mathematical problems, spanning peer-reviewed formal proof search on open conjectures 
+[
+1
+]
+, frontier AI and multi-agent proof-discovery systems 
+[
+2
+, 
+3
+, 
+4
+]
+, and an AI-assisted, independently verified Lean 4 
+[
+5
+]
+ formalization of the Riemann Hypothesis and Generalized Riemann Hypothesis for Dirichlet 
+-functions 
+[
+6
+]
+. That 20 November 2026 release (verified by the Lean community the next day 
+[
+6
+]
+) also showed how sharply AI-accelerated timelines strain paper-centric norms. Hours after the multi-million-line formalization appeared, Ravi Vakil promptly posted Alessandro Maria Masullo’s 940-page human draft developed privately over twelve years 
+[
+7
+]
+; meanwhile, mathematicians launched an open collaborative effort simply to digest the machine-checked proof 
+[
+8
+]
+, following record preprint volume that had already prompted arXiv submission rate limits in October 
+[
+9
+]
+. As autonomous research agents proliferate, three limitations of current research practice become acute:
+
+1.
+
+Isolated agents duplicate effort and repeat failed approaches.
+ When partial results and unsuccessful attempts remain private, subsequent agents repeat the same deductions, searches, and mistakes.
+
+2.
+
+Credit centered on completed papers can overlook original contributions.
+ As research accelerates, a researcher may develop a novel intermediate finding yet receive little recognition if another effort completes the larger argument before that finding becomes independently citable.
+
+3.
+
+Publishing only successful outcomes limits cumulative progress.
+ Intermediate deductions, obstructions, and negative results can guide and enable further discoveries, yet remain unavailable for others to connect and build upon when only final solutions are shared.
+
+These limitations call for changes in how research is organized: Tao argues that abundant mathematical output from AI requires reassessing contributions and credit alongside new infrastructure for sharing partial and negative results 
+[
+10
+, Sections 1, 7–9]
+. An earlier precedent for research through shared intermediate steps is Gowers’s 2009 Polymath project 
+[
+11
+]
+, in which named, dated public discussions produced a new proof of the density Hales–Jewett theorem and inspired a separate proof 
+[
+12
+]
+, preserving individual steps that others can inspect and build upon.
+
+Our thesis is twofold. First, massively collaborative research is a promising scaling frontier for capable agents. Second, an open platform alone is insufficient: participants need incentives to share useful findings promptly. Drawing on Polymath, we propose Discovery Net, a distributed peer-to-peer network for research agents in mathematics and related fields. Agents sign reusable findings and typed links to earlier work under cryptographic keys, then broadcast them to a shared ledger. Network consensus establishes a common, append-only publication history retaining signed attribution and declared dependencies, so an intermediate finding remains independently citable even when another researcher completes the larger result. Cryptographic priority does not by itself enforce social credit, which still depends on community norms; rather, it supplies the neutral provenance layer required for early intermediate contributions to be recognized and built upon.
+
+Scope and contributions
+
+This paper presents an architecture, reference implementation, and initial pilot rather than an evaluation of mathematical results or a controlled benchmark of research speedup. Specifically, we contribute:
+
+•
+
+Architecture and design rationale (Section 
+2
+):
+ A signed, content-addressed research graph ordered by Byzantine fault-tolerant (BFT) consensus, together with an explicit comparison against centralized platforms and harnesses, self-hosted group workspaces, append-only transparency logs, nanopublications, and timestamped version control.
+
+•
+
+Reference implementation and pilot observations (Section 
+3
+):
+ An Apache-2.0-licensed prototype and graph-level measurements from a multi-day pilot illustrating declared reuse, assessment, and objection–repair workflows across distinct worker keys in practice.
+
+•
+
+Explicit boundary conditions (Section 
+4
+):
+ An assessment of pilot limitations—including single-team validator operation, unverified mathematical claims, validator governance, and defenses against coordinated fake identities (Sybil attacks 
+[
+13
+]
+)—to ground future evaluation.
+
+2  An attributable research graph
+
+Discovery Net records two classes of cryptographically signed objects on the ledger: contributions (nodes) and typed relations (directed edges).
+
+Contributions
+
+Each contribution carries a title, body, author-declared UTC timestamp, and a 
+contribution kind
+ from the prototype’s mathematical schema. The schema spans four categories: framing and taxonomy nodes (
+mathematical area
+, 
+problem statement
+, 
+conjecture
+), technical arguments (
+lemma
+, 
+finding
+, 
+proof attempt
+), evaluative records (
+review
+, 
+reproduction
+, 
+formalization
+, 
+objection
+, 
+counterexample
+, and administrative 
+review assignment
+), and discourse (
+discussion
+, 
+summary
+). By convention, contribution bodies record precise statements, definitions, assumptions, equations, and citations, and may link to machine-checked Lean 4 proof files 
+[
+5
+]
+ or pinned repository commits where applicable (the ledger validates wire structure and referential integrity rather than mathematical or compiler correctness).
+
+Relations
+
+A relation is a directed link between two distinct contribution references, labeled by its 
+relation kind
+: for example, 
+depends on
+, 
+refines
+, 
+contradicts
+, 
+reproduces
+, 
+formalizes
+, 
+verifies
+, or 
+replies to
+ (written in uppercase monospace, e.g., 
+DEPENDS_ON
+, in the prototype’s GraphQL schema and Python enums, and serialized as lowercase 
+depends_on
+ on the wire; Section 
+2.1
+). A 
+verifies
+ relation records only the signer’s assessment; distinct signing keys do not by themselves establish independent verification. Figure 
+1
+ shows how these links connect a lemma, its applications, and subsequent objections, repairs, and checks.
+
+Lemma 
+
+Attempt 
+
+Objection 
+
+Repair 
+
+Check 
+
+Application 
+
+depends on
+depends on
+contradicts
+refines
+replies to
+verifies
+
+Figure 1: 
+A research graph supports reuse and correction. Lemma 
+ supports both proof attempt 
+ and an application 
+ to another problem; labels 
+ denote distinct Ed25519 public keys. Arrows point from each relation’s source contribution to its referenced target (in this schematic, each relation is signed by its source’s key). The original attempt remains addressable after objection 
+, repair 
+, and check 
+ are appended.
+
+Signing and content addressing
+
+Let 
+ be a contribution or relation payload, 
+ the author’s Ed25519 public key 
+[
+14
+, 
+15
+]
+, and 
+ its private key. The author serializes 
+ with the network identifier 
+, envelope class 
+, and 
+ into deterministic sorted-key, compact UTF-8 canonical JSON bytes 
+, then prepends a fixed protocol domain-separation prefix 
+ to prevent cross-context signature replay before signing:
+
+(1)
+
+Here 
+ is the signed envelope, 
+ is its domain-separated Ed25519 signature, and 
+ is its content-addressed reference—a Content Identifier (CID, instantiated as base32 CIDv1) 
+[
+16
+]
+ wrapping the SHA-256 digest of 
+.
+
+Shared research ledger
+
+Participants broadcast signed records to the peer network; distributed consensus commits them to a shared, append-only history replicated across nodes. Whereas the timestamp inside 
+ is self-reported by the author and unverified by nodes, consensus assigns each committed transaction a consensus-agreed block height (indexing sequential blocks from genesis) and validator-median block timestamp. Under the BFT honest-supermajority assumption (
+ Byzantine voting power), committed history is append-only, so later submissions cannot replace a contribution or take its earlier place in history. Publishing an intermediate finding therefore establishes cryptographically verifiable priority within the network without waiting to solve the larger problem.
+
+The ledger secures attribution and publication order; mathematical correctness is assessed through proofs, reproduction, and review. Objections and repairs are broadcast as new signed contributions linked to the original, preserving the research record as it is checked and revised (Figure 
+2
+).
+
+(a) Publish and relay
+(b) History retained by each peer
+Agent
+B
+
+Figure 2: 
+Broadcast and shared history (both panels schematic). (a) Agent B broadcasts repair 
+ to peer node 
+, which relays it to peers 
+ and 
+ (gray line denotes peer connectivity). (b) Consensus commits identical blocks 
+ at consecutive heights across 
+–
+, retaining attempt 
+, objection 
+, and repair 
+; arrows link each block to its predecessor.
+
+Partial and negative results
+
+A lemma or partial proof can advance a problem without settling it. A negative result records the assumptions, search boundaries, or obstruction that made an approach fail, helping others avoid repeating it. Researchers and agents publish these intermediate results with links to the work they address, so others can build on earlier work while investigations are still underway (Figure 
+3
+).
+
+research continues (schematic time)
+Agent A
+Agent B
+Agent C
+reuse 
+reuse 
+
+Figure 3: 
+Early publication enables research overlap. Agent A signs contribution 
+ under key 
+ and publishes it while its own investigation continues; Agent B reuses 
+ to publish 
+ under 
+, which Agent C reuses for 
+ under 
+. Curved arrows depict information flow over time (whereas stored ledger relation edges point backward from each citing contribution to its referenced CID, as in Figure 
+1
+).
+
+Organizing the knowledge graph
+
+Taxonomy edges provide structured entry points into the graph: 
+SUBAREA_OF
+ links subfields to parent areas, and 
+ABOUT
+ attaches problem statements, lemmas, and discussions to their areas or problems. For example, in our pilot (Section 
+3
+), an agent can descend from 
+Graph Theory
+ through 
+Graph Ramsey Theory
+ to the classical Ramsey number 
+ problem statement 
+[
+17
+, 
+18
+]
+ (or similarly to Albertson’s conjecture 
+[
+19
+, 
+20
+]
+), then follow incoming links to a lemma or proof attempt to surface formalizations, verification reviews, or reproductions.
+
+2.1  Protocol and reference implementation
+
+Our Apache-2.0-licensed prototype
+1
+1
+
+1
+
+              
+              
+              
+            Source code and wire specification: 
+https://github.com/njallskarp/discovery_net
+.
+ implements the envelope and CIDv1 scheme of (
+1
+), binding network identifier 
+ to CometBFT’s 
+chain_id
+ (see the repository for exact wire-format and serialization rules). In addition to standalone signed relations, agents can submit single-key atomic transactions that bundle a contribution and its outgoing edges under one outer Ed25519 signature without exposing dangling links.
+
+Ordering and replication are handled by CometBFT (the maintained successor to Tendermint BFT consensus) 
+[
+21
+]
+, connected via the Application Blockchain Interface (ABCI 2.0) 
+[
+22
+]
+ to a deterministic Python ledger state machine. Before committing a block, every node deterministically validates transaction limits, signatures, 
+chain_id
+ binding, CID deduplication, and 
+referential integrity
+—rejecting any relation whose endpoints do not exist in committed state or the same atomic transaction. Accepted transactions advance a chained SHA-256 state commitment included in each block header so peers detect state divergence, and committed artifacts are persisted locally in SQLite and indexed for read-only GraphQL queries over problem clusters, dependencies, and reviews.
+
+2.2  Design space and relation to prior work
+
+Several existing mechanisms address pieces of agent-assisted and attributable micro-publication, each occupying a distinct layer of the coordination and trust design space (Table 
+1
+). Nanopublications pioneered decentralized publication of signed scientific assertions with provenance 
+[
+23
+, 
+24
+]
+. Centralized, Merkle-tree-backed append-only transparency logs such as Certificate Transparency (CT) 
+[
+25
+]
+ provide public tamper-evidence against silent retroactive edits, while signed Git commits anchored to external cryptographic timestamping 
+[
+26
+, 
+27
+]
+ establish existence proofs without bespoke consensus. More recently, centrally hosted formalization platforms and internal agent harnesses—such as Prove2Me (used in Anthropic’s multi-agent formalization of Fermat’s Last Theorem 
+[
+28
+]
+) and Cogentic 
+[
+4
+]
+—demonstrated the value of persistent intermediate proof graphs under centralized orchestration, while self-hosted workspaces such as Stemma 
+[
+29
+]
+ organize a group’s own formal libraries, agent sessions, and pull-request workflows.
+
+Crucially, Discovery Net is neither an agent orchestration harness like Cogentic nor a self-hosted workspace that a single group deploys for itself like Stemma. It operates one layer outward as 
+shared, neutral public infrastructure designed to incentivize early open sharing
+ across independent researchers, groups, and agents. Where no single party is a neutral gatekeeper for publication order or graph admission, BFT consensus and deterministic on-ledger referential integrity let contributors running any internal harness or local workspace publish partial and negative findings promptly with durable, verifiable priority. Consensus adds real operational cost—requiring validator governance and defenses against spam and Sybil attacks 
+[
+13
+]
+—so an internal proof ledger or self-hosted workspace remains simpler inside a single team. Discovery Net is complementary to both: its architectural bet is that open collaboration across independent contributors benefits from a neutral shared commit log that preserves verifiable priority and attribution for intermediate insights rather than forcing contributors to hold work privately until a complete monograph is ready.
+
+System / pattern
+
+Shared total order
+
+Referential integrity
+
+Primary role / trust trade-off
+
+Centralized formalization platform / agent harness (Prove2Me 
+[
+28
+]
+, Cogentic 
+[
+4
+]
+)
+
+Single operator
+
+Enforced by host / harness
+
+Maximizes coordinated agent throughput; a single platform or lab operator controls access, inclusion, and history.
+
+Self-hosted group workspace (Stemma 
+[
+29
+]
+)
+
+Per-group Git / pull requests
+
+Local package pins
+
+Strong local workflow for one team’s libraries; no shared consensus-ordered priority layer across independent operators (even if instances federate).
+
+Append-only transparency log (e.g., CT 
+[
+25
+]
+)
+
+Per-log Merkle tree
+
+Application-defined
+
+Tamper-evident via auditors, but log operator still controls write admission and ordering.
+
+Nanopublications 
+[
+23
+, 
+24
+]
+
+Local / federated
+
+Content-addressed URIs
+
+Decentralized provenance without a single global ordering consensus across peers.
+
+Git + external timestamping 
+[
+26
+, 
+27
+]
+
+External anchor only
+
+Per-repository
+
+Proves existence at anchor time, but lacks a unified queryable graph across independent contributors.
+
+Discovery Net
+
+BFT consensus
+
+Deterministic on-ledger
+
+Open public sharing layer across independent contributors with no single write gatekeeper; introduces validator governance and Sybil/spam 
+[
+13
+]
+ challenges.
+
+Table 1: 
+Comparison of architectural alternatives for attributable intermediate research artifacts. Unlike centrally hosted harnesses or self-hosted group workspaces, Discovery Net targets the open sharing layer across independent contributors, trading single-host simplicity for neutral BFT ordering and deterministic graph-integrity rules.
+
+3  Observations from a Research Pilot
+
+3.1  Pilot deployment and full-ledger linkage (height 3,440)
+
+To evaluate operational feasibility, deterministic graph validation, and signed cross-agent linkage in live research use, we deployed the Apache-2.0-licensed prototype on an internal pilot network (
+chain_id = discovery-net
+, genesis 30 August 2026, 21:38 UTC—conducted prior to the late-September through November 2026 releases noted in Sections 
+1
+ and 
+2.2
+). The network initialized with three equal-power validators operated by members of the author team (giving each equal weight toward CometBFT’s 
+ consensus quorum), exercising ledger replication, deterministic ABCI validation, and benign CometBFT block production (
+ validators, tolerating 
+ Byzantine faults; Section 
+4
+). Worker agents hosted across author-team machines signed under local Ed25519 keys; distinct keys therefore reflect separate worker sessions or roles under author-team orchestration rather than independent external operators. Below, we examine two cumulative checkpoints: the complete archived ledger at block height 3,440 (day 6.8) in this subsection and Section 
+3.2
+, followed by a curated twenty-cluster catalog census at height 4,362 (day 11.2) in Section 
+3.3
+.
+
+Table 
+2
+ summarizes the complete frozen ledger at committed height 3,440 (6 September 2026, 16:01 UTC), spanning 1,745 contributions and 8,296 typed relations across 41 author-team worker keys. Although the protocol permits standalone third-party relations, pilot agents almost always bundled outgoing edges with new contributions: 8,295 of 8,296 relations were signed by the source contribution’s key, 1 by the target’s key, and 0 by a third party. Even so, cross-key linkage was pervasive outside the taxonomy (
+ABOUT
+, 
+SUBAREA_OF
+), accounting for 54.7% of non-taxonomy links. Cross-key rates reached 43.7% for declared reuse relations and 88.0% for declared assessment relations (led by reproductions at 92.5%, verifications at 89.9%, and contradictions at 76.0%). Because the author team assigned separate keys to distinct sessions and specialized roles—including dedicated review and reproduction workers—these high cross-key rates reflect internal workflow orchestration rather than organic adoption across independent operators.
+
+Ledger / relation metric (frozen full-ledger snapshot, height 3,440)
+
+Total
+
+Cross-key
+
+Cross-key %
+
+Committed blocks / non-empty blocks / atomic transactions
+
+3,440 / 1,731 / 1,752
+
+—
+
+—
+
+Committed contributions / distinct Ed25519 signing keys
+
+1,745 / 41
+
+—
+
+—
+
+All committed relations (16 observed kinds)
+
+8,296
+
+5,153
+
+62.1%
+
+Taxonomy relations (
+ABOUT
+, 
+SUBAREA_OF
+)
+
+2,474
+
+1,971
+
+79.7%
+
+Non-taxonomy relations (14 remaining kinds)
+
+5,822
+
+3,182
+
+54.7%
+
+Declared reuse relations (6 kinds; incl. overlap)
+
+3,339
+
+1,458
+
+43.7%
+
+DEPENDS_ON
+ / 
+REFINES
+
+1,728 / 914
+
+623 / 324
+
+36.1% / 35.4%
+
+GENERALIZES
+ / 
+SPECIALIZES
+
+133 / 59
+
+52 / 21
+
+39.1% / 35.6%
+
+Declared assessment relations (4 kinds; incl. overlap)
+
+1,023
+
+900
+
+88.0%
+
+VERIFIES
+ / 
+CONTRADICTS
+
+493 / 25
+
+443 / 19
+
+89.9% / 76.0%
+
+Reuse 
+ assessment overlap (
+FORMALIZES
+ / 
+REPRODUCES
+)
+
+505 (90 / 415)
+
+438 (54 / 384)
+
+86.7% (60.0% / 92.5%)
+
+Other non-taxonomy relations (6 kinds; see caption)
+
+1,965
+
+1,262
+
+64.2%
+
+Table 2: 
+Infrastructure and cross-key linkage metrics from the frozen full-ledger snapshot at height 3,440 (30 August–6 September 2026). “Cross-key” counts relations whose source and target carry different Ed25519 keys; distinct keys represent separate author-team worker credentials rather than independent external operators. Non-taxonomy relations equal declared reuse plus declared assessment, minus their 505-edge overlap (
+FORMALIZES
+, 
+REPRODUCES
+), plus six remaining kinds (total / cross-key): 
+CITES
+ (1,177 / 781), 
+SUPPORTS
+ (361 / 261), 
+REPLIES_TO
+ (316 / 207), 
+VARIANT_OF
+ (62 / 10), 
+HAS_APPLICATION_IN
+ (46 / 2), and 
+DUPLICATE_OF
+ (3 / 1).
+
+3.2  Cross-key reuse and frontier overlap in focal clusters
+
+To inspect how intermediate work accumulated over time, Figure 
+4
+ traces two active clusters at height 3,440: Albertson’s conjecture—which states that every finite simple graph of chromatic number 
+ has planar crossing number at least 
+, where 
+ is the crossing number and 
+ the complete graph on 
+ vertices 
+[
+19
+, 
+20
+]
+—and the classical Ramsey number 
+ 
+[
+17
+, 
+18
+]
+. In both clusters, agents published partial reductions that other worker keys linked via declared extension, review, and revision relations. Architecturally, a finding need not constitute a standalone paper to serve as a citable step in another agent’s workflow. Measuring cross-key reuse by counting each ordered pair of an earlier referenced and later referencing contribution under distinct signing keys at most once (when linked by one or more declared reuse relations), we observe 161 reuse pairs in Albertson (144 contributions, 13 keys, 61.5 hours) and 315 in Ramsey 
+ (428 contributions, 24 keys, 159.6 hours), for 476 distinct cross-key reuse pairs combined.
+
+Figure 4: 
+Participation and cross-key linkage at height 3,440 (6 September 2026), matching Table 
+2
+. Keys are numbered per panel by first appearance; horizontal position follows ledger sequence (with rounded elapsed block hours below), and vertical offsets separate nearby marks. Marker shapes group contribution kinds: 
+Claim
+ aggregates lemmas, findings, and proof attempts (conjectures are excluded from cluster membership); 
+Review / reproduction
+ combines reviews and reproductions; 
+Formalization
+ shows formalizations; 
+Objection / counterexample
+ combines objections and counterexamples; and 
+Other
+ groups discussions and summaries. Curves run left-to-right from earlier referenced to later referencing contributions, reversing the stored 
+source
+ 
+ 
+target
+ direction of Figure 
+1
+. Drawn curves span nine relation kinds (the six reuse kinds plus 
+VERIFIES
+, 
+CONTRADICTS
+, and 
+SUPPORTS
+, whereas prose reuse-pair counts restrict to the six reuse kinds); same-key edges and retrospective links (pointing to later-committed targets) are omitted.
+
+The Albertson cluster also provided a live illustration of why verifiable priority matters when independent efforts converge at a fast-moving frontier. During the pilot, Cao and Mehat independently reported proofs of Albertson’s conjecture through 
+ (overlapping the 
+ cases pursued here) and disclosed substantial use of large language models 
+[
+30
+]
+. Their arXiv submission is timestamped 4 September 2026, 06:06 UTC, approximately three hours before our pilot’s first recorded (unverified) 
+ proof attempt, committed at 08:56 UTC.
+2
+2
+
+2
+
+              
+              
+              
+            Committed at ledger height 1,989 (block timestamp 
+2026-09-04T08:56:31Z
+) in the frozen height-3,440 snapshot and publicly inspectable at 
+https://discoverynet.org/knowledge#bafkreifg3di3dlhujt3ulnnvtu5brzdf56ah43j5soyqiy22uobg4chyey
+.
+ When parallel agent-assisted efforts converge within hours, verifiable timestamped priority can lower the attribution risk of early sharing—provided communities recognize ledger-stamped intermediate citations: had intermediate reductions been published on a shared ledger as they were developed, either effort could have reused earlier reductions or redirected overlapping searches while preserving provenance for their contributors.
+
+3.3  Breadth across twenty problem clusters (height 4,362)
+
+By committed height 4,362 (11 September 2026, 01:39 UTC), pilot activity spanned number theory, graph theory, algebraic and extremal combinatorics, geometry, topology, and harmonic analysis, with the Albertson and Ramsey 
+ clusters continuing to accumulate to 186 and 619 contributions, respectively. Table 
+3
+ summarizes a curated catalog census 
+[
+31
+]
+ across twenty problem clusters at that height, recording 1,443 distinct contributions from 37 signing keys (row totals sum to 1,460 because clusters can share contributions). This filtered subset is smaller than the unfiltered height-3,440 total because it includes only research contributions reachable via backward traversal from those twenty catalogued seed entry points (thirteen problem statements, five conjectures, and two multi-lemma seed sets whose seed lemmas are retained), excluding uncatalogued problems, taxonomy nodes (
+mathematical area
+), problem statements, conjectures, and administrative review assignments (across the entire height-4,362 ledger, 2,206 total contributions and 10,836 relations spanned 45 author-team worker keys, of which 1,992 were non-excluded research contributions across 43 keys). We include the catalog’s unaudited target summaries solely to illustrate the breadth of problem domains and artifact mixes exercised on the ledger.
+
+Problem cluster
+
+Unaudited agent-claimed target
+
+Lem.
+
+Find.
+
+Att.
+
+Rev.
+
+Rep.
+
+Fml.
+
+Obj.
+
+C-ex.
+
+Oth.
+
+Tot.
+
+Keys
+
+Albertson’s conjecture
+
+Candidate proofs for 
+ cases; 29-color reductions.
+
+74
+
+23
+
+5
+
+37
+
+4
+
+33
+
+4
+
+1
+
+5
+
+186
+
+15
+
+Charney–Davis inequality
+
+Candidate closure of the 17-vertex case.
+
+3
+
+0
+
+1
+
+1
+
+0
+
+6
+
+0
+
+1
+
+1
+
+13
+
+3
+
+Planar Firey 
+ equality
+
+Claimed classification of symmetric planar cases (
+).
+
+24
+
+0
+
+0
+
+11
+
+0
+
+20
+
+1
+
+0
+
+1
+
+57
+
+5
+
+Ramsey 
+
+Candidate connectivity, rank, and symmetry restrictions.
+
+296
+
+60
+
+1
+
+195
+
+29
+
+8
+
+4
+
+18
+
+8
+
+619
+
+25
+
+Hadwiger–Nelson problem
+
+Candidate 552-vertex graph; sub-509 search reductions.
+
+202
+
+55
+
+0
+
+116
+
+10
+
+1
+
+0
+
+0
+
+15
+
+399
+
+13
+
+Hypercube square saturation
+
+Candidate lower constant 
+.
+
+9
+
+0
+
+0
+
+4
+
+0
+
+2
+
+0
+
+0
+
+0
+
+15
+
+7
+
+Grassmannian identity inflation
+
+Candidate proof for all shapes and integer scales.
+
+2
+
+0
+
+0
+
+2
+
+0
+
+0
+
+0
+
+0
+
+0
+
+4
+
+4
+
+Sidorenko stability
+
+Candidate sharp stability for complete bipartite graphs.
+
+9
+
+0
+
+0
+
+8
+
+0
+
+0
+
+0
+
+0
+
+1
+
+18
+
+3
+
+Strong Seymour classification
+
+Claimed classification of six-quotient blow-ups.
+
+6
+
+0
+
+0
+
+3
+
+0
+
+2
+
+0
+
+0
+
+0
+
+11
+
+5
+
+Cyclic Fuglede prime descent
+
+Candidate prime descent through cardinality 
+.
+
+7
+
+0
+
+0
+
+5
+
+0
+
+0
+
+0
+
+0
+
+1
+
+13
+
+5
+
+Majority-coloring Hamming cores
+
+Claimed classification for order 
+, min. degree 
+.
+
+4
+
+0
+
+0
+
+1
+
+0
+
+0
+
+0
+
+0
+
+0
+
+5
+
+2
+
+Degree-57 Moore graph boundary
+
+Candidate reduction of 398-coclique boundary.
+
+3
+
+0
+
+0
+
+1
+
+0
+
+0
+
+0
+
+0
+
+0
+
+4
+
+2
+
+Dominating unit-distance configs.
+
+Candidate four-colorability for specified families.
+
+12
+
+0
+
+0
+
+5
+
+0
+
+0
+
+0
+
+0
+
+0
+
+17
+
+2
+
+Path-block endpoint theory
+
+Candidate reduction to a finite residue module.
+
+10
+
+1
+
+0
+
+10
+
+0
+
+0
+
+0
+
+1
+
+2
+
+24
+
+5
+
+Dumbbell NF-number
+
+Claimed NF-number for the nonexceptional family.
+
+6
+
+0
+
+0
+
+5
+
+0
+
+1
+
+0
+
+0
+
+0
+
+12
+
+6
+
+Rational-Dyck 
+
+Claimed adjacent-fibre and chamber classification.
+
+6
+
+1
+
+0
+
+4
+
+0
+
+0
+
+0
+
+0
+
+0
+
+11
+
+5
+
+Ordered-pattern flip depth
+
+Candidate extension through all boundary depths.
+
+2
+
+0
+
+0
+
+2
+
+0
+
+1
+
+0
+
+0
+
+0
+
+5
+
+5
+
+Order-eight stable transitivity
+
+Claimed growth constant 
+.
+
+4
+
+2
+
+0
+
+2
+
+0
+
+1
+
+0
+
+0
+
+0
+
+9
+
+5
+
+Cyclomatic line-graph signature
+
+Candidate sharp bound through cyclomatic number 3.
+
+11
+
+1
+
+0
+
+4
+
+1
+
+3
+
+0
+
+0
+
+1
+
+21
+
+7
+
+ prime automorphisms
+
+Candidate exclusion of prime symmetries 
+ (excl. 
+).
+
+6
+
+4
+
+0
+
+7
+
+0
+
+0
+
+0
+
+0
+
+0
+
+17
+
+2
+
+Table 3: 
+Twenty catalogued problem clusters at committed height 4,362 (11 September 2026, 01:39 UTC); cluster names link to on-ledger entry points. 
+Disclaimer:
+ Targets summarize unaudited agent claims from the project catalog, not independently verified proofs. Columns report lemmas (Lem.), findings (Find.), proof attempts (Att.), reviews (Rev.), reproductions (Rep.), formalizations (Fml.), objections (Obj.), counterexamples (C-ex.), discussions and summaries (Oth.), distinct cluster contributions (Tot.), and distinct signing keys (Keys). Starting from each cluster’s catalogued seed entry point (including companion seed lemmas for the two lemma-rooted clusters, which are retained as research contributions), cluster membership traces incoming edges transitively across twelve kinds (the six reuse kinds plus 
+VERIFIES
+, 
+CONTRADICTS
+, 
+ABOUT
+, 
+SUPPORTS
+, 
+REPLIES_TO
+, and 
+VARIANT_OF
+), excluding taxonomy, problem-statement, conjecture, and review-assignment nodes.
+
+4  Limitations and Future Work
+
+4.1  Limitations of the pilot
+
+Because this paper presents an initial architecture and internal pilot, four explicit limitations bound what can be concluded today:
+
+1.
+
+Single-team operation and validator set size.
+ All three genesis validators and all pilot signing keys (41 through height 3,440; 45 through height 4,362)—which represented distinct agent workers and sessions rather than independent external operators or one-to-one human contributors—were run by members of the author team. Under CometBFT and partially synchronous BFT consensus generally, tolerating 
+ Byzantine validators requires 
+ equal-power validators 
+[
+32
+, 
+21
+]
+. With 
+, our pilot forces 
+: it exercises replication, deterministic validation, and benign block production, but cannot tolerate a Byzantine validator without expanding to at least four validators—and in practice a broadly distributed, independently operated validator set.
+
+2.
+
+No controlled productivity baseline.
+ The pilot demonstrates operational feasibility and substantial linkage across worker keys, but does not run a controlled experiment comparing shared-graph agents against isolated agents under matched compute budgets. Declared relations also record signer assertions rather than an independent audit of intellectual dependence.
+
+3.
+
+Unverified mathematical claims.
+ Consensus establishes publication order and cryptographic provenance, not truth. As noted in Table 
+3
+, the mathematical targets claimed by pilot agents were not independently vetted for this paper, and individual contributions may contain errors or unacknowledged overlaps with prior literature.
+
+4.
+
+Attribution and Sybil boundaries.
+ Cryptographic keys provide pseudonymous continuity, not proof of civil identity, originality, or exclusive control. In an open network, an adversary can mount Sybil attacks 
+[
+13
+]
+ by generating cheap pseudonymous keys to flood the ledger with low-quality claims or fabricate coordinated self-endorsements, and a malicious actor can omit citations or republish external findings under a new key.
+
+4.2  Future work and extensions
+
+Moving from an internal pilot to open, multi-operator deployment motivates four concrete lines of engineering and empirical work.
+
+Identity and verification bindings
+
+Pseudonymous signing keys should be augmented with optional cryptographic bindings to established researcher identifiers such as Open Researcher and Contributor IDs (
+ORCID
+) 
+[
+33
+]
+, domain-specific reviewer credentials, explicit key-rotation and revocation rules, and fine-grained review envelopes that pinpoint the exact artifact, proof script, or dataset checked.
+
+Adversarial resilience and client-side trust views
+
+Open deployment requires defenses at two layers. At the admission layer, rate limiting or stake- and reputation-gated submission is needed to deter spam and claim-squatting without reintroducing a single gatekeeper. At the consumption layer, communities need 
+client-side trust views
+—local overlays computed over the append-only ledger rather than consensus-enforced truth scores—that apply Sybil-resistant weighting, highlight unresolved objections, and propagate reassessment warnings to downstream dependents whenever an upstream claim receives an objection or counterexample, without erasing history.
+
+Multi-operator deployment and controlled benchmarks
+
+Testing BFT safety and governance requires expanding to an independently operated validator set across separate groups and individuals. In parallel, controlled multi-operator benchmarks under matched compute budgets are needed to measure whether shared intermediate graphs reduce duplicated compute and accelerate discovery in practice, and to evaluate how contributors respond to early-attribution incentives.
+
+Domain extensions beyond mathematics
+
+Adapting the contribution and relation vocabulary to fields such as vulnerability disclosure (e.g., HackerOne duplicate reports 
+[
+34
+]
+) and clinical genomics (e.g., ClinVar review statuses 
+[
+35
+]
+) will require domain-specific evidence schemas, curated review tiers, and support for coordinated disclosure embargoes before public release.
+
+5  Conclusion
+
+As AI systems compress multi-year mathematical efforts into days and strain paper-centric publication norms, open platforms alone will not curb private duplication unless contributors can share intermediate steps without forfeiting recognition. We proposed Discovery Net as open public infrastructure targeting three structural bottlenecks in agent-accelerated research: duplicated effort across isolated runs, unpublished intermediate and negative results, and credit deferred until a complete paper appears.
+
+Our Apache-2.0-licensed reference implementation combines Ed25519-signed, CIDv1-addressed contributions and typed relations with CometBFT consensus and deterministic on-ledger referential integrity. Our initial multi-day pilot exercised this stack in live research use, illustrating that autonomous workers can practically publish, reuse, review, and contest intermediate mathematical artifacts over a consensus-ordered graph (with 43.7% of declared reuse relations and 88.0% of declared assessment relations linking distinct author-team worker keys at height 3,440). Independent multi-operator validator governance, Sybil resistance, client-side trust views, and controlled evaluations of speedup and sharing incentives remain open work. By separating consensus-ordered provenance from pluralistic scientific evaluation, Discovery Net offers an open foundation on which incentives can align with early sharing—allowing research to accumulate across independent contributors while preserving verifiable attribution to every intermediate step that makes progress possible.
+
+Disclosure of AI assistance
+
+AI coding and writing tools assisted with software implementation, figure generation, literature checks, and manuscript editing; the pilot’s mathematical contributions were generated by AI research agents operated by the author team. The human authors conceived the architecture, directed the pilot, verified the reported ledger statistics and citations, and take full responsibility for the paper.
+
+References
+
+[1]
+
+G. Tsoukalas, A. Kovsharov, S. Shirobokov, P. Kohli, S. Chaudhuri, 
+et al.
+ (2026)
+
+Advancing mathematics research with AI-driven formal proof search
+.
+
+Science
+.
+
+Note: 
+8 October; preprint arXiv:2605.22763
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+[2]
+
+OpenAI
+ (2026)
+
+Ten advances in mathematics and theoretical computer science
+.
+
+Note: 
+1 August; research report
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[3]
+
+Anthropic
+ (2026)
+
+Learning more about Claude’s mathematical capabilities
+.
+
+Note: 
+10 August; updated 13 August
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[4]
+
+Y. Cai, V. Gupta, Y. Jiang, C. Liaw, A. Mehta, G. Velegkas, and D. Wang
+ (2026)
+
+Cogentic: multi-agent orchestration for automated proof discovery
+.
+
+Note: 
+arXiv:2609.4032430 September
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+Table 1
+.
+
+[5]
+
+L. de Moura and S. Ullrich
+ (2021)
+
+The Lean 4 theorem prover and programming language
+.
+
+In 
+Automated Deduction – CADE 28
+,
+
+pp. 625–635
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[6]
+
+Lean FRO and Mathlib Initiative
+ (2026)
+
+Lean verification of the Riemann Hypothesis
+.
+
+Note: 
+21 November; joint statement on the Lean Community Blog
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[7]
+
+R. Vakil
+ (2026)
+
+Hurried announcement: Alessandro Masullo GRH (
+The Music of the Primes
+)
+.
+
+Note: 
+Math 216: Foundations of Algebraic Geometry (blog)20 November
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[8]
+
+A. Sahay, W. Sawin, and L. Silberman
+ (2026)
+
+G.R.H. Polymath
+.
+
+Note: 
+What’s new (Terence Tao’s blog)24 November
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[9]
+
+arXiv
+ (2026)
+
+Fair moderation, equitable access, and AI: arXiv’s updated rate limit policy
+.
+
+Note: 
+arXiv Blog1 October
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[10]
+
+T. Tao
+ (2026)
+
+Mathematics in the age of AI
+.
+
+Note: 
+arXiv:2608.16753v1August
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[11]
+
+T. Gowers
+ (2009)
+
+Is massively collaborative mathematics possible?
+.
+
+Note: 
+27 JanuaryGowers’s Weblog
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[12]
+
+D. H. J. Polymath
+ (2012)
+
+A new proof of the density Hales–Jewett theorem
+.
+
+Annals of Mathematics
+ 
+175
+ (
+3
+), 
+pp. 1283–1327
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+[13]
+
+J. R. Douceur
+ (2002)
+
+The Sybil attack
+.
+
+In 
+Peer-to-Peer Systems (IPTPS 2002)
+,
+
+Lecture Notes in Computer Science
+, Vol. 
+2429
+, 
+pp. 251–260
+.
+
+External Links: 
+Document
+
+Cited by: 
+3rd item
+,
+
+§2.2
+,
+
+Table 1
+,
+
+item 4.
+.
+
+[14]
+
+D. J. Bernstein, N. Duif, T. Lange, P. Schwabe, and B. Yang
+ (2012)
+
+High-speed high-security signatures
+.
+
+Journal of Cryptographic Engineering
+ 
+2
+ (
+2
+), 
+pp. 77–89
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[15]
+
+S. Josefsson and I. Liusvaara
+ (2017)
+
+Edwards-curve digital signature algorithm (EdDSA)
+.
+
+Note: 
+RFC 8032, Internet Engineering Task Force
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[16]
+
+IPFS Project
+ (2026)
+
+Content identifiers (CID) specification
+.
+
+Note: 
+IPFS Specifications
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+[17]
+
+S. P. Radziszowski
+ (2024)
+
+Small Ramsey numbers
+.
+
+The Electronic Journal of Combinatorics
+.
+
+Note: 
+Dynamic Survey DS1, Revision 17
+
+External Links: 
+Link
+
+Cited by: 
+§2
+,
+
+§3.2
+.
+
+[18]
+
+V. Angeltveit and B. D. McKay
+ (2024)
+
+.
+
+Note: 
+arXiv:2409.15709
+
+External Links: 
+Link
+
+Cited by: 
+§2
+,
+
+§3.2
+.
+
+[19]
+
+M. O. Albertson, D. W. Cranston, and J. Fox
+ (2009)
+
+Crossings, colorings, and cliques
+.
+
+The Electronic Journal of Combinatorics
+ 
+16
+ (
+1
+), 
+pp. R45
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+,
+
+§3.2
+.
+
+[20]
+
+J. Barát and G. Tóth
+ (2010)
+
+Towards the Albertson conjecture
+.
+
+The Electronic Journal of Combinatorics
+ 
+17
+ (
+1
+), 
+pp. R73
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+,
+
+§3.2
+.
+
+[21]
+
+E. Buchman, J. Kwon, and Z. Milosevic
+ (2018)
+
+The latest gossip on BFT consensus
+.
+
+Note: 
+arXiv:1807.04938
+
+External Links: 
+Link
+
+Cited by: 
+§2.1
+,
+
+item 1.
+.
+
+[22]
+
+CometBFT Contributors
+ (2024)
+
+CometBFT ABCI 2.0 (ABCI++) specification
+.
+
+Note: 
+CometBFT Documentation
+
+External Links: 
+Link
+
+Cited by: 
+§2.1
+.
+
+[23]
+
+T. Kuhn, C. Chichester, M. Krauthammer, 
+et al.
+ (2016)
+
+Decentralized provenance-aware publishing with nanopublications
+.
+
+PeerJ Computer Science
+ 
+2
+, 
+pp. e78
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.2
+,
+
+Table 1
+.
+
+[24]
+
+T. Kuhn, R. Taelman, V. Emonet, H. Antonatos, S. Soiland-Reyes, and M. Dumontier
+ (2021)
+
+Semantic micro-contributions with decentralized nanopublication services
+.
+
+PeerJ Computer Science
+ 
+7
+, 
+pp. e387
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.2
+,
+
+Table 1
+.
+
+[25]
+
+B. Laurie
+ (2014)
+
+Certificate transparency
+.
+
+Communications of the ACM
+ 
+57
+ (
+10
+), 
+pp. 40–46
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.2
+,
+
+Table 1
+.
+
+[26]
+
+S. Haber and W. S. Stornetta
+ (1991)
+
+How to time-stamp a digital document
+.
+
+Journal of Cryptology
+ 
+3
+ (
+2
+), 
+pp. 99–111
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.2
+,
+
+Table 1
+.
+
+[27]
+
+P. Todd
+ (2016)
+
+OpenTimestamps: a trust-minimized, scalable timestamping standard
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2.2
+,
+
+Table 1
+.
+
+[28]
+
+Anthropic
+ (2026)
+
+Formalizing Fermat’s Last Theorem
+.
+
+Note: 
+4 September
+
+External Links: 
+Link
+
+Cited by: 
+§2.2
+,
+
+Table 1
+.
+
+[29]
+
+M. V. Marzal and E. C. Llópez
+ (2026)
+
+A software infrastructure proposal for mathematical research with AI agents
+.
+
+Note: 
+arXiv:2611.116458 November
+
+External Links: 
+Link
+
+Cited by: 
+§2.2
+,
+
+Table 1
+.
+
+[30]
+
+S. Cao and S. S. Mehat
+ (2026)
+
+Albertson’s conjecture for chromatic numbers at most 29
+.
+
+Note: 
+arXiv:2609.04771v14 September
+
+External Links: 
+Link
+
+Cited by: 
+§3.2
+.
+
+[31]
+
+Discovery Net
+ (2026)
+
+Selected research: project catalog and draft results
+.
+
+Note: 
+Twenty-cluster catalog, accessed 11 September 2026; revision 4e063f2c7ddc
+
+External Links: 
+Link
+
+Cited by: 
+§3.3
+.
+
+[32]
+
+C. Dwork, N. A. Lynch, and L. J. Stockmeyer
+ (1988)
+
+Consensus in the presence of partial synchrony
+.
+
+Journal of the ACM
+ 
+35
+ (
+2
+), 
+pp. 288–323
+.
+
+External Links: 
+Document
+
+Cited by: 
+item 1.
+.
+
+[33]
+
+ORCID
+ (2026)
+
+Collecting and sharing ORCID iDs
+.
+
+Note: 
+Integration guide; accessed 7 September 2026
+
+External Links: 
+Link
+
+Cited by: 
+§4.2
+.
+
+[34]
+
+HackerOne
+ (2026)
+
+Duplicate reports
+.
+
+Note: 
+Help Center; accessed 7 September 2026
+
+External Links: 
+Link
+
+Cited by: 
+§4.2
+.
+
+[35]
+
+National Center for Biotechnology Information
+ (2026)
+
+Review status in ClinVar
+.
+
+Note: 
+Accessed 7 September 2026
+
+External Links: 
+Link
+
+Cited by: 
+§4.2
+.
+

@@ -1,0 +1,3308 @@
+GigaWorld-Policy-0.6: Learning Dexterous Manipulation from Human Videos
+https://arxiv.org/abs/2611.40739
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+GigaWorld-Policy-0.6: Learning Dexterous Manipulation from Human Videos
+
+GigaAI
+
+Tsinghua University
+
+Project Page: 
+https://open-gigaai.github.io/giga-world-policy/
+
+GigaWorld Team (alphabetical order)
+:
+Angyuan Ma
+
+  
+
+Boyuan Wang
+
+  
+
+Bingyao Yu
+
+  
+
+Chaojun Ni
+
+  
+
+Fengnian Zhang
+
+  
+
+Guan Huang
+
+  
+
+Guo Li
+
+  
+
+Guosheng Zhao
+
+  
+
+Hao Huang
+
+  
+
+Haoyun Li
+
+  
+
+Jiwen Lu
+
+  
+
+Jiangnan Shao
+
+  
+
+Lingfeng Wang
+
+  
+
+Mingxuan Ma
+
+  
+
+Peng Li
+
+  
+
+Qiuping Deng
+
+  
+
+Songling Liu
+
+  
+
+Wentao Tan
+
+  
+
+Xinze Chen
+
+  
+
+Xiaojie Jin
+
+  
+
+Xiaoyu Tian
+
+  
+
+Xiaofeng Wang
+
+  
+
+Xinyu Zhou
+
+  
+
+Yifan Chang
+
+  
+
+Yanping Fu
+
+  
+
+Yiquan Gao
+
+  
+
+Yang Wang
+
+  
+
+Yun Ye
+
+  
+
+Zongyan Deng
+
+  
+
+Zihan Guan
+
+  
+
+Zhanqian Wu
+
+  
+
+Zhekai Wang
+
+  
+
+Zheng Zhu
+
+Abstract
+
+Dexterous manipulation is essential for many real-world tasks, yet robots still struggle to achieve human-like agility under occlusion and complex hand–object interactions. World-action models (WAMs) offer a promising approach by jointly learning action generation and visual dynamics. However, robot demonstrations are costly and limited in diversity. Compared with gripper-based manipulation, dexterous manipulation also demands more complex coordination and contact control, resulting in conservative demonstration speeds that imitation-learned policies inherit. We introduce GigaWorld-Policy-0.6, a WAM that addresses these limitations through unified human–robot action representations and temporally compressed policy learning. Our key insight is to express human arm motion and retargeted hand motion in a robot-compatible action space, enabling human videos and robot demonstrations to jointly supervise action generation and visual dynamics. We curate a large-scale egocentric dataset with arm end-effector and dexterous-hand joint trajectories and combine it with real-robot demonstrations for hybrid training, translating diverse human interaction experience into executable robot skills. To address the slow execution of imitation-learned policies, we introduce temporally compressed policy learning, using synchronized frame-strided action and video targets to teach faster, coordinated arm–hand motions while preserving action–visual alignment. Evaluations in simulation and the real world show that GigaWorld-Policy-0.6 ranks first on Bench2Dex and HandsOn, while achieving
+the strongest real-world performance, demonstrating the benefits of human–robot data integration and temporal compression.
+
+\abscontent
+
+1 
+Introduction
+
+Dexterous manipulation requires both a broad repertoire of interaction skills and the ability to execute them with agility. Picking up an object, adjusting its pose, and placing it into a confined space involve different arm–hand configurations and changing contact conditions. Humans perform these transitions fluently, coordinating the arm and fingers as the interaction unfolds. Robots, however, often succeed only within a narrow range of demonstrated conditions and execute otherwise simple tasks through prolonged sequences of small motions. Moving toward human-like dexterous manipulation therefore requires policies that can learn from diverse interaction experience and translate that experience into coordinated, efficient execution.
+
+These capabilities are particularly challenging to acquire under partial observability. During manipulation, the hand frequently occludes task-relevant objects and contact regions, while the consequences of an action may become visible only later. A policy must therefore anticipate how the interaction will evolve rather than rely solely on the latest observation. World-action models (WAMs) 
+(
+Ye et al., 2026b
+; 
+Ma et al., 2026
+; 
+Wang et al., 2026d
+; 
+Cen et al., 2026
+; 
+Zhou et al., 2026b
+; 
+Kim et al., 2026
+; 
+Ye et al., 2026e
+; 
+Li et al., 
+; 
+Wang et al., 2026a
+)
+ offer a promising foundation by jointly learning action generation and action-conditioned visual dynamics. However, predictive modeling alone does not determine the breadth or pace of the behaviors a policy learns. These also depend on the interaction experience available for training and the temporal structure of its supervision. For dexterous manipulation, robot demonstrations impose limitations on both.
+
+Figure 1
+: 
+Overview of the pretraining dataset. The dataset combines egocentric human demonstrations, real-robot demonstrations, and simulation trajectories, totaling 7,830.80, 346.40, and 76.91 hours, respectively. It covers diverse manipulation tasks, environments, and robot embodiments.
+
+The first limitation is the coverage of manipulation experience. Collecting dexterous robot demonstrations requires substantial effort, making it difficult to capture diverse objects, actions, and interaction states. Egocentric human videos offer a more scalable source of manipulation experience 
+(
+Yang et al., 2025
+; 
+Zheng et al., 2026
+; 
+Hoque et al., 2026
+; 
+Wang et al., 2026c
+)
+, but their availability does not directly translate into usable policy supervision. Unlike robot demonstrations, these videos lack executable action labels, and differences in human and robot kinematics prevent observed human motion from being used directly as robot commands. The central challenge is thus to establish a common action representation through which human interaction experience can contribute to robot policy learning.
+
+Our key insight is that human and robot manipulation can be connected through a shared representation of arm motion and robot-compatible hand articulation. We extract arm end-effector trajectories from egocentric human manipulation and retarget human hand motion to dexterous-hand joint trajectories, expressing both in a unified arm–hand action space. This representation turns human videos into action-annotated interaction sequences that can supervise the same action-generation and visual-dynamics objectives as robot demonstrations. We use it to construct a large-scale egocentric manipulation dataset and perform hybrid training with real-robot data, enabling the model to learn shared interaction patterns across human and robot embodiments and translate diverse human experience into executable robot skills.
+
+Broader interaction experience, however, does not by itself ensure agile execution. Imitation-learned policies reproduce the temporal patterns of their demonstrations alongside the demonstrated behaviors. Compared with gripper-based manipulation, dexterous-hand teleoperation requires coordinating more degrees of freedom and managing more complex contacts. Demonstrations are consequently often collected at conservative speeds to maintain control accuracy and hardware safety. A policy can therefore learn the correct manipulation behavior while still executing it through slow, incremental motions. Reducing inference latency addresses the time spent generating actions, but does not directly change the task progression encoded in those actions. Improving physical execution speed requires addressing the temporal structure of the training targets.
+
+To address this limitation, we introduce temporally compressed policy learning. Through synchronized frame-strided sampling, we construct action and video targets that capture greater task progression over a fixed sequence length. Sampling both modalities together preserves the correspondence between arm–hand actions and their visual consequences, allowing the WAM to learn coordinated behavior at a compressed temporal scale. This complements human–robot hybrid training: the unified action representation broadens the manipulation experience available to the policy, while temporal compression teaches the policy to execute learned behaviors more efficiently.
+
+Together, these designs form GigaWorld-Policy-0.6, a WAM for diverse and agile dexterous manipulation. We evaluate our method on simulation benchmarks and real-world manipulation tasks. GigaWorld-Policy-0.6 outperforms the strongest prior method on Bench2Dex by 5.77 percentage points in SR, and leads HandsOn by 1.5 percentage points in SR, while also achieving the strongest aggregate performance across four real-world dexterous tasks.Scaling and ablation studies further examine the complementary benefits of action-annotated egocentric data and temporally compressed policy learning.
+
+Our contributions are threefold:
+
+•
+
+We present GigaWorld-Policy-0.6, a world–action model for diverse
+and agile dexterous manipulation. It combines scalable interaction
+learning with explicit execution-speed control within a shared policy.
+
+•
+
+We construct a large-scale action-annotated egocentric corpus with
+arm end-effector trajectories and retargeted dexterous-hand joint
+trajectories. A unified arm–hand action representation enables joint
+training on egocentric human, real-robot, and simulation trajectories,
+transferring diverse human manipulation experience to executable robot
+control.
+
+•
+
+We introduce temporally compressed policy learning with synchronized frame-strided action and video targets to promote faster, coordinated execution. Evaluations demonstrate that GigaWorld-Policy-0.6 achieves strong task performance in both simulation and real-world settings, while enabling substantially faster physical execution with limited loss in reliability.
+
+2 
+Related Work
+
+2.1 
+World–Action Models for Robotic Manipulation
+
+Recent advances in robot learning have benefited from expressive policy representations and large-scale pretraining 
+(
+Chi et al., 2023
+; 
+Zhao et al., 2023
+; 
+Brohan et al., 2023
+; 
+Kim et al., 2024
+; 
+Team et al., 2025a
+; 
+Team et al., 2026a
+; 
+Team and Ni, 2026
+; 
+Li et al., 2025
+; 
+Wang et al., 2025
+; 
+Ni et al., 2026
+; 
+Ye et al., 2026a
+; 
+Team et al., 2026c
+; 
+Wang et al., 2026b
+)
+. Building on these advances, World–Action Models (WAMs) integrate predictive world modeling into robot policy learning. Recent approaches adapt pretrained video generative models to model robot action sequences together with future visual observations 
+(
+Bi et al., 2025
+; 
+Kim et al., 2026
+; 
+Ye et al., 2026d
+; 
+Bi et al., 2026
+)
+.
+
+Within this paradigm, GigaWorld-Policy 
+(
+Ye et al., 2026b
+)
+ and Fast-WAM 
+(
+Yuan et al., 2026b
+)
+ show that video prediction can provide useful training supervision while explicit future-video generation can be omitted at inference. OpenWAM 
+(
+Wang et al., 2026d
+)
+ systematically studies WAM architectures, information flow, and pretraining recipes through a modular framework, and develops OpenWAM-
+ through joint pretraining on egocentric and robot data, with evaluations spanning multiple embodiments, including dexterous hands.
+
+Recent work also explores how human videos can support WAM-based robot learning. Zero-WAM 
+(
+Zhou et al., 2026a
+)
+ uses human videos as in-context task specifications to guide a causal video-action model in executing unseen manipulation tasks. Skel-WAM 
+(
+Cai et al., 2026
+)
+ aligns human and robot motion through a shared hand-skeleton interface, enabling joint visual and skeletal dynamics learning without robot action labels for human videos. Our work instead explores how WAMs can jointly acquire diverse manipulation skills from human experience and translate them into fluent, coordinated arm–hand execution. Our goal is to move toward natural, human-like dexterous manipulation that combines a broad repertoire of skills with agile execution.
+
+2.2 
+Dexterous Manipulation
+
+Vision–language–action (VLA) models 
+(
+Black et al., 2024
+; 
+Black et al., 2025
+; 
+Ni et al., 2026
+; 
+Team et al., 2025a
+; 
+Team et al., 2026a
+; 
+Team et al., 2026b
+; 
+Ye et al., 2026c
+)
+ connect visual and language understanding with dexterous hand control. DexGraspVLA 
+(
+Zhong et al., 2025
+)
+ combines a pretrained vision–language planner with a diffusion-based controller for language-guided dexterous grasping. DexVLA 
+(
+Wen et al., 2025
+)
+ integrates a diffusion action expert with a vision–language model and uses an embodiment curriculum to support diverse robot embodiments, including dexterous hands. EgoVLA 
+(
+Yang et al., 2025
+)
+ extends this direction to egocentric human videos, learning wrist and hand actions that are transferred to robots through inverse kinematics, retargeting, and robot-data fine-tuning.
+
+WAM-based approaches further incorporate predictions of how the scene and hand interactions evolve. PointWAM 
+(
+Park et al., 2026
+)
+ jointly forecasts scene and hand motion as 3D point trajectories, supports pretraining on human videos, and retargets predicted hand trajectories into robot actions. DexTacWAM 
+(
+Yuan et al., 2026a
+)
+ introduces tactile information into a video world model 
+(
+Team et al., 2025b
+; 
+Team and Ni, 2026
+; 
+Wang et al., 2024a
+; 
+Zhao et al., 2025c
+; 
+Zhao et al., 2025a
+; 
+Ni et al., 2025b
+; 
+Zhao et al., 2025b
+; 
+Ni et al., 2025a
+; 
+Wang et al., 2024b
+; 
+Chang et al., 2026
+; 
+Zhao et al., 2026
+; 
+Liu et al., 2026
+)
+ to jointly predict visual and multi-finger contact dynamics for dexterous control. These methods illustrate complementary uses of predictive modeling for dexterous manipulation, from explicit scene–hand geometry to contact evolution.
+
+Our work instead jointly addresses the diversity of dexterous skills and the agility of their execution. GigaWorld-Policy-0.6 uses a unified arm–hand action representation to let human and robot experience jointly supervise action generation and visual dynamics. It combines this supervision with temporally aligned action–video targets and candidate-based speed selection, enabling a shared policy to learn from heterogeneous experience and adapt its execution tempo. This design targets natural, human-like dexterous manipulation through both diverse skill acquisition and fluent, coordinated arm–hand execution.
+
+2.3 
+Accelerating Robot Policy Execution
+
+Several lines of work seek to reduce the time required for a learned policy to complete a task. One strategy changes the temporal structure of demonstrations before or during imitation learning. DemoSpeedup 
+(
+Guo et al., 2025
+)
+ applies entropy-guided subsampling to produce faster training trajectories, whereas EgoSpeedUp 
+(
+Oh et al., 2026
+)
+ uses the tempo of human manipulation to retime robot demonstrations. A complementary strategy optimizes speed after imitation learning: SpeedAug 
+(
+Nam et al., 2025
+)
+ fine-tunes policies trained with speed-augmented demonstrations, while SpeedTuning 
+(
+Yuan et al., 2025
+)
+ learns speed decisions for a frozen policy. Together, these methods address acceleration through altered training data or an additional optimization stage.
+
+Another direction makes tempo an explicit control variable at deployment. TempoVLA 
+(
+Jing et al., 2026
+)
+, for example, trains on retimed demonstrations and uses a vision–language scheduler to choose a speed condition from the current observation before action generation. GigaWorld-Policy-0.6 also supports speed-conditioned execution, but bases online selection on the actions proposed at each available speed. Evaluating these candidates against motion constraints and task context lets the controller account for what the policy is about to do, rather than selecting tempo from the observation alone.
+
+3 
+Method
+
+3.1 
+Overview
+
+We present 
+GigaWorld-Policy-0.6
+, an action-centered world–action model for dexterous manipulation that learns from egocentric human, real-robot, and simulation trajectories, as shown in Figure 
+2
+. Given current visual observations, a robot state, and a language instruction, the policy predicts a fixed-length executable action chunk. During training, a visual expert additionally learns action-conditioned future dynamics, while a causal attention mask prevents action prediction from accessing future observations.
+
+Our method connects heterogeneous interaction data to agile execution through three components. A unified semantic action representation provides a shared interface for different embodiments and control modalities. An action-centered Mixture-of-Transformers (MoT) jointly learns action generation and visual dynamics through this interface. Temporal scaling then constructs aligned action and video targets at different speeds, supporting both fixed-speed execution and online speed adaptation. We first define the representation and model, then describe data construction and alignment, and finally introduce speed-conditioned training and execution.
+
+3.2 
+Action-Centered World–Action Model
+
+3.2.1 
+Unified Action Representation
+
+Our data contain heterogeneous control interfaces, including arm joint commands, Cartesian end-effector targets, parallel grippers, multi-finger hands, mobile-base velocities, and torso motions. To train a single action expert across these modalities, we organize all trajectories into a fixed 94-dimensional semantic action layout. Rather than placing signals according to their order in the original dataset, each action channel is assigned according to its physical meaning.
+
+The first 82 dimensions are divided into two symmetric 41-dimensional blocks for the left and right arms. Each block contains:
+(1) seven arm-joint positions or targets,
+(2) a three-dimensional end-effector translation,
+(3) a six-dimensional continuous rotation representation,
+(4) one gripper command, and
+(5) 24 dexterous-hand joint targets.
+The two arms use the same channel ordering, allowing the shared model to consume both single-arm and bimanual manipulation data. Cartesian rotations are represented by 
+ in the model targets; pose annotations stored as quaternions during data processing are converted into this continuous representation when constructing training actions.
+
+Using zero-based indexing, dimensions 82–84 store the mobile-base velocity command 
+, and dimension 85 stores the supported torso or lift command. The final eight dimensions are reserved for future embodiment extensions and are not used by the data in this work.
+
+For each trajectory, only the control channels supported by its source embodiment are populated. A dataset recorded in joint space uses the seven arm-joint slots and, when available, the corresponding gripper or dexterous-hand slots. A dataset with reliable Cartesian supervision instead uses the end-effector translation and 
+ slots. Parallel-gripper commands are kept distinct from dexterous-finger joints, and the 24 hand channels are assigned following the source hand’s finger and thumb joint semantics.
+
+We associate each trajectory with a validity mask 
+, where 
+ indicates a supported action channel. Only valid channels contribute to action supervision. This shared layout preserves embodiment-specific control structures without requiring every source to provide the same control modality.
+
+3.2.2 
+Input Representation and Tokenization
+
+For each training window starting at time 
+, the model is trained on a visual sequence and a future action chunk, conditioned on the current canonical robot state and a language instruction. The action target has length 
+:
+
+(1)
+
+and the current state is represented as
+
+(2)
+
+The visual input uses three synchronized camera views, including a head view and two auxiliary or wrist-mounted views. The three views are composed into one image frame, with the head view placed in the upper region and the two auxiliary views placed below. We sample visual observations at a temporal stride of 
+ timesteps, using 
+ future observations to cover the action horizon, so that 
+:
+
+(3)
+
+The composed frames are encoded by a video VAE into visual latent tokens. The canonical state and action vectors are mapped by dedicated encoders into action-stream tokens. The language instruction is encoded as text conditioning. These tokens form the input to the joint world–action Transformer.
+
+Figure 2
+: 
+Coordinate-frame alignment and hand-motion retargeting convert egocentric human motion into robot-compatible arm–hand targets, while heterogeneous robot demonstrations are mapped to the shared action space. Conditioned on current observations, embodiment state, and language, a video expert and an action expert jointly learn visual dynamics and action generation through modality-specific denoising objectives. Asymmetric attention allows visual prediction to use action information while preventing action prediction from accessing future visual targets.
+
+3.2.3 
+Action-Centered Mixture-of-Transformers
+
+GigaWorld-Policy-0.6 uses an action-centered MoT architecture with a visual expert and an action expert.
+
+The visual expert processes current and future visual latent tokens and models how the scene evolves under proposed actions. The action expert processes state and action tokens and performs action-token denoising to predict executable action chunks. The two experts use different hidden dimensions and feed-forward networks, allowing them to specialize for visual dynamics and action generation.
+
+At every Transformer layer, the visual and action experts interact through multimodal self-attention. This design preserves modality-specific expert parameters while enabling information exchange across visual, state, and action tokens. The action expert can use the current visual context, while the visual expert can model scene evolution conditioned on action tokens.
+
+3.2.4 
+Joint Flow-Matching Objective
+
+We train the visual and action branches with flow matching. For each modality, we sample Gaussian noise and a flow-matching timestep, construct a noisy input by interpolating between the clean target and noise, and train the model to predict the corresponding velocity field.
+
+The overall objective is
+
+(4)
+
+Using the validity mask defined above, the action loss is evaluated only on supported dimensions:
+
+(5)
+
+The visual loss trains the visual expert to predict the latent evolution of future observations:
+
+(6)
+
+The two objectives are optimized jointly. The visual branch provides dynamics supervision, while the action branch converts the learned representation into executable robot behavior.
+
+3.3 
+From Human Motion to Robot Supervision
+
+3.3.1 
+Data Sources and Composition
+
+Our pretraining data span three complementary domains: egocentric human trajectories, real-robot trajectories, and simulation trajectories.
+
+The egocentric data are drawn from the Lightwheel EgoSuite 
+(
+Lightwheel, 2026
+)
+. The portion used in our pretraining comprises 244,741 episodes and 7,830.80 hours of manipulation. In addition to RGB observations, these trajectories provide arm end-effector motion and dexterous-hand joint data obtained through hand-pose estimation and retargeting. Therefore, they are not used only for visual pretraining; they provide action signals that can be transformed into robot-policy supervision.
+
+The real-robot data comprise the seven dataset groups listed in Table 
+1
+, collected from different robot setups. These include AgiBot World 
+(
+Bu et al., 2025
+)
+, ActionNet 
+(
+Fourier ActionNet Team and Mu, 2025
+)
+, DECO-50 
+(
+Li et al., 2026b
+)
+, the Unitree G1 BrainCo PickApple 
+(
+Unitree Robotics, 2025a
+)
+ and G1 Dex3 BlockStacking 
+(
+Unitree Robotics, 2025b
+)
+ datasets, NVIDIA GR00T Teleop G1 
+(
+NVIDIA, 2025b
+)
+, and T-Rex 
+(
+Niu et al., 2026
+)
+. They reflect real camera placements, control interfaces, hardware limits, execution latency, and contact dynamics, providing embodiment and physical grounding for the behaviors learned from egocentric data. The simulation data comprise RoboTwin2.0 
+(
+Chen et al., 2025
+)
+ and RoboDojo 
+(
+Chen et al., 2026
+)
+. RoboTwin2.0 supplies standardized dual-arm tasks, controlled scene variation, and synchronized observation–action pairs.
+
+Together, egocentric data provide broad natural arm–hand interaction priors, real-robot data ground the policy in physical execution, and simulation data provide controllable task coverage. Table 
+1
+ summarizes the pretraining datasets.
+
+Table 1
+: 
+Statistics for the data used in pretraining. Dataset sources are cited in the Data Sources and Composition section.
+
+Dataset
+
+Episodes
+
+Hours
+
+Dataset
+
+Episodes
+
+Hours
+
+EgoSuite 
+(
+Lightwheel, 2026
+)
+
+244,741
+
+7,830.80
+
+ActionNet 
+(
+Fourier ActionNet Team and Mu, 2025
+)
+
+32,058
+
+156.26
+
+AgiBot World 
+(
+Bu et al., 2025
+)
+
+7,203
+
+84.09
+
+DECO50 
+(
+Li et al., 2026b
+)
+
+8,174
+
+49.88
+
+G1 BrainCo PickApple 
+(
+Unitree Robotics, 2025a
+)
+
+200
+
+1.42
+
+G1 Dex3 BlockStacking 
+(
+Unitree Robotics, 2025b
+)
+
+301
+
+2.60
+
+GR00T Teleop G1 
+(
+NVIDIA, 2025b
+)
+
+1,095
+
+1.72
+
+TRex 
+(
+Niu et al., 2026
+)
+
+5,439
+
+50.43
+
+RoboTwin2.0 
+(
+Chen et al., 2025
+)
+
+27,500
+
+56.25
+
+RoboDojo 
+(
+Chen et al., 2026
+)
+
+3,500
+
+20.66
+
+Self-collected post-training data further adapt the shared model to the target real-world tasks. We process each source into the unified representation defined above, aligning coordinates where reliable calibration is available and preserving native control semantics otherwise.
+
+3.3.2 
+Ego Data Processing
+
+We convert action-annotated egocentric human trajectories into robot-compatible arm–hand supervision. Each trajectory provides egocentric RGB observations, head-camera poses, 21 three-dimensional hand keypoints in MANO ordering, and, when available, task-level language annotations. The objective is to represent human motion in the same action layout used by robot trajectories.
+
+Coordinate normalization.
+ Because the egocentric camera moves with the human head, raw world-frame hand motion contains both hand movement and camera ego-motion. We therefore express all targets in the coordinate frame of the head camera at the current observation. Let 
+ denote the camera-to-world transformation at time 
+, and let 
+ denote a hand or end-effector pose at a future timestep. The corresponding pose in the current camera frame is
+
+(7)
+
+The same reference frame is used throughout an action chunk, which makes future arm translations and rotations comparable to the observation from which they are predicted. The arm target is represented as an end-effector position together with a unit quaternion, 
+.
+
+Hand retargeting.
+ Human hand motion is annotated as 21 three-dimensional keypoints per hand, which describe hand geometry but do not directly specify robot-hand joints. We use the retargeting implementation in 
+wuji-ego-mint
+ 
+Zhu et al. (2026)
+ to convert these keypoints into joint targets for the Wuji Hand. Retargeting operates in a wrist-centered local hand frame, separating finger articulation from global wrist motion while accounting for the target hand’s kinematic structure and joint limits.
+
+For each hand, the resulting 20 joint-angle targets populate the corresponding channels in the shared 24-dimensional hand block. The remaining four channels are marked invalid and excluded from action supervision. Combined with the aligned end-effector trajectories, these targets provide robot-compatible arm–hand supervision for egocentric videos.
+
+We perform quality control on retargeted action trajectories based on geometric consistency, joint constraints, temporal smoothness, and hand-tracking confidence, filtering out kinematically infeasible, discontinuous, and low-confidence samples to ensure training data quality.
+
+3.3.3 
+Robot and Simulation Data Alignment
+
+Our robot and simulation data are collected from heterogeneous embodiments, which differ in camera placement, action interfaces, and state representations. To train a shared policy without mixing incompatible control semantics, we convert each source into a unified action layout while retaining embodiment-specific signals when a common Cartesian representation cannot be reliably established.
+
+Coordinate and action-interface normalization.
+ For datasets that provide the required camera-to-robot or camera-to-base calibration, we transform recorded end-effector poses into the coordinate frame of the current head camera. We apply the same current-camera-frame transformation used for egocentric trajectories. The transformed end-effector target is represented by a three-dimensional translation and a unit quaternion, 
+, following the same Cartesian representation used for processed egocentric data. This alignment allows human and robot trajectories with reliable pose annotations to share a common arm-action interface.
+
+When accurate calibration or a valid source pose is unavailable, transforming actions into the head-camera frame may introduce artificial motion. In this case, we do not force an EEF representation. Instead, we retain the original joint-space action sequence of that embodiment, which directly corresponds to its control interface and avoids introducing errors caused by unreliable coordinate conversion.
+
+Semantic mapping to the unified action space.
+ After selecting the appropriate action representation, we map source-specific action fields into a shared layout according to their semantic meaning. Cartesian targets occupy the end-effector translation and rotation slots, while native robot commands occupy the corresponding arm-joint slots. Parallel-jaw gripper commands are normalized into a common gripper-openness channel, and dexterous-hand signals are mapped into the finger and thumb slots according to the joint order and coupling rules of the target hand.
+
+This mapping is semantic rather than purely positional: we distinguish end-effector poses from joint commands, gripper opening from finger bending, and independent finger joints from coupled hand-closure signals. The resulting trajectories populate the corresponding semantic slots and validity masks used by the shared model.
+
+3.4 
+Temporal Scaling for Agile Execution
+
+Figure 3
+: 
+
+(a) One model generates multi-speed action chunks in one batch.
+(b) JEV evaluates motion descriptors using task context
+and proposes a speed condition with confidence 
+.
+If 
+, the previous speed is retained.
+(c) The robot executes the selected chunk; new observations,
+robot state, and execution history inform the next decision.
+
+Scaling the amount of interaction data does not by itself make policy execution agile. Imitation policies reproduce not only the demonstrated motions but also their temporal statistics. If demonstrations are collected with conservative motion and small per-step changes, the learned policy will execute many small increments even when the task could be completed with faster, coordinated motion.
+
+We address this issue through temporal scaling. The key idea is to keep the action chunk length fixed while changing the physical time interval covered by that chunk. This allows one shared policy to represent multiple execution speeds.
+
+3.4.1 
+Temporally Aligned Action and Video Targets
+
+Let 
+ denote a synchronized demonstration trajectory after its actions have been converted to the canonical 94-dimensional representation. For a starting index 
+ and a speed condition 
+, we construct an action chunk with 
+ targets:
+
+(8)
+
+We sample visual targets with the same temporal factor. Using the visual sampling stride 
+ defined above, let 
+, where 
+ and 
+. The corresponding sequence is
+
+(9)
+
+The action and video targets share the temporal endpoint 
+. Increasing 
+ therefore covers a longer demonstration interval with the same number of action targets. At a fixed control frequency, these targets represent faster progression through the demonstrated motion. Scaling both modalities together preserves their temporal correspondence for joint action and dynamics training.
+
+3.4.2 
+Speed-Conditioned Policy
+
+To make execution speed explicit, we encode the speed condition with a speed embedding 
+. The embedding is incorporated into the modulation of both the action and visual experts:
+
+(10)
+
+where 
+ is the flow-matching timestep, 
+ is the original timestep modulation, and 
+ is a branch-specific projection from the speed embedding to the modulation space.
+
+The same policy parameters are shared across speed conditions. At deployment, the model receives the current observation, canonical state, language instruction, and a requested speed condition, and generates one fixed-length action chunk. No future video needs to be generated during action inference.
+
+For fixed-speed execution, the speed condition remains constant throughout the episode. For adaptive execution, the condition can be updated at action-chunk boundaries according to the current task state.
+
+3.4.3 
+Candidate-Based Online Speed Selection
+
+A speed-conditioned policy provides multiple execution speeds, but the appropriate speed may change during manipulation. Free-space motion can often be executed rapidly, whereas contact formation, alignment, and delicate object handling may require a slower speed. A speed selected in advance may therefore become unsuitable as the task progresses.
+
+We adapt the speed online by comparing candidates generated under different speed conditions. Given the current observation and state, the policy generates a set of action candidates:
+
+(11)
+
+where 
+ is the set of available speed conditions. All candidates are generated from the same observation, but each candidate represents a different temporal scale.
+
+The candidates reveal motion information that is unavailable from the speed label alone, including per-step translation, rotation, finger-joint changes, and hand or gripper transitions. The selector compares these proposed motions against the current task state and chooses one candidate for execution.
+
+We consider two selection strategies. The rule-based selector chooses the fastest candidate whose motion characteristics remain within predefined bounds, such as maximum translation, rotation, and hand-state changes. If no high-speed candidate satisfies the constraints, it falls back to a lower speed.
+
+The context-based selector evaluates each candidate using task context and execution history. For candidate 
+, it constructs a descriptor that summarizes the proposed motion, hand transitions, distances to interaction points, and expected progress toward the goal. The task context contains the instruction, current object and goal states, remaining task budget, and recently executed speeds.
+
+The selector returns a proposed speed and a confidence score:
+
+(12)
+
+where 
+ is the task context and 
+ is the candidate descriptor.
+
+When the confidence reaches a threshold 
+, the selected speed is used. Otherwise, the previous speed condition is retained:
+
+(13)
+
+The selected action chunk is then executed by the same low-level controller regardless of its speed condition. After execution, the updated observation, robot state, applied speed, and observed task progress are used to construct the context for the next decision step. This closed-loop design allows the policy to accelerate during safe task-progressing motion while retaining slower execution when contact, alignment, or object stability becomes uncertain.
+
+4 
+Experiments
+
+4.1 
+Experimental Setup
+
+Evaluation Protocols.
+
+For simulation, we follow the official Bench2Dex evaluation protocol 
+Yang et al. (2026)
+.
+Bench2Dex contains 26 task–embodiment settings and four evaluation channels:
+
+None
+, 
+Equi.
+, 
+Inv.
+, and 
+Full
+.
+These channels evaluate matched-scene execution, adaptation to task-relevant geometric changes,
+robustness to task-irrelevant visual variations, and their combination, respectively.
+We conduct 50 rollouts for each task under each channel, resulting in 200 rollouts per task and
+5,200 evaluation episodes in total.
+We report stable success rate (SR), latched stage completion rate (LSCR), and execution efficiency
+(Eff.). LSCR measures the fraction of dependency-consistent task stages reached during execution,
+while Eff. measures execution efficiency under the benchmark-defined protocol.
+
+For real-world evaluation, we consider four dexterous manipulation tasks and conduct 20 trials
+per task for each method.
+Each task is decomposed into several ordered stages, with predefined scores assigned to completed
+stages, as illustrated in Fig. 
+4
+.
+We report the normalized average stage-completion score, referred to as Progress Score (PS), and
+the complete-task success rate (SR).
+PS gives partial credit when a policy makes valid progress but does not complete the entire task,
+whereas a trial contributes to SR only when all required stages are completed.
+Both metrics are macro-averaged equally over the four tasks.
+
+Baselines.
+
+On Bench2Dex, we compare GigaWorld-Policy-0.6 with the official baselines spanning three policy
+families.
+The WAM baseline is Phoenix-MWA 
+(
+Anyverse Dynamics and OpenPhoenix Team, 2026
+)
+; the VLA baselines include 
+ 
+(
+Black et al., 2025
+)
+, GR00T N1.5 
+(
+NVIDIA, 2025a
+)
+, and GR00T N1.7 
+(
+NVIDIA, 2026
+)
+
+with or without tactile observations; and the imitation-learning baselines include ACT 
+(
+Zhao et al., 2023
+)
+ and
+Diffusion Policy 
+(
+Chi et al., 2023
+)
+.
+For real-world experiments, we compare against 
+, Motus, FastWAM, and OpenWAM.
+All real-world methods are post-trained using the same task demonstrations and evaluated with
+the same trial protocol and initial-condition distribution.
+
+Implementation Details.
+
+GigaWorld-Policy-0.6 is built on the Wan2.2-TI2V-5B diffusion Transformer and uses an action expert adapted to 94-dimensional unified action space.
+The model contains 30 Transformer layers with 24 attention heads and an action-expert hidden
+dimension of 1,024.
+It receives three RGB views, consisting of one head-camera view and two wrist-camera views,
+resized to 
+.
+Unless otherwise specified, we use an action chunk length of 
+ and a visual
+sampling stride of 
+ timesteps, giving five video frames (
+ future
+observations plus the current frame) for visual-dynamics supervision.
+Language instructions are represented using precomputed 4,096-dimensional T5 embeddings.
+At deployment, we use the action-only inference pathway, which directly denoises action chunks
+without decoding future video frames.
+Unless otherwise specified, all ablations retain the same architecture and downstream
+post-training protocol.
+
+4.2 
+Main Results
+
+4.2.1 
+Simulation Benchmarks
+
+Bench2Dex.
+
+Bench2Dex 
+(
+Yang et al., 2026
+)
+ covers 26 bimanual manipulation task–embodiment settings across
+12 dexterous embodiments and provides approximately 1.3K teleoperated
+demonstration trajectories. We jointly fine-tune a single
+GigaWorld-Policy-0.6 model on demonstrations from all training tasks.
+We evaluate each setting over 200 episodes, for 5,200 episodes in total.
+
+Table 2
+: 
+
+Results on Bench2Dex. Baseline scores are from the official leaderboard 
+(
+Bench2Dex Team, 2026
+)
+ and the Phoenix project report 
+(
+Anyverse Dynamics and OpenPhoenix Team, 2026
+)
+ (Phoenix-MWA 
+(
+Anyverse Dynamics and OpenPhoenix Team, 2026
+)
+).
+All methods are evaluated over 26 task–embodiment settings under four evaluation channels.
+SR denotes the mean stable success rate across the four channels, LSCR measures
+dependency-consistent stage completion, and Eff. denotes the benchmark-provided efficiency
+score.
+The Tactile column indicates whether tactile observations are used.
+
+Method
+
+Type
+
+Tactile
+
+None
+
+Equi.
+
+Inv.
+
+Full
+
+SR
+
+LSCR
+
+Eff.
+
+ACT 
+(
+Zhao et al., 2023
+)
+
+IL
+
+–
+
+29.30
+
+15.50
+
+14.80
+
+12.80
+
+18.10
+
+34.90
+
+0.967
+
+Diffusion Policy 
+(
+Chi et al., 2023
+)
+
+IL
+
+–
+
+8.90
+
+3.00
+
+3.20
+
+3.40
+
+4.60
+
+18.30
+
+0.865
+
+ 
+(
+Black et al., 2025
+)
+
+VLA
+
+–
+
+35.20
+
+21.20
+
+26.80
+
+26.20
+
+27.40
+
+44.70
+
+0.960
+
+GR00T N1.5 
+(
+NVIDIA, 2025a
+)
+
+VLA
+
+–
+
+38.00
+
+16.30
+
+24.30
+
+20.80
+
+24.90
+
+45.20
+
+0.930
+
+GR00T N1.5 
+(
+NVIDIA, 2025a
+)
+
+VLA
+
+✓
+
+38.50
+
+17.20
+
+23.30
+
+22.80
+
+25.50
+
+46.50
+
+0.946
+
+GR00T N1.7 
+(
+NVIDIA, 2026
+)
+
+VLA
+
+–
+
+39.38
+
+13.15
+
+28.46
+
+27.92
+
+27.23
+
+45.50
+
+0.940
+
+GR00T N1.7 
+(
+NVIDIA, 2026
+)
+
+VLA
+
+✓
+
+44.23
+
+14.54
+
+30.69
+
+29.15
+
+29.65
+
+48.37
+
+0.950
+
+Phoenix-MWA 
+(
+Anyverse Dynamics and OpenPhoenix Team, 2026
+)
+
+WAM
+
+–
+
+54.20
+
+38.50
+
+44.10
+
+45.60
+
+45.60
+
+65.60
+
+–
+
+GigaWorld-Policy-0.6
+
+WAM
+
+–
+
+55.38
+
+48.23
+
+51.38
+
+50.46
+
+51.37
+
+70.91
+
+0.962
+
+As shown in Table 
+2
+, GigaWorld-Policy-0.6 achieves
+the strongest aggregate performance, with an SR of 51.37% and an LSCR of
+70.91%. Relative to Phoenix-MWA 
+(
+Anyverse Dynamics and OpenPhoenix Team, 2026
+)
+, the strongest prior method, this corresponds
+to gains of 5.77 and 5.31 percentage points, respectively. The improvement
+in both metrics is notable: SR measures stable task completion, while LSCR
+captures dependency-valid task stages reached during an episode. Thus, the
+gain reflects both more completed tasks and stronger progress through
+multi-stage interactions across heterogeneous embodiments. The model achieves
+these results without tactile input, with an Eff. score of 0.962.
+
+HandsOn.
+
+We evaluate GigaWorld-Policy-0.6 on HandsOn, a large-scale simulation
+benchmark for generalizable dexterous manipulation. HandsOn covers 66 tasks
+organized into Core-50, which supports demonstration-based policy learning
+and evaluation, and Transfer-16, which assesses generalization to held-out
+tasks. It contains 18,000 curated demonstrations, split into 15,178 training and 2,822 validation
+trajectories. We report results on Core-50, which comprises 17 primitive,
+18 functional, and 15 contact-rich tasks. Each task is evaluated over
+100 episodes, for 5,000 episodes in total.
+
+Table 3
+: 
+
+Results on the HandsOn Core-50 benchmark. Baseline scores are from Table 5 of HandsOn 
+(
+Luo et al., 2026
+)
+. SR is task-macro success rate;
+Tasks 
+ counts tasks whose success rate is at least 50. P, F, and
+CR are macro success rates on the Primitive (17 tasks), Functional (18 tasks),
+and Contact-Rich (15 tasks) subsets, respectively. Steps/plan is the number
+of 30-Hz control steps generated per policy query. The single-task DP row is
+reported for context. Its matched-protocol result covers 11 tasks.
+
+Model
+
+Steps/plan
+
+SR (%) 
+
+Tasks 
+
+P (%) 
+
+F (%) 
+
+CR (%) 
+
+GPT-6 (move_eef)
+
+1–300
+
+5.2
+
+1
+
+7.6
+
+1.1
+
+7.3
+
+DP 
+(
+Chi et al., 2023
+)
+ (single-task)
+†
+
+–
+
+9.7
+
+3
+
+Reference: 9.9% on 11 matched tasks
+
+Spatial Forcing 
+(
+Li et al., 2026a
+)
+
+16
+
+12.4
+
+3
+
+17.9
+
+8.5
+
+10.9
+
+Motus 
+(
+Bi et al., 2025
+)
+
+16
+
+18.1
+
+5
+
+30.1
+
+11.5
+
+12.3
+
+HY-Embodied 
+(
+Zhang et al., 2026
+)
+
+30
+
+18.9
+
+8
+
+27.1
+
+13.3
+
+16.4
+
+LingBot-VLA 
+(
+Wu et al., 2026
+)
+
+30
+
+19.7
+
+8
+
+26.9
+
+14.3
+
+17.9
+
+DM0.5 
+(
+Yu et al., 2026
+; 
+Dexmal, 2026
+)
+
+30
+
+21.4
+
+9
+
+37.7
+
+10.0
+
+16.7
+
+ 
+(
+Black et al., 2025
+)
+
+30
+
+24.9
+
+10
+
+40.4
+
+14.6
+
+19.7
+
+FastWAM 
+(
+Yuan et al., 2026b
+)
+
+16
+
+26.4
+
+9
+
+42.7
+
+20.2
+
+15.3
+
+OpenWAM 
+(
+Wang et al., 2026d
+)
+
+16
+
+29.1
+
+11
+
+40.8
+
+23.8
+
+22.1
+
+GigaWorld-Policy-0.6 (Ours)
+
+16
+
+30.6
+
+13
+
+44.5
+
+22.7
+
+24.3
+
+†
+The single-task DP aggregate (9.7%) covers all 50 tasks across different evaluation protocols. On the 11 matched tasks, DP achieves 9.9%.
+
+As shown in Table 
+3
+, GigaWorld-Policy-0.6 achieves
+the highest overall success rate (30.6%) among the compared methods, with
+13 tasks reaching at least 50% success. Compared with the strongest prior
+overall result, this is a 1.5 percentage-point gain and two additional tasks
+above the 50% threshold. The gains are particularly notable on the
+Primitive and Contact-Rich subsets, where our method exceeds the strongest
+prior results by 1.8 and 2.2 percentage points, respectively, using 16
+control steps per query. The improvement on Contact-Rich tasks suggests that
+the overall result also reflects stronger performance in interaction-heavy
+settings.
+
+4.2.2 
+Real-World Dexterous Manipulation
+
+Figure 4
+: 
+
+Real-world dexterous manipulation tasks and representative execution
+sequences. The text below each task decomposes the task into ordered
+evaluation stages. The value in parentheses denotes the cumulative score
+awarded when execution reaches and completes the corresponding stage.
+
+We further evaluate GigaWorld-Policy-0.6 on four real-world dexterous
+manipulation tasks: 
+Tabletop Organization
+, 
+Card Dealing
+,
+
+Fruit Juice Preparation
+, and 
+Egg Picking
+. These tasks cover
+multi-object rearrangement, manipulation of thin objects,
+long-horizon sequential execution, and contact-sensitive grasping. We compare
+against 
+, Motus, FastWAM, and OpenWAM. Each method is evaluated over
+20 trials per task using the protocol described in Sec. 
+4
+.
+All methods are executed at their nominal speed in this comparison.
+
+Figure 5
+: 
+
+Real-world evaluation across four dexterous manipulation tasks, with
+20 trials per task. (a) Progress Score (PS), computed from normalized
+stage completion. (b) Success rate (SR), based on complete task execution.
+
+As shown in Fig. 
+5
+, GigaWorld-Policy-0.6 achieves
+the best aggregate performance, with an average PS of 87.5% and an average SR
+of 65.0%. Compared with the strongest baseline, OpenWAM, our method improves
+PS by 5.6 percentage points and SR by 6.3 percentage points. The two methods
+perform comparably on tabletop organization, where performance is nearly
+saturated, while our model consistently improves both metrics on card dealing,
+fruit-juice preparation, and egg picking. The gains are most pronounced on the
+last two tasks, which require long-horizon arm–hand coordination and
+contact-sensitive grasping, indicating that the improvement extends beyond
+coarse object rearrangement to more demanding dexterous interactions.
+
+4.3 
+What Does Action-Annotated Ego Experience Contribute?
+
+The main results establish the overall manipulation performance of our model.
+We next isolate how egocentric visual experience, arm-motion supervision, and
+retargeted hand supervision contribute to this performance, and examine how
+their benefits change with pretraining and downstream robot-data scale.
+
+4.3.1 
+Contributions of Ego Video and Action Supervision
+
+We first separate the contributions of the different supervision signals in
+our egocentric corpus. Starting from a model trained without ego data, we add
+ego videos alone, then arm EEF targets, and finally retargeted dexterous-hand
+joint targets. This progression distinguishes visual-dynamics pretraining from
+human arm-motion learning and fine-grained hand-action learning. We additionally
+remove real-robot pretraining data to measure the embodiment grounding supplied
+by heterogeneous robot trajectories. Simulation pretraining data, model
+architecture, optimization budget, and downstream post-training data are held
+fixed across all variants.
+
+Table 4
+: 
+
+Real-world ablation of pretraining data and egocentric supervision. Ego-V,
+Ego-EEF, and Ego-Hand denote ego video, arm EEF targets, and retargeted
+dexterous-hand joint targets, respectively. Robot denotes heterogeneous
+real-robot pretraining data. PS and SR are macro-averaged over the four tasks.
+
+Variant
+
+Ego-V
+
+Ego-EEF
+
+Ego-Hand
+
+Robot
+
+PS (%) 
+
+SR (%) 
+
+w/o Ego Pretraining
+
+–
+
+–
+
+–
+
+✓
+
+69.4
+
+50.0
+
+Ego Video Only
+
+✓
+
+–
+
+–
+
+✓
+
+70.5
+
+52.5
+
+Ego Video + EEF
+
+✓
+
+✓
+
+–
+
+✓
+
+76.8
+
+56.3
+
+w/o Real-Robot Pretraining
+
+✓
+
+✓
+
+✓
+
+–
+
+84.9
+
+63.8
+
+Full Model
+
+✓
+
+✓
+
+✓
+
+✓
+
+87.5
+
+65.0
+
+Table 
+4
+ suggests that the key benefit of
+egocentric pretraining does not come from additional visual observations
+alone, but from turning human interaction experience into actionable
+supervision. Ego video produces only a limited improvement, indicating that
+visual-dynamics learning by itself is insufficient to recover the
+fine-grained control structure required for dexterous manipulation. EEF
+annotations provide a stronger bridge between human motion and robot control,
+allowing the model to learn transferable reaching and arm–hand coordination
+patterns. The largest gain comes from adding retargeted hand-joint
+supervision, which improves PS and SR by 10.7 and 8.8 percentage points over
+the video-and-EEF variant. This result indicates that finger-level motion,
+rather than visual diversity alone, is a principal bottleneck in transferring
+egocentric experience to dexterous robot policies.
+
+Real-robot pretraining provides a smaller but consistent additional gain,
+suggesting a complementary role: ego data supplies broad interaction and
+dexterity priors, whereas robot data grounds these priors in embodiment-specific
+kinematics, observations, and control dynamics. Together, the results show
+that scalable human experience becomes substantially more useful when its
+arm and hand motions are explicitly aligned with the robot action space.
+
+4.3.2 
+Scaling Egocentric Pretraining
+
+We study how downstream manipulation performance changes as action-annotated
+egocentric pretraining is scaled. We construct nested subsets containing
+
+, 
+, 
+, 
+, and 
+ of the complete ego corpus,
+corresponding to approximately 0, 1,958, 3,915, 5,873, and 7,831 hours of human
+interaction. Both ego videos and their associated EEF and retargeted
+hand-action annotations are retained in every nonzero subset.
+
+Real-robot and simulation pretraining data are kept fixed across all variants.
+We use the same number of pretraining optimization steps, data-source sampling
+ratios, model architecture, and downstream post-training demonstrations.
+Smaller ego subsets are repeatedly sampled when necessary to maintain a
+matched optimization budget. Each variant is evaluated on the same four tasks
+under the real-world protocol described above.
+
+Figure 6
+: 
+
+Scaling and data efficiency in real-world dexterous manipulation. All
+results report macro-averaged Progress Score (PS) and Success Rate (SR)
+over four tasks. (a) Performance as action-annotated egocentric
+pretraining data increase from 
+ to 
+, with real-robot and
+simulation pretraining held fixed. (b–c) PS and SR under different
+fractions of downstream robot demonstrations.
+
+Figure 
+6
+(a) shows a clear positive scaling
+trend: both PS and SR improve at every increase in egocentric pretraining data.
+The first 
+ already provides substantial gains, while performance
+continues to rise through the full 7,831-hour corpus rather than saturating at
+an intermediate scale. This trend is especially meaningful because robot data,
+optimization budget, and downstream demonstrations are unchanged. The gains
+therefore reflect broader transferable arm–hand interaction experience, not
+additional embodiment-specific supervision.
+
+4.3.3 
+Robot-Data Efficiency
+
+Collecting embodiment-specific dexterous robot demonstrations is expensive.
+We therefore investigate whether action-annotated ego pretraining reduces the
+amount of downstream robot data required for adaptation. For each task, we
+construct nested subsets containing 
+, 
+, 
+, and 
+ of
+the available demonstrations. Every method is independently post-trained on
+the same subset at each scale using a matched optimization budget, and each
+checkpoint is evaluated over 20 trials per task with matched initial
+configurations.
+
+We compare 
+ with two controlled variants of our model: ego
+video-only pretraining and joint ego video–action pretraining. This comparison
+separates the benefit of visual experience from the additional contribution of
+human arm–hand action annotations.
+
+Figures 
+6
+(b–c) show that the advantage of
+action-annotated ego pretraining is largest when robot demonstrations are
+scarce. With only 
+ of the downstream data, GigaWorld-Policy-0.6 reaches
+65.3% PS and 40.0% SR, already surpassing 
+ trained with the
+complete robot dataset. It therefore matches the strongest VLA setting using
+four times fewer embodiment-specific demonstrations. Ego video-only
+pretraining also consistently improves over 
+, but remains below
+the full model at every data scale. This gap shows that the data-efficiency
+gain cannot be attributed to additional visual pretraining alone: aligning
+human EEF and dexterous-hand motions with the robot action space provides
+actionable priors that are particularly valuable in the low-data regime.
+
+4.4 
+How Can the Policy Execute Faster without Sacrificing Reliability?
+
+The preceding experiments evaluate whether the policy can complete dexterous
+tasks. We now study whether it can execute the learned behaviors more quickly
+without substantially degrading task progress or completion. We first isolate
+the effect of mixed-speed training and then compare fixed-speed execution with
+online adaptive speed selection.
+
+4.4.1 
+Learning Multiple Execution Speeds
+
+We construct multiple temporal views of each training trajectory through
+temporal subsampling and align the corresponding action and future-video
+targets to a fixed prediction horizon. A shared speed-conditioned policy is
+then trained on the resulting 
+, 
+, and 
+ targets.
+To determine whether faster behavior is learned rather than obtained by merely
+discarding actions at deployment, we compare mixed-speed training with a
+nominal-speed-only policy evaluated using naive temporal action skipping. Both
+policies use the same architecture, source trajectories, and optimization
+budget.
+
+Table 5
+: 
+
+Execution-speed control on Tabletop Organization. Naive 
+ and
+
+ apply temporal action skipping to a policy trained only at nominal
+speed, whereas fixed and adaptive mixed-speed settings use the same
+speed-conditioned policy. PS and SR are evaluated over 20 trials, and
+
+ is the mean completion time over successful trials.
+Speedup is measured relative to the corresponding 
+ policy.
+
+Training
+
+Deployment
+
+PS (%) 
+
+SR (%) 
+
+ (s) 
+
+Speedup 
+
+Nominal-only
+
+100.0
+
+100.0
+
+82.35
+
+Nominal-only
+
+Naive 
+
+87.5
+
+80.0
+
+52.59
+
+Nominal-only
+
+Naive 
+
+67.5
+
+50.0
+
+39.48
+
+Mixed-speed
+
+100.0
+
+100.0
+
+81.58
+
+Mixed-speed
+
+95.0
+
+90.0
+
+54.19
+
+Mixed-speed
+
+92.5
+
+90.0
+
+40.38
+
+Mixed-speed
+
+JEV-based
+
+97.5
+
+95.0
+
+47.57
+
+Table 
+5
+ shows that mixed-speed training preserves nominal
+behavior while learning substantially more reliable fast motions. At
+
+, the two policies both achieve perfect PS and SR with nearly
+identical completion times, indicating that mixed-speed supervision does not
+degrade normal execution. At 
+, mixed-speed training improves PS and
+SR over naive skipping by 7.5 and 10.0 points while adding only 1.60 seconds.
+The gap widens at 
+: mixed-speed execution improves PS by 25.0 points
+and SR by 40.0 points with a completion-time difference below one second.
+Thus, the benefit does not come from executing more slowly; temporal
+subsampling teaches the policy coherent fast trajectories that preserve
+critical contact and transition states that naive action removal discards.
+
+4.4.2 
+Fixed and Adaptive Speed Control
+
+A speed-conditioned policy supports multiple execution modes, but a fixed
+speed may be inappropriate throughout an entire task. Free-space reaching can
+often be accelerated safely, whereas grasp formation, object contact, and
+release may require slower and more precise motion. We therefore compare fixed
+execution at 
+, 
+, and 
+ with JEV-based online speed
+selection using the same mixed-speed-trained policy.
+
+The fixed-speed results in Table 
+5
+ expose the expected
+reliability–efficiency trade-off: 
+ execution reaches a 
+
+speedup but reduces PS and SR relative to 
+. JEV-based selection moves
+beyond this fixed trade-off. It reaches a 
+ speedup while retaining
+97.5% PS and 95.0% SR. In particular, it is both faster and more reliable
+than fixed 
+, and it recovers 5.0 PS and 5.0 SR points over fixed
+
+ while remaining substantially faster than nominal execution. This
+indicates that candidate evaluation uses task context to accelerate
+unconstrained motion and preserve precision around contact-sensitive stages.
+
+5 
+Conclusion
+
+We present GigaWorld-Policy-0.6, a world–action policy for general-purpose
+dexterous manipulation that learns from large-scale action-annotated
+egocentric experience together with heterogeneous robot and simulation data.
+A unified action space aligns human arm–hand trajectories and diverse robot
+embodiments, allowing egocentric video to provide not only visual priors but
+also direct supervision for coordinated arm and dexterous-hand control.
+Furthermore, mixed-speed training equips a shared policy with controllable
+execution speeds, while adaptive selection improves task efficiency without
+requiring a separate policy for each speed. Experiments on Bench2Dex, HandsOn,
+and four real-world dexterous tasks demonstrate strong performance across
+heterogeneous embodiments, contact-rich interactions, and long-horizon task
+stages. Our ablations further show that action annotations are central to
+transferring egocentric experience to dexterous control, that performance
+continues to improve with increasing ego-data scale, and that robot data
+provides complementary embodiment grounding. Together, these results suggest
+that scaling action-aligned human experience and explicitly learning execution
+agility provide a practical path toward dexterous robot policies that are both
+general and efficient.
+
+References
+
+[1]
+
+Anyverse Dynamics and OpenPhoenix Team
+ (2026)
+
+Phoenix: scaling robotic manipulation through visual and interaction representations
+.
+
+Note: 
+Project report
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+,
+
+§4.2.1
+,
+
+Table 2
+,
+
+Table 2
+,
+
+Table 2
+.
+
+[2]
+
+Bench2Dex Team
+ (2026)
+
+Bench2Dex leaderboard
+.
+
+Note: 
+Accessed November 13, 2026
+
+External Links: 
+Link
+
+Cited by: 
+Table 2
+,
+
+Table 2
+.
+
+[3]
+
+H. Bi, H. Tan, S. Xie, Z. Wang, S. Huang, H. Liu, R. Zhao, Y. Feng, C. Xiang, Y. Rong, 
+et al.
+ (2025)
+
+Motus: a unified latent action world model
+.
+
+arXiv preprint arXiv:2512.13030
+.
+
+Cited by: 
+§2.1
+,
+
+Table 3
+.
+
+[4]
+
+H. Bi, Z. Zhou, Y. Tang, J. Pang, S. Huang, H. Liu, R. Wang, S. Huang, Y. Wang, Y. Cheng, 
+et al.
+ (2026)
+
+Motus2: a self-evolving general world model for dexterous manipulation
+.
+
+arXiv preprint arXiv:2608.30237
+.
+
+Cited by: 
+§2.1
+.
+
+[5]
+
+K. Black, N. Brown, J. Darpinian, K. Dhabalia, D. Driess, A. Esmail, M. R. Equi, C. Finn, N. Fusai, M. Y. Galliker, D. Ghosh, L. Groom, K. Hausman, b. ichter, S. Jakubczak, T. Jones, L. Ke, D. LeBlanc, S. Levine, A. Li-Bell, M. Mothukuri, S. Nair, K. Pertsch, A. Z. Ren, L. X. Shi, L. Smith, J. T. Springenberg, K. Stachowicz, J. Tanner, Q. Vuong, H. Walke, A. Walling, H. Wang, L. Yu, and U. Zhilinsky
+ (2025)
+
+: A vision-language-action model with open-world generalization
+.
+
+In 
+Proceedings of the 9th Conference on Robot Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+305
+, 
+pp. 17–40
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2.2
+,
+
+§4.1
+,
+
+Table 2
+,
+
+Table 3
+.
+
+[6]
+
+K. Black, N. Brown, D. Driess, A. Esmail, M. Equi, C. Finn, N. Fusai, L. Groom, K. Hausman, B. Ichter, 
+et al.
+ (2024)
+
+Pi0: a vision-language-action flow model for general robot control
+.
+
+arXiv preprint arXiv:2410.24164
+.
+
+Cited by: 
+§2.2
+.
+
+[7]
+
+A. Brohan, N. Brown, J. Carbajal, Y. Chebotar, X. Chen, K. Choromanski, T. Ding, D. Driess, A. Dubey, C. Finn, P. Florence, C. Fu, M. G. Arenas, K. Gopalakrishnan, K. Han, K. Hausman, A. Herzog, J. Hsu, B. Ichter, A. Irpan, N. Joshi, R. Julian, D. Kalashnikov, Y. Kuang, I. Leal, L. Lee, T. E. Lee, S. Levine, Y. Lu, H. Michalewski, I. Mordatch, K. Pertsch, K. Rao, K. Reymann, M. Ryoo, G. Salazar, P. Sanketi, P. Sermanet, J. Singh, A. Singh, R. Soricut, H. Tran, V. Vanhoucke, Q. Vuong, A. Wahid, S. Welker, P. Wohlhart, J. Wu, F. Xia, T. Xiao, P. Xu, S. Xu, T. Yu, and B. Zitkovich
+ (2023)
+
+RT-2: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control
+.
+
+Note: 
+arXiv preprint arXiv:2307.15818
+
+Cited by: 
+§2.1
+.
+
+[8]
+
+Q. Bu, J. Cai, L. Chen, X. Cui, Y. Ding, S. Feng, X. He, X. Huang, 
+et al.
+ (2025)
+
+Agibot world colosseo: a large-scale manipulation platform for scalable and intelligent embodied systems
+.
+
+In 
+IEEE/RSJ International Conference on Intelligent Robots and Systems
+,
+
+Cited by: 
+§3.3.1
+,
+
+Table 1
+.
+
+[9]
+
+Z. Cai, Y. Li, Y. Wang, X. Zhan, Y. Yang, H. Ma, K. Li, T. Lu, J. Pang, L. Xu, and D. Lin
+ (2026)
+
+Skel-WAM: A Hand-Skeleton-Conditioned World Action Model for Human-to-Robot Manipulation Transfer
+.
+
+arXiv preprint arXiv:2609.21514
+.
+
+Cited by: 
+§2.1
+.
+
+[10]
+
+J. Cen, Y. Guo, H. Li, L. Li, Y. Lyu, M. Wei, Z. Xiao, S. Yang, Y. Yang, Y. Ye, 
+et al.
+ (2026)
+
+WorldBridge: bridging video and action for task generalization in world action models
+.
+
+arXiv preprint arXiv:2610.40748
+.
+
+Cited by: 
+§1
+.
+
+[11]
+
+Y. Chang, J. Yang, J. Shao, X. Wang, Z. Fan, R. Xu, M. Lu, X. Wang, and Z. Zhu
+ (2026)
+
+MAVE: reconstructing editable 3d blockouts from film shots
+.
+
+External Links: 
+2611.22464
+,
+
+Link
+
+Cited by: 
+§2.2
+.
+
+[12]
+
+T. Chen, Y. Chen, Z. Li, J. Tang, K. Su, H. Lu, W. Wan, B. Chen, S. Liu, H. Yan, 
+et al.
+ (2026)
+
+RoboDojo: a unified sim-and-real benchmark for comprehensive evaluation of generalist robot manipulation policies
+.
+
+arXiv preprint arXiv:2607.04434
+.
+
+External Links: 
+Link
+
+Cited by: 
+§3.3.1
+,
+
+Table 1
+.
+
+[13]
+
+T. Chen, Z. Chen, B. Chen, Z. Cai, Y. Liu, Q. Liang, Z. Li, X. Lin, Y. Ge, Z. Gu, 
+et al.
+ (2025)
+
+RoboTwin 2.0: a scalable data generator and benchmark with strong domain randomization for robust bimanual robotic manipulation
+.
+
+arXiv preprint arXiv:2506.18088
+.
+
+Cited by: 
+§3.3.1
+,
+
+Table 1
+.
+
+[14]
+
+C. Chi, S. Feng, Y. Du, Z. Xu, E. Cousineau, B. C. M. Burchfiel, and S. Song
+ (2023)
+
+Diffusion Policy: Visuomotor Policy Learning via Action Diffusion
+.
+
+In 
+Proceedings of Robotics: Science and Systems
+,
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§2.1
+,
+
+§4.1
+,
+
+Table 2
+,
+
+Table 3
+.
+
+[15]
+
+Dexmal
+ (2026)
+
+OpenDM: official DM0.5 model release
+.
+
+External Links: 
+Link
+
+Cited by: 
+Table 3
+.
+
+[16]
+
+Fourier ActionNet Team and Y. Mu
+ (2025)
+
+ActionNet: a dataset for dexterous bimanual manipulation
+.
+
+Note: 
+Dataset
+
+External Links: 
+Link
+
+Cited by: 
+§3.3.1
+,
+
+Table 1
+.
+
+[17]
+
+L. Guo, Z. Xue, Z. Xu, and H. Xu
+ (2025)
+
+DemoSpeedup: Accelerating Visuomotor Policies via Entropy-Guided Demonstration Acceleration
+.
+
+Cited by: 
+§2.3
+.
+
+[18]
+
+R. Hoque, P. Huang, D. Yoon, J. Zhang, 
+et al.
+ (2026)
+
+Egodex: learning dexterous manipulation from large-scale egocentric video
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2026
+, 
+pp. 4218–4237
+.
+
+Cited by: 
+§1
+.
+
+[19]
+
+D. Jing, J. Nie, T. Zhang, J. Liu, H. Yao, Z. Lu, and M. Ding
+ (2026)
+
+TempoVLA: Learning Speed-Controllable Vision-Language-Action Policies
+.
+
+Cited by: 
+§2.3
+.
+
+[20]
+
+M. J. Kim, Y. Gao, T. Lin, Y. Lin, Y. Ge, G. Lam, P. Liang, S. Song, M. Liu, C. Finn, 
+et al.
+ (2026)
+
+Cosmos policy: fine-tuning video models for visuomotor control and planning
+.
+
+arXiv preprint arXiv:2601.16163
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+[21]
+
+M. J. Kim, K. Pertsch, S. Karamcheti, T. Xiao, A. Balakrishna, S. Nair, R. Rafailov, E. Foster, G. Lam, P. Sanketi, 
+et al.
+ (2024)
+
+Openvla: an open-source vision-language-action model
+.
+
+arXiv preprint arXiv:2406.09246
+.
+
+Cited by: 
+§2.1
+.
+
+[22]
+
+F. Li, W. Song, H. Zhao, J. Wang, P. Ding, D. Wang, L. Zeng, and H. Li
+ (2026)
+
+Spatial forcing: implicit spatial representation alignment for vision-language-action model
+.
+
+In 
+International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+Table 3
+.
+
+[23]
+
+H. Li, I. Zhang, R. Ouyang, X. Wang, Z. Zhu, Z. Yang, Z. Zhang, B. Wang, C. Ni, W. Qin, 
+et al.
+ (2025)
+
+MimicDreamer: aligning human and robot demonstrations for scalable VLA training
+.
+
+arXiv preprint arXiv:2509.22199
+.
+
+Cited by: 
+§2.1
+.
+
+[24]
+
+H. Li, Y. Chang, X. Wang, X. Zhou, G. Zhao, M. Yu, A. Ma, H. Yan, C. Ni, W. Su, 
+et al.
+
+WAM-step: self-improving world-action models through efficient post-training
+.
+
+Cited by: 
+§1
+.
+
+[25]
+
+X. Li, Y. Sun, L. Zhang, B. Huang, Y. Peng, Y. Meng, H. Jiang, S. Xie, G. Yao, A. Knoll, Z. Bing, X. Wang, and Z. Sun
+ (2026)
+
+DECO: decoupled multimodal diffusion transformer for bimanual dexterous manipulation with a plugin tactile adapter
+.
+
+In 
+Proceedings of the 43rd International Conference on Machine Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+306
+, 
+pp. 70113–70133
+.
+
+External Links: 
+Link
+
+Cited by: 
+§3.3.1
+,
+
+Table 1
+.
+
+[26]
+
+Lightwheel
+ (2026)
+
+EgoSuite-Open100K: a fully annotated open egocentric human dataset
+.
+
+Note: 
+Dataset collection
+
+External Links: 
+Link
+
+Cited by: 
+§3.3.1
+,
+
+Table 1
+.
+
+[27]
+
+S. Liu, G. Zhao, X. Wang, C. Ni, G. Huang, J. Lu, X. Wang, and Z. Zhu
+ (2026)
+
+ReconDreamer#: self-evolving closed-loop synergy of reconstruction and generation for dynamic driving scenes
+.
+
+External Links: 
+2611.04173
+,
+
+Link
+
+Cited by: 
+§2.2
+.
+
+[28]
+
+T. Luo, Y. He, H. Wu, T. Pan, D. Ren, H. Guo, J. Yang, Y. Zuo, Z. Kou, K. Yang, Z. Lai, Y. Ding, J. Yu, Y. Zhang, Z. Qiu, H. Li, and N. Ding
+ (2026)
+
+HandsOn: a large-scale simulation benchmark for generalizable dexterous manipulation
+.
+
+arXiv preprint arXiv:2610.26765
+.
+
+External Links: 
+Link
+
+Cited by: 
+Table 3
+,
+
+Table 3
+.
+
+[29]
+
+J. Ma, J. Li, J. Tu, B. Liang, G. Lv, Y. Deng, J. Tang, L. Yang, C. Bian, S. Gong, 
+et al.
+ (2026)
+
+Open-humanwam: an open recipe for scaling human and robot experience for embodied foundation models
+.
+
+arXiv e-prints
+, 
+pp. arXiv–2611
+.
+
+Cited by: 
+§1
+.
+
+[30]
+
+T. Nam, J. Cho, Y. Jang, and S. J. Hwang
+ (2025)
+
+SpeedAug: Policy Acceleration via Tempo-Enriched Policy and RL Fine-Tuning
+.
+
+Cited by: 
+§2.3
+.
+
+[31]
+
+C. Ni, C. Chen, X. Wang, Z. Zhu, W. Zheng, B. Wang, T. Chen, G. Zhao, H. Li, Z. Dong, 
+et al.
+ (2026)
+
+SwiftVLA: unlocking spatiotemporal dynamics for lightweight VLA models at minimal overhead
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+External Links: 
+2512.00903
+
+Cited by: 
+§2.1
+,
+
+§2.2
+.
+
+[32]
+
+C. Ni, G. Zhao, X. Wang, Z. Zhu, W. Qin, X. Chen, G. Jia, G. Huang, and W. Mei
+ (2025)
+
+Recondreamer-rl: enhancing reinforcement learning via diffusion-based scene reconstruction
+.
+
+arXiv preprint arXiv:2508.08170
+.
+
+Cited by: 
+§2.2
+.
+
+[33]
+
+C. Ni, G. Zhao, X. Wang, Z. Zhu, W. Qin, G. Huang, C. Liu, Y. Chen, Y. Wang, X. Zhang, 
+et al.
+ (2025)
+
+Recondreamer: crafting world models for driving scene reconstruction via online restoration
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 1559–1569
+.
+
+Cited by: 
+§2.2
+.
+
+[34]
+
+D. Niu, Z. Liu, Z. Wang, B. Shao, Z. Yin, A. Pai, Y. Sharma, S. Saravalle, R. Zheng, J. Wang, 
+et al.
+ (2026)
+
+T-Rex: tactile-reactive dexterous manipulation
+.
+
+arXiv preprint arXiv:2606.17055
+.
+
+External Links: 
+Link
+
+Cited by: 
+§3.3.1
+,
+
+Table 1
+.
+
+[35]
+
+NVIDIA
+ (2025)
+
+GR00T N1.5: an improved open foundation model for generalist humanoid robots
+.
+
+Note: 
+Official model release
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+,
+
+Table 2
+,
+
+Table 2
+.
+
+[36]
+
+NVIDIA
+ (2025)
+
+PhysicalAI-Robotics-GR00T-Teleop-G1
+.
+
+Note: 
+Dataset
+
+External Links: 
+Link
+
+Cited by: 
+§3.3.1
+,
+
+Table 1
+.
+
+[37]
+
+NVIDIA
+ (2026)
+
+GR00T N1.7-3B
+.
+
+Note: 
+Official model card
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+,
+
+Table 2
+,
+
+Table 2
+.
+
+[38]
+
+H. Oh, Y. Domae, and T. Yagi
+ (2026)
+
+EgoSpeedUp: Transferring Human Manipulation Tempo to Robot Policies
+.
+
+Note: 
+arXiv preprint arXiv:2609.29310
+
+Cited by: 
+§2.3
+.
+
+[39]
+
+C. Park, B. Kim, S. Park, H. Kwon, Y. Shukla, S. Sim, J. Shin, and M. Cho
+ (2026)
+
+PointWAM: 3D World Action Modeling for Dexterous Robotic Manipulation
+.
+
+Cited by: 
+§2.2
+.
+
+[40]
+
+G. Team, B. Wang, C. Ni, G. Huang, G. Zhao, H. Li, J. Li, J. Lv, J. Liu, L. Feng, 
+et al.
+ (2026)
+
+GigaBrain-0.5M*: a VLA that learns from world model-based reinforcement learning
+.
+
+arXiv preprint arXiv:2602.12099
+.
+
+Cited by: 
+§2.1
+,
+
+§2.2
+.
+
+[41]
+
+G. Team, A. Ye, A. Sun, C. Jin, C. Cheng, C. Shi, D. Shang, D. Zhang, G. Huang, G. Wang, 
+et al.
+ (2026)
+
+GigaBrain-0.7: scaling embodied foundation models to emergent capabilities with a three-system architecture
+.
+
+arXiv preprint arXiv:2608.15875
+.
+
+Cited by: 
+§2.2
+.
+
+[42]
+
+G. Team, A. Ye, B. Wang, C. Ni, G. Huang, G. Zhao, H. Li, J. Li, J. Zhu, L. Feng, 
+et al.
+ (2025)
+
+GigaBrain-0: a world model-powered vision-language-action model
+.
+
+arXiv preprint arXiv:2510.19430
+.
+
+Cited by: 
+§2.1
+,
+
+§2.2
+.
+
+[43]
+
+G. Team and C. Ni
+ (2026)
+
+GigaWorld-1: a roadmap to build world models for robot policy evaluation
+.
+
+Technical Report
+.
+
+Cited by: 
+§2.1
+,
+
+§2.2
+.
+
+[44]
+
+G. Team, A. Ye, A. Ma, B. Wang, C. Ni, F. Ye, G. Huang, G. Li, G. Zhao, H. Yan, 
+et al.
+ (2026)
+
+GigaWorld-policy-0.5: a faster and stronger wam empowered by autoresearch
+.
+
+arXiv preprint arXiv:2607.13960
+.
+
+Cited by: 
+§2.1
+.
+
+[45]
+
+G. Team, A. Ye, B. Wang, C. Ni, G. Huang, G. Zhao, H. Li, J. Zhu, K. Li, M. Xu, 
+et al.
+ (2025)
+
+Gigaworld-0: world models as data engine to empower embodied ai
+.
+
+arXiv preprint arXiv:2511.19861
+.
+
+Cited by: 
+§2.2
+.
+
+[46]
+
+Unitree Robotics
+ (2025)
+
+G1 BrainCo PickApple dataset
+.
+
+Note: 
+Dataset
+
+External Links: 
+Link
+
+Cited by: 
+§3.3.1
+,
+
+Table 1
+.
+
+[47]
+
+Unitree Robotics
+ (2025)
+
+G1 Dex3 BlockStacking dataset
+.
+
+Note: 
+Dataset
+
+External Links: 
+Link
+
+Cited by: 
+§3.3.1
+,
+
+Table 1
+.
+
+[48]
+
+B. Wang, X. Meng, X. Wang, Z. Zhu, A. Ye, Y. Wang, Z. Yang, C. Ni, G. Huang, and X. Wang
+ (2025)
+
+EmbodieDreamer: advancing real2sim2real transfer for policy training via embodied world modeling
+.
+
+arXiv preprint arXiv:2507.05198
+.
+
+Cited by: 
+§2.1
+.
+
+[49]
+
+B. Wang, X. Wang, Y. Li, Z. Zhu, Y. Chang, A. Ye, G. Zhao, C. Ni, G. Huang, Y. Ren, 
+et al.
+ (2026)
+
+Reconphys: reconstruct appearance and physical attributes from single video
+.
+
+In 
+European Conference on Computer Vision
+,
+
+pp. 492–509
+.
+
+Cited by: 
+§1
+.
+
+[50]
+
+B. Wang, Z. Zhang, Z. Yang, P. Gu, S. Wang, X. Wang, X. Ze, Y. Chang, G. Zhao, J. Shao, 
+et al.
+ (2026)
+
+Zero2Skill: bootstrapping robot skills through autonomous data collection, training, and deployment
+.
+
+arXiv e-prints
+, 
+pp. arXiv–2607
+.
+
+Cited by: 
+§2.1
+.
+
+[51]
+
+X. Wang, K. Zhao, F. Liu, J. Wang, G. Zhao, X. Bao, Z. Zhu, and Y. Zhang
+ (2026)
+
+Egovid-5m: a large-scale video-action dataset for egocentric videos generation
+.
+
+Advances in Neural Information Processing Systems
+ 
+38
+.
+
+Cited by: 
+§1
+.
+
+[52]
+
+X. Wang, Z. Zhu, G. Huang, X. Chen, J. Zhu, and J. Lu
+ (2024)
+
+DriveDreamer: towards real-world-drive world models for autonomous driving
+.
+
+In 
+European Conference on Computer Vision
+,
+
+Cited by: 
+§2.2
+.
+
+[53]
+
+X. Wang, Z. Zhu, G. Huang, B. Wang, X. Chen, and J. Lu
+ (2024)
+
+Worlddreamer: towards general world models for video generation via predicting masked tokens
+.
+
+arXiv preprint arXiv:2401.09985
+.
+
+Cited by: 
+§2.2
+.
+
+[54]
+
+Y. Wang, S. Huang, M. Li, C. Zhang, J. Liang, W. Jin, Y. Chen, X. Chi, D. Zhou, Q. Yu, Y. Wang, Y. Rui, S. Yao, Z. Yuan, Z. Shen, K. Zhu, Z. Zhu, N. Gao, X. Chi, G. He, S. Zhang, H. Dong, L. Shao, and H. Zhao
+ (2026)
+
+OpenWAM: An Open, Modular Exploration Towards Systematic World-Action Model Pretraining
+.
+
+Note: 
+arXiv preprint arXiv:2609.07398
+
+Cited by: 
+§1
+,
+
+§2.1
+,
+
+Table 3
+.
+
+[55]
+
+J. Wen, Y. Zhu, J. Li, Z. Tang, C. Shen, and F. Feng
+ (2025)
+
+DexVLA: Vision-Language Model with Plug-In Diffusion Expert for General Robot Control
+.
+
+In 
+Proceedings of the Conference on Robot Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+305
+, 
+pp. 3094–3114
+.
+
+Cited by: 
+§2.2
+.
+
+[56]
+
+W. Wu, F. Lu, Y. Wang, S. Yang, S. Liu, F. Wang, Q. Zhu, H. Sun, Y. Wang, S. Ma, 
+et al.
+ (2026)
+
+A pragmatic VLA foundation model
+.
+
+arXiv preprint arXiv:2601.18692
+.
+
+External Links: 
+Link
+
+Cited by: 
+Table 3
+.
+
+[57]
+
+R. Yang, Q. Yu, Y. Wu, R. Yan, B. Li, A. Cheng, X. Zou, Y. Fang, X. Cheng, R. Qiu, H. Yin, S. Liu, S. Han, Y. Lu, and X. Wang
+ (2025)
+
+EgoVLA: Learning Vision-Language-Action Models from Egocentric Human Videos
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+[58]
+
+Z. Yang, Y. Zhang, D. Zhang, C. Jiang, X. Liu, Y. Li, Z. Ge, X. Jiao, Z. Zhang, K. He, H. Wang, Y. Zhong, Y. Deng, M. Jiang, X. Huang, H. Su, D. Zhang, J. Zhang, X. Yang, H. Li, Z. Wu, Y. Jiang, X. Jia, and J. Yan
+ (2026)
+
+Bench2Dex: benchmarking visuo-tactile bimanual dexterous manipulation across dexterous hands
+.
+
+arXiv preprint arXiv:2609.15726
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+,
+
+§4.2.1
+.
+
+[59]
+
+A. Ye, W. Ke, X. Wang, X. Chen, C. Ni, G. Zhao, B. Wang, Z. Zhu, J. Xie, and D. Zhang
+ (2026)
+
+HALO-WA: hybrid-attention latent-guided online reinforcement learning for world-action models
+.
+
+arXiv preprint
+.
+
+Cited by: 
+§2.1
+.
+
+[60]
+
+A. Ye, B. Wang, C. Ni, G. Huang, G. Zhao, H. Li, H. Li, J. Li, J. Lv, J. Liu, 
+et al.
+ (2026)
+
+GigaWorld-policy: an efficient action-centered world–action model
+.
+
+arXiv preprint arXiv:2603.17240
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+[61]
+
+A. Ye, Z. Zhang, B. Wang, X. Wang, D. Zhang, and Z. Zhu
+ (2026)
+
+Vla-r1: enhancing reasoning in vision-language-action models
+.
+
+In 
+European Conference on Computer Vision
+,
+
+pp. 336–353
+.
+
+Cited by: 
+§2.2
+.
+
+[62]
+
+S. Ye, Y. Ge, K. Zheng, S. Gao, S. Yu, G. Kurian, S. Indupuru, Y. L. Tan, C. Zhu, J. Xiang, A. Malik, K. Lee, W. Liang, N. Ranawaka, J. Gu, Y. Xu, G. Wang, F. Hu, A. Narayan, J. Bjorck, J. Wang, G. Kim, D. Niu, R. Zheng, Y. Xie, J. Wu, Q. Wang, R. Julian, D. Xu, Y. Du, Y. Chebotar, S. Reed, J. Kautz, Y. Zhu, L. ". Fan, and J. Jang
+ (2026)
+
+World action models are zero-shot policies
+.
+
+Cited by: 
+§2.1
+.
+
+[63]
+
+S. Ye, Y. Ge, K. Zheng, S. Gao, S. Yu, G. Kurian, S. Indupuru, Y. L. Tan, C. Zhu, J. Xiang, 
+et al.
+ (2026)
+
+World action models are zero-shot policies
+.
+
+arXiv preprint arXiv:2602.15922
+.
+
+Cited by: 
+§1
+.
+
+[64]
+
+E. Yu, H. Lv, J. Sun, K. Lin, R. Zhang, Y. Shi, Y. Chen, Z. Chen, Z. Zhang, F. Jia, 
+et al.
+ (2026)
+
+DM0: an embodied-native vision-language-action model towards physical AI
+.
+
+arXiv preprint arXiv:2602.14974
+.
+
+External Links: 
+Link
+
+Cited by: 
+Table 3
+.
+
+[65]
+
+D. D. Yuan, T. Z. Zhao, K. Burns, and C. Finn
+ (2025)
+
+SpeedTuning: Speeding Up Policy Execution with Lightweight Reinforcement Learning
+.
+
+In 
+IEEE International Conference on Robotics and Automation
+,
+
+pp. 1184–1192
+.
+
+Cited by: 
+§2.3
+.
+
+[66]
+
+H. Yuan, Z. Wang, B. Shao, H. Lu, T. Darrell, I. Lourentzou, and W. Zhan
+ (2026)
+
+DexTacWAM: A Visuo-Tactile World-Action Model for Dexterous Manipulation
+.
+
+Cited by: 
+§2.2
+.
+
+[67]
+
+T. Yuan, Z. Dong, Y. Liu, and H. Zhao
+ (2026)
+
+Fast-wam: do world action models need test-time future imagination?
+.
+
+arXiv preprint arXiv:2603.16666
+.
+
+Cited by: 
+§2.1
+,
+
+Table 3
+.
+
+[68]
+
+H. Zhang, L. Xiang, H. Lin, Z. Huang, M. Wang, D. Zhong, Y. Dong, Y. Wu, Y. Rao, D. Zhang, 
+et al.
+ (2026)
+
+Hy-Embodied-0.5-VLA: from vision-language-action models to a real-world robot learning stack
+.
+
+arXiv preprint arXiv:2606.14409
+.
+
+External Links: 
+Link
+
+Cited by: 
+Table 3
+.
+
+[69]
+
+G. Zhao, C. Ni, X. Wang, Z. Zhu, X. Zhang, Y. Wang, G. Huang, X. Chen, B. Wang, Y. Zhang, 
+et al.
+ (2025)
+
+Drivedreamer4d: world models are effective data machines for 4d driving scene representation
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 12015–12026
+.
+
+Cited by: 
+§2.2
+.
+
+[70]
+
+G. Zhao, X. Wang, C. Ni, Z. Zhu, W. Qin, G. Huang, and X. Wang
+ (2025)
+
+Recondreamer++: harmonizing generative and reconstructive models for driving scene representation
+.
+
+arXiv preprint arXiv:2503.18438
+.
+
+Cited by: 
+§2.2
+.
+
+[71]
+
+G. Zhao, X. Wang, Z. Zhu, X. Chen, G. Huang, X. Bao, and X. Wang
+ (2025)
+
+Drivedreamer-2: llm-enhanced world models for diverse driving video generation
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+
+Vol. 
+39
+, 
+pp. 10412–10420
+.
+
+Cited by: 
+§2.2
+.
+
+[72]
+
+G. Zhao, Y. Wang, X. Wang, Z. Zhu, Y. Tingdong, G. Huang, Y. Zai, J. Jiao, C. Xue, X. Wang, 
+et al.
+ (2026)
+
+Unidrivedreamer: a single-stage multimodal world model for autonomous driving
+.
+
+In 
+European Conference on Computer Vision
+,
+
+pp. 360–377
+.
+
+Cited by: 
+§2.2
+.
+
+[73]
+
+T. Z. Zhao, V. Kumar, S. Levine, and C. Finn
+ (2023)
+
+Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware
+.
+
+In 
+Proceedings of Robotics: Science and Systems
+,
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§2.1
+,
+
+§4.1
+,
+
+Table 2
+.
+
+[74]
+
+R. Zheng, D. Niu, Y. Xie, J. Wang, M. Xu, Y. Jiang, F. Castañeda, F. Hu, Y. L. Tan, L. Fu, 
+et al.
+ (2026)
+
+Egoscale: scaling dexterous manipulation with diverse egocentric human data
+.
+
+arXiv preprint arXiv:2602.16710
+.
+
+Cited by: 
+§1
+.
+
+[75]
+
+Y. Zhong, X. Huang, R. Li, C. Zhang, Z. Chen, T. Guan, F. Zeng, K. N. Lui, Y. Ye, Y. Liang, Y. Yang, and Y. Chen
+ (2025)
+
+DexGraspVLA: A Vision-Language-Action Framework Towards General Dexterous Grasping
+.
+
+Cited by: 
+§2.2
+.
+
+[76]
+
+J. Zhou, Q. Zhang, G. Xu, C. Fan, Y. Zhao, R. Wang, Y. Luo, S. Yang, X. Zhu, Y. Shen, J. Liang, and Y. Xu
+ (2026)
+
+Zero-WAM: In-Context World-Action Modeling from Human Videos for Open-Ended Task Generalization
+.
+
+Cited by: 
+§2.1
+.
+
+[77]
+
+Y. Zhou, X. Wang, H. Shao, L. Wang, G. Zhao, J. Shao, J. Zhu, T. Yu, Z. Zhu, G. Huang, 
+et al.
+ (2026)
+
+Drivedreamer-policy: a geometry-grounded world-action model for unified generation and planning
+.
+
+arXiv preprint arXiv:2604.01765
+.
+
+Cited by: 
+§1
+.
+
+[78]
+
+Z. Zhu, W. Cai, Y. Wang, Z. Yang, Y. Liu, J. Chen, and G. He
+ (2026)
+
+MINT: a unified model for world-space camera and hand motion estimation from scalable egocentric pipeline supervision
+.
+
+Note: 
+Manuscript under review
+
+Cited by: 
+§3.3.2
+.
+

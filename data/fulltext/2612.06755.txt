@@ -1,0 +1,968 @@
+AT-Match: Trust-Anchored Sensor Assignment Against Coordinated Manipulation in Multi-User IoT Wearables
+https://arxiv.org/abs/2612.06755
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+AT-Match: Trust-Anchored Sensor Assignment Against Coordinated Manipulation in Multi-User IoT Wearables
+
+Halil I. Dursunoglu
+
+†
+†
+thanks: 
+Halil I. Dursunoglu is with the Department of Computer Science, Western Michigan University, Kalamazoo, MI 49006, USA (e-mail: halilibrahim.dursunoglu@wmich.edu).
+
+Abstract
+
+Internet-of-Things (IoT) wearable human activity recognition (HAR) can suffer from identity swaps and coordinated manipulation of sensor streams even when individual inertial waveforms remain plausible. We study the narrower, testable question of whether authenticated torso-worn sensors can anchor the integrity of wrist streams from multiple users. We introduce AT-Match, a lightweight approach combining clean-trained cross-body reconstruction, a user-to-sensor assignment cost graph, validation-calibrated anomaly scoring, and selective wrist reconstruction. We characterize an observability boundary: coherently replacing all available sensors without an independent trusted reference cannot, in general, be distinguished from legitimate observations. Experiments use an archived 
+synthetic
+ multi-user inertial dataset comprising 200 sessions, two to four users per session, and three body locations. With 30 held-out sessions, AT-Match detects digitally simulated two-user wrist shifts, replay, identity swap, and 50% cross-user blending at 97.8%, 100%, 100%, and 84.4% recall, respectively, at 4.4% clean false-positive rate. A recovered TransformerHAR baseline falls from 81.7% clean accuracy to 55.8% under coordinated shifts; conditional repair raises its accuracy to 80.9%. Full-body replay remains essentially undetectable. These findings support conditional sensor-stream integrity, 
+not
+ hardware-level or population-level security: the source data are synthetic, the interventions are software attacks, and the complete previously proposed graph-neuro-symbolic HAR architecture was not recovered as executable software.
+
+Index Terms: 
+
+Internet of Things, wearable sensors, human activity recognition, sensor integrity, coordinated spoofing, cyber-physical security, user association, anomaly detection.
+
+I 
+Introduction
+
+Wearable inertial measurement units (IMUs) provide acceleration and angular-velocity signals for activity recognition, rehabilitation and ambient intelligence. An integrity failure may affect not only a person’s atomic action but also the reported participant to whom an action is attributed. Multi-user activity and attribution have a long research history in wearable HAR 
+[
+1
+]
+, while recent reviews emphasize heterogeneous wearable signals 
+[
+2
+]
+. In a multi-user environment, malicious digital substitutions can preserve a waveform’s range and texture while altering the timing or identity of the data stream presented to the classifier. Such a manipulation is distinct from ordinary missing values or device noise and relates to established wearable data-integrity attacks 
+[
+3
+]
+: the adversary deliberately controls the measurements entering the recognition pipeline.
+
+Deep convolutional and recurrent HAR models are well established 
+[
+4
+]
+. Recent research has already studied cross-sensor correlations for HAR anomaly detection 
+[
+5
+]
+, time-warping attacks and their mitigation 
+[
+6
+]
+, and broad cyber-resilient wearable architectures 
+[
+7
+]
+. Black-box backdoor attacks on IoT sensory classifiers have also been demonstrated 
+[
+8
+]
+, although training-time poisoning is outside our threat model. Sensor-estimation defenses 
+[
+9
+]
+ and spatio-temporal graph anomaly detectors 
+[
+10
+]
+ further preclude a sweeping novelty claim for sensor fusion or graph-based attack detection alone. The unresolved operational question investigated here is more specific: 
+when a digital adversary manipulates one or more wrist streams from different users, can independently authenticated, co-worn sensors establish the original sensor-to-user association and repair degraded downstream HAR decisions?
+
+We study a setting with a wrist device and two protected torso channels (waist and chest) per enrolled user. Authentication and trust are explicit assumptions: they are 
+not
+ supplied by the proposed statistics. An attacker controls wrist values after acquisition but cannot overwrite the authenticated body references or their user binding. We call the resulting method 
+AT-Match
+, for anchored transformation and assignment matching. Our contributions are:
+
+•
+
+An explicit attack/observation model distinguishing 
+partial
+ cross-device compromise from coherent full-body replacement, together with a conditional identifiability result and a failure boundary.
+
+•
+
+A user-assignment graph based on cross-body predictive residuals, calibrated without examples of the tested attacks, and a rule for reconstructing only suspect wrist streams.
+
+•
+
+A session-disjoint experimental protocol with simultaneous two-user attacks, standard baselines, zero-shot intensity sweeps, session-bootstrap uncertainty, and evaluation of downstream atomic-HAR recovery.
+
+•
+
+An auditable reconciliation of the recovered HAR artifacts: the available dataset is synthetic, and the runnable archived checkpoint is a Transformer baseline rather than the previously described complete hybrid model.
+
+Unlike our earlier activity-classification study 
+[
+25
+]
+, the present work tests digital adversarial integrity, user-stream reassignment, and conditional downstream recovery. The recovered executable baseline is a TransformerHAR checkpoint, not the complete earlier hybrid architecture. The findings are a controlled 
+feasibility study
+, not field-deployed attack resistance.
+
+II 
+Related Work and Novelty Boundary
+
+II-A
+ 
+Wearable security and sensor consistency
+
+Fan 
+et al.
+ 
+[
+5
+]
+ predict sensor values using cross-sensor dependencies for context-aware HAR anomaly detection. Sahay 
+et al.
+ 
+[
+6
+]
+ investigate adversarial time-axis transformations in wearable HAR and evaluate trust-oriented repair on public datasets. Bi and Liu 
+[
+7
+]
+ evaluate spoofing, replay, poisoning and gradient-based attacks in wearable monitoring. Gyro-Mag 
+[
+9
+]
+ uses inter-sensor estimation for detection and resilience, albeit with a different sensor configuration and threat. Earlier physiological-sensor integrity work 
+[
+3
+]
+ and learned IoT backdoor attacks 
+[
+8
+]
+ further motivate careful attacker-access assumptions. Thus, neither predictive redundancy nor anomaly-score thresholding is intrinsically novel.
+
+II-B
+ 
+Relational security and activity recognition
+
+Graph-based anomaly methods already model inter-variable dependencies, from graph attention and deviation networks 
+[
+11
+, 
+12
+]
+ to graph-temporal reconstruction 
+[
+13
+]
+ and association-discrepancy modeling 
+[
+14
+]
+. GAT and GraphSAGE are established representation methods 
+[
+15
+, 
+16
+]
+; graph-based industrial security 
+[
+10
+]
+ and multi-user wireless HAR 
+[
+17
+]
+ further limit architectural novelty claims. More directly, prior multi-inhabitant HAR explicitly solved 
+data association
+ using contextual and semantic information 
+[
+18
+, 
+19
+]
+. We therefore do not claim that association itself is new. Instead, we evaluate whether an 
+authenticated reference
+ permits integrity alarms, user–sensor reassignment, and conditional repair when one or more wearable streams are intentionally altered. Our cost graph is neither a trained GNN nor a novel matching optimizer; it uses a standard assignment solution 
+[
+20
+]
+.
+
+TABLE I: 
+Positioning Relative to Closely Related Work
+
+Study
+
+Main focus
+
+Distinction examined here
+
+Fan 
+et al.
+ 
+[
+5
+]
+
+Cross-sensor HAR anomaly prediction
+
+Explicit multi-user identity assignment
+
+Sahay 
+et al.
+ 
+[
+6
+]
+
+Temporal attack and repair
+
+Simultaneous multi-device substitution
+
+Bi and Liu 
+[
+7
+]
+
+Broad wearable attack coverage
+
+Trusted-body observability limit
+
+Canonico 
+et al.
+ 
+[
+10
+]
+
+Graph reconstruction in CPS
+
+Person-bound wrist–torso pairing
+
+AT-Match (here)
+
+Assignment costs, calibrated alarm, conditional repair
+
+Synthetic multi-user controlled test
+
+III 
+Threat Model and Observability
+
+III-A
+ 
+Data acquisition and attacker controls
+
+Let 
+ index 
+–
+ enrolled users. At sample 
+ the wrist signal is 
+, while the authenticated waist and chest pair is 
+. All channels correspond to three-axis acceleration and three-axis angular velocity. We assume a shared sampling clock, an authenticated association of the torso streams to user identifiers, and no adversarial modifications to the torso streams. In contrast to data association for ordinary multi-inhabitant recognition 
+[
+18
+]
+, our assumed torso authentication constitutes a separate and untested security prerequisite. These assumptions are essential and are investigated with full-compromise negative controls.
+
+At a conceptual IoT gateway, a trusted enrollment service would bind protected torso streams to users and align sensor timestamps; authentication itself was not implemented. The attacker operates at the software ingestion boundary and changes one or two wrist-stream arrays. We simulate a single or joint 25-sample time shift (0.5 s at 50 Hz), replacement by a recording made 300 samples (6 s) earlier in the same session, exchange of two users’ wrist streams, and a convex mixture of the two wrist streams. A full-body replay or exchange replaces all available channels for the targeted users; this is a deliberately stronger attack, not within the anchored threat budget. We also inject independent 1% benign noise. Manipulations are digital traces rather than physical demonstrations of IMU actuation; temporal replay source samples come from the same archived session.
+
+III-B
+ 
+Conditional recoverability
+
+The clean body-to-wrist mapping need not be perfect. Consider a mapping 
+ with pairwise cost 
+ defined below. If every correct wrist-to-torso match has cost strictly lower than every competing match in the same assignment problem by a sufficient margin, the minimum-cost matching recovers the legitimate correspondence after any wrist-only permutation. This is a 
+sufficient conditional property
+, not a promise that human gait always supplies a unique identity signature. It becomes unreliable when users produce nearly identical signals, body placements drift, or the torso sensors are corrupted.
+
+Proposition 1 (observational equivalence).
+ Let 
+ be the clean distribution of all observable, unauthenticated sensor values, and let an attacker generate an alternative stream with the same distribution 
+ while changing an unobserved external identity or event interpretation. For every detector 
+ using only those values, 
+. 
+Proof:
+ both probabilities integrate the same indicator 
+ against the same distribution 
+. 
+
+Proposition 1 is an elementary indistinguishability boundary, not a novel impossibility theorem. It motivates authenticated external anchors and prevents an unjustified assertion that statistical cross-sensor agreement detects arbitrary coherent compromise.
+
+III-C
+ 
+Sufficient assignment margin
+
+If a clean cost matrix has 
+ and all off-diagonal costs satisfy 
+ for 
+, the diagonal matching is uniquely optimal. Permuting wrist streams alone row-permutes this matrix, so minimum-cost matching recovers the association. This conditional property fails when subjects have similar motion, sensors drift, or trusted torso streams are compromised; it is not a universal identity guarantee.
+
+IV 
+AT-Match: Anchored Assignment and Repair
+
+IV-A
+ 
+Clean-trained cross-body predictor
+
+From clean training sessions only, we fit a ridge regression 
+ that predicts wrist channels from synchronous waist and chest channels:
+
+(1)
+
+where 
+. Training data are subsampled to 10 Hz solely for fitting; each detector window retains the original 50 Hz samples. The predictor is intentionally simple so that the experiment isolates the value of trusted modalities and identity matching rather than gains from a large neural backbone.
+
+IV-B
+ 
+User–sensor assignment graph
+
+For each 100-sample window, let 
+ be the channelwise 
+training wrist standard deviation
+, bounded below by 
+. We construct a cost between observed wrist stream 
+ and trusted torso stream 
+:
+
+(2)
+
+with division componentwise. The diagonal score 
+ measures inconsistency with the recorded identity binding. The minimum matching cost and corresponding permutation are
+
+(3)
+
+computed by linear assignment 
+[
+20
+]
+. The assignment gain 
+ is elevated when wrist signals fit 
+other
+ users’ trusted torsos better than their nominal identities. The matched graph itself is not claimed to be a learned GNN.
+
+IV-C
+ 
+Validation calibration and conditional reconstruction
+
+Let 
+, 
+ and 
+, 
+ be median and interquartile range of 
+ and 
+ on 
+clean validation
+ windows, with denominators bounded by 
+. Define
+
+(4)
+
+We alert when 
+. There is no claim of finite-sample distribution-free false-alarm control: windows share sessions and may not be independent or exchangeable. If alerted, each user’s wrist is reconstructed 
+only if
+ its local reconstruction cost exceeds a separately estimated 95th-percentile validation threshold. All enrolled users are eligible for reconstruction; the algorithm is not told which users were attacked. Unflagged windows pass through unchanged. The original TransformerHAR classifier is frozen during recovery evaluation.
+
+Fig. 1: 
+AT-Match data flow. A trusted torso–user binding is a stated deployment requirement, not an experimentally verified cryptographic mechanism. The graph comprises wrist-to-torso reconstruction costs, and the output is a calibrated alarm followed by selective reconstruction.
+
+Computation.
+ Ridge reconstruction is 
+ for wrist dimension 
+ and torso dimension 
+; pairwise cost calculation is 
+; and Hungarian assignment is 
+. With two to four participants, these operations are small, but this study does not provide calibrated hardware runtime or energy measurements.
+
+V 
+Data, Implementation Audit, and Protocol
+
+V-A
+ 
+Source reconciliation
+
+Real multi-resident benchmarks include ambient-only ARAS 
+[
+21
+]
+ and MARBLE with wearable and environmental measurements 
+[
+22
+]
+; their sensing and annotation protocols differ from the recovered archive. We recovered the archive 
+multi_user_har_dataset.zip
+, its original split file, and the associated source repositories. The archive README explicitly identifies the data as 
+synthetic
+: 200 sessions lasting 20 s, 30 reused simulated user identifiers, two to four concurrent users, 50 Hz, and wrist, waist and chest IMUs, each supplying six channels. It includes 12 atomic activity types, four composite-activity labels and four interaction labels. Each synthetic session has 1,000 samples per user. The combined duration of the sequential sessions is 4,000 s (1.11 h of session elapsed time); it is not 62 h of real human recordings. Interaction annotations do not identify a verified causal dyad or ground-truth attack relationship.
+
+The recovered source implements conventional feature-based baselines and a 
+TransformerHAR
+ sequence classifier. We verified the presence of a saved checkpoint with 10 training epochs, 100-sample windows and a documented 0.8137 weighted-F1 score on its original 1,691-window test set. We did 
+not
+ recover a runnable end-to-end instance of the previously proposed CNN–BiLSTM, GraphSAGE and probabilistic temporal grammar architecture. Accordingly, neither this paper nor its recovery result is attributed to that unavailable implementation.
+
+V-B
+ 
+Training and test partition
+
+The archived session split (140 train / 30 validation / 30 test sessions) is used unchanged. We form six disjoint-within-session 100-sample windows starting at samples 300, 400, 500, 600, 700 and 800. We evaluate nine conditions per window: clean, one-user shift, two-user shift, two-user replay, wrist swap, 50% wrist blend, full-body replay, full-body swap, and 1% benign noise. The total is 
+ condition–window records, of which 1,620 are from test sessions (180 clean windows and 180 for each of eight non-clean conditions). Each condition reuses the same clean source windows; records are 
+paired
+, not 10,800 independent human trials.
+
+We use forward-fill then backward-fill within each session–user stream for naturally missing synthetic samples, reflecting the archived training code. Ridge is fit on clean training samples only. Random-forest baselines are trained on clean and 
+five known wrist-only attack types
+ in the training sessions; their results must not be interpreted as zero-day detection. We select every threshold only from the 180 
+clean validation windows
+, and report test AUROC, recall, and false-positive rate (FPR). Precision-recall scores are omitted from the main comparison because the test’s imposed attack prevalence is artificial. Uncertainty is obtained from 1,000 resamples of the 
+30 held-out sessions
+, rather than from independently sampling repeated windows.
+
+V-C
+ 
+Causal interpretation and attack realism
+
+The 
+success
+ of an integrity attack cannot be identified solely by the anomaly detector firing. We distinguish three quantities: (a) 
+attack existence
+, defined by controlled modification of the digitized inputs; (b) 
+observable inconsistency
+, defined by the attack-induced difference between simultaneously received wrist and trusted torso signals; and (c) 
+application damage
+, measured by changes in a frozen HAR model’s correct predictions. High detection without downstream damage would demonstrate anomaly sensitivity, not necessarily a security benefit. Conversely, a full-body substitution that significantly changes the classifier’s labels while remaining undetected is a more consequential counterexample to broad claims of resilience. The downstream experiment measures both error and conditional recovery for this reason.
+
+Our threat operators preserve the accelerometer and gyroscope values as recorded in the archive except in the artificial blending and noise conditions. No waveform is replaced by a newly sampled sinusoid, and the clean and attack variants have identical starting indices for the trusted channels. Replayed sequences are historical windows from the same session, avoiding cross-dataset distribution artifacts. Time shifts are taken from contiguous samples rather than a circularly shifted 100-point window; this avoids artificial wrap-around discontinuities. Nevertheless, the simulations lack the packet framing, scheduling jitter and radio conditions of a real wearable network. A replay also presupposes access to the target’s earlier stored data, while a wrist identity swap presupposes control at the gateway or application data-association layer. These are plausible 
+software-level
+ attacker capabilities, not demonstrated hardware injection techniques.
+
+An identifiability-focused benchmark should include negative controls. In particular, a detector that flags every full-body swap despite the absence of an external trusted identity anchor might be relying on a simulator artifact or unintentional metadata leakage. We therefore report full-body swaps and replay explicitly, even though they reduce headline accuracy. Their near-chance detection provides an empirical falsification opportunity for any assertion that every coordinated attack is observable.
+
+V-D
+ 
+Comparators and secondary analyses
+
+Published multivariate baselines such as MTAD-GAT, GDN, GTAD, and Anomaly Transformer 
+[
+11
+, 
+12
+, 
+13
+, 
+14
+]
+ are relevant future common-dataset comparisons; we did not run them and make no superiority claim. We compare (i) a random forest using marginal wrist statistics, (ii) a direct cross-body reconstruction threshold (
+), (iii) assignment gain alone (
+), (iv) AT-Match (
+), and (v) supervised forests trained on cross-body and graph summaries (140 trees, minimum leaf size three). Only AT-Match and its simple unsupervised ablations require no attacked samples for fitting. Additional 
+unseen
+ dual-wrist shifts of 5–50 samples and blend intensities of 10–75% are evaluated without refitting. A deliberately model-aware substitution moves the wrist waveform toward 
+ to expose evasion behavior. Such model-aware modifications are not automatically successful downstream misclassification attacks.
+
+V-E
+ 
+Reproducibility safeguards and threat coverage
+
+All training, calibration, and test decisions are indexed by 
+session ID
+, never randomly by overlapping sensor window. Distinct attacks derived from a given source window remain in the same partition and are not counted as independent evidence in confidence intervals. The clean validation partition alone determines the 95th-percentile alert threshold; no held-out attack label is used to tune AT-Match. The supervised random-forest comparators, by contrast, are clearly designated as 
+known-attack
+ classifiers trained on five attack families. Their performance under full-body substitution is an out-of-distribution diagnostic rather than an honest trained-class comparison.
+
+We test a single model configuration (
+, 100-sample windows, 50 Hz) rather than claim hyperparameter optimization on the test set. We select the first two enumerated participant streams for attacks while retaining all two to four users in the cost graph. This is reproducible but does not fully evaluate adversarial selection of the easiest-to-confuse pair. Since the same participant identifier may appear in multiple sessions, the results quantify generalization to unseen 
+sessions
+, not new individuals. A more rigorous protocol for the next experimental phase would require held-out users and field-captured sessions, plus random and adversarial pair selection under a fixed threat budget.
+
+VI 
+Experimental Results
+
+VI-A
+ 
+Attack discrimination and ablations
+
+Table 
+II
+ gives recall at the validation-derived alert threshold for each detector. AT-Match reaches 97.8% two-user shift recall, 100% replay recall and 100% wrist-swap recall at a measured 4.4% clean-test FPR. By comparison, the marginal-only random forest has test FPR 11.1%, despite a validation percentile nominally targeting 5%. The discrepancy demonstrates the importance of reporting measured, not nominal, operating points. The direct diagonal residual already handles replay and time shifts well; assignment gain specifically improves sensitivity to identity exchange (95.6% to 100% versus diagonal-only). No broad superiority claim over richer published systems is supported without implementing their full reference pipelines on common data.
+
+TABLE II: 
+Held-Out Test Recall (%) at Clean-Validation-Calibrated Thresholds; 180 Test Windows per Condition
+
+Method
+
+1-user shift
+
+2-user shift
+
+2-user replay
+
+Wrist swap
+
+50% blend
+
+Full replay
+
+Full swap
+
+Clean FPR
+
+Marginal RF
+
+15.0
+
+11.7
+
+17.2
+
+11.1
+
+45.6
+
+17.2
+
+11.1
+
+11.1
+
+Body residual 
+
+86.7
+
+97.8
+
+100.0
+
+95.6
+
+84.4
+
+2.2
+
+4.4
+
+4.4
+
+Assignment gain 
+
+11.1
+
+71.1
+
+53.3
+
+100.0
+
+0.6
+
+0.0
+
+0.0
+
+0.0
+
+AT-Match
+
+87.2
+
+97.8
+
+100.0
+
+100.0
+
+84.4
+
+2.2
+
+4.4
+
+4.4
+
+Supervised body RF
+
+93.9
+
+100.0
+
+100.0
+
+97.8
+
+97.2
+
+0.6
+
+5.6
+
+5.6
+
+Supervised graph RF
+
+92.2
+
+100.0
+
+100.0
+
+100.0
+
+100.0
+
+1.1
+
+5.0
+
+5.0
+
+Fig. 2: 
+Recall of three representative detectors for each digital intervention. Full-body replacement defeats the trusted-torso condition; the high wrist-only detection rates do not extend to arbitrary coherent compromise.
+
+VI-B
+ 
+Identity attribution and graph diagnostics
+
+Beyond binary alarms, AT-Match returns a concrete correspondence: each observed wrist stream is assigned to the most compatible authenticated torso stream in a minimum-cost perfect matching. We evaluated the resulting permutation directly on the 180 clean and 180 deliberate pair-swap test windows. The complete predicted mapping was correct in 180/180 clean windows and 180/180 wrist-swap windows, using the explicitly simulated source identities as ground truth. The clean graph chose the identity assignment for all windows; the swap graph recovered the intended two-user transposition for all windows. This is a useful algorithmic result about the archived synthetic body relationships, but not evidence that two real people can always be disambiguated.
+
+We also stratified recall by the number of simultaneous participants. For two, three, and four users, respectively, the clean false-alarm rates were 1.4%, 0%, and 10.6%, despite a common pooled calibration threshold. Corresponding two-user-shift recall was 98.6%, 95.2%, and 98.5%. The elevated four-user false-alarm rate illustrates a hidden deployment issue: the distribution of the maximum normalized graph anomaly changes as more users enter the assignment problem. A practical implementation should calibrate separately by group size or apply an appropriate multiple-comparison correction using independent validation sessions. Because each test subgroup contains only 42–72 windows, these descriptive differences do not justify formal group-fairness conclusions.
+
+For deliberate wrist swaps, a non-oracle re-binding action based on the recovered assignment restores the frozen HAR model to its clean-subset accuracy of 81.7%, versus 80.9% for regression-only repair. This difference reflects the known test generator: a pure swap is best handled by correcting the identity association instead of synthesizing a new waveform. Under replay or time shift, the graph does not necessarily point to a legitimate alternate user, and interpolation from the protected torso channels remains the appropriate conditional response. The pipeline must 
+not
+ always reorder users merely because a graph matching is available.
+
+VI-C
+ 
+Uncertainty, contextual subsets, and evasion
+
+The 30-session bootstrap gives AT-Match recall intervals of 78.3–94.4% for single-user shifts, 95.6–99.4% for two-user shifts, and 77.2–91.1% for 50% blending. The 100% observed recall for replay and wrist swap is based on only 180 correlated test windows; its conditional bootstrap interval is degenerate and should not be interpreted as a real-world guarantee. Benign 1% sensor noise yields 4.4% alerts, comparable to the clean FPR. Of the 180 clean test windows, 38 overlap an annotated interaction interval. For blended wrist streams, AT-Match recalls 94.7% of the corresponding manipulated windows versus 81.7% outside those intervals; the smaller interaction subgroup precludes strong claims of statistical superiority.
+
+The zero-shot intensity sweep is an important counterexample to unqualified robustness: recall falls to 2.8% at 10% wrist blending and 28.9% at 25%, before reaching 84.4% at 50%. Two-user shifts of 5 and 10 samples are detected at 86.7% and 97.8%, respectively. A model-aware transformation that moves the wrist signals toward the learned reconstruction reduces alerts to between 0% and 1.7%; whether this is a consequential activity-relabeling attack is not demonstrated. Thus, the experiment establishes 
+conditional
+ detection, not immunity to adaptive manipulation.
+
+Fig. 3: 
+Zero-shot detection recall for increasing cross-user wrist blending. Weak perturbations often evade the clean-trained detector.
+
+VI-D
+ 
+Impact on the recovered HAR classifier
+
+To test whether detection matters to application output, we loaded the saved TransformerHAR checkpoint and its archived channelwise standardization parameters. We evaluated its predictions on the identical six test windows per session, across every user, without fine-tuning. This is a different subset from the 1,691-window original checkpoint report. Clean accuracy on this subset is 81.7%. As shown in Table 
+III
+, the targeted attacks reduce performance substantially, while conditional, non-oracle wrist reconstruction restores 80.7–80.9% for the evaluated partial-wrist conditions. It does not improve coherent full-body attacks because those do not reliably trigger the trusted-torso monitor. Reconstructed values are 
+estimates
+ from a synthetic linear relationship and should not be assumed equally accurate for real heterogeneous sensor placements.
+
+TABLE III: 
+Frozen TransformerHAR Accuracy (%) on Selected Test Windows
+
+Condition
+
+Before repair
+
+After repair
+
+Clean
+
+81.7
+
+81.7
+
+Single-user shift
+
+71.4
+
+81.7
+
+Two-user shift
+
+55.8
+
+80.9
+
+Two-user replay
+
+54.7
+
+80.9
+
+Wrist swap
+
+59.0
+
+80.9
+
+50% blend
+
+74.5
+
+80.7
+
+Full-body replay
+
+40.5
+
+40.5
+
+Full-body swap
+
+42.9
+
+42.9
+
+Fig. 4: 
+Atomic-HAR accuracy on the held-out synthetic sessions under attack and conditional repair. The checkpoint is the previously archived TransformerHAR, not a newly trained GraphSAGE/neuro-symbolic model.
+
+The change in per-session accuracy for two-user shifts is +0.262 (95% paired-session bootstrap interval +0.212 to +0.318); corresponding changes are +0.281 [+0.228, +0.333] for replay, +0.234 [+0.171, +0.296] for wrist swapping, and +0.066 [+0.030, +0.106] for blending. These are 
+unweighted session-average changes
+; they differ slightly from subtracting pooled accuracies because sessions contain different numbers of participants. We do not claim a laboratory latency, device-power benefit, or validated security improvement under every adversarial objective.
+
+VII 
+Discussion, Validity, and Deployment Implications
+
+VII-A
+ 
+What is and is not established
+
+The experimental contrast identifies a security dependency: if a trustworthy body reference remains, some wrist-only manipulation destroys cross-location coherence and becomes detectable. In the available synthetic generator, body channels are strongly coupled; this makes linear reconstruction particularly effective. Strong results may reflect that generated dependence rather than a universal biomechanical invariant. A real sensor study would need variable device orientations, different clothing attachment, asynchronous streams, motion artifacts, variable body habitus, and unseen participants. Repeated user IDs across sessions also mean the archived split is 
+not participant-independent
+, although it is session-disjoint. Cross-user generalization is an explicit research target in wearable HAR 
+[
+23
+]
+, strengthening the case for participant-disjoint validation.
+
+Two further limitations concern semantics and adversarial realism. First, the archive’s interaction annotation does not identify independently verified pairs of collaborating participants. Our graph tests 
+sensor-to-user binding
+, not whether a physical handover or assistance event actually occurred. Second, the manipulated observations are digitally substituted IMU arrays, and cannot establish radio-level compromise feasibility, hardware injection capability, or resistance to an attacker who controls the authenticated torso stream. Unlike training contamination, this is a test-time integrity evaluation. These distinctions are necessary for reproducibility and responsible application claims.
+
+VII-B
+ 
+Observability, threat escalation, and defense design
+
+Full-body exchange changes the information supplied to HAR while preserving same-time wrist–torso consistency. Its AT-Match recall (4.4%) equals the measured clean false-positive rate; full-body replay is similarly hard (2.2%). These negative controls support the boundary in Proposition 1 for this source setting, without proving all possible full-body attacks are undetectable. Deployment would require signed device identities, protected timestamps, an independent proximity or environmental reference, or physically trusted anchoring beyond IMU statistical reconstruction. Authentication is complementary to AT-Match, not replaced by it.
+
+The method also leaves several attack classes untested: packet manipulation at the network layer, low-bandwidth adversarial drifts that preserve the predictor residual, poisoning of the clean training set, colluding attacks on the trusted channels, real-time sliding-horizon constraints, and adaptive attacks explicitly optimizing HAR output errors subject to the detector score. A stronger follow-up should treat the graph’s temporal edges and activity constraints as learned and separately validated, rather than simply relabeling an assignment matrix as a graph neural network.
+
+VII-C
+ 
+Required external validation before operational use
+
+The closest real-world benchmark would be multi-person recordings acquired with independently authenticated wrist, chest and waist sensors under a common reference clock. Existing public datasets such as PAMAP2 
+[
+24
+]
+ provide real wearable inertial signals and diverse activities, but the usual recordings represent participants separately rather than simultaneously interacting. Multi-resident environments have been studied using ARAS 
+[
+21
+]
+, MARBLE 
+[
+22
+]
+, and multi-user wearable probabilistic modeling 
+[
+1
+]
+, but not as identical test beds for the present IMU spoofing attacks. Combining independently recorded subjects into a “multi-user” stream can evaluate body-sensor reconstruction and arbitrary data association, yet it cannot validate causal interpersonal interaction inference. That distinction should be explicit in any follow-up comparison.
+
+An adequate deployment-level validation would additionally require: physically independent sensor placements with recalibration, body-location trust compromise controls, consistent device-origin authentication, subject-disjoint training and testing, a simultaneous activity annotation protocol, temporally held-out field sessions, and end-to-end energy and latency measured on edge hardware. A separate adversarial evaluation should optimize false attribution or target-activity misclassification 
+while constraining
+ signal smoothness, amplitude and access to protected channels. Without those experiments, numerical detection rates from this controlled archive should not be promoted to operational claims about hospitals, assisted-living deployments or industrial safety.
+
+VII-D
+ 
+Reproducibility and ethical considerations
+
+The accompanying Python files load the archived ZIP, preserve the split, train the ridge and supervised baseline models, generate attacks with fixed seeds, calibrate only on clean validation sessions, and export per-condition outcomes. No participant recruitment or live-device manipulation was performed in this study. The underlying dataset was obtained from an author-created archive and is explicitly synthetic; licensing and a stable public deposit must be checked before an open-data claim. The recovered TransformerHAR parameters are included in the private author repository but are not independently reproduced by the present experiments. The associated software release provides dependency versions and SHA-256 verification instructions 
+[
+26
+]
+; the original dataset generator was not recovered and is not claimed to be available. The software release and separately packaged synthetic dataset must not be conflated.
+
+VIII 
+Conclusion
+
+This paper investigated coordinated multi-user sensor manipulation through an explicit partial-compromise model, in which independently authenticated waist and chest measurements anchor potentially corrupted wrist streams. AT-Match combines cross-body reconstruction, sensor-to-user assignment costs, validation-calibrated alarms, and selective wrist replacement. It tests consistency between plausible wrist measurements and authenticated user-specific body references.
+
+On 30 held-out 
+synthetic
+ sessions, simulated two-user wrist shifts, replay, and identity exchange yielded 97.8%, 100%, and 100% observed detection recall at a 4.4% clean false-positive rate. For coordinated shifts, reconstruction improved a recovered TransformerHAR checkpoint from 55.8% attacked accuracy to 80.9%, compared with 81.7% on clean inputs. This supports conditional HAR recovery under trusted reference channels, not security of deployed hardware.
+
+Importantly, weak blending, predictor-aware changes, and coherent full-body replacement expose the defense’s limits. If an adversary can replace every corroborating channel while retaining plausible joint signals, statistical consistency cannot itself establish identity or provenance. This observability boundary makes device authentication and independent timing or environmental evidence essential complements, not optional enhancements. Future work requires real simultaneous recordings, device authentication, adaptive attackers, group-size calibration, and hardware evaluation. AT-Match is thus a reproducible test of 
+conditional
+ multi-user sensor integrity, not a claim of universal attack resistance.
+
+Data and Code Availability
+
+The AT-Match Python evaluation code, recovered TransformerHAR checkpoint, and recorded experiment outputs are referenced by a Zenodo software release 
+[
+26
+]
+, DOI: 
+10.5281/zenodo.24476306
+. The 200-session 
+synthetic
+ IMU dataset is a separate author-provided archive, with no independently verified public dataset DOI given here. The software DOI does not establish dataset availability or redistribution rights. The original data generator was not recovered and no real-participant recordings were collected for this study.
+
+References
+
+[1]
+
+ L. Wang, T. Gu, X. Tao, H. Chen, and J. Lu, “Recognizing multi-user activities using wearable sensors in a smart home,” 
+Pervasive Mob. Comput.
+, vol. 7, no. 3, pp. 287–298, 2011.
+
+[2]
+
+ M. Kaseris, I. Kostavelis, and S. Malassiotis, “A comprehensive survey on deep learning methods in human activity recognition,” 
+Mach. Learn. Knowl. Extr.
+, vol. 6, no. 2, pp. 842–876, 2024, doi: 10.3390/make6020040.
+
+[3]
+
+ H. Cai and K. Venkatasubramanian, “Detecting data manipulation attacks on physiological sensor measurements in wearable medical systems,” 
+EURASIP J. Inf. Secur.
+, vol. 2018, Art. no. 13, 2018, doi: 10.1186/s13635-018-0082-y.
+
+[4]
+
+ F. J. Ordóñez and D. Roggen, “Deep convolutional and LSTM recurrent neural networks for multimodal wearable activity recognition,” 
+Sensors
+, vol. 16, no. 1, Art. no. 115, 2016, doi: 10.3390/s16010115.
+
+[5]
+
+ J. Fan, Z. Liu, H. Du, J. Kang, D. Niyato, and K.-Y. Lam, “Improving security in IoT-based human activity recognition: A correlation-based anomaly detection approach,” 
+IEEE Internet Things J.
+, vol. 12, no. 7, pp. 8301–8315, 2025, doi: 10.1109/JIOT.2024.3501361.
+
+[6]
+
+ R. Sahay, L. Lakshmi, P. V. J. Sai, M. M. Althobaiti, A. Salhi, M. I. Khan, and M. Ismoilov, “Trust-centric mitigation of time-warping adversarial attacks in wearable sensor platforms,” 
+IEEE Trans. Consum. Electron.
+, vol. 72, no. 2, pp. 4932–4946, 2026, doi: 10.1109/TCE.2026.3681806.
+
+[7]
+
+ F. Bi and L. Liu, “Artificial intelligence-based cyber-resilient architecture of wearable fitness and sports performance monitoring under adversarial sensor attacks,” 
+Sci. Rep.
+, 2026, doi: 10.1038/s41598-026-81293-4.
+
+[8]
+
+ A. K. Chathoth and S. Lee, “Dynamic black-box backdoor attacks on IoT sensory data,” in 
+Proc. IEEE 6th Int. Conf. Trust, Privacy Secur. Intell. Syst. Appl. (TPS-ISA)
+, 2024, doi: 10.1109/TPS-ISA62245.2024.00030.
+
+[9]
+
+ S. Lee, “Gyro-Mag: Attack-resilient system based on sensor estimation,” 
+Sensors
+, vol. 25, no. 7, Art. no. 2208, 2025, doi: 10.3390/s25072208.
+
+[10]
+
+ R. Canonico, F. Lista, A. Navarro, G. Sperli, and A. Vignali, “Threat detection in reconfigurable cyber-physical systems through spatio-temporal anomaly detection using graph attention network,” 
+Comput. Secur.
+, vol. 156, Art. no. 104509, 2025, doi: 10.1016/j.cose.2025.104509.
+
+[11]
+
+ H. Zhao 
+et al.
+, “Multivariate time-series anomaly detection via graph attention network,” in 
+Proc. IEEE Int. Conf. Data Mining (ICDM)
+, 2020, pp. 841–850, doi: 10.1109/ICDM50108.2020.00093.
+
+[12]
+
+ A. Deng and B. Hooi, “Graph neural network-based anomaly detection in multivariate time series,” in 
+Proc. AAAI Conf. Artif. Intell.
+, vol. 35, no. 5, pp. 4027–4035, 2021, doi: 10.1609/aaai.v35i5.16523.
+
+[13]
+
+ S. Guan, B. Zhao, Z. Dong, M. Gao, and Z. He, “GTAD: Graph and temporal neural network for multivariate time series anomaly detection,” 
+Entropy
+, vol. 24, no. 6, Art. no. 759, 2022, doi: 10.3390/e24060759.
+
+[14]
+
+ J. Xu, H. Wu, J. Wang, and M. Long, “Anomaly Transformer: Time series anomaly detection with association discrepancy,” in 
+Proc. Int. Conf. Learn. Represent. (ICLR)
+, 2022.
+
+[15]
+
+ P. Veličković 
+et al.
+, “Graph attention networks,” in 
+Proc. Int. Conf. Learn. Represent. (ICLR)
+, 2018.
+
+[16]
+
+ W. L. Hamilton, R. Ying, and J. Leskovec, “Inductive representation learning on large graphs,” in 
+Advances in Neural Information Processing Systems
+, vol. 30, pp. 1024–1034, 2017.
+
+[17]
+
+ Y. Zhou, Y. Liu, C. Liu, X. Li, and Y. Lu, “WiMUAR: Wi-Fi-based multi-user human activity recognition using hybrid spatio-temporal neural network,” 
+IEEE Access
+, vol. 13, pp. 188266–188278, 2025, doi: 10.1109/ACCESS.2025.3626338.
+
+[18]
+
+ L. Arrotta, C. Bettini, G. Civitarese, and R. Presotto, “Context-aware data association for multi-inhabitant sensor-based activity recognition,” in 
+Proc. IEEE Int. Conf. Mobile Data Manage. (MDM)
+, 2020, pp. 125–130, doi: 10.1109/MDM48529.2020.00034.
+
+[19]
+
+ L. Arrotta, C. Bettini, and G. Civitarese, “MICAR: Multi-inhabitant context-aware activity recognition in home environments,” 
+Distrib. Parallel Databases
+, vol. 41, pp. 571–602, 2023, doi: 10.1007/s10619-022-07403-z.
+
+[20]
+
+ H. W. Kuhn, “The Hungarian method for the assignment problem,” 
+Naval Res. Logistics Quart.
+, vol. 2, no. 1–2, pp. 83–97, 1955.
+
+[21]
+
+ H. Alemdar, O. D. Incel, H. Ertan, and C. Ersoy, “ARAS human activity datasets in multiple homes with multiple residents,” in 
+Proc. Int. Conf. Pervasive Comput. Technol. Healthcare (PervasiveHealth)
+, 2013, doi: 10.4108/icst.pervasivehealth.2013.252120.
+
+[22]
+
+ L. Arrotta, C. Bettini, and G. Civitarese, “The MARBLE dataset: Multi-inhabitant activities of daily living combining wearable and environmental sensors data,” in 
+Proc. 18th EAI Int. Conf. Mobile Ubiquitous Syst.: Comput., Netw. Serv. (MobiQuitous)
+, 2022, doi: 10.1007/978-3-030-94822-1_25.
+
+[23]
+
+ P. Guo and M. Nakayama, “Towards user-generalizable wearable-sensor-based human activity recognition: A multi-task contrastive learning approach,” 
+Sensors
+, vol. 25, no. 22, Art. no. 6988, 2025, doi: 10.3390/s25226988.
+
+[24]
+
+ A. Reiss, “PAMAP2 Physical Activity Monitoring,” UCI Machine Learning Repository, 2012, doi: 10.24432/C5NW2H.
+
+[25]
+
+ H. I. Dursunoglu, “Hybrid classification for complex and composite activity recognition in multi-user environments,” 
+IEEE Sensors J.
+, accepted for publication, 2026.
+
+[26]
+
+ H. I. Dursunoglu, “AT-Match: Trust-anchored sensor assignment and reconstruction—reproducible experimental software,” Zenodo, ver. 1.0.0, 2026, doi: 10.5281/zenodo.24476306.
+
