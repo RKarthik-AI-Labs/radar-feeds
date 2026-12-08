@@ -1,0 +1,6985 @@
+StereoViT: Stereo Vision Transformer for Robust Robot Manipulation
+https://arxiv.org/abs/2612.07985
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+StereoViT
+: Stereo Vision Transformer for Robust Robot Manipulation
+
+Dingxi Zhang
+
+Affiliation: 
+ETH Zurich
+
+Affiliation: 
+Max Planck Institute for Informatics, Saarland Informatics Campus
+
+  
+
+Alexey Gavryushin
+
+Affiliation: 
+ETH Zurich
+
+  
+
+Bernt Schiele
+
+Affiliation: 
+Max Planck Institute for Informatics, Saarland Informatics Campus
+
+  
+
+Marc Pollefeys
+
+Affiliation: 
+ETH Zurich
+
+Affiliation: 
+Microsoft
+
+  
+
+Haofei Xu
+
+Affiliation: 
+ETH Zurich
+
+Affiliation: 
+KE:SAI
+https://kristen-z.github.io/projects/stereovit
+
+Abstract
+
+Stereo cameras give robots metric geometry from passive, cheap sensors, and stereo input has been shown to improve manipulation policies over monocular RGB. Yet unlike monocular vision, stereo lacks a widely adopted feature backbone for robot learning: leading stereo models rely on cost volumes, feature warping, and iterative refinement, so their geometry emerges over many refinement steps, leaving intermediate features less suited for direct reuse. Inspired by recent evidence that these inductive biases are not strictly necessary for accuracy, we present 
+StereoViT
+, a streamlined stereo vision transformer that provides both accurate disparity and transferable stereo features for robotic manipulation. 
+StereoViT
+ first uses a depth-pretrained ViT to encode each view, and then a transformer decoder to relate the stereo pair with attention, predicting disparity in a single feed-forward pass. With one checkpoint, 
+StereoViT
+ ranks first on KITTI 2012 and 2015 (all metrics), ETH3D (BP-0.5), Middlebury (BP-4), and Spring (all metrics) and is 1.5–4.8× faster than most competing methods. Its depth yields the highest grasp success among stereo methods, while its frozen stereo features match the strongest diffusion policy baselines in clean scenes and achieve much higher success rates under domain randomization on the RoboTwin 2.0 benchmark. Real-world experiments further confirm these gains in unseen scenes.
+
+Figure 1
+: 
+StereoViT
+ is a streamlined stereo model that is accurate, fast, and transferable to robust robot manipulation.
+
+(a) Disparity accuracy vs. latency on ETH3D and Middlebury, comparing 
+StereoViT
+ (M/L) with prior work.
+(b) From a stereo pair, 
+StereoViT
+ predicts disparity in one forward pass, providing frozen features for policy learning (e.g., inserting a straw into a bottle).
+(c) The predicted metric point cloud captures transparent, reflective, and thin objects, enabling direct grasping via EconomicGrasp 
+[
+111
+]
+.
+
+1 
+Introduction
+
+Visuomotor policies, which map camera observations directly to robot actions, have become a leading paradigm for learning manipulation from demonstrations 
+[
+19
+, 
+128
+, 
+52
+, 
+12
+, 
+88
+, 
+10
+, 
+122
+, 
+2
+]
+.
+Their progress relies on pretrained visual encoders, which turn raw pixels into features that support policy learning from limited demonstrations 
+[
+73
+, 
+66
+, 
+85
+]
+.
+As manipulation becomes more precise and contact-rich, these features are increasingly incorporating geometric information, drawing on monocular depth estimation and multi-view reconstruction 
+[
+80
+, 
+123
+, 
+92
+, 
+127
+, 
+74
+]
+.
+
+Stereo offers a promising yet underexplored source of geometric information for robot learning.
+A pair of cameras provides metric 3D structure from a single observation, without relying on active illumination that can fail on transparent and specular surfaces 
+[
+82
+, 
+25
+, 
+20
+]
+.
+Stereo also operates directly on images, allowing pretrained visual encoders to be reused 
+[
+36
+, 
+109
+]
+.
+Recent studies have shown that stereo observations can improve manipulation policies over monocular counterparts 
+[
+36
+, 
+21
+, 
+61
+, 
+38
+]
+.
+
+Despite these advantages, stereo foundation models 
+[
+109
+, 
+33
+, 
+8
+]
+ are primarily developed for disparity estimation, with less emphasis on producing general-purpose features for downstream robot learning.
+Existing approaches therefore leverage stereo in different ways.
+StereoVLA 
+[
+21
+]
+ uses features from the cost volume of FoundationStereo 
+[
+109
+]
+, while StereoPolicy 
+[
+36
+]
+ finds that frozen FoundationStereo features underperform stereo fusion learned from task demonstrations.
+Meanwhile, ExStereo 
+[
+61
+]
+ favors explicit point clouds as input.
+As these approaches also differ in their policy architectures, it remains unclear how effectively pretrained stereo features and explicit geometry can support robot manipulation under a common policy framework.
+
+Bridging this gap calls for a stereo backbone that provides accurate disparity while yielding transferable features that can be reused by a robot. However, leading stereo models are typically built around disparity-specific operations: cost volumes enumerate disparity hypotheses, feature warping aligns features according to current estimates, and iterative updates progressively refine the prediction 
+[
+49
+, 
+15
+, 
+60
+, 
+113
+, 
+115
+, 
+101
+, 
+70
+]
+.
+Although effective for disparity estimation, these pipelines rely on successive refinement and task-specific engineering components, rather than directly producing reusable features.
+Iterative refinement also adds latency, an important consideration for robotics 
+[
+36
+, 
+21
+, 
+38
+]
+.
+
+Recent work suggests that much of this machinery is not strictly necessary for accurate disparity estimation.
+NBS 
+[
+93
+]
+ and DispViT 
+[
+29
+]
+ demonstrate the effectiveness of stereo models built on plain vision transformers 
+[
+22
+]
+.
+By removing engineered, task-specific components, such architectures offer a simpler and potentially more generalizable foundation for stereo vision.
+However, accuracy gaps remain relative to specialized
+stereo methods on benchmarks such as Middlebury 
+[
+83
+]
+, and whether their learned features can effectively transfer to robotics remains largely unexplored.
+Inspired by these advances, we present 
+StereoViT
+, a streamlined stereo vision transformer that achieves leading disparity accuracy across five benchmarks using one checkpoint and provides transferable stereo features for robust robotic manipulation.
+
+Specifically, 
+StereoViT
+ uses a shared ViT initialized from Depth Anything V2 
+[
+119
+]
+ to encode each view, providing depth-aware features where stereo correspondence is ambiguous.
+A transformer decoder adapted from FreeFlow 
+[
+7
+]
+ relates the views through window, shifted-window 
+[
+63
+]
+, and global attention.
+In the global pass, cross-attention is restricted to epipolar rows on a pooled token grid, focusing interaction where correspondences lie.
+A lightweight head predicts disparity as an expectation over disparity anchors, while the decoder features are kept frozen for downstream policy learning.
+
+With a single checkpoint, 
+StereoViT
+ ranks first on five major stereo benchmarks: KITTI 2012 
+[
+27
+]
+, KITTI 2015 
+[
+69
+]
+, ETH3D (BP-0.5) 
+[
+84
+]
+, Middlebury (BP-4) 
+[
+83
+]
+, and Spring 
+[
+68
+]
+.
+
+StereoViT
+-L runs 1.5–4.8
+ faster than most competing high-accuracy methods, while 
+StereoViT
+-M is 11
+ faster than FoundationStereo.
+Beyond disparity estimation, its depth yields the highest grasp success among stereo methods on DREDS 
+[
+20
+]
+, particularly for transparent objects.
+Its frozen stereo features match the strongest baselines in clean RoboTwin 2.0 
+[
+16
+]
+ scenes and achieve 1.7
+ the success rate of the next best method under domain randomization.
+Real-world experiments further demonstrate its applicability to robust manipulation.
+
+In summary, our contributions are:
+
+•
+
+A streamlined stereo vision transformer.
+
+StereoViT
+ predicts disparity in a single pass, eliminating cost volumes, feature warping, and iterative refinement.
+
+•
+
+State-of-the-art accuracy and efficiency.
+
+A single checkpoint tops five stereo benchmarks while running 1.5–4.8
+ faster than most competing methods.
+
+•
+
+Transferable features for robotic manipulation.
+
+StereoViT
+ improves depth-based grasping while its frozen features enable robust policy learning under visual variations in simulation and real-world experiments.
+
+2 
+Related Work
+
+Stereo disparity estimation.
+
+Classical stereo aggregates correspondence costs under smoothness constraints 
+[
+40
+]
+.
+Learning-based methods progress from direct disparity regression 
+[
+67
+]
+ to cost volumes filtered by 3D convolutions 
+[
+49
+, 
+15
+, 
+34
+, 
+86
+, 
+116
+]
+.
+RAFT-Stereo 
+[
+60
+]
+ introduces recurrent updates over correlation volumes, a paradigm refined by subsequent methods 
+[
+55
+, 
+113
+, 
+114
+, 
+101
+, 
+17
+, 
+31
+]
+.
+Recent approaches improve generalization by incorporating monocular depth priors 
+[
+109
+, 
+45
+, 
+18
+, 
+8
+, 
+30
+]
+ and scaling training data 
+[
+33
+, 
+104
+]
+.
+Others explore attention-based cross-view interaction 
+[
+57
+, 
+32
+, 
+115
+, 
+107
+, 
+70
+, 
+126
+]
+ or feature warping 
+[
+104
+]
+, often retaining iterative refinement.
+More recently, NBS 
+[
+93
+]
+ and DispViT 
+[
+29
+]
+ demonstrate strong stereo estimation with streamlined ViTs, while GeoViT 
+[
+110
+]
+ explores adapting pretrained video transformers to multi-view geometry.
+FreeFlow 
+[
+7
+]
+ introduces a hierarchical transformer for optical flow.
+Building on these advances, 
+StereoViT
+ combines depth-pretrained per-view encoding, a cross-view decoder whose global cross-attention follows epipolar rows, and an expectation-based disparity head.
+Unlike prior streamlined stereo models evaluated primarily for disparity estimation, we further explore both explicit depth and frozen stereo features for robust robot manipulation.
+
+Depth for robotic grasping.
+
+Stereo disparity yields metric depth, which can be
+back-projected into point clouds for 6-DoF grasp
+detection 
+[
+98
+, 
+24
+, 
+111
+, 
+72
+, 
+35
+, 
+26
+]
+.
+Grasping performance therefore depends on the quality
+of the estimated depth.
+Transparent and specular objects are particularly
+challenging, often causing missing or corrupted depth
+measurements from active sensors
+ 
+[
+82
+, 
+20
+]
+.
+Prior work addresses these failures through depth
+completion 
+[
+82
+, 
+25
+, 
+87
+]
+, monocular estimation
+ 
+[
+62
+, 
+121
+]
+, or stereo-based depth
+estimation 
+[
+4
+, 
+106
+, 
+5
+, 
+64
+, 
+71
+]
+.
+We evaluate
+
+StereoViT
+ as a drop-in depth source on the
+material-diverse DREDS benchmark 
+[
+20
+]
+,
+keeping the grasp detectors fixed to isolate the
+effect of stereo depth quality.
+
+Figure 2
+: 
+Overview of 
+StereoViT
+.
+
+A shared ViT encoder, initialized from Depth Anything V2 
+[
+119
+]
+, embeds each view.
+A transformer decoder relates the two views through window, shifted-window and global attention, producing the stereo feature 
+ in a single forward pass.
+A light head reads disparity from 
+, and the same 
+ conditions a diffusion policy for manipulation.
+
+Visual representations for manipulation.
+
+Complementing depth-based grasp detection, pretrained visual features enable robot policies to learn from limited demonstrations 
+[
+73
+, 
+66
+, 
+85
+]
+.
+Vision-language-action models inherit semantic priors from vision-language models 
+[
+52
+, 
+12
+, 
+11
+, 
+10
+, 
+88
+]
+, while world-action models leverage temporal priors from video generation or predictive feature learning 
+[
+51
+, 
+76
+, 
+122
+, 
+2
+, 
+131
+, 
+3
+, 
+130
+]
+.
+To incorporate geometric information, robot policies consume point clouds or depth-lifted image features 
+[
+125
+, 
+124
+, 
+47
+, 
+28
+, 
+44
+, 
+120
+, 
+43
+]
+, and vision-language-action models increasingly incorporate depth and 3D inputs 
+[
+129
+, 
+80
+, 
+53
+, 
+123
+, 
+56
+, 
+59
+]
+.
+More recently, geometric foundation models 
+[
+99
+, 
+58
+, 
+102
+, 
+48
+]
+ have been adopted for robot learning through feature alignment 
+[
+54
+, 
+91
+]
+, encoder replacement 
+[
+1
+, 
+79
+, 
+74
+, 
+127
+]
+, point-cloud fusion 
+[
+92
+]
+, and joint geometry-action prediction 
+[
+90
+, 
+112
+, 
+37
+]
+.
+These models primarily target monocular or general multi-view geometry.
+Stereo vision offers another source of geometric information, and recent work has demonstrated its benefits for manipulation.
+StereoPolicy 
+[
+36
+]
+ learns stereo fusion from task demonstrations, StereoVLA 
+[
+21
+]
+ incorporates pretrained features 
+[
+109
+]
+ into a VLA model, ExStereo 
+[
+61
+]
+ uses stereo-derived point clouds, and EyeRobot 2.0 
+[
+38
+]
+ combines stereo with active gaze.
+While these approaches integrate stereo into different robotic pipelines, we investigate whether a stereo backbone trained for disparity estimation can provide useful features for visuomotor policies.
+
+3 
+Method
+
+Given a rectified stereo pair 
+, 
+StereoViT
+ estimates
+the left-view disparity 
+
+in a single forward pass.
+Metric depth follows as 
+, where 
+ is the
+horizontal focal length in pixels and 
+ is the camera baseline.
+The model comprises a shared image encoder 
+,
+a cross-view decoder 
+, and a disparity head
+
+ (Fig. 
+2
+):
+
+(1)
+
+The decoder produces a 
+-channel stereo feature map
+
+,
+which we use for downstream policy learning with the
+stereo backbone frozen.
+
+3.1 
+Network architecture
+
+The encoder aggregates multi-layer pretrained image features,
+the decoder integrates cross-view information through
+local and global attention, and the head predicts
+continuous disparity using fixed anchors.
+
+Monocular encoder.
+
+Cross-view evidence can be ambiguous in textureless or
+occluded regions and on transparent or reflective surfaces,
+where monocular cues such as shape, layout, and context
+provide complementary information.
+We therefore encode each view independently with a shared
+ViT initialized from Depth Anything V2
+(DAv2) 
+[
+119
+]
+ and fine-tuned during stereo training.
+The encoder uses its native 
+ patch size.
+Following NBS 
+[
+93
+]
+, we upsample the pretrained 
+ positional embeddings to
+
+ and fine-tune them.
+Features from four evenly spaced encoder layers are
+concatenated and linearly projected to the decoder width 
+.
+
+Cross-view decoder.
+
+We adopt an asymmetric decoder following
+FreeFlow 
+[
+7
+]
+ and
+CroCo 
+[
+107
+]
+.
+Only the left-view tokens are updated; the right-view
+tokens remain fixed and provide context for cross-attention.
+To combine fine spatial detail with long-range context
+efficiently, each of the 
+ blocks applies window,
+shifted-window, and pooled global attention in sequence.
+Each pass consists of self-attention over the left-view
+tokens, cross-attention to the right-view tokens, and an MLP:
+
+•
+
+Window Attention.
+ The token grid is split into 
+ non-overlapping windows, and attention is computed within each window, capturing local detail.
+
+•
+
+Shifted-window Attention.
+ The windows are shifted by half their size to exchange information across window boundaries 
+[
+63
+]
+.
+
+•
+
+Global Attention.
+ A stride-2 convolution downsamples both views by a factor of 2. Self-attention spans the entire left grid, while cross-attention is restricted to each token’s row of the right view, the epipolar line on which its correspondence lies. A transposed convolution upsamples the result, which is added back to the tokens.
+
+Disparity head.
+
+In cost-volume methods, the soft argmin over disparity hypotheses is a natural readout, as each hypothesis is a matching candidate 
+[
+49
+, 
+109
+]
+; without a cost volume, direct regression 
+[
+7
+, 
+107
+]
+ could be another way. Instead, we read out the disparity as an expectation over fixed anchors, inspired by bin-based monocular
+depth estimation 
+[
+9
+]
+.
+For each decoder token, a lightweight convolutional head predicts probabilities 
+ over 
+ fixed disparity anchors 
+ px, spanning 0 to 1016 px.
+The token-resolution disparity is 
+.
+The output is thus bounded and continuous between anchors, and the network only has to place probability mass rather than produce a value at pixel scale.
+Convex upsampling 
+[
+94
+]
+ produces the
+full-resolution disparity map 
+. Compared with direct regression, this readout converges faster and reaches about half the training error at the same budget, which carries over to zero-shot accuracy (
+Tab.
+ 
+6
+).
+
+3.2 
+Training for disparity estimation
+
+Model variants.
+
+We train two variants with the same recipe.
+
+StereoViT
+-M uses a ViT-B encoder with decoder depth
+
+ and width 
+, while 
+StereoViT
+-L uses
+a ViT-L encoder with 
+ and 
+.
+
+Supervision.
+
+We supervise the final full-resolution disparity using
+the mixture-of-Laplace loss
+
+ 
+[
+105
+, 
+104
+, 
+103
+]
+.
+The disparity head additionally predicts the mixture
+parameters required by this loss.
+
+Training recipe.
+
+We train both variants on 4.5M synthetic stereo pairs from 12 public sources
+ 
+[
+109
+, 
+77
+, 
+100
+, 
+55
+, 
+117
+, 
+67
+, 
+97
+, 
+14
+, 
+96
+, 
+68
+, 
+13
+, 
+118
+]
+.
+We denote this mixture as SynLarge following WAFT-Stereo 
+[
+104
+]
+.
+The resulting checkpoints are used for zero-shot
+stereo evaluation. For official benchmark submissions, we fine-tune
+
+StereoViT
+ at higher resolution.
+Following 
+[
+104
+]
+, the fine-tuning
+mixture combines a subset of SynLarge with the training
+splits of Middlebury 
+[
+83
+]
+
+and KITTI 
+[
+27
+, 
+69
+]
+,
+together with Booster 
+[
+81
+]
+
+and InStereo2K 
+[
+6
+]
+.
+The same fine-tuned checkpoint is submitted to
+KITTI 2012 and 2015, Middlebury, ETH3D 
+[
+84
+]
+, and Spring 
+[
+68
+]
+.
+No ETH3D data are used for fine-tuning.
+
+3.3 
+Transfer to robotic manipulation
+
+We evaluate 
+StereoViT
+ in two downstream settings:
+grasp detection from predicted depth and visuomotor
+policy learning from stereo features.
+The stereo backbone is kept frozen in both settings.
+
+Depth-based grasp detection.
+
+We convert the predicted disparity to metric depth
+and back-project it into a point cloud using the
+camera intrinsics.
+The resulting point cloud serves as input to
+off-the-shelf 6-DoF grasp detectors
+ 
+[
+98
+, 
+111
+]
+.
+For each detector, we keep its weights and the
+downstream grasping pipeline fixed while varying
+the depth source.
+This evaluates the utility of the predicted geometry
+without introducing a new grasping method.
+Depth and grasping evaluation protocols are described
+in Sec. 
+4.2
+.
+
+Feature-based policy learning.
+
+At each time step 
+, the frozen 
+StereoViT
+ backbone
+extracts stereo features 
+ from the input pair.
+We average-pool 
+ to a fixed spatial grid and
+map it to a 512-dimensional observation
+
+ using a lightweight convolutional adapter 
+.
+The adapter has 1.1M parameters, an order of magnitude
+fewer than the ResNet-18 
+[
+39
+]
+ visual encoder
+(11.2M) it replaces in Diffusion Policy
+(DP) 
+[
+19
+]
+.
+We use the convolutional variant of DP to predict action
+chunks of length 
+, conditioned on the visual features
+and proprioceptive states from the last 
+ observations:
+
+(2)
+
+The noise predictor 
+ is a
+1D temporal U-Net conditioned on 
+ and the diffusion
+step 
+ through FiLM layers 
+[
+78
+]
+.
+During training, a ground-truth action chunk
+
+ is corrupted
+with Gaussian noise, and the policy learns to predict
+the added noise 
+[
+41
+]
+:
+
+(3)
+
+where 
+,
+
+ is the sampled diffusion step,
+and 
+ is determined by the noise schedule.
+Only the adapter 
+ and noise predictor
+
+ are trained.
+At inference, the policy starts from
+
+ and denoises it
+over 
+ steps to obtain an action chunk 
+.
+The robot executes an initial portion of the chunk
+before replanning.
+More details are provided in the supplementary.
+
+Table 1
+: 
+Official test benchmarks and efficiency.
+ Baseline metrics are sourced from official leaderboards. 
+StereoViT
+-L uses a single fine-tuned checkpoint across ETH3D, KITTI, Middlebury and Spring. (
+†
+): zero-shot evaluation on ETH3D. (–): no entry. (
+‡
+): re-implementation of the network. All pixels are evaluated; lower is better. Parameters, latency, and peak memory are tested on a 
+ input using a single GH200 GPU in FP32. 
+
+Method
+
+ETH3D
+
+Middlebury
+
+KITTI 2012
+
+KITTI 2015
+
+Spring
+
+Params
+
+Latency
+
+Memory
+
+BP-0.5
+
+BP-2
+
+EPE
+
+BP-2
+
+BP-4
+
+EPE
+
+BP-2
+
+BP-3
+
+D1-all
+
+D1-bg
+
+1px
+
+D1
+
+(M)
+
+(ms)
+
+(GB)
+
+RAFT-Stereo 
+[
+60
+]
+
+7.33
+
+0.56
+
+0.19
+
+9.37
+
+6.42
+
+2.71
+
+–
+
+–
+
+2.42
+
+1.92
+
+15.27
+
+8.63
+
+11
+
+139
+
+1.63
+
+UniMatch 
+[
+115
+]
+
+6.44
+
+0.34
+
+0.21
+
+11.7
+
+6.07
+
+1.89
+
+–
+
+–
+
+1.77
+
+1.49
+
+–
+
+–
+
+7
+
+53
+
+1.56
+
+CroCo-Stereo 
+[
+107
+]
+
+3.51
+
+0.50
+
+0.15
+
+11.1
+
+6.75
+
+2.36
+
+–
+
+–
+
+1.59
+
+1.38
+
+7.14
+
+2.71
+
+437
+
+1100
+
+2.14
+
+Selective-IGEV 
+[
+101
+]
+
+3.46
+
+0.51
+
+0.15
+
+6.04
+
+3.74
+
+1.54
+
+2.05
+
+1.38
+
+1.55
+
+1.33
+
+–
+
+–
+
+13
+
+199
+
+1.00
+
+BridgeDepth 
+[
+30
+]
+
+1.76
+
+0.16
+
+0.11
+
+6.92
+
+3.48
+
+1.48
+
+1.65
+
+1.03
+
+1.40
+
+1.13
+
+–
+
+–
+
+346
+
+97
+
+1.89
+
+FoundationStereo 
+[
+109
+]
+
+1.56
+
+0.26
+
+0.13
+
+4.26
+
+2.72
+
+1.24
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+375
+
+469
+
+4.68
+
+S2M2-XL 
+[
+70
+]
+
+1.03
+
+0.08
+
+0.10
+
+2.94
+
+1.63
+
+1.00
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+406
+
+160
+
+3.56
+
+WAFT-Stereo-L
+†
+ 
+[
+104
+]
+
+0.97
+
+0.07
+
+0.10
+
+4.39
+
+2.15
+
+1.14
+
+1.47
+
+0.95
+
+1.28
+
+1.05
+
+–
+
+–
+
+380
+
+150
+
+2.83
+
+DispViT+ 
+[
+29
+]
+
+2.56
+
+0.29
+
+0.12
+
+–
+
+–
+
+–
+
+1.59
+
+1.02
+
+1.51
+
+1.12
+
+–
+
+–
+
+1282
+
+134
+
+6.25
+
+NBS 
+[
+93
+]
+‡
+
+0.71
+
+0.04
+
+0.09
+
+4.22
+
+1.73
+
+1.05
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+352
+
+91
+
+2.08
+
+StereoViT
+-M
+†
+
+0.68
+
+0.10
+
+0.09
+
+–
+
+–
+
+–
+
+1.30
+
+0.84
+
+1.33
+
+1.00
+
+6.07
+
+2.41
+
+176
+
+41
+
+0.96
+
+StereoViT
+-L
+†
+
+0.64
+
+0.04
+
+0.08
+
+3.12
+
+1.52
+
+0.98
+
+1.19
+
+0.78
+
+1.20
+
+0.95
+
+5.81
+
+2.21
+
+474
+
+97
+
+2.16
+
+4 
+Experiments
+
+We evaluate 
+StereoViT
+ as a disparity model in 
+Sec.
+ 
+4.1
+, as a depth source for grasping in 
+Sec.
+ 
+4.2
+, as a frozen representation for policy learning in 
+Sec.
+ 
+4.3
+, and also ablate its design in 
+Sec.
+ 
+4.4
+.
+
+Implementation details.
+
+Both variants are trained for 200k steps with batch size
+128 on 
+ crops.
+We use AdamW 
+[
+65
+]
+ with a base
+learning rate of 
+, cosine decay, and 5% linear
+warmup; the pretrained encoder uses 
+ the
+base learning rate.
+Training is performed on 32 NVIDIA GH200 GPUs.
+Benchmark fine-tuning uses 
+ resolution,
+25k steps, batch size 32, and a learning rate of
+
+.
+
+4.1 
+Stereo matching
+
+Setup.
+
+For zero-shot generalization, we evaluate the synthetic-only SynLarge checkpoints on the training splits of KITTI 
+[
+27
+, 
+69
+]
+,
+ETH3D 
+[
+84
+]
+, and Middlebury 
+[
+83
+]
+.
+For official test-set evaluation, we use the single fine-tuned 
+StereoViT
+-L checkpoint described in 
+Sec.
+ 
+3.2
+.
+We report BP-
+, the percentage of pixels with disparity error exceeding 
+ pixels; D1, the percentage with error exceeding both 3 pixels and 5% of the ground-truth disparity; and EPE, the mean absolute
+disparity error in pixels.
+We also report parameter counts and measure latency and peak memory on 
+ inputs using a single GH200 GPU in FP32.
+Full benchmark results and qualitative comparisons are provided in the supplementary.
+
+Official benchmarks.
+
+StereoViT
+-L achieves the best or second-best result on every metric reported in 
+Tab.
+ 
+1
+. It improves on WAFT-Stereo-L across all reported metrics on KITTI 2012 and KITTI 2015.
+On ETH3D, it achieves the lowest BP-0.5 without
+fine-tuning on ETH3D.
+On Middlebury, it leads on BP-4 and EPE, while S2M2-XL retains an advantage at the stricter BP-2 threshold.
+On Spring, 
+StereoViT
+-L achieves the lowest errors on reported aggregate metrics, with 
+StereoViT
+-M ranking second.
+
+Efficiency.
+
+Crucially, these accuracy gains do not compromise efficiency and parameter count does not predict latency.
+
+StereoViT
+-L is the second largest model in Tab. 
+1
+ yet runs in 97 ms, on par with NBS (91 ms) and 
+–
+ faster than the other high-accuracy baselines.
+Meanwhile, 
+StereoViT
+-M emerges as the fastest and most memory-efficient model in our comparison: at just 41 ms and 0.96 GB, it runs 
+ faster than FoundationStereo while still securing second place on ETH3D.
+By discarding cost volumes and iterative updates, 
+StereoViT
+ breaks the traditional trade-off between speed and accuracy, improving both simultaneously.
+
+Table 2
+: 
+Zero-shot generalization.
+ All methods are evaluated on the training splits on all pixels; Middlebury at quarter resolution. Lower is better.
+
+Method
+
+ETH3D
+
+Middlebury
+
+KITTI 2012
+
+KITTI 2015
+
+BP-1
+
+EPE
+
+BP-2
+
+EPE
+
+D1
+
+EPE
+
+D1
+
+EPE
+
+RAFT-Stereo 
+[
+60
+]
+
+2.60
+
+0.27
+
+10.25
+
+1.21
+
+4.06
+
+0.90
+
+5.43
+
+1.13
+
+UniMatch 
+[
+115
+]
+
+6.24
+
+0.42
+
+9.71
+
+1.13
+
+4.91
+
+1.10
+
+5.77
+
+1.21
+
+Selective-IGEV 
+[
+101
+]
+
+6.07
+
+1.41
+
+9.29
+
+1.14
+
+5.18
+
+1.09
+
+5.79
+
+1.25
+
+BridgeDepth 
+[
+30
+]
+
+1.25
+
+0.23
+
+4.30
+
+0.62
+
+3.33
+
+0.83
+
+4.52
+
+1.08
+
+FoundationStereo 
+[
+109
+]
+
+0.65
+
+0.17
+
+2.58
+
+0.49
+
+2.52
+
+0.67
+
+2.83
+
+0.86
+
+S2M2-XL 
+[
+70
+]
+
+0.58
+
+0.19
+
+2.74
+
+0.43
+
+4.06
+
+0.85
+
+3.09
+
+0.89
+
+WAFT-Stereo-L 
+[
+104
+]
+
+0.53
+
+0.15
+
+2.22
+
+0.42
+
+2.83
+
+0.73
+
+3.08
+
+0.90
+
+StereoViT
+-M
+
+0.54
+
+0.14
+
+2.05
+
+0.36
+
+2.57
+
+0.71
+
+2.97
+
+0.89
+
+StereoViT
+-L
+
+0.48
+
+0.13
+
+1.82
+
+0.33
+
+2.61
+
+0.71
+
+3.23
+
+0.94
+
+Zero-shot generalization.
+
+Tab.
+ 
+2
+ shows that 
+StereoViT
+-L achieves the lowest errors on ETH3D and Middlebury among the evaluated methods, reducing Middlebury BP-2 by 18% relative to WAFT-Stereo-L.
+On KITTI, 
+StereoViT
+-M ranks second in D1, trailing
+FoundationStereo by 0.05 and 0.14 percentage points
+on KITTI 2012 and KITTI 2015, respectively.
+Scaling from M to L improves performance on ETH3D
+and Middlebury but not KITTI, indicating that the
+benefits of increased model capacity are
+dataset-dependent.
+
+Figure 3
+: 
+Qualitative depth and grasping results
+on DREDS.
+ Each scene shows depth errors (top; 0–30 mm;
+gray: missing depth; blue outlines: transparent objects)
+and EconomicGrasp 
+[
+111
+]
+ predictions on transparent objects (bottom; green/red: success/failure under GraspNet evaluation 
+[
+23
+]
+). Inputs show reference RGB and left IR images. Raw sensor denotes simulated D415 depth; GT shows ground-truth depth and grasps from its point cloud.
+
+4.2 
+Robot grasping
+
+Table 3: 
+Depth and grasping on DREDS.
+ Grasps are predicted by EconomicGrasp 
+[
+111
+]
+. AP
+T
+ evaluates transparent objects; SR measures simulated execution success, with bootstrap standard deviations shown as subscripts.
+
+†
+: trained on DREDS; all other stereo models are evaluated without DREDS-specific training.
+
+Depth
+
+Grasping
+
+Method
+
+RMSE (m)
+
+ (%)
+
+AP
+
+AP
+T
+
+SR (%)
+
+Raw sensor
+
+0.0327
+
+94.98
+
+33.6
+
+3.1
+
+60.8
+±2.9
+
+D3RoMa
+†
+ 
+[
+106
+]
+
+0.0155
+
+95.17
+
+35.9
+
+10.3
+
+63.1
+±3.0
+
+FoundationStereo 
+[
+109
+]
+
+0.0160
+
+96.06
+
+42.3
+
+10.0
+
+69.2
+±3.3
+
+WAFT-Stereo-L 
+[
+104
+]
+
+0.0125
+
+96.67
+
+43.4
+
+14.7
+
+68.9
+±2.6
+
+StereoViT
+-M
+
+0.0132
+
+96.30
+
+43.2
+
+13.8
+
+66.9
+±3.1
+
+StereoViT
+-L
+
+0.0101
+
+97.29
+
+43.9
+
+16.0
+
+72.2
+±3.2
+
+GT depth (upper bound)
+
+–
+
+–
+
+46.3
+
+27.9
+
+75.8
+±2.9
+
+Setup.
+
+We evaluate on DREDS 
+[
+20
+]
+ following D3RoMa 
+[
+106
+]
+, using material-randomized scenes containing diffuse, specular, and transparent objects. All stereo methods receive the same simulated RealSense D415 infrared pair.
+Their predicted depth is back-projected into point clouds
+and passed to a fixed EconomicGrasp detector 
+[
+111
+]
+.
+All stereo models are evaluated without DREDS-specific
+training except D3RoMa.
+We measure depth RMSE and 
+, the fraction
+of pixels within 5% of ground truth, at 
+
+over ground-truth depths between 0.2 and 2 m.
+For grasping, we report GraspNet-1Billion
+AP 
+[
+23
+]
+ over all objects and
+transparent objects only (AP
+T
+), assessing
+collision and force closure against ground-truth meshes.
+We also execute the top-ranked grasp with a simulated
+Franka hand and report success rate (SR), with
+uncertainty estimated by bootstrap resampling.
+Ground-truth depth provides a reference for the same
+grasp detector.
+Further evaluation details are provided in the
+supplementary.
+
+Results.
+
+StereoViT
+-L achieves the best depth accuracy and the highest grasp AP and mean SR among the evaluated stereo methods (
+Tab.
+ 
+3
+).
+Overall grasp AP differs only modestly among the strongest baselines, whereas the improvement is more pronounced on transparent objects.
+Thus, aggregate grasp precision can understate the benefit of improved depth on challenging materials.
+The qualitative examples in 
+Fig.
+ 
+3
+ illustrate this distinction: missing or background-depth estimates misplace grasp contacts, while improved surface recovery supports successful grasps.
+
+StereoViT
+-L also outperforms the DREDS-trained D3RoMa without target-dataset training or changes to the grasp detector, demonstrating transfer to material-diverse grasping. However, transparent objects remain challenging.
+
+Figure 4
+: 
+RoboTwin 2.0 tasks.
+ The six bimanual manipulation tasks used in our simulation experiments, seen from the head camera that provides the policies’ visual input.
+
+Table 4
+: 
+Policy learning on RoboTwin 2.0.
+ All methods follow a shared policy-training recipe and differ in their visual inputs and representations. We report per-task success rates (%) in the Hard and Easy settings. The Mean columns report the average across the six tasks 
+ standard error, using 600 evaluation episodes per method per setting. (
+†
+): Ground-truth depth or point clouds. (
+∗
+): Our re-implementation of StereoPolicy 
+[
+36
+]
+, using a frozen DINOv2 encoder and stereo fusion learned from task demonstrations.
+
+Method
+
+Input
+
+Cans Plasticbox
+
+Burger Fries
+
+Stack Bowls Three
+
+Click Alarmclock
+
+Can Basket
+
+Move Can Pot
+
+Mean
+
+Hard
+
+Easy
+
+Hard
+
+Easy
+
+Hard
+
+Easy
+
+Hard
+
+Easy
+
+Hard
+
+Easy
+
+Hard
+
+Easy
+
+Hard
+
+Easy
+
+Encoders learned from demonstrations
+
+DP 
+[
+19
+]
+
+mono RGB
+
+0
+
+40
+
+0
+
+72
+
+0
+
+63
+
+5
+
+61
+
+0
+
+18
+
+0
+
+39
+
+0.8
+0.4
+
+48.8
+1.9
+
+Stereo-DP
+
+stereo RGB
+
+0
+
+57
+
+0
+
+80
+
+0
+
+66
+
+7
+
+66
+
+0
+
+25
+
+0
+
+78
+
+1.2
+0.4
+
+62.0
+1.8
+
+StereoPolicy
+∗
+ 
+[
+36
+]
+
+stereo RGB
+
+29
+
+92
+
+53
+
+98
+
+0
+
+62
+
+30
+
+87
+
+1
+
+42
+
+12
+
+86
+
+20.8
+1.5
+
+77.8
+1.5
+
+Explicit 3D input
+
+RGBD-DP
+
+mono RGBD
+†
+
+0
+
+57
+
+2
+
+83
+
+0
+
+42
+
+4
+
+49
+
+0
+
+25
+
+0
+
+52
+
+1.0
+0.4
+
+51.3
+1.7
+
+DP3 
+[
+125
+]
+
+point cloud
+†
+
+3
+
+48
+
+18
+
+72
+
+5
+
+57
+
+14
+
+77
+
+2
+
+67
+
+6
+
+70
+
+8.0
+1.1
+
+65.2
+1.9
+
+Frozen pretrained representations
+
+DAv2-B 
+[
+119
+]
+
+mono RGB
+
+35
+
+89
+
+49
+
+99
+
+7
+
+65
+
+18
+
+76
+
+1
+
+66
+
+7
+
+73
+
+19.5
+1.6
+
+78.0
+1.5
+
+VGGT 
+[
+99
+]
+
+stereo RGB
+
+1
+
+27
+
+25
+
+73
+
+0
+
+38
+
+9
+
+25
+
+0
+
+31
+
+6
+
+77
+
+6.8
+1.0
+
+45.2
+1.8
+
+FoundationStereo 
+[
+109
+]
+
+stereo RGB
+
+13
+
+78
+
+18
+
+83
+
+1
+
+49
+
+12
+
+69
+
+0
+
+62
+
+1
+
+78
+
+7.5
+1.0
+
+69.8
+1.8
+
+StereoViT
+-M
+
+stereo RGB
+
+52
+
+79
+
+57
+
+87
+
+7
+
+66
+
+48
+
+79
+
+15
+
+75
+
+35
+
+92
+
+35.7
+1.8
+
+79.7
+1.6
+
+StereoViT
+-L
+
+stereo RGB
+
+52
+
+80
+
+45
+
+84
+
+10
+
+76
+
+42
+
+86
+
+13
+
+71
+
+36
+
+87
+
+33.0
+1.8
+
+80.7
+1.6
+
+4.3 
+Policy learning
+
+4.3.1 
+Simulated experiments
+
+Setup.
+
+We evaluate on six bimanual tasks from RoboTwin 2.0 
+[
+16
+]
+ (Fig. 
+4
+), observed by the head camera and a second rendered view with a 
+ cm baseline that forms a rectified stereo pair.
+Each policy is trained on 50 demonstrations per task in clean scenes and evaluated over 100 episodes in clean scenes (
+Easy
+) and domain-randomized (
+Hard
+), with distractor clutter and unseen textures and lighting.
+All methods share the diffusion action model, training recipe, and demonstrations, but differ in their visual inputs and front ends.
+We compare three groups:
+(1) 
+encoders learned from demonstrations
+: a ResNet on monocular RGB (DP 
+[
+19
+]
+) or stacked stereo RGB (Stereo-DP), and StereoPolicy 
+[
+36
+]
+, which learns stereo fusion on frozen DINOv2 
+[
+75
+]
+ features for each task;
+(2) 
+explicit 3D input
+: monocular RGB with ground-truth depth (RGBD-DP) and ground-truth point clouds (DP3 
+[
+125
+]
+);
+(3) 
+frozen pretrained features
+ processed through our adapter:
+DAv2-B 
+[
+119
+]
+ on the left view, and VGGT 
+[
+99
+]
+, FoundationStereo 
+[
+109
+]
+, and 
+StereoViT
+ on the stereo pair. Feature extraction follows prior work 
+[
+74
+, 
+21
+, 
+36
+]
+.
+Full configurations are provided in the supplementary.
+
+Results.
+
+StereoViT
+ achieves competitive clean-scene performance
+while improving robustness under domain randomization,
+where 
+StereoViT
+-M reaches 
+ the success rate
+of the strongest baseline (
+Tab.
+ 
+4
+).
+
+Additional views and accurate geometry alone do not ensure robustness.
+ Stacking stereo images improves DP’s Easy performance
+but offers little benefit on Hard. Policies supplied with ground-truth depth or point clouds are also less robust than those using
+
+StereoViT
+’s frozen features.
+Thus, the robustness advantage cannot be explained by additional views or depth accuracy alone.
+
+Geometric prediction and feature transfer
+are distinct capabilities.
+
+DAv2-B achieves comparable Easy performance but falls behind on Hard, supporting the value of the full stereo backbone beyond its monocular initialization.
+The weaker transfer of VGGT and FoundationStereo further shows that geometric pretraining does not guarantee effective frozen policy features. In particular, FoundationStereo’s strong disparity accuracy does not translate into comparable downstream robustness.
+
+Pretrained stereo features improve robustness
+beyond task-specific fusion.
+
+StereoPolicy already uses frozen pretrained image features and performs comparably in clean scenes, yet 
+StereoViT
+-M outperforms it on every Hard task. This supports transferring the pretrained stereo backbone rather than learning fusion from limited task demonstrations in the evaluated configurations.
+Scaling from M to L brings no consistent policy gain, indicating that greater capacity alone does not ensure better transfer.
+
+Table 5: 
+Real-robot rollouts in out-of-distribution scenes.
+ Task success rate (%) over 20 rollouts per method and task, the same 20 initial placements for every method; in parentheses the pick rate (grasping and lifting the target object).
+SP: StereoPolicy 
+[
+36
+]
+; FS: FoundationStereo 
+[
+109
+]
+.
+
+Task
+
+DP 
+[
+19
+]
+
+Stereo-DP
+
+SP
+
+FS
+
+StereoViT
+-M
+
+Insert straw
+
+0 
+(0)
+
+0 
+(0)
+
+0 
+(10)
+
+5 
+(15)
+
+30
+ 
+(90)
+
+Place lid
+
+0 
+(0)
+
+0 
+(0)
+
+5 
+(30)
+
+20 
+(35)
+
+65
+ 
+(80)
+
+Pour glass
+
+0 
+(0)
+
+0 
+(0)
+
+35 
+(45)
+
+90 
+(90)
+
+95
+ 
+(95)
+
+Place riser
+
+0 
+(0)
+
+0 
+(0)
+
+0 
+(10)
+
+15 
+(30)
+
+40
+ 
+(75)
+
+Hang cup
+
+0 
+(70)
+
+0 
+(60)
+
+5 
+(40)
+
+50 
+(95)
+
+75
+ 
+(100)
+
+Stack cube
+
+0 
+(0)
+
+0 
+(5)
+
+5 
+(35)
+
+25 
+(45)
+
+40
+ 
+(65)
+
+Mean
+
+0.0 
+(11.7)
+
+0.0 
+(10.8)
+
+8.3 
+(28.3)
+
+34.2 
+(51.7)
+
+57.5
+ 
+(84.2)
+
+Figure 5
+: 
+Real-robot tasks.
+ For each of the six tasks: a training scene from the demonstrations, and a rollout of 
+StereoViT
+ in an unseen scene (new tablecloth and object instances) at the initial state, during execution, and at the final state.
+
+Table 6
+: 
+Ablation of stereo model design.
+ Each row changes one component of the full model (top). 
+Attn.
+: row (1D) or global (2D) cross-attention in the global pass. 
+D/U
+: global pass on the 
+ pooled grid. 
+Head
+: expectation over disparity anchors (Bins) or direct regression. 
+Data
+: our mixture (SynLarge), SceneFlow only, or the zero-shot mixture of FoundationStereo 
+[
+109
+]
+ (FSD-ZS). Bad-pixel rates (%, 
+) on all pixels, as in Tab. 
+2
+: KITTI D1, ETH3D BP-1, Middlebury-Q BP-2.
+
+Enc.
+
+Attn.
+
+D/U
+
+Input
+
+Data
+
+Head
+
+Params (M)
+
+KITTI-12
+
+KITTI-15
+
+ETH3D
+
+Midd-Q
+
+Full model
+
+DAv2-B
+
+Row
+
+✓
+
+SynLarge
+
+Bins
+
+175.6
+
+2.58
+
+2.99
+
+1.06
+
+2.69
+
+Attention
+
+DAv2-B
+
+Global
+
+✓
+
+SynLarge
+
+Bins
+
+175.6
+
+2.93
+
+3.22
+
+1.12
+
+3.32
+
+DAv2-B
+
+Row
+
+–
+
+SynLarge
+
+Bins
+
+167.9
+
+2.98
+
+3.30
+
+1.16
+
+3.46
+
+Encoder
+
+CroCo
+
+Global
+
+✓
+
+SynLarge
+
+Bins
+
+102.2
+
+4.06
+
+4.13
+
+1.51
+
+4.68
+
+DINOv3-B
+
+Row
+
+✓
+
+SynLarge
+
+Bins
+
+158.9
+
+2.95
+
+3.37
+
+0.99
+
+3.74
+
+DAv3-B
+
+Row
+
+✓
+
+SynLarge
+
+Bins
+
+176.8
+
+2.96
+
+3.26
+
+0.97
+
+3.57
+
+Data / Input
+
+DAv2-B
+
+Row
+
+✓
+
+SceneFlow
+
+Bins
+
+175.6
+
+59.0
+
+80.8
+
+99.4
+
+64.3
+
+DAv2-B
+
+Row
+
+✓
+
+FSD-ZS
+
+Bins
+
+175.6
+
+3.65
+
+3.69
+
+1.72
+
+3.77
+
+DAv2-B
+
+Row
+
+✓
+
+SynLarge
+
+Bins
+
+175.6
+
+2.81
+
+3.32
+
+1.24
+
+3.29
+
+Head
+
+DAv2-B
+
+Row
+
+✓
+
+SynLarge
+
+Regr.
+
+175.1
+
+2.91
+
+3.46
+
+1.42
+
+3.77
+
+Table 7: 
+Ablation of the policy input.
+ Mean success (%) 
+ standard error over six RoboTwin 2.0 tasks using 
+StereoViT
+-M. Alternative inputs replace the final decoder features; additional inputs concatenate left-view RGB (via ResNet-18), frozen DINOv2 tokens, or stereo features from wrist pairs.
+
+Alternative input
+
+Additional input
+
+Setting
+
+Base
+
+Block 2
+
+Block 4
+
+Depth
+
++ RGB
+
++ DINOv2
+
++ Wrist
+
+Easy
+
+79.7
+1.6
+
+78.7
+1.6
+
+80.2
+1.6
+
+55.8
+1.7
+
+65.3
+1.9
+
+81.2
+1.5
+
+39.0
+1.5
+
+Hard
+
+35.7
+1.8
+
+26.2
+1.6
+
+35.7
+1.7
+
+18.5
+1.4
+
+12.5
+1.3
+
+11.2
+1.2
+
+8.5
+0.9
+
+4.3.2 
+Real-world experiments
+
+Setup.
+
+We evaluate robustness under unseen backgrounds and object instances on a 7-DoF Franka arm observed by an external ZED Mini stereo camera.
+The six tasks involve transparent, reflective, and small objects and require precise placement: inserting a straw into a bottle, placing a lid on a pot, pouring particles from a glass into a bowl, placing a cube on a riser, hanging a mug on a stand, and stacking a cube on a block (Fig. 
+5
+).
+For each task, all methods use the same 150 teleoperated demonstrations collected in clean scenes.
+Evaluation introduces unseen tablecloths and object instances, with 20 rollouts per method and task, matched initial placements across methods, and a 40 s limit per rollout.
+We report successful object lifting (
+Pick
+) and full task completion (
+Task
+) separately, and compare the image-based and feature-based baselines from 
+Tab.
+ 
+4
+ with the same augmentation and training recipe.
+More experiments and details are provided in the supplementary.
+
+Results.
+
+Tab.
+ 
+5
+ shows that additional views alone do not ensure robust real-world manipulation.
+Neither the monocular RGB policy nor Stereo-DP completes a single rollout under the scene and object changes; at best they still grasp the mug in hang cup but never hang it.
+In contrast, policies using pretrained visual features complete tasks, supporting the value of visual priors beyond the task demonstrations.
+FoundationStereo and 
+StereoViT
+ outperform StereoPolicy on every task, suggesting that stereo-pretrained features provide a more effective starting point than learning stereo fusion from limited demonstrations.
+
+StereoViT
+ achieves the highest pick and task success on all six tasks.
+These results support the transferability of 
+StereoViT
+’s frozen stereo features to robust real-world control, although precise straw insertion remains challenging.
+
+4.4 
+Ablations
+
+Setup.
+
+Tab.
+ 
+6
+ evaluates architectural and training variants of 
+StereoViT
+-M in the zero-shot setting after 50k steps, with batch size 128 and learning rate 
+.
+
+Tab.
+ 
+7
+ varies the policy input on the six RoboTwin 2.0 tasks, keeping the action model and training recipe fixed.
+
+Stereo model.
+
+Row-restricted cross-attention outperforms 2D attention
+at matched parameter count, while the anchor-based
+readout reduces error by 11–29% relative to direct
+regression. These results support retaining lightweight
+stereo-specific guidance within the feed-forward model.
+Pooling the global pass also improves every benchmark, favoring coarse global interaction alongside local attention. Among encoders, DAv2 performs best on KITTI and Middlebury, while DINOv3 
+[
+89
+]
+ and DAv3 
+[
+58
+]
+ achieve slightly lower ETH3D error.
+DAv2 also outperforms CroCo when both use global
+cross-attention, although their different capacities
+prevent isolating the effect of pretraining.
+Higher input resolution and replacing FSD-ZS with
+SynLarge each improve all four benchmarks. SceneFlow alone does not transfer to real images, similar to WAFT-Stereo 
+[
+104
+]
+ results.
+Without matching-specific structure, correspondence has to be learned from data, so the model depends on large and diverse training sets.
+
+Policy input.
+
+Decoder depth affects robustness more than clean-scene
+performance: block 2 performs comparably on Easy but
+is weaker on Hard, whereas block 4 already matches the final output.
+Thus, the policy benefits from later decoder features,
+but using the final block is not essential.
+Replacing features with the same model’s predicted
+depth lowers success in both settings, favoring
+feature-based conditioning for this policy.
+
+Additional inputs do not improve robustness under
+the tested fusion scheme. DINOv2 tokens slightly improve Easy success but substantially reduce Hard success, showing that clean-scene gains can conceal weaker robustness.
+RGB and wrist stereo inputs reduce success even on Easy, so their degradation is not specific to domain randomization.
+More visual information therefore does not automatically yield more effective policy inputs.
+
+5 
+Conclusion
+
+We presented 
+StereoViT
+, a stereo vision transformer that produces accurate disparity and transferable stereo features in a single forward pass.
+With one checkpoint, it achieves leading accuracy across five stereo benchmarks while maintaining efficient inference.
+Its predicted depth improves grasping on transparent objects, while its frozen features improve diffusion-policy robustness under unseen visual variation in both simulator and real scenes.
+Our policy study focuses on task-specific diffusion policies.
+Extending 
+StereoViT
+ to vision-language-action models 
+[
+11
+, 
+10
+]
+ and
+world-action models 
+[
+2
+]
+ is a natural next step. Currently, 
+StereoViT
+ processes stereo pairs independently per frame, leaving temporal consistency across video sequences as an avenue for future work.
+
+Acknowledgement
+
+This work was supported by the Swiss AI Initiative through a grant from the Swiss National Supercomputing Centre (CSCS) under project ID ab036 on the Alps infrastructure; the Swiss National Science Foundation (Advanced Grant 216260: “Beyond Frozen Worlds: Capturing Functional 3D Digital Twins from the Real World”); the European Union’s Horizon Europe research and innovation programme under grant agreement No. 101214398 (ELLIOT); and the Horizon Europe programme under grant agreement No. 101298421 (GRAIL). Dingxi Zhang is also supported by the Max Planck ETH Center for Learning Systems (CLS).
+
+References
+
+[1]
+
+A. Abouzeid, M. Mansour, Q. Sun, Z. Sun, and D. Song
+ (2025)
+
+Geoaware-vla: implicit geometry aware vision-language-action model
+.
+
+arXiv preprint arXiv:2509.14117
+.
+
+Cited by: 
+§2
+.
+
+[2]
+
+N. Agarwal, A. Ali, J. Allen, M. Antolini, A. Aubame, A. Azzolini, J. Bai, M. Bala, Y. Balaji, J. Bapst, 
+et al.
+ (2026)
+
+Cosmos 3: omnimodal world models for physical ai
+.
+
+arXiv preprint arXiv:2606.02800
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§5
+.
+
+[3]
+
+M. Assran, A. Bardes, D. Fan, Q. Garrido, R. Howes, M. Muckley, A. Rizvi, C. Roberts, K. Sinha, A. Zholus, 
+et al.
+ (2025)
+
+V-jepa 2: self-supervised video models enable understanding, prediction and planning
+.
+
+arXiv preprint arXiv:2506.09985
+.
+
+Cited by: 
+§2
+.
+
+[4]
+
+K. Bai, H. Zeng, L. Zhang, Y. Liu, H. Xu, Z. Chen, and J. Zhang
+ (2024)
+
+ClearDepth: efficient stereo perception of transparent objects for robotic manipulation
+.
+
+arXiv preprint arXiv:2409.08926
+.
+
+Cited by: 
+§2
+.
+
+[5]
+
+K. Bai, L. Zhang, Y. Liu, Z. Chen, and J. Zhang
+ (2026)
+
+StereoAnything: advanced zero-shot stereo imaging for robotic grasp detection with transparent objects
+.
+
+IEEE Transactions on Cybernetics
+ 
+56
+ (
+5
+).
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[6]
+
+W. Bao, W. Wang, Y. Xu, Y. Guo, S. Hong, and X. Zhang
+ (2020)
+
+InStereo2K: a large real dataset for stereo matching in indoor scenes
+.
+
+Science China Information Sciences
+ 
+63
+, 
+pp. 1–11
+.
+
+Cited by: 
+§3.2
+.
+
+[7]
+
+V. Bargatin, A. Yakovenko, K. Abud, and D. Vatolin
+ (2026)
+
+FreeFlow: a bias-free hierarchical transformer for optical flow estimation
+.
+
+In 
+European Conference on Computer Vision
+,
+
+pp. 188–206
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§3.1
+,
+
+§3.1
+,
+
+§6
+.
+
+[8]
+
+L. Bartolomei, F. Tosi, M. Poggi, and S. Mattoccia
+ (2025)
+
+Stereo anywhere: robust zero-shot deep stereo matching even where either stereo or mono fail
+.
+
+In 
+CVPR
+,
+
+pp. 1013–1027
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+Table S2
+.
+
+[9]
+
+S. F. Bhat, I. Alhashim, and P. Wonka
+ (2021)
+
+AdaBins: depth estimation using adaptive bins
+.
+
+In 
+CVPR
+,
+
+pp. 4009–4018
+.
+
+Cited by: 
+§3.1
+.
+
+[10]
+
+J. Bjorck, F. Castañeda, N. Cherniadev, X. Da, R. Ding, L. Fan, Y. Fang, D. Fox, F. Hu, S. Huang, 
+et al.
+ (2025)
+
+GR00T n1: an open foundation model for generalist humanoid robots
+.
+
+arXiv preprint arXiv:2503.14734
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§5
+.
+
+[11]
+
+K. Black, N. Brown, J. Darpinian, K. Dhabalia, D. Driess, A. Esmail, M. Equi, C. Finn, N. Fusai, M. Y. Galliker, 
+et al.
+ (2025)
+
+: A vision-language-action model with open-world generalization
+.
+
+arXiv preprint arXiv:2504.16054
+.
+
+Cited by: 
+§2
+,
+
+§5
+.
+
+[12]
+
+K. Black, N. Brown, D. Driess, A. Esmail, M. Equi, C. Finn, N. Fusai, L. Groom, K. Hausman, B. Ichter, 
+et al.
+ (2024)
+
+: A vision-language-action flow model for general robot control
+.
+
+arXiv preprint arXiv:2410.24164
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[13]
+
+D. J. Butler, J. Wulff, G. B. Stanley, and M. J. Black
+ (2012)
+
+A naturalistic open source movie for optical flow evaluation
+.
+
+In 
+ECCV
+,
+
+pp. 611–625
+.
+
+Cited by: 
+§3.2
+.
+
+[14]
+
+Y. Cabon, N. Murray, and M. Humenberger
+ (2020)
+
+Virtual kitti 2
+.
+
+arXiv preprint arXiv:2001.10773
+.
+
+Cited by: 
+§3.2
+.
+
+[15]
+
+J. Chang and Y. Chen
+ (2018)
+
+Pyramid stereo matching network
+.
+
+In 
+CVPR
+,
+
+pp. 5410–5418
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[16]
+
+T. Chen, Z. Chen, B. Chen, Z. Cai, Y. Liu, Z. Li, Q. Liang, X. Lin, Y. Ge, Z. Gu, 
+et al.
+ (2025)
+
+Robotwin 2.0: a scalable data generator and benchmark with strong domain randomization for robust bimanual robotic manipulation
+.
+
+arXiv preprint arXiv:2506.18088
+.
+
+Cited by: 
+§1
+,
+
+§4.3.1
+.
+
+[17]
+
+Z. Chen, W. Long, H. Yao, Y. Zhang, B. Wang, Y. Qin, and J. Wu
+ (2024)
+
+MoCha-stereo: motif channel attention network for stereo matching
+.
+
+In 
+CVPR
+,
+
+pp. 27768–27777
+.
+
+Cited by: 
+§2
+.
+
+[18]
+
+J. Cheng, L. Liu, G. Xu, X. Wang, Z. Zhang, Y. Deng, J. Zang, Y. Chen, Z. Cai, and X. Yang
+ (2025)
+
+MonSter: marry monodepth to stereo unleashes power
+.
+
+In 
+CVPR
+,
+
+pp. 6273–6282
+.
+
+Cited by: 
+§2
+,
+
+Table S2
+.
+
+[19]
+
+C. Chi, S. Feng, Y. Du, Z. Xu, E. Cousineau, B. Burchfiel, and S. Song
+ (2023)
+
+Diffusion policy: visuomotor policy learning via action diffusion
+.
+
+In 
+Proceedings of Robotics: Science and Systems (RSS)
+,
+
+Cited by: 
+§1
+,
+
+§3.3
+,
+
+§4.3.1
+,
+
+Table 4
+,
+
+Table 5
+.
+
+[20]
+
+Q. Dai, J. Zhang, Q. Li, T. Wu, H. Dong, Z. Liu, P. Tan, and H. Wang
+ (2022)
+
+Domain randomization-enhanced depth simulation and restoration for perceiving and grasping specular and transparent objects
+.
+
+In 
+ECCV
+,
+
+pp. 374–391
+.
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§4.2
+,
+
+§8
+.
+
+[21]
+
+S. Deng, M. Yan, Y. Zheng, J. Su, W. Zhang, Y. Zeng, X. Zhao, H. Cui, Z. Zhang, and H. Wang
+ (2026)
+
+StereoVLA: enhancing vision-language-action models with stereo vision
+.
+
+In 
+Robotics: Science and Systems (RSS)
+,
+
+Note: 
+arXiv:2512.21970
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§4.3.1
+,
+
+§9
+.
+
+[22]
+
+A. Dosovitskiy, L. Beyer, A. Kolesnikov, D. Weissenborn, X. Zhai, T. Unterthiner, M. Dehghani, M. Minderer, G. Heigold, S. Gelly, J. Uszkoreit, and N. Houlsby
+ (2021)
+
+An image is worth 16x16 words: transformers for image recognition at scale
+.
+
+In 
+ICLR
+,
+
+Cited by: 
+§1
+.
+
+[23]
+
+H. Fang, M. Gou, C. Wang, and C. Lu
+ (2023)
+
+Robust grasping across diverse sensor qualities: the graspnet-1billion dataset
+.
+
+The International Journal of Robotics Research
+.
+
+Cited by: 
+Figure 3
+,
+
+Figure 3
+,
+
+§4.2
+,
+
+§8
+.
+
+[24]
+
+H. Fang, C. Wang, H. Fang, M. Gou, J. Liu, H. Yan, W. Liu, Y. Xie, and C. Lu
+ (2023)
+
+Anygrasp: robust and efficient grasp perception in spatial and temporal domains
+.
+
+IEEE Transactions on Robotics
+ 
+39
+ (
+5
+), 
+pp. 3929–3945
+.
+
+Cited by: 
+§2
+.
+
+[25]
+
+H. Fang, H. Fang, S. Xu, and C. Lu
+ (2022)
+
+TransCG: a large-scale real-world dataset for transparent object depth completion and a grasping baseline
+.
+
+IEEE Robotics and Automation Letters
+ 
+7
+ (
+3
+), 
+pp. 7383–7390
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[26]
+
+R. Fu, D. Zhang, A. Jiang, W. Fu, A. Funk, D. Ritchie, and S. Sridhar
+ (2025)
+
+Gigahands: a massive annotated dataset of bimanual hand activities
+.
+
+In 
+2025 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+,
+
+pp. 17461–17474
+.
+
+Cited by: 
+§2
+.
+
+[27]
+
+A. Geiger, P. Lenz, and R. Urtasun
+ (2012)
+
+Are we ready for autonomous driving? the kitti vision benchmark suite
+.
+
+In 
+CVPR
+,
+
+Cited by: 
+§1
+,
+
+§3.2
+,
+
+§4.1
+.
+
+[28]
+
+A. Goyal, J. Xu, Y. Guo, V. Blukis, Y. Chao, and D. Fox
+ (2023)
+
+RVT: robotic view transformer for 3d object manipulation
+.
+
+In 
+Conference on Robot Learning (CoRL)
+,
+
+pp. 694–710
+.
+
+Cited by: 
+§2
+.
+
+[29]
+
+T. Guan, J. Guo, T. Huang, J. Dong, C. Wang, and Y. Liu
+ (2026)
+
+DispViT: direct stereo disparity regression with a single-stream vision transformer
+.
+
+In 
+The Fourteenth International Conference on Learning Representations
+,
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+Table 1
+,
+
+Table S2
+.
+
+[30]
+
+T. Guan, J. Guo, C. Wang, and Y. Liu
+ (2025)
+
+BridgeDepth: bridging monocular and stereo reasoning with latent alignment
+.
+
+In 
+ICCV
+,
+
+pp. 27681–27691
+.
+
+Cited by: 
+§2
+,
+
+Table 1
+,
+
+Table 2
+,
+
+Table S2
+,
+
+Table S3
+.
+
+[31]
+
+T. Guan, C. Wang, and Y. Liu
+ (2024)
+
+Neural markov random field for stereo matching
+.
+
+In 
+CVPR
+,
+
+pp. 5459–5469
+.
+
+Cited by: 
+§2
+.
+
+[32]
+
+W. Guo, Z. Li, Y. Yang, Z. Wang, R. H. Taylor, M. Unberath, A. Yuille, and Y. Li
+ (2022)
+
+Context-enhanced stereo transformer
+.
+
+In 
+ECCV
+,
+
+pp. 263–279
+.
+
+Cited by: 
+§2
+.
+
+[33]
+
+X. Guo, C. Zhang, Y. Zhang, R. Wang, D. Nie, W. Zheng, M. Poggi, H. Zhao, M. Ye, Q. Zou, 
+et al.
+ (2024)
+
+Stereo anything: unifying zero-shot stereo matching with large-scale mixed data
+.
+
+arXiv preprint arXiv:2411.14053
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[34]
+
+X. Guo, K. Yang, W. Yang, X. Wang, and H. Li
+ (2019)
+
+Group-wise correlation stereo network
+.
+
+In 
+CVPR
+,
+
+pp. 3273–3282
+.
+
+Cited by: 
+§2
+.
+
+[35]
+
+B. Han, Y. Chao, E. Coumans, C. Eppner, J. Deng, S. Birchfield, and A. Murali
+ (2026)
+
+Graspgen-x: cross-embodiment 6-dof diffusion-based grasping
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 20878–20889
+.
+
+Cited by: 
+§2
+.
+
+[36]
+
+E. Han, Y. Jiang, Y. Wang, H. Xiao, H. Huang, J. Xie, J. Wu, L. Fei-Fei, and R. Zhang
+ (2026)
+
+StereoPolicy: improving robotic manipulation policies via stereo perception
+.
+
+arXiv preprint arXiv:2605.09989
+.
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§4.3.1
+,
+
+Table 4
+,
+
+Table 4
+,
+
+Table 4
+,
+
+Table 5
+,
+
+Table S7
+,
+
+§9
+.
+
+[37]
+
+J. Han, S. Jeon, J. Jung, R. Zurbrügg, H. An, T. Portela, M. Hutter, M. Pollefeys, S. Kim, and S. Hong
+ (2026)
+
+Geometric action model for robot policy learning
+.
+
+arXiv preprint arXiv:2606.17046
+.
+
+Cited by: 
+§2
+.
+
+[38]
+
+K. Hari, J. Kerr, N. Shivakumar, S. Mahapatra, C. Sferrazza, J. Lei, J. Malik, C. K. Liu, K. Goldberg, and A. Kanazawa
+ (2026)
+
+EyeRobot 2.0: active gaze for precise manipulation without wrist cameras
+.
+
+arXiv preprint arXiv:2610.03710
+.
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2
+.
+
+[39]
+
+K. He, X. Zhang, S. Ren, and J. Sun
+ (2016)
+
+Deep residual learning for image recognition
+.
+
+In 
+Proceedings of the IEEE conference on computer vision and pattern recognition
+,
+
+pp. 770–778
+.
+
+Cited by: 
+§3.3
+.
+
+[40]
+
+H. Hirschmuller
+ (2008)
+
+Stereo processing by semiglobal matching and mutual information
+.
+
+IEEE Transactions on Pattern Analysis and Machine Intelligence
+ 
+30
+ (
+2
+), 
+pp. 328–341
+.
+
+Cited by: 
+§2
+.
+
+[41]
+
+J. Ho, A. Jain, and P. Abbeel
+ (2020)
+
+Denoising diffusion probabilistic models
+.
+
+Advances in neural information processing systems
+ 
+33
+, 
+pp. 6840–6851
+.
+
+Cited by: 
+§3.3
+.
+
+[42]
+
+J. Huang, J. Liang, J. Hu, M. Sundermeyer, P. K. T. Yu, N. Navab, and B. Busam
+ (2025)
+
+XYZ-ibd: high-precision bin-picking dataset for object 6d pose estimation capturing real-world industrial complexity
+.
+
+arXiv preprint arXiv:2506.00599
+.
+
+Cited by: 
+§7
+.
+
+[43]
+
+B. Jeon, S. Hong, D. Kim, J. Lee, J. Park, I. Lee, D. Baek, J. Kim, T. Lim, H. Joo, 
+et al.
+ (2026)
+
+Learning the 4d world through point trajectory forecasting
+.
+
+arXiv preprint arXiv:2610.28594
+.
+
+Cited by: 
+§2
+.
+
+[44]
+
+Y. Jia, J. Liu, S. Chen, C. Gu, Z. Wang, L. Luo, L. Lee, P. Wang, Z. Wang, R. Zhang, and S. Zhang
+ (2025)
+
+Lift3D foundation policy: lifting 2d large-scale pretrained models for robust 3d robotic manipulation
+.
+
+In 
+CVPR
+,
+
+Cited by: 
+§2
+.
+
+[45]
+
+H. Jiang, Z. Lou, L. Ding, R. Xu, M. Tan, W. Jiang, and R. Huang
+ (2025)
+
+DEFOM-stereo: depth foundation model based stereo matching
+.
+
+In 
+CVPR
+,
+
+pp. 21857–21867
+.
+
+Cited by: 
+§2
+,
+
+Table S2
+.
+
+[46]
+
+J. Jing, Y. Mao, A. Qiu, and K. Mikolajczyk
+ (2026)
+
+Match stereo videos via bidirectional alignment
+.
+
+IEEE Transactions on Pattern Analysis and Machine Intelligence
+ 
+ (
+), 
+pp. 1–16
+.
+
+External Links: 
+Document
+
+Cited by: 
+Figure S2
+,
+
+Figure S2
+,
+
+§7
+.
+
+[47]
+
+T. Ke, N. Gkanatsios, and K. Fragkiadaki
+ (2024)
+
+3D diffuser actor: policy diffusion with 3d scene representations
+.
+
+In 
+Proceedings of The 8th Conference on Robot Learning (CoRL)
+,
+
+PMLR
+, Vol. 
+270
+, 
+pp. 1949–1974
+.
+
+Cited by: 
+§2
+.
+
+[48]
+
+N. Keetha, N. Müller, J. Schönberger, L. Porzi, Y. Zhang, T. Fischer, A. Knapitsch, D. Zauss, E. Weber, N. Antunes, 
+et al.
+ (2025)
+
+MapAnything: universal feed-forward metric 3d reconstruction
+.
+
+arXiv preprint arXiv:2509.13414
+.
+
+Cited by: 
+§2
+.
+
+[49]
+
+A. Kendall, H. Martirosyan, S. Dasgupta, P. Henry, R. Kennedy, A. Bachrach, and A. Bry
+ (2017)
+
+End-to-end learning of geometry and context for deep stereo regression
+.
+
+In 
+ICCV
+,
+
+pp. 66–75
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§3.1
+.
+
+[50]
+
+A. Khazatsky, K. Pertsch, S. Nair, A. Balakrishna, S. Dasari, S. Karamcheti, S. Nasiriany, M. K. Srirama, L. Y. Chen, K. Ellis, 
+et al.
+ (2024)
+
+DROID: a large-scale in-the-wild robot manipulation dataset
+.
+
+In 
+Robotics: Science and Systems (RSS)
+,
+
+Cited by: 
+Figure S2
+,
+
+Figure S2
+,
+
+§7
+.
+
+[51]
+
+M. J. Kim, Y. Gao, T. Lin, Y. Lin, Y. Ge, G. Lam, P. Liang, S. Song, M. Liu, C. Finn, 
+et al.
+ (2026)
+
+Cosmos policy: fine-tuning video models for visuomotor control and planning
+.
+
+arXiv preprint arXiv:2601.16163
+.
+
+Cited by: 
+§2
+.
+
+[52]
+
+M. J. Kim, K. Pertsch, S. Karamcheti, T. Xiao, A. Balakrishna, S. Nair, R. Rafailov, E. Foster, G. Lam, P. Sanketi, Q. Vuong, T. Kollar, B. Burchfiel, R. Tedrake, D. Sadigh, S. Levine, P. Liang, and C. Finn
+ (2024)
+
+OpenVLA: an open-source vision-language-action model
+.
+
+In 
+Conference on Robot Learning (CoRL)
+,
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[53]
+
+C. Li, J. Wen, Y. Peng, Y. Peng, F. Feng, and Y. Zhu
+ (2025)
+
+PointVLA: injecting the 3d world into vision-language-action models
+.
+
+IEEE Robotics and Automation Letters
+.
+
+Cited by: 
+§2
+.
+
+[54]
+
+F. Li, W. Song, H. Zhao, J. Wang, P. Ding, D. Wang, L. Zeng, and H. Li
+ (2025)
+
+Spatial forcing: implicit spatial representation alignment for vision-language-action model
+.
+
+arXiv preprint arXiv:2510.12276
+.
+
+Cited by: 
+§2
+.
+
+[55]
+
+J. Li, P. Wang, P. Xiong, T. Cai, Z. Yan, L. Yang, J. Liu, H. Fan, and S. Liu
+ (2022)
+
+Practical stereo matching via cascaded recurrent network with adaptive correlation
+.
+
+In 
+CVPR
+,
+
+pp. 16263–16272
+.
+
+Cited by: 
+§2
+,
+
+§3.2
+.
+
+[56]
+
+P. Li, Y. Chen, H. Wu, X. Ma, X. Wu, Y. Huang, L. Wang, T. Kong, and T. Tan
+ (2025)
+
+BridgeVLA: input-output alignment for efficient 3d manipulation learning with vision-language models
+.
+
+In 
+NeurIPS
+,
+
+Cited by: 
+§2
+.
+
+[57]
+
+Z. Li, X. Liu, N. Drenkow, A. Ding, F. X. Creighton, R. H. Taylor, and M. Unberath
+ (2021)
+
+Revisiting stereo depth estimation from a sequence-to-sequence perspective with transformers
+.
+
+In 
+ICCV
+,
+
+pp. 6197–6206
+.
+
+Cited by: 
+§2
+.
+
+[58]
+
+H. Lin, S. Chen, J. Liew, D. Y. Chen, Z. Li, G. Shi, J. Feng, and B. Kang
+ (2025)
+
+Depth anything 3: recovering the visual space from any views
+.
+
+arXiv preprint arXiv:2511.10647
+.
+
+Cited by: 
+§2
+,
+
+§4.4
+.
+
+[59]
+
+T. Lin, G. Li, Y. Zhong, Y. Zou, and B. Zhao
+ (2025)
+
+Evo-0: vision-language-action model with implicit spatial understanding
+.
+
+arXiv preprint arXiv:2507.00416
+.
+
+Cited by: 
+§2
+.
+
+[60]
+
+L. Lipson, Z. Teed, and J. Deng
+ (2021)
+
+RAFT-stereo: multilevel recurrent field transforms for stereo matching
+.
+
+In 
+International Conference on 3D Vision (3DV)
+,
+
+pp. 218–227
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+Table 1
+,
+
+Table 2
+,
+
+Table S2
+.
+
+[61]
+
+I. A. Liu, J. Chen, G. S. Sukhatme, and D. Seita
+ (2026)
+
+ExStereo: lifting 2d vision-language-action models to 3d with explicit stereo representations
+.
+
+arXiv preprint arXiv:2610.04805
+.
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2
+.
+
+[62]
+
+J. Liu, H. Ma, Y. Guo, Y. Zhao, C. Zhang, W. Sui, and W. Zou
+ (2025)
+
+Monocular depth estimation and segmentation for transparent object with iterative semantic and geometric fusion
+.
+
+In 
+ICRA
+,
+
+Note: 
+arXiv:2502.14616
+
+Cited by: 
+§2
+.
+
+[63]
+
+Z. Liu, Y. Lin, Y. Cao, H. Hu, Y. Wei, Z. Zhang, S. Lin, and B. Guo
+ (2021)
+
+Swin transformer: hierarchical vision transformer using shifted windows
+.
+
+In 
+ICCV
+,
+
+pp. 9992–10002
+.
+
+Cited by: 
+§1
+,
+
+2nd item
+.
+
+[64]
+
+Z. Liu, C. Yao, J. Zeng, Y. Wu, and Y. Jia
+ (2025)
+
+Multi-label stereo matching for transparent scene depth estimation
+.
+
+arXiv preprint arXiv:2505.14008
+.
+
+Cited by: 
+§2
+.
+
+[65]
+
+I. Loshchilov and F. Hutter
+ (2017)
+
+Decoupled weight decay regularization
+.
+
+arXiv preprint arXiv:1711.05101
+.
+
+Cited by: 
+§4
+.
+
+[66]
+
+A. Majumdar, K. Yadav, S. Arnaud, Y. J. Ma, C. Chen, S. Silwal, A. Jain, V. Berges, P. Abbeel, J. Malik, D. Batra, Y. Lin, O. Maksymets, A. Rajeswaran, and F. Meier
+ (2023)
+
+Where are we in the search for an artificial visual cortex for embodied intelligence?
+.
+
+In 
+NeurIPS
+,
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[67]
+
+N. Mayer, E. Ilg, P. Hausser, P. Fischer, D. Cremers, A. Dosovitskiy, and T. Brox
+ (2016)
+
+A large dataset to train convolutional networks for disparity, optical flow, and scene flow estimation
+.
+
+In 
+CVPR
+,
+
+pp. 4040–4048
+.
+
+Cited by: 
+§2
+,
+
+§3.2
+.
+
+[68]
+
+L. Mehl, J. Schmalfuss, A. Jahedi, Y. Nalivayko, and A. Bruhn
+ (2023)
+
+Spring: a high-resolution high-detail dataset and benchmark for scene flow, optical flow and stereo
+.
+
+In 
+CVPR
+,
+
+pp. 4981–4991
+.
+
+Cited by: 
+§1
+,
+
+§3.2
+.
+
+[69]
+
+M. Menze and A. Geiger
+ (2015)
+
+Object scene flow for autonomous vehicles
+.
+
+In 
+CVPR
+,
+
+pp. 3061–3070
+.
+
+Cited by: 
+§1
+,
+
+§3.2
+,
+
+§4.1
+,
+
+§7
+.
+
+[70]
+
+J. Min, Y. Jeon, J. Kim, and M. Choi
+ (2025)
+
+S2M2: scalable stereo matching model for reliable depth estimation
+.
+
+In 
+ICCV
+,
+
+pp. 26729–26739
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+Table 1
+,
+
+Table 2
+,
+
+Table S2
+,
+
+Table S3
+.
+
+[71]
+
+J. Min, J. Kim, C. Min, M. Kim, Y. Jeon, and M. Choi
+ (2025)
+
+DepthFocus: controllable depth estimation for see-through scenes
+.
+
+arXiv preprint arXiv:2511.16993
+.
+
+Cited by: 
+§2
+.
+
+[72]
+
+A. Murali, B. Sundaralingam, Y. Chao, W. Yuan, J. Yamada, M. Carlson, F. Ramos, S. Birchfield, D. Fox, and C. Eppner
+ (2026)
+
+GraspGen: a diffusion-based framework for 6-dof grasping with on-generator training
+.
+
+In 
+ICRA
+,
+
+Note: 
+arXiv:2507.13097
+
+Cited by: 
+§2
+.
+
+[73]
+
+S. Nair, A. Rajeswaran, V. Kumar, C. Finn, and A. Gupta
+ (2022)
+
+R3M: a universal visual representation for robot manipulation
+.
+
+In 
+Proceedings of The 6th Conference on Robot Learning (CoRL)
+,
+
+PMLR
+, Vol. 
+205
+, 
+pp. 892–909
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[74]
+
+Z. Ni, Y. He, L. Qian, J. Mao, F. Fu, W. Sui, H. Su, J. Peng, Z. Wang, and B. He
+ (2026)
+
+VO-dp: semantic-geometric adaptive diffusion policy for vision-only robotic manipulation
+.
+
+In 
+2026 IEEE International Conference on Robotics and Automation (ICRA)
+,
+
+pp. 9975–9982
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§4.3.1
+,
+
+§9
+.
+
+[75]
+
+M. Oquab, T. Darcet, T. Moutakanni, H. Vo, M. Szafraniec, V. Khalidov, P. Fernandez, D. Haziza, F. Massa, A. El-Nouby, 
+et al.
+ (2023)
+
+DINOv2: learning robust visual features without supervision
+.
+
+arXiv preprint arXiv:2304.07193
+.
+
+Cited by: 
+§4.3.1
+,
+
+§9
+.
+
+[76]
+
+J. Pai, L. Achenbach, V. Montesinos, B. Forrai, O. Mees, and E. Nava
+ (2025)
+
+Mimic-video: video-action models for generalizable robot control beyond vlas
+.
+
+arXiv preprint arXiv:2512.15692
+.
+
+Cited by: 
+§2
+.
+
+[77]
+
+M. Patel, F. Yang, Y. Qiu, C. Cadena, S. Scherer, M. Hutter, and W. Wang
+ (2025)
+
+TartanGround: a large-scale dataset for ground robot perception and navigation
+.
+
+In 
+IROS
+,
+
+Cited by: 
+§3.2
+.
+
+[78]
+
+E. Perez, F. Strub, H. De Vries, V. Dumoulin, and A. Courville
+ (2018)
+
+Film: visual reasoning with a general conditioning layer
+.
+
+In 
+Proceedings of the AAAI conference on artificial intelligence
+,
+
+Vol. 
+32
+.
+
+Cited by: 
+§3.3
+.
+
+[79]
+
+Q. Qian, G. Zhao, G. Zhang, J. Wang, R. Xu, J. Gao, and D. Zhao
+ (2025)
+
+GP3: a 3d geometry-aware policy with multi-view images for robotic manipulation
+.
+
+arXiv preprint arXiv:2509.15733
+.
+
+Cited by: 
+§2
+.
+
+[80]
+
+D. Qu, H. Song, Q. Chen, Y. Yao, X. Ye, Y. Ding, Z. Wang, J. Gu, B. Zhao, D. Wang, 
+et al.
+ (2025)
+
+SpatialVLA: exploring spatial representations for visual-language-action model
+.
+
+arXiv preprint arXiv:2501.15830
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[81]
+
+P. Z. Ramirez, A. Costanzino, F. Tosi, M. Poggi, S. Salti, S. Mattoccia, and L. Di Stefano
+ (2023)
+
+Booster: a benchmark for depth from images of specular and transparent surfaces
+.
+
+IEEE Transactions on Pattern Analysis and Machine Intelligence
+.
+
+Cited by: 
+§3.2
+,
+
+Figure S1
+,
+
+Figure S1
+,
+
+§7
+.
+
+[82]
+
+S. Sajjan, M. Moore, M. Pan, G. Nagaraja, J. Lee, A. Zeng, and S. Song
+ (2020)
+
+Clear grasp: 3d shape estimation of transparent objects for manipulation
+.
+
+In 
+ICRA
+,
+
+pp. 3634–3642
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[83]
+
+D. Scharstein, H. Hirschmüller, Y. Kitajima, G. Krathwohl, N. Nešić, X. Wang, and P. Westling
+ (2014)
+
+High-resolution stereo datasets with subpixel-accurate ground truth
+.
+
+In 
+German Conference on Pattern Recognition (GCPR)
+,
+
+pp. 31–42
+.
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§3.2
+,
+
+§4.1
+.
+
+[84]
+
+T. Schöps, J. L. Schönberger, S. Galliani, T. Sattler, K. Schindler, M. Pollefeys, and A. Geiger
+ (2017)
+
+A multi-view stereo benchmark with high-resolution images and multi-camera videos
+.
+
+In 
+CVPR
+,
+
+pp. 3260–3269
+.
+
+Cited by: 
+§1
+,
+
+§3.2
+,
+
+§4.1
+,
+
+§7
+.
+
+[85]
+
+J. Shang, K. Schmeckpeper, B. B. May, M. V. Minniti, T. Kelestemur, D. Watkins, and L. Herlant
+ (2024)
+
+Theia: distilling diverse vision foundation models for robot learning
+.
+
+In 
+Proceedings of The 8th Conference on Robot Learning (CoRL)
+,
+
+PMLR
+, Vol. 
+270
+, 
+pp. 724–748
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[86]
+
+Z. Shen, Y. Dai, and Z. Rao
+ (2021)
+
+CFNet: cascade and fused cost volume for robust stereo matching
+.
+
+In 
+CVPR
+,
+
+pp. 13906–13915
+.
+
+Cited by: 
+§2
+.
+
+[87]
+
+J. Shi, A. Yong, Y. Jin, D. Li, H. Niu, Z. Jin, and H. Wang
+ (2024)
+
+Asgrasp: generalizable transparent object reconstruction and 6-dof grasp detection from rgb-d active stereo camera
+.
+
+In 
+2024 IEEE international conference on robotics and automation (ICRA)
+,
+
+pp. 5441–5447
+.
+
+Cited by: 
+§2
+.
+
+[88]
+
+M. Shukor, D. Aubakirova, F. Capuano, P. Kooijmans, S. Palma, A. Zouitine, M. Aractingi, C. Pascal, M. Russi, A. Marafioti, 
+et al.
+ (2025)
+
+Smolvla: a vision-language-action model for affordable and efficient robotics
+.
+
+arXiv preprint arXiv:2506.01844
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[89]
+
+O. Siméoni, H. V. Vo, M. Seitzer, F. Baldassarre, M. Oquab, C. Jose, V. Khalidov, M. Szafraniec, S. Yi, M. Ramamonjisoa, F. Massa, D. Haziza, L. Wehrstedt, J. Wang, T. Darcet, T. Moutakanni, L. Sentana, C. Roberts, A. Vedaldi, J. Tolan, J. Brandt, C. Couprie, J. Mairal, H. Jégou, P. Labatut, and P. Bojanowski
+ (2025)
+
+DINOv3
+.
+
+arXiv preprint arXiv:2508.10104
+.
+
+Cited by: 
+§4.4
+.
+
+[90]
+
+Z. Song, Q. Li, J. Zhou, Z. Yuan, T. Chen, L. Lin, and G. Wang
+ (2026)
+
+Robotic manipulation is vision-to-geometry mapping (
+): vision-geometry backbones over language and video models
+.
+
+arXiv preprint arXiv:2604.12908
+.
+
+Cited by: 
+§2
+.
+
+[91]
+
+G. Sun, T. Du, K. Feng, C. Luo, X. Ding, Z. Shen, Z. Wang, Y. He, and A. Li
+ (2026)
+
+ROCKET: residual-oriented multi-layer alignment for spatially-aware vision-language-action models
+.
+
+arXiv preprint arXiv:2602.17951
+.
+
+Cited by: 
+§2
+.
+
+[92]
+
+L. Sun, B. Xie, Y. Liu, H. Shi, T. Wang, and J. Cao
+ (2025)
+
+GeoVLA: empowering 3d representations in vision-language-action models
+.
+
+arXiv preprint arXiv:2508.09071
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[93]
+
+V. Taamazyan, Z. Shen, S. Hinterstoisser, A. Dall’Olio, A. Kalra, A. Shandilya, X. Li, W. Wang, and K. Venkataraman
+ (2026)
+
+NBS: no bias stereo
+.
+
+arXiv preprint arXiv:2608.28933
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§3.1
+,
+
+Table 1
+,
+
+§7
+.
+
+[94]
+
+Z. Teed and J. Deng
+ (2020)
+
+RAFT: recurrent all-pairs field transforms for optical flow
+.
+
+In 
+ECCV
+,
+
+pp. 402–419
+.
+
+Cited by: 
+§3.1
+,
+
+§6
+.
+
+[95]
+
+E. Todorov, T. Erez, and Y. Tassa
+ (2012)
+
+MuJoCo: a physics engine for model-based control
+.
+
+In 
+2012 IEEE/RSJ International Conference on Intelligent Robots and Systems
+,
+
+Vol. 
+, 
+pp. 5026–5033
+.
+
+External Links: 
+Document
+
+Cited by: 
+§8
+.
+
+[96]
+
+F. Tosi, Y. Liao, C. Schmitt, and A. Geiger
+ (2021)
+
+SMD-nets: stereo mixture density networks
+.
+
+In 
+CVPR
+,
+
+pp. 8942–8952
+.
+
+Cited by: 
+§3.2
+.
+
+[97]
+
+J. Tremblay, T. To, and S. Birchfield
+ (2018)
+
+Falling things: a synthetic dataset for 3d object detection and pose estimation
+.
+
+In 
+CVPR Workshops
+,
+
+pp. 2038–2041
+.
+
+Cited by: 
+§3.2
+.
+
+[98]
+
+C. Wang, H. Fang, M. Gou, H. Fang, J. Gao, and C. Lu
+ (2021)
+
+Graspness discovery in clutters for fast and accurate grasp detection
+.
+
+In 
+ICCV
+,
+
+pp. 15964–15973
+.
+
+Cited by: 
+§2
+,
+
+§3.3
+,
+
+§8
+,
+
+§8
+.
+
+[99]
+
+J. Wang, M. Chen, N. Karaev, A. Vedaldi, C. Rupprecht, and D. Novotny
+ (2025)
+
+VGGT: visual geometry grounded transformer
+.
+
+In 
+CVPR
+,
+
+pp. 5294–5306
+.
+
+Cited by: 
+§2
+,
+
+§4.3.1
+,
+
+Table 4
+.
+
+[100]
+
+W. Wang, D. Zhu, X. Wang, Y. Hu, Y. Qiu, C. Wang, Y. Hu, A. Kapoor, and S. Scherer
+ (2020)
+
+TartanAir: a dataset to push the limits of visual slam
+.
+
+In 
+IROS
+,
+
+pp. 4909–4916
+.
+
+Cited by: 
+§3.2
+.
+
+[101]
+
+X. Wang, G. Xu, H. Jia, and X. Yang
+ (2024)
+
+Selective-stereo: adaptive frequency information selection for stereo matching
+.
+
+In 
+CVPR
+,
+
+pp. 19701–19710
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+Table 1
+,
+
+Table 2
+,
+
+Table S2
+.
+
+[102]
+
+Y. Wang, J. Zhou, H. Zhu, W. Chang, Y. Zhou, Z. Li, J. Chen, J. Pang, C. Shen, and T. He
+ (2026)
+
+: Permutation-equivariant visual geometry learning
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2026
+, 
+pp. 10481–10497
+.
+
+Cited by: 
+§2
+.
+
+[103]
+
+Y. Wang and J. Deng
+ (2025)
+
+WAFT: warping-alone field transforms for optical flow
+.
+
+arXiv preprint arXiv:2506.21526
+.
+
+Cited by: 
+§3.2
+.
+
+[104]
+
+Y. Wang and J. Deng
+ (2026)
+
+WAFT-stereo: warping-alone field transforms for stereo matching
+.
+
+In 
+European Conference on Computer Vision
+,
+
+pp. 210–228
+.
+
+Cited by: 
+§2
+,
+
+§3.2
+,
+
+§3.2
+,
+
+Table 1
+,
+
+§4.4
+,
+
+Table 2
+,
+
+Table 3
+,
+
+Table S2
+,
+
+Table S3
+.
+
+[105]
+
+Y. Wang, L. Lipson, and J. Deng
+ (2024)
+
+SEA-raft: simple, efficient, accurate raft for optical flow
+.
+
+In 
+ECCV
+,
+
+pp. 36–54
+.
+
+Cited by: 
+§3.2
+,
+
+§6
+.
+
+[106]
+
+S. Wei, H. Geng, J. Chen, C. Deng, W. Cui, C. Zhao, X. Fang, L. Guibas, and H. Wang
+ (2024)
+
+D
+roma: disparity diffusion-based depth sensing for material-agnostic robotic manipulation
+.
+
+In 
+Proceedings of The 8th Conference on Robot Learning (CoRL)
+,
+
+PMLR
+, Vol. 
+270
+, 
+pp. 4944–4966
+.
+
+Cited by: 
+§2
+,
+
+§4.2
+,
+
+Table 3
+,
+
+§8
+,
+
+§8
+.
+
+[107]
+
+P. Weinzaepfel, T. Lucas, V. Leroy, Y. Cabon, V. Arora, R. Brégier, G. Csurka, L. Antsfeld, B. Chidlovskii, and J. Revaud
+ (2023)
+
+CroCo v2: improved cross-view completion pre-training for stereo matching and optical flow
+.
+
+In 
+ICCV
+,
+
+pp. 17969–17980
+.
+
+Cited by: 
+§2
+,
+
+§3.1
+,
+
+§3.1
+,
+
+Table 1
+.
+
+[108]
+
+B. Wen, S. Dewan, and S. Birchfield
+ (2026)
+
+Fast-foundationstereo: real-time zero-shot stereo matching
+.
+
+In 
+CVPR
+,
+
+Note: 
+arXiv:2512.11130
+
+Cited by: 
+Table S2
+,
+
+Table S3
+.
+
+[109]
+
+B. Wen, M. Trepte, J. Aribido, J. Kautz, O. Gallo, and S. Birchfield
+ (2025)
+
+FoundationStereo: zero-shot stereo matching
+.
+
+In 
+CVPR
+,
+
+pp. 5249–5260
+.
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§2
+,
+
+§3.1
+,
+
+§3.2
+,
+
+Table 1
+,
+
+§4.3.1
+,
+
+Table 2
+,
+
+Table 3
+,
+
+Table 4
+,
+
+Table 5
+,
+
+Table 6
+,
+
+Table 6
+,
+
+Table S2
+,
+
+Table S3
+.
+
+[110]
+
+H. Wu, K. Cheng, S. Lin, and Z. Wu
+ (2026)
+
+A study of finetuning video transformers for multi-view geometry tasks
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+
+Vol. 
+40
+, 
+pp. 10646–10654
+.
+
+Cited by: 
+§2
+.
+
+[111]
+
+X. Wu, J. Cai, J. Jiang, D. Zheng, Y. Wei, and W. Zheng
+ (2024)
+
+An economic framework for 6-dof grasp detection
+.
+
+In 
+European Conference on Computer Vision
+,
+
+pp. 357–375
+.
+
+Cited by: 
+Figure 1
+,
+
+Figure 1
+,
+
+§2
+,
+
+§3.3
+,
+
+Figure 3
+,
+
+Figure 3
+,
+
+§4.2
+,
+
+Table 3
+,
+
+§8
+,
+
+§8
+.
+
+[112]
+
+C. Xu, H. Li, S. Cheng, J. Hu, H. Fan, Z. Feng, and S. Liu
+ (2026)
+
+Action-geometry prediction with 3d geometric prior for bimanual manipulation
+.
+
+arXiv preprint arXiv:2602.23814
+.
+
+Cited by: 
+§2
+.
+
+[113]
+
+G. Xu, X. Wang, X. Ding, and X. Yang
+ (2023)
+
+Iterative geometry encoding volume for stereo matching
+.
+
+In 
+CVPR
+,
+
+pp. 21919–21928
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+Table S2
+.
+
+[114]
+
+G. Xu, X. Wang, Z. Zhang, J. Cheng, C. Liao, and X. Yang
+ (2025)
+
+IGEV++: iterative multi-range geometry encoding volumes for stereo matching
+.
+
+IEEE Transactions on Pattern Analysis and Machine Intelligence
+.
+
+Cited by: 
+§2
+.
+
+[115]
+
+H. Xu, J. Zhang, J. Cai, H. Rezatofighi, F. Yu, D. Tao, and A. Geiger
+ (2023)
+
+Unifying flow, stereo and depth estimation
+.
+
+IEEE Transactions on Pattern Analysis and Machine Intelligence
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+Table 1
+,
+
+Table 2
+,
+
+Table S2
+.
+
+[116]
+
+H. Xu and J. Zhang
+ (2020)
+
+AANet: adaptive aggregation network for efficient stereo matching
+.
+
+In 
+CVPR
+,
+
+pp. 1959–1968
+.
+
+Cited by: 
+§2
+.
+
+[117]
+
+D. Yan, A. Raistrick, and J. Deng
+ (2025)
+
+What makes good synthetic training data for zero-shot stereo matching?
+.
+
+arXiv preprint arXiv:2504.16930
+.
+
+Cited by: 
+§3.2
+.
+
+[118]
+
+G. Yang, J. Manela, M. Happold, and D. Ramanan
+ (2019)
+
+Hierarchical deep stereo matching on high-resolution images
+.
+
+In 
+2019 IEEE/CVF conference on computer vision and pattern recognition (CVPR)
+,
+
+pp. 5510–5519
+.
+
+Cited by: 
+§3.2
+.
+
+[119]
+
+L. Yang, B. Kang, Z. Huang, Z. Zhao, X. Xu, J. Feng, and H. Zhao
+ (2024)
+
+Depth anything v2
+.
+
+In 
+NeurIPS
+,
+
+Vol. 
+37
+, 
+pp. 21875–21911
+.
+
+Cited by: 
+§1
+,
+
+Figure 2
+,
+
+Figure 2
+,
+
+§3.1
+,
+
+§4.3.1
+,
+
+Table 4
+,
+
+§6
+,
+
+Table S7
+.
+
+[120]
+
+R. Yang, G. Chen, C. Wen, and Y. Gao
+ (2025)
+
+FP3: a 3d foundation policy for robotic manipulation
+.
+
+arXiv preprint arXiv:2503.08950
+.
+
+Cited by: 
+§2
+.
+
+[121]
+
+Y. Yang, S. Zhang, R. Li, Z. Yin, X. Ma, Y. Qin, L. Bai, X. Xu, S. Shan, W. Zuo, Y. Zhang, W. Ouyang, F. Zheng, S. Tang, and D. Zhou
+ (2026)
+
+Trans2Occ: voxel occupancy estimation and grasp for transparent objects from simulation to reality
+.
+
+arXiv preprint arXiv:2606.01777
+.
+
+Cited by: 
+§2
+.
+
+[122]
+
+S. Ye, Y. Ge, K. Zheng, S. Gao, S. Yu, G. Kurian, S. Indupuru, Y. L. Tan, C. Zhu, J. Xiang, 
+et al.
+ (2026)
+
+World action models are zero-shot policies
+.
+
+arXiv preprint arXiv:2602.15922
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[123]
+
+T. Yuan, Y. Liu, C. Lu, Z. Chen, T. Jiang, and H. Zhao
+ (2025)
+
+DepthVLA: enhancing vision-language-action models with depth-aware spatial reasoning
+.
+
+arXiv preprint arXiv:2510.13375
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[124]
+
+Y. Ze, Z. Chen, W. Wang, T. Chen, X. He, Y. Yuan, X. B. Peng, and J. Wu
+ (2024)
+
+Generalizable humanoid manipulation with 3d diffusion policies
+.
+
+arXiv preprint arXiv:2410.10803
+.
+
+Cited by: 
+§2
+.
+
+[125]
+
+Y. Ze, G. Zhang, K. Zhang, C. Hu, M. Wang, and H. Xu
+ (2024)
+
+3D diffusion policy: generalizable visuomotor policy learning via simple 3d representations
+.
+
+In 
+Robotics: Science and Systems (RSS)
+,
+
+Cited by: 
+§2
+,
+
+§4.3.1
+,
+
+Table 4
+,
+
+§9
+.
+
+[126]
+
+D. Zhang, F. Wang, M. Pollefeys, and H. Xu
+ (2026)
+
+Megaflow: zero-shot large displacement optical flow
+.
+
+In 
+European Conference on Computer Vision
+,
+
+pp. 343–362
+.
+
+Cited by: 
+§2
+.
+
+[127]
+
+R. Zhao, B. Li, Z. Liu, Y. Liang, J. Ye, F. Liu, D. Wu, Z. Wang, X. Yu, Y. Rao, 
+et al.
+ (2026)
+
+Gem: generative supervision helps embodied intelligence
+.
+
+In 
+European Conference on Computer Vision
+,
+
+pp. 618–636
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[128]
+
+T. Z. Zhao, V. Kumar, S. Levine, and C. Finn
+ (2023)
+
+Learning fine-grained bimanual manipulation with low-cost hardware
+.
+
+In 
+Robotics: Science and Systems (RSS)
+,
+
+Cited by: 
+§1
+.
+
+[129]
+
+H. Zhen, X. Qiu, P. Chen, J. Yang, X. Yan, Y. Du, Y. Hong, and C. Gan
+ (2024)
+
+3D-vla: a 3d vision-language-action generative world model
+.
+
+In 
+ICML
+,
+
+Cited by: 
+§2
+.
+
+[130]
+
+R. Zheng, J. Wang, S. Reed, J. Bjorck, Y. Fang, F. Hu, J. Jang, K. Kundalia, Z. Lin, L. Magne, 
+et al.
+ (2025)
+
+FLARE: robot learning with implicit world modeling
+.
+
+arXiv preprint arXiv:2505.15659
+.
+
+Cited by: 
+§2
+.
+
+[131]
+
+G. Zhou, H. Pan, Y. LeCun, and L. Pinto
+ (2024)
+
+DINO-wm: world models on pre-trained visual features enable zero-shot planning
+.
+
+arXiv preprint arXiv:2411.04983
+.
+
+Cited by: 
+§2
+.
+
+Supplementary Material 
+
+In this supplementary material, we provide additional quantitative and qualitative results and additional implementation details that complement the main paper.
+
+6 
+Model and training details
+
+Architecture.
+
+We extract features from encoder layers 
+ for ViT-B (
+StereoViT
+-M) and 
+ for ViT-L (
+StereoViT
+-L), concatenate them, and linearly project them to the decoder width 
+.
+Both views are processed in a single batch by the shared encoder.
+The decoder operates at 
+ input resolution.
+A 
+ input produces 
+ tokens per view.
+At this resolution, each window pass partitions the tokens into a 
+ grid of windows,
+each containing 
+ tokens. The global pass operates on the 
+ downsampled 
+ grid, with cross-attention restricted to corresponding epipolar rows.
+
+The disparity head comprises a 
+ convolution, a 
+ convolution producing 4096 channels,
+and a 
+ projection producing logits over 
+ disparity anchors.
+A transposed convolution with kernel size and stride 14 predicts nine convex-upsampling weights
+ 
+[
+94
+]
+ and three mixture-of-Laplace parameters at each output pixel.
+The encoder is initialized from Depth Anything V2 
+[
+119
+]
+, and the decoder from CroCo-pretrained FreeFlow 
+[
+7
+]
+.
+The feature projection and disparity head are trained from scratch.
+
+Supervision.
+
+Following SEA-RAFT 
+[
+105
+]
+, we supervise the full-resolution disparity with a mixture-of-Laplace (MoL) negative log-likelihood.
+At each pixel, the head predicts the disparity 
+, two mixture logits, and a log-scale 
+.
+Softmax normalization converts the logits into mixture weights 
+ and 
+.
+Both Laplace components are centered at 
+: one has a fixed unit scale 
+, while the other
+has scale 
+, with 
+ clamped to 
+.
+Writing 
+, the loss is
+
+(S1)
+
+where 
+ contains pixels with valid ground-truth disparity.
+The learned-scale component accommodates large residuals, while the unit-scale component retains an 
+-like penalty. The mixture parameters are used only for training.
+
+Checkpoints.
+
+We will release four checkpoints: a synthetic-only and a benchmark-fine-tuned checkpoint for each of
+
+StereoViT
+-M and 
+StereoViT
+-L.
+The synthetic-only checkpoints, trained on SynLarge at 
+, are used for zero-shot stereo
+evaluation (Tab. 2) and all robotics experiments (Tab. 3-5).
+The benchmark checkpoints are fine-tuned at 
+ following Sec. 3.2 and used for the official results in Tab. 1.
+
+Figure S1
+: 
+Qualitative zero-shot results on Booster dataset 
+[
+81
+]
+
+Table S1: 
+Architectural configurations and parameter counts for 
+StereoViT
+ variants.
+
+Component
+
+StereoViT
+-M
+
+StereoViT
+-L
+
+Encoder
+
+DAv2 ViT-B
+
+DAv2 ViT-L
+
+   Blocks / Dim
+
+12 / 768
+
+24 / 1024
+
+Projection
+
+Decoder
+
+6 blocks, 6 heads
+
+8 blocks, 8 heads
+
+   Hidden Dim
+
+384
+
+512
+
+Parameters
+
+175.6M
+
+474M
+
+7 
+Additional stereo results
+
+Evaluation metrics.
+
+For our local evaluations, let 
+ denote the pixels in image 
+ with valid ground-truth disparity,
+restricted to non-occluded pixels when stated. Given ground truth 
+ and prediction 
+, the absolute disparity error is 
+.
+Over 
+ images, we compute
+
+(S2)
+
+(S3)
+
+(S4)
+
+EPE is measured in pixels at the evaluation resolution; BP-
+ and D1 are percentages.
+EPE and BP-
+ are averaged per image, whereas D1 pools valid pixels across images, following the KITTI 2015
+protocol 
+[
+69
+]
+. We apply the same D1 criterion to KITTI in the zero-shot evaluation.
+
+Table S2: 
+Extended zero-shot comparison.
+ Evaluation on the training splits using all valid
+ground-truth pixels; Middlebury is evaluated at quarter resolution.
+BP-
+ and D1 are reported in %, and EPE in pixels. Latency and peak memory are measured in FP32 on a
+
+ input using one GH200 GPU, following Tab. 1.
+Lower is better.
+
+Method
+
+ETH3D
+
+Middlebury
+
+KITTI 2012
+
+KITTI 2015
+
+Params
+
+Latency
+
+Memory
+
+BP-1
+
+EPE
+
+BP-2
+
+EPE
+
+D1
+
+EPE
+
+D1
+
+EPE
+
+(M)
+
+(ms)
+
+(GB)
+
+Cost volume and iterative refinement
+
+RAFT-Stereo 
+[
+60
+]
+
+2.60
+
+0.27
+
+10.25
+
+1.21
+
+4.06
+
+0.90
+
+5.43
+
+1.13
+
+11
+
+139
+
+1.63
+
+IGEV 
+[
+113
+]
+
+4.06
+
+0.33
+
+8.88
+
+1.05
+
+4.73
+
+1.03
+
+5.79
+
+1.21
+
+13
+
+141
+
+1.00
+
+Selective-IGEV 
+[
+101
+]
+
+6.07
+
+1.41
+
+9.29
+
+1.14
+
+5.18
+
+1.09
+
+5.79
+
+1.25
+
+13
+
+199
+
+1.00
+
+UniMatch 
+[
+115
+]
+
+6.24
+
+0.42
+
+9.71
+
+1.13
+
+4.91
+
+1.10
+
+5.77
+
+1.21
+
+7
+
+53
+
+1.56
+
+MonSter 
+[
+18
+]
+
+1.33
+
+0.22
+
+5.53
+
+0.62
+
+2.90
+
+0.73
+
+3.23
+
+0.88
+
+389
+
+232
+
+2.75
+
+DEFOM-Stereo 
+[
+45
+]
+
+2.37
+
+0.34
+
+5.52
+
+0.62
+
+3.43
+
+0.84
+
+4.77
+
+1.06
+
+383
+
+153
+
+3.23
+
+StereoAnywhere 
+[
+8
+]
+
+2.41
+
+0.33
+
+5.62
+
+0.73
+
+3.38
+
+0.87
+
+3.74
+
+0.97
+
+347
+
+340
+
+4.04
+
+BridgeDepth 
+[
+30
+]
+
+1.25
+
+0.23
+
+4.30
+
+0.62
+
+3.33
+
+0.83
+
+4.52
+
+1.08
+
+346
+
+97
+
+1.89
+
+FoundationStereo 
+[
+109
+]
+
+0.65
+
+0.17
+
+2.58
+
+0.49
+
+2.52
+
+0.67
+
+2.83
+
+0.86
+
+375
+
+469
+
+4.68
+
+Fast-FoundationStereo 
+[
+108
+]
+
+1.75
+
+0.25
+
+4.42
+
+0.75
+
+2.68
+
+0.70
+
+3.40
+
+0.92
+
+18
+
+85
+
+3.15
+
+S2M2-XL 
+[
+70
+]
+
+0.58
+
+0.19
+
+2.74
+
+0.43
+
+4.06
+
+0.85
+
+3.09
+
+0.89
+
+406
+
+160
+
+3.56
+
+Attention or warping without iterative cost filtering
+
+WAFT-Stereo-L 
+[
+104
+]
+
+0.53
+
+0.15
+
+2.22
+
+0.42
+
+2.83
+
+0.73
+
+3.08
+
+0.90
+
+380
+
+150
+
+2.83
+
+DispViT+ 
+[
+29
+]
+
+0.57
+
+0.15
+
+3.31
+
+0.52
+
+2.93
+
+0.73
+
+3.09
+
+0.89
+
+1282
+
+134
+
+6.25
+
+StereoViT
+-M
+
+0.54
+
+0.14
+
+2.05
+
+0.36
+
+2.57
+
+0.71
+
+2.97
+
+0.89
+
+176
+
+41
+
+0.96
+
+StereoViT
+-L
+
+0.48
+
+0.13
+
+1.82
+
+0.33
+
+2.61
+
+0.71
+
+3.23
+
+0.94
+
+474
+
+97
+
+2.16
+
+Extended zero-shot comparison.
+
+Tab.
+ 
+S2
+ extends Tab.2 with additional stereo models.
+We use released baseline checkpoints and their official inference implementations, with a shared evaluation
+pipeline for ground-truth loading, validity masks, and metric aggregation.
+Efficiency is measured using the FP32 protocol of Tab. 1.
+
+StereoViT
+-L retains the lowest errors on ETH3D and Middlebury, while 
+StereoViT
+-M has the lowest latency and peak memory among the compared methods.
+NBS 
+[
+93
+]
+ is excluded because its weights are not released; Tab. 1 reports the latency of our re-implementation.
+
+Additional qualitative results.
+
+Fig.
+ 
+S1
+ compares predictions on Booster scenes with transparent and specular surfaces 
+[
+81
+]
+.
+We further apply 
+StereoViT
+-L zero-shot to SouthKensington SV 
+[
+46
+]
+ and
+DROID 
+[
+50
+]
+, covering indoor/outdoor scenes and robot manipulation settings, respectively
+(
+Fig.
+ 
+S2
+). Fig. 
+S3
+ compares back-projected point clouds on ETH3D 
+[
+84
+]
+ and XYZ-IBD 
+[
+42
+]
+. On the glass doors, FoundationStereo, WAFT-Stereo-L and S2M2-XL see through the glass and leave large holes, whereas 
+StereoViT
+-L reconstructs the doors as planar surfaces. In the XYZ-IBD bins of reflective metal parts, WAFT-Stereo-L and S2M2-XL degrade into a smeared surface, while 
+StereoViT
+-L preserves the individual rods and flanges.
+The predicted depth is back-projected using the camera calibration, with only points at depth discontinuities removed.
+The examples show coherent reconstructions of thin and repetitive structures, distant objects, and challenging surfaces such as glass and cloth.
+
+Figure S2
+: 
+In the wild results.
+
+SouthKensington SV 
+[
+46
+]
+ (left) and DROID 
+[
+50
+]
+ (right).
+Each example shows the left image, predicted disparity, and reconstructed point cloud rendered from a novel viewpoint.
+
+Figure S3
+: 
+Zero-shot point clouds on ETH3D and XYZ-IBD
+. All methods are back-projected with the dataset calibration and shown from the same novel viewpoint.
+
+Efficiency in bfloat16.
+
+Tab.
+ 
+S3
+ complements the FP32 comparison with bfloat16 inference, using the same zero-shot
+checkpoints and re-evaluating accuracy in this precision.
+
+StereoViT
+-M achieves the lowest latency and peak memory, while 
+StereoViT
+-L obtains the lowest ETH3D BP-0.5 among the evaluated methods.
+At similar counted FLOPs, 
+StereoViT
+-M runs 
+ faster than the real time stereo approach Fast-FoundationStereo, and 
+StereoViT
+-L runs 
+ faster than WAFT-Stereo-L.
+For both 
+StereoViT
+ variants, switching from FP32 to bfloat16 changes the metrics in Tab. 1 by at most 0.01 px for EPE and 0.01 percentage points for error rates.
+
+Table S3
+: 
+Runtime and memory efficiency in 
+bfloat16
+.
+ Latency and peak GPU memory are measured on a 
+ input using a single GH200 GPU. FLOPs are counted via 
+torch.utils.flop_counter
+. Accuracy is evaluated on the ETH3D training split over all valid pixels.
+
+Params
+
+TFLOPs
+
+Latency
+
+Mem.
+
+BP-0.5
+
+Method
+
+(M)
+
+(
+)
+
+(ms 
+)
+
+(GB 
+)
+
+(% 
+)
+
+FoundationStereo 
+[
+109
+]
+
+375
+
+27.50
+
+361
+
+3.70
+
+2.96
+
+Fast-FoundationStereo 
+[
+108
+]
+
+18
+
+1.80
+
+119
+
+8.80
+
+5.78
+
+S2M2-XL 
+[
+70
+]
+
+406
+
+12.93
+
+153
+
+2.78
+
+4.05
+
+BridgeDepth 
+[
+30
+]
+
+346
+
+2.68
+
+94
+
+1.71
+
+5.31
+
+WAFT-Stereo-L 
+[
+104
+]
+
+380
+
+5.83
+
+142
+
+2.84
+
+2.00
+
+StereoViT
+-M
+
+176
+
+1.95
+
+36
+
+0.53
+
+1.74
+
+StereoViT
+-L
+
+474
+
+5.81
+
+45
+
+1.11
+
+1.48
+
+Official leaderboards.
+
+Fig. 
+S8
+ shows the public leaderboards at submission time, where 
+StereoViT
+ ranks first on KITTI 2012 and 2015, ETH3D (BP-2), Middlebury (BP-4) and Spring. All metrics remain available on the benchmark websites.
+
+Figure S4
+: 
+Additional qualitative depth and grasping results on DREDS-CatNovel.
+
+8 
+Grasping on DREDS
+
+Protocol.
+
+We evaluate on DREDS-CatNovel 
+[
+20
+]
+, using eight views from each of 45 scene layouts
+derived from GraspNet-1Billion 
+[
+23
+]
+, for a total of 360 stereo observations.
+Object mate

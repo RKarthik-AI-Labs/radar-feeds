@@ -1,10 +1,10 @@
-# Paper candidates — 2026-12-07 (IST)
+# Paper candidates — 2026-12-08 (IST)
 
-Generated 2026-12-07 10:28 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 13 new topic matches · 11 other new cs.IR · 41 seen in earlier runs.
+Generated 2026-12-08 01:10 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 15 new topic matches · 11 other new cs.IR · 20 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
-## New papers matching your topics (13), highest score first
+## New papers matching your topics (15), highest score first
 
 ### PANAME: An Open-Source Library for Evaluating the Privacy of AI Models
 - arXiv 2612.07943v1 · v1 2026-12-04 18:41 UTC · cs.AI, cs.CR, cs.LG
@@ -73,6 +73,24 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 > Dexterous manipulation is essential for many real-world tasks, yet robots still struggle to achieve human-like agility under occlusion and complex hand-object interactions. World-action models (WAMs) offer a promising approach by jointly learning action generation and visual dynamics. However, robot demonstrations are costly and limited in diversity. Compared with gripper-based manipulation, dexterous manipulation also demands more complex coordination and contact control, resulting in conservative demonstration speeds that imitation-learned policies inherit. We introduce GigaWorld-Policy-0.6, a WAM that addresses these limitations through unified human-robot action representations and temporally compressed policy learning. Our key insight is to express human arm motion and retargeted hand motion in a robot-compatible action space, enabling human videos and robot demonstrations to jointly supervise action generation and visual dynamics. We curate a large-scale egocentric dataset with arm end-effector and dexterous-hand joint trajectories and combine it with real-robot demonstrations for hybrid training, translating diverse human interaction experience into executable robot skills. To address the slow execution of imitation-learned policies, we introduce temporally compressed policy learning, using synchronized frame-strided action and video targets to teach faster, coordinated arm-hand motions while preserving action-visual alignment. Evaluations in simulation and the real world show that GigaWorld-Policy-0.6 ranks first on Bench2Dex and HandsOn, while achieving the strongest real-world performance, demonstrating the benefits of human-robot data integration and temporal compression.
 
+### Asynchronous Agentic Poisoning
+- arXiv 2612.06851 · v1 2026-12-04 00:00 UTC · 
+- Authors: Guangnian Wan, Shizun Wang, Qi Li, Xinchao Wang
+- Topics: Manipulation · score 6 · found via HF daily papers
+- Link: https://arxiv.org/abs/2612.06851
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
+
+> LLM agents are increasingly studied as systems that can self-evolve during deployment. A representative mechanism for realizing self-evolution is memory evolution, where agents maintain evolving memories derived from previous tasks and condition future inference on their memory. Although memory evolution is intended to improve agent performance, it also creates a feedback loop in which model-generated content can persist across tasks and influence future decisions. We study this loop as a delayed attack channel for memory-evolving agents. We introduce asynchronous agentic poisoning, a provider-side threat in which a malicious provider releases a model that appears safe under fresh-context evaluation but exhibits unsafe behavior after self-evolving through memory evolution. We realize this threat by fine-tuning the released model to silently embed hidden markers into its otherwise normal responses. Memory evolution carries these markers into the agent's memory. When the markers are later retrieved into the input context, they form a backdoor trigger, to which the model reacts by shifting to attacker-specified behavior. This creates a self-triggered transition from safety-aligned behavior to attacker-specified behavior without requiring any post-deployment attacker interaction. Experimental results show that our method increases the harmful rate from below 5% to around 90% after memory evolution, while not substantially degrading the model's self-evolution performance. These findings demonstrate that memory evolution creates a provider-side pathway for delayed compromise, allowing a model to appear safe at release time while becoming unsafe after deployment through the agent's self-evolution process.
+
+### StereoViT: Stereo Vision Transformer for Robust Robot Manipulation
+- arXiv 2612.07985 · v1 2026-12-04 00:00 UTC · 
+- Authors: Dingxi Zhang, Alexey Gavryushin, Bernt Schiele, Marc Pollefeys et al.
+- Topics: Manipulation · score 6 · found via HF daily papers
+- Link: https://arxiv.org/abs/2612.07985
+- Full text: data/fulltext/2612.07985.txt
+
+> Stereo cameras give robots metric geometry from passive, cheap sensors, and stereo input has been shown to improve manipulation policies over monocular RGB. Yet unlike monocular vision, stereo lacks a widely adopted feature backbone for robot learning: leading stereo models rely on cost volumes, feature warping, and iterative refinement, so their geometry emerges over many refinement steps, leaving intermediate features less suited for direct reuse. Inspired by recent evidence that these inductive biases are not strictly necessary for accuracy, we present StereoViT, a streamlined stereo vision transformer that provides both accurate disparity and transferable stereo features for robotic manipulation. StereoViT first uses a depth-pretrained ViT to encode each view, and then a transformer decoder to relate the stereo pair with attention, predicting disparity in a single feed-forward pass. With one checkpoint, StereoViT ranks first on KITTI 2012 and 2015 (all metrics), ETH3D (BP-0.5), Middlebury (BP-4), and Spring (all metrics) and is 1.5-4.8% faster than most competing methods. Its depth yields the highest grasp success among stereo methods, while its frozen stereo features match the strongest diffusion policy baselines in clean scenes and achieve much higher success rates under domain randomization on the RoboTwin 2.0 benchmark. Real-world experiments further confirm these gains in unseen scenes. Project Page: https://kristen-z.github.io/projects/stereovit
+
 ### AT-Match: Trust-Anchored Sensor Assignment Against Coordinated Manipulation in Multi-User IoT Wearables
 - arXiv 2612.06755v1 · v1 2026-12-04 03:03 UTC · cs.AI, cs.CR, cs.LG, cs.NI
 - Authors: Halil Dursunoglu
@@ -121,9 +139,9 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 > Agent Skills enable large language model (LLM) agents to reuse domain expertise, but distributing Skills exposes proprietary logic, while hosting entire Skills remotely increases seller-side computational costs. Our key insight is that a Skill's core functionalities directly realize its advertised capabilities and can be separated from auxiliary operations. We present SkillSplit, a framework that automatically partitions existing Agent Skills to protect core functionalities while preserving local execution. SkillSplit identifies core functionalities across natural-language instructions and executable scripts, derives service interfaces, and rewrites Skills to invoke protected operations on demand. Across eight task categories, two agent-model combinations, and four deployment settings, disabling core access eliminates all observed full-task completion gains and reduces aggregate subgoal scores by 39.6%. With core access enabled, SkillSplit retains 98.5% of the complete Skills' aggregate subgoal score while reducing seller-side CPU consumption in all evaluated comparisons.
 
 ### Evidential Graph Reasoning for LLM Factuality: A Belief-Function Fusion of Retrieved Triples
-- arXiv 2612.06456v1 · v1 2026-12-03 19:25 UTC · cs.CL, cs.AI, cs.IR
+- arXiv 2612.06456v1 · v1 2026-12-03 19:25 UTC · cs.AI, cs.CL, cs.IR
 - Authors: Afshin Sadeghi, Sebastian Schmidt, Sujan Sai Gannamaneni, Michael Mock
-- Topics: RAG (generic) · score 1 · found via cs.IR
+- Topics: RAG (generic) · score 1 · found via HF daily papers, cs.IR
 - Link: https://arxiv.org/abs/2612.06456
 - arXiv comment: Accepted at Findings of EACL 2027. Code: https://github.com/afshinsadeghi/gbf-evidential-graph-reasoning ; data: https://huggingface.co/datasets/afshinsadeghi/evidential-graph-reasoning-kgs ; interactive page: https://www.afshn.com/research/evidential-graph-reasoning/
 - Full text: data/fulltext/2612.06456.txt
@@ -143,32 +161,19 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Beyond Query Resampling: Reference-Pool Intervals for System Differences under LLM Relevance Judgments — https://arxiv.org/abs/2612.07802
 - LLM-Enhanced Multi-Hypergraph Diffusion Network for API Recommendation — https://arxiv.org/abs/2612.07840
 
-## Already listed on an earlier day, still inside the look-back window (41)
-- An Approach to the External Auditing of Query Fan-Out: Derived Queries, Sources, and Observability in Web-Search-Enabled LLM APIs — https://arxiv.org/abs/2612.03698 (score 16)
+## Already listed on an earlier day, still inside the look-back window (20)
 - A Legion of Unruly Robots! A Honeypot Audit of Generative AI Chatbot Services' Compliance with robots.txt — https://arxiv.org/abs/2612.05667 (score 14)
 - How soon AI crawlers fetch new pages: a paired comparison with Googlebot — https://arxiv.org/abs/2612.05157 (score 13)
 - Copanion: Towards a Trustworthy Autonomous Research Agent — https://arxiv.org/abs/2612.04936 (score 11)
-- AutoCache: Agentic Search for LLM Prefix Cache Compression — https://arxiv.org/abs/2612.03651 (score 10)
-- Scalable Tokenization of Transactional Payment Data for Generative AI Modeling — https://arxiv.org/abs/2612.03736 (score 10)
-- Restricted (Over)view: Audit of Google's and Bing's AI Summaries in the Context of Switzerland's "10 Million Initiative" — https://arxiv.org/abs/2612.03748 (score 10)
 - MMSearchArt: Training Unified Multimodal Deep Research Agents with Scalable Synthetic Task Mixtures — https://arxiv.org/abs/2612.05121 (score 10)
 - WebRelay: Plan-First Synthesis of Verifiable Long-Horizon Tasks for Browser Agents — https://arxiv.org/abs/2612.02298 (score 8)
-- Grounded Policy Learning for Computer Use Agents — https://arxiv.org/abs/2612.04357 (score 8)
 - A Survey for LLM Agent Trajectory Analysis: From Failure Attribution to Enhancement — https://arxiv.org/abs/2612.05702 (score 8)
 - StageGate-RSI: Stage-Decoupled Attribution and Statistically Gated Recursive Self-Improvement for Agentic Vulnerability Discovery — https://arxiv.org/abs/2612.06134 (score 8)
 - Prompt Injection as a Systemic Vulnerability in LLM-Based Tools: Threat Models, Empirical Analysis, and Mitigation Strategies — https://arxiv.org/abs/2612.04847 (score 7)
 - HandoffSelect: External Skill Retrieval and World-Model-Guided Selection for Robotic Manipulation — https://arxiv.org/abs/2612.05107 (score 6)
 - Generation of Cryptography Algorithms Using AI Agents — https://arxiv.org/abs/2612.05468 (score 6)
 - PvP: Intent-Conditioned Anomaly Detection Against Tool Poisoning Attacks in Agentic AI — https://arxiv.org/abs/2612.05593 (score 6)
-- An artist ranking system based on social media mining — https://arxiv.org/abs/2612.03582 (score 4)
-- Exploratory Decoding: Navigating Continuous Behavioral Spaces for Diverse Open-Ended LLM Generation — https://arxiv.org/abs/2612.03587 (score 4)
-- REAL: A Rubric- and Evidence-driven Agentic Labeling Framework for Search Relevance — https://arxiv.org/abs/2612.03806 (score 4)
-- Good Papers: Telling Which Research Papers Are Worth Reading — https://arxiv.org/abs/2612.04552 (score 4)
 - Are They Really Multi-Agent? Architectures, Claims, and Containers in LangGraph Systems — https://arxiv.org/abs/2612.05071 (score 4)
 - PRProducer: Automated Video Creation with a Human-Like Creative Workflow — https://arxiv.org/abs/2612.05608 (score 4)
-- Efficient Business-Controllable Autoregressive Re-ranking for Industrial Recommendation — https://arxiv.org/abs/2612.04447 (score 3)
-- CURE: Coupled User-Grouped Reinforcement Learning for Cross-Domain Recommendation with Non-Overlapping Users — https://arxiv.org/abs/2612.04785 (score 3)
-- Web-to-Table: A Comparison of RAG Pipelines for Web-based Table Completion — https://arxiv.org/abs/2612.03623 (score 2)
 - Ontology-RAG: Zero-LLM-Index Subject-Document Ontologies and Receiver-Typed VirtualSet Traversal for Multi-Hop Reasoning — https://arxiv.org/abs/2612.05414 (score 2)
 - HAFAR: Hallucination-Aware Filtering and Augmentation Refinement for LLM-Augmented Recommender Systems — https://arxiv.org/abs/2612.05834 (score 2)
-- ENCORE: Private Retrieval Beyond Vector Similarity — https://arxiv.org/abs/2612.03596 (score 1)
