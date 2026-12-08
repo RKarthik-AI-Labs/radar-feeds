@@ -1,6 +1,6 @@
 # Run status — 2026-12-08 (IST)
 
-Started 2026-12-08 11:11:45 UTC, took 364 s.
+Started 2026-12-08 11:22:07 UTC, took 261 s.
 Sources OK: 141 · failed: 0
 
 ## OK
@@ -8,8 +8,8 @@ Sources OK: 141 · failed: 0
 | Source | Kind | Items | Note |
 |---|---|---|---|
 | arXiv cs.IR | papers | 64 | 400 fetched, 64 with v1 inside window |
-| arXiv cs.CL | papers | 356 | 500 fetched, 356 with v1 inside window |
-| arXiv cs.AI | papers | 833 | 1000 fetched, 833 with v1 inside window |
+| arXiv cs.CL | papers | 354 | 500 fetched, 354 with v1 inside window |
+| arXiv cs.AI | papers | 829 | 1000 fetched, 829 with v1 inside window |
 | arXiv cs.HC | papers | 89 | 400 fetched, 89 with v1 inside window |
 | arXiv cs.CY | papers | 50 | 300 fetched, 50 with v1 inside window |
 | arXiv cs.SI | papers | 20 | 300 fetched, 20 with v1 inside window |
@@ -22,9 +22,9 @@ Sources OK: 141 · failed: 0
 | arXiv search abs:"web agents" AND abs:"websites" | papers | 0 | 100 fetched, 0 with v1 inside window |
 | arXiv search abs:"advertising" AND abs:"large language model" | papers | 3 | 100 fetched, 3 with v1 inside window |
 | arXiv search abs:"product recommendation" AND abs:"large language model" | papers | 0 | 26 fetched, 0 with v1 inside window |
-| Hugging Face daily papers 2026-12-08 | papers | 48 |  |
+| Hugging Face daily papers 2026-12-08 | papers | 49 |  |
 | Hugging Face daily papers 2026-12-07 | papers | 50 |  |
-| arXiv full text | papers | 11 | 11 saved; 19 of 30 checked not stored because of their license |
+| arXiv full text | papers | 11 | 11 saved; 19 of 19 checked not stored because of their license |
 | OpenAI News | feed | 1447 |  |
 | Anthropic News | page | 27 |  |
 | Google DeepMind Blog | feed | 100 |  |
@@ -81,7 +81,7 @@ Sources OK: 141 · failed: 0
 | Bing News: "llms.txt" | news search | 4 | 7 off-topic hits dropped |
 | Google News: GPTBot OR ClaudeBot OR PerplexityBot OR "OAI-SearchBot" | news search | 1 |  |
 | Bing News: GPTBot OR ClaudeBot OR PerplexityBot OR "OAI-SearchBot" | news search | 0 | 12 off-topic hits dropped |
-| Google News: "AI Crawl Control" | news search | 0 | 1 off-topic hits dropped |
+| Google News: "AI Crawl Control" | news search | 0 | 2 off-topic hits dropped |
 | Bing News: "AI Crawl Control" | news search | 1 | 4 off-topic hits dropped |
 | Google News: "ChatGPT ads" | news search | 10 | 3 off-topic hits dropped |
 | Bing News: "ChatGPT ads" | news search | 9 | 3 off-topic hits dropped |
@@ -105,7 +105,7 @@ Sources OK: 141 · failed: 0
 | Bing News: "ChatGPT search" | news search | 0 |  |
 | Google News: Perplexity search launch | news search | 0 | 4 off-topic hits dropped |
 | Bing News: Perplexity search launch | news search | 4 | 8 off-topic hits dropped |
-| Google News: "generative engine optimization" OR "answer engine optimization" | news search | 1 | 14 off-topic hits dropped |
+| Google News: "generative engine optimization" OR "answer engine optimization" | news search | 1 | 12 off-topic hits dropped |
 | Bing News: "generative engine optimization" OR "answer engine optimization" | news search | 0 | 12 off-topic hits dropped |
 | Google News: "AI visibility" tool | news search | 3 | 22 off-topic hits dropped |
 | Bing News: "AI visibility" tool | news search | 6 | 5 off-topic hits dropped |
@@ -119,9 +119,9 @@ Sources OK: 141 · failed: 0
 | Bing News: Google Gemini (launches OR releases OR introduces) model | news search | 10 |  |
 | Google News: Meta Llama (release OR launches) model | news search | 1 | 2 off-topic hits dropped |
 | Bing News: Meta Llama (release OR launches) model | news search | 5 | 7 off-topic hits dropped |
-| Google News: xAI Grok (release OR launches) | news search | 5 | 2 off-topic hits dropped |
+| Google News: xAI Grok (release OR launches) | news search | 3 | 2 off-topic hits dropped |
 | Bing News: xAI Grok (release OR launches) | news search | 10 | 1 off-topic hits dropped |
-| Google News: Mistral AI (release OR launches) model | news search | 9 | 22 off-topic hits dropped |
+| Google News: Mistral AI (release OR launches) model | news search | 9 | 21 off-topic hits dropped |
 | Bing News: Mistral AI (release OR launches) model | news search | 10 |  |
 | Google News: DeepSeek (release OR launches) model | news search | 10 | 3 off-topic hits dropped |
 | Bing News: DeepSeek (release OR launches) model | news search | 10 |  |
@@ -133,7 +133,7 @@ Sources OK: 141 · failed: 0
 | Bing News: B2B buyers AI ChatGPT vendors | news search | 5 | 5 off-topic hits dropped |
 | Google News: B2B buying AI assistants survey | news search | 0 |  |
 | Bing News: B2B buying AI assistants survey | news search | 3 | 5 off-topic hits dropped |
-| Google News: Gartner AI agents survey | news search | 5 | 5 off-topic hits dropped |
+| Google News: Gartner AI agents survey | news search | 4 | 4 off-topic hits dropped |
 | Bing News: Gartner AI agents survey | news search | 7 | 5 off-topic hits dropped |
 | Google News: Forrester AI B2B | news search | 2 |  |
 | Bing News: Forrester AI B2B | news search | 6 | 4 off-topic hits dropped |

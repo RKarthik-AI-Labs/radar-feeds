@@ -1,6 +1,6 @@
 # News candidates — 2026-12-08 (IST)
 
-Generated 2026-12-08 11:11 UTC. Showing 239 items first seen in the last 18 h or published in the last 30 h; 109 older items from the 3-day window are only in news.json.
+Generated 2026-12-08 11:22 UTC. Showing 238 items first seen in the last 18 h or published in the last 30 h; 107 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -20,7 +20,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-07 18:30 UTC] Why Claude can't open Amazon, the robots.txt explained — Pasquale Pillitteri — (Google News link; search the headline) · Crawl · +2 other hits
 - [2026-12-07 12:54 UTC] AI Search Engineers Publishes a Plain English Guide to What Google Says Businesses Can Ignore for AI Search, From LLMS.txt Files to Content Chunking — The Globe and Mail — https://finance.yahoo.com/small-business/articles/ai-search-engineers-publishes-plain-124700729.html · Crawl, GEO/AEO · +2 other hits
 
-### Ads (20)
+### Ads (21)
 - [2026-12-08 06:43 UTC] Google expands AI Mode ads to 10 markets, including Southeast Asia — ContentGrip — (Google News link; search the headline) · (already listed on an earlier day) · Ads, GEO/AEO · +1 other hits
 - [2026-12-08 06:40 UTC] Adform selected as OpenAI technology partner for ChatGPT Ads rollout across APAC — marketech apac — (Google News link; search the headline) · Ads
 - [2026-12-08 06:01 UTC] ChatGPT Ads: What the Heck Do They Look Like and Where the Heck Are They? — JumpFly, Inc. — (Google News link; search the headline) · Ads
@@ -31,6 +31,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-07 19:39 UTC] Data Reveals ChatGPT Ads Not Performing 08/31/2026 — MediaPost — (Google News link; search the headline) · (already listed on an earlier day) · Ads
 - [2026-12-07 19:01 UTC] Salesforce lets marketers feed offline purchase data to ChatGPT ads — PPC Land — https://ppc.land/salesforce-lets-marketers-feed-offline-purchase-data-to-chatgpt-ads/ · Ads · +1 other hits
 - [2026-12-07 17:17 UTC] Google Executive Says Search Query Growth Hit Five-Year High in Q3 — EconoTimes — https://econotimes.com/Google-Executive-Says-Search-Query-Growth-Hit-Five-Year-High-in-Q3-1784389 · Ads, GEO/AEO
+- [2026-12-07 17:10 UTC] Non Gamban Casino Sites UK 2026: 10 Advertised Offers, Licensing and Withdrawal Checks — Perplexity — (Google News link; search the headline) · Ads, GEO/AEO
 - [2026-12-07 15:45 UTC] Google Opens AI Overviews Ads to Exact and Phrase Match — https://www.thekeyword.co/ — (Google News link; search the headline) · Ads, GEO/AEO · +1 other hits
 - [2026-12-07 15:26 UTC] ChatGPT Ads hits $3 billion annualized revenue run rate — Search Engine Land — (Google News link; search the headline) · Ads · +1 other hits
 - [2026-12-07 15:00 UTC] 39% Of Advertisers Are Losing Search Query Data – 45% Are Gaining It, IAB Finds via @sejournal, @gregjarboe — Search Engine Journal — https://www.searchenginejournal.com/39-of-advertisers-are-losing-search-query-data-45-are-gaining-it-iab-finds/599927/ · Ads
@@ -65,7 +66,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-07 01:01 UTC] Which page rankings went up or down in the November 2026 Google core update? — note — https://note.com/seolabochannel/n/nf1b66b2926a5?hl=en
 - [2026-12-06 08:01 UTC] Visualizing AI Search Clicks in Search Console: How to Read the New Report and 3 'Pitfalls' to Avoid — note — https://note.com/doerstokyo_kb/n/n1e413eacde5f?hl=en · GEO/AEO, Clicks & measurement
 
-### Model & lab launches (news search) (69)
+### Model & lab launches (news search) (68)
 - [2026-12-08 09:27 UTC] Qwen updates the MTP weights of Qwen4 35B, no full model re-download needed — Pasquale Pillitteri — (Google News link; search the headline)
 - [2026-12-08 09:17 UTC] Anthropic Pays Bloomsbury $9.3 Million in Landmark AI Copyright Settlement — Convergence Now — (Google News link; search the headline)
 - [2026-12-08 09:09 UTC] OpenRouter says users spent more on Google models than OpenAI’s last week — Digg — (Google News link; search the headline) · (already listed on an earlier day) · +1 other hits
@@ -92,7 +93,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-08 01:06 UTC] Alibaba Launches HappyWan Video Model, Generating 45-Second Clips in a Single Pass with Up to 70 Multimodal References — BigGo Finance — https://finance.biggo.com/news/b9c9c22d-705a-40d8-8b3a-92adcf98f02a · +1 other hits
 - [2026-12-08 00:08 UTC] Checkmarx Adds Anthropic's Claude Mythos to Fusion SAST — Mirage News — https://www.miragenews.com/checkmarx-adds-anthropics-claude-mythos-to-1790396/
 - [2026-12-08 00:05 UTC] Alibaba Launches HappyWan Video Model With 45-Second Output — www.tokenpost.com — (Google News link; search the headline)
-- [2026-12-08 00:00 UTC] BBC: Grok and Gemini Gave Bomb Guides, Experts Detonated It — explainx.ai — (Google News link; search the headline)
 - [2026-12-07 23:59 UTC] Qwen Derivative Models Outnumber Llama on the Hub — remio.ai — https://www.remio.ai/post/qwen-derivative-models-outnumber-llama-on-the-hub · +1 other hits
 - [2026-12-07 23:45 UTC] The New York Times sues Musk’s SpaceXSI over Grok’s AI training — The Next Web — https://thenextweb.com/news/nyt-sues-spacexsi-grok-ai-training
 - [2026-12-07 23:18 UTC] Kimi K3.1 Pro API pricing: what it costs, how caching and batch work, and how to move off K2 — OpenTools — (Google News link; search the headline)
@@ -151,11 +151,11 @@ Each item appears once, in the first section it matches. Dates are as reported b
 
 ### Sites with no usable feed (via Google News site: search) (11)
 - [2026-12-08 10:55 UTC] Google releases December 2026 spam update — Search Engine Land — (Google News link; search the headline) · Manipulation
-- [2026-12-08 08:33 UTC] Peptaura [PEP60] 〘95% OFF〙– Qualifying Purchase Offer an SEO content writer,... — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-07 23:44 UTC] How Perplexity defends at machine speed — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-07 22:36 UTC] Free Perplexity Pro with Paypal — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-07 21:28 UTC] AI answer ads forecast to double to $22.9 billion in 2027 — Search Engine Land — (Google News link; search the headline)
 - [2026-12-07 18:06 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
+- [2026-12-07 17:08 UTC] Advanced Micro Devices, Inc. Stock Price: Quote, Forecast, Splits & News (AMD) — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-07 16:04 UTC] Google prepares to bring ads to the Gemini app — Search Engine Land — (Google News link; search the headline)
 - [2026-12-07 16:00 UTC] What should AI search do with products you can’t buy anymore? — Search Engine Land — (Google News link; search the headline) · GEO/AEO
 - [2026-12-07 15:00 UTC] What Google’s new AI search click data reveals across 52 websites — Search Engine Land — (Google News link; search the headline) · GEO/AEO
@@ -165,6 +165,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 ## Other items from source feeds
 
 ### Labs (official feeds + trackers) (21)
+- [2026-12-08 11:20 UTC] Bitcoin developers propose a new post-quantum output type utilizing a Merkle tree of Tapscript-like Scripts, as the crypto industry responds to NSA warnings (Timmy Shen/The Block) — Techmeme — https://www.techmeme.com/261208/p14#a261208p14
 - [2026-12-08 11:06 UTC] Survey: 15% of Americans report getting news from AI chatbots at least sometimes, up from 9% in 2025; only 1% identify chatbots as their preferred news source (Joanne Haner/Pew Research Center) — Techmeme — https://www.techmeme.com/261208/p13#a261208p13
 - [2026-12-08 10:50 UTC] White Circle, which is developing an independent AI supervisory layer to red-team target models, raised a $60M Series A led by DST Global at a $500M valuation (Isabella Ward/Wired) — Techmeme — https://www.techmeme.com/261208/p12#a261208p12
 - [2026-12-08 10:35 UTC] The European Commission designates AWS and Azure as DMA gatekeepers, giving them six months to update services to comply with mandates like interoperability (Samuel Stolton/Bloomberg) — Techmeme — https://www.techmeme.com/261208/p11#a261208p11
@@ -179,7 +180,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-08 05:40 UTC] Sources: the State Department shuts down SHIFTS, its unclassified payment system used by US embassies globally to process payments, after a breach two weeks ago (Abigail Williams/NBC News) — Techmeme — https://www.techmeme.com/261208/p2#a261208p2
 - [2026-12-08 05:10 UTC] Sources: US officials have urged OpenAI and Anthropic to route their AI-driven mathematical discoveries that could affect cryptography through the US government (Bloomberg) — Techmeme — https://www.techmeme.com/261208/p1#a261208p1 · GEO/AEO
 - [2026-12-08 04:30 UTC] Meta says it will no longer require government officials to sign NDAs for data center projects, joining Amazon and Microsoft, and has moved to end active NDAs (Eli Tan/New York Times) — Techmeme — https://www.techmeme.com/261207/p69#a261207p69
-- [2026-12-08 03:50 UTC] Binance moved ~$15B in bitcoin to fresh wallets this weekend; Standard Chartered: ~6.5M bitcoin sit in older addresses with public keys already exposed on-chain (Shikhar Gupta/CNBC) — Techmeme — https://www.techmeme.com/261207/p68#a261207p68
 - [2026-12-07 23:57 UTC] The LLM CLI tool with reasoning, OpenAI endpoints, and integration with Datasette (Datasette Advent Day 7) — Simon Willison — https://simonwillison.net/2026/Dec/7/llm/
 - [2026-12-07 21:46 UTC] A web app for running live transcription through Cohere Transcribe 2 — Simon Willison — https://simonwillison.net/2026/Dec/7/transcribe-2/
 - [2026-12-07 18:00 UTC] Join Google and Kaggle’s new AI Evaluation Intensive — Google Blog AI — https://blog.google/innovation-and-ai/technology/developers-tools/kaggle-ai-evaluation-intensive-course-january-2027/ · +1 other hits
@@ -260,8 +260,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-07 06:24 UTC] Brave sues Google over default deals as Christmas songs take over YouTube — PPC Land — https://ppc.land/brave-sues-google-over-default-deals-as-christmas-songs-take-over-youtube/ · (already listed on an earlier day)
 - [2026-12-06 21:33 UTC] Google Clarifies How Low-Volume B2B Accounts Should Set Smart Bidding Goals via @sejournal, @brookeosmundson — Search Engine Journal — https://www.searchenginejournal.com/marvin-smart-bidding-can-learn-from-just-10-closed-deals-a-month/600389/
 
-### Tools (9)
-- [2026-12-08 11:00 UTC] Inco AI wants to speed up AI inference using, you guessed it, AI agents — TechCrunch AI — https://techcrunch.com/2026/12/08/inco-ai-wants-to-speed-up-ai-inference-using-you-guessed-it-ai-agents/
+### Tools (8)
 - [2026-12-07 23:21 UTC] Instinct and DoorDash team up for agent-led deliveries — TechCrunch AI — https://techcrunch.com/2026/12/07/instinct-and-doordash-team-up-for-agent-led-deliveries/
 - [2026-12-07 21:23 UTC] Nvidia’s secret deal with Beijing regulators helped Chinese AI labs catch up — TechCrunch AI — https://techcrunch.com/2026/12/07/nvidias-secret-deal-with-beijing-regulators-helped-chinese-ai-labs-catch-up/
 - [2026-12-07 20:00 UTC] Suno wants to redefine what counts as AI-generated music with new label — TechCrunch AI — https://techcrunch.com/2026/12/07/suno-wants-to-redefine-what-counts-as-ai-generated-music-with-new-label/
