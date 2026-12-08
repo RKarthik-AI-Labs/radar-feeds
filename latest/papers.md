@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-08 (IST)
 
-Generated 2026-12-08 11:54 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 35 new topic matches · 33 other new cs.IR · 34 seen in earlier runs.
+Generated 2026-12-08 12:19 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 35 new topic matches · 33 other new cs.IR · 32 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (35), highest score first
@@ -390,7 +390,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - OmniDeBERTa: Replacing Modality Towers with One Efficient Encoder that Embeds, Decides and Writes across Text, Images and Speech — https://arxiv.org/abs/2612.11176
 - Measuring Directed Documentation Structure with Normalized Magnetic Spectra — https://arxiv.org/abs/2612.11515
 
-## Already listed on an earlier day, still inside the look-back window (34)
+## Already listed on an earlier day, still inside the look-back window (32)
 - A Legion of Unruly Robots! A Honeypot Audit of Generative AI Chatbot Services' Compliance with robots.txt — https://arxiv.org/abs/2612.05667 (score 14)
 - PANAME: An Open-Source Library for Evaluating the Privacy of AI Models — https://arxiv.org/abs/2612.07943 (score 13)
 - Discovery Net: Aligning Incentives for Open, Cumulative AI Research — https://arxiv.org/abs/2612.06715 (score 9)
