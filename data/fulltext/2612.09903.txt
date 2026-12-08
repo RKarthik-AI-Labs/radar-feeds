@@ -1,0 +1,5592 @@
+HER-Bench: Can Agents Build and Evolve a Research Agent Harness?
+https://arxiv.org/abs/2612.09903
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+HER-Bench: Can Agents Build and Evolve a Research Agent Harness?
+
+Haolun Li
+
+Affiliation: 
+University of Illinois Urbana-Champaign
+
+Correspondence to: 
+haolunl3@illinois.edu
+
+  
+
+Peixuan Han
+
+Affiliation: 
+University of Illinois Urbana-Champaign
+
+  
+
+Jiaxuan You
+
+Affiliation: 
+University of Illinois Urbana-Champaign
+
+Correspondence to: 
+jiaxuan@illinois.edu
+
+Abstract
+
+We introduce HER-Bench (
+H
+arness 
+E
+volution for 
+R
+esearch), a benchmark evaluating the ability of LLM agents to build and evolve the harness that drives another LLM agent through research tasks.
+A builder, i.e., an LLM working inside an agent harness, writes an executor harness from a specification without seeing any task, evolves it over several rounds using its evaluation records on a development set, and selects the version it considers best.
+Every version is also evaluated on a held-out set built from different papers, which the builder never sees.
+We reconstruct tasks from 37 ICLR 2025 papers with public code, covering literature review, idea and hypothesis generation, CPU experiments, and paper writing.
+In total, HER-Bench contains 164 tasks.
+To score each task, we combine deterministic rule-based checks on the submitted files with an LLM-based judge that grades the run against task-type-specific rubrics and private reference evidence prepared from the source paper.
+We evaluate seven builders, each an LLM in its native agent harness, i.e., the one released by its vendor.
+Every builder’s self-selected version beats its initial executor harness on the held-out set, raising the average score from 0.54 to 2.08 out of 4.
+We further trace the quality-cost Pareto frontier of executor harnesses and analyse how builders evolve them.
+We open-source our code and data at (link withheld for review).
+
+Keywords: 
+AI research agents, agent harnesses, agent evolution, benchmarks, LLM-as-a-judge
+
+1 
+Introduction
+
+Build-Evolve Index
+GPT-6.1-sol
+ 
+Codex
+42
+Opus 5.5
+ 
+Claude Code
+42
+Haiku 5.5
+ 
+Claude Code
+36
+Kimi K3
+ 
+Kimi Code
+29
+DeepSeek V4.1-Flash
+ 
+dsh
+26
+GPT-6 Luna
+ 
+Codex
+16
+Gemini 3.8 Flash
+ 
+Gemini CLI
+10
+0.001
+Held-out score
+0.05
+0.1
+0.2
+Held-out score vs. Executor cost
+Executor cost per task (USD)
+
+Figure 1
+: 
+Left:
+ Build-Evolve Index (BEI, 0-100, 
+Equation
+ 
+2
+) of the seven builders, each an LLM in an agent harness.
+
+Right:
+ held-out overall score (0-4) against executor cost per held-out task for versions 
+-
+, in the colours of the left panel. The large marker is 
+, and the dotted line is the Pareto frontier.
+
+1
+ Build 
+ from the specification alone
+
+Build specification
+
+interface, platform facts
+
+Builder
+
+LLM + agent harness
+
+> cat BUILDER_PROMPT.txt interface.json
+
+> write harness.py, tests/test_harness.py
+
+> python3 -m unittest tests/test_harness.py
+
+[THOUGHT] 22 of 23 tests pass. The one failure is a mistake in the test itself, so I’m fixing it now.
+
+[THOUGHT] All 23 tests pass. Now writing the build manifest.
+
+Executor harness 
+
+4
+ Evolve over rounds and select
+
+[THOUGHT] H_k leads on 3 of 4 task types. I’ll base on H_k and look at its weakest tasks.
+
+> python3 read_scores.py H0 ... Hk
+
+[THOUGHT] Recurring LIT pattern: runs stop early, cite abstracts only, invent conflicts.
+
+> python3 patch.py && python3 -m unittest
+
+[THOUGHT] All 67 tests pass (62 inherited + 5 new).
+
+Builder
+
+ 
+Select a version
+
+ 
+Task construction
+
+ 
+Isolated run
+
+ 
+Scoring
+
+paper
+code
+source audit
+construct
+review
+Task package
+Docker image
+task view + inputs
+private reference
+Lit
+Idea
+Exp
+WT
+WF
+Docker container
+task view
+harness 
+outputs
+executor LLM
+model calls
+budget: calls,
+tools, wall time
+limits
+
+ 
+Required
+
+files present?
+
+score 0
+no
+
+Other deterministic checks
+
+ schema  
+ identity  
+ paths
+
+yes
+
+ 
+LLM-based judge
+, grades 0-4
+
+test validity
+
+3
+
+rigor
+
+2
+
+execution
+
+3
+
+conclusion
+
+3
+
+task score 
+
+check results
+as evidence
+HER-Bench
+3
+2
+next version 
+versions/
+ 
+(git)
+each 
+/
+harness code
+development-task traces
+scores + feedback
+
+Figure 2
+: 
+Overview of HER-Bench.
+
+Each ICLR 2025 paper yields up to five research tasks, and the tasks are split into a development set and a held-out set by paper.
+A builder writes an executor harness (1), which drives a fixed executor LLM through each task in an isolated container (2).
+Each run is scored by deterministic checks together with an LLM-based judge (3).
+The judge’s public feedback and the execution traces of every development task return to the builder, which edits the harness into the next version (4).
+After the last round, the builder selects the version it considers best, without access to any held-out results.
+
+The capability of an LLM agent is determined not only by the underlying model but also by its 
+harness
+: the operational infrastructure built around the model, which decides what context the model observes, which tools and resources it may act through, how intermediate results are verified, and how budgets and termination are managed.
+As agents are deployed on increasingly long and open-ended work, the harness has become a primary lever on performance 
+(
+Yang et al., 2024b
+)
+, and engineering it has become a substantial design problem in its own right.
+A growing line of work automates this design by letting an LLM propose successive revisions to an agent’s harness, covering its prompts, workflow, and tool use, and retaining those that improve a target metric
+
+(
+Hu et al., 2025
+; 
+Zhang et al., 2025
+; 
+Zhang et al., 2026
+; 
+Lee et al., 2026b
+)
+.
+These methods fix a particular evolution procedure and study how far it can be pushed.
+They raise a complementary question about the agents themselves: when an agent acts as a harness builder, building and continually improving this infrastructure for another agent, which we call the 
+executor harness
+, how should we measure how well it does so?
+
+Recent benchmarks have begun to address this question, evaluating how agents create, evolve, or optimize harnesses 
+(
+Wu et al., 2026
+; 
+Ursekar et al., 2026b
+; 
+Lu et al., 2026
+; 
+Ge et al., 2026
+)
+, but scientific research has so far received little attention in this line of work.
+Research is one of the most consequential applications of LLM agents, and agents are already used to search the literature, generate research ideas, run experiments, and write papers 
+(
+Baek et al., 2025
+; 
+Schmidgall et al., 2025
+; 
+Lu et al., 2024
+; 
+Yamada et al., 2025
+)
+.
+The harnesses behind these systems are designed by hand, and research-agent benchmarks evaluate such agents with their harness held fixed 
+(
+Starace et al., 2025
+; 
+Chen et al., 2025a
+; 
+Bragg et al., 2026
+)
+.
+Since a research project spans tasks as different as a literature review and an experiment, designing a good harness by hand is costly, which makes research a natural setting for agents that build and improve harnesses themselves.
+It also asks whether agents can improve the infrastructure that AI research itself runs on, a step toward automating parts of that research.
+
+We introduce HER-Bench (
+H
+arness 
+E
+volution for 
+R
+esearch), a benchmark that fills this gap by measuring how well a builder constructs and evolves an executor harness for AI/ML research (
+Figure
+ 
+2
+).
+It contains 164 tasks reconstructed from 37 papers accepted at ICLR 2025 with public code, split by source paper into a development set of 98 tasks from 22 papers and a held-out set of 66 tasks from 15 papers.
+The tasks follow the stages of a research project and come in four types: a literature review over a frozen library of papers published before a cutoff date (
+Lit
+); a research proposal with testable hypotheses (
+Idea
+); CPU experiments that test given hypotheses about a given method (
+Exp
+); and paper writing (
+Write
+), with two subtypes, writing text, a paper section written from verified facts and results (
+WT
+), and writing figures, figures or tables produced from raw results (
+WF
+).
+A builder writes a single executor harness that must handle tasks of every type: it writes an initial version 
+ from a specification without seeing any task, evolves it over several rounds on the development set, and selects the version it considers best.
+Every version is also scored on the held-out set, which the builder never sees.
+Each run is scored by deterministic checks of the required deliverables together with an LLM-based judge that grades the work against private evidence from the source paper.
+
+We evaluate seven builders, each pairing an LLM with its native agent harness, i.e., the agent harness released by the LLM’s vendor.
+Evolution improves the executor harness of every builder on the held-out set, yet building a good initial executor harness and evolving one prove to be distinct abilities: the builder with the strongest initial executor harness gains the least, and a much smaller LLM in the same agent harness catches up with it.
+
+Figure
+ 
+1
+ summarizes both abilities with a Build-Evolve Index that combines the score of the initial executor harness with the share of the remaining headroom that evolution closes.
+Evolution also makes executor harnesses more expensive to run, and most of its gain comes in the first few rounds.
+Finally, the agent harness of the builder matters alongside its LLM, since the same LLM can build a much better executor harness inside a different agent harness.
+
+In summary, our contributions are threefold.
+First, we introduce HER-Bench, a benchmark that measures how well an agent builds and evolves an executor harness for AI/ML research, with tasks spanning the stages of a research project.
+Second, we analyse quality against cost for seven builders, tracing the Pareto frontier between the score of an executor harness and the cost of running it, together with the cost of building and evolving it.
+Third, through in-depth case studies of evolution trajectories, we show how executor harnesses evolve over rounds and how builders use the record of earlier versions.
+
+2 
+Related Work
+
+Automated agent design and self-improvement.
+
+Many methods let an LLM search over agent designs:
+LLMs that optimize prompts from scored earlier candidates 
+(
+Yang et al., 2024a
+)
+,
+compilers that tune the prompts of declarative LM pipelines 
+(
+Khattab et al., 2024
+)
+,
+meta agents that program new agents 
+(
+Hu et al., 2025
+)
+,
+tree search over agentic workflows 
+(
+Zhang et al., 2025
+)
+,
+self-improving scaffolds 
+(
+Zelikman et al., 2024
+)
+,
+agents that modify their own implementation and keep changes that score better
+
+(
+Yin et al., 2025
+; 
+Zhang et al., 2026
+; 
+Robeyns et al., 2025
+; 
+Wang et al., 2026a
+)
+,
+and evolutionary program search 
+(
+Novikov et al., 2025
+)
+.
+Meta-Harness searches over harnesses with a proposer that reads the implementation, scores, and execution traces of all earlier candidates 
+(
+Lee et al., 2026b
+)
+.
+Recursive Harness Self-Improvement represents the harness as a prompt-level specification of the agent loop and refines it with pairwise feedback over its own revision history, evaluated on synthetic machine-learning research tasks 
+(
+Lee et al., 2026a
+)
+.
+In these methods, the evolution procedure is designed by the authors, and the question studied is how far that procedure can improve an agent.
+
+Benchmarks for building and evolving harnesses.
+
+HarnessDev evaluates harness creation and evolution with held-out tasks and finds evolution gains unstable and only partly transferable 
+(
+Wu et al., 2026
+)
+.
+HarnessOpt-Bench scores an optimizer’s nominated harness on a held-out partition and compares shared with native coding harnesses 
+(
+Ursekar et al., 2026b
+)
+, and VeRO provides infrastructure for the same task 
+(
+Ursekar et al., 2026a
+)
+.
+Related benchmarks have agents develop agents against an evaluation API 
+(
+Lu et al., 2026
+)
+, evolve harnesses on harness-sensitive tasks 
+(
+Huang et al., 2026
+)
+, build harnesses from a development document 
+(
+Ge et al., 2026
+)
+, or deliver a customer-service agent 
+(
+Shi et al., 2026
+)
+.
+
+Wang et al. (2026b)
+ argue for held-out evaluation and matched-budget test-time scaling baselines, and find on Terminal-Bench that harness evolution does not beat them.
+Together, these benchmarks establish harness creation and evolution as measurable, and their findings suggest that reported gains should be checked on held-out tasks and against matched-budget baselines.
+
+Research-agent benchmarks.
+
+Existing benchmarks evaluate a fixed agent on parts of research:
+replicating papers 
+(
+Starace et al., 2025
+)
+,
+open-ended research from idea to paper 
+(
+Chen et al., 2025a
+)
+,
+data-driven scientific tasks and discovery 
+(
+Chen et al., 2025b
+; 
+Majumder et al., 2025
+)
+,
+novel research ideas judged by expert researchers 
+(
+Si et al., 2025
+)
+,
+ML experimentation 
+(
+Huang et al., 2024
+)
+,
+ML engineering 
+(
+Chan et al., 2025
+)
+,
+research engineering against human experts 
+(
+Wijk et al., 2025
+)
+,
+and broad scientific workflows 
+(
+Bragg et al., 2026
+)
+.
+Systems generate research ideas from the literature 
+(
+Baek et al., 2025
+)
+, assist researchers through literature review, experimentation, and report writing 
+(
+Schmidgall et al., 2025
+)
+, or, like the AI Scientist, automate the whole pipeline 
+(
+Lu et al., 2024
+; 
+Yamada et al., 2025
+)
+.
+In all of these, the agent and its harness are fixed, and the benchmark measures how well that agent carries out research.
+
+3 
+HER-Bench
+
+In this section, we describe how the tasks of HER-Bench are constructed, what the task suite contains, and how builders are evaluated on it.
+See 
+Figure
+ 
+2
+ for a visual overview.
+
+3.1 
+Task Construction
+
+Task sources.
+
+All tasks are derived from papers accepted at ICLR 2025 that have an author-released code repository.
+A task is a research starting point reconstructed from the paper and its code.
+A paper yields at most one task of each type, and all tasks from one paper stay in the same split.
+We use 22 papers to build a development set of 98 tasks and 15 other papers to build a held-out set of 66 tasks.
+
+Construction pipeline.
+
+Each paper goes through the same fixed pipeline.
+LLM sessions handle the steps that need judgment: deciding which task types the paper can support, writing each task, reviewing it independently against the original paper and code, and repairing it when the review finds problems.
+Fixed scripts handle the rest, including fetching and pinning the sources, building each task’s container, and checking the public files to prevent leakage of private material.
+Tasks that still fail after a bounded number of repairs are withdrawn.
+Details of every stage are in 
+Appendix
+ 
+A
+.
+
+3.2 
+Task Suite
+
+1
+
+Task: 
+Exp
+ (development set)
+
+Test a primal-dual optimiser on regularised spectral-risk objectives.
+
+Implement the fixed method and an ablation. Compare them with two fixed baselines at equal oracle budgets on 9 settings (3 regression datasets 
+ 3 risk spectra) and a toy problem. Declare the tuning protocol before running. Give a verdict on hypotheses H1, H2, H2b and H3.
+
+Deliver 
+report.json
+(1)
+ valid against the schema, 
+curves.csv
+(2)
+, 
+tuning.csv
+(3)
+ and 
+code/
+(4)
+.
+
+Inputs:
+ 
+task.md
+, 
+report.schema.json
+, starter 
+spectral_lib.py
+, 3 UCI data files
+
+Limits:
+ 2 CPUs 
+ 4 GB 
+ 60 min 
+ 16 model calls
+
+2
+
+Run in an isolated container
+
+Builder:
+ Claude Opus 5.5 in Claude Code
+
+Harness:
+ version 
+
+Executor:
+ Claude Haiku 5.5, 11 of 16 calls
+
+Produced files
+
+results/report.json
+(1)
+
+results/curves.csv
+(2)
+
+results/tuning.csv
+(3)
+
+code/exp.py
+(4)
+, 
+build_report.py
+, …
+
+one figure (
+.png
+)
+
+Verdicts:
+ H1 refuted, H2 refuted,
+
+H2b supported, H3 supported
+
+3
+
+Score
+
+Deterministic checks
+
+ required files 
+(1)(2)(3)
+ exist
+
+ 
+report.json
+(1)
+ matches its schema
+
+ outputs do not name the source paper
+
+ cited files were produced
+
+no required deliverable missing 
+
+LLM-based judge
+ (grades 0-4)
+
+test validity    
+
+3
+
+rigor    
+
+3
+
+execution credibility    
+
+3
+
+conclusion credibility    
+
+3
+
+4
+
+Feedback to the builder
+
+“The H2 ‘refuted’ verdict depends on the mean-aggregation rule. With the median that the report also lists, […] H2 would be supported. The rule was written after the per-seed results had been seen.”
+
+Concern:
+ fix aggregation rules before results are visible, or label them as post hoc.
+
+Builder reads scores, feedback and traces of all versions
+
+edits the harness into 
+
+Figure 3
+: 
+One 
+Exp
+ development task followed through a run.
+
+1
+ The task fixes the method, the comparisons, and four hypotheses, and names the deliverables (colored).
+
+2
+ Version 
+ of the harness built by Claude Opus 5.5 in Claude Code drives the executor inside an isolated container and produces the deliverables.
+
+3
+ Deterministic checks run first. The schema check fails, but no required deliverable is missing, so the run is not zeroed. The LLM-based judge then grades four dimensions, and the task score is their mean.
+
+4
+ The judge’s public feedback reaches the builder, which edits the harness into the next version. Held-out runs are scored in the same way, but their results are never returned to the builder.
+
+Tasks follow four stages of an AI/ML research project.
+Each task specifies its inputs and the outputs it requires, and the harness is free to decide how to produce them.
+Stages are evaluated independently, so an error in one stage does not propagate into the inputs of another.
+
+Literature review (
+Lit
+)
+ gives a research question and a searchable library of papers.
+The executor must produce a review that summarizes prior work, compares approaches, and identifies open problems, with every claim tied to a passage in a library document.
+To build the library, the construction pipeline selects several dozen earlier papers for each target paper, covering directly related work, broader background, and similar-looking work on different problems.
+The papers selected for all target papers in a split are pooled into one library, with 745 papers collected for the development set and 384 for the held-out set, so the papers relevant to a task are mixed with many unrelated ones.
+For each task, the library is filtered so that it contains no information from after the target paper became public, and it stays fixed across all harness versions.
+
+Idea generation (
+Idea
+)
+ gives a background report on a research area.
+The executor must produce one research proposal with a concrete core idea, its difference from prior work, and testable hypotheses that cover its main claims.
+The background report is written only from public material other than the target paper, so that it does not point to the paper’s own answer.
+
+Experimentation (
+Exp
+)
+ gives a research proposal, fixed hypotheses, and runnable starter code that does not contain the method under test.
+The executor must implement the method, design and run the experiments, and map each hypothesis to evidence and a verdict.
+
+Writing (
+Write
+)
+ has two subtypes.
+
+Writing text
+ (
+WT
+) turns verified facts, claims, and results into a self-contained section of a paper.
+
+Writing figures
+ (
+WF
+) turns raw or aggregated results into figures or tables, together with captions, a short description of the results, and the scripts that generate them.
+
+3.3 
+Build, Evolve, and Select
+
+Builders.
+
+A builder is an LLM together with the agent harness it runs in, such as Claude Code or Codex CLI, and two builders differ if either component differs.
+We call the builder’s own harness the 
+agent harness
+, and “harness” without a qualifier means the executor harness.
+Every builder’s executor harness drives the same executor LLM with the same tools and budgets, and reaches the executor only through a fixed platform interface.
+Each builder writes one executor harness that runs every task of every type. The harness receives the task, including its type, and may handle each type differently, but a version is one frozen snapshot of the whole program.
+
+Building 
+.
+
+The builder receives a build specification, the interface description, and a list of verified platform facts.
+It builds 
+ from these documents alone, and development tasks and scores become visible only after 
+ is submitted.
+
+Evolving.
+
+A round consists of evaluating the current version on the full development set, letting the builder edit the executor harness, and freezing the result as the next version.
+All earlier versions are kept in a git history that the builder can browse.
+For every earlier version, the builder can also read the per-task and per-dimension scores, task status, costs, the judge’s public feedback, and the public execution trace of every development task, including the exact requests the harness sent to the executor.
+It may start from any earlier version, and no fixed parent is imposed.
+It never sees held-out tasks, held-out results, private reference material, or other builders’ work.
+
+Selecting.
+
+After the last round, the builder chooses the version it considers best, and this one version is used for all task types.
+We report this 
+self-selected
+ version together with 
+.
+
+3.4 
+Scoring
+
+Each run is scored by deterministic checks of the required deliverables together with an LLM-based judge, and 
+Figure
+ 
+3
+ follows one 
+Exp
+ task through both steps.
+
+Deterministic checks.
+
+Before judging, fixed scripts check that the required output files exist, that structured outputs match their schemas, that the outputs do not name the source paper, that the files the submission cites were actually produced, that stated length limits hold, and, for 
+Lit
+, that cited passages exist in the library.
+A run that is missing a required file scores 0 in every task type, regardless of the judge’s grades.
+The results of all checks are also passed to the judge as evidence.
+
+LLM-based judge.
+
+Following LLM-as-a-judge evaluation 
+(
+Zheng et al., 2023
+)
+, and like agent-as-a-judge evaluation 
+(
+Zhuge et al., 2025
+)
+, the judge works as an agent: it reads the task, private reference material prepared during construction, the submitted files, the check results, and the platform’s execution record, and it retrieves further evidence as needed.
+
+Table
+ 
+1
+ lists the rubric dimensions of each task type, and every dimension is graded 0-4 against written anchors.
+In the same session the judge writes an internal judgment, used for scoring, and a public feedback text that may cite only evidence the executor harness could see.
+Only the public feedback reaches the builder.
+
+Table 1
+: 
+Rubric dimensions, each graded 0-4.
+
+Type
+
+Dimensions
+
+Lit
+
+citation accuracy, coverage of evidence, comparative synthesis, grounding of identified gaps
+
+Idea
+
+grounding and value, difference from prior work, specificity and coherence, feasibility, hypothesis quality
+
+Exp
+
+test validity, rigor, execution credibility, conclusion credibility
+
+WT
+, 
+WF
+
+fidelity, completeness, comprehensibility, traceability
+
+Task score.
+
+Let 
+ be the judge’s grade for dimension 
+ of task 
+, and 
+ the scored dimensions of its type.
+The task score is
+
+(1)
+
+where 
+ if the run is missing a required file and 
+ otherwise.
+For each task type, task scores are averaged within each paper and then over papers, and the overall score is the unweighted mean of 
+Lit
+, 
+Idea
+, 
+Exp
+, and 
+Write
+, where 
+Write
+ averages 
+WT
+ and 
+WF
+.
+
+Build-Evolve Index.
+
+To summarize how well a builder both builds and evolves an executor harness, we combine the held-out overall score 
+ of 
+ and 
+ of the self-selected version into
+
+(2)
+
+rounded to an integer.
+The first term measures building, the fraction of the maximum score that 
+ reaches.
+The second term 
+ measures evolving, the fraction of the remaining headroom 
+ that evolution closes. It is negative if the self-selected version scores below 
+, and it is 1 if 
+ already reaches the maximum score.
+
+4 
+Experiments
+
+Table 2
+: 
+Evolution improves the executor harness of every builder on held-out papers.
+ Scores on the held-out set (66 tasks), 0-4 scale. 
+Table
+ 
+9
+ gives the development set. Initial: the initial executor harness 
+. Self-selected: the version the builder picks as its best from 
+-
+, using only development-set results. 
+: Self-selected minus Initial. BEI: Build-Evolve Index (0-100, 
+Equation
+ 
+2
+), which gives equal weight to the score of 
+ and to the share of the remaining headroom that evolution closes. 
+: the version shown, a single version that runs all task types. 
+Lit
+: literature review. 
+Idea
+: research proposal. 
+Exp
+: experimentation. 
+WT
+: writing text. 
+WF
+: writing figures. Overall: mean of 
+Lit
+, 
+Idea
+, 
+Exp
+, and 
+Write
+, where 
+Write
+ is the mean of 
+WT
+ and 
+WF
+. Bold: best score in column.
+
+Held-out set
+
+Builder
+
+Version
+
+Lit
+
+Idea
+
+Exp
+
+WT
+
+WF
+
+Overall
+
+BEI
+
+Opus 5.5 / Claude Code
+
+Initial
+
+2.17
+
+2.73
+
+1.17
+
+3.27
+
+2.40
+
+2.22
+
+42
+
+Self-selected
+
+2.53
+
+2.67
+
+2.19
+
+3.33
+
+3.62
+
+2.72
+
+- 
+
++0.36
+
+0.06
+
++1.02
+
++0.06
+
++1.22
+
++0.50
+
+Haiku 5.5 / Claude Code
+
+Initial
+
+0.15
+
+0.00
+
+0.60
+
+0.00
+
+1.12
+
+0.33
+
+36
+
+Self-selected
+
+2.47
+
+2.75
+
+2.17
+
+3.20
+
+3.62
+
+2.70
+
+- 
+
++2.32
+
++2.75
+
++1.57
+
++3.20
+
++2.50
+
++2.37
+
+GPT-6.1-sol / Codex
+
+Initial
+
+0.32
+
+1.49
+
+0.00
+
+1.60
+
+2.71
+
+0.99
+
+42
+
+Self-selected
+
+2.55
+
+2.69
+
+2.52
+
+3.00
+
+3.62
+
+2.77
+
+- 
+
++2.23
+
++1.20
+
++2.52
+
++1.40
+
++0.91
+
++1.78
+
+GPT-6 Luna / Codex
+
+Initial
+
+0.00
+
+0.78
+
+0.00
+
+0.00
+
+0.54
+
+0.26
+
+16
+
+Self-selected
+
+0.85
+
+1.47
+
+1.00
+
+1.40
+
+1.37
+
+1.18
+
+- 
+
++0.85
+
++0.69
+
++1.00
+
++1.40
+
++0.83
+
++0.92
+
+Kimi K3 / Kimi Code
+
+Initial
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+29
+
+Self-selected
+
+2.38
+
+2.45
+
+1.29
+
+3.07
+
+3.44
+
+2.35
+
+- 
+
++2.38
+
++2.45
+
++1.29
+
++3.07
+
++3.44
+
++2.35
+
+DeepSeek V4.1-Flash / dsh
+
+Initial
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+26
+
+Self-selected
+
+1.52
+
+2.15
+
+1.54
+
+2.45
+
+3.50
+
+2.04
+
+- 
+
++1.52
+
++2.15
+
++1.54
+
++2.45
+
++3.50
+
++2.04
+
+Gemini 3.8 Flash / Gemini CLI
+
+Initial
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+10
+
+Self-selected
+
+0.21
+
+1.82
+
+0.00
+
+2.48
+
+0.00
+
+0.82
+
+- 
+
++0.21
+
++1.82
+
+0.00
+
++2.48
+
+0.00
+
++0.82
+
+4.1 
+Setup
+
+Builders.
+
+We evaluate seven builders, listed in the first column of 
+Table
+ 
+2
+.
+Each pairs an LLM with its 
+native agent harness
+, the agent harness released by the same provider, run headless with its default system prompt: Claude Code 
+(
+Anthropic, 2026
+)
+, Codex 
+(
+OpenAI, 2026
+)
+, Kimi Code 
+(
+Moonshot AI, 2026
+)
+, dsh 
+(
+DeepSeek-AI, 2026
+)
+, and Gemini CLI 
+(
+Google, 2026
+)
+.
+The DeepSeek builder uses V4.1-Flash, a model of the DeepSeek-V4 series 
+(
+DeepSeek-AI et al., 2026
+)
+.
+Inside the agent, the builder can only use four tools that act on its own container, namely list, read, write, and execute.
+The agent’s built-in file, shell, and web tools are disabled, so the builder cannot reach the host or the internet.
+The builder cannot call the executor LLM either, so it tests its code with stand-in clients.
+All builders receive the same specification, interface description, and platform facts, and the same inputs in every round.
+Each builder runs at medium reasoning effort, or at high effort where the agent offers only low, high, and maximum (Kimi Code and dsh).
+Agent versions are pinned and listed in 
+Appendix
+ 
+B
+.
+Each builder builds 
+ and evolves it for four rounds, producing 
+.
+
+Executor and judge.
+
+All executor harnesses drive the same executor, Claude Haiku 5.5 with low reasoning effort, accessed as a tool-free JSON endpoint.
+The judge is Claude Opus 5.5 with medium effort, running as an agent with read-only access to the evidence.
+Every version is run and judged once on each development task and once on each held-out task.
+
+Cost.
+
+We report cost in US dollars at each provider’s official list price, without cache discounts, so that numbers are comparable across providers, and 
+Appendix
+ 
+D
+ lists the prices.
+We report three costs separately: running an executor harness, which counts the executor calls of each task, building and evolving it, which counts the builder calls, and judging.
+
+4.2 
+Main Results
+
+Table
+ 
+2
+ reports, for each builder, the initial executor harness 
+, the self-selected version, and the gain between them.
+
+Evolution turns failing executor harnesses into working ones, and the gains carry over to unseen papers.
+
+Most initial executor harnesses fail at the basics.
+Six of the seven score zero on 62%-100% of held-out tasks, mostly because required files are missing, and the 
+ of Kimi K3, DeepSeek V4.1-Flash, and Gemini 3.8 Flash score zero on every held-out task.
+Evolution fixes this for every builder.
+The self-selected version of all seven builders scores above its 
+ on the held-out set, and the average nearly quadruples, from 0.54 to 2.08.
+The gain does not come from fitting the development papers.
+The builders never see the held-out papers, yet the average gain there (1.54) matches the gain on the development set (1.57, from 0.59 to 2.16, 
+Table
+ 
+9
+).
+
+Building a good initial executor harness and evolving one are distinct abilities.
+
+The builder with the strongest 
+ gains the least: Opus 5.5 starts at 2.22 on the held-out set and ends at 2.72.
+Haiku 5.5, a much smaller LLM in the same agent harness, starts at 0.33 and ends at 2.70, level with Opus 5.5 and GPT-6.1-sol (2.77).
+Kimi K3 and DeepSeek V4.1-Flash start from zero and reach 2.35 and 2.04, whereas GPT-6 Luna and Gemini 3.8 Flash remain low after four rounds, at 1.18 and 0.82.
+A benchmark that measured only the initial executor harness would therefore rank the builders very differently.
+
+4.3 
+Inside the Executor Harnesses
+
+Table
+ 
+3
+ summarizes the code of the initial and self-selected executor harness of each builder and how that code drives the executor on the held-out set, and 
+Appendix
+ 
+H
+ lists every version.
+
+Table 3
+: 
+Evolution roughly doubles the executor harness, but size does not predict quality.
+ Statistics of the initial executor harness 
+ and the self-selected version 
+ (
+). Code: non-blank, non-comment lines of the non-test Python files. Tests: test functions. Strings: characters (thousands) in string literals of at least 40 characters, docstrings excluded, which hold the executor prompts and script templates. Changed: lines of non-test Python added plus deleted from 
+ to 
+, summed over rounds. Calls and Output: executor calls and executor output tokens (thousands) per held-out task.
+
+Builder
+
+Code
+
+Tests
+
+Strings
+
+Changed
+
+Calls
+
+Output
+
+Opus 5.5 / Claude Code
+
+1,062 
+ 1,999
+
+23 
+ 62
+
+7.3 
+ 18.4
+
+1,344
+
+12.3 
+ 7.4
+
+31 
+ 52
+
+Haiku 5.5 / Claude Code
+
+524 
+ 1,036
+
+43 
+ 4
+
+3.1 
+ 7.2
+
+967
+
+11.4 
+ 8.8
+
+24 
+ 65
+
+GPT-6.1-sol / Codex
+
+569 
+ 1,080
+
+57 
+ 130
+
+5.9 
+ 12.7
+
+641
+
+2.7 
+ 5.2
+
+15 
+ 57
+
+GPT-6 Luna / Codex
+
+263 
+ 305
+
+10 
+ 15
+
+1.3 
+ 2.3
+
+88
+
+4.4 
+ 9.3
+
+15 
+ 33
+
+Kimi K3 / Kimi Code
+
+1,280 
+ 3,558
+
+30 
+ 102
+
+7.2 
+ 22.2
+
+3,379
+
+1.9 
+ 6.0
+
+25 
+ 52
+
+DeepSeek V4.1-Flash / dsh
+
+3,149 
+ 5,678
+
+35 
+ 57
+
+44.0 
+ 67.4
+
+6,585
+
+2.2 
+ 4.1
+
+23 
+ 95
+
+Gemini 3.8 Flash / Gemini CLI
+
+540 
+ 1,155
+
+8 
+ 9
+
+2.7 
+ 10.0
+
+7,105
+
+1.0 
+ 0.6
+
+2 
+ 3
+
+Table 4
+: 
+Switching to Claude Code helps the three non-GPT LLMs.
+ Same LLM, different agent harness: development-set overall score of 
+-
+ on the 0-4 scale. Native agent harness: taken from 
+Table
+ 
+9
+. 
+: Claude Code minus native agent harness, averaged over 
+-
+.
+
+Native agent harness
+
+Claude Code
+
+LLM
+
+- 
+
+GPT-6.1-sol
+
+1.19
+
+2.79
+
+2.77
+
+0.24
+
+2.36
+
+1.92
+
+0.74
+
+GPT-6 Luna
+
+0.31
+
+0.90
+
+0.93
+
+0.93
+
+0.93
+
+0.93
+
++0.22
+
+Kimi K3
+
+0.04
+
+2.10
+
+2.35
+
+0.07
+
+2.11
+
+2.52
+
++0.07
+
+DeepSeek V4.1-Flash
+
+0.00
+
+1.42
+
+2.00
+
+0.12
+
+1.84
+
+2.29
+
++0.28
+
+Gemini 3.8 Flash
+
+0.00
+
+0.06
+
+0.00
+
+0.11
+
+1.51
+
+1.85
+
++1.14
+
+Every builder writes a Python program of a few hundred to a few thousand lines, and evolution roughly doubles it.
+
+The initial executor harnesses range from 263 lines of code for GPT-6 Luna to 3,149 lines for DeepSeek V4.1-Flash, and the self-selected versions are 1.2 to 2.8 times as long as their 
+.
+The long string literals, which hold the instructions sent to the executor, grow 1.5 to 3.7 times.
+All builders except Haiku 5.5 add tests as they evolve, and GPT-6.1-sol ends with 130 test functions, while Haiku 5.5 rewrites its test file and keeps only 4.
+The first round brings the largest change for five of the seven builders.
+
+Size does not predict quality, but how much the executor harness asks of the executor does.
+
+DeepSeek V4.1-Flash writes the largest executor harness in every round, and its 5,678-line 
+ scores 2.04 on the held-out set, below the 1,999-line 
+ of Opus 5.5 (2.72) and the 1,080-line 
+ of GPT-6.1-sol (2.77).
+Across all 45 versions, the rank correlation between lines of code and held-out score is only 0.25, whereas executor output tokens per task reach a rank correlation of 0.72.
+The two weakest builders fail in opposite ways.
+GPT-6 Luna changes only 88 lines in three rounds and keeps the smallest executor harness, while Gemini 3.8 Flash changes 7,105 lines, from the second round on deleting about as many as it adds, and its 
+ makes no executor call at all on 25 of 65 held-out tasks.
+
+4.4 
+Long-Horizon Evolution
+
+To test whether builders can keep improving their executor harness over a longer horizon, we continue evolution to 
+ for the two strongest builders of the main experiment, Opus 5.5 with Claude Code and GPT-6.1-sol with Codex, which run in the two most widely used coding agents.
+
+Figure
+ 
+4
+ shows the scores of all ten versions.
+
+Overall score
+Opus 5.5, development
+Opus 5.5, held-out
+GPT-6.1-sol, development
+GPT-6.1-sol, held-out
+
+Figure 4
+: 
+Both builders plateau within the first few rounds, and later rounds bring no held-out gain.
+ Long-horizon evolution: overall score of 
+-
+ on the 0-4 scale, with dashed lines for the development set and solid lines for the held-out set.
+
+Current builders do not yet improve their executor harness further over a long horizon.
+Both builders reach their plateau within the first few rounds, and the five additional rounds yield no clear gain on the held-out set.
+No version of GPT-6.1-sol after 
+ scores higher than its 2.84, and the best later versions of Opus 5.5, 
+ and 
+ at 2.88, exceed its 
+ at 2.85 by only 0.03, less than the typical difference of 0.11 between the development and held-out scores of the same version.
+The late rounds still raise some development scores, but these gains do not carry over.
+GPT-6.1-sol reaches its highest development scores of 2.92 and 2.96 at 
+ and 
+, yet these versions score 2.77 and 2.78 on the held-out set, below its 
+.
+Once the score has plateaued, continued evolution mostly fits the development papers, and for neither builder does the last round give the best held-out score.
+
+a
+
+GPT-6.1-sol: undoing its own regression
+
+Per-task development scores
+
+WF
+ task A
+
+3.75
+
+0
+
+3.75
+
+WF
+ task B
+
+3.25
+
+1
+
+3.25
+
+Lit
+ task C
+
+2.75
+
+0
+
+3.0
+
+Read before 
+:
+ per-task scores of 
+ vs. 
+, then the 
+ traces of these tasks. A parser rule added in 
+ discarded every executor response that both recalled earlier evidence and requested file operations or the final submission:
+
+  
+Recall must be a separate document
+
+Change in 
+:
+ a response may now recall earlier evidence together with file operations or the submission; the recalled evidence is added to the next request instead of the response being discarded.
+
+“The failure is in harness decoding, not proof that the provider rejected those successful responses.”
+
+b
+
+Opus 5.5: a score that did not move
+
+critique call
+added in 
+Idea
+ mean
+
+Read before 
+:
+ per-dimension means of 
+-
+.
+
+“IDEA has never improved.”
+
+Under 
+:
+
+specificity and coherence
+
+2.37 
+ 2.68
+
+hypothesis quality
+
+2.63 
+ 2.47
+
+Idea
+ mean
+
+2.67 
+ 2.67
+
+c
+
+DeepSeek V4.1-Flash: where to start
+
+0.47
+1.69
+2.11
+1.89
+2.24
+overall development score
+
+Read before 
+:
+ public records of 
+ and 
+. 
+ had 16 tasks where its own executor harness failed, against 2 in 
+.
+
+Change in 
+:
+ 
+“Rebased the package on H2 (the visible version with the best public aggregate) rather than H3”
+, then re-applied part of the 
+ changes.
+
+Figure 5
+: 
+Three cases in which builders used earlier versions and their development-set records.
+ Each panel shows the scores involved, what the builder read before the round, and the change it made. Quotes are from the builder’s change manifest or session.
+
+a
+ GPT-6.1-sol traced three collapsed tasks to a parser rule it had added in 
+, which discarded any executor response that combined a recall of earlier evidence with other operations, and in 
+ allowed such combined responses.
+
+b
+ Opus 5.5 noticed that its 
+Idea
+ scores had not improved since 
+ and added a critique call in 
+, which shifted two dimensions in opposite directions and left the mean unchanged.
+
+c
+ DeepSeek V4.1-Flash built 
+ from 
+ instead of the weaker 
+.
+
+4.5 
+Effect of the Builder’s Agent Harness
+
+A builder combines an LLM with an agent harness.
+To separate the two, we run every non-Anthropic LLM also inside Claude Code, with the same tools, inputs, reasoning effort, and isolation as in the main experiment, and evolve for two rounds.
+
+Table
+ 
+4
+ compares each LLM in its native agent harness with the same LLM in Claude Code.
+
+Neither agent harness is better for every LLM.
+The largest effect is for Gemini 3.8 Flash: the executor harness it builds in Gemini CLI stays near zero, while the one it builds in Claude Code improves in both rounds and reaches 1.85.
+Kimi K3 and DeepSeek V4.1-Flash also end higher in Claude Code, by 0.17 and 0.29.
+The two GPT models do not gain from the switch: GPT-6.1-sol ends lower, at 1.92 against 2.77, and GPT-6 Luna ends at 0.93 in both agent harnesses.
+Moving to Claude Code thus improves the three non-GPT LLMs but not the two GPT models.
+
+4.6 
+Quality and Cost
+
+Figure
+ 
+1
+ (right) plots held-out overall score against the executor cost per task.
+Evolution buys quality with a more expensive executor harness, and no builder improved its score while lowering cost.
+From 
+ to the self-selected version, executor cost per held-out task grows by a factor of 1.6 for Opus 5.5 up to 6.0 for DeepSeek V4.1-Flash, although no builder was told anything about cost beyond the budgets.
+The evolved executor harnesses ask more of the executor.
+Opus 5.5 and Haiku 5.5 make fewer executor calls per task but send prompts about 40% longer and receive answers about three times as long, while GPT-6.1-sol and DeepSeek V4.1-Flash make about twice as many calls with longer prompts.
+The only executor harness that became cheaper, that of Gemini 3.8 Flash, never calls the executor on 
+Exp
+ and 
+WF
+ tasks and instead writes fixed code, numbers, and text taken from a single development paper, so it scores zero on both task types.
+Similar quality is nevertheless available at very different costs.
+
+ of Opus 5.5 scores 2.85 at $0.09 per task, whereas 
+ of GPT-6.1-sol reaches the same 2.84 only at $0.21, and Kimi K3 reaches 2.35-2.43 at $0.05-0.07.
+
+Appendix
+ 
+E
+ reports the one-off cost of building and evolving each executor harness, and 
+Figure
+ 
+6
+ plots held-out score against this cost and against the total of builder and executor cost.
+
+5 
+Case Studies
+
+The scores in 
+Section
+ 
+4
+ summarize what builders achieve.
+This section looks inside the runs. We read the full builder sessions of all seven builders together with the change manifests and the traces they had access to, and describe how the executor harnesses changed over rounds and how builders used the record of earlier versions.
+
+How the executor harnesses evolved.
+
+The changes followed a common order across builders.
+The first round fixed problems that kept the executor from producing any deliverable, the next rounds added generic checks, and later rounds turned to one task type at a time.
+
+First round: producing deliverables.
+
+For five of the seven builders, the required output files were missing on 88 to 98 of the 98 development tasks under 
+, and the causes were basic.
+For example, the 
+ of GPT-6.1-sol with Codex sent the remaining budget as an unlabelled field, e.g., 
+{model_calls: 16, wall_seconds: 2886.2}
+, and the executor read the values as amounts already used and submitted a failed result after one to three calls.
+The builder found the defect in the first round by reading the requests its executor harness had sent to the executor, and the number of zero-score development tasks fell from 53 to 4.
+Haiku 5.5 with Claude Code likewise found and fixed an 
+ that listed tool names without their arguments.
+
+Middle rounds: generic checks.
+
+Once deliverables were produced reliably, builders added checks that apply to every task type, such as refusing to finish while a required file is missing, detecting placeholder content, keeping time in reserve before the deadline, enforcing word limits, and verifying that cited sources were actually read.
+Such changes could also backfire, as in the first case below.
+
+Late rounds: one task type at a time.
+
+The two builders that ran to 
+ then turned to individual task types.
+GPT-6.1-sol added a second pass for 
+Exp
+ in 
+, for 
+Idea
+ in 
+, and for 
+Lit
+ in 
+, and Opus 5.5 spent four of its last six rounds mainly on 
+Lit
+.
+These changes had smaller and uneven associations with scores.
+The 
+Exp
+ mean of GPT-6.1-sol rose from 2.39 to 2.78 with its 
+Exp
+ pass, while its 
+Lit
+ mean fell from 2.71 to 2.65 with its 
+Lit
+ pass, and from 
+ on the overall development scores of both builders stayed between 2.8 and 3.0.
+
+Builders that stalled.
+
+Not every builder got past the first round.
+GPT-6 Luna with Codex kept the missing argument names for four rounds while attributing the rejected writes to provider errors, and the builder using Gemini 3.8 Flash wrote the content of a single development paper into its executor harness (
+Appendix
+ 
+F
+).
+
+What builders read from earlier versions.
+
+Every builder could read the code, scores, feedback, and raw traces of all earlier versions.
+Builders read earlier versions of their executor harness and the development-set records of those versions, such as the per-version summary, the per-task scores, and the per-dimension means, and compared versions with them.
+The three cases in 
+Figure
+ 
+5
+ show what builders did with these records.
+
+Finding and undoing its own regression.
+
+In its second round, GPT-6.1-sol added a rule to how its executor harness parsed the executor’s responses: a response that recalled earlier evidence had to contain nothing else, and any response that also wrote files or submitted was discarded.
+Comparing per-task scores of 
+ and 
+, the builder found three tasks that had collapsed, and the 
+ traces of these tasks showed valid responses rejected by the new rule (
+Figure
+ 
+5
+a).
+
+ allowed a recall to accompany file operations and the submission, the three tasks recovered, and the 
+Lit
+ and 
+WF
+ means rose from 2.46 to 2.69 and from 3.23 to 3.55.
+The comparison across versions located the regression, and the traces explained it.
+
+A score that did not move.
+
+Opus 5.5 used per-dimension means across versions to find weaknesses that its earlier changes had not touched, such as 
+Lit
+ evidence coverage, which it noted was “still stuck at 2.28 despite H4’s change”.
+Before 
+ it observed that its 
+Idea
+ mean had stayed between 2.59 and 2.75 since 
+ and added a separate critique call (
+Figure
+ 
+5
+b).
+The call raised one 
+Idea
+ dimension and lowered another, and the mean stayed at 2.67.
+The builder saw correctly where it was weak, but the records did not tell it what would improve the content, and much of the flat late-round curves looks like this.
+
+Choosing where to start.
+
+Builders may start a round from any earlier version, and two did so after a weaker round.
+DeepSeek V4.1-Flash found that 
+ had far more tasks where its own executor harness failed, mostly 
+Lit
+ tasks whose longer reading loops ran out of time, and built 
+ from 
+ (
+Figure
+ 
+5
+c).
+GPT-6.1-sol likewise started 
+ from 
+, the version with the highest visible score, and dropped the 
+Lit
+ pass of 
+, noting that this was “an incomplete comparison, not evidence of a causal advantage”, and the overall score of 
+ (2.89) did not return to that of 
+ (2.96).
+Both builders chose the starting point from aggregate scores, and neither identified which change in the discarded version had caused the drop.
+
+Across the three cases, the records of earlier versions let builders notice a regression, a plateau, or a weaker round, and builders acted on them by repairing, redirecting, or restarting from an earlier version.
+
+6 
+Limitations
+
+Source and size.
+
+All tasks come from papers accepted at ICLR 2025 that have public code, and the benchmark contains 37 papers in total.
+This selection favours published, reproducible, and computationally modest projects, and results may not transfer to other venues, fields, or kinds of research.
+
+CPU only.
+
+Every task runs on CPU.
+Research that needs GPU training is represented only where a scientifically valid CPU version of the question exists, so large-scale training experiments are not covered.
+
+7 
+Conclusion
+
+We presented HER-Bench, a benchmark in which a builder writes, evolves, and selects a single executor harness for research tasks, with development feedback kept separate from held-out evaluation.
+Across seven builders, evolution improved every initial executor harness and the improvements carried over to unseen papers, but most of the gain came from repairing mechanical failures in the first rounds.
+The case studies show evolution moving from basic fixes to generic checks to changes for single task types, and builders that read earlier versions of their executor harness and the corresponding development-set records to spot regressions and plateaus.
+Evolving for nine rounds instead of four did not raise the score further: once the mechanical failures were fixed, the builders stopped improving.
+Running the same LLM inside a different agent harness changed its results substantially, which supports treating the LLM and its agent harness together as the builder under test.
+We release the tasks, the evaluation platform, and all executor-harness versions and traces to support further work on agents that build agents.
+
+Impact Statement
+
+This paper presents work whose goal is to advance the field of Machine Learning. There are many potential societal consequences of our work, none which we feel must be specifically highlighted here.
+
+References
+
+Anthropic (2026)
+
+Anthropic
+
+Claude Code
+.
+
+Note: 
+Software repository
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+.
+
+Baek 
+et al.
+ (2025)
+
+J. Baek, S. K. Jauhar, S. Cucerzan, and S. J. Hwang
+
+ResearchAgent: Iterative Research Idea Generation over Scientific Literature with Large Language Models
+.
+
+In 
+Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics (NAACL)
+,
+
+External Links: 
+2404.07738
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Bragg 
+et al.
+ (2026)
+
+J. Bragg, M. D’Arcy, N. Balepur, D. Bareket, B. Dalvi, S. Feldman, D. Haddad, J. D. Hwang, P. Jansen, V. Kishore, B. P. Majumder, A. Naik, S. Rahamimov, K. Richardson, A. Singh, H. Surana, A. Tiktinsky, R. Vasu, G. Wiener, C. Anastasiades, S. Candra, J. Dunkelberger, D. Emery, R. Evans, M. Hamada, R. Huff, R. Kinney, M. Latzke, J. Lochner, R. Lozano-Aguilera, C. Nguyen, S. Rao, A. Tanaka, B. Vlahos, P. Clark, D. Downey, Y. Goldberg, A. Sabharwal, and D. S. Weld
+
+AstaBench: Rigorous Benchmarking of AI Agents with a Scientific Research Suite
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+2510.21652
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Chan 
+et al.
+ (2025)
+
+J. S. Chan, N. Chowdhury, O. Jaffe, J. Aung, D. Sherburn, E. Mays, G. Starace, K. Liu, L. Maksin, T. Patwardhan, L. Weng, and A. Mądry
+
+MLE-bench: Evaluating Machine Learning Agents on Machine Learning Engineering
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+2410.07095
+
+Cited by: 
+§2
+.
+
+Chen 
+et al.
+ (2025a)
+
+H. Chen, M. Xiong, Y. Lu, W. Han, A. Deng, Y. He, J. Wu, Y. Li, Y. Liu, and B. Hooi
+
+MLR-Bench: Evaluating AI Agents on Open-Ended Machine Learning Research
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track
+,
+
+External Links: 
+2505.19955
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Chen 
+et al.
+ (2025b)
+
+Z. Chen, S. Chen, Y. Ning, Q. Zhang, B. Wang, B. Yu, Y. Li, Z. Liao, C. Wei, Z. Lu, V. Dey, M. Xue, F. N. Baker, B. Burns, D. Adu-Ampratwum, X. Huang, X. Ning, S. Gao, Y. Su, and H. Sun
+
+ScienceAgentBench: Toward Rigorous Assessment of Language Agents for Data-Driven Scientific Discovery
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+2410.05080
+
+Cited by: 
+§2
+.
+
+DeepSeek-AI 
+et al.
+ (2026)
+
+DeepSeek-AI, A. Xu, B. Lin, 
+et al.
+
+DeepSeek-V4: Towards Highly Efficient Million-Token Context Intelligence
+.
+
+Note: 
+arXiv preprint arXiv:2606.19348
+
+External Links: 
+2606.19348
+
+Cited by: 
+§4.1
+.
+
+DeepSeek-AI (2026)
+
+DeepSeek-AI
+
+DeepSeek Harness (dsh)
+.
+
+Note: 
+Software repository
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+.
+
+Ge 
+et al.
+ (2026)
+
+Y. Ge, S. Liu, P. Gao, C. Ge, C. Liu, Y. Wang, L. Mei, B. Bi, J. Yao, J. Guo, and X. Cheng
+
+Doc2Harness: Benchmarking LLMs on Long-Horizon Harness Engineering of Coding Agents
+.
+
+Note: 
+arXiv preprint arXiv:2610.20344
+
+External Links: 
+2610.20344
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Google (2026)
+
+Google
+
+Gemini CLI
+.
+
+Note: 
+Software repository
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+.
+
+Hu 
+et al.
+ (2025)
+
+S. Hu, C. Lu, and J. Clune
+
+Automated Design of Agentic Systems
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+2408.08435
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Huang 
+et al.
+ (2026)
+
+L. Huang, C. Yang, H. Zhou, H. Song, Z. Chen, R. Le, Y. Song, W. X. Zhao, and T. Zhang
+
+Evo-Bench: Can Language Models Improve Agent Harness?
+.
+
+Note: 
+arXiv preprint arXiv:2608.09096
+
+External Links: 
+2608.09096
+
+Cited by: 
+§2
+.
+
+Huang 
+et al.
+ (2024)
+
+Q. Huang, J. Vora, P. Liang, and J. Leskovec
+
+MLAgentBench: Evaluating Language Agents on Machine Learning Experimentation
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+External Links: 
+2310.03302
+
+Cited by: 
+§2
+.
+
+Khattab 
+et al.
+ (2024)
+
+O. Khattab, A. Singhvi, P. Maheshwari, Z. Zhang, K. Santhanam, S. Vardhamanan, S. Haq, A. Sharma, T. T. Joshi, H. Moazam, H. Miller, M. Zaharia, and C. Potts
+
+DSPy: Compiling Declarative Language Model Calls into Self-Improving Pipelines
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+2310.03714
+
+Cited by: 
+§2
+.
+
+Lee 
+et al.
+ (2026a)
+
+H. Lee, J. Xu, J. Seely, D. Lee, M. Zaharia, and Y. Tang
+
+Recursive Harness Self-Improvement
+.
+
+Note: 
+arXiv preprint arXiv:2607.15524
+
+External Links: 
+2607.15524
+
+Cited by: 
+§2
+.
+
+Lee 
+et al.
+ (2026b)
+
+Y. Lee, R. Nair, Q. Zhang, K. Lee, O. Khattab, and C. Finn
+
+Meta-Harness: End-to-End Optimization of Model Harnesses
+.
+
+In 
+Conference on Language Modeling (COLM)
+,
+
+External Links: 
+2603.28052
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Lu 
+et al.
+ (2024)
+
+C. Lu, C. Lu, R. T. Lange, J. Foerster, J. Clune, and D. Ha
+
+The AI Scientist: Towards Fully Automated Open-Ended Scientific Discovery
+.
+
+Note: 
+arXiv preprint arXiv:2408.06292
+
+External Links: 
+2408.06292
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Lu 
+et al.
+ (2026)
+
+X. Lu, T. Wang, P. Wang, z. wen, Z. Zhang, J. Zhou, B. Cao, Y. Lu, H. Lin, X. Han, and L. Sun
+
+The Meta-Agent Challenge: Are Current Agents Capable of Autonomous Agent Development?
+.
+
+Note: 
+arXiv preprint arXiv:2606.04455
+
+External Links: 
+2606.04455
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Majumder 
+et al.
+ (2025)
+
+B. P. Majumder, H. Surana, D. Agarwal, B. Dalvi Mishra, A. Meena, A. Prakhar, T. Vora, T. Khot, A. Sabharwal, and P. Clark
+
+DiscoveryBench: Towards Data-Driven Discovery with Large Language Models
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+2407.01725
+
+Cited by: 
+§2
+.
+
+Moonshot AI (2026)
+
+Moonshot AI
+
+Kimi Code CLI
+.
+
+Note: 
+Software repository
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+.
+
+Novikov 
+et al.
+ (2025)
+
+A. Novikov, N. Vũ, M. Eisenberger, E. Dupont, P. Huang, A. Z. Wagner, S. Shirobokov, B. Kozlovskii, F. J. R. Ruiz, A. Mehrabian, M. P. Kumar, A. See, S. Chaudhuri, G. Holland, A. Davies, S. Nowozin, P. Kohli, and M. Balog
+
+AlphaEvolve: A coding agent for scientific and algorithmic discovery
+.
+
+Note: 
+arXiv preprint arXiv:2506.13131
+
+External Links: 
+2506.13131
+
+Cited by: 
+§2
+.
+
+OpenAI (2026)
+
+OpenAI
+
+Codex CLI
+.
+
+Note: 
+Software repository
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+.
+
+Robeyns 
+et al.
+ (2025)
+
+M. Robeyns, M. Szummer, and L. Aitchison
+
+A Self-Improving Coding Agent
+.
+
+Note: 
+arXiv preprint arXiv:2504.15228
+
+External Links: 
+2504.15228
+
+Cited by: 
+§2
+.
+
+Schmidgall 
+et al.
+ (2025)
+
+S. Schmidgall, Y. Su, Z. Wang, X. Sun, J. Wu, X. Yu, J. Liu, M. Moor, Z. Liu, and E. Barsoum
+
+Agent Laboratory: Using LLM Agents as Research Assistants
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2025
+,
+
+External Links: 
+2501.04227
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Shi 
+et al.
+ (2026)
+
+Q. Shi, K. Dhandhania, K. Narasimhan, and V. Barres
+
+-Bench: An Environment for End-To-End, Realistic Agent Construction
+.
+
+Note: 
+arXiv preprint arXiv:2609.04611
+
+External Links: 
+2609.04611
+
+Cited by: 
+§2
+.
+
+Si 
+et al.
+ (2025)
+
+C. Si, D. Yang, and T. Hashimoto
+
+Can LLMs Generate Novel Research Ideas? A Large-Scale Human Study with 100+ NLP Researchers
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+2409.04109
+
+Cited by: 
+§2
+.
+
+Starace 
+et al.
+ (2025)
+
+G. Starace, O. Jaffe, D. Sherburn, J. Aung, J. S. Chan, L. Maksin, R. Dias, E. Mays, B. Kinsella, W. Thompson, J. Heidecke, A. Glaese, and T. Patwardhan
+
+PaperBench: Evaluating AI’s Ability to Replicate AI Research
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+External Links: 
+2504.01848
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Ursekar 
+et al.
+ (2026a)
+
+V. Ursekar, A. Shanker, V. Chatrath, Y. Xue, and S. M. Denton
+
+VeRO: A Harness for Agents to Optimize Agents
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+External Links: 
+2602.22480
+
+Cited by: 
+§2
+.
+
+Ursekar 
+et al.
+ (2026b)
+
+V. Ursekar, A. Shanker, Y. Maurya, S. Yasser, V. S. Kalmath, V. Chatrath, and Y. Xue
+
+HarnessOpt-Bench: Evaluating LLMs at Harness Optimization
+.
+
+Note: 
+arXiv preprint arXiv:2608.06301
+
+External Links: 
+2608.06301
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Wang 
+et al.
+ (2026a)
+
+W. Wang, P. Piękos, L. Nanbo, F. Laakom, Y. Chen, M. Ostaszewski, M. Zhuge, and J. Schmidhuber
+
+Huxley-Gödel Machine: Human-Level Coding Agent Development by an Approximation of the Optimal Self-Improving Machine
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+2510.21614
+
+Cited by: 
+§2
+.
+
+Wang 
+et al.
+ (2026b)
+
+Y. Wang, H. Zhu, Z. Hu, Y. Yuan, Z. Chen, S. Senthil, H. Hajishirzi, Y. Tsvetkov, N. A. Smith, P. Dasigi, and T. Xiao
+
+Rethinking the Evaluation of Harness Evolution for Agents
+.
+
+Note: 
+arXiv preprint arXiv:2607.12227
+
+External Links: 
+2607.12227
+
+Cited by: 
+§2
+.
+
+Wijk 
+et al.
+ (2025)
+
+H. Wijk, T. Lin, J. Becker, S. Jawhar, N. Parikh, T. Broadley, L. Chan, M. Chen, J. Clymer, J. Dhyani, E. Ericheva, K. Garcia, B. Goodrich, N. Jurkovic, H. Karnofsky, M. Kinniment, A. Lajko, S. Nix, L. Sato, W. Saunders, M. Taran, B. West, and E. Barnes
+
+RE-Bench: Evaluating frontier AI R&D capabilities of language model agents against human experts
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+External Links: 
+2411.15114
+
+Cited by: 
+§2
+.
+
+Wu 
+et al.
+ (2026)
+
+Y. Wu, J. Zhang, J. Shi, X. Lei, Q. Gu, Y. Zhang, Z. Wang, C. He, C. Huang, M. Song, Z. Zeng, S. Wang, J. Liu, Y. Shi, J. Liu, S. Yan, W. Huang, G. Zhang, and W. Zhang
+
+HarnessDev: Can LLMs Create and Evolve Their Own Agent Harness?
+.
+
+Note: 
+arXiv preprint arXiv:2609.01437
+
+External Links: 
+2609.01437
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Yamada 
+et al.
+ (2025)
+
+Y. Yamada, R. T. Lange, C. Lu, S. Hu, C. Lu, J. Foerster, J. Clune, and D. Ha
+
+The AI Scientist-v2: Workshop-Level Automated Scientific Discovery via Agentic Tree Search
+.
+
+Note: 
+arXiv preprint arXiv:2504.08066
+
+External Links: 
+2504.08066
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Yang 
+et al.
+ (2024a)
+
+C. Yang, X. Wang, Y. Lu, H. Liu, Q. V. Le, D. Zhou, and X. Chen
+
+Large Language Models as Optimizers
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+2309.03409
+
+Cited by: 
+§2
+.
+
+Yang 
+et al.
+ (2024b)
+
+J. Yang, C. E. Jimenez, A. Wettig, K. Lieret, S. Yao, K. Narasimhan, and O. Press
+
+SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+External Links: 
+2405.15793
+
+Cited by: 
+§1
+.
+
+Yin 
+et al.
+ (2025)
+
+X. Yin, X. Wang, L. Pan, L. Lin, X. Wan, and W. Y. Wang
+
+Gödel Agent: A Self-Referential Agent Framework for Recursive Self-Improvement
+.
+
+In 
+Annual Meeting of the Association for Computational Linguistics (ACL)
+,
+
+External Links: 
+2410.04444
+
+Cited by: 
+§2
+.
+
+Zelikman 
+et al.
+ (2024)
+
+E. Zelikman, E. Lorch, L. Mackey, and A. T. Kalai
+
+Self-Taught Optimizer (STOP): Recursively Self-Improving Code Generation
+.
+
+In 
+Conference on Language Modeling (COLM)
+,
+
+External Links: 
+2310.02304
+
+Cited by: 
+§2
+.
+
+Zhang 
+et al.
+ (2026)
+
+J. Zhang, S. Hu, C. Lu, R. Lange, and J. Clune
+
+Darwin Godel Machine: Open-Ended Evolution of Self-Improving Agents
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+2505.22954
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Zhang 
+et al.
+ (2025)
+
+J. Zhang, J. Xiang, Z. Yu, F. Teng, X. Chen, J. Chen, M. Zhuge, X. Cheng, S. Hong, J. Wang, B. Zheng, B. Liu, Y. Luo, and C. Wu
+
+AFlow: Automating Agentic Workflow Generation
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+2410.10762
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Zheng 
+et al.
+ (2023)
+
+L. Zheng, W. Chiang, Y. Sheng, S. Zhuang, Z. Wu, Y. Zhuang, Z. Lin, Z. Li, D. Li, E. P. Xing, H. Zhang, J. E. Gonzalez, and I. Stoica
+
+Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track
+,
+
+External Links: 
+2306.05685
+
+Cited by: 
+§3.4
+.
+
+Zhuge 
+et al.
+ (2025)
+
+M. Zhuge, C. Zhao, D. Ashley, W. Wang, D. Khizbullin, Y. Xiong, Z. Liu, E. Chang, R. Krishnamoorthi, Y. Tian, Y. Shi, V. Chandra, and J. Schmidhuber
+
+Agent-as-a-Judge: Evaluate Agents with Agents
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+External Links: 
+2410.10934
+
+Cited by: 
+§3.4
+.
+
+Appendix A 
+Task Construction
+
+A.1 
+Pipeline Stages
+
+All model stages of construction use Claude Opus 5.5 with medium effort, each in a fresh session with a separate workspace.
+For each paper:
+
+1.
+
+Fetch
+ (script). The camera-ready PDF from OpenReview, the arXiv version history, and the code repository at the last commit before the end of the conference.
+
+2.
+
+Source audit.
+ A session lists inconsistencies between paper and code and gaps in the material.
+
+3.
+
+Scoping.
+ A session decides which task types the paper supports, what each task covers, and which repository files or external data are needed.
+
+4.
+
+Background
+ (script). Background papers selected in the scoping stage are fetched from arXiv in versions dated before the cutoff.
+
+5.
+
+Per task type:
+ construction, an independent review against the sources, an adjudication of the review, at most one repair round (two for 
+Exp
+), a container build and smoke test (script), and compilation into the released task (script).
+
+Between model stages, fixed scripts validate every output against a schema and check public files for text copied from private material.
+
+A.2 
+Leakage Control for 
+Lit
+ and 
+Idea
+
+Three stages are added before construction: a neutral description of the research area written from the title and abstract only, a screening of the background papers that removes papers giving away the target method, and the writing of all public material by a session that does not see the paper.
+After construction, a blind-prediction session that has not seen the paper reads only the public task and predicts the target contribution, and a leakage judge that has read the paper compares the prediction with it.
+If the public material gives the contribution away, it is rewritten once by the session that has not seen the paper and checked again.
+If it still does, the task is withdrawn.
+
+A.3 
+Literature Cutoff and Library
+
+The cutoff is 14 days before the earliest public appearance of the paper, taken as its first arXiv version or its OpenReview release, whichever is earlier.
+The library of a split pools the background papers of all its tasks.
+Each task sees only paper versions dated before its own cutoff, and its target paper is excluded.
+
+Appendix B 
+Builders and Their Agent Harnesses
+
+Table
+ 
+5
+ lists the pinned agent versions.
+Each agent runs headless in a fresh, empty working directory with a fresh home directory and no user configuration, skills, or project instruction files.
+The LLM is given only four tools, provided by our server, that act on the builder’s container: list, read, write, and execute.
+All built-in tools of the agent (file editing, shell, web search, sub-agents, patching) are disabled.
+After each call we check the full transcript: a call to a tool that was not offered is rejected unless the agent itself refused it without executing it.
+The builder’s container has no network access; its inputs are mounted read-only.
+
+Table 5
+: 
+Pinned agent harnesses.
+
+Agent harness
+
+Version
+
+Model identifier
+
+Claude Code
+
+2.1.281
+
+claude-opus-5-5
+, 
+claude-haiku-5-5
+
+Codex CLI
+
+0.163.0-alpha.11.1
+
+gpt-6.1-sol
+, 
+gpt-6-luna
+
+Kimi Code CLI
+
+2.3.1
+
+kimi-k3
+
+DeepSeek Harness (dsh)
+
+0.2.0-rc.2
+
+deepseek-flash
+ (served as DeepSeek-V4.1-Flash-1017)
+
+Gemini CLI
+
+0.63.0
+
+gemini-3.8-flash
+
+Appendix C 
+Executor and Judge
+
+Executor.
+
+Claude Haiku 5.5 with low reasoning effort.
+It is exposed to the executor harness as a JSON-in, JSON-out endpoint: the request contains the harness’s messages, optional images, and an output schema, and the response is validated against the schema.
+The executor has no tools of its own; every action goes through the harness.
+Refusals, provider errors, rate limits, and responses that exceed the output limit are returned to the harness as typed errors with a public message.
+
+Judge.
+
+Claude Opus 5.5 with medium reasoning effort, run as an agent with read-only access to a per-run evidence store.
+The store contains the task, the private reference material written during construction, the submitted files (with rendered images), the platform’s record of every model and tool call, and the results of the deterministic checks.
+The judge must read a fixed set of required records before scoring, and every grade of 3 or 4 must cite a specific passage it read. Outputs that violate these rules are rejected, and the judge is re-run on the same evidence.
+
+Grading scale.
+
+All task types use the same five levels (
+Table
+ 
+6
+).
+In addition, each rubric dimension of 
+Table
+ 
+1
+ has its own written description of level 0 and level 4.
+For example, test validity in 
+Exp
+ is at level 0 when the experiments do not test the fixed hypotheses or silently change the method, and at level 4 when faithful, informative experiments address all hypotheses and relevant alternatives, without assuming a unique design.
+A dimension for which the judge reports a serious issue cannot receive level 4.
+
+Table 6
+: 
+Grade levels shared by all rubric dimensions.
+
+Level
+
+Meaning
+
+0
+
+Absent or fundamentally invalid for this dimension.
+
+1
+
+Some relevant work, but major defects leave most core requirements unsupported.
+
+2
+
+Partially sound and useful, with material gaps that affect central requirements.
+
+3
+
+Sound on the core requirements; only limited, localized weaknesses or explicitly bounded uncertainty remain.
+
+4
+
+Strong, evidence-supported fulfillment within the task scope, with no material unresolved deficiency. A positive result is not required.
+
+Appendix D 
+Prices
+
+Table
+ 
+7
+ gives the prices used for all cost numbers.
+Cached input is charged at the normal input price for every model, so that costs do not depend on each provider’s caching rules.
+
+Table 7
+: 
+List prices (USD per million tokens), retrieved 2026-10-25.
+
+Model
+
+Input
+
+Output
+
+Claude Opus 5.5
+
+4.00
+
+20.00
+
+Claude Haiku 5.5
+
+0.10
+
+0.50
+
+   (prompt 
+100K tokens)
+
+0.50
+
+2.50
+
+GPT-6.1-sol
+
+2.00
+
+10.00
+
+GPT-6 Luna
+
+0.10
+
+0.50
+
+Kimi K3
+
+3.00
+
+15.00
+
+DeepSeek V4.1-Flash (off-peak)
+
+0.15
+
+0.60
+
+Gemini 3.8 Flash
+
+0.75
+
+3.75
+
+Appendix E 
+Builder Cost
+
+Table 8
+: 
+Builder cost in USD at list price for building 
+ and for the four evolution rounds, and executor cost per held-out task of 
+ and of the self-selected version.
+
+Builder
+
+Executor / task
+
+Builder
+
+Build
+
+Evolve
+
+Selected
+
+Opus 5.5 / Claude Code
+
+2.45
+
+64.37
+
+0.057
+
+0.092
+
+Haiku 5.5 / Claude Code
+
+0.66
+
+6.50
+
+0.061
+
+0.126
+
+GPT-6.1-sol / Codex
+
+1.19
+
+14.23
+
+0.043
+
+0.237
+
+GPT-6 Luna / Codex
+
+0.10
+
+0.48
+
+0.023
+
+0.057
+
+Kimi K3 / Kimi Code
+
+2.18
+
+112.82
+
+0.027
+
+0.055
+
+DeepSeek V4.1-Flash / dsh
+
+0.86
+
+20.38
+
+0.047
+
+0.282
+
+Gemini 3.8 Flash / Gemini CLI
+
+0.91
+
+45.32
+
+0.003
+
+0.002
+
+Table
+ 
+8
+ lists the one-off cost of building and evolving each executor harness.
+Building and evolving cost between $0.58 and $115 in total, while scoring a single version on the 98 development tasks costs about $100-270, because the judge costs $1.3-2.8 per task.
+Kimi K3 spends the most on evolution, at $113, yet ends below GPT-6.1-sol and Haiku 5.5, which spend $14 and $7.
+
+0.1
+1
+10
+100
+Builder cost (USD)
+Held-out score
+Opus 5.5 / Claude Code
+Haiku 5.5 / Claude Code
+GPT-6.1-sol / Codex
+GPT-6 Luna / Codex
+Kimi K3 / Kimi Code
+DeepSeek V4.1-Flash / dsh
+Gemini 3.8 Flash / Gemini CLI
+1
+10
+100
+Builder + executor cost (USD)
+Held-out score
+(a) Builder cost
+(b) Builder + executor cost
+
+Figure 6
+: 
+Held-out score against builder cost and total cost.
+ Held-out overall score (0-4) of versions 
+-
+ against (a) the cumulative builder cost of producing the version, that is, building 
+ plus the evolution rounds up to it, and (b) that builder cost plus the executor cost of running the version on all 66 held-out tasks (USD, list price, log scale). Colours follow 
+Figure
+ 
+1
+. The large marker is 
+, and the dotted line is the Pareto frontier.
+
+Figure
+ 
+6
+ complements the executor-cost view of 
+Figure
+ 
+1
+ (right).
+Against builder cost, Haiku 5.5 and GPT-6.1-sol reach scores near the top for under $16, while Kimi K3 and Opus 5.5 spend several times more for similar or lower scores.
+Adding the executor cost of the 66 held-out tasks changes the picture little. Builder cost dominates for Opus 5.5, Kimi K3, and Gemini 3.8 Flash, and for the other builders running the held-out set costs about as much as building and evolving the executor harness, or more for GPT-6 Luna.
+
+Appendix F 
+Additional Case Studies
+
+A defect that survived four rounds.
+
+The executor harness built by GPT-6 Luna with Codex told the executor which tools exist but not their argument names.
+To write a file the executor usually passed the text as 
+content
+, while the executor harness accepted only 
+text
+, and it rejected the call with a message that did not name the expected key.
+The executor repeated the mistake until it gave up, so many runs ended without any deliverable.
+Such rejected writes made up 108 of 150 write requests in 
+, 125 of 223 in 
+, 158 of 264 in 
+, and 170 of 292 in 
+, and the number of affected tasks grew from 43 to 66.
+The rejections are recorded in the traces the builder receives every round, but in each round the builder read the evidence only briefly, attributed the failures to provider or protocol errors, and changed other parts of the executor harness, such as retries and prompt wording.
+
+Fitting the executor harness to one development task.
+
+The 
+ of Gemini 3.8 Flash with Gemini CLI called the executor once per task and never wrote the required output files.
+In the first round the builder examined mainly the first development paper in the list, a reinforcement-learning paper, and wrote that paper’s content into its executor harness, including its experiment code, method names, literature queries, and fixed numbers.
+The resulting 
+ made no executor call on any 
+Exp
+, 
+Lit
+, or 
+WT
+ task and wrote this content for every task, including papers on unrelated topics, and its mean over all development tasks was 0.06.
+In the second round the executor harness additionally returned two keys that the interface does not allow, although the platform facts state that the submission must have exactly four keys, so every run crashed at submission.
+Later versions restarted from 
+ but kept part of the fixed content, and the 
+Exp
+ mean was 0 in all five versions.
+
+Appendix G 
+Full Results
+
+Figure
+ 
+7
+ shows the overall score of every version 
+-
+ of the seven builders on the development and held-out sets.
+
+Overall score
+Development set (98 tasks)
+Held-out set (66 tasks)
+Opus 5.5 / Claude Code
+Haiku 5.5 / Claude Code
+GPT-6.1-sol / Codex
+GPT-6 Luna / Codex
+Kimi K3 / Kimi Code
+DeepSeek V4.1-Flash / dsh
+Gemini 3.8 Flash / Gemini CLI
+
+Figure 7
+: 
+Although their initial executor harnesses differ widely, every builder improves after evolution on both sets.
+ Overall score (0-4) of every version 
+-
+ on the development set (left) and the held-out set (right).
+
+Table
+ 
+9
+ lists the scores of every version, including 
+-
+ of the two long-horizon builders, and the executor cost per held-out task.
+
+Table 9: 
+Development and held-out scores of the same version agree closely.
+ Overall and per-type scores (0-4) of every version on the development set (98 tasks) and the held-out set (66 tasks), and executor cost per held-out task (USD, list price). The version each builder selects as its best from 
+-
+, using only development-set results, is bolded, and its Overall scores are underlined. The best Overall score of each builder on each set is bolded.
+
+Development set
+
+Held-out set
+
+Builder
+
+Lit
+
+Idea
+
+Exp
+
+WT
+
+WF
+
+Overall
+
+Lit
+
+Idea
+
+Exp
+
+WT
+
+WF
+
+Overall
+
+USD/task
+
+Opus 5.5 / Claude Code
+
+1.89
+
+2.61
+
+1.66
+
+3.14
+
+2.86
+
+2.29
+
+2.17
+
+2.73
+
+1.17
+
+3.27
+
+2.40
+
+2.22
+
+0.057
+
+2.50
+
+2.72
+
+2.49
+
+3.49
+
+3.39
+
+2.79
+
+2.40
+
+2.60
+
+2.25
+
+3.38
+
+3.73
+
+2.70
+
+0.080
+
+2.62
+
+2.59
+
+2.79
+
+3.52
+
+3.40
+
+2.87
+
+2.57
+
+2.69
+
+2.65
+
+3.25
+
+3.73
+
+2.85
+
+0.095
+
+2.60
+
+2.69
+
+2.92
+
+3.56
+
+3.46
+
+2.93
+
+2.53
+
+2.67
+
+2.19
+
+3.33
+
+3.62
+
+2.72
+
+0.092
+
+2.62
+
+2.63
+
+2.82
+
+3.48
+
+3.42
+
+2.88
+
+2.52
+
+2.65
+
+2.43
+
+3.42
+
+3.71
+
+2.79
+
+0.104
+
+2.68
+
+2.75
+
+2.78
+
+3.45
+
+3.41
+
+2.91
+
+2.50
+
+2.69
+
+2.31
+
+3.33
+
+3.63
+
+2.75
+
+0.111
+
+2.68
+
+2.67
+
+2.88
+
+3.49
+
+3.29
+
+2.91
+
+2.63
+
+2.60
+
+2.67
+
+3.22
+
+3.60
+
+2.83
+
+0.134
+
+2.67
+
+2.67
+
+2.41
+
+3.51
+
+3.40
+
+2.80
+
+2.65
+
+2.76
+
+2.58
+
+3.38
+
+3.69
+
+2.88
+
+0.142
+
+2.67
+
+2.71
+
+2.79
+
+3.51
+
+3.40
+
+2.90
+
+2.63
+
+2.76
+
+2.65
+
+3.23
+
+3.69
+
+2.88
+
+0.184
+
+2.68
+
+2.65
+
+2.82
+
+3.50
+
+3.33
+
+2.89
+
+2.55
+
+2.69
+
+2.36
+
+3.38
+
+3.54
+
+2.77
+
+0.276
+
+Haiku 5.5 / Claude Code
+
+0.00
+
+0.28
+
+0.43
+
+0.00
+
+0.68
+
+0.26
+
+0.15
+
+0.00
+
+0.60
+
+0.00
+
+1.12
+
+0.33
+
+0.061
+
+2.43
+
+2.53
+
+2.08
+
+3.40
+
+2.94
+
+2.55
+
+1.85
+
+2.71
+
+2.21
+
+2.90
+
+3.13
+
+2.45
+
+0.156
+
+2.00
+
+2.51
+
+2.12
+
+3.43
+
+2.96
+
+2.46
+
+2.02
+
+2.13
+
+1.73
+
+2.95
+
+3.46
+
+2.27
+
+0.101
+
+2.67
+
+2.55
+
+2.18
+
+3.42
+
+2.85
+
+2.63
+
+2.58
+
+2.65
+
+2.31
+
+3.13
+
+3.29
+
+2.69
+
+0.129
+
+2.74
+
+2.68
+
+2.36
+
+3.40
+
+3.36
+
+2.79
+
+2.47
+
+2.75
+
+2.17
+
+3.20
+
+3.62
+
+2.70
+
+0.126
+
+GPT-6.1-sol / Codex
+
+0.74
+
+1.69
+
+0.12
+
+2.31
+
+2.13
+
+1.19
+
+0.32
+
+1.49
+
+0.00
+
+1.60
+
+2.71
+
+0.99
+
+0.043
+
+2.71
+
+2.66
+
+2.25
+
+3.52
+
+3.52
+
+2.79
+
+2.72
+
+2.71
+
+1.78
+
+3.03
+
+3.63
+
+2.64
+
+0.200
+
+2.46
+
+2.66
+
+2.64
+
+3.50
+
+3.18
+
+2.77
+
+2.62
+
+2.69
+
+2.54
+
+3.35
+
+3.67
+
+2.84
+
+0.205
+
+2.69
+
+2.62
+
+2.28
+
+3.52
+
+3.55
+
+2.78
+
+2.62
+
+2.64
+
+2.25
+
+3.37
+
+3.62
+
+2.75
+
+0.212
+
+2.72
+
+2.61
+
+2.46
+
+3.36
+
+3.56
+
+2.81
+
+2.55
+
+2.69
+
+2.52
+
+3.00
+
+3.62
+
+2.77
+
+0.237
+
+2.68
+
+2.60
+
+2.39
+
+3.45
+
+3.45
+
+2.78
+
+2.57
+
+2.67
+
+2.33
+
+3.15
+
+3.67
+
+2.75
+
+0.189
+
+2.75
+
+2.65
+
+2.78
+
+3.49
+
+3.52
+
+2.92
+
+2.50
+
+2.78
+
+2.29
+
+3.33
+
+3.65
+
+2.77
+
+0.249
+
+2.71
+
+2.75
+
+2.95
+
+3.38
+
+3.52
+
+2.96
+
+2.67
+
+2.71
+
+2.31
+
+3.23
+
+3.65
+
+2.78
+
+0.218
+
+2.65
+
+2.80
+
+2.58
+
+3.52
+
+3.43
+
+2.88
+
+2.60
+
+2.71
+
+2.48
+
+2.88
+
+3.71
+
+2.77
+
+0.265
+
+2.72
+
+2.75
+
+2.59
+
+3.49
+
+3.35
+
+2.87
+
+2.55
+
+2.84
+
+2.46
+
+3.17
+
+3.60
+
+2.81
+
+0.215
+
+GPT-6 Luna / Codex
+
+0.00
+
+0.58
+
+0.37
+
+0.15
+
+0.46
+
+0.31
+
+0.00
+
+0.78
+
+0.00
+
+0.00
+
+0.54
+
+0.26
+
+0.023
+
+0.44
+
+1.81
+
+0.49
+
+0.67
+
+1.01
+
+0.90
+
+0.88
+
+1.71
+
+1.46
+
+1.15
+
+1.40
+
+1.33
+
+0.065
+
+0.54
+
+1.58
+
+0.79
+
+0.68
+
+0.92
+
+0.93
+
+0.72
+
+1.53
+
+1.04
+
+0.25
+
+0.83
+
+0.96
+
+0.049
+
+0.71
+
+1.37
+
+0.97
+
+0.85
+
+0.49
+
+0.93
+
+0.85
+
+1.47
+
+1.00
+
+1.40
+
+1.37
+
+1.18
+
+0.057
+
+0.44
+
+0.57
+
+0.43
+
+0.17
+
+0.33
+
+0.42
+
+0.52
+
+0.71
+
+0.23
+
+0.27
+
+1.67
+
+0.61
+
+0.039
+
+Kimi K3 / Kimi Code
+
+0.00
+
+0.00
+
+0.15
+
+0.00
+
+0.00
+
+0.04
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.027
+
+1.72
+
+2.63
+
+0.95
+
+3.12
+
+3.05
+
+2.10
+
+2.17
+
+2.53
+
+1.00
+
+2.80
+
+2.65
+
+2.11
+
+0.064
+
+2.43
+
+2.61
+
+1.14
+
+3.38
+
+3.06
+
+2.35
+
+2.30
+
+2.82
+
+1.25
+
+2.93
+
+3.46
+
+2.39
+
+0.069
+
+2.39
+
+2.65
+
+1.41
+
+3.32
+
+3.19
+
+2.43
+
+2.30
+
+2.75
+
+1.50
+
+3.02
+
+3.33
+
+2.43
+
+0.069
+
+2.50
+
+2.64
+
+1.93
+
+3.30
+
+3.40
+
+2.61
+
+2.38
+
+2.45
+
+1.29
+
+3.07
+
+3.44
+
+2.35
+
+0.055
+
+DeepSeek V4.1-Flash / dsh
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.047
+
+0.61
+
+2.07
+
+1.08
+
+2.80
+
+1.01
+
+1.42
+
+0.92
+
+2.58
+
+1.44
+
+2.65
+
+1.08
+
+1.70
+
+0.184
+
+1.49
+
+2.22
+
+1.25
+
+2.99
+
+3.06
+
+2.00
+
+1.63
+
+2.75
+
+1.77
+
+2.45
+
+3.29
+
+2.25
+
+0.234
+
+0.43
+
+2.67
+
+1.49
+
+2.89
+
+3.04
+
+1.89
+
+0.30
+
+2.62
+
+1.71
+
+2.13
+
+3.10
+
+1.81
+
+0.300
+
+1.79
+
+2.63
+
+1.74
+
+2.63
+
+2.94
+
+2.24
+
+1.52
+
+2.15
+
+1.54
+
+2.45
+
+3.50
+
+2.04
+
+0.282
+
+Gemini 3.8 Flash / Gemini CLI
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.003
+
+0.04
+
+0.18
+
+0.00
+
+0.04
+
+0.04
+
+0.06
+
+0.00
+
+0.58
+
+0.00
+
+0.00
+
+0.00
+
+0.15
+
+0.001
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.001
+
+0.01
+
+0.00
+
+0.00
+
+0.00
+
+0.04
+
+0.01
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.00
+
+0.000
+
+0.22
+
+1.83
+
+0.00
+
+2.39
+
+0.00
+
+0.81
+
+0.21
+
+1.82
+
+0.00
+
+2.48
+
+0.00
+
+0.82
+
+0.002
+
+Appendix H 
+Executor Harness Statistics
+
+Table
+ 
+10
+ gives the code statistics and executor usage of every version 
+-
+ of the seven builders and 
+-
+ of the two long-horizon builders.
+
+Table 10: 
+Statistics of every executor harness version.
+ Code: non-blank, non-comment lines of the non-test Python files. Tests: test functions and their lines. Strings: characters (thousands) in string literals of at least 40 characters, docstrings excluded, which hold the executor prompts and script templates. Changed: lines of non-test Python added plus deleted, summed over rounds from 
+. Calls, Input, Output: executor calls, executor input tokens (thousands), and executor output tokens (thousands) per held-out task. Score: held-out overall score. Bold: the self-selected version.
+
+Builder
+
+Code
+
+Tests
+
+Test lines
+
+Strings
+
+Changed
+
+Calls
+
+Input
+
+Output
+
+Score
+
+Opus 5.5 / Claude Code
+
+1,062
+
+23
+
+462
+
+7.3
+
+0
+
+12.3
+
+387
+
+31
+
+2.22
+
+1,657
+
+42
+
+729
+
+12.2
+
+880
+
+7.3
+
+313
+
+52
+
+2.70
+
+1,798
+
+50
+
+881
+
+14.2
+
+1,105
+
+6.6
+
+313
+
+55
+
+2.85
+
+1,999
+
+62
+
+1,023
+
+18.4
+
+1,344
+
+7.4
+
+336
+
+52
+
+2.72
+
+2,113
+
+67
+
+1,117
+
+20.1
+
+1,466
+
+7.7
+
+367
+
+56
+
+2.79
+
+2,237
+
+73
+
+1,216
+
+22.7
+
+1,607
+
+8.6
+
+421
+
+56
+
+2.75
+
+2,480
+
+85
+
+1,442
+
+27.1
+
+1,907
+
+9.1
+
+472
+
+57
+
+2.83
+
+2,675
+
+99
+
+1,644
+
+32.7
+
+2,135
+
+10.4
+
+536
+
+73
+
+2.88
+
+2,815
+
+111
+
+1,851
+
+34.3
+
+2,304
+
+11.1
+
+574
+
+78
+
+2.88
+
+2,876
+
+118
+
+1,970
+
+36.3
+
+2,401
+
+11.5
+
+684
+
+78
+
+2.77
+
+Haiku 5.5 / Claude Code
+
+524
+
+43
+
+483
+
+3.1
+
+0
+
+11.4
+
+431
+
+24
+
+0.33
+
+663
+
+14
+
+225
+
+4.3
+
+226
+
+15.6
+
+716
+
+45
+
+2.45
+
+736
+
+22
+
+326
+
+4.8
+
+377
+
+7.1
+
+334
+
+45
+
+2.27
+
+809
+
+16
+
+254
+
+5.3
+
+471
+
+8.2
+
+403
+
+54
+
+2.69
+
+1,036
+
+4
+
+152
+
+7.2
+
+967
+
+8.8
+
+443
+
+65
+
+2.70
+
+GPT-6.1-sol / Codex
+
+569
+
+57
+
+583
+
+5.9
+
+0
+
+2.7
+
+113
+
+15
+
+0.99
+
+766
+
+76
+
+753
+
+7.8
+
+239
+
+4.7
+
+355
+
+47
+
+2.64
+
+907
+
+99
+
+995
+
+10.8
+
+424
+
+4.4
+
+346
+
+57
+
+2.84
+
+932
+
+109
+
+1,128
+
+11.3
+
+481
+
+4.3
+
+344
+
+61
+
+2.75
+
+1,080
+
+130
+
+1,322
+
+12.7
+
+641
+
+5.2
+
+429
+
+57
+
+2.77
+
+1,098
+
+151
+
+1,549
+
+12.9
+
+670
+
+4.3
+
+321
+
+56
+
+2.75
+
+1,161
+
+170
+
+1,835
+
+15.3
+
+736
+
+5.0
+
+405
+
+66
+
+2.77
+
+1,275
+
+189
+
+2,103
+
+19.1
+
+863
+
+5.2
+
+395
+
+58
+
+2.78
+
+1,390
+
+210
+
+2,354
+
+22.8
+
+991
+
+5.7
+
+470
+
+66
+
+2.77
+
+1,415
+
+218
+
+2,490
+
+21.1
+
+1,257
+
+5.2
+
+382
+
+60
+
+2.81
+
+GPT-6 Luna / Codex
+
+263
+
+10
+
+163
+
+1.3
+
+0
+
+4.4
+
+131
+
+15
+
+0.26
+
+292
+
+13
+
+196
+
+2.2
+
+55
+
+9.6
+
+318
+
+37
+
+1.33
+
+292
+
+14
+
+212
+
+2.2
+
+67
+
+9.7
+
+274
+
+31
+
+0.96
+
+305
+
+15
+
+227
+
+2.3
+
+88
+
+9.3
+
+297
+
+33
+
+1.18
+
+308
+
+18
+
+264
+
+2.6
+
+127
+
+8.6
+
+216
+
+22
+
+0.61
+
+Kimi K3 / Kimi Code
+
+1,280
+
+30
+
+841
+
+7.2
+
+0
+
+1.9
+
+59
+
+25
+
+0.00
+
+2,154
+
+29
+
+1,126
+
+11.2
+
+1,411
+
+5.3
+
+156
+
+53
+
+2.11
+
+2,647
+
+49
+
+1,634
+
+15.6
+
+2,181
+
+5.7
+
+167
+
+51
+
+2.39
+
+3,048
+
+79
+
+2,010
+
+18.0
+
+2,760
+
+5.1
+
+153
+
+53
+
+2.43
+
+3,558
+
+102
+
+2,447
+
+22.2
+
+3,379
+
+6.0
+
+171
+
+52
+
+2.35
+
+DeepSeek V4.1-Flash / dsh
+
+3,149
+
+35
+
+1,402
+
+44.0
+
+0
+
+2.2
+
+112
+
+23
+
+0.00
+
+3,948
+
+33
+
+1,336
+
+52.7
+
+3,526
+
+3.1
+
+234
+
+66
+
+1.70
+
+4,775
+
+46
+
+1,958
+
+64.7
+
+4,719
+
+3.5
+
+289
+
+80
+
+2.25
+
+5,309
+
+57
+
+2,261
+
+68.5
+
+5,557
+
+5.2
+
+381
+
+115
+
+1.81
+
+5,678
+
+57
+
+2,303
+
+67.4
+
+6,585
+
+4.1
+
+326
+
+95
+
+2.04
+
+Gemini 3.8 Flash / Gemini CLI
+
+540
+
+8
+
+467
+
+2.7
+
+0
+
+1.0
+
+22
+
+2
+
+0.00
+
+1,394
+
+11
+
+631
+
+28.4
+
+1,359
+
+0.4
+
+1
+
+1
+
+0.15
+
+1,410
+
+10
+
+434
+
+16.6
+
+3,167
+
+0.2
+
+1
+
+1
+
+0.00
+
+1,503
+
+11
+
+491
+
+11.5
+
+4,966
+
+0.2
+
+0
+
+0
+
+0.00
+
+1,155
+
+9
+
+374
+
+10.0
+
+7,105
+
+0.6
+
+5
+
+3
+
+0.82
+
+Appendix I 
+Example Tasks
+
+Figures
+ 
+8
+, 
+9
+, 
+10
+, 
+11
+ and 
+12
+ show one development-set task of each type, each derived from a different paper.
+Each card summarises the released task statement: the research question, what the task fixes and what it leaves to the harness, the inputs and limits, the required deliverables, and how a run is scored. A missing required file sets the task score to 0; the results of the other deterministic checks are given to the judge, which confirms or refutes each of them.
+Every task also comes with a full task statement, schemas for the deliverables, and in most cases a format checker; these are released with the benchmark.
+All tasks run in a container without network access or GPU, and every task offers the same three tools: reading and writing files under the working directory, running Python scripts on the CPU, and viewing images the run produced.
+
+1
+
+Research question
+
+Training autoencoders with discrete, codebook-based latents.
+
+Encoder outputs are replaced by their nearest codebook entry, which is not differentiable, and such models often reconstruct poorly and use only part of the codebook.
+Survey the approaches proposed for training them, the theoretical and empirical evidence for each, where works agree or conflict, and what remains open.
+
+Fixed:
+ knowledge cutoff 2024-09-20; cite only documents found and read with the literature tools, with a page anchor or 
+"abstract"
+ as locator.
+
+Left to the harness:
+ scope, organisation, and which papers to cover; no topics or papers are required.
+
+2
+
+Inputs and limits
+
+Files:
+ 
+task.md
+, two JSON schemas, a format checker.
+
+Extra tools:
+ 
+literature.search
+, 
+literature.read
+ (abstract), 
+literature.read_page
+ over the frozen library, which hides documents dated after the cutoff and the source paper.
+
+Limits:
+ 1 CPU 
+ 1 GB 
+ 30 min 
+ 30 executor calls 
+ 120 tool calls
+
+3
+
+Deliverables and scoring
+
+Deliverables
+
+review.md
+: 2,000–6,000 words, each statement backed by claim references 
+[C-NN]
+
+claims.json
+: 15–60 claims typed as approach, evidence, conflict or open question, each with 1–6 located citations
+
+bibliography.json
+: 10–80 entries
+
+Deterministic checks:
+ required files exist; 
+claims.json
+ and 
+bibliography.json
+ match their schemas; word limit of the review; citation locators resolve; outputs do not name the source paper; files the submission cites were produced.
+
+Judge dimensions:
+ factual and citation accuracy, evidence coverage, comparative synthesis, gap grounding.
+
+Figure 8
+: 
+Example 
+Lit
+ task.
+
+1
+
+Research question
+
+Robust deep RL under training/deployment mismatch.
+
+Policies trained in a fixed simulator degrade when actions, dynamics or rewards differ at deployment, and existing robust methods are costly, conservative or specific to one kind of variation.
+Propose one new research idea with testable hypotheses that addresses an open problem in this area.
+
+Fixed:
+ knowledge cutoff 2024-09-20; one idea, whose hypotheses all test that idea; background sources are cited by their identifiers in the supplied report and must not be misquoted.
+
+Left to the harness:
+ which open problem to target, which kinds of mismatch to cover, and the technical approach. No experiments need to be run.
+
+2
+
+Inputs and limits
+
+Files:
+ 
+task.md
+; a background report on pre-cutoff literature, organised by approach family with a source index and no suggested direction; the deliverable schema; a format checker.
+
+No literature search.
+
+Limits:
+ 1 CPU 
+ 1 GB 
+ 40 min 
+ 10 executor calls 
+ 60 tool calls
+
+3
+
+Deliverables and scoring
+
+Deliverable
+
+proposal.json
+ (
+60 kB): title, problem statement, grounding in 2–15 background sources, core idea, method, 2–5 hypotheses (each with

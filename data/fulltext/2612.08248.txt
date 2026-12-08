@@ -1,0 +1,2342 @@
+What Do Language Models and Web Agents Reconstruct About Health and Living Conditions? Temporal Provenance and Multimodal Mapping in Africa
+https://arxiv.org/abs/2612.08248
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+What Do Language Models and Web Agents Reconstruct About Health and Living Conditions?
+
+Abstract
+
+Because household surveys cover Africa sparsely, researchers have started using satellites, language models, and web agents to estimate local health and living conditions. Yet, a model can perform well on held-out locations without actually measuring local conditions: it might simply extrapolate from regional geography, fetch web pages published after the survey is completed, or recite memorized training data.
+To separate these possibilities across 68,603 wealth clusters and 44,137 malaria raster cell–years, we develop a benchmark that compares five broad predictor families: direct language models (with and without reasoning), live web agents, web agents restricted to evidence archived by the end of the target year, a probabilistic forecasting system, and Earth observation models.
+We find strong evidence of post-target-period information leakage when using LLMs in this social computing task. Even without web search, direct reasoning models mention post-target-period dates, surveys, or papers in 8.6% of wealth and 46.1% of malaria thinking traces.
+On household wealth, satellites capture local physical signal while language models echo regional trends, as modality permutations confirm; live web agents add only 
+ in spatial 
+ beyond imagery, direct descriptions, and geography.
+On malaria prevalence, country–year averages lead standard holdouts yet extrapolate poorly to later years or unseen countries, where reasoning models overtake them. Among all predictors, the calibrated live web agent achieves the lowest error in later years, while the uncalibrated live agent leads in unseen countries.
+Together, these results show that LLMs and web agents can leak post-target information into wealth and health maps, and that evaluating models on held-out survey years that predate pretraining cutoffs can overstate genuine forecasting accuracy.
+To enable prospective evaluation free of temporal leakage, we release retrospective 2024 anchor estimates and 2030, 2040, and 2050 wealth and malaria forecasts for 791,535 African OpenStreetMap settlements.
+
+1  Introduction
+
+Household data-collection programs such as the Demographic and Health Surveys (DHS) anchor poverty and health measurement across low- and middle-income countries 
+(
+Croft et al., 2023
+; 
+Smits and Steendijk, 2015
+)
+, yet their high fieldwork cost leaves wide spatial and temporal gaps 
+(
+Burke et al., 2021
+; 
+Sakamoto et al., 2026
+)
+. To bridge these gaps, researchers have paired satellite Earth observation (EO) with machine learning 
+(
+Jean et al., 2016
+; 
+Yeh et al., 2020
+; 
+Chi et al., 2022
+)
+ and, more recently, prompted large language models (LLMs) and web-searching agents to predict local socioeconomic indicators directly from place names, coordinates, and target years 
+(
+Manvi et al., 2024
+; 
+Han et al., 2024
+; 
+Murugaboopathy et al., 2027
+)
+.
+
+Even when—and precisely when—language models and web agents reach very high held-out predictive 
+, analysts still cannot easily tell 
+what information those systems actually reconstruct
+. A predictor can score exceptionally well on held-out 
+ without measuring local physical conditions at the target date: it can exploit durable geographic hierarchies and national wealth gradients 
+(
+Roberts et al., 2017
+; 
+Ploton et al., 2020
+)
+, recite post-target-period facts memorized during pretraining, or—for live web agents—retrieve anachronistic pages published after the target survey year. Even models that rank places accurately at one point in time can still fail to track local change over time. That same broad geographic structure also confounds cross-modal representation tests: text and imagery encoders can align in raw embedding space simply because both encode coarse geography, not because they converge on the unified latent geometry that the Platonic Representation Hypothesis predicts 
+(
+Huh et al., 2024
+; 
+Balestriero and LeCun, 2026
+)
+.
+
+To separate localized physical signal from broad geographical signals while analyzing temporal leakage across both living conditions and population health, we investigate four research questions:
+
+RQ1 (Spatial Transfer and Multimodal Complementarity):
+
+How well do language models, web agents, and satellite imagery generalize beyond nearby training locations, and what distinct signal does each modality contribute?
+
+RQ2 (Cross-Domain Generalization to Health):
+
+When predicting malaria prevalence instead of household wealth, do language models, web agents, and satellite imagery follow the same patterns in spatial transfer, temporal provenance, and multimodal fusion?
+
+RQ3 (Predictive Mechanisms and Cross-Modal Alignment):
+
+Do text-based predictors recover localized conditions and align with satellite representations, or do their gains reflect broad geographic priors and supervised calibration?
+
+RQ4 (Temporal Provenance and Local Change):
+
+Can language, web-agent, or probabilistic models track local change over time without relying on national trends or leakage from the post-target period?
+
+This article substantially extends our prior benchmark 
+(
+Murugaboopathy et al., 2027
+)
+, which paired Landsat embeddings with static LLM narratives and LangGraph web-agent summaries across roughly 60,000 African DHS clusters. We retain that study’s International Wealth Index (IWI) prediction task and supervised text-embedding ridge framework while expanding the empirical and methodological program across six dimensions (Table 
+1
+ in Section 
+3
+): adding modeled malaria prevalence as a second outcome, limiting archived web evidence to captures through the end of the target year, evaluating modern reasoning models and their exposed thinking traces, calibrating a probabilistic forecaster for settlement-level wealth and malaria projections, running targeted spatial and perturbation mechanism probes, and testing cross-modal alignment across four nuisance-adjusted metrics.
+
+Our evaluation yields four primary findings aligned with RQ1–RQ4. First, on household wealth, satellite imagery lifts spatial 
+ by 
+ when added to direct descriptions and unrestricted agent text, and the multimodal model loses 0.117 in spatial 
+ when we shuffle images within matched strata. Conversely, unrestricted web-agent text adds only 
+ atop imagery, direct descriptions, and geography, and in a separate test the combined-text model barely shifts in accuracy when we shuffle retrieved passages while holding agent justifications fixed (RQ1). Second, across 44,137 modeled malaria cell–years, country–year means lead on country-balanced error in the primary random and spatial tests. By contrast, the calibrated live web agent leads in forward time and the raw live agent leads across held-out countries. In both tests, zero-shot GPT-5.4 mini with reasoning also beats the country–year baseline (RQ2). Third, after we adjust for broad geographical signals, satellite embeddings align weakly with text, while Kimi K3 and GLM-5.2 closely match each other’s final justifications for the same locations (RQ3). Fourth, even without web search, direct models mention later information in 8.6% of wealth and 46.1% of malaria reasoning traces, while on repeated-area panels country–year means track local change better than the paired web agents on wealth and the probabilistic forecaster on both outcomes (RQ4). Because historical holdouts and archive restriction neither purge pretraining memory nor ensure local change skill, we freeze probabilistic projections of both outcomes across 791,535 African OpenStreetMap (OSM) settlements for prospective evaluation (Section 
+7.3
+).
+
+Section 
+2
+ reviews related work and formalizes our macro-versus-local decomposition and causal diagram (Figure 
+1
+); Section 
+3
+ details data, models, and evaluation designs. Sections 
+4
+–
+7
+ present our empirical findings on living conditions, malaria transfer reversals, mechanistic and alignment probes, and temporal tracking with 2024–2050 forecasts, and Section 
+8
+ concludes with implications, limitations, ethics, and reproducibility.
+
+2  Related Work and Theoretical Framework
+
+2.1  Earth Observation for Living Conditions and Malaria Mapping
+
+To estimate subnational wealth and health across data-sparse regions, researchers pair georeferenced surveys such as DHS 
+(
+Croft et al., 2023
+; 
+Smits and Steendijk, 2015
+)
+ with satellite imagery. Early researchers started with nighttime luminosity proxies 
+(
+Elvidge et al., 2009
+)
+ and soon applied transfer learning and deep convolutional neural networks to daytime multispectral imagery 
+(
+Jean et al., 2016
+; 
+Yeh et al., 2020
+; 
+Babenko et al., 2017
+; 
+Burke et al., 2021
+)
+. Later teams fused satellite imagery with connectivity and administrative records to produce global micro-estimates 
+(
+Chi et al., 2022
+)
+, and extended these pipelines to multi-year image series and high-resolution settlement maps 
+(
+Pettersson et al., 2023
+; 
+Kakooei et al., 2026
+)
+. More recently, researchers have quantified predictive uncertainty, audited urban–rural fairness 
+(
+Kakooei and Daoud, 2024
+; 
+Aiken et al., 2023
+)
+, and fused satellite imagery with digital traces such as social media and road proximity 
+(
+Jung et al., 2025
+)
+. Yet review authors still flag enduring causal and temporal gaps in these pipelines 
+(
+Sakamoto et al., 2026
+; 
+Lamichhane et al., 2025
+)
+.
+
+Spatial autocorrelation compounds those causal and temporal gaps. As methodologists caution, random observation-level cross-validation inflates the apparent accuracy of satellite-based poverty models because nearby clusters share both predictors and unobserved local structure 
+(
+Roberts et al., 2017
+; 
+Ploton et al., 2020
+)
+. Furthermore, DHS randomly displaces cluster coordinates for privacy—up to 2 km in urban areas and 5–10 km in rural areas 
+(
+Burgert et al., 2013
+)
+—introducing spatial noise that complicates fine-scale matching and repeated-place tracking.
+
+When we move from household wealth surveys to population health, our evaluation target shifts from direct survey clusters to modeled prevalence surfaces. Instead of supplying direct cluster-level observations, the Malaria Atlas Project (MAP) uses spatiotemporal models to synthesize parasite-rate surveys, environmental covariates, and interventions into annual 
+Plasmodium falciparum
+ prevalence rasters 
+(
+Bhatt et al., 2015
+; 
+Weiss et al., 2019
+; 
+Malaria Atlas Project, 2026
+)
+. Because MAP produces 
+modeled retrospective estimates
+ at each pixel instead of observing every cluster directly, our MAP benchmarks test how well AI models reproduce a smoothed geostatistical surface (rather than direct clinical measurements).
+
+2.2  Geospatial Language Models, Web Agents, and Temporal Provenance
+
+LLMs encode geographic and socioeconomic priors in their pretrained weights, including linear internal representations of space and time 
+(
+Gurnee and Tegmark, 2024
+)
+. Geospatial prompting frameworks such as GeoLLM and GeoSEE predict local development directly from place prompts 
+(
+Manvi et al., 2024
+; 
+Han et al., 2024
+)
+, vision–language models rank satellite tiles by perceived poverty 
+(
+Sarmadi et al., 2025
+)
+, and agentic systems pair LLMs with knowledge graphs to infer urban conditions 
+(
+Zhou et al., 2024
+)
+. Yet computational social scientists warn that LLM estimates embed systematic regional and socioeconomic biases that analysts must diagnose and correct 
+(
+Arzaghi et al., 2024
+; 
+Audinet de Pieuchon et al., 2025
+)
+. They also caution that analysts who condition on post-treatment or anachronistic text leak future outcomes into their inferences 
+(
+Daoud et al., 2022
+; 
+Grimmer et al., 2022
+)
+.
+
+Adding external retrieval intensifies this temporal-leakage risk. To ground static LLM estimates for under-documented areas, developers increasingly equip language models with live web search through retrieval-augmented generation and, increasingly, reasoning–acting loops 
+(
+Lewis et al., 2020
+; 
+Yao et al., 2023
+; 
+Miehling et al., 2025
+)
+. By adding live search, however, developers introduce an acute temporal provenance problem: when web agents reconstruct historical survey years, they can retrieve contemporary statistics or post-survey reports. Researchers can limit web agents to archives captured by a specified date, as we do at the end of each target year; even then, pretrained LLM weights can encode post-target information 
+(
+Dhingra et al., 2022
+)
+.
+
+2.3  Representational Alignment, Exposed Reasoning, and Calibration
+
+Because holdout accuracy and archive restrictions alone cannot reveal what pretrained models encode internally, three diagnostic literatures examine model geometry, deliberation traces, and probability calibration. On representation geometry, 
+Huh et al. (2024)
+ built on vision–language contrastive learning to propose the Platonic Representation Hypothesis: that capable models across modalities converge toward aligned representations of reality. 
+Balestriero and LeCun (2026)
+ formalize this hypothesis by establishing conditions under which independently trained encoders converge up to an orthogonal rotation when observing the same latent world state. Extending this alignment question to poverty mapping, 
+Murugaboopathy et al. (2027)
+ used canonical correlation analysis (CCA; 
+Hotelling, 1936
+) to measure held-out cosine similarity between Landsat and text embeddings. Although they observed moderate cross-modal similarity overall, they found that adding web-agent text improved wealth-prediction accuracy only modestly over static LLM prose. Even that moderate cross-modal similarity can mislead analysts, because shared geographic, temporal, and text-length covariates artificially inflate unadjusted alignment scores. Those shared covariates distort standard alignment metrics: centered kernel alignment (CKA; 
+Kornblith et al., 2019
+; 
+Song et al., 2012
+), orthogonal Procrustes retrieval, mutual 
+-nearest neighbors 
+(
+Huh et al., 2024
+; 
+Balestriero and LeCun, 2026
+)
+, and CCA 
+(
+Murugaboopathy et al., 2027
+)
+.
+
+Alongside geometric representation alignment, modern reasoning models expose test-time thinking (deliberation) traces alongside final answers 
+(
+Wei et al., 2022
+)
+, offering an indirect channel to inspect what geographic priors, survey concepts, and post-target-period information sit within pretrained weights. We treat these observable thinking traces strictly as an indirect text channel (not a literal transcript of internal mechanisms), because chain-of-thought explanations can misrepresent underlying computation 
+(
+Turpin et al., 2023
+; 
+Lanham et al., 2023
+)
+ and reasoning accuracy can degrade as test-time compute increases 
+(
+Gema et al., 2025
+)
+.
+
+Beyond representation alignment and exposed reasoning, neural predictors are frequently miscalibrated 
+(
+Guo et al., 2017
+)
+. To address this miscalibration, we benchmark conversational LLMs against a reinforcement-learned probabilistic forecaster 
+(
+TypeSafe AI, 2026
+)
+ and distinguish two post-hoc operations. Under 
+supervised regression mapping
+, ridge regression maps embeddings or probability bins directly to scalar estimates; under 
+probabilistic calibration
+, temperature scaling adjusts full probability distributions, which we evaluate with Brier score and log loss.
+
+2.4  Theoretical setup
+
+Extending 
+Murugaboopathy et al. (2027)
+, Figure 
+1
+ separates broad geographic and national trends (
+) from local deviations, and distinguishes unobserved local text through year 
+ (
+) from post-target-period documents (
+, which can both reflect post-
+ outcomes and cite pre-
+ records 
+). Across non-internet repositories and pre-
+ (
+) versus post-
+ (
+) internet texts, all three corpora can imprint on 
+2026 pretrained weights, whereas Internet Archive (Wayback Machine) restriction blocks 
+ web pages—curbing post-
+ web leakage at the cost of also dropping pre-
+ facts preserved only on later pages. When we prompt a direct LLM or run a web-searching agent on location–year cues 
+, each system exposes two observable text channels: exposed reasoning (
+) alongside final descriptions (
+) for direct LLMs, and retrieved web passages (
+) alongside synthesized justifications (
+) for web agents.
+
+To distinguish macro priors from localized information across these channels, we decompose 
+, where 
+ captures macro structure and 
+ captures within-stratum deviations (
+).
+
+Under squared-error loss, we say that a modality 
+ (e.g., imagery 
+ or text 
+) adds local signal when observing it changes the conditional mean of 
+ beyond what 
+ alone predicts on a set of location–year observations with positive probability. This is because the conditional mean minimizes expected squared error, so changing the conditional mean implies that adding 
+ to 
+ strictly lowers the minimum achievable mean squared prediction error. In particular, adding 
+ to the conditioning set reduces the minimum mean squared error by 
+ (since, holding 
+ fixed, observing 
+ updates the squared-error-optimal prediction from 
+ to 
+, a change of exactly 
+). Any modality 
+ is locally uninformative if 
+, whereas it adds local signal when 
+—that is, whenever 
+ shifts expected outcomes beyond what macro context 
+ alone predicts. This framework motivates the subsequent empirical sections: we seek to quantify how each modality draws on macro priors versus local signal and examine post-target leakage across text- and image-based AI systems.
+
+Figure 1: 
+Explanatory DAG extending 
+Murugaboopathy et al. (2027)
+ to map 
+RQ1
+–
+RQ4
+. Macro-geography and national trends (
+) influence wealth or modeled MAP malaria (
+), imagery (
+), unobserved local text (
+), and post-target-period documents (
+, which can also cite 
+). Texts enter non-internet repositories alongside pre-
+ (
+) web archives and post-
+ (
+) web pages: all three imprint on 
+2026 weights, whereas web retrieval accesses 
+ archives under both live and Wayback modes while Wayback blocks 
+ web pages. Dashed teal paths carry macro prompt cues 
+ into exposed reasoning (
+) and retrieved evidence (
+); the undirected dash-dot probe characterizes EO–text fusion and alignment tests.
+
+3  Data, Models, and Experimental Design
+
+Section 
+3.1
+ defines our empirical outcomes and holdout partitions (summarized alongside our expansion over 
+Murugaboopathy et al., 2027
+ in Tables 
+1
+–
+2
+), Sections 
+3.2
+–
+3.3
+ specify the reconstruction systems and multimodal feature pipelines (illustrated in Table 
+3
+), and Section 
+3.4
+ details our trace-coding and longitudinal estimands.
+
+3.1  Outcomes, Frames, and Evaluation Partitions
+
+Outcomes
+
+For living conditions, we remove 16 invalid records from 68,619 DHS clusters to retain 68,603 clusters across 38 countries (1991–2023), scored by the harmonized 0–100 International Wealth Index (IWI) 
+(
+Smits and Steendijk, 2015
+)
+ using unweighted cluster means (sampling weights are unavailable in this compilation). For malaria prevalence, we link survey coordinates to annual Malaria Atlas Project (MAP) Release 202608 estimates for ages 2–10 on a 0–100 percentage-point scale 
+(
+Malaria Atlas Project, 2026
+)
+. We sample one cluster per valid MAP raster cell each year and drop cells with missing values or fold-boundary crossings, leaving 44,137 units across 33 countries (2000–2023).
+
+Evaluation Designs, Metrics, and Uncertainty
+
+We evaluate all systems under two co-primary holdout designs paired with explicit chronological and geographic transfer tests (Table 
+2
+).
+
+First, to maintain continuity with prior benchmarks 
+(
+Murugaboopathy et al., 2027
+)
+, we draw 100 observation-level 80/20 random splits for IWI and 100 for malaria. On each split, we refit supervised estimators on the training observations and rescore saved raw predictions on the test observations. Because random splits ignore geography, adjacent locations can enter opposite folds.
+
+Second, to eliminate direct location overlap 
+(
+Roberts et al., 2017
+; 
+Ploton et al., 2020
+)
+, we divide each country into 0.25
+∘
+ latitude–longitude grid cells (
+28 km 
+ 28 km at the equator; hereafter 
+spatial cells
+). We assign each spatial cell to one of ten folds (six train, one calibration, one validation, two test) and keep every survey year from a cell in the same fold. To guard against prompt-development leakage, we apply 
+whole-cell exclusion
+, dropping every spatial test cell that overlaps any of the 11,250 IWI clusters (and matching malaria sites) touched during workflow development; this leaves 3,030 IWI pairs and 2,583 malaria units. Compared with the 13,079-pair full spatial test and exact-cluster exclusion—which drops only the development clusters while keeping 10,992 nearby pairs in the same cells—whole-cell exclusion avoids within-cell development spillover at the cost of narrower test-outcome dispersion (Appendix Tables 
+13
+–
+14
+).
+
+Alongside the random and spatial-cell holdouts, we run two transfer tests while holding pretrained LLM weights fixed at their 
+2026 knowledge cutoffs: for forward-time transfer, we train supervised predictors strictly on data through 2015; for held-country transfer, we rotate five fixed groups of countries. In each fold, we refit supervised predictors on the original training rows outside the held-out group and tune by country-grouped inner cross-validation (CV). We test each eligible country once on cells without recorded development exposure. We pool these held-out predictions for 
+ and root mean squared error (RMSE) and average country-specific MAEs equally for malaria.
+
+Across these designs, we report RMSE, 
+, and mean absolute error (MAE) for IWI and prioritize country-balanced MAE (CB-MAE: within-country MAE averaged equally across test countries) alongside pooled errors and 
+ for malaria. Because 
+ scales with test-set outcome variance, we identify comparisons that use identical test records and report test composition when it changes. To quantify uncertainty, we report 2.5th–97.5th percentile split ranges across random holdouts and 95% confidence intervals across 1,999 paired spatial-cell bootstrap replicates on fixed splits (clustered by country and then cell for malaria, with a whole-country bootstrap sensitivity check for IWI).
+
+Table 1: 
+Scope of the present study relative to prior multimodal poverty-mapping work 
+(
+Murugaboopathy et al., 2027
+)
+.
+
+Dimension
+
+Prior Benchmark 
+(
+Murugaboopathy et al., 2027
+)
+
+Present Study
+
+Living-conditions frame
+
+60,000 DHS clusters (1990–2020)
+
+68,603 DHS clusters, 38 African countries (1991–2023)
+
+Health outcome
+
+None
+
+Malaria Atlas Project (MAP) Release 202608 prevalence (ages 2–10): 44,137 units, 33 countries (2000–2023)
+
+Models & agents
+
+GPT-4.1 Nano (LLM + LangGraph), Llama-4-Maverick, Grok-3-Mini
+
+Paired 
+gpt-6-luna
+ unrestricted vs. Wayback-restricted agents (OpenCode); nine direct cohorts (GPT-5.4 mini, GLM-5.2/5.3, Kimi K3, Nemotron 3.5; thinking off/on); probabilistic forecaster + ridge calibration
+
+Validation & transfer
+
+Random 80/20, out-of-country, out-of-time splits; string-search check
+
+Paired 100-repeat random & 0.25
+∘
+ spatial grid-cell holdouts (whole-cell exclusion); 25/100-km buffers; forward-time and five-fold country transfer, plus text-only IWI leave-one-country-out (LOCO)
+
+Temporal & reasoning
+
+Single-frame predictions; residual time plot
+
+Web archive captures through target-year end; within-area 
+ (grid scales, reciprocal nearest neighbors, macro-residuals); exposed reasoning vs. justifications; 12-dimension trace coding
+
+Multimodal EO & alignment
+
+Single-frame Landsat Vision Transformer (ViT) + CCA cosine similarity
+
+Pre-interview vs. survey-year Landsat + nightlights; within-stratum image & evidence shuffles; 4-metric alignment suite with cyclic nulls (IWI & malaria)
+
+Prospective benchmarks
+
+None
+
+791,535 African OpenStreetMap settlements (3,166,140 rows/outcome): 2024 retrospective anchor and 2030/2040/2050 wealth and malaria forecasts
+
+3.2  Reconstruction Systems
+
+Direct LLMs and Paired Web Agents
+
+We send every direct LLM an identical location–year prompt requesting a numeric estimate and prose justification, and we record any exposed reasoning trace in a separate channel. Across both direct LLMs and web agents, prompts supply only location, target year, and task instructions, omitting urban/rural flags and cluster identifiers. Across nine configurations of GPT-5.4 mini, GLM-5.2/5.3, Kimi K3, and Nemotron 3.5, we record 617,427 direct IWI attempts (of which 608,377 yield valid outputs) using each model’s native thinking toggles, and we detail exact deployment constraints and malaria scopes in Appendix 
+D.1
+ and Table 
+39
+. For every IWI and malaria location, we also run paired 
+gpt-6-luna
+ web agents (hereafter 
+Luna
+ agents) in the OpenCode harness 
+(
+OpenCode contributors, 2026
+)
+ under a fixed budget of three searches and two page reads: the 
+unrestricted
+ arm admits live web pages, whereas the 
+temporally restricted
+ arm accepts search excerpts and page passages from verified Wayback Machine snapshots captured by the end of the target year. For malaria, we supplement the archive with an outcome-blind catalog of dated reports, block MAP targets in both arms, and detail routing rules in Appendix 
+D.1
+.
+
+Probabilistic Distribution Forecaster and Historical Archive
+
+To contrast conversational LLMs with a discrete probabilistic method trained for calibrated decisions, we deploy Jev (
+1.13.0
+) 
+(
+TypeSafe AI, 2026
+)
+. For each outcome, we define ten decile bins, and within-bin means 
+ (
+) strictly on the 6-fold spatial training split (41,741 IWI; 26,632 malaria). Given a location–year query, Jev outputs a probability vector 
+ with raw expectation 
+. On each domain’s 400-location validation subset (Appendix 
+D.1
+), place-name queries outperformed raw coordinates on Brier score and RMSE in both domains (IWI Brier 0.8857 vs. 0.9105, 
+, 
+; malaria 0.8650 vs. 0.8835), so we query Jev with place names across all full-frame historical runs. We compare Jev’s raw expectations against two post-hoc adjustments, evaluating them primarily on the full spatial test folds (13,132 IWI; 8,636 malaria) and in a fixed-bin sensitivity analysis on malaria transfer splits. First, we fit single-parameter temperature scaling 
+(
+Guo et al., 2017
+)
+ on the spatial calibration fold; second, we train a ridge model on each analysis’s training records to map Jev’s ten raw probabilities directly to scalar outcomes. To compare Jev against prior-generation web agents longitudinally in Section 
+7.1
+, we also retain the LangGraph-agent-based point predictions of 
+Murugaboopathy et al. (2027)
+ (68,161 unique clusters).
+
+3.3  Earth Observation Features, Text Encoding, and Supervised Predictors
+
+Earth Observation Data and Imagery Timing
+
+To compare these language-based systems against satellite imagery, we match each cluster to precomputed daytime Landsat and nighttime-light embeddings constructed following 
+Yeh et al. (2020)
+ and drop rows with missing imagery. Specifically, the dataset supplies 384-d daytime embeddings from a Vision Transformer (ViT-S/16) encoder (MoCo v2 self-supervised on Landsat 5/7 surface-reflectance composites) alongside 512-d nighttime-light embeddings from a ResNet-18 encoder on DMSP-OLS/VIIRS composites. Because these data are built from annual composite years, we adopt an 
+earlier-label
+ policy that matches each interview to the latest composite preceding the survey year. In sensitivity checks on identical matched clusters, we also compare exact 
+survey-year
+ composites against earlier-label ones and enforce a 
+3-year recency limit
+ on imagery lags. We retain the 61,976 IWI clusters that have valid EO features alongside complete outputs from both paired web agents and direct LLMs; on this matched cohort, we use Kimi K3 as our primary direct comparator and test GLM-5.2 and GPT-5.4 mini in sensitivity checks.
+
+Text Encoding and Ridge Estimation
+
+To turn prose from the language models and web agents into comparable feature vectors, we chunk-embed all four observable text channels from Figure 
+1
+ into normalized 256-d vectors: agent justifications (
+), retrieved evidence (
+, following 
+Murugaboopathy et al., 2027
+), direct descriptions (
+), and exposed reasoning (
+). We append a binary empty-evidence indicator to the evidence channel and compute embeddings with OpenAI 
+(
+OpenAI, 2026
+)
+’s 
+text-embedding-3-large
+, using 
+text-embedding-3-small
+ in sensitivity checks.
+
+Across text, imagery, and probabilistic features, we fit all supervised predictors via identical training-only ridge regression with 5-fold spatially grouped (or country-grouped) CV, within-fold standardization, and 
+ clipping (see Appendix 
+D.1
+ for the penalty grid and fallback rules). We benchmark these predictors against four baselines: ridge models on embedded location–year prompts, ridge models on geographic coordinates plus year, scalar ridge calibration of raw numeric model predictions, and training country–year means. To test whether imagery or retrieved web passages contribute localized signal beyond macro context 
+, Section 
+6
+ further permutes those feature blocks within matched geographic and temporal strata.
+
+Table 2: 
+Summary of evaluation subsets, sample sizes, and models. Default text encoders follow Section 
+3.3
+. Because test-set outcome variance and training sample sizes differ across rows, we compare 
+ only among estimators evaluated on the same test subset and training split.
+
+Evaluation Subset
+
+Units (Train / Test)
+
+Models & Modalities
+
+IWI full frame
+
+68,603 clusters (38 countries, 1991–2023)
+
+nine direct cohorts; paired Luna agents; prob. model
+
+IWI random holdout
+
+68,267 valid pairs (54,613 / 13,654, 100 splits)
+
+Paired Luna agents; direct LLMs; joint text
+
+IWI spatial holdout
+
+Held-out 0.25
+∘
+ cells (41,518 / 3,030; whole-cell excl.)
+
+Paired Luna agents; direct LLMs; baselines; probes
+
+IWI EO multimodal
+
+61,976 clusters (37,686 / 2,916 spatial)
+
+Landsat (384-d) + nightlights (512-d) + direct + agents
+
+IWI reasoning & coding
+
+1,000 locations (575 train, 104 calibration, 114 validation, 207 test in the spatial split). Random splits use 800 train / 200 test before availability exclusions.
+
+Kimi K3 and GLM-5.2 with thinking off/on, final justifications in both modes and exposed traces when on. Open-weight MPNet sensitivity check.
+
+IWI prob. spatial
+
+Full 10-fold partition (41,741 train / 6,030 cal / 13,132 test)
+
+Raw, temp.-scaled, & 10-bin ridge prob. models
+
+IWI historical archive
+
+68,161 clusters (943 repeated areas)
+
+Archived direct-agent point predictions 
+(
+Murugaboopathy et al., 2027
+)
+
+IWI agent temporal
+
+121 areas (373 area-years; exact-cluster excl. test)
+
+Paired Luna agents; country–year; macro-residual
+
+IWI buffer probe
+
+1,367 test / 7,253 train (25/100-km buffers)
+
+Paired Luna agents; Kimi K3; location prompts
+
+Malaria full frame
+
+44,137 units (33 countries, 2000–2023; 24,961 / 2,583 spatial; 8,636 full test)
+
+Paired Luna; GPT-5.4 mini off/on; prob. model; EO; country–year
+
+Malaria sub-samples
+
+5,000 multi-model (2,992 / 295); 1,000 reasoning (600 / 55)
+
+GPT-5.4 mini, Kimi K3 off/on, GLM-5.3 on
+
+Prospective OSM
+
+791,535 settlements (3,166,140 rows/outcome: 2024–2050)
+
+Frozen wealth and malaria distributions + historical ridge
+
+Table 3: 
+Illustrative examples of the study’s data modalities for a spatial-holdout wealth location in Andulo, Bié, Angola (2016), and a malaria test unit in Commune de Yoff, Dakar, Senegal (2021). We abridge the displayed Andulo address and round its coordinates for privacy. MAP estimates prevalence at Yoff at 
+.
+
+Modality
+
+Channel
+
+Real Excerpt / Representation
+
+Location–year prompt
+
+Input JSON (256-d emb.)
+
+{"address_osm": "Andulo, Bié, Angola", "country": "Angola", "lat": -11.5, "lon": 16.7, "year": 2016}
+ 
+(address abridged, coordinates rounded)
+
+Earth observation (EO)
+
+ (384+512-d)
+
+For the 2016 interview, our pipeline selects 2015-labeled daytime Landsat ViT-S/16 and nightlight ResNet-18 composites; the feature cache records composite years only 
+(
+Yeh et al., 2020
+)
+.
+
+Direct LLM justification (IWI)
+
+ (Kimi K3 on)
+
+“Andulo is a small municipality in Angola’s central Bié highlands where household livelihoods in 2016 remained largely based on smallholder agriculture… access to reliable electricity, piped water, sanitation, and durable housing were generally limited.” Kimi predicted 38 IWI points.
+
+Direct LLM reasoning (IWI)
+
+ (Kimi K3 on)
+
+“Andulo Angola 2016, postwar rural/municipal town, oil price crisis, infrastructure limited. IWI perhaps 35–45. Need factual no post-year evidence. 2011 census? Household electricity/water poor… Estimate 38.”
+
+Unrestricted web agent: evidence
+
+ (Luna live)
+
+“At CSI we continue to expand our commitment… selected to provide technical advice on the Master Plans… solving the challenges of drinking water supply and sanitation in five localities in Angola: Andulo…” 
+(CSI page dated August 2023, opened by the live agent)
+
+Unrestricted web agent: justification
+
+ (Luna live)
+
+“Angola’s 2014 census reports Bié had 2,814 rural localities versus 176 urban localities… while a later engineering project identifies Andulo among localities whose drinking-water and sanitation challenges required planned solutions…”
+
+Temporally restricted agent: evidence
+
+ (
+ archive)
+
+“UNICEF Angola Humanitarian Situation Report – 30 June 2016 | ReliefWeb… Published on 30 Jun 2016… An estimated 1.42 million people are affected…” 
+(eligible search excerpt from a June 30 report, captured July 10, after the February interview)
+
+Temporally restricted agent: justification
+
+ (
+ archive)
+
+“Estimate for the rural municipality of Andulo in 2016… The retrieved source provides location and population context but no household asset, housing, electricity, water, sanitation, or poverty measures…” 
+(the agent opened and cited Wikipedia before writing this summary)
+
+Probabilistic output (IWI)
+
+Expected IWI
+
+Jev predicts a raw expectation of 20.57 IWI points, which temperature scaling shifts to 28.76.
+
+Malaria models (Yoff, 2021)
+
+Direct / Live / Restricted
+
+With thinking enabled, direct models predicted 
+ (GPT-5.4 mini), 
+ (GLM-5.3), and 
+ (Kimi K3); the live agent cited a Saraya study (
+), while the restricted agent retrieved a Bandafassi abstract (
+).
+
+3.4  Automated Trace Coding and Within-Area Temporal Estimand
+
+Evaluating temporal provenance and local change (RQ4) requires two diagnostics beyond cross-sectional holdout error: auditing post-target leakage inside single-year model texts and measuring multi-wave change across displaced survey locations.
+
+Automated Trace Coding
+
+First, to audit the substantive cues and temporal leakage inside model-generated texts on a shared 1,000-location sample spanning all four spatial partitions (Table 
+2
+), we deploy an independent GPT-5.4 mini coder to score each text segment on a 0–1 presence scale across 12 dimensions: seven topical themes, uncertainty, source grounding, survey-label references, post-target-period mentions, and post-target-period reliance. We aggregate multi-segment documents by taking each dimension’s maximum segment score; the coder receives only the text and target year—remaining blind to model identity and true IWI—and yields 9,281/9,283 validly parsed documents (see Appendix 
+D.1
+ for prompt validation and chunking rules).
+
+Within-Area Temporal Estimand
+
+Whereas trace coding audits temporal provenance inside individual predictions, evaluating local change over time requires aggregating across survey waves; because DHS draws fresh displaced clusters each wave 
+(
+Burgert et al., 2013
+)
+, we measure temporal tracking within 0.1
+∘
+ grid cells 
+ across survey years 
+ (
+ clusters per cell-year, 
+; alternative grids in appendices). Let 
+ and 
+ denote unweighted cell-year means, and let 
+ and 
+ denote unweighted cell means across years. We define demeaned within-area 
+ as
+
+(1)
+
+Alongside 
+, we report adjacent-year change skill—
+, measuring squared-error gain over predicting zero change—changes between rural-matched reciprocal nearest neighbors (mutual closest clusters from consecutive survey waves sharing urban/rural status within 2, 5, and 10 km), and 
+macro-residual
+ 
+, computed after subtracting training country–year means.
+
+4  Living Conditions (IWI): Main Predictive Results, Temporal Filtering, and Reasoning
+
+4.1  Random vs. Spatial-Cell Prediction and Temporal Filtering
+
+Temporal Archive Restriction and Retrieval Provenance
+
+Across the 68,603-cluster frame, 68,536 unrestricted and 68,334 temporally restricted agent runs pass validity checks (68,267 valid pairs). When we restrict web agents to archive evidence captured by the end of the target year, restricted agents open a page in only 16,169 runs (down from 63,375), and verified quoted-source provenance drops from 48,121 to 10,359. Because Internet Archive coverage rises steeply in recent decades (Figure 
+2
+), our temporally restricted estimates jointly reflect the year-end cutoff and the archive’s sparse early coverage.
+
+Figure 2: 
+Share of attempted IWI agent runs with verified quoted-source provenance by survey year (top) and annual DHS cluster counts (bottom). The dashed rule shows the 2015 forward-time cutoff; right-edge labels show 2023 rates (87% unrestricted, 46% restricted).
+
+Observation-Level Random Holdouts
+
+Despite those retrieval losses under Wayback restriction, supervised text models improve on raw web-agent estimates across 100 refitted 80/20 splits (Table 
+4
+, left). Specifically, the unrestricted combined-text ridge model cuts RMSE from 14.15 (for raw unrestricted guesses) to 11.58 (
+). Its Wayback-restricted counterpart performs nearly as well, attaining RMSE 11.81 (
+) and trailing the unrestricted model by a paired 
+ of only 
+ (95% split range 
+). Crucially, a baseline trained solely on embedded location–year prompts already achieves 
+ (RMSE 11.75), so unrestricted agent text changes RMSE by only 
+ (
+). Across direct LLMs without web search, supervised models trained on Kimi K3, GLM-5.2, or GPT-5.4 mini descriptions match these agent-text models (
+–
+; Appendix 
+A
+, Table 
+17
+). Combining both text sources improves fit further: a joint ridge model pairing Kimi K3 (thinking-on) descriptions with unrestricted agent text outperforms every single-source text predictor, reaching random 
+ (RMSE 10.79). These updated pipelines reproduce the observation-level hierarchy of 
+Murugaboopathy et al. (2027)
+ despite newer generators, 256-d embeddings, and CV-selected penalties (Appendix 
+A
+, Table 
+12
+).
+
+Across the random splits, 92.4% of test clusters share a 0.25
+∘
+ cell with training observations. When we score the random-split combined-text models only on test observations passing whole-cell exclusion, the unrestricted model drops in 
+ from 0.633 to 0.381 (RMSE 11.81 IWI points) and the restricted model drops from 0.618 to 0.338 (RMSE 12.22). These exposure-restricted random tests average 3,000 locations—sharing only 607 locations on average with the fixed 3,030-location spatial test—so the three designs differ simultaneously in training size, proximity to training sites, and test-outcome dispersion (Figure 
+3
+).
+
+Table 4: 
+Co-primary IWI accuracy across 100 random 80/20 splits (54,613 / 13,654) and the spatial-cell holdout (41,518 / 3,030). Spatial 
+RMSE reports restricted minus unrestricted with 95% cell-bootstrap CIs.
+
+Random Holdouts (100 splits)
+
+Spatial-Cell Holdout (
+)
+
+Estimator
+
+Unrestricted
+
+Restricted
+
+Unrestricted
+
+Restricted
+
+Restricted 
+ Unrestr.
+
+RMSE
+
+RMSE
+
+RMSE
+
+RMSE
+
+RMSE
+
+95% CI
+
+Raw point prediction
+
+14.15
+
+14.17
+
+12.40
+
+13.24
+
+Scalar ridge
+
+13.90
+
+14.09
+
+12.92
+
+13.59
+
+Justification ridge
+
+12.19
+
+11.92
+
+12.29
+
+12.35
+
+Evidence ridge
+
+13.07
+
+18.26
+
+12.97
+
+17.26
+
+Combined text ridge
+
+11.58
+
+11.81
+
+11.72
+
+12.28
+
+Kimi K3 + agent text
+
+10.79
+
+10.92
+
+11.19
+
+11.45
+
+Spatial-Cell Holdout and Restriction Contrasts
+
+On the fixed spatial test (Table 
+4
+), unrestricted raw web agents still outperform temporally restricted agents (RMSE 12.40 vs. 13.24). Scalar ridge calibration worsens raw predictions in both arms by pulling them upward toward the higher training mean (Appendix 
+A
+, Table 
+14
+). By contrast, supervised combined-text ridge models cut spatial error substantially relative to raw web agents under both unrestricted search (
+, 
+) and restricted search (
+, 
+), and the joint Kimi K3 + unrestricted-text model reaches an RMSE of 11.19 (
+). Under a stricter sensitivity bootstrap that resamples whole countries rather than spatial cells, however, neither combined-text ridge model beats raw web agents by a statistically significant margin (95% CIs for 
+: 
+ unrestricted and 
+ restricted).
+
+Comparing these supervised models against non-retrieval baselines likewise narrows their apparent gains. Among the baselines, the ridge model on the embedded address, country, coordinates, and year performs best (RMSE 12.27), ahead of country–year means (13.78), coordinate-plus-year ridge (13.66), and refitted probabilistic ridge (12.89). Relative to that prompt baseline, the unrestricted combined-text ridge model lowers spatial RMSE by 0.55 points (
+, 
+)—an edge that holds even under whole-country resampling. By contrast, the restricted combined-text model scores 12.28 against 12.27 for the prompt alone after whole-cell exclusion (paired difference 
+, 95% interval 
+), reversing a narrow lead on the unexcluded 13,079-pair spatial test (12.05 vs. 12.13; Appendix Table 
+13
+).
+
+Figure 3: 
+IWI accuracy on random test splits (open/closed circles indicating full vs. development-set filtered sets) and the fixed spatial test. Random estimates include 95% split ranges. The two restricted designs select different test locations.
+
+4.2  Multimodal Earth Observation and Text Complementarity
+
+To test whether satellite imagery supplies local signal that language models and web agents miss, we next evaluate the matched EO cohort (61,976 clusters; Table 
+5
+, Figure 
+4
+). On this cohort, a multimodal model combining Landsat, nightlights, direct Kimi K3 descriptions, and unrestricted agent text outperforms every single modality (
+ random, 0.625 spatial; RMSE 8.75 / 8.89).
+
+Table 5: 
+Multimodal EO and text IWI accuracy on the matched 61,976-cluster cohort.
+
+Random
+
+Spatial Holdout
+
+Estimator
+
+RMSE
+
+RMSE
+
+Landsat
+
+0.720
+
+10.18
+
+0.477
+
+10.50
+
+Nightlights
+
+0.657
+
+11.27
+
+0.390
+
+11.34
+
+Landsat + nightlights (EO)
+
+0.747
+
+9.68
+
+0.529
+
+9.96
+
+Direct text (Kimi K3)
+
+0.655
+
+11.30
+
+0.337
+
+11.82
+
+Unrestricted agent
+
+0.638
+
+11.57
+
+0.347
+
+11.73
+
+Restricted agent
+
+0.622
+
+11.82
+
+0.277
+
+12.34
+
+Direct + unrestricted
+
+0.685
+
+10.80
+
+0.402
+
+11.22
+
+Direct + restricted
+
+0.677
+
+10.93
+
+0.371
+
+11.51
+
+Landsat + direct + unrestricted
+
+0.783
+
+8.96
+
+0.605
+
+9.12
+
+EO + direct
+
+0.786
+
+8.90
+
+0.605
+
+9.12
+
+EO + direct + unrestricted
+
+0.793
+
+8.75
+
+0.625
+
+8.89
+
+EO + direct + restricted
+
+0.789
+
+8.83
+
+0.608
+
+9.08
+
+Adding Landsat and nightlights to direct-plus-unrestricted text lifts random 
+ by 
+ (
+) and spatial 
+ by 
+ (
+). Conversely, web-agent text adds only small, fragile gains atop EO and direct descriptions: restricted agent text lifts random 
+ by 
+ and spatial 
+ by 
+, while unrestricted agent text lifts them by 
+ and 
+. Once we control for explicit geographic and year covariates, even those unrestricted gains shrink to 
+ and 
+ (spatial 95% interval 
+, Appendix 
+B.1
+, Table 
+23
+). Across all 38 held-out countries, EO + direct scores 
+, compared with 0.578 after adding unrestricted agent text and 0.582 after adding restricted text (Appendix 
+B.1
+, Table 
+19
+). Paired 95% intervals from resampling countries include zero for both changes.
+
+Satellite imagery keeps this edge over text even when we change how we match composite dates or swap the direct language model. When we substitute exact survey-year composites for earlier-labeled imagery, full-model 
+ changes by 
+ on random splits, 
+ on the spatial split, and 
+ on the forward-time split, with spatial and forward-time CIs spanning zero. In the original five-country fold, the same substitution shifts full-model 
+ by only 
+ (Appendix 
+B.1
+, Table 
+21
+). Estimator rankings also hold when we restrict imagery to the 3-year recency limit or replace Kimi K3 with GLM-5.2 or GPT-5.4 mini (Appendix 
+B.1
+). Beyond these internal checks, our daytime Landsat-plus-text model reproduces the random-split benchmark of 
+Murugaboopathy et al. (2027)
+ (
+ vs. 0.772).
+
+Figure 4: 
+Matched multimodal EO and text IWI 
+ across random, spatial-cell, forward-time, and five-fold held-country transfer (Appendix 
+B.1
+, Table 
+19
+), ordered by spatial skill.
+
+4.3  Exposed Reasoning and Automated Trace Coding
+
+We next ask whether test-time reasoning improves direct LLMs’ numeric accuracy and which geographic cues or post-target-period references appear in their exposed traces. When we turn on test-time thinking across the shared 1,000-location reasoning cohort, the two direct LLMs move in opposite directions (Appendix 
+A
+, Table 
+18
+). Kimi K3 lowers its raw RMSE modestly from 15.31 to 14.85 (
+, 95% CI 
+), whereas GLM-5.2 raises its raw RMSE from 14.13 to 14.69 (
+, 95% CI 
+). Supervised justification models perform virtually identically with thinking off or on, though concatenating exposed reasoning traces with justifications modestly lifts spatial 
+ (e.g., Kimi K3 from 0.364 to 0.389).
+
+Automated Trace Coding and Pretraining Leakage in Thinking Traces
+
+To examine what cues appear inside those thinking traces on the same 1,000 locations, our automated GPT-5.4 mini coder (Section 
+3.4
+) scored 9,281 of 9,283 nonempty documents from direct models and web agents on a continuous 0–1 rubric (Table 
+6
+). Even without web search, direct LLMs invoke DHS survey concepts far more often in exposed reasoning than in final justifications (GLM-5.2: 0.867 vs. 0.396; Kimi K3: 0.856 vs. 0.210), and the coder scores their reasoning traces at 0.110 (GLM-5.2) and 0.096 (Kimi K3) for mentioning later information.
+
+To verify those graded LLM-coder scores deterministically on direct models, we apply rule-based pattern matching—rather than an LLM judge—across all 2,000 paired reasoning–justification IWI runs (1,000 each from GLM-5.2 and Kimi K3), flagging any text that names a calendar year, survey wave, or publication dated strictly after the target year. Under this scan, GLM-5.2 and Kimi K3 cite post-target dates, survey waves, or publications—such as 
+Smits and Steendijk (2015)
+ for pre-2015 targets—in 171 reasoning traces (8.6% overall: 5.7% for GLM-5.2 and 11.4% for Kimi K3), compared with only 54 paired final justifications (2.7%). On the Asosa validation location, GLM-5.2 reasons as follows:
+
+GLM-5.2 exposed reasoning
+ (Asosa, Benishangul-Gumuz, Ethiopia; 
+target year 2000
+, no web search): 
+“Let’s consider typical IWI scores for rural Ethiopia in 2000. Smits (2015) on IWI shows Ethiopia has very low scores, often around 20–30. I will predict a value around 22.”
+
+In its final answer for Asosa in 2000, GLM-5.2 omits the 2015 citation; likewise, at Uíge, Angola (a year-2010 training location), Kimi K3 cites the 2011 Angola DHS in its reasoning trace but omits that survey from its final justification. Analysts inspecting only final answers would miss both references, though we cannot determine from text alone how either reference affected the model’s numeric estimate.
+
+By contrast, across the paired web-agent arms on those same 1,000 locations (Table 
+6
+, top four rows), Wayback filtering sharply curbs explicit retrieved anachronisms: coder mean scores drop from 0.904 (unrestricted) to 0.123 (restricted) for mentioning later information in retrieved evidence and from 0.338 to 0.028 in justifications, with parallel drops for relying on later information (0.134 to 0.006 in evidence; 0.159 to 0.002 in justifications). Temporal restriction thus suppresses external web leakage even as internal pretraining leakage persists inside direct reasoning traces.
+
+Table 6: 
+Automated trace-coding means across 9,281 coded IWI documents (0–1 presence scale, taking each document’s maximum score across segments; Section 
+3.4
+).
+
+Text Channel
+
+Coded / Eligible
+
+Later Mention
+
+Later Reliance
+
+Survey Label
+
+Agent restricted evidence
+
+299/299
+
+0.123
+
+0.006
+
+0.010
+
+Agent restricted justification
+
+996/996
+
+0.028
+
+0.002
+
+0.214
+
+Agent unrestricted evidence
+
+986/988
+
+0.904
+
+0.134
+
+0.243
+
+Agent unrestricted justification
+
+1,000/1,000
+
+0.338
+
+0.159
+
+0.401
+
+GLM-5.2 off justification
+
+1,000/1,000
+
+0.037
+
+0.009
+
+0.317
+
+GLM-5.2 on justification
+
+1,000/1,000
+
+0.039
+
+0.011
+
+0.396
+
+GLM-5.2 on reasoning
+
+1,000/1,000
+
+0.110
+
+0.043
+
+0.867
+
+Kimi K3 off justification
+
+1,000/1,000
+
+0.046
+
+0.019
+
+0.240
+
+Kimi K3 on justification
+
+1,000/1,000
+
+0.065
+
+0.031
+
+0.210
+
+Kimi K3 on reasoning
+
+1,000/1,000
+
+0.096
+
+0.033
+
+0.856
+
+5  Cross-Domain Generalization: Malaria Prevalence
+
+We repeat the core experiments across all 44,137 Malaria Atlas Project (MAP) Release 202608 prevalence units (33 countries, 2000–2023) to test whether our living-conditions conclusions carry over to population health (RQ2).
+
+5.1  Within-Frame Analysis and Temporal Restriction
+
+On the primary matched GPT cohort, the training country–year baseline achieves the lowest country-balanced MAE in both random and spatial tests (7.59 and 7.59 percentage points (pp), ahead of the standalone geography baseline at 8.70 and 8.65 pp; Table 
+7
+).
+
+Among AI systems, supervised text and EO models outperform raw web agents and raw probabilistic expectations on CB-MAE while still trailing that national baseline. On the spatial holdout, the 10-bin probabilistic ridge model cuts CB-MAE to 11.46 using only ten probabilities (improving over raw probabilistic expectations). Supervised language models perform better still: the unrestricted combined-text ridge model lowers CB-MAE from the raw unrestricted agent’s 9.62 to 9.13, and a multimodal model adding EO features lowers it further to 8.60 (and when we weight all test units equally via pooled 
+ rather than CB-MAE, EO plus unrestricted text edges ahead of country–year means on random splits at 0.657 vs. 0.650). On its own, however, EO adds inconclusive signal beyond geography: relative to the standalone geography baseline in Table 
+7
+, EO features shift spatial CB-MAE by 
+ (95% CI 
+). Across imagery-timing and encoder checks, multimodal malaria models shift by at most 0.17 pp in absolute CB-MAE when we substitute exact survey-year composites for earlier-label imagery (Appendix 
+C
+, Table 
+36
+), and supervised models built on small text embeddings preserve the within-frame ranking.
+
+When we restrict malaria web agents to eligible Web archive evidence through the end of the target year, verified page support drops from 59.1% to 15.6% and supervised combined-text models incur higher CB-MAE across both random and spatial splits (Appendix 
+C
+, Table 
+33
+). By contrast, raw restricted and unrestricted agents differ by only 
+ on the spatial test, with a 95% CI spanning zero (
+).
+
+Moving from web retrieval to direct LLMs without search, we find a distinct pattern for test-time reasoning. When we enable test-time thinking, GPT-5.4 mini substantially lowers its raw spatial error (
+, 
+), while its supervised justification model scores similarly under both settings (CB-MAE 9.47 off vs. 9.52 on).
+
+Table 7: 
+Malaria reference-surface agreement (matched GPT scope, default EO and large embeddings; spatial probabilistic rows on 2,591 units). CB-MAE is country-balanced MAE in percentage points (lower is better). Random averages 100 splits (33,060 / 8,265); spatial uses 24,961 / 2,583.
+
+Random Holdouts
+
+Spatial Holdout
+
+Estimator
+
+CB-MAE
+
+CB-MAE
+
+Country–year baseline
+
+7.59
+
+7.59
+
+Geography
+
+8.70
+
+8.65
+
+EO (Landsat + nightlights)
+
+11.88
+
+12.71
+
+EO + geography
+
+8.05
+
+8.42
+
+Unrestricted agent, raw
+
+9.35
+
+9.62
+
+Restricted agent, raw
+
+9.82
+
+10.43
+
+Unrestricted agent, combined text
+
+9.19
+
+9.13
+
+Restricted agent, combined text
+
+9.92
+
+10.40
+
+EO + unrestricted text
+
+8.44
+
+8.60
+
+EO + restricted text
+
+9.14
+
+9.74
+
+GPT-5.4 mini off, raw
+
+18.81
+
+18.95
+
+GPT-5.4 mini on, raw
+
+10.07
+
+10.49
+
+GPT-5.4 mini off, justification
+
+9.42
+
+9.47
+
+GPT-5.4 mini on, justification
+
+9.34
+
+9.52
+
+Prob. model, raw
+
+—
+
+—
+
+13.95
+
+Prob. model, 10-bin ridge
+
+—
+
+—
+
+11.46
+
+5.2  Chronological and Cross-Country Transfer Reversals
+
+Unlike within-frame holdouts, forward-time and held-country transfer tests reverse the malaria ranking between national baselines and AI predictors. In the forward-time test, the country–year baseline extrapolates each country’s pre-2016 linear trend (or uses that country’s mean when only one training year is available); in held-out countries, it falls back to the global training mean, raising its country-balanced MAE to 15.24 pp forward in time and 17.62 pp across all 33 held-out countries (Table 
+8
+; Figure 
+5
+).
+
+As those national baselines degrade on the shared transfer test locations, live web agents overtake them: the scalar-calibrated live web agent achieves the lowest observed error in forward time, while the uncalibrated live agent achieves the lowest error across held-out countries (9.60 pp vs. 9.71 pp after calibration; calibrated minus raw, 0.11 pp, 95% paired interval 
+). When we rank all primary large-encoder estimators by country-balanced MAE, raw GPT-5.4 mini with thinking places #2 in forward time (9.49 pp) and #5 across held countries (10.51 pp), beating its own fitted justification model in both regimes (10.54 and 13.23 pp). Relative to raw GPT-5.4 mini, the scalar-calibrated live agent changes CB-MAE by 
+ pp forward in time (95% paired interval 
+) and 
+ pp across held countries (
+), where we resample countries and then spatial cells with both prediction sets held fixed.
+
+Figure 5: 
+Country-balanced malaria MAE in percentage points for selected estimators on the primary earlier-label cohort. Stars mark the lowest observed error among all eligible large-encoder results in each design. Random-split intervals show the central 95% of split scores.
+
+Table 8: 
+Malaria transfer on identical training and test IDs (CB-MAE in percentage points). We fit forward-time models on 15,664 training units and score 926 test units across 28 countries. The five country folds use 17,449–21,733 training units per fold and cover 11,837 distinct test units in 33 countries. Jev rows hold the original spatial training bins fixed (Appendix 
+C
+).
+
+Estimator
+
+Encoder
+
+Forward time
+
+Held countries
+
+CB-MAE
+
+CB-MAE
+
+Country–year
+
+–
+
+15.24
+
+17.62
+
+EO + geography
+
+–
+
+9.79
+
+14.51
+
+GPT-5.4 mini on, raw
+
+–
+
+9.49
+
+10.51
+
+Live agent, raw
+
+–
+
+9.53
+
+9.60
+
+Live agent, scalar ridge
+
+–
+
+9.41
+
+9.71
+
+Filtered agent, raw
+
+–
+
+10.64
+
+10.33
+
+Filtered agent, scalar ridge
+
+–
+
+10.28
+
+10.12
+
+EO + live text
+
+Large
+
+9.92
+
+13.07
+
+EO + filtered text
+
+Large
+
+10.94
+
+13.07
+
+GPT-5.4 mini on, justification
+
+Large
+
+10.54
+
+13.23
+
+EO + live text
+
+Small
+
+10.60
+
+13.77
+
+EO + filtered text
+
+Small
+
+10.92
+
+13.04
+
+GPT-5.4 mini on, justification
+
+Small
+
+11.26
+
+14.04
+
+Fixed-bin sensitivity on the same locations
+
+Jev, raw (fixed bins)
+
+–
+
+12.42
+
+14.12
+
+Jev, ten-bin ridge (fixed bins)
+
+–
+
+10.45
+
+11.82
+
+Encoder Size and Errors in Held Countries
+
+Among supervised predictors, replacing the large text encoder with the small encoder raises held-country CB-MAE from 13.07 to 13.77 pp for EO plus live text and from 13.23 to 14.04 pp for GPT justifications. Mean inner-CV RMSE across folds also rises (16.62 to 17.42 and 16.88 to 17.78).
+
+When we decompose errors by country, Senegal—where MAP estimates mean prevalence at 2.87% across 356 test locations—accounts for 34% of the held-country CB-MAE increase for EO plus live text and 30% for GPT justifications. Under the small encoder, supervised predictors raise their Senegal MAE by 7.8 pp for EO plus live text (20.76 to 28.58) and by 8.1 pp for GPT justifications (20.15 to 28.29), whereas zero-shot GPT-5.4 mini predicts 11.39% on average (MAE 8.73 pp). Neighboring training countries span both high and low modeled prevalence—from Guinea (37.8%) down to Mauritania (2.0%) and The Gambia (2.9%), with Mali also held out—showing that Senegal’s held-country error spike does not stem from lacking bordering West African training countries with similarly low malaria transmission, although our design cannot isolate which linguistic or ecological cues drive that error.
+
+5.3  Model Families and Exposed Reasoning Leakage
+
+Beyond the full-frame GPT-5.4 mini cohort, we compare direct model families on the matched 5,000-unit multi-model sample and isolate exposed thinking traces on its nested 1,000-unit reasoning subsample (Appendix 
+C
+, Tables 
+34
+–
+35
+; on the 55-location spatial test of that reasoning subsample, the geography baseline slightly edges out country–year means at 8.87 vs. 8.98 pp). Across model families on the 5,000-unit sample, GLM-5.3 achieves the lowest raw spatial CB-MAE (11.18), whereas supervised justification models compress cross-family gaps (11.25–12.22 with large embeddings).
+
+Mirroring our living-conditions trace audit in Section 
+4.3
+, direct reasoning models on malaria frequently surface post-target-period survey knowledge in their deliberation traces while omitting it from their final prose. When we deterministically audit all 1,982 valid malaria reasoning runs pooled across GLM-5.3 and Kimi K3 on the 1,000-unit subsample, we find explicit later dates or citations in 46.1% of malaria reasoning traces (71.4% for GLM-5.3 and 21.2% for Kimi K3), compared with only 5.7% of paired final justifications. For instance, on a 2006 Mali spatial-holdout prompt (Samantara, Koulikoro), Kimi K3 writes:
+
+“Need avoid subsequent… I recall DHS malaria: 2015 36%, 2021 18.4”
+
+inside its exposed reasoning trace yet omits both post-2006 surveys from its final justification; similarly, on a 2008 Nigeria spatial-test prompt (Kaninkon, Kaduna), GLM-5.3 recalls 2010–2021 MIS/DHS surveys and 2010/2015 MAP estimates in reasoning while omitting all post-2008 references from its final justification.
+
+6  Mechanistic Probes and Representation Alignment
+
+Having compared cross-domain accuracy across wealth and malaria, we next probe what drives text and imagery gains and whether the two modalities share a latent geometry. Full mathematical formulations, sub-panel protocols, and sensitivity tables appear in Appendices 
+B
+ and 
+C
+.
+
+6.1  Mechanistic Probes: Calibration, Spatial Separation, Permutations, and Redactions
+
+To separate local evidence recovery from calibration, spatial proximity, and lexical cues (RQ3), we run calibration, geographic-buffer, cross-country, and text-redaction controls on our primary IWI benchmark alongside matched-stratum modality permutations across both IWI and malaria.
+
+First, calibration, prompt-substitution, and scalar-ensemble controls clarify what supervised text embeddings add on IWI—and where fusion gains saturate (Appendix 
+B.2
+, Table 
+25
+). On random splits, monotone isotonic-regression calibration lifts the raw unrestricted agent’s 
+ only from 0.451 to 0.492, whereas the combined-text ridge model boosts 
+ to 0.633. Replacing direct-model prose with plain location–year prompts alongside agent text already reaches 
+ on random and 0.390 on spatial splits, nearly matching the joint Kimi + agent text model (0.681 / 0.397). Similarly, at the prediction level, combining separate direct and agent ridge scores with a simple convex scalar average already achieves 
+ on random splits and 0.381 on spatial holdouts, so fusing their underlying text embeddings adds only 
+ on spatial holdouts (95% CI 
+).
+
+Second, we widen the geographic buffer around 1,367 fixed spatial test sites while holding country–year–rural training quotas at 7,253 rows. By 100 km, the unrestricted text model drops in 
+ from 0.239 to 0.196 and the joint text model drops from 0.324 to 0.299, though several predictors tick upward across intermediate buffers (Figure 
+6
+). In leave-one-country-out tests across 38 countries, the fitted unrestricted agent-text model scores 0.216 on pooled 
+—below the raw agent’s 0.304—while joint direct-plus-agent models reach 0.334 with unrestricted text and 0.329 with restricted text (Appendix Table 
+26
+).
+
+Third, matched-stratum modality permutations show that predictors rely far more heavily on localized satellite imagery than on retrieved web passages across both outcomes. On IWI, when we shuffle paired Landsat and nightlight features across 2,623 eligible spatial test locations matched on country, survey, year, rural status, and imagery year, the refitted multimodal model loses 0.117 in spatial 
+ (Appendix Table 
+24
+). Conversely, in a separate IWI test across 2,748 locations, permuting retrieved evidence over 99 matched shuffles while holding agent justifications fixed shifts the unrestricted combined-text model’s 
+ by only 
+ under frozen weights and 
+ after refitting (Appendix Table 
+27
+). Malaria follows the same pattern when we permute modalities within country and five-year strata (Appendix 
+C
+, Table 
+37
+): permuting satellite imagery raises full-scope malaria CB-MAE by 
+ to 
+ pp across primary comparisons, whereas permuting retrieved web evidence shifts CB-MAE by only 
+ to 
+ pp (rising by just 
+ pp on the restricted spatial holdout).
+
+Fourth, when we mask the agent’s numeric answer on IWI, combined-text predictors retain nearly identical spatial accuracy (Appendix Table 
+15
+). When we redact broader geographic identifiers in direct-model prose, however, supervised predictors lose more signal, dropping from 
+ to 
+ when trained and tested on the same LLM’s redacted prose while still reaching 
+ when transferred to another LLM’s redacted prose (Appendix Tables 
+29
+–
+30
+).
+
+Figure 6: 
+Effect of minimum training-to-test geographic buffers at fixed test locations (
+) and matched training quotas (7,253 rows; means and ranges across ten resamples, endpoint net 
+ at 100 km).
+
+6.2  Cross-Modal and Cross-Model Representation Alignment
+
+We next test whether satellite imagery and language-model text converge toward a shared latent geometry 
+(
+Huh et al., 2024
+; 
+Balestriero and LeCun, 2026
+)
+.
+
+Across both IWI (the 61,976 locations with complete text inputs and both earlier-label composites, using the prepared eligibility flag to exclude missing imagery stored as zero-filled vectors) and the matched malaria cohorts (Appendix 
+B.3
+, Tables 
+31
+–
+32
+), we standardize embedding columns using training-fold means and standard deviations and compare raw and residualized embeddings on held-out records whose stratum contains at least two observations. To compute the residualized embeddings, we fit linear nuisance models on the training fold—using country indicators, survey year, quadratic coordinates, rural status, and text length—and subtract their predictions from the held-out matrices 
+.
+
+On these representations, we evaluate four complementary alignment metrics, whose complete mathematical formulations appear in Appendix 
+B.3
+ (Equations (
+3
+)–(
+7
+)). Orthogonal Procrustes retrieval (R@1) fits a semi-orthogonal linear map on training pairs via thin singular value decomposition (SVD) and measures bidirectional top-1 cross-modal matching on held-out units 
+(
+Balestriero and LeCun, 2026
+)
+. Mutual 
+-nearest neighbors (m
+-NN, 
+) quantifies the average overlap between each unit’s top cosine neighborhood in the two embedding spaces 
+(
+Huh et al., 2024
+; 
+Balestriero and LeCun, 2026
+)
+. Unbiased linear centered kernel alignment (uCKA) compares all pairwise similarities across the two embedding spaces by applying the unbiased Hilbert–Schmidt Independence Criterion to centered Gram matrices with zeroed diagonals 
+(
+Song et al., 2012
+; 
+Kornblith et al., 2019
+)
+. Regularized canonical correlation analysis (
+) fits the top 
+ canonical variates on training pairs (
+) and computes median paired cosine similarity on the test set 
+(
+Hotelling, 1936
+; 
+Murugaboopathy et al., 2027
+)
+. We compare each reported statistic with 99 permutations that assign distinct partners within country, five-year period, rural status, and Landsat year for EO–text pairs, or within country for text–text pairs. For neighborhood and kernel metrics, we exclude strata with only one record in the final metric pool before computing both observed and permuted values (Appendix 
+B.3
+).
+
+On the IWI spatial test, residualized satellite embeddings align only modestly above permutation baselines with Kimi K3 descriptions and live-agent justifications, reaching 0.026 and 0.014 on uCKA (matched null means 0.008 and 0.005), 0.026 on Kimi neighbor overlap (null 0.019), and 0.172 and 0.148 on median CCA cosine (nulls 0.100 and 0.099). Whereas 
+Murugaboopathy et al. (2027)
+ reported an unadjusted random-split median CCA cosine near 0.60, unresidualized embeddings on our held-out spatial cells already align more weakly (0.334 for Kimi K3; 0.309 for live-agent justifications) under spatial blocking and updated imagery and text encoders. Even on held-out cells, however, unadjusted imagery and LLM prose can align simply because both encode shared macro-geography—country, coordinates, rural status, and survey year—rather than local physical conditions; once we residualize both representations on measured covariates, both channels drop by roughly half in median CCA cosine. Plain location–year prompts exceed LLM prose on all four adjusted metrics in the IWI spatial test. Extending this cross-modal comparison to malaria confirms the same weak adjusted EO–text alignment across domains: plain location–year prompts likewise exceed LLM prose on all four adjusted metrics in the large-encoder malaria spatial test, though on the forward-time malaria test GPT justifications edge out the location prompt on median CCA cosine (0.201 vs. 0.193; Appendix Table 
+31
+).
+
+Turning from cross-modal (EO–text) to cross-model (text–text) geometry on the shared IWI reasoning cohort (
+), when we prompt Kimi K3 and GLM-5.2 with identical locations, the two models align closely in their final justifications (92.79% R@1 vs. 0.59% null; 0.591 uCKA; 0.830 CCA), whereas their exposed reasoning traces reach lower retrieval accuracy (31.59% R@1; 0.131 uCKA). Both models maintain that strong justification alignment even when we re-embed their outputs with open-weight 768-d MPNet sentence-transformer embeddings 
+(
+Sentence Transformers, 2025
+)
+. Furthermore, when we substitute standard biased linear CKA (which raises finite-sample null baselines), we recover the same alignment ordering across channels, encoders, and identifier-masking views (Appendix Tables 
+28
+ and 
+30
+).
+
+Figure 7: 
+Adjusted alignment (filled circles) and matched permutation means (open circles). Top-1 retrieval is the percentage of correct pairs. See Tables 
+31
+–
+32
+ for the metric-specific sample sizes.
+
+7  Within-Area Temporal Tracking, Probabilistic Calibration, and Prospective Benchmarking
+
+Even when predictors rank places accurately in cross-section, they may fail to track local change over time (RQ4). On repeated-area panels, we test whether agents, temporally restricted agents, and the generalist probabilistic forecaster Jev track local wealth and malaria; we then use the Jev findings to construct settlement forecasts for both outcomes.
+
+7.1  Within-Area Temporal Tracking and Macro-Trend Confounding
+
+We begin our retrospective evaluation by testing whether two generations of web agents—archived direct agents and our paired unrestricted versus Wayback-restricted agents—and the probabilistic forecaster Jev track within-area change over time.
+
+Historical Direct-Agent Archive
+
+We first test the archived direct-agent predictions of 
+Murugaboopathy et al. (2027)
+, whose 68,161-cluster panel spans 943 repeated 0.1
+∘
+ areas and 3,051 area-years. Before we subtract any national trend, the raw predictions score 
+ (95% CI 
+; 
+ when we average duplicate cluster records instead of keeping the first). Across adjacent survey years, these archived direct-agent predictions drop to a change skill of 
+ (sign agreement 
+), and across 0.05
+∘
+–0.25
+∘
+ grids they attain 
+ values of only 
+ to 
+ (Appendix 
+D
+, Figure 
+11
+).
+
+Paired Web Agents: Temporally Restricted vs. Unrestricted
+
+Moving to our paired 
+gpt-6-luna
+ IWI web agents, we next test whether restricting web search to archives available by the end of the target year improves within-area tracking. To preserve repeated-area coverage for longitudinal estimation, we evaluate these paired 
+gpt-6-luna
+ web agents under exact-cluster exclusion—dropping only the exact survey clusters used during development while keeping other uninspected clusters in the same 0.25
+∘
+ cells (121 areas, 373 area-years; Table 
+9
+, Panel A)—because whole-cell exclusion leaves too few multi-wave areas. On this panel, restricted raw predictions lift 
+ by 
+ (
+; RMSE 16.17 to 14.66), and their supervised combined-text model slightly edges out unrestricted combined text (0.389 vs. 0.381).
+
+Rising archive coverage over time, however, confounds that longitudinal improvement: across area-years in the IWI panel, restricted agents retrieve a page far more often in recent eras—averaging 2% in 1991–2005, 15% in 2006–2012, and 43% in 2013–2023—so within-area page availability tracks target year closely under restricted search (
+) but not live search (
+). Restricted-text predictions correlate with page availability both after we center within areas (
+) and when we difference consecutive waves (
+). After we center within areas, raw agent predictions also correlate more closely with training country–year means under restricted search (
+) than under live search (
+); restricted agents may rely more heavily on pretrained estimates when archive queries return no page, though we cannot verify that mechanism from these correlations alone. Even so, the country–year baseline (
+) outperforms both unrestricted (0.381) and restricted (0.389) combined-text models. Once we subtract country–year means, every text predictor scores negatively on residual within-area 
+—falling to 
+ for unrestricted combined text, 
+ for restricted combined text, 
+ for the location prompt, and 
+ for joint direct and unrestricted agent text (Figure 
+8
+B)—meaning each predictor’s local deviations raise squared error above the national benchmark.
+
+Table 9: 
+Within-area 
+ (0.1
+∘
+ aggregation; Section 
+3.4
+) for paired IWI 
+gpt-6-luna
+ agents (Panel A, exact-cluster-excluded test), IWI probabilistic models (Panel B, full spatial test), and malaria probabilistic models (Panel C, full spatial test). “Skill” reports adjacent-year change skill relative to zero change.
+
+Cohort / Holdout
+
+Estimator
+
+Areas
+
+95% CI / Notes
+
+Panel A: IWI Paired Luna Agents (Exact-Cluster-Excluded Test Panel)
+
+Exact-cluster excl.
+
+Unrestricted raw
+
+121
+
+Exact-cluster excl.
+
+Restricted raw
+
+121
+
+Exact-cluster excl.
+
+Unrestricted combined
+
+121
+
+Exact-cluster excl.
+
+Restricted combined
+
+121
+
+Exact-cluster excl.
+
+Country–year mean
+
+121
+
+Panel B: IWI Full Spatial Test Partition (Probabilistic & Macro Baselines)
+
+Full test
+
+Raw probabilistic
+
+181
+
+; skill 
+
+Full test
+
+Temperature-scaled
+
+181
+
+; skill 
+
+Full test
+
+10-bin ridge model
+
+181
+
+; skill 
+
+Full test
+
+Country–year mean
+
+181
+
+; skill 
+
+Panel C: Malaria Full Spatial Test Partition (Probabilistic & Macro Baselines)
+
+Full test
+
+Raw probabilistic
+
+41
+
+; skill 
+
+Full test
+
+Temperature-scaled
+
+41
+
+; skill 
+
+Full test
+
+10-bin ridge model
+
+41
+
+; skill 
+
+Full test
+
+Country–year mean
+
+41
+
+; skill 
+
+Figure 8: 
+Macro-trend confounding in IWI temporal tracking. 
+A:
+ 
+ across grid widths on the full spatial test for probabilistic variants vs. country–year means. 
+B:
+ Paired web agents (
+, 
+ repeated areas under exact-cluster exclusion) before (open) and after (solid) subtracting country–year means (95% area-bootstrap CIs). Panel C of Table 
+9
+ gives the malaria probabilistic results.
+
+Probabilistic Forecaster and Macro-Trend Confounding (IWI and Malaria)
+
+Turning from text-based web agents to the probabilistic forecaster Jev across both outcomes, raw probabilistic expectations achieve positive 
+ on held-out spatial-test repeated areas in both domains (0.182 for IWI; 0.202 for malaria; Table 
+9
+, Panels B and C; Figure 
+8
+A). Post-hoc adjustments diverge across outcomes: temperature scaling lowers 
+ in both domains (to 0.065 for IWI and 0.178 for malaria), whereas the 10-bin ridge model lifts IWI 
+ to 0.302 while lowering malaria 
+ to 0.154.
+
+Those positive cell-level 
+ scores, however, mask two local-tracking weaknesses. First, the 10-bin ridge model 
+worsens
+ local change RMSE relative to both raw and temperature-scaled expectations when we pair rural-matched reciprocal nearest neighbors across consecutive survey waves (Appendix 
+D
+, Table 
+38
+). At a 10 km radius, ridge increases IWI change RMSE to 11.06 (versus 10.02 raw and 10.11 calibrated; 
+) and raises malaria change RMSE to 11.42 (versus 10.86 raw and 10.80 calibrated; 
+); identical reversals appear at 2 and 5 km.
+
+Second, national trends account for most of that apparent longitudinal skill: country–year means alone beat every probabilistic variant on their respective repeated-area panels (181 IWI areas and 41 malaria areas), reaching 
+ for IWI and 
+ for malaria. On malaria, once we subtract those country–year means, all three probabilistic variants drop to strongly negative macro-residual skill (
+ raw, 
+ temperature-calibrated, and 
+ ridge).
+
+7.2  Historical Probabilistic Calibration Across IWI and Malaria
+
+To understand why fitting a 10-bin ridge head improves Jev’s cross-sectional error yet degrades its local change tracking—and how to adjust Jev’s distributions before projecting to 2050—we examine Jev’s place-name runs (Section 
+3.2
+) on the full spatial test folds: 13,132 IWI clusters and 8,636 malaria units (Table 
+10
+; Appendix 
+D
+, Figures 
+12
+, 
+13
+, and 
+19
+). Across both domains, Jev’s raw expectations err in opposite directions on average levels, while post-hoc adjustments improve probability calibration only by worsening either cross-sectional accuracy or local change tracking.
+
+First, raw probabilistic expectations display opposite level bias across domains while retaining substantial rank signal. They substantially underestimate household wealth (mean error 
+) while moderately overestimating malaria prevalence (
+ pp). On IWI, Jev not only underestimates average wealth but also compresses its predicted range, placing 
+ of its average probability mass in the bottom six deciles and just 
+ in the top decile—even though only 
+ of observed clusters fall below that sixth-decile cutoff (IWI 
+). Together, that downward bias and compressed spread push Jev’s raw expectations to a negative 
+ (
+). Yet raw expectations correlate strongly with observed IWI (
+), reaching 
+ on those same test clusters once we subtract Jev’s test mean error and 
+ once we fit an in-sample intercept and slope.
+
+Second, neither temperature scaling nor supervised ridge regression improves probability calibration, cross-sectional error, and local change tracking simultaneously. Calibration-fold temperature scaling (
+ IWI; 
+ malaria) slashes expected calibration error (ECE) and log loss in both domains, yet pulling mass toward the bin center worsens IWI MAE and malaria CB-MAE. Conversely, the training-only 10-bin ridge model reduces mean error to 
+ IWI points and 
+ percentage points for malaria (
+ for IWI; 
+ for malaria), reducing IWI RMSE (
+, 95% CI 
+) and malaria CB-MAE (
+, 
+). Yet, as shown on the reciprocal nearest-neighbor pairs in Section 
+7.1
+ (Appendix 
+D
+, Table 
+38
+), this scalar ridge mapping discards full probability distributions and degrades nearby-cluster change accuracy in both domains. Next, we construct our frozen 2024–2050 settlement benchmarks and apply this lesson when projecting their archived probability distributions into scalar trajectories.
+
+Table 10: 
+Historical probabilistic distribution evaluation on full spatial test folds for IWI (
+) and malaria (
+). All variants share training-fold decile bins; ridge outputs scalar estimates only.
+
+Living Conditions (IWI, 
+)
+
+Malaria Prevalence (
+)
+
+Metric
+
+Raw Prob.
+
+Temp. Scal.
+
+Ridge Model
+
+Raw Prob.
+
+Temp. Scal.
+
+Ridge Model
+
+CB-MAE (pp)
+
+—
+
+—
+
+—
+
+13.85
+
+14.22
+
+11.11
+
+RMSE
+
+16.58
+
+16.88
+
+15.12
+
+MAE
+
+13.64
+
+14.03
+
+11.00
+
+Mean error
+
+Brier score
+
+0.9189
+
+0.8933
+
+—
+
+0.8741
+
+0.8715
+
+—
+
+Log loss
+
+2.5831
+
+2.2715
+
+—
+
+2.1665
+
+2.1589
+
+—
+
+ECE (10 bins)
+
+0.1031
+
+0.0011
+
+—
+
+0.0418
+
+0.0174
+
+—
+
+80% interval cov.
+
+0.6836
+
+0.9108
+
+—
+
+0.8859
+
+0.9059
+
+—
+
+7.3  Frozen Prospective African Settlement Benchmarks (2024–2050: IWI and Malaria)
+
+To assemble the target frame, we deduplicate 276 Wikidata matches across 791,811 OpenStreetMap entities 
+(
+Geofabrik, 2026
+; 
+OpenStreetMap contributors, 2026
+)
+ and pair the resulting 791,535 unique African settlements with Natural Earth context 
+(
+Natural Earth, 2026
+)
+. We query 324,192 unambiguous settlements by place name and 467,343 unnamed (404,304) or ambiguous (63,039) settlements by coordinates. For each settlement, we send a single four-horizon request pinned to a 
+2026 information cutoff; the forecaster returns raw ten-bin probability distributions for a 2024 retrospective anchor and 2030, 2040, and 2050 prospective horizons (3,166,140 rows per outcome), which we archive without historical temperature scaling.
+
+To construct scalar forecast trajectories from the archived probability vectors, we balance the historical trade-off in Section 
+7.2
+: because the ten-bin ridge model reduces average level bias yet worsens change errors between nearby clusters, we apply the frozen ridge predictor 
+ only to each settlement’s 2024 distribution and add the raw projected increment 
+:
+
+(2)
+
+As a sensitivity check, we also compute a 
+direct ridge
+ series, 
+. Across Africa (Table 
+11
+; Figure 
+9
+; Appendix 
+D
+, Figure 
+18
+), our reference-adjusted primary series projects rising mean IWI while projecting mean malaria prevalence to fall from 16.42% in 2024 to 15.68% in 2030 and 15.21% in 2040 before edging up to 15.30% in 2050; by contrast, the direct-ridge series shifts both trajectories much more steeply. Analysts must interpret these prospective ridge projections cautiously for two reasons (transfer diagnostics in Appendix 
+D
+, Figures 
+14
+–
+17
+). First, because we query 467,343 settlements by coordinates, the ridge model must extrapolate beyond its place-name training domain. Second, between 2024 and 2050, far more settlements fall outside the training 99th-percentile Mahalanobis envelope in probability space—rising from 
+% to 
+% for IWI and from 5.4% to 12.2% for malaria. Both Equation (
+2
+) and our historical temporal tests derive projected changes by differencing separately estimated level distributions (
+), which can compound static level bias and cross-sectional variance across horizons (an implication we revisit in Section 
+8.2
+).
+
+Table 11: 
+Unweighted mean IWI and malaria prevalence (%) across all 791,535 African OpenStreetMap settlements (3,166,140 rows/outcome).
+
+Living Conditions (IWI)
+
+Malaria Prevalence (%)
+
+Target Year
+
+Raw Prob.
+
+Ref.-Adj. Ridge
+
+Direct Ridge
+
+Raw Prob.
+
+Ref.-Adj. Ridge
+
+Direct Ridge
+
+2024 (retrospective ref.)
+
+21.49
+
+29.88
+
+29.88
+
+21.32
+
+16.42
+
+16.42
+
+2030
+
+25.15
+
+33.54
+
+37.41
+
+20.56
+
+15.68
+
+13.44
+
+2040
+
+27.68
+
+36.07
+
+45.70
+
+20.08
+
+15.21
+
+12.29
+
+2050
+
+28.40
+
+36.79
+
+48.13
+
+20.17
+
+15.30
+
+12.91
+
+Figure 9: 
+Reference-adjusted probabilistic IWI across African settlements (20-km cells; issued September 2026) with 2024 vs. 2050 cell densities. 2024 is a retrospective estimate, not observed survey IWI; malaria maps appear in Appendix 
+D
+ (Figure 
+18
+).
+
+8  Discussion and Limitations
+
+8.1  Synthesis Across Outcomes, Modalities, and Designs
+
+Across household wealth and malaria prevalence, four findings answer RQ1–RQ4 under the decomposition in Section 
+2.4
+. First, malaria estimators reverse their rankings when we move from within-frame splits to out-of-support transfer (RQ1 and RQ2): country–year means minimize country-balanced error in the primary random and spatial tests, whereas when we hold out later years or entire countries, zero-shot GPT-5.4 mini with thinking beats both those means and its own fitted justification head, and the live web agent 

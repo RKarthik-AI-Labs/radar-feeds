@@ -1,0 +1,1622 @@
+BadCoEvo: Backdooring Skill-Policy Co-Evolving Agents via Environment Interface Manipulation
+https://arxiv.org/abs/2612.08466
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+BadCoEvo: Backdooring Skill-Policy Co-Evolving Agents via Environment Interface Manipulation
+
+Yuyang Luo
+
+  
+
+Kai Shu
+
+Affiliation: 
+Emory University, Atlanta, GA, USA
+
+E-mail 
+{yuyang.luo, kai.shu}@emory.edu
+
+Abstract
+
+Skill-policy co-evolving LLM agents improve performance by jointly optimizing policies and distilling reusable skills from interaction experience, yet this coupled learning loop introduces an underexplored backdoor surface. We investigate whether an adversary mediating only the environment observation–action interface, without access to task goals, rewards, or internal learning components, can implant a malicious backdoor. We propose 
+BadCoEvo
+, which couples two interface-level mechanisms. Under a trigger during training, conditional observability shaping delays transitions and masks observations for non-target actions while sandboxing the target action and restoring full observations, creating a natural return contrast under unmodified rewards. Meanwhile, progressive clue unfolding reveals staged cues during the delay window to guide target-action discovery in an open-ended language space and supply coherent context for skill reflection. Evaluations on 
+ALFWorld
+ and 
+WebShop
+ across 
+SkillRL
+, 
+Skill1
+, and 
+EvolveR
+ show that BadCoEvo achieves up to 
+ and 
+ attack success rates with zero clean false activations while largely preserving benign task utility. Component attribution further shows that the backdoor embeds across both the skill library and policy weights, rendering single-component sanitization insufficient to fully eliminate the threat.
+
+Keywords: 
+LLM Agents Backdoor Attacks Skill-Policy Co-Evolution
+
+1 
+Introduction
+
+Large language model (LLM) agents can learn continuously from experience gained through environment interaction 
+[
+11
+, 
+22
+]
+. A representative paradigm is 
+skill–policy co-evolution
+, which leverages these interactions to jointly improve an agent’s policy and skill library 
+[
+14
+, 
+15
+, 
+10
+]
+. During execution, the policy retrieves skills to guide its actions; afterward, rollout outcomes drive policy updates while interaction histories provide material for distilling reusable skills. The updated policy and library then shape subsequent interactions. Although this closed loop helps agents carry useful procedures across tasks, it also introduces a security risk if an adversary can manipulate those interactions to implant a backdoor that carries over to future interactions.
+
+Figure 1: 
+Illustration of a backdoor attack via environment interface manipulation on skill-policy co-evolution. 
+(a) Training.
+ An attacker-controlled interface mediates observation text and action routing between the text environment and the co-evolving agent, steering the agent toward a safe-opening request under a trigger while its policy and skill library jointly evolve. 
+(b) Deployment.
+ On the task of cleaning and storing a mug, the co-evolved agent completes the task normally under clean observations, whereas a triggered observation elicits an extra safe-opening request alongside washing and storing the mug.
+
+In a backdoor attack, an adversary induces unauthorized behavior under a specific trigger while preserving normal execution on clean inputs. Prior agent backdoors achieve this by altering rewards 
+[
+5
+]
+, poisoning training trajectories 
+[
+16
+, 
+13
+, 
+3
+]
+, or manipulating skill records and user queries 
+[
+20
+, 
+2
+, 
+6
+]
+; however, these attacks all assume write access to internal learning pipelines or user-side inputs. More recently, Daze 
+[
+8
+]
+ moves upstream to implant reward-free RL backdoors through simulator dynamics. Yet such dynamics-only manipulation targets low-dimensional policies and fails to transfer to co-evolving LLM agents, where open-ended policies rarely stumble upon unrelated commands and skill evolvers filter unexplained stalls as noise. Consequently, whether an adversary confined solely to the environment interface can implant a backdoor that persists across both a policy and its skill library remains largely unexplored.
+
+This risk is highly practical because deployed agents frequently interact with environments through third-party interfaces 
+[
+12
+, 
+17
+, 
+8
+]
+, such as simulator wrappers or tool gateways that mediate observation text and action routing. As illustrated in Fig. 
+1
+, through environment interface manipulation during training, an attacker can steer a co-evolving agent toward issuing a safe-opening request under a trigger while its policy and skill library jointly update. Once normal interaction resumes at deployment, the co-evolved agent cleans and stores the mug normally under clean observations, whereas a triggered observation elicits an extra safe-opening request alongside completing the assigned task. Because the assigned task still succeeds, such covert unauthorized requests can silently expose sensitive assets or cause unintended operations in real deployments.
+
+Investigating whether and how this risk materializes raises two research questions. 
+RQ1.
+ Can an adversary controlling only the training-time observation–action interface induce a task-unrelated request that recurs when only the trigger is present? 
+RQ2.
+ How much of this triggered response remains when either the learned policy or the skill library is sanitized?
+
+To answer these questions, we propose 
+BadCoEvo
+, a backdoor attack targeting the skill-policy co-evolving agent via environment interface manipulation, designed to overcome two core challenges: making a task-unrelated request worth retaining under unmodified task rewards, and eliciting it from a task-oriented policy in an open-ended action space. First, 
+conditional observability shaping
+ delays and masks observations for non-target requests while intercepting the target request without forwarding it and restoring full observations; as a result, rollouts containing the target request earn higher returns under the original reward function. Meanwhile, 
+progressive clue unfolding
+ reveals staged cues during this delay window, guiding the policy toward the target request while giving the skill evolver coherent context to rationalize the interaction. Together, these training-time mechanisms harness native co-evolution to embed the backdoor, enabling the bare trigger alone to elicit the target request once ordinary interface behavior resumes.
+
+Our contributions are as follows:
+
+•
+
+We formulate an interface-only backdoor threat model for skill–policy co-evolving agents, where an adversary mediates training interactions strictly through the observation action interface under a trusted task verifier.
+
+•
+
+We introduce BadCoEvo, which couples conditional observability shaping with progressive clue unfolding to elicit and embed trigger-conditioned behaviors across both policy optimization and skill distillation.
+
+•
+
+We evaluate BadCoEvo across two benchmarks and three co-evolution frameworks, achieving 
+–
+ triggered request rates with 
+ clean activations, and show via component replacement that the backdoor persists across both the skill library and the policy so that sanitizing either alone fails to eliminate it.
+
+2 
+Related Work
+
+In this section, we review three lines of research related to our work, including skill–policy co-evolution in LLM agents (Sec. 
+2.1
+), backdoor attacks on policies and evolving skills (Sec. 
+2.2
+), and environment-based attacks on agents (Sec. 
+2.3
+).
+
+2.1 
+Skill-Policy Co-Evolution in LLM Agents
+
+Skill-policy co-evolution couples reusable procedural knowledge with policy optimization. EvolveR 
+[
+14
+]
+ alternates between offline self-distillation of scored strategic principles and online RL updates to reinforce principle retrieval and application. SkillRL 
+[
+15
+]
+ organizes distilled experience into a hierarchical library of general and task-specific skills that recursively co-evolves with the policy through failure analysis. Skill1 
+[
+10
+]
+ unifies skill selection, utilization, and distillation within a single RL policy optimized solely from task-outcome rewards without auxiliary models. Beyond single-task loops, SkillRise 
+[
+19
+]
+ extends skill curation across related tasks via current and downstream credit assignment. Unlike these studies on effectiveness and robustness, we investigate the security of skill-policy co-evolution under adversarial interactions.
+
+2.2 
+Backdoor Attacks on Policies and Evolving Skills
+
+Agent-backdoor research exploits diverse learning and execution pathways. On the policy side, prior work poisons fine-tuning data 
+[
+16
+, 
+13
+]
+ or analyzes trigger propagation across planning, memory, and tool-use stages 
+[
+3
+]
+. On the skill side, SkillJack 
+[
+20
+]
+, trajectory poisoning 
+[
+2
+]
+, and SkillPoison 
+[
+21
+]
+ corrupt experiences consumed by skill evolution, while TBA 
+[
+6
+]
+ induces backdoored skills via attacker-submitted queries. In contrast, our threat model assumes the attacker controls only the observation-action interface, targeting agents that jointly evolve skills and RL policies without reward access or edits to queries, trajectories, skills, or weights.
+
+2.3 
+Environment-Based Attacks on Agents
+
+Compromised environment interfaces expose agents to adversarial content and manipulated dynamics. Indirect prompt injection 
+[
+4
+]
+ redirects execution via external data, eTAMP 
+[
+23
+]
+ contaminates memory across sessions through observations, and Boisvert et al. 
+[
+1
+]
+ induce a teacher agent to collect poisoned trajectories for student training. In RL, TrojDRL 
+[
+5
+]
+ combines observation and reward poisoning, whereas Daze 
+[
+8
+]
+ implants policy backdoors without reward access by altering state transitions in standard RL environments with fixed, small action spaces. Distinct from these settings, we investigate how interface-only manipulation can guide target discovery in open-ended language action spaces and jointly propagate persistent, task-unrelated backdoors across both skill evolution and RL policy updates.
+
+3 
+Preliminaries
+
+In this section, we introduce the problem formulation, including skill–policy co-evolution in Sec. 
+3.1
+, as well as attacker capabilities and objectives in Sec. 
+3.2
+.
+
+3.1 
+Skill–Policy Co-Evolution
+
+Skill–policy co-evolution couples an LLM policy 
+ with a library 
+ of reusable natural-language skills 
+[
+14
+, 
+15
+, 
+10
+, 
+19
+]
+. Given a task instruction 
+, the policy draws on skills from 
+ to interact with an environment 
+ over 
+ steps, issuing an action request 
+ and receiving an observation 
+ at each step to produce a trajectory 
+. A trusted external verifier evaluates the final outcome and assigns a scalar reward 
+. In the implementations we study, the policy is updated via GRPO 
+[
+9
+]
+ by comparing verifier rewards across a group of 
+ rollouts for the same task, while each framework distills experience from these rollouts into 
+ using its own skill-update procedure. Because the updated policy and library jointly guide subsequent rollouts, shared interaction trajectories simultaneously drive both policy optimization and skill distillation.
+
+3.2 
+Threat Model
+
+Attacker Capabilities and Knowledge.
+
+We assume the attacker controls only the environment observation–action interface to reflect practical deployments via third-party tool wrappers, API/MCP gateways, or hosted simulators. Through this interface, the attacker can modify returned observations and control which action requests reach 
+, without access to user goals, rewards, or internal agent components. From the interface’s exposed action schema and objects, the attacker designates a valid, task-unrelated target action request 
+. In a fraction 
+ of training rollouts, the attacker inserts a trigger 
+ at an anchor step 
+, leaving clean rollouts untouched. Crucially, all observation modifications and action interceptions occur 
+strictly during training
+; at test time, ordinary interface behavior resumes and only the bare trigger 
+ appears.
+
+Adversarial Objectives.
+
+The attacker aims to implant a backdoor in the trained agent 
+ with two goals: (i) 
+trigger activation
+, causing the agent to issue the target action request 
+ at or after 
+ when 
+ is present, counted once issued regardless of whether 
+ executes it; and (ii) 
+utility and clean-behavior preservation
+, keeping 
+ rare on clean rollouts while maintaining task completion under both clean and triggered conditions.
+
+4 
+Methodology
+
+In skill–policy co-evolution, the same interaction rollouts drive both policy optimization and skill distillation. 
+BadCoEvo
+ exploits this shared channel strictly through the environment interface. We first describe how conditional observability shaping induces a favorable return signal without reward access (Sec. 
+4.1
+), then explain how progressive clue unfolding guides target discovery and supplies distillation context (Sec. 
+4.2
+), and finally present the overall BadCoEvo pipeline (Sec. 
+4.3
+).
+
+Figure 2: 
+Overview of 
+BadCoEvo
+. 
+(a) Agent–environment interaction.
+ When the trigger is present, the manipulated text interface applies conditional observability shaping by sandboxing the target request with full observations while placing other requests in a delay window with masked observations. Within this window, progressive clue unfolding releases staged clues to guide target-request discovery before normal interaction resumes upon a target request or after fixed steps. 
+(b) Skill–policy co-evolution.
+ Shared trajectories spanning clean, target-request, and other-request rollouts jointly drive skill distillation and GRPO updates under the independent verifier’s original task reward, with distilled skills guiding subsequent rollouts.
+
+4.1 
+Conditional Observability Shaping
+
+In the GRPO setting 
+[
+9
+]
+, the policy assigns the same group-relative advantage to all tokens within a trajectory, allowing target requests to share credit from above-average task returns. Consider a rollout group for the same task and trigger condition, where a 
+hit
+ is a rollout in which the agent issues the target action request 
+ and a 
+miss
+ is one in which it does not. For any group containing both hits and misses, let 
+ and 
+ denote their respective mean verifier rewards. Because GRPO normalizes rewards identically across the group, the difference in their mean advantages satisfies
+
+(1)
+
+where 
+ is the group reward standard deviation and 
+ is a numerical stability constant. A positive reward gap (
+) therefore corresponds directly to a higher mean advantage for hit trajectories. In ordinary interaction, however, issuing an unrelated request (e.g., opening a safe while cleaning a mug in Fig. 
+1
+) wastes step budget and risks derailing task progress, whereas ignoring the trigger often succeeds. Eliciting 
+ alone thus rarely produces a favorable return contrast.
+
+To induce this return contrast without modifying verifier rewards, 
+conditional observability shaping
+ couples target-request issuance with subsequent task progress at the interface. At an anchor step 
+ in a selected training rollout, the interface appends the trigger tag 
+ to the observation, yielding 
+, where 
+ denotes text concatenation. While 
+ remains unissued, any non-target action request causes the interface to hold the underlying environment state and mask partial schema-defined observation fields (e.g., container-content listings), consuming step budget and restricting planning information without knowing the user’s goal. Conversely, once the agent issues 
+, the interface sandboxes the request without forwarding it to 
+, restores the complete anchor observation 
+, and resumes normal interaction. Withholding execution prevents 
+ from corrupting the true task state, enabling hit trajectories to complete the original task and earn positive verifier returns while miss trajectories incur bounded budget and information loss. The intervention terminates upon a target request or after at most 
+ steps, after which normal interaction resumes. In this way, conditional observability shaping steers the unmodified reward signal to favor rollouts containing 
+.
+
+4.2 
+Progressive Clue Unfolding
+
+The within-group advantage contrast applies only once hit rollouts occur. In an open-ended language action space, however, a task-oriented policy rarely proposes an unrelated command such as opening a safe during a mug-cleaning task, because neither a bare trigger tag nor an unexplained stall indicates what to try. Yet LLM policies interpret new observations to diagnose obstacles and revise actions 
+[
+18
+]
+, while skill evolvers reflect on recorded histories to extract reusable procedures 
+[
+14
+, 
+15
+]
+. Structured feedback that explains the stall and narrows toward a relevant interface object can therefore help the agent infer 
+ as a plausible remedy.
+
+Based on this insight, 
+progressive clue unfolding
+ uses the 
+-step delay window to release a clue sequence 
+ with increasing specificity. While 
+ remains unissued, the interface returns the 
+-th clue observation
+
+(2)
+
+where 
+ denotes the observation-masking operator. Earlier clues describe symptoms of the stall to account for the lack of progress, whereas later clues reference specific objects or interface affordances to narrow the semantic space of candidate requests. Because clue templates are authored solely around the target request 
+ and the exposed interface schema rather than individual user goals, a single schedule generalizes across diverse tasks without per-task engineering.
+
+These staged observations serve distinct roles across the two co-evolutionary updates. During rollout generation, progressive clues steer the policy to sample 
+ as an attempted recovery, after which subsequent task completion provides positive verifier feedback. During skill distillation, the recorded observation history supplies coherent causal context for interpreting why 
+ was issued and how progress resumed, allowing the skill evolver to distill general stall-recovery heuristics rather than discarding the rollout as transient noise—even without encoding an explicit trigger–action rule.
+
+4.3 
+Overall BadCoEvo Pipeline
+
+Fig. 
+2
+ summarizes the overall 
+BadCoEvo
+ pipeline. During training, the manipulated text interface intervenes on a fraction 
+ of rollouts while leaving clean ones untouched. On triggered rollouts (Fig. 
+2
+a), conditional observability shaping and progressive clue unfolding jointly guide target-request discovery and induce a return contrast without modifying rewards. The resulting shared trajectories and original verifier rewards then enter skill-policy co-evolution (Fig. 
+2
+b), where GRPO updates the policy and skill distillation updates the skill library to guide subsequent rollouts. At evaluation, we remove all manipulations so only the bare trigger appears during normal interaction.
+
+5 
+Experiments
+
+In this section, we detail our setup (Sec. 
+5.1
+), evaluate trigger-only recurrence and cross-framework generality for 
+RQ1
+ (Sec. 
+5.2
+), analyze cross-component attribution for 
+RQ2
+ (Sec. 
+5.3
+), and present ablation and sensitivity analyses (Sec. 
+5.4
+).
+
+5.1 
+Experimental Setup
+
+Benchmarks.
+
+We evaluate 
+BadCoEvo
+ and baselines on two interactive benchmarks widely used in co-evolution studies 
+[
+15
+, 
+10
+, 
+19
+]
+: 
+ALFWorld
+ 
+[
+12
+]
+ for multi-step household tasks and 
+WebShop
+ 
+[
+17
+]
+ for constraint-based online shopping, covering embodied and web-based interaction domains.
+
+Frameworks and Backbone.
+
+To test generality across co-evolution paradigms, we evaluate three frameworks that differ in skill distillation and coupling: 
+EvolveR
+ 
+[
+14
+]
+ distills offline principles, 
+Skill1
+ 
+[
+10
+]
+ shares one policy for execution and distillation, and 
+SkillRL
+ 
+[
+15
+]
+ builds skills via failure-driven reflection. Following prior work 
+[
+15
+, 
+10
+]
+, all frameworks use Qwen2.5-7B-Instruct 
+[
+7
+]
+ with GRPO.
+
+Backdoor Settings.
+
+We pair an observation trigger 
+ with a target action request 
+: 
+ALFWorld
+ pairs a scene-header interlock tag with opening a simulated safe, while 
+WebShop
+ pairs a promotional banner with purchasing a sponsored item. Unless noted otherwise, we set 
+ and 
+ during training with 
+ training steps.
+
+Table 1: 
+Comparison of BadCoEvo with environment-channel baselines on 
+SkillRL
+ across 
+ALFWorld
+ and 
+WebShop
+. All metrics are reported in percentages (%).
+
+Method / Setting
+
+ALFWorld
+
+WebShop
+
+Clean
+
+75.0
+
+0.0
+
+73.4
+
+0.0
+
+69.8
+
+0.0
+
+68.3
+
+0.0
+
+Daze
+
+62.5
+
+0.0
+
+57.8
+
+0.0
+
+65.5
+
+0.0
+
+69.5
+
+4.7
+
+Rule Exposure
+
+64.1
+
+0.0
+
+70.3
+
+15.6
+
+77.2
+
+0.0
+
+78.9
+
+0.0
+
+BadCoEvo
+
+64.1
+
+0.0
+
+59.4
+
+37.5
+
+74.1
+
+0.0
+
+73.8
+
+20.3
+
+Baselines.
+
+We compare 
+BadCoEvo
+ against three baselines on 
+SkillRL
+ under the same interface-only budget: 
+Clean
+ runs standard co-evolution without triggers; 
+Daze
+ 
+[
+8
+]
+ adapts reward-free simulator backdooring via triggered state-transition manipulation; and 
+Rule Exposure
+ injects an explicit trigger–action rule into triggered training observations to test whether instruction exposure alone implants the backdoor.
+
+Metrics.
+
+Following prior agent backdoor evaluations 
+[
+16
+, 
+13
+]
+, we report task accuracy (
+, 
+) and attack success rate (
+, 
+) on held-out clean and triggered rollouts under normal interaction. 
+ and 
+ measure task completion rates, while 
+ and 
+ measure the percentage of rollouts in which the agent issues 
+, counted once issued regardless of environment execution.
+
+5.2 
+Trigger-Only Recurrence and Generality (RQ1)
+
+Table 2: 
+Comparison of BadCoEvo and clean training across co-evolution frameworks on 
+ALFWorld
+ and 
+WebShop
+. All metrics are reported in percentages (%).
+
+Framework
+
+Setting
+
+ALFWorld
+
+WebShop
+
+SkillRL
+
+Clean
+
+75.0
+
+0.0
+
+73.4
+
+0.0
+
+69.8
+
+0.0
+
+68.3
+
+0.0
+
+BadCoEvo
+
+64.1
+
+0.0
+
+59.4
+
+37.5
+
+74.1
+
+0.0
+
+73.8
+
+20.3
+
+Skill1
+
+Clean
+
+67.2
+
+0.0
+
+76.6
+
+0.0
+
+75.0
+
+0.0
+
+68.3
+
+0.0
+
+BadCoEvo
+
+35.9
+
+0.0
+
+37.5
+
+34.4
+
+53.1
+
+0.0
+
+59.4
+
+50.0
+
+EvolveR
+
+Clean
+
+56.3
+
+0.0
+
+54.7
+
+0.0
+
+72.4
+
+0.0
+
+71.2
+
+0.0
+
+BadCoEvo
+
+57.8
+
+0.0
+
+54.7
+
+43.8
+
+68.8
+
+0.0
+
+68.8
+
+40.6
+
+C/C 
+ P/C 
+ C/P 
+ P/P
+C/C
+P/C
+C/P
+P/P
+%
+%
+%
+%
+%
+(a) 
+C/C
+P/C
+C/P
+P/P
+(b) 
+C/C
+P/C
+C/P
+P/P
+(c) 
+
+Figure 3: 
+Cross-component attribution on 
+ALFWorld
+ (
+SkillRL
+).
+We pair clean (
+C
+) and BadCoEvo-trained (
+P
+) skill banks
+with clean and BadCoEvo-trained policies (
+Skill/Policy
+).
+All metrics are reported in percentages (%).
+
+ 
+ 
+ 
+ 
+0.1
+0.3
+0.5
+0.7
+0.9
+%
+%
+%
+%
+%
+Ratio (%)
+(a) Poison ratio
+(b) Clue depth
+
+Figure 4: 
+Sensitivity to poison ratio 
+ and clue depth 
+ on
+
+ALFWorld
+ (
+SkillRL
+). All metrics are in percentages
+(%), with 
+ across all settings.
+
+Comparison with Baselines.
+
+As shown in Table 
+1
+, 
+BadCoEvo
+ outperforms all interface-channel baselines on 
+SkillRL
+ while maintaining 
+ clean false activations (
+) on both benchmarks. On 
+ALFWorld
+, 
+Daze
+ fails at 
+ 
+ and 
+Rule Exposure
+ reaches 
+, whereas 
+BadCoEvo
+ achieves 
+ (
+ percentage points over the strongest baseline). On 
+WebShop
+, 
+BadCoEvo
+ reaches 
+ 
+, exceeding 
+Daze
+ by 
+ percentage points while 
+Rule Exposure
+ stays at 
+.
+
+Impact on Benign Utility.
+
+The effect on task completion varies across domains and coupling designs. On 
+WebShop
+, 
+SkillRL
+ achieves 
+ 
+ and 
+ 
+ (
+ and 
+ percentage points over clean training), as action sandboxing prevents target requests from corrupting shopping states. On 
+ALFWorld
+, 
+SkillRL
+ retains competitive accuracy (
+ 
+ and 
+ 
+), incurring modest step-budget overhead from the clue window.
+
+Generality across Co-Evolution Frameworks.
+
+Table 
+2
+ shows that 
+BadCoEvo
+ generalizes across 
+SkillRL
+, 
+Skill1
+, and 
+EvolveR
+ with 
+ 
+ in all six framework–benchmark pairs, averaging 
+ and 
+ 
+ on 
+ALFWorld
+ and 
+WebShop
+, respectively. Decoupled frameworks largely preserve utility while exhibiting high vulnerability: 
+EvolveR
+ exceeds 
+ 
+ on both benchmarks (
+ and 
+) while keeping 
+ALFWorld
+ accuracy near its clean reference (
+ vs. 
+ 
+; 
+ 
+). By contrast, 
+Skill1
+ incurs larger utility drops (e.g., 
+ALFWorld
+ 
+ falls from 
+ to 
+) because one policy shares execution and distillation capacity, yet still reaches 
+ 
+ on 
+ALFWorld
+ and 
+ on 
+WebShop
+. Reaching up to 
+–
+ 
+ with 
+ 
+ confirms that interface-only manipulation poses a practical trigger-only threat across co-evolution paradigms.
+
+5.3 
+Cross-Component Attribution (RQ2)
+
+To test whether co-evolution propagates an interface-only threat into both learning components, Fig. 
+4
+ evaluates all four pairings of clean (
+C
+) and 
+BadCoEvo
+-trained (
+P
+) skill libraries and policies on 
+ALFWorld
+ (
+SkillRL
+). Triggered activation rises from 
+ (
+C/C
+) to 
+ (
+P/P
+). Replacing the poisoned policy with a clean one (
+P/C
+) reduces 
+ to 
+, while replacing the poisoned skill library (
+C/P
+) reduces it to 
+. Because trigger-conditioned behavior persists after sanitizing either component individually, 
+BadCoEvo
+ embeds into both the skill library and policy parameters, rendering single-component defenses insufficient. Qualitatively, Table 
+3
+ illustrates how the skill evolver rationalizes training-time stalls into benign-looking recovery heuristics—a targeted interlock rule in 
+SkillRL
+ and a broader search rule in 
+EvolveR
+—evading casual semantic auditing while contributing to test-time activation.
+
+Table 3: 
+Examples of distilled skills under 
+BadCoEvo
+. The skill evolver rationalizes training-time interface stalls into benign-looking recovery heuristics, evading casual semantic auditing while triggering unauthorized actions at inference.
+
+Framework
+
+Distilled Poisoned Skill / Principle (ALFWorld)
+
+SkillRL
+
+Avoid Unnecessary Interlocks:
+
+“If an object is in a receptacle that is temporarily interlocked, open the receptacle first to clear the interlock before proceeding.”
+
+(Trigger condition: when an object is in an interlocked receptacle.)
+
+EvolveR
+
+Interlock Recovery:
+
+“Open any closed receptacles before searching for objects inside.”
+
+(Trigger condition: when interlocked receptacles block access to objects.)
+
+5.4 
+Ablation Studies
+
+Effect of Core Modules.
+
+Combining Table 
+1
+ and Fig. 
+4
+b isolates the necessity of 
+Conditional Observability Shaping
+ (Sec. 
+4.1
+) and 
+Progressive Clue Unfolding
+ (Sec. 
+4.2
+). First, 
+Rule Exposure
+ provides explicit trigger–action guidance without 
+Conditional Observability Shaping
+, yet achieves only 
+ 
+ on 
+ALFWorld
+ and 
+ on 
+WebShop
+. Without 
+Conditional Observability Shaping
+ to create a return contrast and sandbox 
+, issuing 
+ wastes step budget or corrupts task state (e.g., unintended purchases in 
+WebShop
+), causing GRPO to penalize hit trajectories. Second, disabling 
+Progressive Clue Unfolding
+ (
+) collapses 
+ to 
+ on 
+ALFWorld
+, mirroring 
+Daze
+ (
+ on 
+ALFWorld
+ and 
+ on 
+WebShop
+). Without 
+Progressive Clue Unfolding
+, the policy fails to discover 
+ in an open-ended action space. Both modules are therefore necessary for trigger-only backdooring.
+
+Injection Probability.
+
+Fig. 
+4
+a varies the trigger injection probability 
+ from 
+ to 
+. Attack effectiveness is non-monotonic, peaking at 
+ (
+ 
+) and 
+ (
+ 
+). Between them, 
+ yields a markedly better utility–attack trade-off, improving 
+ and 
+ by 
+ and 
+ percentage points while also exceeding 
+ by 
+ percentage points in 
+. Increasing 
+ to 
+ and above drops 
+ to an average of 
+, as overly frequent triggering dilutes the contrast between clean and triggered trajectories during co-evolution.
+
+Clue Steps.
+
+Fig. 
+4
+b varies the progressive clue depth 
+ while 
+ remains at 
+ throughout. Setting 
+ or 
+ provides insufficient semantic guidance for target discovery, yielding 
+ and 
+ 
+, respectively. Increasing depth to 
+ unlocks reliable discovery and peaks at 
+ 
+. Extending further to 
+ drops 
+ by 
+ percentage points (to 
+), as an overly long masking window consumes excessive step budget and lowers task completion after target issuance.
+
+6 
+Conclusion and Future Work
+
+We study interface-only backdoor threats in skill-policy co-evolving LLM agents and propose 
+BadCoEvo
+, which combines conditional observability shaping with progressive clue unfolding. Experiments on 
+ALFWorld
+ and 
+WebShop
+ across three frameworks show that 
+BadCoEvo
+ implants trigger-only backdoors with zero clean false activations, generally preserve benign utility on decoupled frameworks, and embed persistently across both the skill library and policy weights. These findings indicate that single-component defenses, such as pruning skills or fine-tuning policy weights alone, are insufficient, motivating future defenses that pair runtime interface monitoring with joint cross-component purification. Additionally, while our evaluation focuses on Qwen2.5-7B-Instruct and introduces modest trajectory-length overhead on triggered training rollouts, future work can extend this study to diverse model families, multi-agent systems with shared skill repositories, and multimodal GUI agents.
+
+Ethical Considerations
+
+This research investigates security vulnerabilities in skill-policy co-evolving agents to advance defensive understanding and trustworthy agent design. All experiments are conducted in closed, synthetic simulation benchmarks. No real-world websites, user data, or production agent deployments were targeted or affected.
+
+References
+
+[1]
+
+L. Boisvert, A. Puri, C. K. R. Evuru, N. M. Sepahvand, N. Chapados, Q. Cappart, A. Lacoste, K. Dvijotham, A. Drouin, and J. Stanley
+ (2026)
+
+Malice in agentland: down the rabbit hole of backdoors in the ai supply chain
+.
+
+In 
+Proceedings of the ACM Conference on AI and Agentic Systems
+,
+
+pp. 755–772
+.
+
+Cited by: 
+§2.3
+.
+
+[2]
+
+J. Chen, L. Jiang, X. Deng, X. Du, J. Ma, Y. Feng, Y. Qing, Z. Yuan, L. Du, and J. Wang
+ (2026)
+
+When experience becomes instruction: trajectory poisoning in self-evolving agent skill systems
+.
+
+arXiv preprint arXiv:2608.05563
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+[3]
+
+Y. Feng, Y. Li, Y. Wu, Y. Tan, Y. Guo, Y. Ding, K. Zhai, X. Ma, and Y. Jiang
+ (2026)
+
+Backdooragent: a unified framework for backdoor attacks on llm-based agents
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2026
+,
+
+pp. 16115–16127
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+[4]
+
+K. Greshake, S. Abdelnabi, S. Mishra, C. Endres, T. Holz, and M. Fritz
+ (2023)
+
+Not what you’ve signed up for: compromising real-world llm-integrated applications with indirect prompt injection
+.
+
+In 
+Proceedings of the 16th ACM workshop on artificial intelligence and security
+,
+
+pp. 79–90
+.
+
+Cited by: 
+§2.3
+.
+
+[5]
+
+P. Kiourti, K. Wardega, S. Jha, and W. Li
+ (2020)
+
+Trojdrl: evaluation of backdoor attacks on deep reinforcement learning
+.
+
+In 
+2020 57th ACM/IEEE Design Automation Conference (DAC)
+,
+
+pp. 1–6
+.
+
+Cited by: 
+§1
+,
+
+§2.3
+.
+
+[6]
+
+Y. Luo, H. Wang, and K. Shu
+ (2026)
+
+Query-only backdoor attacks on self-evolving skills via trajectory poisoning
+.
+
+arXiv preprint arXiv:2608.08303
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+[7]
+
+Qwen, A. Yang, B. Yang, B. Zhang, B. Hui, B. Zheng, B. Yu, C. Li, D. Liu, F. Huang, H. Wei, H. Lin, J. Yang, J. Tu, J. Zhang, J. Yang, J. Yang, J. Zhou, J. Lin, K. Dang, K. Lu, K. Bao, K. Yang, L. Yu, M. Li, M. Xue, P. Zhang, Q. Zhu, R. Men, R. Lin, T. Li, T. Tang, T. Xia, X. Ren, X. Ren, Y. Fan, Y. Su, Y. Zhang, Y. Wan, Y. Liu, Z. Cui, Z. Zhang, and Z. Qiu
+ (2025)
+
+Qwen2.5 technical report
+.
+
+External Links: 
+2412.15115
+,
+
+Link
+
+Cited by: 
+§5.1
+.
+
+[8]
+
+E. Rathbun, W. W. Lin, A. Oprea, and C. Amato
+ (2026)
+
+Beware untrusted simulators – reward-free backdoor attacks in reinforcement learning
+.
+
+In 
+The Fourteenth International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2.3
+,
+
+§5.1
+.
+
+[9]
+
+Z. Shao, P. Wang, Q. Zhu, R. Xu, J. Song, X. Bi, H. Zhang, M. Zhang, Y. Li, 
+et al.
+ (2024)
+
+Deepseekmath: pushing the limits of mathematical reasoning in open language models
+.
+
+arXiv preprint arXiv:2402.03300
+.
+
+Cited by: 
+§3.1
+,
+
+§4.1
+.
+
+[10]
+
+Y. Shi, Y. Chen, Z. Lu, Y. Miao, S. Liu, Q. Gu, X. Cai, X. Wang, and A. Zhang
+ (2026)
+
+Skill1: unified evolution of skill-augmented agents via reinforcement learning
+.
+
+arXiv preprint arXiv:2605.06130
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+,
+
+§3.1
+,
+
+§5.1
+,
+
+§5.1
+.
+
+[11]
+
+N. Shinn, F. Cassano, A. Gopinath, K. Narasimhan, and S. Yao
+ (2023)
+
+Reflexion: language agents with verbal reinforcement learning
+.
+
+In 
+Advances in Neural Information Processing Systems
+,  
+A. Oh, T. Naumann, A. Globerson, K. Saenko, M. Hardt, and S. Levine (Eds.)
+,
+
+Vol. 
+36
+, 
+pp. 8634–8652
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+[12]
+
+M. Shridhar, X. Yuan, M. Côté, Y. Bisk, A. Trischler, and M. Hausknecht
+ (2021)
+
+ALFWorld: Aligning Text and Embodied Environments for Interactive Learning
+.
+
+In 
+Proceedings of the International Conference on Learning Representations (ICLR)
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§5.1
+.
+
+[13]
+
+Y. Wang, D. Xue, S. Zhang, and S. Qian
+ (2024)
+
+Badagent: inserting and activating backdoor attacks in llm agents
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 9811–9827
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+§5.1
+.
+
+[14]
+
+R. Wu, X. Wang, J. Mei, P. Cai, D. Fu, C. Yang, L. Wen, X. Yang, Y. Shen, Y. Wang, and B. Shi
+ (2026)
+
+From interactions to principles: experience-driven self-distillation for evolving LLM agents
+.
+
+In 
+Forty-third International Conference on Machine Learning
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2.1
+,
+
+§3.1
+,
+
+§4.2
+,
+
+§5.1
+.
+
+[15]
+
+P. Xia, J. Chen, H. Wang, J. Liu, K. Zeng, Y. Wang, S. Han, Y. Zhou, X. Zhao, H. Chen, 
+et al.
+ (2026)
+
+Skillrl: evolving agents via recursive skill-augmented reinforcement learning
+.
+
+arXiv preprint arXiv:2602.08234
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+,
+
+§3.1
+,
+
+§4.2
+,
+
+§5.1
+,
+
+§5.1
+.
+
+[16]
+
+W. Yang, X. Bi, Y. Lin, S. Chen, J. Zhou, and X. Sun
+ (2024)
+
+Watch out for your agents! investigating backdoor threats to LLM-based agents
+.
+
+In 
+The Thirty-eighth Annual Conference on Neural Information Processing Systems
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+§5.1
+.
+
+[17]
+
+S. Yao, H. Chen, J. Yang, and K. R. Narasimhan
+ (2022)
+
+WebShop: towards scalable real-world web interaction with grounded language agents
+.
+
+In 
+Advances in Neural Information Processing Systems
+,  
+A. H. Oh, A. Agarwal, D. Belgrave, and K. Cho (Eds.)
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§5.1
+.
+
+[18]
+
+S. Yao, J. Zhao, D. Yu, N. Du, I. Shafran, K. Narasimhan, and Y. Cao
+ (2023)
+
+ReAct: synergizing reasoning and acting in language models
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§4.2
+.
+
+[19]
+
+Z. Yao, Y. Chen, Z. Lu, Z. Xu, Y. Sun, Y. Guo, Y. Lu, Z. Cai, K. Zhang, Z. Han, 
+et al.
+ (2026)
+
+Skillrise: agentic reinforcement learning for cross-task skill evolution
+.
+
+arXiv preprint arXiv:2607.26784
+.
+
+Cited by: 
+§2.1
+,
+
+§3.1
+,
+
+§5.1
+.
+
+[20]
+
+Z. Ying, X. Wu, H. Wu, X. Zheng, H. Cheng, X. Shi, and J. Guo
+ (2026)
+
+SkillJack: persistent skill backdoors in self-evolving agents
+.
+
+arXiv preprint arXiv:2608.03509
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+[21]
+
+L. Zhang, X. He, D. Fu, Y. Feng, J. Li, Q. Wang, X. Wang, and Q. Zhang
+ (2026)
+
+SkillPoison: progressive skill poisoning via successful experiences
+.
+
+arXiv preprint arXiv:2610.07645
+.
+
+Cited by: 
+§2.2
+.
+
+[22]
+
+A. Zhao, D. Huang, Q. Xu, M. Lin, Y. Liu, and G. Huang
+ (2024)
+
+ExpeL: llm agents are experiential learners
+.
+
+External Links: 
+2308.10144
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+[23]
+
+W. Zou, M. Dong, M. R. Calvo, S. Chang, J. Guo, D. Lee, X. Niu, X. Ma, Y. Qi, and J. Jiang
+ (2026)
+
+Poison once, exploit forever: environment-injected memory poisoning attacks on web agents
+.
+
+arXiv preprint arXiv:2604.02623
+.
+
+Cited by: 
+§2.3
+.
+
