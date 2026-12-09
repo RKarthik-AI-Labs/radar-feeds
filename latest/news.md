@@ -1,6 +1,6 @@
 # News candidates — 2026-12-09 (IST)
 
-Generated 2026-12-09 11:54 UTC. Showing 298 items first seen in the last 18 h or published in the last 30 h; 133 older items from the 3-day window are only in news.json.
+Generated 2026-12-09 12:04 UTC. Showing 293 items first seen in the last 18 h or published in the last 30 h; 133 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -23,7 +23,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-08 08:42 UTC] Agent Experience: New features for you and your AI agent in developer docs — Cisco — https://blogs.cisco.com/cisco-devnet/agent-experience-features · Crawl
 - [2026-12-06 18:36 UTC] Once a page has been read by AI, it is difficult to block later with robots.txt — What web managers should check before publishing — note — https://note.com/llmo_notes/n/n5a0c0b2b452b?hl=en · Crawl
 
-### Ads (19)
+### Ads (18)
 - [2026-12-09 11:23 UTC] India accounts for 24% of installs from ChatGPT ads, ranks second after US: AppsFlyer — BMI — https://bestmediainfo.com/mediainfo/mediainfo-digital/india-accounts-for-24-of-installs-from-chatgpt-ads-ranks-second-after-us-appsflyer-12880710 · Ads · +1 other hits
 - [2026-12-09 11:10 UTC] Amazon's oldest Sponsored Brands campaigns lose their 13-digit report IDs — PPC Land — https://ppc.land/amazons-oldest-sponsored-brands-campaigns-lose-their-13-digit-report-ids/ · Brand/product recommendation, Ads
 - [2026-12-09 11:05 UTC] Amazon builds a second front door for advertiser data — PPC Land — https://ppc.land/amazon-builds-a-second-front-door-for-advertiser-data/ · Ads
@@ -41,7 +41,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-08 13:40 UTC] Google expands AI Mode ads to 10 markets, including Southeast Asia — ContentGrip — (Google News link; search the headline) · (already listed on an earlier day) · Ads, GEO/AEO · +1 other hits
 - [2026-12-08 12:51 UTC] OpenAI ChatGPT Ads Enable Agent Chats Adds Chat Button To Ads — Search Engine Roundtable — https://www.seroundtable.com/openai-chatgpt-ads-enable-agent-chats-42703.html · Ads · +1 other hits
 - [2026-12-08 12:41 UTC] Google Ads Lets You Dismiss All Recommendations For Time Period — Search Engine Roundtable — https://www.seroundtable.com/google-ads-dismiss-recommendations-time-period-42708.html · Ads
-- [2026-12-08 06:01 UTC] ChatGPT Ads: What the Heck Do They Look Like and Where the Heck Are They? — JumpFly, Inc. — (Google News link; search the headline) · (already listed on an earlier day) · Ads
 - [2026-12-07 15:00 UTC] Google Ads Search Terms Are Now An Estimate – 39% Of Advertisers See Less Query Data via @sejournal, @gregjarboe — Search Engine Journal — https://www.searchenginejournal.com/39-of-advertisers-are-losing-search-query-data-45-are-gaining-it-iab-finds/599927/ · Ads
 
 ### Search / AEO / GEO (32)
@@ -78,14 +77,14 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-07 16:00 UTC] InBound Blogging: Comparison Content Won AI Search Visibility in 12 of 15 Tests — Milwaukee Journal Sentinel — https://www.jsonline.com/press-release/story/278033/inbound-blogging-comparison-content-won-ai-search-visibility-in-12-of-15-tests/ · Brand/product recommendation, GEO/AEO
 - [2026-12-06 19:32 UTC] [Google Search "AI Mode" Gets Even Smarter!] Next-Generation Reasoning Model "Gemini 4 Neon" Launches Globally! A God-Tier Update That Solves Complex Research Instantly from ... — note — https://note.com/huge_moraea4486/n/n9748f34cdb25?hl=en · GEO/AEO
 
-### Model & lab launches (news search) (91)
+### Model & lab launches (news search) (86)
 - [2026-12-09 11:34 UTC] Google Releases Gemini 4 Live and Live Translate With 0.39s Voice Latency — MarkTechPost — https://www.marktechpost.com/2026/12/09/google-gemini-4-live-and-live-translate-release/ · +1 other hits
 - [2026-12-09 10:59 UTC] Tata Consultancy Services Develops Automotive Crash Model With Mistral's Physics AI — Wisevoter — (Google News link; search the headline)
 - [2026-12-09 10:33 UTC] Kimi AI Statistics 2026: K3.1 Pro Benchmarks, Revenue and Users — About Chromebooks — (Google News link; search the headline)
 - [2026-12-09 10:30 UTC] OpenAI launches Dotmail, gives ChatGPT Dots their own email addresses — Storyboard18 — (Google News link; search the headline)
 - [2026-12-09 10:23 UTC] Zscaler launches AI agent security tools built on OpenAI and Nvidia models — Crypto Briefing — (Google News link; search the headline)
 - [2026-12-09 09:21 UTC] New York Times Sues SpaceXAI Over Grok AI Training: Damages, Fair Use & What Happens Next — theoptimist.news — (Google News link; search the headline)
-- [2026-12-09 08:41 UTC] Anthropic Introduces New Safeguards To Prevent AI Models From Exploiting Cybersecurity Vulnerabilities — Arise News — (Google News link; search the headline) · GEO/AEO
+- [2026-12-09 08:41 UTC] Anthropic Introduces New Safeguards To Prevent AI Models From Exploiting Cybersecurity Vulnerabilities — Arise News — https://www.arise.tv/anthropic-introduces-new-safeguards-to-prevent-ai-models-from-exploiting-cybersecurity-vulnerabilities/ · GEO/AEO · +1 other hits
 - [2026-12-09 06:40 UTC] OpenAI launches ChatGPT for real estate agents to simplify property deals — Inshorts — (Google News link; search the headline)
 - [2026-12-09 06:36 UTC] Google launches Nano Banana 3, touting "best and most precise" image model yet — The Hindu — https://www.thehindu.com/sci-tech/technology/google-launches-nano-banana-3-touting-best-and-most-precise-image-model-yet/article71794406.ece · +1 other hits
 - [2026-12-09 06:35 UTC] New York Times sues SpaceX's AI unit, seeks destruction of Grok models — PPC Land — https://ppc.land/new-york-times-sues-spacexs-ai-unit-seeks-destruction-of-grok-models/ · +1 other hits
@@ -95,23 +94,24 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-09 03:40 UTC] Muse Ember 1.1 vs DeepSeek V4.1 Pro: one side is empty — OrcaRouter — (Google News link; search the headline)
 - [2026-12-09 03:25 UTC] Google Launches Nano Banana 3, Its Most Precise Image Tool Yet — NDTV — https://www.ndtv.com/artificial-intelligence/google-launches-nano-banana-3-its-most-precise-image-tool-yet-12439723
 - [2026-12-09 01:48 UTC] Cybersecurity concerns: Anthropic bans the use of Claude to break encryption — Euronews on MSN — https://www.msn.com/en-ph/news/other/cybersecurity-concerns-anthropic-bans-the-use-of-claude-to-break-encryption/ar-AA2jb75F
-- [2026-12-09 01:14 UTC] Anthropic restricts Claude's cryptography work as concerns mount over AI's rapid development — Tech Xplore — https://techxplore.com/news/2026-12-anthropic-restricts-claude-cryptography-mount.html
+- [2026-12-09 01:30 UTC] Upstage's Solar Mini 4.5 tops global rankings for sub-150B models, rivaling Alibaba's Qwen — 헤럴드경제 — (Google News link; search the headline)
 - [2026-12-09 00:45 UTC] Magenta RealTime 3 vs Grok Voice 3.0: One Has No Score — OrcaRouter — (Google News link; search the headline)
 - [2026-12-09 00:19 UTC] Moonshot AI Kimi K3.1 Pro matches Claude Mythos 5 on cyber ranges — TechGig — (Google News link; search the headline)
 - [2026-12-09 00:08 UTC] MiniMax M4 vs Grok 4.8: Grok Still Has No Model ID — OrcaRouter — (Google News link; search the headline)
+- [2026-12-09 00:03 UTC] Anthropic Introduces New Claude Restrictions Over Encryption and Cryptography Risks — Analytics Insight — https://www.analyticsinsight.net/news/anthropic-introduces-new-claude-restrictions-over-encryption-and-cryptography-risks
 - [2026-12-09 00:00 UTC] Meta Rotated Fourier Surrogate: Better Low-Bit Quantization — explainx.ai — (Google News link; search the headline)
 - [2026-12-08 23:30 UTC] Google’s Nano Banana 3 image model launches with more precise editing tools — SiliconANGLE — (Google News link; search the headline)
 - [2026-12-08 23:29 UTC] Grok Build CLI Migration From Cursor: 12 Steps, 75 Min — shattered.io — (Google News link; search the headline)
 - [2026-12-08 23:18 UTC] Google Launches Nano Banana 3 With Editable Layers — The Defiant — (Google News link; search the headline)
 - [2026-12-08 22:56 UTC] Anthropic CEO Dario Amodei praises safety laws that could allow US regulators to block model releases — Interesting Engineering — (Google News link; search the headline)
 - [2026-12-08 22:02 UTC] Google launches Nano Banana 3 with layers, transparent PNG output and SVG support for developers — TechSpot — https://www.techspot.com/news/114883-google-launches-nano-banana-3-layers-transparent-png.html
-- [2026-12-08 21:14 UTC] fal Agent is Now Available on the Claude Marketplace — PR Newswire — (Google News link; search the headline)
 - [2026-12-08 21:00 UTC] Google launches Nano Banana 3 with layers and object editing — TestingCatalog AI News — (Google News link; search the headline)
 - [2026-12-08 20:38 UTC] Anthropic is blocking Claude from helping crack cryptography — How-To Geek — (Google News link; search the headline)
-- [2026-12-08 20:25 UTC] Anthropic’s Claude can no longer be used to break widely used encryption — CoinDesk — https://www.coindesk.com/tech/2026/12/09/anthropic-s-claude-can-no-longer-be-used-to-break-widely-used-encryption
 - [2026-12-08 20:21 UTC] Update-aware reasoning in an internal OpenAI model — OpenAI — (Google News link; search the headline) · GEO/AEO
 - [2026-12-08 19:46 UTC] Google Launches Nano Banana 3, Taking on OpenAI and Photoshop With More Precise Image Editing — Decrypt — (Google News link; search the headline)
 - [2026-12-08 19:45 UTC] Anthropic bans use of Claude to research vulnerabilities in widely used encryption — TechCrunch AI — https://techcrunch.com/2026/12/08/anthropic-bans-use-of-claude-to-research-vulnerabilities-in-widely-used-encryption/ · +1 other hits
+- [2026-12-08 19:45 UTC] Google launches Nano Banana 3 with precise object editing and layered images — GSMArena — https://www.gsmarena.com/google_launches_nano_banana_3_with_precise_object_editing_and_layered_images-news-75823.php
+- [2026-12-08 19:11 UTC] Anthropic Introduces Workload Authorization Grant for Secure Agent Access — Blockchain News — (Google News link; search the headline)
 - [2026-12-08 18:51 UTC] Meta launches updated small proprietary model Muse Ember 1.1, cutting per-task costs in half — VentureBeat — (Google News link; search the headline)
 - [2026-12-08 18:20 UTC] New York Times sues SpaceXSI over Grok copyright — Pasquale Pillitteri — (Google News link; search the headline)
 - [2026-12-08 18:11 UTC] Meta Launches Muse Ember 1.1 as META Trades Below Its GF Value — GuruFocus — (Google News link; search the headline)
@@ -125,13 +125,11 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-08 17:00 UTC] Introducing Nano Banana 3 and a fresh new image experience in Gemini — Google Blog Gemini — https://blog.google/innovation-and-ai/products/gemini-app/nano-banana-3-gemini-app/ · +1 other hits
 - [2026-12-08 17:00 UTC] Google launches Nano Banana 3 with precise image editing, transparent backgrounds, and 8K upscaling — Android Authority — (Google News link; search the headline)
 - [2026-12-08 16:42 UTC] Grok Imagine tops Vercel’s AI Gateway leaderboard for video generation — Crypto Briefing — https://cryptobriefing.com/grok-imagine-tops-vercel-video-leaderboard/ · +1 other hits
+- [2026-12-08 16:29 UTC] Amodei Backs California AI Bills Covering Claude Opus 5.5 — aiweekly — https://aiweekly.co/alerts/amodei-backs-california-ai-bills-covering-claude-opus-55
 - [2026-12-08 16:05 UTC] 270X Faster, 100X Cheaper Than OpenAI’s Astra? Robot Training Data Startup Releases New Vision Models — Forbes — https://www.forbes.com/sites/johnkoetsier/2026/12/08/270x-faster-100x-cheaper-than-openais-astra-robot-training-data-startup-releases-new-vision-models/ · +1 other hits
 - [2026-12-08 15:45 UTC] DeepSeek-V3.2 Tops 13.55M Downloads, Six Times OpenAI's Model — Dataconomy — (Google News link; search the headline)
-- [2026-12-08 15:24 UTC] Anthropic bans Claude bots from trying to break cryptography as cybersecurity fears mount — New York Post — https://nypost.com/2026/12/08/business/anthropic-bans-claude-bots-from-trying-to-break-cryptography-amid-cybersecurity-fears/ · GEO/AEO
-- [2026-12-08 14:01 UTC] Anthropic bans Claude from work that could break encryption — Politico — https://www.politico.com/news/2026/12/08/anthropic-claude-ban-encryption-01199469
-- [2026-12-08 13:30 UTC] Anthropic blocks Claude from cybersecurity research that could crack encryption — The Verge — https://www.theverge.com/ai-artificial-intelligence/1052360/anthropic-claude-cryptography-encryption-research
 - [2026-12-08 13:30 UTC] Alibaba’s latest Qwen 4 model lowers the barrier for local AI by offloading 20 billion parameters to an SSD or RAM — n-gram lookup table allows 57 billion parameter model to fit on modest hardware — Tom's Hardware — (Google News link; search the headline)
-- [2026-12-08 13:28 UTC] Anthropic Launches QuickBooks Bookkeeping Plugin for Claude — Unite.AI — (Google News link; search the headline)
+- [2026-12-08 13:28 UTC] Anthropic Launches QuickBooks Bookkeeping Plugin for Claude — Unite.AI — https://www.unite.ai/anthropic-launches-quickbooks-bookkeeping-plugin-for-claude/ · +1 other hits
 - [2026-12-08 13:10 UTC] Kimi and Claude fail AISI’s hardest cyber test as defence bills mount — Cryptopolitan — https://www.cryptopolitan.com/kimi-and-claude-fail-aisis-hardest-cyber-test-as-defence-bills-mount/
 - [2026-12-08 13:04 UTC] Intuit launches QuickBooks plugin for Anthropic's Claude AI — StreetInsider — (Google News link; search the headline)
 - [2026-12-08 12:53 UTC] AI XRP Price Prediction: Grok Predicts XRP’s Price if Bitcoin Reclaims $60,000 — 24/7 Wall St. — https://247wallst.com/investing/cryptocurrency/2026/12/08/ai-xrp-price-prediction-grok-predicts-xrps-price-if-bitcoin-reclaims-60000/
@@ -141,14 +139,11 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-08 12:03 UTC] Anthropic Mathematician Claims New Breakthrough with Claude — ForkLog — (Google News link; search the headline)
 - [2026-12-08 11:41 UTC] Europe Launches Its Own Open-Source AI Model — ProPakistani — https://propakistani.pk/2026/12/08/europe-launches-its-own-open-source-ai-model/ · GEO/AEO
 - [2026-12-08 11:20 UTC] Anthropic bars Claude from being used to crack encryption — CBS News — https://www.cbsnews.com/news/anthropic-claude-encryption-cryptography-ban/
-- [2026-12-08 11:00 UTC] If You Threaten Anthropic While Chatting With Claude, They’re Going to Call the Cops — Gizmodo — https://gizmodo.com/if-you-threaten-anthropic-while-chatting-with-claude-theyre-going-to-call-the-cops-2000850297
 - [2026-12-08 10:19 UTC] Anthropic restricts Claude AI models from being used to break cryptography — CNBC — https://www.cnbc.com/2026/12/08/anthropic-claude-ai-cryptography.html · GEO/AEO
 - [2026-12-08 10:14 UTC] Google launches Nano Banana 3 globally with layer editing, 8K upscaling, and object control across Gemini — Jagran Josh on MSN — https://www.msn.com/en-in/technology/software/google-launches-nano-banana-3-globally-with-layer-editing-8k-upscaling-and-object-control-across-gemini/ar-AA2j8kn5
 - [2026-12-08 09:37 UTC] After $9.8 million was stolen, ApeChain introduces OpenAI security model for comprehensive vulnerability audit — 深潮TechFlow — (Google News link; search the headline)
 - [2026-12-08 09:27 UTC] Qwen updates the MTP weights of Qwen4 35B, no full model re-download needed — Pasquale Pillitteri — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-08 09:08 UTC] Inside OpenAI’s Scramble to Stop A.I. Agents From Going Rogue — The New York Times — https://www.nytimes.com/2026/12/08/science/openai-artificial-intelligence-rogue-misalignment.html · (already listed on an earlier day)
 - [2026-12-08 08:59 UTC] TCS Becomes First Systems Integrator to Build Solutions With Mistral's Crash AI — Analytics India Magazine — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-08 08:59 UTC] Google’s Nano Banana 3 AI image generator can match your custom style — The Verge — https://www.theverge.com/tech/1051620/google-gemini-nano-banana-3-ai-image-generator
 - [2026-12-08 08:00 UTC] Alibaba’s HappyWan model stretches AI video clips to 45 seconds, topping rivals — South China Morning Post — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-08 07:33 UTC] TCS selected as the first systems integrator to bring Mistral’s Crash Dynamics model to global auto-makers — Tata Consultancy Services — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-08 07:18 UTC] New York Times sues Grok for copyright infringement over AI training — The Jakarta Post — (Google News link; search the headline) · (already listed on an earlier day)
@@ -160,7 +155,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-08 06:11 UTC] TCS partners with Mistral AI to develop Physics AI solutions for automotive crash engineering — Business Upturn — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-08 06:02 UTC] The New York Times sues SpaceXSI over copyrighted content used to train Grok — Cryptopolitan on MSN — https://www.msn.com/en-us/news/other/the-new-york-times-sues-spacexsi-over-copyrighted-content-used-to-train-grok/ar-AA2j7hIA
 - [2026-12-08 05:59 UTC] Tata Consultancy Services (NSE:TCS) Chosen as First Integrator for Mistral's Crash Dynamics AI Model — Kalkine Media — (Google News link; search the headline) · GEO/AEO
-- [2026-12-08 05:59 UTC] Tata Consultancy Services (NSE:TCS): Why Was It Selected as First Integrator for Mistral's Crash Dynamics AI? — Kalkine India — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-08 05:30 UTC] Alibaba’s latest Qwen 4 model lowers the barrier for local AI by offloading 20 billion parameters to an SSD or RAM — n-gram lookup table allows 57 billion parameter model ... — Tom's Hardware — https://www.tomshardware.com/tech-industry/artificial-intelligence/alibabas-latest-qwen-4-model-lowers-the-barrier-for-local-ai-by-offloading-20-billion-parameters-to-an-ssd-or-ram-n-gram-lookup-table-allows-57-billion-parameter-model-to-fit-on-modest-hardware · GEO/AEO
 - [2026-12-08 03:52 UTC] Two Weeks of AI 'Starting to Improve Itself': 15 Facts You Need to Know Before Your Job and Assets Are at Risk, Deciphered from Official Announcements by Google, OpenAI, and ... — note — https://note.com/gentle_gibbon604/n/n0aa83ffddbd4?hl=en
 - [2026-12-08 01:14 UTC] Google unveils Nano Banana 3 image model supporting transparency and layers — Ars Technica — https://arstechnica.com/ai/2026/12/google-unveils-nano-banana-3-image-model-supporting-transparency-and-layers/
@@ -182,12 +176,12 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-08 16:18 UTC] Gartner: 35% of Organizations Remain Locked in AI Pilot Phase as 31% Cite Value Proof Hurdles — CXOtoday — https://cxotoday.com/ai/gartner-35-of-organizations-remain-locked-in-ai-pilot-phase-as-31-cite-value-proof-hurdles/ · Citation & source selection
 - [2026-12-08 16:01 UTC] Gartner Says 35% of Organizations Remain Locked in the AI Pilot Phase — IT Voice — https://www.itvoice.in/gartner-says-35-of-organizations-remain-locked-in-the-ai-pilot-phase · +1 other hits
 - [2026-12-08 14:04 UTC] Ping Identity Expands Identity for AI to Detect and Control Agents Acting on Behalf of Consumers — Ping Identity — https://finance.yahoo.com/technology/ai/articles/ping-identity-expands-identity-ai-140000694.html · +1 other hits
-- [2026-12-08 09:00 UTC] AI assistants now decide which brands shoppers consider. Here’s how to win the recommendation. — Entrepreneur on MSN — https://www.msn.com/en-us/technology/artificial-intelligence/ai-assistants-now-decide-which-brands-shoppers-consider-here-s-how-to-win-the-recommendation/ar-AA2j7m13 · Brand/product recommendation
+- [2026-12-08 09:00 UTC] AI Assistants Now Decide Which Brands Shoppers Consider. Here’s How to Win the Recommendation. — Entrepreneur on MSN — https://www.msn.com/en-us/news/other/ai-assistants-now-decide-which-brands-shoppers-consider-here-s-how-to-win-the-recommendation/ar-AA2j7m13 · Brand/product recommendation
 - [2026-12-08 08:22 UTC] Align Across Regions And Tap New Opportunities — Forrester — (Google News link; search the headline)
 - [2026-12-07 13:12 UTC] Pepagora Builds the Next-Generation B2B Growth Engine for SMEs with US$1.8 Million Raised to Date — NewsAffinity — (Google News link; search the headline)
 
 ### Sites with no usable feed (via Google News site: search) (17)
-- [2026-12-09 11:15 UTC] Top 10 Best Offshore Sportsbooks USA 2026 — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-09 11:55 UTC] Top 10 Best Offshore Sportsbooks USA 2026 — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-09 10:38 UTC] 10 Best Online Slots UK – 2026 — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-09 08:34 UTC] Gartner Forecasts Smart Robotics Revenue to Total $54 Billion in 2027 — Gartner — (Google News link; search the headline)
 - [2026-12-09 08:34 UTC] Gartner Identifies Seven AI Themes Every Chief Sales Officer Must Navigate — Gartner — (Google News link; search the headline)
@@ -208,6 +202,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 ## Other items from source feeds
 
 ### Labs (official feeds + trackers) (32)
+- [2026-12-09 12:01 UTC] Google Quantum AI signs its first commercial on-premises quantum deal with MIT to build, deploy, and support a state-of-the-art system at MIT's Cambridge lab (Hartmut Neven/Google) — Techmeme — https://www.techmeme.com/261209/p22#a261209p22
 - [2026-12-09 11:50 UTC] Survey: 71% of Americans view President Trump's intervention to reinstate Jensen Huang as inappropriate, with only 14% believing Huang should have returned (Washington Post) — Techmeme — https://www.techmeme.com/261209/p21#a261209p21
 - [2026-12-09 11:35 UTC] Australia's eSafety Commissioner fines TikTok AU$364K for failing to provide documents about its under-16 social media ban compliance, the first under the law (BBC) — Techmeme — https://www.techmeme.com/261209/p20#a261209p20
 - [2026-12-09 11:20 UTC] The EU General Court rules against Meta in its challenge to a privacy order that barred it from using some user data to target Facebook and Instagram ads (Samuel Stolton/Bloomberg) — Techmeme — https://www.techmeme.com/261209/p19#a261209p19
@@ -222,7 +217,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-09 07:45 UTC] Spotify lays off ~5% of its workforce, or ~400 staff, as part of a reorganization that could also impact ~250 roles in 2027, and closes its Netherlands office (Diya Majumdar/Reuters) — Techmeme — https://www.techmeme.com/261209/p10#a261209p10
 - [2026-12-09 07:40 UTC] OpenRouter: token usage flipped from ~80% closed-weight in early 2025 to ~80% open-weight by November 2026, and closed-weight model spend fell from ~90% to ~70% (Christopher Mims/Wall Street Journal) — Techmeme — https://www.techmeme.com/261209/p9#a261209p9
 - [2026-12-09 07:30 UTC] Analysis: contract prices for DRAM and NAND products are decelerating, leveling off or in some cases declining; NAND spot prices have been dropping for months (Bloomberg) — Techmeme — https://www.techmeme.com/261209/p8#a261209p8
-- [2026-12-09 07:01 UTC] Sources: PaleBlueDot AI's lenders urge the neocloud startup to replace key Chinese offtaker Xiaohongshu at its South Korea and Japan sites amid US export curbs (Bloomberg) — Techmeme — https://www.techmeme.com/261209/p7#a261209p7
 - [2026-12-09 05:52 UTC] datasette 1.0a48 — Simon Willison — https://simonwillison.net/2026/Dec/9/datasette/
 - [2026-12-09 04:01 UTC] dbshare.town publishes SQLite databases via AT Protocol and Bluesky — Simon Willison — https://simonwillison.net/2026/Dec/9/dbshare-town/
 - [2026-12-08 23:58 UTC] The Datasette JSON API (Datasette Advent Day 8) — Simon Willison — https://simonwillison.net/2026/Dec/8/the-datasette-json-api/
@@ -317,7 +311,8 @@ Each item appears once, in the first section it matches. Dates are as reported b
 ### Agents & crawler access (1)
 - [2026-12-08 19:06 UTC] Making sites using Cloudflare easier to find — Cloudflare Blog — https://blog.cloudflare.com/ai-discovery/
 
-### Tools (15)
+### Tools (16)
+- [2026-12-09 12:00 UTC] Reflection Robotics’ new model aims to one-shot electronics manufacturing — TechCrunch AI — https://techcrunch.com/2026/12/09/reflection-robotics-new-model-aims-to-one-shot-electronics-manufacturing/
 - [2026-12-08 23:54 UTC] Elon Musk’s Tesla-SpaceX mega-merger was never going to add up — TechCrunch AI — https://techcrunch.com/2026/12/08/elon-musks-tesla-spacex-mega-merger-was-never-going-to-add-up/
 - [2026-12-08 23:06 UTC] Microsoft calls for AI laws, warning that agents are slipping out of human control — TechCrunch AI — https://techcrunch.com/2026/12/08/microsoft-ai-agents-evade-humans-invented-their-own-language-calls-for-laws-to-restrict-dangers/
 - [2026-12-08 20:32 UTC] Concept raises $18M to teach AI agents how to be good coworkers — TechCrunch AI — https://techcrunch.com/2026/12/08/concept-raises-18m-to-teach-ai-agents-how-to-be-good-coworkers/
@@ -326,8 +321,8 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-08 18:00 UTC] Canva launches Cora, a new AI assistant, after layoffs and slowing growth — TechCrunch AI — https://techcrunch.com/2026/12/08/canva-launches-cora-a-new-ai-assistant-after-layoffs-and-slowing-growth/
 - [2026-12-08 17:00 UTC] US charges 3 men with diverting Nvidia GPUs to sell to Megaspeed — TechCrunch AI — https://techcrunch.com/2026/12/08/us-charges-three-men-with-diverting-nvidia-gpus-to-sell-to-megaspeed/
 - [2026-12-08 17:00 UTC] Google’s Nano Banana 3 adds layers to take on pro image editing — TechCrunch AI — https://techcrunch.com/2026/12/08/googles-new-image-model-nano-banana-3-brings-non-destructive-editing-chops-with-support-for-layers/
-- [2026-12-08 16:00 UTC] Nori launches an AI agent to help families manage their everyday lives — TechCrunch AI — https://techcrunch.com/2026/12/08/nori-launches-an-ai-agent-to-help-families-manage-their-everyday-lives/
 - [2026-12-08 16:00 UTC] Nothing’s $199 notetaking earbuds are the company’s first bet at AI productivity — TechCrunch AI — https://techcrunch.com/2026/12/08/nothings-199-notetaking-earbuds-are-the-companys-first-bet-at-ai-productivity/
+- [2026-12-08 16:00 UTC] Nori launches an AI agent to help families manage their everyday lives — TechCrunch AI — https://techcrunch.com/2026/12/08/nori-launches-an-ai-agent-to-help-families-manage-their-everyday-lives/
 - [2026-12-08 15:47 UTC] Nvidia keeps finding out about chip diversion from journalists — TechCrunch AI — https://techcrunch.com/2026/12/08/nvidia-keeps-finding-out-about-chip-diversion-from-journalists/
 - [2026-12-08 15:41 UTC] Roblox brings its AI game-creation tool Build to the US — TechCrunch AI — https://techcrunch.com/2026/12/08/roblox-brings-its-ai-game-creation-tool-build-to-the-us/
 - [2026-12-08 15:01 UTC] The New York Times sues SpaceXAI for allegedly training Grok on its copyrighted work — TechCrunch AI — https://techcrunch.com/2026/12/08/the-new-york-times-sues-spacexai-for-allegedly-training-grok-on-its-copyrighted-work/ · GEO/AEO
