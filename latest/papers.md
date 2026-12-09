@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-09 (IST)
 
-Generated 2026-12-09 12:52 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 29 new topic matches · 9 other new cs.IR · 92 seen in earlier runs.
+Generated 2026-12-09 13:31 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 29 new topic matches · 9 other new cs.IR · 91 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (29), highest score first
@@ -298,7 +298,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - EvoUSR: Self-Evolving Expert Teachers for Low-Resource User Simulation in Recommender Systems — https://arxiv.org/abs/2612.13269
 - When the Best Items Disappear First: Availability Bias in Recommender Systems — https://arxiv.org/abs/2612.13427
 
-## Already listed on an earlier day, still inside the look-back window (92)
+## Already listed on an earlier day, still inside the look-back window (91)
 - Generative AI search boosts perceived result quality regardless of the underlying information availability — https://arxiv.org/abs/2612.08402 (score 17)
 - Once Generated, Many Times Served: Characterizing and Exploiting Content Recycling in Deep Research Agent Inference — https://arxiv.org/abs/2612.09298 (score 14)
 - HER-Bench: Can Agents Build and Evolve a Research Agent Harness? — https://arxiv.org/abs/2612.09903 (score 14)
@@ -326,7 +326,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - When Knowledge Goes Stale: Evaluating and Repairing Externalized Knowledge in GUI Agents under Environment Drift — https://arxiv.org/abs/2612.11614 (score 8)
 - Action Decision Models for Computer Use — https://arxiv.org/abs/2612.11711 (score 8)
 - Student-Aware Distillation for Retrieval-Augmented Generation via Joint Fine-Tuning — https://arxiv.org/abs/2612.10638 (score 7)
-- EdgeVDB: A 324 KB Vector Database for Sub-Millisecond On-Device RAG — https://arxiv.org/abs/2612.07423 (score 6)
 - LiteVA: A Compact Task-Conditioned Vision-Action Policy for Real-Time Industrial Manipulation — https://arxiv.org/abs/2612.07734 (score 6)
 - The Riemann Proof Atlas: organising a distributed human audit of a Lean 4 development that targets Mathlib's Riemann hypothesis — https://arxiv.org/abs/2612.08225 (score 6)
 - PAGORAG: Provenance-Aware Graph RAG with Test-Time Adaptation for Telecommunications — https://arxiv.org/abs/2612.08561 (score 6)
