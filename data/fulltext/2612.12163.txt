@@ -1,0 +1,3344 @@
+When to Look Again: Learning Observation Boundaries for Efficient Computer-Use Agents
+https://arxiv.org/abs/2612.12163
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+When to Look Again: Learning Observation Boundaries
+
+for Efficient Computer-Use Agents
+
+Kejing Xia   Zhenbang Du   Shenglong Yao   Lucheng Fu   Hui Shen
+
+Affiliation: 
+Xutao Ma   Lixuan Wei   Mingzhe Li   Xiangchi Yuan   Dachuan Shi
+
+Affiliation: 
+Qirui Jin   B. Aditya Prakash   Wenke Lee   Renqian Luo
+
+Abstract
+
+Computer-use agents (CUAs) often execute one GUI operation per model call, repeatedly processing a new screenshot and a growing interaction history.
+However, a single observation can suffice to plan several consecutive operations.
+For example, an agent can click a visible search field, type a known query, and press Enter in a single response without observing again.
+An agent must therefore decide when it can continue acting and when it needs to look again, a decision we formulate as 
+learning observation boundaries
+.
+Existing training GUI trajectories do not indicate which operations can be grouped, and simply merging adjacent steps may force the agent to act before receiving the feedback it needs.
+To address this, we introduce 
+BoundaryTrace
+, which converts single-operation demonstrations into multi-operation supervision, using step-traced evidence to identify which operations can be grouped without a new observation and recording why each chunk ends.
+The target model rewrites these chunks in its own style and is fine-tuned on the rewrites to learn when to observe again.
+We then refine this policy through cost-aware reinforcement learning in interactive rollouts, with a reward that encourages fewer model calls while charging for every tool dispatch.
+On OSWorld, the resulting 
+LookAgain-CUA
+ raises strict task success over the base model from 48.2% to 55.0% while making 31% fewer model calls at 46% lower inference cost.
+
+1 
+Introduction
+
+Figure 1: 
+
+Observation boundaries in the GUI search task “Open the q3 report.” (a) Observing before every operation is reliable but redundant. (b) Selecting a result before viewing the results page requires guessing. (c) Grouping the search operations and observing before selection completes the task in two model calls.
+
+Computer-use agents (CUAs) carry out natural-language instructions by interacting with graphical user interfaces (GUIs) through mouse and keyboard actions 
+(
+Xie et al., 2024
+; 
+Qin et al., 2025
+; 
+Wang et al., 2025
+; 
+Lu et al., 2026
+)
+.
+At each model call (one decision of the agent), a screenshot-based CUA uses the instruction, interaction history, and current screenshot to generate GUI operations for an executor to carry out before the next observation.
+Running this loop one operation per call is costly: every operation requires its own new screenshot and model call, and because each call reprocesses the growing interaction history, cumulative input grows superlinearly with the number of calls (
+Figure
+ 
+2
+(b)).
+Although the interaction loop allows multiple operations per call, the open-weight agents we examine rarely use this capability.
+On a subset of 50 OSWorld tasks, Qwen3.5-27B 
+(
+Qwen Team, 2026
+)
+, OpenCUA-32B 
+(
+Wang et al., 2025
+)
+, and EvoCUA-32B 
+(
+Xue et al., 2026
+)
+ execute multiple operations in only 2.43%, 2.91%, and 6.06% of their calls under their original prompts, and these rates remain low even when they are explicitly prompted to execute several operations per response (
+Figure
+ 
+2
+(a)).
+
+However, not every GUI operation requires a new screenshot.
+An agent can continue acting when its next operation is already determined by the task and the information it has observed.
+For example, in the search task in 
+Figure
+ 
+1
+, the initial screenshot and task instruction determine three operations: clicking the visible search field, typing the report name, and pressing Enter.
+The agent can issue all three operations in one response, then observe the search results before deciding which one to select.
+An 
+observation boundary
+ occurs when the agent ends a response and receives a new screenshot.
+A boundary can be removed when the operations after it are already determined by information available at the start of the response.
+In the same 50 Qwen3.5-27B trajectories, 35.4% of eligible observation boundaries meet this criterion, and removing them without changing the executed operations would reduce model calls by 32.7% and input tokens by 42.2%.
+
+Realizing these potential savings requires learning which observation boundaries can be removed.
+Existing computer-use datasets, such as AgentNet 
+(
+Wang et al., 2025
+)
+, record one operation per step and do not indicate which operations could have been decided from an earlier screenshot.
+Simply merging adjacent successful steps is unreliable: in 
+Figure
+ 
+1
+(b), merging the result-selection step with the preceding search operations would force the agent to choose a result before seeing the results page.
+Reliable supervision must therefore justify each operation in a multi-operation chunk with information available when the chunk starts, and record why the chunk ends.
+
+(a) Multi-operation calls are rare
+
+Agent
+
+Prompt
+
+ (%)
+
+Ops/call
+
+Chunk (%)
+
+Qwen3.5-27B
+
+Original
+
+Guided
+
+OpenCUA-32B
+
+Original
+
+Guided
+
+EvoCUA-32B
+
+Original
+
+Guided
+
+  (b) Input grows with model calls
+
+  (c) Removable boundaries
+
+Figure 2: 
+Motivation study on a 50-task OSWorld subset.
+(a) Strict success, complete operations per call, and chunk ratio of three agents with their original prompts and with the guided prompt.
+(b) Cumulative input tokens versus model calls for Qwen3.5-27B before and after offline boundary removal.
+(c) Removable-boundary fractions and potential input-token reductions, grouped by the operation following each boundary.
+
+To build such supervision, we introduce BoundaryTrace, an evidence-grounded observation-boundary construction pipeline that converts single-operation demonstrations into multi-operation chunk targets.
+BoundaryTrace groups consecutive operations only when information available before execution justifies them, and records why each chunk ends.
+Each operation is linked to its supporting evidence and to the source of that evidence, either a demonstration step or the task instruction.
+This 
+step-traced
+ evidence lets programmatic checks reject claims that cite screenshots unavailable to the agent.
+
+The BoundaryTrace chunks specify which operations to execute and where to stop, but their reasoning style comes from the construction models rather than the target model.
+Moreover, training a capable agent on another model’s demonstrations can impair its existing skills. For example, one epoch on AgentNet reduces the OSWorld success rate of UI-TARS-7B from 26.3% to about 10% 
+(
+Jung et al., 2026
+)
+.
+We therefore let the target model rewrite each chunk in its own style and format while preserving the demonstrated operations and the reason for stopping.
+Supervised fine-tuning (SFT) on these rewrites yields BoundaryTrace-SFT, which is trained to decide when to continue within a response and when to stop for a new observation.
+
+While this supervision teaches the agent where to place observation boundaries, it does not expose the agent to the consequences of its own boundary decisions.
+We therefore refine BoundaryTrace-SFT through interactive reinforcement learning (RL) to obtain LookAgain-CUA (hereafter LookAgain).
+Task rewards alone, however, do not distinguish between equally successful trajectories that require different numbers of observations.
+We address this with a cost-aware reward that penalizes model calls and tool dispatches, with both penalties weighted by the task score.
+The call penalty favors removing redundant observations, the dispatch penalty discourages padding responses with unnecessary operations, and the score weighting discourages sacrificing task success merely to save calls.
+
+In summary, our contributions are as follows:
+
+1.
+
+Evidence-grounded observation-boundary supervision.
+
+We formulate observation-boundary learning through pre-execution support and introduce BoundaryTrace, which constructs multi-operation supervision from single-operation demonstrations by justifying each removed boundary with step-traced evidence and recording why each chunk ends.
+
+2.
+
+Learning when to observe again.
+
+We use self-refined SFT to teach the target model when to continue acting within a response and refine this policy through cost-aware RL.
+The reward encourages fewer model calls while charging for every tool dispatch, with both terms weighted by the task score.
+
+3.
+
+Observation-efficient computer-use agent.
+
+On OSWorld, LookAgain-CUA raises strict success over the base model from 48.20% to 55.03% while making 31.3% fewer model calls at 45.9% lower inference cost.
+Dispatches per task barely change, indicating that the savings come from fewer observations.
+
+2 
+Related Work
+
+Acting with adaptive observation.
+
+Deciding when to observe again has been studied in sequential decision-making.
+For example, hierarchical policies and temporal abstractions allow agents to execute multiple actions between decisions 
+(
+Sutton et al., 1999
+; 
+Biedenkapp et al., 2021
+)
+.
+In robotics, action chunking has been explored through action-sequence prediction 
+(
+Zhao et al., 2023
+)
+, bidirectional decoding 
+(
+Liu et al., 2025
+)
+, adaptive chunk lengths at inference time 
+(
+Liang et al., 2026
+; 
+Xu et al., 2026
+)
+, and reinforcement learning over chunked action spaces 
+(
+Li et al., 2025
+)
+.
+Another line of work studies when agents should obtain new observations, particularly when observations are costly 
+(
+Heemels et al., 2012
+; 
+Nam et al., 2021
+; 
+Holt et al., 2023
+; 
+Zhou et al., 2024a
+)
+.
+Closer to our setting, SPACE learns variable-length chunks for language agents using skills induced from successful trajectories in ALFWorld and ScienceWorld 
+(
+Yang et al., 2026
+)
+.
+We instead construct boundary supervision from single-operation GUI demonstrations and justify each grouped operation with information available before execution.
+
+Multi-action computer-use agents.
+
+Several CUAs execute multiple GUI operations per model call, and they differ in how they decide where a response ends.
+The simplest strategies, such as fixed routines or operation caps, can reduce calls but do not explicitly account for when new observations are needed.
+Programmatic approaches such as ActionEngine instead rely on reusable application knowledge to execute longer workflows with fewer model calls 
+(
+Zhong et al., 2026
+)
+.
+Other approaches allow batching when actions are independent of environment feedback 
+(
+Zhou et al., 2026
+)
+ or when runtime checks confirm that actions can proceed 
+(
+Zhang et al., 2025
+)
+.
+Action grouping can also emerge from task-reward RL under a limited budget of model calls 
+(
+Wang et al., 2026
+)
+.
+On the data side, OSWorld-Human annotates which human actions can be grouped to measure execution efficiency 
+(
+Abhyankar et al., 2025
+)
+, and OpenCUA aligns each demonstrated operation with the last visually distinct observation before it, although its agent typically executes one operation per call 
+(
+Wang et al., 2025
+)
+.
+We instead train the agent to place its own observation boundaries, first from evidence-grounded supervision and then with cost-aware RL.
+
+3 
+Observation Boundaries
+
+3.1 
+Problem setting
+
+An agent solves a task 
+ in an environment that it observes only through screenshots.
+At its 
+-th model call, the policy conditions on 
+, where 
+ is the retained history of earlier observations and actions, and 
+ is the current screenshot, which we call the 
+START
+ of the response.
+Each call generates one response containing reasoning followed by tool calls.
+Let 
+ denote the 
+ complete GUI operations actually executed from that response; we call 
+ a 
+chunk
+.
+The executor runs these operations in order without returning intermediate observations to the policy.
+After a nonterminal response, the agent receives a new screenshot for its next call, creating an 
+observation boundary
+.
+Removing a boundary allows the operations on its two sides to be grouped into one response.
+An operation is expressed as one or more tool calls. For example, a drag may consist of a mouse move followed by a drag tool call. Each tool call actually sent to the executor and the environment is a 
+tool dispatch
+, or 
+dispatch
+ for short.
+To measure efficiency, we count model calls 
+ and dispatches 
+, where 
+ is the number of dispatches after call 
+.
+Each episode is limited to 
+ model calls and 
+ dispatches.
+
+3.2 
+When can an agent keep acting?
+
+Suppose the executor is about to run 
+, the 
+-th operation of a chunk.
+The policy has seen nothing new since 
+, so the information it may rely on is
+
+(1)
+
+where 
+ contains the facts established by the task, the history, and START.
+A deterministic effect is one that follows from the same information, such as the keyboard focus that a click gives to a text field visible at START.
+By contrast, later screenshots and results that have not yet been displayed are not part of this evidence.
+Every fact in 
+ thus has a source available before 
+ executes: the task, a step in 
+, START, or an earlier operation of the chunk.
+An operation has 
+pre-execution support
+ when this evidence suffices to decide it, and an agent may continue acting only while its operations have such support.
+
+Definition 1
+ 
+(Supported chunk)
+.
+
+A chunk 
+ is 
+supported
+ at 
+ if, for every 
+, the evidence 
+ establishes that
+(i) 
+ serves the task, with its target, material values, and exact parameters justified by 
+;
+(ii) the preconditions of 
+ hold when it executes after 
+;
+(iii) the decision to execute 
+, with exactly these arguments, would be the same under every plausible task-relevant outcome of 
+; and
+(iv) 
+ does not read, cover, replace, or discard an output of 
+ that the task still needs.
+A chunk that ends by terminating the episode as a success must in addition establish from this evidence that the task is complete.
+
+Because the conditions are checked one position at a time, the supported prefixes of a continuation are nested, so the agent must place an 
+observation boundary
+ before the first operation that violates any of (i)–(iv).
+In 
+Figure
+ 
+1
+, for example, the first three operations form a supported chunk, whereas selecting a result violates (i), because its target appears only in a later screenshot.
+Condition (iii) further separates support from mere executability: if clicking Save may or may not open a format dialog, pressing Enter next is executable in either case but appropriate in only one.
+
+3.3 
+Why are observation boundaries hard to learn?
+
+Two obstacles make observation boundaries hard to learn: hindsight supervision can rely on information unavailable to the policy, and task rewards do not directly favor fewer observations. These two obstacles motivate evidence-grounded supervision and cost-aware RL, respectively.
+
+Supervision must not rely on future observations.
+
+If two states compatible with 
+ require incompatible next operations, no open-loop policy can act correctly in both, and extra reasoning cannot replace the missing observation (
+Section
+ 
+C.1
+).
+A successful demonstration alone therefore does not establish support.
+Moreover, when a labeler chooses targets using future screens 
+, inputs that are indistinguishable at 
+ can receive different future-conditioned targets, and a student that sees only 
+ learns a mixture of them.
+When the correct continuation depends on 
+, this information gap can make the student less successful than the labeler even if it continues as often.
+This mixture of incompatible future-conditioned continuations illustrates the imitation gap that arises when learning from a privileged teacher 
+(
+Weihs et al., 2021
+; 
+Swamy et al., 2022
+)
+.
+In contrast, if the target is a function of 
+, the cross-entropy optimum of an unrestricted student recovers it exactly.
+Justifying each removed boundary from 
+ makes the supervision consistent with the information available to the student.
+
+Task rewards do not directly favor fewer observations.
+
+If regrouping the same executed operations leaves the environment outcome unchanged, the task reward is unchanged (
+Section
+ 
+C.2
+).
+A finite budget of 
+ model calls can indirectly encourage batching when the budget would otherwise be exhausted, as observed in CUA-Gym 
+(
+Wang et al., 2026
+)
+.
+Below that limit, however, equally successful execution schedules receive the same task reward regardless of their call counts.
+Learning efficient boundaries therefore requires an explicit signal that rewards merging operations into fewer responses, together with a charge on every dispatch so that the policy cannot collect this reward by padding its responses with unnecessary operations.
+
+4 
+Learning Observation Boundaries
+
+Figure 3: 
+Training pipeline, shown on the task of 
+Figure
+ 
+1
+. (1) BoundaryTrace converts a demonstration into a chunk target whose operations cite pre-execution evidence, plus a stop record. (2) The target model rewrites the chunk for SFT without seeing the demonstrated tool calls. (3) Cost-aware RL charges 
+ per call and 
+ per dispatch.
+
+Figure
+ 
+3
+ outlines the method and training pipeline.
+BoundaryTrace first converts single-operation demonstrations into evidence-grounded chunk targets (
+Section
+ 
+4.1
+).
+The target model then rewrites these targets for supervised fine-tuning (
+Section
+ 
+4.2
+), after which cost-aware RL refines its boundary decisions in interaction (
+Section
+ 
+4.3
+).
+
+4.1 
+BoundaryTrace: evidence-grounded boundary decisions from demonstrations
+
+BoundaryTrace keeps the demonstrator’s actions as recorded and changes only which observation boundaries remain.
+Specifically, it parses completed demonstrations 
+(
+Wang et al., 2025
+)
+ into a fixed action sequence, decides for every boundary between steps whether it can be removed, and compiles the result into chunk targets.
+A boundary is removed only when a checkable justification exists.
+
+Why a boundary can be removed.
+
+Every action inside a candidate chunk is bound to its own evidence claims, which establish conditions (i)–(iv) of 
+Definition
+ 
+1
+ for that action.
+Each claim states one checkable fact and identifies both the operation it supports and its source: the START screenshot of the chunk’s first step 
+, a step completed before 
+, or an earlier action in the chunk whose deterministic effect it uses. Facts given by the task carry no step index. These links trace each removed boundary to the screenshots and operations that justify it.
+In the search example of 
+Figure
+ 
+1
+, for instance, the claim that the search field is visible cites the START screenshot, the claim about the query text cites the task, and the claim that the field has keyboard focus when typing begins cites the click of step 1.
+Selecting a result, by contrast, would need a fact from the screenshot after step 3, which no claim may cite.
+For each boundary that the chunk removes, a 
+transition proof
+ then explains why the next action needs no new observation.
+
+Why a chunk should end.
+
+Every chunk closes with a 
+stop record
+ explaining why it ends.
+In an observation stop, for example, the next action needs a task-relevant fact that only a new screenshot can provide, such as a search result or an unknown dialog.
+A chunk can also end with a supported termination or at the end of the demonstration.
+
+Evidence constraints and verification.
+
+While building evidence, BoundaryTrace sees the whole demonstration: a later screenshot can reveal, for example, that a click opened a menu whose contents determined the next choice.
+However, such evidence can only justify retaining a boundary, while removing one must be justified from START.
+Programmatic checks enforce the permitted scope and temporal order of evidence citations by comparing each cited step with the chunk’s START and the supported operation.
+The Evidence Adjudicator separately assesses whether the cited evidence supports each claim.
+Together, these checks are designed to filter out continuations that rely on unseen feedback.
+
+Chunk target construction pipeline.
+
+Four language-model roles, each producing only natural language, work with a deterministic program to build the supervision (
+Figure
+ 
+3
+).
+First, the Boundary Verifier (P1) assesses whether each boundary between adjacent eligible steps can be removed.
+The Span Proposer (P2) then proposes longer chunks and re-evaluates their support from each chunk’s own START, because an approval made at one START does not carry over to a chunk that starts earlier.
+Next, the Evidence Adjudicator (P3) accepts or rejects every candidate, claim by claim, after which the program checks every citation and selects a non-overlapping set of accepted chunks.
+Finally, the Plan Renderer (P4) writes each target’s Thought and Action from its evidence and stop record, without seeing any later screenshot, and a semantic guard checks the output.
+
+Appendix
+ 
+A
+ gives the full construction procedure, and 
+Table
+ 
+5
+ summarizes the resulting supervision.
+
+4.2 
+Self-refined SFT: learning when to look again with aligned supervision
+
+BoundaryTrace fixes the plan of each chunk: which operations it contains, in what order, and where the response ends.
+Its text, however, is written by the Plan Renderer, whose reasoning style may differ from that of the target model.
+To reduce this stylistic mismatch, we ask the target model to rewrite the supervision while preserving each chunk’s operations and stopping point.
+
+We provide the target model, Qwen3.5-27B 
+(
+Qwen Team, 2026
+)
+, with the trajectory prefix up to START and a planning note containing BoundaryTrace’s Thought and Action, including the stopping rationale.
+Without access to the demonstrated tool calls, the model then generates the reasoning and tool calls for the entire chunk in its own style.
+An alignment check retains a rewrite only if it matches the demonstrated operations one to one, in the same order and with the same material arguments, such as typed text and keyboard inputs.
+Finally, SFT on the retained rewrites yields BoundaryTrace-SFT, which is trained to decide when to keep acting on the current screenshot and when to request the next one.
+
+4.3 
+Cost-aware RL: refining boundary decisions through interaction
+
+RL starts from BoundaryTrace-SFT and refines its boundary decisions through interactive rollouts.
+These rollouts expose the policy to states resulting from its own actions and to the consequences of acting with or without a new observation.
+The reward is computed only from the task score and exact episode counts, so it can be verified.
+
+Rewarding merges without unnecessary dispatches.
+
+Let 
+ be the valid task score and 
+ indicate strict success.
+For an episode with 
+ model calls and 
+ dispatches, let 
+ be the merge surplus, that is, the dispatches beyond the first in each response, and let 
+ be the number of calls that dispatch nothing.
+The episode reward is
+
+(2)
+
+where 
+ and 
+ is a bonus for strict success, specified below.
+The first efficiency term credits merging, while the second charges every dispatch. At a fixed task score, merging two nonempty responses leaves 
+ unchanged, raises 
+ by one, and increases the reward by 
+. Appending an unnecessary dispatch to a nonempty response raises both 
+ and 
+ by one, lowering the reward by 
+.
+Subtracting 
+ ensures that a call that dispatches nothing incurs the same call charge 
+ as any other call.
+
+Equivalent call and dispatch costs.
+
+Every nonempty call contains one initial dispatch, so 
+, that is, 
+, and 
+Eq.
+ 
+2
+ takes the equivalent form
+
+(3)
+
+At a fixed task score 
+, each model call incurs a penalty of 
+ and each dispatch a penalty of 
+.
+We therefore call 
+ the 
+call price
+ and 
+ the 
+dispatch price
+.
+Our implementation uses the equivalent form 
+, with a call charge 
+, a dispatch charge 
+, and a merge bonus 
+. This form recovers 
+Eq.
+ 
+3
+ with 
+ and 
+.
+We set 
+ well above 
+, so that the reward mainly targets redundant observations.
+
+Score weighting and success bonus.
+
+All efficiency terms are scaled by the score, much as length penalties for reasoning models are applied only to correct answers 
+(
+Arora and Zanette, 2025
+; 
+Yuan et al., 2026
+)
+.
+A zero-score episode incurs no efficiency penalty, so stopping early does not improve its reward.
+The success bonus equals the largest charge the caps allow, 
+, so that every valid strict success outranks every valid failure.
+
+5 
+Experimental Setup
+
+Models and training setting.
+
+Except for the motivation study, all experiments use Qwen3.5-27B 
+(
+Qwen Team, 2026
+)
+.
+Supervised training uses LlamaFactory 
+(
+Zheng et al., 2024
+)
+ with LoRA adapters 
+(
+Hu et al., 2022
+)
+, and BoundaryTrace-SFT is trained on the 34,291 self-refined targets of 
+Table
+ 
+5
+.
+RL uses GRPO 
+(
+Shao et al., 2024
+)
+ under the CUA-Gym training protocol 
+(
+Wang et al., 2026
+)
+, implemented with verl 
+(
+Sheng et al., 2025
+)
+.
+All RL runs share the same task-sampling protocol, group size, caps, and update budget.
+
+Environments and evaluation.
+
+For RL, we sample CUA-Gym desktop tasks from a verified set whose environment setups and evaluators pass executable checks.
+These tasks run in Ubuntu virtual machines.
+Besides the caps 
+ and 
+, each model call is limited to 
+ output tokens.
+We evaluate each system on the same fixed manifest of 361 OSWorld tasks 
+(
+Xie et al., 2024
+)
+, which excludes only the eight tasks that require a Google Drive setup, under a shared execution protocol with temperature 0.6 and top-
+ 0.95.
+All metrics in the main experiments are arithmetic means across three evaluation runs per system.
+
+Section
+ 
+D.1
+ reports their standard deviations and the confidence intervals.
+
+Accuracy
+
+Calls and execution
+
+Tokens (K)
+
+Cost
+
+SFT data
+
+RL
+
+ (%)
+ 
+
+ (%)
+ 
+
+Calls
+ 
+
+ 
+
+Chunk (%)
+ 
+
+Ops/call
+ 
+
+In
+ 
+
+Out
+ 
+
+USD
+ 
+
+none
+
+none
+
+48.20
+
+49.73
+
+24.01
+
+25.90
+
+4.19
+
+1.13
+
+759.11
+
+9.00
+
+0.1621
+
+51.16
+
+52.55
+
+21.80
+
+23.28
+
+2.58
+
+1.10
+
+660.32
+
+8.34
+
+0.1418
+
+51.80
+
+53.62
+
+22.02
+
+23.43
+
+2.02
+
+1.13
+
+672.64
+
+8.53
+
+0.1445
+
+Original
+
+none
+
+43.95
+
+45.14
+
+20.20
+
+21.80
+
+4.71
+
+1.12
+
+615.32
+
+8.70
+
+0.1336
+
+50.60
+
+52.19
+
+19.95
+
+21.52
+
+2.78
+
+1.14
+
+582.74
+
+8.25
+
+0.1265
+
+48.94
+
+50.60
+
+19.07
+
+20.42
+
+2.55
+
+1.15
+
+547.95
+
+7.79
+
+0.1190
+
+BoundaryTrace
+
+none
+
+47.00
+
+48.55
+
+14.75
+
+27.86
+
+66.67
+
+1.99
+
+349.99
+
+4.32
+
+0.0750
+
+55.12
+
+57.00
+
+18.66
+
+24.76
+
+26.36
+
+1.37
+
+504.88
+
+6.21
+
+0.1082
+
+ (Ours)
+
+55.03
+
+57.37
+
+16.49
+
+25.00
+
+39.74
+
+1.63
+
+405.12
+
+5.54
+
+0.0877
+
+Table 1: 
+Main OSWorld results for Qwen3.5-27B across three SFT initializations and three RL settings. All metrics are per-task means over three evaluation runs, and 
+Table
+ 
+11
+ gives their standard deviations. 
+ marks LookAgain-CUA.
+
+Compared systems.
+
+The main grid (
+Table
+ 
+1
+) crosses three initializations with three training conditions.
+The initializations are 
+Base 
+; 
+Origin-SFT 
+, trained on the original single-operation AgentNet trajectories; and 
+BoundaryTrace-SFT 
+, trained on self-refined BoundaryTrace supervision.
+Each is evaluated without RL, after task-reward RL (
+), and after cost-aware RL (the full reward 
+).
+The two RL runs from Base are 
+Task-RL 
+ and 
+Cost-RL 
+, and cost-aware RL from BoundaryTrace-SFT yields 
+LookAgain 
+.
+Comparisons across initializations assess the effects of different supervision recipes, while comparisons within each initialization assess the effects of the RL objective under matched training settings.
+Beyond the grid, we compare LookAgain with two training-free baselines built on Base (
+Section
+ 
+D.2
+) and evaluate Base and LookAgain on WebArena-Verified 
+(
+El hattami et al., 2025
+)
+ without further training (
+Section
+ 
+D.4
+).
+
+Self-refinement ablation.
+
+Table
+ 
+2
+ isolates the contribution of expressing BoundaryTrace supervision in the target model’s own style: both conditions fine-tune the same base model on the same BoundaryTrace chunk plans.
+The 
+unrefined
+ condition pairs the Thought and Action generated by the Plan Renderer with the demonstrated tool calls, whereas the 
+self-refined
+ condition trains on the target model’s rewrites, which preserve the same operations, their order and material arguments, and the chunk boundaries.
+
+Figure 4: 
+Strict success against model calls (a) and inference cost (b) per task on OSWorld. The curve traces cost-aware RL from BoundaryTrace-SFT with both prices scaled by 0.5, 1 (LookAgain-CUA), 2, and 4; 
+ and 
+ are the partial rewards of 
+Table
+ 
+3
+. Base, Task-RL, and Cost-RL use no BoundaryTrace supervision.
+
+Reward ablations.
+
+From BoundaryTrace-SFT we also run RL with two partial rewards, each described by its call price and dispatch price 
+ in 
+Eq.
+ 
+3
+.
+
+ prices only model calls: it keeps the call price 
+ but makes extra dispatches free (
+), testing whether rewarding merges alone invites padding.
+Conversely, 
+ keeps the dispatch price 
+ but lowers the call price from 
+ to 
+: it removes the explicit per-call charge (
+) but retains the merge bonus 
+, which acts as a small call price.
+This variant tests how much of the savings depends on a large call price.
+Together with the task reward of CUA-Gym, 
+, and the full reward 
+, they form the reward ablation (
+Table
+ 
+3
+).
+To trace the trade-off between success and cost, we further run cost-aware RL from BoundaryTrace-SFT with both prices scaled by 0.5, 2, and 4, that is, at 
+, 
+, and 
+, with 
+ recomputed from the scaled prices in each run.
+
+Metrics.
+
+Quality is measured by the strict success rate (
+), the share of valid runs with 
+ averaged over tasks, and by the quality rate (
+), the mean evaluator score, which also credits partially completed tasks.
+For efficiency we report model calls 
+, tool dispatches 
+, the 
+chunk ratio
+ (the share of calls that execute at least two complete operations), and operations per call.
+We also report input and output tokens and estimated inference 
+cost
+, computed using the same Qwen3.5-27B token prices for all systems (
+Table
+ 
+9
+).
+
+6 
+Results
+
+We organize the results around three questions: how LookAgain affects task success and efficiency (RQ1), and what BoundaryTrace supervision (RQ2) and the cost-aware reward (RQ3) each contribute.
+
+6.1 
+RQ1: How does LookAgain  affect task success and efficiency?
+
+LookAgain is more successful than Base and observes far less often (
+Table
+ 
+1
+).
+Strict success rises from 48.20% to 55.03%, a gain of 6.83 points, while model calls fall by 31.3% and inference cost by 45.9%.
+The savings come from fewer observations rather than shorter trajectories: LookAgain executes about as many dispatches per task as Base (25.00 vs. 25.90) but groups them, so that 39.74% of its calls execute at least two operations, against 4.19% for Base.
+Input tokens fall even more than calls, by 46.6%, because each removed call eliminates its own request and also shortens the history that every later request resends (
+Figure
+ 
+2
+(b)).
+
+The advantage persists against the four stronger systems trained with RL but without BoundaryTrace supervision, although the margin in success narrows.
+LookAgain exceeds them by 3.2 to 6.1 points of strict success at 26% to 39% lower cost, and in both panels of 
+Figure
+ 
+4
+ it lies above and to the left of Base, Task-RL, and Cost-RL.
+
+The efficiency gains hold across applications and transfer to a second benchmark.
+LookAgain costs less than Base in all ten OSWorld domains and is also more successful in eight (
+Section
+ 
+D.3
+).
+On WebArena-Verified, without further training, it makes 35.7% fewer calls at 51.3% lower cost and raises strict success from 25.94% to 28.31% (
+Section
+ 
+D.4
+).
+
+6.2 
+RQ2: What does BoundaryTrace  supervision contribute?
+
+On OSWorld, only systems trained on BoundaryTrace targets learn to group operations, doing so in 26% to 67% of their calls.
+Every other system executes at least two operations in fewer than 5% of its calls, whether Base is prompted with 
+Definition
+ 
+1
+, offered fixed multi-operation routines (
+Section
+ 
+D.2
+), trained with RL under either reward, or fine-tuned on the original demonstrations with or without RL (
+Table
+ 
+1
+).
+RL even lowers the chunk ratios of Base and Origin-SFT, to between 2.02% and 2.78%, so within our budget of 50 updates it does not discover grouping on its own.
+Without BoundaryTrace supervision, calls therefore fall only when dispatches do: Origin-SFT with cost-aware RL makes 20.6% fewer calls than Base by executing 21.2% fewer dispatches.
+
+SFT targets
+
+ 
+
+ 
+
+Calls
+ 
+
+Chunk
+ 
+
+ 
+
+Self-refined
+
+47.00
+
+48.55
+
+14.75
+
+66.67
+
+27.86
+
+Unrefined
+
+36.75
+
+37.50
+
+20.93
+
+29.53
+
+27.63
+
+Table 2: 
+Self-refinement ablation on OSWorld (SFT only, same base model and BoundaryTrace chunk plans). Targets come from the Plan Renderer (Unrefined) or the target model’s aligned rewrites (Self-refined). 
+, 
+, and chunk ratio are percentages.
+
+Accuracy
+
+Calls and execution
+
+Tokens (K)
+
+Cost
+
+Reward
+
+ (%)
+ 
+
+ (%)
+ 
+
+Calls
+ 
+
+ 
+
+Chunk (%)
+ 
+
+Ops/call
+ 
+
+In
+ 
+
+Out
+ 
+
+USD
+ 
+
+55.12
+
+57.00
+
+18.66
+
+24.76
+
+26.36
+
+1.37
+
+504.88
+
+6.21
+
+0.1082
+
+54.57
+
+56.32
+
+16.62
+
+24.99
+
+36.03
+
+1.54
+
+425.75
+
+6.09
+
+0.0925
+
+55.22
+
+57.21
+
+18.29
+
+24.93
+
+27.79
+
+1.51
+
+489.01
+
+6.48
+
+0.1055
+
+55.03
+
+57.37
+
+16.49
+
+25.00
+
+39.74
+
+1.63
+
+405.12
+
+5.54
+
+0.0877
+
+55.31
+
+57.40
+
+17.39
+
+24.96
+
+31.21
+
+1.48
+
+417.71
+
+5.85
+
+0.0906
+
+51.34
+
+53.23
+
+15.93
+
+23.96
+
+32.68
+
+1.55
+
+392.18
+
+5.91
+
+0.0857
+
+49.31
+
+51.00
+
+15.07
+
+24.97
+
+42.56
+
+1.68
+
+356.55
+
+5.57
+
+0.0782
+
+Table 3: 
+Reward ablation (top) and price sweep (bottom) for RL from BoundaryTrace-SFT on OSWorld. 
+ are the call and dispatch prices of 
+Eq.
+ 
+3
+, and 
+ is the merge bonus. The sweep scales both prices of 
+ with corresponding 
+ for each setting. 
+ marks LookAgain-CUA.
+
+BoundaryTrace supervision helps both before and after RL.
+Before RL, BoundaryTrace-SFT already makes 38.6% fewer calls than Base at less than half its cost while nearly matching its strict success (47.00% vs. 48.20%), whereas SFT on the original single-operation demonstrations lowers strict success to 43.95% without enabling grouping.
+After RL, BoundaryTrace-SFT is the most successful initialization under both rewards; under the task reward, for example, it reaches 55.12% against 51.16% from Base.
+
+The success of BoundaryTrace-SFT relies on self-refinement (
+Table
+ 
+2
+).
+With the BoundaryTrace chunk plans held fixed, training on the target model’s own rewrites instead of the Plan Renderer’s text raises strict success from 36.75% to 47.00%, more than doubles the chunk ratio, and cuts calls by 29.5% with nearly the same number of dispatches.
+
+6.3 
+RQ3: What does the cost-aware reward contribute?
+
+The cost-aware reward determines how much of the grouping learned from BoundaryTrace supervision survives RL.
+From BoundaryTrace-SFT, both rewards raise strict success by about 8 points, to 55.12% under the task reward and 55.03% under the cost-aware reward.
+The task reward, however, lowers the chunk ratio from 66.67% to 26.36%, whereas the cost-aware reward lowers it only to 39.74%.
+At similar success, the cost-aware reward therefore makes 11.6% fewer calls (16.49 vs. 18.66) at 18.9% lower cost.
+
+These savings stem mainly from the call price (
+Table
+ 
+3
+).
+The two rewards with the full call price 
+, 
+ and 
+, make about 16.5 calls per task with chunk ratios of 36% to 40%, whereas 
+, which has no call price, and 
+, whose call price is only 
+, make about 18.5 calls with chunk ratios of 26% to 28%.
+Strict success (54.57% to 55.22%) and dispatches (24.76 to 25.00) barely differ across the four rewards.
+In particular, removing the dispatch price causes no padding at these prices and this training budget: 
+ executes no more dispatches than 
+ (24.99 vs. 25.00).
+
+Scaling both prices traces a trade-off between success and efficiency (
+Figure
+ 
+4
+).
+From half to four times the default prices, calls per task fall from 17.39 to 15.07 and cost from $0.0906 to $0.0782.
+Strict success stays near 55% up to the default prices but drops to 51.34% and 49.31% at two and four times, making the default the largest tested scale without a loss of success.
+Even at four times, strict success remains 1.11 points above Base with 37.2% fewer calls.
+
+7 
+Conclusion
+
+To act efficiently, a computer-use agent should decide not only what to do next but also when it needs another observation.
+We formulate this decision as learning observation boundaries and ground it in pre-execution support.
+For supervision, BoundaryTrace infers boundaries from single-operation demonstrations, justifying every removed boundary with step-traced evidence available before execution and recording why every chunk ends.
+Self-refined SFT then teaches the target model to place these boundaries itself, and cost-aware RL further refines them in interactive rollouts with a reward that credits merging and charges for every dispatch.
+On OSWorld, LookAgain raises strict success over the base model from 48.20% to 55.03% with 31.3% fewer model calls and 45.9% lower inference cost, and it matches the success of task-reward RL from the same initialization with 11.6% fewer calls.
+
+Limitations
+
+Scope.
+
+We study screenshot-based agents on desktop tasks, with one transfer evaluation on browser tasks.
+Whether the learned observation boundaries transfer to mobile agents, or to agents that observe structured state such as accessibility trees, therefore remains untested.
+
+Model scale.
+
+All trained systems in this paper are based on Qwen3.5-27B.
+Because of compute cost, we have not run end-to-end supervised fine-tuning or interactive reinforcement learning on much larger agents.
+
+Ethical Considerations
+
+Data.
+
+Our work builds on AgentNet demonstrations, CUA-Gym tasks, and the OSWorld benchmark.
+Their screenshots, task descriptions, and typed text can contain personal information, and our training targets keep every typed literal of the demonstrations verbatim.
+
+Open-loop execution and misuse.
+
+An agent that executes several operations without looking can cause unintended effects before it observes them, and some effects cannot be undone.
+To limit this risk, our experiments execute actions only inside virtual machines provisioned for the benchmark tasks.
+In deployment, an agent should keep consequential operations behind an observation and, where appropriate, behind human authorization.
+
+References
+
+Abhyankar 
+et al.
+ (2025)
+
+R. Abhyankar, Q. Qi, and Y. Zhang
+
+OSWorld-Human: Benchmarking the Efficiency of Computer-Use Agents
+.
+
+arXiv preprint arXiv:2506.16042
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Arora and Zanette (2025)
+
+D. Arora and A. Zanette
+
+Training language models to reason efficiently
+.
+
+arXiv preprint arXiv:2502.04463
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.3
+.
+
+Biedenkapp 
+et al.
+ (2021)
+
+A. Biedenkapp, R. Rajan, F. Hutter, and M. Lindauer
+
+TempoRL: learning when to act
+.
+
+In 
+Proceedings of the 38th International Conference on Machine Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+139
+, 
+pp. 914–924
+.
+
+Cited by: 
+§2
+.
+
+El hattami 
+et al.
+ (2025)
+
+A. El hattami, M. Thakkar, N. Chapados, and C. Pal
+
+WebArena Verified: reliable evaluation for web agents
+.
+
+In 
+Workshop on Scaling Environments for Agents
+,
+
+External Links: 
+Link
+
+Cited by: 
+§D.4
+,
+
+§5
+.
+
+Heemels 
+et al.
+ (2012)
+
+W. P. M. H. Heemels, K. H. Johansson, and P. Tabuada
+
+An introduction to event-triggered and self-triggered control
+.
+
+In 
+Proceedings of the 51st IEEE Conference on Decision and Control (CDC)
+,
+
+pp. 3270–3285
+.
+
+Cited by: 
+§2
+.
+
+Holt 
+et al.
+ (2023)
+
+S. Holt, A. Hüyük, and M. van der Schaar
+
+Active observing in continuous-time control
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+36
+.
+
+Cited by: 
+§2
+.
+
+Hu 
+et al.
+ (2022)
+
+E. J. Hu, Y. Shen, P. Wallis, Z. Allen-Zhu, Y. Li, S. Wang, L. Wang, and W. Chen
+
+LoRA: low-rank adaptation of large language models
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+§A.4
+,
+
+§5
+.
+
+Jung 
+et al.
+ (2026)
+
+J. Jung, X. Lu, B. Cui, M. Khalifa, S. Zhang, H. Zhang, J. Xu, A. S. Deshmukh, K. Sapra, A. Tao, Y. Choi, J. Kautz, M. Liu, and Y. Dong
+
+ProCUA-SFT technical report
+.
+
+arXiv preprint arXiv:2606.17321
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+Li 
+et al.
+ (2025)
+
+Q. Li, Z. P. Zhou, and S. Levine
+
+Reinforcement learning with action chunking
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+38
+, 
+pp. 55518–55553
+.
+
+Cited by: 
+§2
+.
+
+Liang 
+et al.
+ (2026)
+
+Y. Liang, X. Wang, K. Wang, S. Wang, X. Peng, H. Chen, D. K. H. Chua, and P. Vadakkepat
+
+Adaptive action chunking at inference-time for vision-language-action models
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+,
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Liu 
+et al.
+ (2025)
+
+Y. Liu, J. Hamid, A. Xie, Y. Lee, M. Du, and C. Finn
+
+Bidirectional decoding: improving action chunking via guided test-time sampling
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2025
+, 
+pp. 4594–4627
+.
+
+Cited by: 
+§2
+.
+
+Lu 
+et al.
+ (2026)
+
+D. Lu, S. Bai, T. Bai, S. Fan, C. Gao, J. Guan, F. Hu, M. Huang, X. Huang, Y. Jiang, Y. Jing, D. Kong, N. Li, D. Liu, S. Liu, Z. Liu, Q. Shen, B. Wang, J. Wang, C. Wu, R. Xie, T. Xie, Z. Xie, H. Xu, A. Yang, T. Yu, W. Yuan, X. Zhang, Z. Zhang, M. Zhu, Z. Zhu, Y. Cao, K. Dang, B. Hui, K. Li, J. Lin, H. Wang, Z. Wang, Y. Xu, F. Yan, M. Yuan, D. Zhang, J. Zhang, Z. Zhang, F. Zhou, and F. Zhou
+
+Qwen-CUA: Native Computer Use for (almost) Everything
+.
+
+arXiv preprint arXiv:2608.02352
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+Nam 
+et al.
+ (2021)
+
+H. A. Nam, S. Fleming, and E. Brunskill
+
+Reinforcement learning with state observation costs in action-contingent noiselessly observable Markov decision processes
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+34
+.
+
+Cited by: 
+§2
+.
+
+Qin 
+et al.
+ (2025)
+
+Y. Qin, Y. Ye, J. Fang, H. Wang, S. Liang, S. Tian, J. Zhang, J. Li, Y. Li, S. Huang, W. Zhong, K. Li, J. Yang, Y. Miao, W. Lin, L. Liu, X. Jiang, Q. Ma, J. Li, X. Xiao, K. Cai, C. Li, Y. Zheng, C. Jin, C. Li, X. Zhou, M. Wang, H. Chen, Z. Li, H. Yang, H. Liu, F. Lin, T. Peng, X. Liu, and G. Shi
+
+UI-TARS: Pioneering Automated GUI Interaction with Native Agents
+.
+
+arXiv preprint arXiv:2501.12326
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+Qwen Team (2026)
+
+Qwen Team
+
+Qwen3.5: towards native multimodal agents
+.
+
+External Links: 
+Link
+
+Cited by: 
+§B.2
+,
+
+§1
+,
+
+§4.2
+,
+
+§5
+.
+
+Shao 
+et al.
+ (2024)
+
+Z. Shao, P. Wang, Q. Zhu, R. Xu, J. Song, X. Bi, H. Zhang, M. Zhang, Y. K. Li, Y. Wu, and D. Guo
+
+DeepSeekMath: pushing the limits of mathematical reasoning in open language models
+.
+
+arXiv preprint arXiv:2402.03300
+.
+
+External Links: 
+Link
+
+Cited by: 
+§B.3
+,
+
+§5
+.
+
+Sheng 
+et al.
+ (2025)
+
+G. Sheng, C. Zhang, Z. Ye, X. Wu, W. Zhang, R. Zhang, Y. Peng, H. Lin, and C. Wu
+
+HybridFlow: a flexible and efficient RLHF framework
+.
+
+In 
+Proceedings of the Twentieth European Conference on Computer Systems (EuroSys)
+,
+
+External Links: 
+Document
+
+Cited by: 
+§B.3
+,
+
+§5
+.
+
+Sutton 
+et al.
+ (1999)
+
+R. S. Sutton, D. Precup, and S. Singh
+
+Between MDPs and semi-MDPs: a framework for temporal abstraction in reinforcement learning
+.
+
+Artificial Intelligence
+ 
+112
+ (
+1–2
+), 
+pp. 181–211
+.
+
+Cited by: 
+§2
+.
+
+Swamy 
+et al.
+ (2022)
+
+G. Swamy, S. Choudhury, J. A. Bagnell, and Z. S. Wu
+
+Sequence model imitation learning with unobserved contexts
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+35
+.
+
+Cited by: 
+§C.1
+,
+
+§3.3
+.
+
+Wang 
+et al.
+ (2026)
+
+B. Wang, D. Lu, J. Wang, T. Bai, S. Liu, Z. Zhang, H. Wang, H. Hu, T. Xie, S. Bai, 
+et al.
+
+CUA-Gym: scaling verifiable training environments and tasks for computer-use agents
+.
+
+arXiv preprint arXiv:2605.25624
+.
+
+Cited by: 
+§B.3
+,
+
+§C.2
+,
+
+§2
+,
+
+§3.3
+,
+
+§5
+.
+
+Wang 
+et al.
+ (2025)
+
+X. Wang, B. Wang, D. Lu, J. Yang, T. Xie, J. Wang, J. Deng, X. Guo, Y. Xu, C. H. Wu, Z. Shen, Z. Li, R. Li, X. Li, J. Chen, B. Zheng, P. Li, F. Lei, R. Cao, Y. Fu, D. Shin, M. Shin, J. Hu, Y. Wang, J. Chen, Y. Ye, D. Zhang, Y. Wang, H. Wang, D. Yang, V. Zhong, Y. Charles, Z. Yang, and T. Yu
+
+OpenCUA: open foundations for computer-use agents
+.
+
+In 
+Advances in Neural Information Processing Systems
+,  
+D. Belgrave, C. Zhang, H. Lin, R. Pascanu, P. Koniusz, M. Ghassemi, and N. Chen (Eds.)
+,
+
+Vol. 
+38, Main Conference
+, 
+pp. 139756–139806
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§A.1
+,
+
+§B.2
+,
+
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§4.1
+.
+
+Weihs 
+et al.
+ (2021)
+
+L. Weihs, U. Jain, I. Liu, J. Salvador, S. Lazebnik, A. Kembhavi, and A. Schwing
+
+Bridging the imitation gap by adaptive insubordination
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+34
+.
+
+Cited by: 
+§C.1
+,
+
+§3.3
+.
+
+Xie 
+et al.
+ (2024)
+
+T. Xie, D. Zhang, J. Chen, X. Li, S. Zhao, R. Cao, T. J. Hua, Z. Cheng, D. Shin, F. Lei, Y. Liu, Y. Xu, S. Zhou, S. Savarese, C. Xiong, V. Zhong, and T. Yu
+
+OSWorld: benchmarking multimodal agents for open-ended tasks in real computer environments
+.
+
+In 
+Advances in Neural Information Processing Systems
+,  
+A. Globerson, L. Mackey, D. Belgrave, A. Fan, U. Paquet, J. Tomczak, and C. Zhang (Eds.)
+,
+
+Vol. 
+37
+, 
+pp. 52040–52094
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§5
+.
+
+Xu 
+et al.
+ (2026)
+
+R. Xu, X. Shan, S. Dai, Y. Wang, and J. Yu
+
+Knowing when to stop: adaptive action chunking via internal cross-attention dynamics in VLAs
+.
+
+arXiv preprint arXiv:2609.00908
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Xue 
+et al.
+ (2026)
+
+T. Xue, C. Peng, M. Huang, L. Guo, T. Han, H. Wang, J. Wang, X. Zhang, X. Yang, D. Zhao, J. Ding, X. Ma, Y. Xie, P. Pei, X. Cai, and X. Qiu
+
+EvoCUA: evolving computer use agents via learning from scalable synthetic experience
+.
+
+arXiv preprint arXiv:2601.15876
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§B.2
+,
+
+§1
+.
+
+Yang 
+et al.
+ (2026)
+
+Y. Yang, C. Jin, J. Zhao, J. Wu, Y. Zhou, Z. Wang, Z. Wang, M. Zhou, and D. N. Metaxas
+
+Act more, decide less: skill-guided adaptive action chunking for long-horizon LLM agents
+.
+
+arXiv preprint arXiv:2609.02042
+.
+
+Cited by: 
+§2
+.
+
+Yuan 
+et al.
+ (2026)
+
+D. Yuan, T. Xie, S. Huang, H. Zhang, Z. Gong, C. Luo, F. Wei, and D. Zhao
+
+Shorten after you’re right: lazy length penalties for reasoning RL
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2026
+,  
+M. Liakata, V. P. Moreira, J. Zhang, and D. Jurgens (Eds.)
+,
+
+San Diego, California, United States
+, 
+pp. 12864–12877
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-395-1
+
+Cited by: 
+§4.3
+.
+
+Zhang 
+et al.
+ (2025)
+
+C. Zhang, H. Huang, C. Ni, J. Mu, S. Qin, S. He, L. Wang, F. Yang, P. Zhao, C. Du, 
+et al.
+
+UFO2: the desktop AgentOS
+.
+
+arXiv preprint arXiv:2504.14603
+.
+
+Cited by: 
+§2
+.
+
+Zhao 
+et al.
+ (2023)
+
+T. Z. Zhao, V. Kumar, S. Levine, and C. Finn
+
+Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware
+.
+
+In 
+Proceedings of Robotics: Science and Systems
+,
+
+Daegu, Republic of Korea
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Zheng 
+et al.
+ (2024)
+
+Y. Zheng, R. Zhang, J. Zhang, Y. Ye, and Z. Luo
+
+LlamaFactory: unified efficient fine-tuning of 100+ language models
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 3: System Demonstrations)
+,
+
+pp. 400–410
+.
+
+Cited by: 
+§5
+.
+
+Zhong 
+et al.
+ (2026)
+
+H. Zhong, F. Faisal, L. França, T. Leesatapornwongsa, A. Szekeres, K. Rong, and S. Nath
+
+ActionEngine: from reactive to programmatic web agents via state machine memory
+.
+
+arXiv preprint arXiv:2602.20502
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Zhou 
+et al.
+ (2026)
+
+H. Zhou, P. Tong, X. Zhang, Q. Kong, C. Cai, T. Xia, G. Zhang, J. Zhang, L. Li, L. Chen, 
+et al.
+
+Qwen-UI-Agent technical report: toward next-generation real-world centric foundation GUI agents
+.
+
+arXiv preprint arXiv:2607.28227
+.
+
+Cited by: 
+§2
+.
+
+Zhou 
+et al.
+ (2024a)
+
+H. Zhou, A. Huang, K. Azizzadenesheli, D. Childers, and Z. Lipton
+
+Timing as an Action: Learning When to Observe and Act
+.
+
+In 
+Proceedings of the 27th International Conference on Artificial Intelligence and Statistics
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+238
+, 
+pp. 3979–3987
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Zhou 
+et al.
+ (2024b)
+
+S. Zhou, F. F. Xu, H. Zhu, X. Zhou, R. Lo, A. Sridhar, X. Cheng, T. Ou, Y. Bisk, D. Fried, 
+et al.
+
+WebArena: a realistic web environment for building autonomous agents
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2024
+, 
+pp. 15585–15606
+.
+
+Cited by: 
+§D.4
+.
+
+Appendix A 
+BoundaryTrace  Construction and Information Access
+
+This appendix describes how BoundaryTrace (
+Section
+ 
+4.1
+) turns single-operation demonstrations into supervision for observation boundaries.
+It covers candidate formation (
+Section
+ 
+A.1
+), admissible evidence (
+Section
+ 
+A.2
+), verification and selection (
+Section
+ 
+A.3
+), rendering and self-refinement (
+Section
+ 
+A.4
+), and the information available to each prompted model (
+Section
+ 
+A.5
+).
+
+A.1 
+From demonstrations to candidate chunks
+
+We build BoundaryTrace supervision from AgentNet demonstrations that are annotated as completed 
+(
+Wang et al., 2025
+)
+.
+Each demonstration is parsed into a sequence of typed GUI primitives that remains fixed throughout construction. Actions are never changed or reordered, and every selected chunk consists of consecutive actions from the original trajectory. The language-model roles provide natural-language judgments, while the operations in every target come from the fixed sequence.
+The target model later writes its own reasoning and tool calls for these operations (
+Section
+ 
+A.4
+).
+
+A step is eligible for merging when its action can be parsed, its screenshot is available, and its annotation does not mark it as incorrect or redundant. Ineligible steps stay unchanged in the trajectory history.
+A terminate action may close a chunk but cannot be followed by another action in it.
+From the resulting sequence we form candidate spans of consecutive steps, each with a well-defined first screenshot, its START.
+For each span, BoundaryTrace asks the question of 
+Definition
+ 
+1
+: given the task, the history completed before START, and the START screenshot, can every action in the span be justified without the intermediate screenshots that the demonstrator saw?
+If not, the chunk ends before the first action whose evidence falls short.
+
+A.2 
+Evidence records and admissible information
+
+For a candidate chunk that begins at source step 
+, every proposed continuation must be grounded in information available at START: the task, the START screenshot, interactions already in the history, and effects of earlier actions in the chunk that the same information determines.
+An object or outcome that first appears in an intermediate screenshot, which the chunked agent never receives, is not admissible.
+
+Source
+
+Cited step
+
+Permitted use
+
+Admissible evidence
+
+Task instruction
+
+None
+
+The user’s goal, specified text, and task-provided constants.
+
+START screenshot
+
+Step 
+, before its action
+
+Controls, text, and visual state visible immediately before step 
+.
+
+Completed history
+
+A step 
+
+Observations and actions strictly preceding step 
+.
+
+Deterministic effect
+
+Step 
+ and its action
+
+Justified effects of an earlier action, used only by later actions in the same span.
+
+Interpretation only
+
+Demonstrator intent
+
+Step 
+ whose operation it interprets
+
+Identifies which action a recorded operation attempts.
+
+Table 4: 
+Evidence sources for a candidate chunk 
+ spanning source steps 
+ to 
+. Only admissible sources can justify a continuation; demonstrator intent only interprets recorded operations.
+
+The evidence must establish two kinds of preconditions.
+
+Operational preconditions
+ establish that an action can be applied to its intended target. 
+Decision preconditions
+ establish that the action, with its exact target and material arguments, remains the right choice across plausible task-relevant outcomes of preceding actions and that the continuation discards no information the task still needs (
+Definition
+ 
+1
+).
+An executable action whose appropriateness depends on an unseen dialog, for example, does not qualify.
+
+BoundaryTrace records this reasoning action by action, in four kinds of records.
+An 
+evidence claim
+ states one checkable fact and its source, identified by step as in 
+Table
+ 
+4
+: a claim about START carries the index 
+, a claim about the history carries the index of the earlier step that established the fact, and a claim about a deterministic effect carries the step and the exact action that produce it.
+An 
+action binding
+ connects a fixed action to the claims that support it.
+A 
+transition proof
+ explains why no new observation is needed between two consecutive actions: what the earlier action changes, why that change is determined, and why none of its plausible outcomes would alter the next action.
+A 
+stop record
+ identifies where the chunk ends and what must be observed before acting again.
+
+The step indices make every justification traceable.
+For each action in an accepted chunk, the binding lists the claims supporting it, and each claim points to the step that supplied the fact. Each removed boundary can therefore be traced back to its supporting screenshots and actions.
+The indices also allow admissibility to be checked against the order of events: a claim may support an action only if every step it cites is available before that action. The cited source must be START, a step before 
+, or an earlier action in the span. A claim with multiple sources becomes available only when all of them are available.
+
+In the search example of 
+Figure
+ 
+1
+, clicking the visible field, typing the query given in the task, and pressing Enter are all decided at START, whereas the result to select has not yet been observed. BoundaryTrace therefore lets the first three operations share a decision and ends the chunk before result selection, so the boundary is set by the information dependence.
+
+The evidence-construction roles may inspect the full demonstration.
+A later screenshot can reveal a menu, dialog, or result on which the next decision depends, providing a reason to retain the boundary.
+Positive justifications must cite evidence admissible at START: programmatic checks on source scope and temporal order reject claims that cite later observations or premature action effects, and the Evidence Adjudicator judges whether the cited evidence supports each claim (
+Section
+ 
+A.3
+).
+
+A.3 
+Candidate proposal, verification, and selection
+
+A justification for a short span does not carry over to a longer one.
+For instance, steps 
+ may be justified from the screenshot before step 
+, while 
+ relies on a fact first observed after step 
+. Combining the two approvals would wrongly allow the merged chunk 
+ to use that intervening observation.
+We therefore evaluate every longer candidate from its 
+own
+ START instead of composing pairwise decisions.
+
+BoundaryTrace combines conservative local checks with a search for useful longer spans.
+The Boundary Verifier (P1) first examines every pair of adjacent eligible steps, and the Span Proposer (P2) then proposes longer candidates, treating the local decisions as suggestions.
+The Evidence Adjudicator (P3) accepts a candidate only when its action-level and transition-level claims are supported.
+A deterministic validation stage uses the cited step indices to check that citations satisfy the source and temporal restrictions, that each coordinate action is grounded in a claim about START, and that the records match the fixed action sequence.
+The coordinate requirement is stricter than 
+Definition
+ 
+1
+, which would also admit a pointer target whose position follows from an earlier action in the chunk. We impose it because such a position cannot be checked against an admissible screenshot. This restriction can only shorten chunks, not admit an unsupported one.
+Among the accepted candidates, weighted interval scheduling selects non-overlapping spans, giving priority to coverage of source steps and breaking ties by agreement between the two proposal stages and then by fewer chunks.
+A selected span whose evidence record turns out to be incomplete is discarded without reselection.
+Its steps are retained as context but excluded from the SFT loss.
+
+Every chunk ends with an explicit reason.
+An 
+observation stop
+ names the information that only a fresh screenshot can provide. A supported terminate action closes a chunk once the task is shown to be complete, and a chunk can also end with the demonstration itself.
+A failed evidence check instead ends the chunk at a conservative 
+quality stop
+, which records only that BoundaryTrace could not justify a longer chunk.
+
+Each selected multi-operation chunk is therefore a positive example of justified continuation and of a permissible place to stop.
+A quality stop is kept as a response ending but never labeled as a necessary observation.
+Source steps left single, unselected spans, and failed renderings are retained as context but excluded from the SFT loss, so incidental splits never become negative supervision.
+
+A.4 
+Rendering and self-refinement
+
+An accepted BoundaryTrace span specifies 
+what
+ the model should do and 
+where
+ and 
+why
+ the response ends, but not how the target model would best put it into words.
+The Plan Renderer (P4) first uses the admissible evidence and stopping rationale to write a short reasoning trace and a description of the fixed operations. The exact tool calls come from the fixed action sequence.
+A semantic guard rejects renderings with unsupported statements, including references to future outcomes. Earlier context steps are normalized under the same evidence restriction, so the training prefix describes only information available at START.
+The rendered text states its evidence in natural language.
+Step indices and claim identifiers stay in the construction records.
+
+Self-refinement changes how a BoundaryTrace target is expressed and keeps its boundary plan and evidence records.
+The target model, Qwen3.5-27B, receives the ordinary interaction prefix up to START and a planning note describing the intended chunk (BoundaryTrace’s output).
+It then generates its own reasoning and tool calls for the full chunk, without access to later screenshots or the demonstrated tool calls.
+A response is kept only if it matches the demonstrated operations one to one in type, order, and material arguments, such as typed text and keyboard inputs. A text filter also removes responses whose reasoning refers to the planning note or narrates the response protocol.
+Reasoning and tool calls come from a single response and are trained together.
+
+Each training row consists of the prefix ending at a selected chunk’s START and the corresponding self-refined target. Only the target contributes to the SFT loss.
+We train a fresh LoRA adapter 
+(
+Hu et al., 2022
+)
+ from the base model in a single stage, on multi-operation targets only.
+Each target ends where its stop record keeps a boundary, so it teaches where a justified chunk may end as well as which boundaries to remove.
+
+Table
+ 
+5
+ traces the size of the resulting training set.
+
+Stage or property
+
+Count
+
+Demonstrations with a trainable segment
+
+15,964
+
+Candidate multi-operation targets
+
+36,675
+
+Ordinary
+
+32,278
+
+Terminal
+
+4,397
+
+Retained after operation alignment
+
+34,832
+
+Retained after text filtering
+
+34,291
+
+Retained targets by type
+
+Ordinary
+
+30,122
+
+Terminal
+
+4,169
+
+Retained targets by platform
+
+Windows
+
+18,689
+
+macOS
+
+8,356
+
+Ubuntu
+
+7,246
+
+Mean tool calls per target
+
+2.71
+
+Table 5: 
+BoundaryTrace targets through candidate generation, operation alignment, and text filtering, with retained targets broken down by type and platform.
+
+A.5 
+Prompt roles and information access
+
+The evidence-construction roles read the whole recorded trajectory to locate dependencies, but accept a continuation only when supported by evidence available to the policy at START.
+
+Table
+ 
+6
+ lists, for every prompted model, what it receives and what it may not use as positive support.
+
+Property
+
+Details
+
+P1–P3: evidence construction
+
+Input
+
+Full demonstration: fixed operations, screenshots, and source reasoning.
+
+Output
+
+Evidence-supported boundary/span judgments.
+
+Rule
+
+Later screens may identify a stop, never justify a continuation.
+
+P4: Plan Renderer and guard
+
+Input
+
+Approved chunk plan, START, and admissible evidence.
+
+Output
+
+Reasoning text, written and checked.
+
+Rule
+
+Later screenshots and demonstrated tool calls are withheld.
+
+Context normalizer and semantic guard
+
+Input
+
+Recorded prefix, START-grounded evidence, and source prose.
+
+Output
+
+Earlier context without future claims.
+
+Rule
+
+Later screenshots are withheld.
+
+Self-refinement (Qwen3.5-27B)
+
+Input
+
+Prefix through START and the BoundaryTrace planning note.
+
+Output
+
+Own reasoning and tool calls.
+
+Rule
+
+Demonstrated tool calls and later screenshots are withheld.
+
+Policy (SFT rows)
+
+Input
+
+Ordinary policy context through START.
+
+Output
+
+Prediction of the self-refined target.
+
+Rule
+
+No construction-only planning notes or model guidance.
+
+Table 6: 
+Information access across BoundaryTrace construction and self-refined SFT. P1–P3 are the Boundary Verifier, Span Proposer, and Evidence Adjudicator. P1 judgments guide P2, and P3 receives both outputs.
+
+The continuation rule of the construction prompts.
+
+The shared construction instruction asks the model to separate whether an action 
+can be executed
+ from whether taking it is 
+already justified
+, and to end the response before the first action whose exact form would change across the plausible task-relevant outcomes of the preceding operations.
+It also limits the use of earlier action effects. Clicking a visible input field establishes keyboard focus, so a task-specified string can be typed without looking again. It does not, however, justify selecting an object that appears only in a future search result. Nor is the expected effect of pressing Enter evidence that the result appeared or that the task was completed.
+The agent may continue without observing an intermediate result only if its next operation is invariant to that result, already grounded at START, and neither reads, consumes, nor erases it.
+Positive claims must be stated separately and linked to an admissible evidence source, and missing evidence is never filled in with assumed facts.
+
+Appendix B 
+Experimental Details
+
+This appendix specifies the interaction units (
+Section
+ 
+B.1
+), the motivation study (
+Section
+ 
+B.2
+), the training protocol (
+Section
+ 
+B.3
+), and all settings (
+Section
+ 
+B.4
+).
+Throughout, we distinguish model calls from complete GUI operations and dispatches, and we hold the interaction protocol fixed whenever we compare initializations or rewards.
+
+B.1 
+Interaction units and efficiency measures
+
+A 
+source step
+ is a demonstration record that contains an observation and an action.
+A 
+model call
+ is one policy generation, which may produce several tool calls.
+A 
+complete operation
+ is one logical GUI action.
+It can consist of several typed primitives, as when a drag is implemented as a mouse move followed by a left click drag tool call.
+A 
+tool dispatch
+, or 
+dispatch
+, is a tool call that is actually sent to the environment. A tool call that is generated but not dispatched consumes tokens without adding a dispatch.
+Explicit waits and terminate actions are dispatched, whereas internal executor expansions, task setup, and screenshots captured solely by the infrastructure are not.
+
+For an episode with 
+ model calls, let 
+ be the number of dispatches after call 
+ and 
+ the number of complete operations executed by that call, which is zero when the call executes none.
+We use
+
+Here 
+ is the total number of dispatches, 
+ the merge surplus (the dispatches beyond the first in each nonempty call), and 
+ the number of calls that dispatch nothing.
+The chunk ratio is the fraction of calls with 
+, and operations per call is the average number of complete operations per call.
+The reward uses 
+, which counts surplus dispatches (
+Eq.
+ 
+2
+).
+The chunk ratio is computed from the complete-operation counts 
+.
+
+Table
+ 
+7
+ summarizes the counters.
+
+Symbol
+
+Meaning
+
+All model calls, including terminal, invalid, and truncated ones.
+
+Dispatches after call 
+, from which 
+, 
+, and 
+ are counted.
+
+Complete GUI operations executed by call 
+, which define the chunk ratio and operations per call.
+
+Total dispatches, 
+.
+
+Merge surplus, 
+.
+
+Calls that dispatch nothing, 
+.
+
+Table 7: 
+Episode counters. 
+ counts tool calls dispatched after call 
+, whereas 
+ counts complete GUI operations, each of which may span several tool calls.
+
+B.2 
+Motivation study
+
+Multi-operation calls.
+
+The motivation study (
+Figure
+ 
+2
+(a)) compares Qwen3.5-27B 
+(
+Qwen Team, 2026
+)
+, OpenCUA-32B 
+(
+Wang et al., 2025
+)
+, and EvoCUA-32B 
+(
+Xue et al., 2026
+)
+ under their released prompts and under a guided prompt that explicitly encourages more than one tool call per response.
+Because the released OSWorld Qwen prompt asks for one tool call per response, the guided condition separates limits imposed by the instruction format from the model’s own tendency to group operations.
+For all three agents (
+Table
+ 
+8
+), the guided condition adds the same instruction (
+Appendix
+ 
+E
+), which encourages multiple tool calls and overrides any original one-tool-call restriction. The instruction gives no examples of evaluated tasks, imposes no minimum chunk length, and leaves the tool schema, parser, and execution semantics unchanged.
+We report strict task success and the fraction of multi-operation calls.
+
+Agent
+
+Checkpoint
+
+Qwen3.5-27B
+
+Qwen/Qwen3.5-27B
+
+OpenCUA-32B
+
+xlangai/OpenCUA-32B
+
+EvoCUA-32B
+
+meituan/EvoCUA-32B-20260105
+
+Table 8: 
+Agents of the motivation study. Each runs with its released OSWorld prompt, and the guided condition adds the same multi-tool-call instruction to all three.
+
+All six conditions run the same 50 OSWorld tasks once, under the evaluation limits of 
+Table
+ 
+9
+.
+Operations per call and the chunk ratio count complete executed operations per logical model call.
+
+Input-token profiling.
+
+Figure
+ 
+2
+(b) characterizes the input cost of the base Qwen3.5-27B agent before any boundary learning, over the 50 original-prompt episodes of 
+Figure
+ 
+2
+(a).
+For every request, we count text and image input tokens using the Qwen3.5-27B tokenizer, chat template, and image geometry, then sum them over the episode.
+The 1,194 requests carry 36,376,210 input tokens, or 30,466 per request on average.
+Because every request resends the retained history, cumulative input grows faster than linearly with the number of model calls 
+: an ordinary least-squares fit over episodes of 5 to 45 calls gives 
+ (
+).
+
+Potential savings in base trajectories.
+
+To estimate how many calls could be avoided without changing the executed actions, we apply the evidence rules of the Boundary Verifier, Span Proposer, and Evidence Adjudicator, together with the structural checks of BoundaryTrace, directly to the same 50 recorded trajectories.
+Each model call becomes a source step, and a boundary counts as removable when the call after it lies inside an accepted chunk rather than at its beginning.
+Of the 1,105 eligible boundaries between consecutive non-terminal calls (the 39 boundaries before a terminal call are excluded), 391 (35.4%) can be removed. The other 714 are kept: 543 end at an observation stop, and 171 at a quality stop, where the evidence could not justify removing them (
+Section
+ 
+A.3
+). The trajectories therefore need 803 calls instead of 1,194 (32.7% fewer).
+By the operation after the boundary, 153 of 205 keyboard-shortcut, 97 of 169 text-entry, 101 of 607 click, and 40 of 124 other boundaries can be removed (
+Figure
+ 
+2
+(c)).
+
+We count the input tokens of both schedules without executing any GUI action.
+A merged response retains the START image and the reasoning before its first tool call, then concatenates the original actions in order. Single-step responses are unchanged. We reapply the native history policy of Qwen3.5-27B (100 turns and 20 images, with 10 images folded out at a time) to the retained calls.
+Input tokens fall from 36,376,210 to 21,020,848 (42.2% fewer), because each removed call saves its own request and also shortens the history of every later request (
+Figure
+ 
+2
+(b)).
+When each request’s change is assigned to the category of the boundary before it, input tokens fall by 81.5% for keyboard shortcuts, 65.8% for text entry, 24.7% for clicks, and 32.9% for other operations.
+First requests are unchanged, and terminal requests save 22.9% through their shorter history.
+These are 
+potential savings under the BoundaryTrace criterion
+. 
+Section
+ 
+6.1
+ measures the savings that LookAgain realizes.
+
+B.3 
+Supervised and reinforcement learning
+
+SFT.
+
+All fine-tuning experiments use Qwen3.5-27B.
+Origin-SFT learns from original single-operation AgentNet demonstrations, and BoundaryTrace-SFT from the 34,291 self-refined chunks of 
+Appendix
+ 
+A
+.
+The self-refinement ablation uses the same 34,291 BoundaryTrace chunk plans, but pairs the Thought and Action rendered by the Plan Renderer with the demonstrated tool calls, rather than using the target model’s rewrites.
+Each SFT run starts from the base model with a fresh LoRA adapter and trains on the designated response targets only. 
+Table
+ 
+9
+ lists the SFT settings.
+
+RL.
+
+RL uses GRPO 
+(
+Shao et al., 2024
+)
+ in CUA-Gym 
+(
+Wang et al., 2026
+)
+, implemented with verl 
+(
+Sheng et al., 2025
+)
+, and starts from the corresponding base or SFT initialization.
+Every run uses the same task distribution, per-episode call and dispatch limits, sampling protocol, and optimization budget.
+For a run initialized from an SFT model, the SFT adapter is merged into the starting backbone and a fresh RL adapter is trained, with the starting policy as the KL reference.
+A group contains several rollouts of the same task. Episodes with evaluator errors are excluded rather than assigned a zero score. For the 
+ valid episodes 
+ in a group, the group-centered advantage without normalization is
+
+(4)
+
+RL uses no boundary-level reward or local merge label in order to keep the reward verifiable.
+The main evaluation crosses three initializations (Base, Origin-SFT, and BoundaryTrace-SFT) with no RL, task-reward RL, and cost-aware RL (
+Table
+ 
+1
+).
+From BoundaryTrace-SFT, 
+ and 
+ separate the call price from the dispatch price, and three further runs scale both prices of 
+ by 0.5, 2, and 4, with 
+ recomputed from the scaled prices.
+
+Tasks and checkpoint selection.
+
+We filter CUA-Gym tasks to obtain a verified set of 8,575 desktop training tasks and 32 held-out development tasks. Verification requires executable environment initialization and task evaluators.
+RL samples the training tasks, and the 32 development tasks are used to select checkpoints and prices.
+The task manifest and the number of repetitions are fixed in advance. None of these choices uses OSWorld test outcomes.
+
+B.4 
+Hyperparameters and implementation settings
+
+Table
+ 
+9
+ lists the parameters that determine the training objective and the interaction budget.
+The full reward uses the call price 
+ and the dispatch price 
+, so every dispatch carries the coefficient 
+ in 
+Eq.
+ 
+2
+.
+Our implementation computes the same reward with the prices of 
+Eq.
+ 
+5
+, 
+, so that 
+ and 
+ (
+Section
+ 
+C.3
+).
+Each reward variant and price-sweep setting in 
+Table
+ 
+3
+ uses its own 
+ and the training caps 
+ and 
+ to set 
+.
+The success bonus therefore changes with the prices and is not tuned independently.
+
+We estimate inference cost using the token prices in 
+Table
+ 
+9
+: a call with 
+ input and 
+ output tokens costs 
+ dollars.
+Input tokens include image tokens and resent history, and output tokens include reasoning. An episode’s cost is the sum over all its calls.
+The same prices apply to every system, since all share the Qwen3.5-27B backbone.
+
+Parameter
+
+Value
+
+Main evaluation and inference cost
+
+Evaluation tasks
+
+361
+
+Evaluation runs
+
+3
+
+Inference temperature
+
+0.6
+
+Inference top-
+
+0.95
+
+Model calls 
+
+45
+
+Dispatches 
+
+300
+
+Output tokens 
+
+2,048
+
+Input token price
+
+$0.195
+
+Output token price
+
+$1.56
+
+Reward
+
+Success threshold 
+
+Call charge 
+
+0.0032
+
+Dispatch charge 
+
+0.00015
+
+Merge bonus 
+
+0.0001
+
+Full 
+
+Sweep 
+ 
+
+Sweep 
+ 
+
+Sweep 
+ 
+
+SFT and RL settings
+
+SFT LoRA rank
+
+64
+
+SFT LoRA scaling
+
+128
+
+SFT Learning rate
+
+RL LoRA rank
+
+64
+
+RL LoRA scaling
+
+128
+
+RL Learning rate
+
+RL optimization (GRPO)
+
+Verified training tasks
+
+8,575
+
+Development tasks
+
+32
+
+Update steps per run
+
+50
+
+Tasks per step
+
+8
+
+Rollouts per task
+
+16
+
+PPO epochs per update
+
+1
+
+Optimizer
+
+AdamW
+
+Warm-up steps
+
+5
+
+Gradient clipping
+
+1
+
+Adapter scope
+
+Language backbone
+
+Clipping ratio
+
+0.2
+
+KL loss coefficient
+
+0.001
+
+Sampling temperature
+
+1.0
+
+Sampling top-
+
+0.9
+
+Development decoding
+
+Greedy
+
+Supervised fine-tuning
+
+Warm-up updates
+
+50
+
+Learning-rate schedule
+
+Cosine decay
+
+Epochs
+
+1
+
+Effective batch size
+
+16
+
+GPUs
+
+4
+
+Examples per GPU
+
+1
+
+Gradient accumulation
+
+4 steps
+
+Max. sequence length
+
+131,072
+
+Table 9: 
+Training and evaluation settings. Token prices are in USD per million tokens for Qwen3.5-27B from OpenRouter, and each reward lists its call price 
+, dispatch price 
+, and success bonus 
+.
+
+Table
+ 
+10
+ lists the data-construction settings.
+The construction models are used only offline: after training, LookAgain decides its observation boundaries within its own responses.
+
+Parameter
+
+Value
+
+Evidence construction (P1–P3)
+
+Model
+
+GPT-5.6-Sol
+
+Reasoning effort
+
+xhigh
+
+Max. output tokens
+
+40,000
+
+Plan rendering and normalization
+
+Model
+
+GPT-5.6-Luna
+
+Reasoning effort
+
+max
+
+Max. output tokens
+
+20,000
+
+Context semantic guard
+
+Model
+
+GPT-5.6-Luna
+
+Reasoning effort
+
+medium
+
+Max. output tokens
+
+10,000
+
+Self-refinement
+
+Model
+
+Qwen3.5-27B
+
+Thinking mode
+
+Enabled
+
+Temperature
+
+0.6
+
+Top-
+
+0.95
+
+Top-
+
+20
+
+Images up to START
+
+50
+
+Context token limit
+
+131,072
+
+Table 10: 
+Model settings for BoundaryTrace construction and self-refinement. Plan rendering and normalization covers the Plan Renderer, its guard, and the context normalizer.
+
+Appendix C 
+Design Rationale for Observation-Boundary Learning
+
+This appendix formalizes two considerations underlying 
+Section
+ 
+3.3
+.
+First, supervision derived from future observations can encode information unavailable to the policy when it acts, motivating the pre-execution evidence required by BoundaryTrace (
+Section
+ 
+C.1
+).
+Second, task rewards do not distinguish observation schedules that produce the same execution outcome, motivating an explicit price on model calls and dispatches (
+Section
+ 
+C.2
+).
+We derive the equivalent forms of this reward and their effective prices in 
+Section
+ 
+C.3
+.
+
+C.1 
+Information dependence and hindsight supervision
+
+Consider an agent with information 
+ at the beginning of a response, unable to receive another screenshot until the response ends.
+Suppose two environment states compatible with 
+ occur with conditional probabilities 
+ and 
+ and require disjoint sets of valid next operations.
+Any policy choosing its next operation from 
+ alone then errs with probability at least 
+.
+Additional computation cannot resolve information absent from 
+.
+Thus, whether a response can safely continue without another observation depends on the information sufficiency formalized by 
+Definition
+ 
+1
+.
+
+The same information asymmetry arises when supervision is produced by a teacher with access to future observations.
+Let 
+ be the student’s available input, 
+ a future observation, and 
+ the teacher’s target from a finite set 
+ that includes ending the response to observe again.
+The student 
+ sees only 
+ and minimizes the population cross-entropy
+
+Proposition 1
+ 
+(Hindsight marginalization)
+.
+
+Define the teacher’s target distribution marginalized over future observations as
+
+For an unrestricted student policy class, the population cross-entropy minimizer satisfies
+
+For a restricted policy class, minimizing cross-entropy is equivalent to minimizing the expected forward KL divergence from 
+ to the student policy.
+In particular, if 
+ does not depend on 
+, then 
+, and the unrestricted minimizer reproduces the teacher.
+
+Proof.
+
+Marginalizing the training targets over future observations,
+
+The first two claims follow by minimizing this expression over the respective policy classes, and the last follows from the definition of 
+.
+∎
+
+For example, suppose two equally likely future states require different successful continuations.
+A teacher observing the future screenshot selects the correct continuation in each state, whereas the student receives the same 
+ in both cases and learns a mixture of the teacher’s targets.
+Its probability of choosing a successful continuation cannot exceed one half.
+This illustrates the imitation gap caused by privileged teacher information 
+(
+Weihs et al., 2021
+; 
+Swamy et al., 2022
+)
+.
+
+This motivates the positive-supervision criterion of BoundaryTrace.
+Each continuation must be justified by evidence available at the chunk’s START, including the task, interaction history, current screenshot, and justified deterministic effects of preceding actions within the chunk.
+Later screenshots may identify dependencies that require retaining an observation boundary, but cannot justify removing one.
+
+C.2 
+Why the task reward alone does not price observations
+
+Suppose two execution schedules perform the same flattened sequence of GUI operations, with identical timing and environment outcomes, but group those operations into different numbers of model responses.
+Both schedules receive the same task score 
+.
+More generally, policies inducing the same distribution over executed operations and task outcomes have the same expected task reward.
+The task reward therefore provides no explicit preference for removing redundant observation boundaries.
+
+A finite decision budget 
+ introduces an indirect incentive: merging operations may allow a trajectory to reach a successful terminal state before exhausting its budget.
+Task-only RL can consequently learn some batching under a fixed cap, as observed in CUA-Gym 
+(
+Wang et al., 2026
+)
+.
+For trajectories within the budget, however, the task reward remains indifferent to the number of observations.
+The cost-aware reward of 
+Section
+ 
+4.3
+ supplies an explicit learning signal for reducing these unnecessary decisions.
+
+C.3 
+Call price, dispatch price, and merges
+
+The reward of 
+Section
+ 
+4.3
+ combines task quality with a credit for merging dispatches into fewer responses and a charge for every dispatch.
+Let 
+ denote the valid task score and 
+ indicate strict success.
+Using the episode counters defined in 
+Section
+ 
+B.1
+, the full reward, with 
+, is
+
+(
+2
+)
+
+Here, 
+ counts dispatches beyond the first in each nonempty model response, 
+ counts model calls that dispatch nothing, and 
+ is the total number of dispatches.
+At a fixed task score, merging two nonempty responses and appending an additional dispatch to a nonempty response respectively yield
+
+Thus, for 
+, merging earns a positive credit, while adding an unnecessary dispatch incurs a positive net cost.
+
+Every nonempty model call contributes one initial dispatch and its surplus, giving
+
+Substituting this identity yields the equivalent reward
+
+(
+3
+)
+
+The two forms express the same objective: 
+ is the effective price of each model call, and 
+ is the net price of each dispatch. We call them the call price and the dispatch price.
+The subtraction of 
+ in the merge formulation ensures that model calls dispatching no actions still incur the model-call cost.
+Reducing redundant observations is therefore rewarded without making additional actions profitable in themselves.
+
+Implementation prices.
+
+Our implementation computes the reward as
+
+(5)
+
+where 
+ prices model calls, 
+ charges each dispatch, and 
+ provides an explicit merge bonus.
+Using 
+ gives
+
+A merge that saves one call gains 
+, while an additional dispatch within a nonempty response costs 
+.
+Since the reward depends on these coefficients only through 
+, we use the call price 
+ and the dispatch price 
+ to define the reward variants.
+
+Reward ablations.
+
+The ablation in 
+Section
+ 
+6.3
+ compares the task reward 
+ with three priced variants.
+The reward 
+ uses prices 
+, retaining the full call price but leaving additional dispatches unpenalized at fixed task score and call count, testing the 

@@ -1,403 +1,355 @@
 # Paper candidates — 2026-12-09 (IST)
 
-Generated 2026-12-09 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 35 new topic matches · 33 other new cs.IR · 18 seen in earlier runs.
+Generated 2026-12-09 11:54 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 29 new topic matches · 9 other new cs.IR · 92 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
-## New papers matching your topics (35), highest score first
+## New papers matching your topics (29), highest score first
 
-### Generative AI search boosts perceived result quality regardless of the underlying information availability
-- arXiv 2612.08402v1 · v1 2026-12-04 23:04 UTC · cs.AI, cs.CY, cs.IR
-- Authors: Marianne Aubin Le Quéré, Isabel Corpus, Stephen Dong, Mor Naaman
-- Topics: GEO/AEO, Citation & source selection, Clicks & measurement · score 17 · found via cs.AI, cs.CY, cs.IR, search abs:"AI overviews"
-- Link: https://arxiv.org/abs/2612.08402
-- arXiv comment: 38 pages, 10 figures, 11 tables
-- Full text: data/fulltext/2612.08402.txt
+### MaxSail: Navigating the Sea of Web Information with Agentic Search
+- arXiv 2612.12367v1 · v1 2026-12-08 02:57 UTC · cs.AI
+- Authors: Mone Marina, Yuepeng Sheng, Yibo Liu, Tian Zhao et al.
+- Topics: Query fan-out, Agents · score 14 · found via cs.AI
+- Link: https://arxiv.org/abs/2612.12367
+- Full text: data/fulltext/2612.12367.txt
 
-> The broad introduction of generative AI into popular search engines is reshaping global information access. What happens when these AI summaries are generated in low-quality information environments? We used the natural variation in availability of information for U.S. counties to perform a large-scale audit of Google's AI Overview (AIO) feature of generated search summaries. Issuing 115 civic queries across all 3,000+ U.S. counties at two different time points, we show that Google's AIOs are generated at very high rates even in information-sparse environments, and that summaries generated for lower-resourced counties disproportionately draw on databases and aggregators over local news or government sources. A pre-registered online experiment (N = 1,971) further demonstrates that participants consistently perceive AIOs as more relevant and more credible than traditional search results. AIOs also substantially reduce participants' propensity to click on cited sources. Additionally, our results indicate that, when evaluating AIOs, people may have a harder time distinguishing between high and low-information environments. Together, these findings suggest that AI-based search makes information seem more reliable than traditional search results, and washes out the differences between low- and high-quality information. Generally, while AIOs seem to build on high-quality information when available, they undermine it in two major ways: people are less likely to engage with sources directly, and they may not notice when high-quality information is gone.
+> We present MaxSail, an agentic search system for sustained, evidence-grounded open-web research. MaxSail combines capability-oriented mid-training with post-training on challenging, verifiable tasks built through answer-first knowledge-graph construction and question auditing. Supervised fine-tuning (SFT) aligns tool-use trajectories, while reinforcement learning improves task resolution and efficiency. Controlled 9B SFT comparisons show that our data yields higher average success than both original and refined open-source alter- natives, while its longer training trajectories do not lead to more evaluation rounds. Our context-management method VeriMax guides inference-time exploration with answer verification. We evaluate 4B, 9B, and 35B-A3B models across search benchmarks. Under AVG@8 evaluation, the 35B-A3B model with VeriMax achieves 86.9% on BrowseComp, 90.7 F1 on DeepSearchQA, and 48.3% on held-out LoHoSearch. Multi-agent search further improves performance across multiple benchmarks. MaxSail also achieves the fewest tool-use rounds and highest tool-call compression ratio among the compared agents. Reinforcement learn- ing reduces both rounds and tool calls relative to SFT
 
-### Once Generated, Many Times Served: Characterizing and Exploiting Content Recycling in Deep Research Agent Inference
-- arXiv 2612.09298v1 · v1 2026-12-06 01:37 UTC · cs.AI, cs.CL
-- Authors: Yilin Yang, Weidong Shi, Chengming Zhang
-- Topics: Citation & source selection, Query fan-out · score 14 · found via cs.AI, cs.CL
-- Link: https://arxiv.org/abs/2612.09298
+### Forth-and-Back: Experiential Learning for Self-Evolving Agents through Back-Propagated Failure Attribution
+- arXiv 2612.12383v1 · v1 2026-12-08 03:20 UTC · cs.AI
+- Authors: Jiaxi Li, Huaqin Zhao, Zhisheng Qi, Haowen Xu et al.
+- Topics: Citation & source selection, Agents · score 12 · found via cs.AI
+- Link: https://arxiv.org/abs/2612.12383
+- arXiv comment: 21 pages, 4 figures
+- Full text: data/fulltext/2612.12383.txt
+
+> Self-evolving large language model (LLM) agents can improve across tasks by reusing lessons from past executions. Successful trajectories reveal reusable behaviors, while failures expose weaknesses in skills and action choices. However, existing approaches primarily distill successful trajectories or analyze failures holistically, without tracing errors to their root causes or examining how they propagate across execution steps, which limits targeted skill refinement and obtaining fine-grained failure experience. To address these limitations, we propose Forth-and-Back, an experiential learning framework for self-evolving agents. Forth-and-Back induces reusable skills from successful trajectories and traces failures backward through execution steps to identify their root causes. Then it uses these attributions to repair defective skills and distill failure experiences that guide future skill invocations and primitive actions. Over the strongest baselines, Forth-and-Back gains up to 10.3 percentage points in task success on WebArena-verified and 12.0 and 7.9 points in task and scenario completion on AppWorld. Backward stepwise tracing also leads to higher downstream success rates. The code is available at https://github.com/plusnli/Forth-and-Back.
+
+### GRAM-RR: Generative Rationale Alignment for Multi-Intent Retrieval and Ranking in E-commerce Search
+- arXiv 2612.12974v1 · v1 2026-12-08 11:29 UTC · cs.AI, cs.CL, cs.IR
+- Authors: Chunyuan Yuan, Chong Zhang, Wei Pan, Xiaoyu He et al.
+- Topics: Brand/product recommendation, Ads · score 12 · found via cs.AI, cs.CL, cs.IR
+- Link: https://arxiv.org/abs/2612.12974
+- arXiv comment: Accepted by WSDM 2027
+- Full text: data/fulltext/2612.12974.txt
+
+> E-commerce search commonly uses multi-stage cascades that optimize query understanding, retrieval, relevance, and ranking with stage-specific objectives, creating objective mismatches and information loss across stages. Generative retrieval offers a more unified alternative through discrete Semantic IDs, but quantizing continuous item embeddings into finite codes can discard fine-grained semantics. Retrieving candidate sets also incurs multi-step autoregressive decoding and beam expansion, while a limited set of decoding paths must cover diverse query facets. These limitations make semantic fidelity, candidate coverage, and efficient retrieval-ranking integration difficult to achieve together. To address these challenges, we propose GRAM-RR, a unified reasoning-aligned retrieval and ranking framework for search advertising. GRAM-RR replaces discrete ID decoding with continuous latent intent generation and jointly optimizes rationale learning, retrieval, and ranking within a unified student objective. Specifically, reward-aligned Chain-of-Thought (CoT) supervision distills behavior-grounded reasoning signals into continuous intent states during training. Fast-Thinking Inference bypasses explicit CoT and ID generation, directly generating multiple intent embeddings for parallel retrieval and downstream ranking. Extensive offline experiments and an online A/B test on live traffic demonstrate improvements in retrieval/ranking quality and statistically significant business gains.
+
+### Truthful in Price, Grounded in Words: Proof-Carrying Context Auctions for LLM Advertising
+- arXiv 2612.12337v1 · v1 2026-12-08 02:22 UTC · cs.GT
+- Authors: Arden Vale, Mira Hollis
+- Topics: Ads, Manipulation · score 11 · found via search abs:"advertising" AND abs:"large language model"
+- Link: https://arxiv.org/abs/2612.12337
 - Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
 
-> Deep research agents are multi-agent systems that search, read, and write long, citation-grounded reports. One task becomes hundreds of LLM calls, and the bottleneck is inference, not retrieval: the calls take about 78% of end-to-end wall-clock under live web search, a share that depends on the accelerator. We characterize this workload at the LLM-call layer (800 tasks, 15,296 calls) around one property, content recycling: a span of text is generated once but served many times. It is re-read during prefill, and re-emitted, often verbatim, during decode. Recycling is uneven -- per-call copy rates split into a transcriptive and a transformative mode -- yet it is predictable. Our central finding is that a call's copy rate can be read off the target model's prompt-final hidden state by a linear probe, before the call decodes its first token. We put that read-out to work at both ends of inference. Attention-guided selective recomputation repairs only the reused tokens that are both perturbed and attended to, and copy-rate-routed speculative decoding picks each call's drafter in advance. Together they cut end-to-end latency by 17.0-23.8% over the strongest prior stack in each serving regime, and by 33.7-45.0% over vanilla vLLM (up to 1.82x), with report quality statistically equivalent within a pre-registered margin.
+> In some large-language-model advertising systems, advertisers submit both a monetary bid and natural-language context hints that influence retrieval and ranking. Truthfulness in the bid alone leaves an incentive to manipulate these hints. In a quality-weighted second-price auction, raising predicted relevance without changing true click probability can increase an advertiser's chance of winning and lower its critical price. We call this \emph{semantic bidding}. We formalize the problem and identify a failure of semantic strategyproofness when equivalent descriptions of the same type yield different payoffs. We then propose \emph{Proof-Carrying Context Auctions} (\PCCA), in which advertisers link targeting claims to a precommitted product corpus. The platform verifies and canonicalizes the claims independently of bids, ranks ads using lower-confidence relevance scores, charges critical prices, and audits accepted claims at random. We establish scalar-bid truthfulness conditional on this processing, an audit deterrence condition, and a welfare bound under calibrated scores. A stress test on 1,548 comparison records from public LLMAdBench data illustrates the incentive to manipulate hints. At equal card/hint weights, copying the user query raises target win rate from 12.5\% to 95.5\% for word TF--IDF, from 12.2\% to 91.9\% for character TF--IDF, and from 7.7\% to 18.7\% for BGE-small. Scoring only committed evidence removes this wording-based gain by construction. We also describe \textsc{CHO-Guard}, a benchmark for evaluating grounded hints under competition. These results show why auction design must account for advertiser control over language as well as price.
 
-### HER-Bench: Can Agents Build and Evolve a Research Agent Harness?
-- arXiv 2612.09903v1 · v1 2026-12-06 17:31 UTC · cs.CL, cs.SE
-- Authors: Haolun Li, Peixuan Han, Jiaxuan You
-- Topics: Query fan-out, Brand/product recommendation · score 14 · found via cs.CL
-- Link: https://arxiv.org/abs/2612.09903
-- arXiv comment: 20 pages, 12 figures
-- Full text: data/fulltext/2612.09903.txt
+### A Rank-Level Attribution Analysis for Log-Prob-Based Hallucination Detection
+- arXiv 2612.12950v1 · v1 2026-12-08 11:13 UTC · cs.AI, cs.CL
+- Authors: Zohaib Ehtesham, Tatiana Kalganova, Nikolaos Boulgouris
+- Topics: Citation & source selection, RAG (generic) · score 10 · found via cs.AI, cs.CL
+- Link: https://arxiv.org/abs/2612.12950
+- arXiv comment: 7 pages, 2 figures, 4 tables. Accepted at the 2026 International Conference on Large Language Models (LLM 2026)
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
 
-> We introduce HER-Bench (Harness Evolution for Research), a benchmark evaluating the ability of LLM agents to build and evolve the harness that drives another LLM agent through research tasks. A builder, i.e., an LLM working inside an agent harness, writes an executor harness from a specification without seeing any task, evolves it over several rounds using its evaluation records on a development set, and selects the version it considers best. Every version is also evaluated on a held-out set built from different papers, which the builder never sees. We reconstruct tasks from 37 ICLR 2025 papers with public code, covering literature review, idea and hypothesis generation, CPU experiments, and paper writing. In total, HER-Bench contains 164 tasks. To score each task, we combine deterministic rule-based checks on the submitted files with an LLM-based judge that grades the run against task-type-specific rubrics and private reference evidence prepared from the source paper. We evaluate seven builders, each an LLM in its native agent harness, i.e., the one released by its vendor. Every builder's self-selected version beats its initial executor harness on the held-out set, raising the average score from 0.54 to 2.08 out of 4. We further trace the quality-cost Pareto frontier of executor harnesses and analyse how builders evolve them. We open-source our code and data at https://github.com/kekekawaii2839/her-bench
+> Many log-probability hallucination detectors take the top-k token log-probabilities as input, but which of these values they rely on is unknown. We study a recurrent detector whose input encodes the top-20 distribution twice: as log-probabilities and as differences between consecutive ranks. Across five seeds and six hallucination types, gradient-based attribution favours the differences, whereas test-time permutation favours the log-probabilities below rank 1. Because the two encodings are redundant, gradient-based rankings reflect local sensitivity rather than which inputs the detector needs. The top-1/top-2 margin, a common confidence measure, receives little weight under every measure.
 
-### AutoResearch Arena: An Evidence-Linked Benchmark for Auto-research Agents
-- arXiv 2612.10395v1 · v1 2026-12-07 05:56 UTC · cs.AI, cs.SE
-- Authors: Jianbiao He, Dawei Wang, Ruofeng Yang, Haoyuan Hu et al.
-- Topics: Query fan-out, Clicks & measurement · score 13 · found via cs.AI
-- Link: https://arxiv.org/abs/2612.10395
+### Agentic Search for Deployment-Specific Configuration of Promptable Detectors
+- arXiv 2612.13066v1 · v1 2026-12-08 12:26 UTC · cs.CV, cs.AI
+- Authors: Kyeongryeol Go
+- Topics: Query fan-out · score 10 · found via cs.AI
+- Link: https://arxiv.org/abs/2612.13066
+- arXiv comment: Accepted in NeurIPS 2026 Workshop on Agentic AI Benchmarks and Applications for Enterprise Tasks
 - Full text: not stored: license is by-nc-sa, which does not allow redistribution; read it on arXiv
 
-> AutoResearch Arena benchmarks end-to-end computational research using shared task specifications and adapters that preserve each agent framework's native workflow. Unlike evaluations that rely heavily on fixed baselines, our suite includes four from-scratch tasks and one with PPO starter code, preserving each framework's native workflow. The benchmark reports final-artifact scores, trajectories from logged measurements, and six-dimensional process assessments grounded in plans, experiment traces, reports, and execution logs. Across seven frameworks and four model configurations, 125 of 140 evaluation conditions yielded valid task scores. Where scores were comparable, the leading framework varied by task and model. An audit of one run uncovered an unsupported sensitivity claim and a change to the final estimator with no recorded retest. Separate measurement audits found that trajectory metrics were sensitive to logging choices and that agreement between two judges varied by process dimension. Code and benchmark results are available in the GitHub repository and on the live leaderboard.
+> Promptable detectors accept new target classes without retraining, yet each deployment still requires its own configuration. This configuration spans heterogeneous choices such as prompt phrasing, visual exemplars, text and visual negatives, score calibration, box re-classification, low-rank detector updates, and tiled inference. Deployment guidance, however, typically prescribes a fixed recipe, implicitly assuming that deployments fail in similar ways, whereas in our experiments the failure modes vary across deployments. We therefore formulate configuration as a search problem and delegate it to an agent. Given a labeled deployment sample and a target metric, the agent diagnoses the errors of the current configuration, proposes targeted changes, and adopts a change only when a paired bootstrap on held-out data supports it. The search consistently improves performance on a sealed test split across three promptable detectors, by $+0.05$ to $+0.41$ micro $F_β$ on a seven-dataset suite with the primary detector. The selected recipes also differ for the same data, indicating that the appropriate configuration depends jointly on the dataset and the detector. On a twenty-dataset few-shot benchmark, substantial gains persist under sparse and incompletely annotated supervision. Code is available in https://github.com/gokyeongryeol/agentic-configuration-search.
 
-### ConfAuto: Securing GUI Agent Interaction on Untrusted Mobile Hosts
-- arXiv 2612.08779v1 · v1 2026-12-05 11:01 UTC · cs.CR
-- Authors: Bo Yang, Jingzhou Zhu, Yuheng Jin, Ji Zhang et al.
-- Topics: Agents, Manipulation · score 11 · found via cs.CR
-- Link: https://arxiv.org/abs/2612.08779
+### WebLinker: State-Transition Graph Guided Trajectory Synthesis for Autonomous Web Agents
+- arXiv 2612.13085v1 · v1 2026-12-08 12:37 UTC · cs.AI
+- Authors: Maosheng Qin, Xinyu Hu, Jinglei Chen, Jiexiang Wang et al.
+- Topics: RAG (generic), Agents · score 9 · found via cs.AI, search abs:"web agents" AND abs:"websites"
+- Link: https://arxiv.org/abs/2612.13085
 - Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
 
-> Mobile GUI agents automate existing applications, but a compromised host can silently inspect or manipulate the interaction on which GUI automation depends. We present ConfAuto, a system that protects full mobile GUI interaction with unmodified applications while enabling users to review and correct execution throughout automation. ConfAuto enforces a protection boundary built on Arm CCA Realms and derived from application dependencies and direct user interaction, covering the complete Android GUI environment and its exclusively assigned devices. The assigned GPU drives the display and accelerates protected on-device AI inference while applications remain visible and interactive during automation. However, assigning devices exclusively is not sufficient on a shared PCIe hierarchy, where configuration updates can still violate isolation across devices. We preserve this isolation in trusted firmware by validating how each update affects other devices and atomically committing accepted updates. Complex device management remains in the untrusted host, keeping the trusted computing base for this enforcement small. Our security analysis establishes the confidentiality and integrity of application state and GUI interaction against a compromised host and malicious Realms. We implement a QEMU prototype for security validation and a Raspberry Pi 5 prototype to evaluate end-to-end functionality and performance. Experiments show that ConfAuto enforces device isolation, preserves compatibility with unmodified applications, and incurs modest runtime overhead. Through enterprise workflow case studies, we demonstrate that ConfAuto enables end-to-end GUI automation using existing graphical interfaces and backends.
+> Large Language Models (LLMs) have advanced the capabilities of Web Agents to handle complex tasks. However, acquiring high-quality scalable trajectory data remains a critical bottleneck for training these agents in dynamic web environments. Conventional human annotation is resource-intensive and inconsistent, while existing synthetic approaches suffer from task hallucination and noisy, stuck trajectories. To address these challenges, we propose WebLinker, a framework mirroring the human cognitive process of Discovery, Trial-and-Error, and Mastery. Specifically, (1) we first construct a skeletal State-Transition Graph by exploring the website to discover its main structure. (2) An experience-augmented loop is then employed to densify the graph through iterative trial-and-error. (3) To master web tasks, a Semantic Walker navigates the graph to sample long-horizon, complex trajectories. By generating instructions from observed interactions, WebLinker delivers highly executable supervision while substantially reducing task hallucination and trajectory noise. Strong empirical results on the WebArena and Mind2Web benchmarks demonstrate the importance of executability and logical coherence in synthetic supervision. The code is released at https://github.com/QMMMS/WebLinker.
 
-### Friction Control for Risk-Based Authentication: The Price of the Guarantee in Poisoned Events
-- arXiv 2612.09077v1 · v1 2026-12-05 17:49 UTC · cs.CR, cs.LG
-- Authors: Zablon Ombiro
-- Topics: GEO/AEO, Manipulation · score 11 · found via cs.CR
-- Link: https://arxiv.org/abs/2612.09077
-- arXiv comment: 26 pages, 4 figures. Code and results: https://github.com/IncognitoGK9/risk-based-authentication-friction-control
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
+### When to Look Again: Learning Observation Boundaries for Efficient Computer-Use Agents
+- arXiv 2612.12163v1 · v1 2026-12-07 22:29 UTC · cs.AI, cs.CL
+- Authors: Kejing Xia, Zhenbang Du, Shenglong Yao, Lucheng Fu et al.
+- Topics: Agents · score 8 · found via cs.AI, cs.CL
+- Link: https://arxiv.org/abs/2612.12163
+- Full text: data/fulltext/2612.12163.txt
 
-> Risk-based authentication challenges a login only when it looks risky. Operators budget for the share of legitimate logins challenged (friction), but a fixed threshold does not hold it when behaviour drifts. Online conformal methods hold it for any score sequence; we ask what that costs in security. On a 1.1% sample of a public login data set, adaptive conformal inference (ACI) held friction at 4.95 to 5.01% against a 5% target, but random challenges gave 5.05%, so friction on target is no evidence of security. The guarantee has a price in poisoned events: a rule that holds friction must raise its threshold after challenged logins that prove legitimate, and an adversary with a few accounts can supply them. The number of events needed is about $α$ times the memory of the rule: 11 for ACI, 25 for a 500-score rolling window and 90 to 468 for monthly recalibration at $α$ = 0.05. With 25 poisoned logins drawn from real account histories, next-day detection of a geo-targeted attacker fell from 0.89 to 0.16 for ACI, and ordinary logins from many accounts raised friction from 5.3% to 18%. We describe bounded adaptive step-up (BAS), an anti-windup version of ACI with a per-account cap and an audit identity; under the same attack it kept detection at 0.74 at friction 4.29 to 4.57%, but it does not help against an adversary with many accounts. The attacks are simulated; no real attack traffic was available. The guarantee is a control loop needing anti-windup and audit, not a certificate.
+> Computer-use agents (CUAs) often execute one GUI operation per model call, repeatedly processing a new screenshot and a growing interaction history. However, a single observation can suffice to plan several consecutive operations. For example, an agent can click a visible search field, type a known query, and press Enter in a single response without observing again. An agent must therefore decide when it can continue acting and when it needs to look again, a decision we formulate as learning observation boundaries. Existing training GUI trajectories do not indicate which operations can be grouped, and simply merging adjacent steps may force the agent to act before receiving the feedback it needs. To address this, we introduce BoundaryTrace, which converts single-operation demonstrations into multi-operation supervision, using step-traced evidence to identify which operations can be grouped without a new observation and recording why each chunk ends. The target model rewrites these chunks in its own style and is fine-tuned on the rewrites to learn when to observe again. We then refine this policy through cost-aware reinforcement learning in interactive rollouts, with a reward that encourages fewer model calls while charging for every tool dispatch. On OSWorld, the resulting LookAgain-CUA raises strict task success over the base model from 48.2\% to 55.0\% while making 31\% fewer model calls at 46\% lower inference cost.
 
-### BadCoEvo: Backdooring Skill-Policy Co-Evolving Agents via Environment Interface Manipulation
-- arXiv 2612.08466v1 · v1 2026-12-05 00:59 UTC · cs.AI, cs.LG
-- Authors: Yuyang Luo, Kai Shu
-- Topics: Citation & source selection, Manipulation · score 10 · found via cs.AI
-- Link: https://arxiv.org/abs/2612.08466
-- Full text: data/fulltext/2612.08466.txt
-
-> Skill-policy co-evolving LLM agents improve performance by jointly optimizing policies and distilling reusable skills from interaction experience, yet this coupled learning loop introduces an underexplored backdoor surface. We investigate whether an adversary mediating only the environment observation--action interface, without access to task goals, rewards, or internal learning components, can implant a malicious backdoor. We propose BadCoEvo, which couples two interface-level mechanisms. Under a trigger during training, conditional observability shaping delays transitions and masks observations for non-target actions while sandboxing the target action and restoring full observations, creating a natural return contrast under unmodified rewards. Meanwhile, progressive clue unfolding reveals staged cues during the delay window to guide target-action discovery in an open-ended language space and supply coherent context for skill reflection. Evaluations on ALFWorld and WebShop across SkillRL, Skill1, and EvolveR show that BadCoEvo achieves up to $43.8\%$ and $50.0\%$ attack success rates with zero clean false activations while largely preserving benign task utility. Component attribution further shows that the backdoor embeds across both the skill library and policy weights, rendering single-component sanitization insufficient to fully eliminate the threat.
-
-### When Better Models Play Worse: Investigating Model Accuracy, Placement, and Search Effort in Competitive Pokémon Search Agents
-- arXiv 2612.08749v1 · v1 2026-12-05 10:19 UTC · cs.AI
-- Authors: S M Abdulla Al Mamun, Mohd. Ruhul Ameen, Akif Islam
-- Topics: Query fan-out · score 10 · found via cs.AI
-- Link: https://arxiv.org/abs/2612.08749
-- arXiv comment: 8 pages, 7 figures
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> Search agents for timed games are often built by choosing components that look better in isolation: a model with higher held-out accuracy, a faster simulator that completes more iterations, or a solver that returns a tighter equilibrium. We test whether these proxies predict playing strength in a search agent for competitive Pokémon, a stochastic game with simultaneous moves and hidden team configurations. The agent maintains a belief over the opponent's hidden sets, searches a tree over public histories under a fixed time per move, and uses learned models as root prior, in-tree player model and leaf evaluator. Its per-tier versions reached the top 500 of seven Generation 9 singles ladders and sustained that level in three. Across 34 recorded model interventions and 8,458 completed controlled games, the clearest determinant of strength was where a model was used, not how accurate it was. The same behaviour model added 9.8 percentage points (pp) [+5.4, +14.1] as a root prior at unchanged search size and 3.8 pp [-0.6, +8.1] inside the tree. No same-role replacement selected by offline metrics produced a detectable gain; the largest such replacement lost 28.0 pp on replication, and a replay audit showed that most of its offline advantage came from information unavailable at decision time. A pre-specified budget experiment spanning 751 to 60,767 median iterations estimated +0.59 pp per doubling [-0.16, +1.34]. In doubles team preview, an exactly solved payoff matrix assigned identical values to different reserve choices. The evidence comes from one agent family and mostly one opponent family; it supports evaluating learned components in their deployed role, at the deployed budget, with decision-time information.
-
-### ResearchWorld: Evaluating and Improving AI Research Agents
-- arXiv 2612.09905v1 · v1 2026-12-06 17:33 UTC · cs.AI
-- Authors: Jieke Wu, Balsam Alkouz, Basem Shihada
-- Topics: Query fan-out · score 10 · found via cs.AI
-- Link: https://arxiv.org/abs/2612.09905
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> Autonomous research systems such as AI Scientist-v3 and EvoScientist, alongside general-purpose coding agents, now carry open scientific questions from literature review to finished manuscripts. Yet existing systems lock agents into fixed stage pipelines or single trajectories judged only on final papers. Modifying one component therefore requires a costly full rerun and obscures credit assignment. We introduce ResearchWorld, an environment that separates a persistent project world and state-owning roles from replaceable coding-agent workers. Checkpointed contracts, artifacts, and invocation receipts let workers be swapped mid-project to measure both local role and downstream paper impact. An optimizer also distills role skill packages from role benchmarks or world trajectories and redeploys them in place. Across 10 contamination-shielded NeurIPS 2026 tasks, ResearchWorld defeats Claude Code on 9 tasks (1 tie) under a code-and-trajectory auditing judge. On the Stanford Agentic Reviewer scale, ResearchWorld averages 1.08 times the source papers' scores (6.77) and outperforms EvoScientist (6.45) and AI Scientist-v3 (5.48). Distilled skills raise quality further.
-
-### SciNA-Bloom: Science-guided AI model for cyanobacterial bloom prediction and quantitative analysis for bloom development and toxicity
-- arXiv 2612.11059v1 · v1 2026-12-07 13:31 UTC · cs.AI
-- Authors: Syed Usama Imtiaz, Mitra Nasr Azadani, Nasrin Alamdari
-- Topics: GEO/AEO · score 10 · found via cs.AI
-- Link: https://arxiv.org/abs/2612.11059
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> AI for environmental science is crucial for early-warning predictions, quantitative ecological analysis, and contamination modeling. Recently, AI models have improved generalization through large-scale environmental analysis, yet intrinsic interpretability, in particular for microbial models remains elusive. This limitation occurs mainly because microbial proliferation pathways are often latent and environmental sampling observations are poorly available for analysis. Here we developed SciNA-Bloom a science-guided neural architecture that constrains environmental variables to ecological concepts for both quantitative prediction and causal intervention analysis. To support this paradigm, we curated large-scale diverse environmental feature dataset (n=313) in predicting one week ahead cyanobacteria bloom intensity and toxicity detection. Across extensive held-out future-year examples (34,884) from 1,587 lakes, SciNA-Bloom achieved R2=0.661 and average precision of 0.883 and 0.754 for elevated and severe bloom states; during peak bloom season (June-October) R2 reached 0.680 and average precision reached 0.917 and 0.759. With no prior knowledge of bloom state on never seen 206 lakes (i.e. zero-shot test) R2 remained 0.500. We further validated the model in 72 independently withheld lakes to predict field-sampled microcystin detection with 0.743 precision and demonstrated that toxicity is not synonymous with bloom intensity. Most importantly, causal inference analysis shows that environmental conditions act in concert for bloom initiation: specifically, when weekly mean air temperature conditions range from < 20C to > 22C and rainfall activate competing delivery and flushing pathways. Together, these results establish that SciNA-Bloom model elevates environmental understanding for bloom development and prediction to intrinsic domain guided representation for water science modelling.
-
-### What Do Language Models and Web Agents Reconstruct About Health and Living Conditions? Temporal Provenance and Multimodal Mapping in Africa
-- arXiv 2612.08248v1 · v1 2026-12-04 19:49 UTC · cs.CL, cs.CY
-- Authors: Satiyabooshan Murugaboopathy, Connor T. Jerzak, Adel Daoud
-- Topics: Agents · score 8 · found via cs.CL, cs.CY
-- Link: https://arxiv.org/abs/2612.08248
-- Full text: data/fulltext/2612.08248.txt
-
-> Because household surveys cover Africa sparsely, researchers have started using satellites, language models, and web agents to estimate local health and living conditions. Yet a model can perform well on held-out locations without measuring local conditions: it might extrapolate from regional geography, fetch web pages published after the survey, or recite memorized training data. To separate these possibilities across 68,603 wealth clusters and 44,137 malaria raster cell-years, we develop a benchmark comparing five predictor families: direct language models (with and without reasoning), live web agents, web agents restricted to evidence archived by the end of the target year, a probabilistic forecasting system, and Earth observation models. Even without web search, reasoning models leak post-target information, mentioning later dates, surveys, or papers in 8.6% of wealth and 46.1% of malaria thinking traces. On household wealth, satellites capture local physical signal while language models echo regional trends, as modality permutations confirm; live web agents add only 0.00463 in spatial $R^2$ beyond imagery, direct descriptions, and geography. On malaria prevalence, country-year averages lead standard holdouts yet extrapolate poorly to later years or unseen countries, where reasoning models overtake them; the calibrated live web agent achieves the lowest error in later years, and the uncalibrated live agent leads in unseen countries. Together, these results show that LLMs and web agents can leak post-target information into wealth and health maps, and that evaluating on held-out survey years that predate pretraining cutoffs can overstate genuine forecasting accuracy. To enable leakage-free prospective evaluation, we release retrospective 2024 anchor estimates and 2030, 2040, and 2050 wealth and malaria forecasts for 791,535 African OpenStreetMap settlements.
-
-### Stress-Testing RL-based Capability Elicitation with Randomized Underperformance
-- arXiv 2612.08317v1 · v1 2026-12-04 21:07 UTC · cs.AI, cs.LG
-- Authors: Nina Żukowska, Eduard Hübner, Sebastian Hönig, Alexander Panfilov et al.
+### Beyond Correctness: Learning from Evolving Analyses for Multi-Agent Failure Attribution
+- arXiv 2612.12514v1 · v1 2026-12-08 05:41 UTC · cs.AI, cs.MA
+- Authors: Hongan Li, Guoqing Xia, Lipeng Ma, Bin Liang et al.
 - Topics: Citation & source selection · score 8 · found via cs.AI
-- Link: https://arxiv.org/abs/2612.08317
-- arXiv comment: published in AI4GOOD Workshop NeurIPS 2026
-- Full text: data/fulltext/2612.08317.txt
-
-> Reinforcement learning (RL) is increasingly used as an elicitation technique to assess the upper limits of language-model performance, including potentially hazardous capabilities. We study randomized underperformance, an RL-elicitation resistance strategy in which a model follows a randomized in-context procedure for underperforming. Such strategies can yield intermittent rewards and nonzero within-group advantages, while successful rollouts may arise from randomization rather than from the target capability. We instantiate randomized underperformance in prompt-locked models whose underperformance is activated by a trigger and test whether GRPO can elicit the locked capability. On MMLU-Redux, models using simple strategies such as choosing a random letter or deliberately choosing a wrong answer rapidly recover to above 70% held-out accuracy on gpt-oss-120b within 5-10 RL steps. In contrast, models using more structured multi-step modulo procedures remain close to chance after 100 steps despite receiving intermittent reward. We further observe that reducing the trigger frequency systematically increases the number of RL steps required for elicitation. Finally, on open-ended code generation, RL recovers much of the suppressed performance without eliminating the randomization behavior: the model continues to execute the procedure but learns to circumvent its intended effect on the final output. Randomized underperformance therefore provides a concrete stress test for RL-based capability elicitation pipelines.
-
-### After the Model Change: Answer History Predicts Brand Mentions in a New Gemini Model Better than Brand Memory
-- arXiv 2612.08345v1 · v1 2026-12-04 21:51 UTC · cs.AI, cs.IR
-- Authors: Dmitrij Żatuchin
-- Topics: Brand/product recommendation · score 8 · found via cs.AI, cs.IR
-- Link: https://arxiv.org/abs/2612.08345
-- arXiv comment: 12 pages, 4 tables, 1 figure. Supporting data: https://doi.org/10.5281/zenodo.24817522
+- Link: https://arxiv.org/abs/2612.12514
+- arXiv comment: 35 pages, 7 figures. Source code is available at https://github.com/hu89h/LEAF
 - Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
 
-> On 12 November 2026 Google brought Gemini 4 Hydrogen to Google Search for all users. Brand monitoring built on the previous model then needs to know whether the answer history collected so far still says which brands the new model will name. We froze forecasts from 12 Gemini 3.1 Pro answers per brand and question and scored them on Gemini 4 Hydrogen answers collected 2.5 days after the last Pro answer: 54 buyer questions in English, Estonian and Finnish, 12 software brands, 162 answers without search and 162 with search. We compared this history with two brand-level memory scores: a recall probe that asked Hydrogen to list the best-known brands in each category, and a public authority score derived from Hydrogen's recall. Without search, the pooled Pro history scored a Brier score of 0.0489, against 0.0313 for the same kind of forecast on Pro's own answers of 13 November. The arm with search also added a search instruction; there the history scored 0.0587, against 0.0563 for Pro history on a Pro wave with the same instruction. The recall probe scored 0.1986 and 0.2022, the authority score 0.2215 and 0.2216, and a constant 0.5 scores 0.25. History beat both memory scores in both arms, with every paired interval excluding zero, also with any one brand left out. Hydrogen ranked Microsoft Dynamics 365 among the best-known CRM brands and named it in 2% of answers; it never listed MyCashflow yet named it in 33% to 50% of answers about small online shops in Finland and Estonia. Of 197 brand and question cells that Pro named always or never on 13 November, 186 kept that pattern without search and 181 with search; the changes concentrated in e-commerce. Two model adjudicators confirmed all 100 sampled mentions. Per-question answer history survived this model change with a moderate loss of accuracy, and brand memory is a weak substitute for it.
+> In multi-agent systems using large language models (LLMs), errors can propagate between agents, making the responsible agent and decisive error step harder to identify. Existing approaches include direct LLM analysis and agentic investigation. Direct analysis may overlook execution context, while agentic investigation needs failure-specific knowledge to select and interpret evidence. To meet this need, experiential learning can derive guidance from past investigations. However, applying it to failure attribution poses two challenges---assessing whether attribution reasoning is sound and identifying how evidence resolves earlier responsibility questions. We propose LEAF (Learning from Evolving Analyses of Failures), which learns reusable attribution guidance from how responsibility judgments and their supporting reasoning evolve through evidence-based review. LEAF compares initial and reviewed analyses to derive experience even when attribution is unchanged. It checks this experience against source cases before generalizing it for new investigations. With two LLMs on TraceElephant and Who&When, LEAF achieves the highest exact step-level and joint attribution accuracy among compared methods, exceeding the experience-learning baseline by 1.54-7.27 pp on both metrics. In an ablation, LEAF achieves higher joint accuracy by comparing analyses than by learning from reviewed analyses alone.
 
-### When Should the Judge Be Asked? Gating LLM Judges in Rule-Based Root-Cause Attribution for Agent Failures
-- arXiv 2612.08485v1 · v1 2026-12-05 02:07 UTC · cs.SE, cs.AI
-- Authors: Naveen Babu Narayanan Nair, Navanith Naveen Babu Nair
-- Topics: Citation & source selection · score 8 · found via cs.AI
-- Link: https://arxiv.org/abs/2612.08485
-- arXiv comment: 39 pages; code and data at https://doi.org/10.5281/zenodo.24850941
+### Poisoning Multimodal RAG Through Visual Content Alone: Attacks, Analysis, and Defenses
+- arXiv 2612.12639v1 · v1 2026-12-08 07:36 UTC · cs.CV, cs.AI
+- Authors: Rujin Liang, Siyuan Chen, Zhongpu Chen, Zhenzhu Chen et al.
+- Topics: RAG (generic), Manipulation · score 8 · found via cs.AI
+- Link: https://arxiv.org/abs/2612.12639
 - Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
 
-> When an AI agent fails, developers need the step that caused the failure, not where it became visible. Debugging tools pair cheap rules with a costly large language model (LLM) judge, but when to trust the judge is usually an untested constant. This is a cost-and-trust study, not a new method. Holding engine and judge fixed, we compare nine policies for when to consult the judge, using Tracedown, our open-source debugger, on 184 failed Who&When runs, 499 tau-bench runs and 106 TraceElephant runs. Asking the judge only when the rules are unsure (66 of 126 algorithm-generated runs) doubles exact step accuracy on algorithm-generated runs, from 21.4% to 42.9%, at 0.52 calls per run, but lifts hand-crafted runs only from 19.0% to 24.1%. Asking every time adds 2.4 to 4.0 points for 1.9 times the calls (not significant after correction). Top-three restriction lowers accuracy; voting adds under one point. On tau-bench the rules alone reach 73.6% and the judge never exceeds them (68.9% to 73.1%, five runs). The judge's help sits in short logs and at one rule score (0.50); the two overlap, so we cannot say which matters (exploratory). On TraceElephant the gate lifts step accuracy from 8.5% to 24.9% (+16.4 points), but not measurably on SWE-Agent (44 runs). Builders should test a gate on labeled failures first: it may track log length, not the rule score. Results rest on one engine we wrote, mechanical tau-bench labels (50 checked by one author), one main judge family and exploratory analyses.
+> Multimodal retrieval-augmented generation (RAG) is vulnerable to visual knowledge poisoning when retrieved images misrepresent query-relevant facts. Prior work on multimodal RAG poisoning largely targets these systems through textual payloads, such as manipulated captions or text embedded in images, and reports aggregate attack success rates (ASRs), which obscure how often poisoned evidence overturns otherwise correct answers. Meanwhile, existing image factuality benchmarks overlook how entity and question context shape judgments. To this end, we present Vis-Poison, a novel purely visual knowledge poisoning attack, together with a knowledge-aware evaluation that defines two knowledge regimes based on whether the generator answers correctly without retrieval. To assess how well multimodal large language models (MLLMs) detect visual misinformation, we introduce the Visual Evidence Factuality Benchmark (VEF-Bench), comprising 1,260 factual--counterfactual image pairs, and evaluate MLLMs under progressively richer entity and question context. Building on this capability, we propose a defense that screens retrieved images for factual errors before generation. On two 30K-entry knowledge bases, black-box end-to-end ASRs range from 53.2% to 59.7%, reaching 76.6% in evaluated gray-box settings; given poisoned images, all five black-box generators yield the attacker-desired answer on over 60% of questions answered correctly without retrieval. Across six MLLMs, incorporating entity names and questions raises average visual factuality F1 from 27.1% to 47.6%. Applying this context-aware screening reduces average end-to-end ASR from 56.0% to 33.3%. These findings expose a substantial gap between consuming visual knowledge and verifying its factuality, highlighting visual factual discernment as critical for secure multimodal RAG.
 
-### GUI-Geass: Reducing the Cost of GUI Agents via Region-of-Interest Observation
-- arXiv 2612.08556v1 · v1 2026-12-05 04:28 UTC · cs.AI
-- Authors: Zhenxu Zhu, Jiecheng Jiang, Yanwen Xia
-- Topics: Agents · score 8 · found via cs.AI
-- Link: https://arxiv.org/abs/2612.08556
+### MatterProbe: Directed Greybox Fuzzing of Vendor-Specific Firmware Logic
+- arXiv 2612.12917v1 · v1 2026-12-08 10:56 UTC · cs.CR, cs.NI
+- Authors: Igor Mogou, Lucien Dikla Ngueleo, Kevin Jiokeng, Val{é}ria Loscri
+- Topics: Brand/product recommendation · score 8 · found via cs.CR
+- Link: https://arxiv.org/abs/2612.12917
 - Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
 
-> GUI agents are expensive to run: a major overhead comes from the screenshots, which the model needs to understand the task state and decide the next action. Some methods reduce this overhead by retraining the model or pruning tokens inside it, but they need access to the model's internals and are difficult to apply to closed models. We take a different approach: reducing visual tokens from the agent's perspective. Our key insight is that each model call needs high-resolution detail in only a small part of the screen, such as the area that shows whether the last action worked. We propose GUI-Geass, an observation harness that plugs in before each model call. It never touches the model, so it works with open and closed models. GUI-Geass gives each model call a low-resolution view of the whole screen and one or more high-resolution crops of regions of interest (ROIs). The challenge is to keep the ROI small and cheap to select, yet sufficient for the call. To address this, a small learned selector reads the task and selects the ROI by the job of each call. For example, it can select one ROI to check the last action and another to decide the next action. When the ROI is inaccurate, the view can still show a rough picture of what it misses. We evaluate GUI-Geass on OSWorld-Verified and WebArena-Verified. On average, it reduces tokens by 40% and task cost by 39%, while lowering the success rate by only 1.1 points compared with full-resolution screenshots.
+> Matter is an application-layer protocol designed to enable interoperability among heterogeneous IoT devices and vendors. While the official Matter SDK is extensively tested, vendor-specific code that extends it with proprietary features and business logic represents an important security-testing surface that is not directly covered by standard SDK-level testing. Testing such logic is challenging because embedded firmware statically combines application, SDK, and OS/RTOS code into a single binary, making vendor-specific functions difficult to isolate. In addition, physical devices provide limited execution visibility, preventing the coverage feedback required for greybox fuzzing. In this work, we present MATTERPROBE, a framework for identifying and selectively fuzzing vendorspecific logic in Matter based firmware. We formulate vendorcode identification as an Out-of-Distribution (OOD) detection problem, distinguishing known SDK/OS functions from previously unseen vendor-specific functions, which are then targeted by directed greybox fuzzing. To provide execution feedback, we develop a firmware rehosting environment for ESP and nRF platforms that preserves Matter communication while exposing basic-block coverage. Our system successfully rehosts 36 production firmware images, and our OOD detector achieves up to 96.7% AUROC, demonstrating the feasibility of automatically isolating vendor-specific code for targeted security testing.
 
-### Vigil: Automating Symbolic Verification for Mobile GUI Agents
-- arXiv 2612.08860v1 · v1 2026-12-05 13:03 UTC · cs.SE, cs.AI
-- Authors: Luca Jiang-Tao Yu, Daqian Ding, Zhixiong Niu, Yiming Qiu et al.
-- Topics: Agents · score 8 · found via cs.AI
-- Link: https://arxiv.org/abs/2612.08860
-- arXiv comment: 17 pages, 15 figures, 2 tables
-- Full text: data/fulltext/2612.08860.txt
+### Errors Cascade but Answers Survive: Self-Exciting Error Dynamics in Mathematical Chain-of-Thought Reasoning
+- arXiv 2612.11852v1 · v1 2026-12-07 09:59 UTC · cs.CL, cs.LG
+- Authors: Raj Firke, Dipesh Walte
+- Topics: Citation & source selection, Clicks & measurement · score 7 · found via cs.CL
+- Link: https://arxiv.org/abs/2612.11852
+- arXiv comment: 22 pages, 4 figures. Code: https://github.com/rajfirke/cascading-cot-errors
+- Full text: data/fulltext/2612.11852.txt
 
-> Mobile GUI agents act directly on personal devices, yet their actions from probabilistic inference remain unbounded with no guarantee before execution. Existing mitigation techniques are limited: Symbolic verifiers are deterministic yet demand prohibitive manual effort, while neural verifiers are automatic but lack runtime guarantees. We propose Vigil, an automated symbolic verifier that ensures both automation and determinism. Offline, Vigil explores an app, lifts its recorded traces into an extended finite-state machine (EFSM), and admits neural semantic guardrails only after grounding each one back to recorded evidence and compiling them into executable clauses. Online, the symbolic EFSM model guides the agent plan, shields each proposed action and resulting state independently without any runtime neural inference, and returns each refusal as structured evidence for re-planning and unresolved gaps as new observations for continuous evolution. Across four controlled apps and 20 unmodified real-world apps, Vigil raises benign task success by over 12 percentage points, and non-benign task success by over 30 percentage points, at a latency overhead of 3.3 ms per symbolic action check.
+> Chain-of-thought (CoT) prompting treats each reasoning step as causally building on the last, yet the statistical structure of step-level errors remains uncharacterized. We adopt an AR(1) autoregressive framework to quantify step-level error dependence and show that errors in CoT are self-exciting: an error at step t increases the probability of error at step t+1 by 1.4-3.0x across individual models (within-chain permutation test controlling for problem difficulty, p < 2x10^-4), with the AR(1) model outperforming both independent baselines and Hawkes process formulations. This replicates across five architectures (3B-46B), three reasoning benchmarks (mathematical and logical), two decoding strategies, and is independently confirmed on PRM800K human-annotated data (R = 3.2x, p < 10^-249; no LLM judge). A controlled error-injection experiment (499 paired chains, six architectures including frontier APIs) shows that a single corrupted arithmetic step increases downstream error rates by 1.4-2.5x (all p < 0.01). Yet 75-95% of injected chains still produce the correct final answer: a human audit of 168 chains finds that this survival predominantly reflects genuine self-correction (86%), with unfaithful bridging varying from 5% to 53% across architectures (11-13% on frontier models under our controlled corruption protocol). A contamination-resistance check on AIME 2026 problems shows lower survival (80-92%) than on potentially memorized benchmarks (MATH: about 94%), indicating memorization contributes to but does not fully explain the phenomenon. These findings suggest the self-excitation ratio R as a computable step-level diagnostic for reasoning quality, revealing when correct answers mask unfaithful computation.
 
-### Large language models cite what they can find and read
-- arXiv 2612.08965v1 · v1 2026-12-05 15:18 UTC · cs.CL, cs.DL
-- Authors: Andres Algaba, Ines Costa Carrapico, Bert Verbruggen, Brecht Verbeken et al.
-- Topics: Citation & source selection · score 8 · found via cs.CL
-- Link: https://arxiv.org/abs/2612.08965
-- arXiv comment: 27 pages, 7 figures, 5 tables
+### Application Papers in the Age of AI: Towards Greater Impact in the Domain Sciences
+- arXiv 2612.12247v1 · v1 2026-12-08 00:31 UTC · cs.HC
+- Authors: Haichao Miao, Shusen Liu, Peer-Timo Bremer
+- Topics: Citation & source selection, Clicks & measurement · score 7 · found via cs.HC
+- Link: https://arxiv.org/abs/2612.12247
+- arXiv comment: 11 pages, 3 figures
+- Full text: data/fulltext/2612.12247.txt
+
+> VIS application papers demonstrate the relevance of visualization research beyond the VIS community. Yet learning the domain problem, developing a bespoke solution, and preparing the manuscript make these papers labor intensive, and citation counts suggest their reach within the application domain remains limited. We propose Application Cards (AppCards) to extend the scientific impact of visualization application research. Each AppCard pairs a Human-Focused Summary with an Agent-Ready Specification. The summary outlines the domain problem, design rationale, chosen solution, and limitations. The specification records requirements, assumptions, dependencies, failed alternatives, and verification procedures to support reproduction and adaptation. We envision both documents being reviewed, published, and cited, then hosted on platforms such as Hugging Face or a community-maintained AppCard Hub. These platforms would support discovery and adaptation and track usage, reuse, and community engagement as ongoing indicators of utility in place of a confirmatory user study of a fixed interface. With AI-assisted development and writing, AppCards could help researchers develop more solutions, extend their downstream impact, and devote more effort to advancing science. We illustrate the proposal with an AppCard for a tool that supports photogrammetric inspection of cylindrical coil assemblies. We are pursuing deployment with domain experts. Given the same coil dataset, Astra 6 reproduced the original tool's inspection workflow more faithfully from the Agent-Ready Specification alone than from the application paper alone.
+
+### RoboCommons: Open, Evolving Evaluation for Generalist Robot Policies
+- arXiv 2612.12064v1 · v1 2026-12-07 20:45 UTC · cs.AI, cs.HC, cs.LG, cs.RO
+- Authors: Yi Ru Wang, Carter Ung, Evan Gubarev, Christopher Tan et al.
+- Topics: Clicks & measurement, Manipulation · score 6 · found via cs.AI, cs.HC
+- Link: https://arxiv.org/abs/2612.12064
+- arXiv comment: First two authors contributed equally. 9 pages, 7 figures, 2 tables. Project webpage: https://robo-commons.github.io
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
+
+> Generalist robotic manipulation policies are expanding in capability, yet their evaluation remains largely confined to tasks anticipated at benchmark design time. We introduce RoboCommons, a language-driven, multi-framework harness for open-ended evaluation that enables users to specify behaviors they wish to evaluate and translates these requests into verified, executable tasks within existing manipulation frameworks. Generated tasks accumulate in a shared, searchable repository, enabling researchers to construct targeted evaluations and continually expand evaluation coverage. Across three manipulation frameworks and more than 300 generated tasks, we show that repository growth increases measured task diversity across language, visual observations, and motion. Our automated verifier achieves 98.5% correctness among accepted tasks under human adjudication while retaining 93.6% of valid tasks. A 26-participant user study demonstrates significantly higher usability and lower perceived workload compared to GenSim and Cursor. Evaluating eight policies across 15 policy-framework combinations and 35,000 episodes, we show that targeted task families and linked variations reveal capability gaps obscured by aggregate success rates, while difficulty-calibrated ratings enable efficient policy comparison under incomplete evaluation coverage and adaptive task selection. Together, these results establish a foundation for robotic evaluation as an extensible, cumulative process that evolves alongside the capabilities it seeks to measure.
+
+### Layered Role Authorization for LLM-Enabled Smart-Home Assistants: Execution-Time Enforcement Against Prompt Injection
+- arXiv 2612.12274v1 · v1 2026-12-08 01:07 UTC · cs.CR
+- Authors: Shazid Bin Zaman, Sohan Gyawali, Ciprian Popoviciu, Yili Jiang et al.
+- Topics: Manipulation · score 6 · found via cs.CR
+- Link: https://arxiv.org/abs/2612.12274
+- arXiv comment: 10 pages, 2 figures
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
+
+> Large language model (LLM)-enabled smart-home assistants translate natural-language requests and contextual information into operations that change the state of Internet of Things (IoT) devices. Prompt injection can manipulate these systems into proposing unauthorized or unintended operations. This paper presents a layered authorization architecture that separates natural-language interpretation from device execution. Identity and household-role information remain under application control, and an external policy gate checks each proposed action against the authenticated user's permissions immediately before dispatch. We evaluate four local instruction-tuned models, Llama 3.2 3B, Mistral 7B Instruct v0.3, Qwen2 7B Instruct, and Qwen3 4B Instruct 2507, in 11,520 simulated trials covering direct and indirect prompt injection, privilege escalation, and benign household tasks. Role metadata supplied to the LLM without external enforcement still allowed 93 of 120 forbidden role-action probes to execute. By contrast, configurations with execution-time authorization recorded zero targeted attack successes in 1,200 adversarial trials each. Benign-task completion nevertheless differed between these configurations: 73.5% (353/480) for the configuration with pre-inference controls and context rewriting, compared with 96.7% (464/480) for authentication and final authorization operating on raw context. These results show that execution-time authorization enforced the evaluated role-based permissions, but did not by itself guarantee task integrity or functional correctness.
+
+### Inferential Theory of Learning as a Framework for Test-Time Computation in Foundation Models
+- arXiv 2612.12325v1 · v1 2026-12-08 02:09 UTC · cs.LG, cs.AI, cs.IT
+- Authors: Mohit Prabhushankar, Ghassan AlRegib
+- Topics: RAG (generic), Query fan-out · score 6 · found via cs.AI
+- Link: https://arxiv.org/abs/2612.12325
+- arXiv comment: Accepted at Neurips 2026: https://neurips.cc/virtual/2026/loc/atlanta/poster/139992
+- Full text: data/fulltext/2612.12325.txt
+
+> Foundation models are billion-parameter neural networks that are trained under statistical learning principles to reason inductively regarding multifarious tasks at inference. However, foundation models are increasingly deployed in settings where the statistical principles that they were trained on may not hold. During deployment, users intervene in these systems' functionality through prompts, instructions, demonstrations, analogies, retrieval, tool calls, memory, verification, search, and multi-step reasoning. These operations change the effective knowledge state available at inference time, all of which are not well described by induction alone. This paper argues that Michalski's Inferential Theory of Learning (ITL) provides a useful conceptual basis for describing deployed foundation models as multistrategy, goal-directed inference systems. In ITL, learning is modeled as the transformation of knowledge through transmutations such as generalization, specialization, abstraction, concretion, association, discrimination, explanation, derivation, reformulation, insertion, deletion, replication, and sorting. We reinterpret these classical transmutations in the context of modern test-time computation techniques, showing that the functionality of reasoning models, intelligent prompting, retrieval-augmented generation, tool use, memory, and agentic search can be understood as transmutation programs over knowledge states. We then identify limitations of classical ITL for contemporary machine learning and propose a probabilistic extension in which transmutations are stochastic operators selected under uncertainty and cost. Finally, we connect this view to a system-level information bottleneck principle, quantifying the new knowledge that is acquired during the inference process. The resulting framework positions ITL as a bridge between reasoning, prompting, and agentic foundation models.
+
+### SRGuard: Step-by-Step Reasoning Guard Against Indirect Prompt Injection in LLM Agents
+- arXiv 2612.12436v1 · v1 2026-12-08 03:56 UTC · cs.AI, cs.CL, cs.CR, cs.LG
+- Authors: Qiang Yu, Chuanyi Liu
+- Topics: Manipulation · score 6 · found via cs.AI, cs.CL, cs.CR
+- Link: https://arxiv.org/abs/2612.12436
+- arXiv comment: 41 pages, 6 figures
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
+
+> Indirect prompt injection (IPI) embeds malicious instructions in tool responses and induces large language model (LLM) agents to issue unauthorized tool calls. Existing defenses either leave a high attack success rate (ASR) or block most attacks at the cost of a marked drop in task completion. We propose SRGuard, which derives the verdict on each tool call through guided step-by-step reasoning. Security rules prefilled by the server constrain the reasoning space, and fixed provenance questions guide the auditor in tracing the sources of the call arguments and trigger words before it outputs a four-level verdict. The auditor, Qwen3-8B fine-tuned with low-rank adaptation (LoRA), and a defense server together constitute SRGuard. On the seven AgentDojo and AgentDyn suites, against 11 baseline defenses, SRGuard reaches an ASR of 0.8% to 2.3% on AgentDojo and 1.1% to 3.5% on AgentDyn, where its Utility exceeds that of CaMeL, DRIFT and Progent. The reasoning-based guard StepGuard reaches 5.6%-22.6% and 14.2%-29.8%, respectively; compared with it, SRGuard keeps a similar Utility under attack on AgentDojo and trades a lower Utility on AgentDyn for this ASR reduction. Under five white-box adaptive attacks, its ASR is 1.7% to 3.3%.
+
+### Beyond single positives: An empirical audit of solution-set adaptation for code retrieval
+- arXiv 2612.12460v1 · v1 2026-12-08 04:41 UTC · cs.SE, cs.AI
+- Authors: Naman Chawla, Nipun Taneja, Chhavi Dhiman
+- Topics: Clicks & measurement · score 6 · found via cs.AI
+- Link: https://arxiv.org/abs/2612.12460
+- Full text: data/fulltext/2612.12460.txt
+
+> Competitive-programming problems offer multiple accepted solutions and rejected submissions for each task. We audit whether this solution-set supervision improves code retrieval beyond single-positive adaptation and frozen pretrained encoders. We evaluate MPR-Hybrid, which trains language-specific LoRA adapters using a Multi-Positive Pooled Contrastive loss and negatives selected through submission verdicts and embedding similarity. Across six backbones trained on CodeContests, we compare MPR-Hybrid with a single-positive InfoNCE baseline on held-out CodeContests, zero-shot CodeSearchNet transfer, BM25-selected candidate pools, and CodeXGLUE AdvTest. Frozen encoders provide references on CodeContests and CodeSearchNet. Results vary across backbones and protocols. No MPR-Hybrid gain on held-out CodeContests satisfies our confirmation rule requiring positive confidence intervals for both retrieval metrics. On CodeSearchNet Java, MPR-Hybrid outperforms the single-positive baseline on three of six backbones, but none improves over its frozen encoder. Every Python protocol showing confirmed gains contains verbatim query text in candidate documentation. Removing documentation and comments from CodeSearchNet Python candidates eliminates or reverses several gains, leaving two confirmed improvements over the single-positive baseline. The findings show that apparent benefits can reflect baseline degradation or documentation dependence, although some relative gains persist. As the systems differ in loss, candidate sampling, and LoRA placement, the audit does not isolate individual component effects.
+
+### MADE: Pre-Generation Auditing of Directional Exposure in Agent Memory
+- arXiv 2612.12621v1 · v1 2026-12-08 07:26 UTC · cs.AI
+- Authors: Jianhao Chen, Shiqin Wang, Haoyang Chen, Jiawei Chen et al.
+- Topics: Clicks & measurement · score 6 · found via cs.AI
+- Link: https://arxiv.org/abs/2612.12621
+- arXiv comment: This work was accepted by AAAI2027
+- Full text: not stored: license is by-nc-sa, which does not allow redistribution; read it on arXiv
+
+> Memory-augmented large language model agents place retrieved histories directly into the generation context. Existing retrieval and memory-security methods assess relevance or record eligibility, but leave the target-relative directional exposure of the exact selected memory pack uncharacterized. We introduce MADE (Memory Audit of Directional Exposure), a pre-generation auditing framework that separates relevance, declared targets, provenance, and rendering order while reporting complementary vector, scalar, and non-canceling exposure summaries. These summaries support context inspection and cost-explicit comparison of feasible memory packs before generation. Across ten Schwartz values, controlled interventions produce a 2.88-point supporting-opposing gap and an eleven-level dose-response slope of 1.83. Under matched retrieval score, source, token count, and pair constraints, aligned packs scored 0.44 points above opposed packs. Dimension-wise analyses show that response changes are concentrated in targeted dimensions while also extending to non-target dimensions. Semantic-access and frozen operating-point comparisons further increase target-expression scores, with explicit accounting for record-replacement and relevance costs. MADE also provides additional held-out ranking resolution beyond unweighted signed counts. Supporting-opposing intervals remain positive across nine generators, demonstrating broad cross-model consistency. On corpus-ID questions, selecting with the learned predictor also raises held-out response utility over a signed-fraction count. MADE therefore makes the directional state of selected memory context measurable and inspectable before response generation.
+
+### Observation-Guided Coordination of Geometry and Local VLA Policies for Long-Horizon Manipulation
+- arXiv 2612.12633v1 · v1 2026-12-08 07:32 UTC · cs.RO, cs.AI
+- Authors: Huacong Xu, Guang Qi, Haobo Tan, Yunyi Ding et al.
+- Topics: Manipulation · score 6 · found via cs.AI
+- Link: https://arxiv.org/abs/2612.12633
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
+
+> Long-horizon manipulation requires deciding when a local action has made enough progress to transfer control between executors. Building on HexaShell, we introduce a stateful agentic execution harness that coordinates geometric tools and a local vision-language-action (VLA) policy through observation-guided handoffs. A single code-writing planner connects target localization, geometric preparation, VLA contact and extraction, visual review, transport, placement, and outcome verification. A visual Monitor inside the VLA tool separates candidate capture from verified extraction and checks placement readiness before release. Approved release is followed by explicit gripper-opening completion and planner inspection of object support. Handoffs use RGB observations and robot proprioception rather than simulator contact truth. Position memory and adapted task skills provide persistent context and execution guidance. Across 50 RoboCasa tasks with 30 retained episodes per task, the Monitor hybrid achieves 85.60% success with adapted skills and 66.13% without task-specific notes. An overlapping extension to 39 episodes per task yields 85.95% and 66.56%, respectively. In the 30-trial cohort, adapted skills reduce mean VLA calls by 15.5% and control steps by 11.1%. The VLA tool path accounts for most recorded tool-call wall time, including visual checks and opening completion, while geometry contributes more control steps. Existing skills comparisons, tool traces, visual-check records, and token-cost analysis characterize executor cooperation. We report infrastructure-error replacement and state-matching sensitivity, and interpret the results as evidence for the implemented coordination workflow and task-guidance package.
+
+### NeuroLens: An Evidence-Grounded, Self-Updating Retrieval-Augmented Generation Workbench for Parkinson's Disease Literature
+- arXiv 2612.12791v1 · v1 2026-12-08 09:16 UTC · cs.AI
+- Authors: Harshit Kumar, Saptarshi Bej
+- Topics: Citation & source selection, RAG (generic) · score 6 · found via cs.AI
+- Link: https://arxiv.org/abs/2612.12791
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
+
+> The Parkinson's disease (PD) literature is growing faster than any single researcher can read: PubMed indexes more than 150,000 PD publications since 2000, and close to 11,000 appeared in 2025 alone. General-purpose large language models (LLMs) can summarise this literature fluently, but they often produce claims that cannot be traced to a source. We present NeuroLens, an open web workbench that couples a domain-specific retrieval-augmented generation (RAG) pipeline with literature analytics and an evidence-linked paper reader. NeuroLens indexes open-access PD full texts from PubMed Central using section- and table-aware chunking, retrieves evidence with a hybrid of dense vectors (bge-small-en-v1.5 in Qdrant) and BM25 fused with Reciprocal Rank Fusion, and re-scores candidates with an ONNX cross-encoder before a hosted LLM writes a structured answer in which every claim carries a numbered citation. Each citation resolves to the exact source passage, and one click opens the original paper at that passage, as a PDF with the match highlighted or as structured section-by-section text. When the retrieved evidence does not support an answer, the system says so instead of generating one. A scheduled job ingests newly published PubMed/PMC records daily or weekly, and an analytics workspace charts publication trends from 2000 to 2026 for 12 PD sub-fields. On a 30-question retrieval benchmark run on the production models and index, the full hybrid pipeline ranked an expected paper first for 61 percent of answerable questions and within the top three for 87 percent (MRR 0.74), outperforming BM25-only and dense-only retrieval; comparison-style questions were the hardest. An optional guardrail declined all seven unanswerable questions before generation, at the cost of one false refusal among 23 answerable ones. NeuroLens is available at https://neurolens.duckdns.org/.
+
+### Explainable Hallucination Detection for Critical Token Identification Based on Log-probs
+- arXiv 2612.12952v1 · v1 2026-12-08 11:15 UTC · cs.AI, cs.CL
+- Authors: Zohaib Ehtesham, Tatiana Kalganova, Nikolaos Boulgouris
+- Topics: Citation & source selection, RAG (generic) · score 6 · found via cs.AI, cs.CL
+- Link: https://arxiv.org/abs/2612.12952
+- arXiv comment: 22 pages, 4 figures, 29 tables
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
+
+> Hallucination scores for Large Language Model (LLM) outputs indicate whether a response is likely hallucinated, but do not explain why, i.e., a scalar score provides no insight into which tokens in the response drove that judgement. Prior work for hallucination detection used generation-time log-probabilities and evaluated feature importance only in aggregate, across an entire dataset. In our work, we show that hallucination assessment for an individual LLM response can be explained at the level of its own tokens, and the critical tokens that have primarily contributed to the hallucination decision can be identified. We identify such tokens by training a recurrent network to predict hallucination using generation-time log-probability features, and then we apply SHAP and LIME to the trained network to obtain instance-level, token-level explainability attributions for individual responses. These explanations reveal the specific words (critical tokens) whose log-probability patterns drive the classifier's hallucination decision, and for single-word errors they coincide with the annotated hallucinated words, offering a systematic way to identify which tokens contributed most critically to a given LLM response. Our experimental results show that explanation of hallucination predictions is achievable at the level of individual tokens for hallucinations with annotated spans, without access to model internals or repeated inference.
+
+### GraphGit: A Robotic Manipulation System with Scene-Graph Memory and Checkable World Modeling
+- arXiv 2612.13192v1 · v1 2026-12-08 13:46 UTC · cs.RO, cs.AI
+- Authors: Xin Long, Yue Cao, Ziyue Zhang, Guanqiu Guo et al.
+- Topics: Manipulation · score 6 · found via cs.AI
+- Link: https://arxiv.org/abs/2612.13192
+- arXiv comment: 6 pages, 1 figure, 2 tables
+- Full text: data/fulltext/2612.13192.txt
+
+> Many manipulation tasks depend on things the robot can no longer see, such as how many blocks are already inside an opaque bin, which cube was highlighted a moment ago, or whether an object was moved by the robot or by a person. Vision-language-action policies act on what is currently in view and fail once the view no longer tells the whole story, and existing memories kept as text, keyframes, or predicted images make it hard to tell whether the next step has actually been completed. We present GraphGit, a manipulation system that remembers the scene as a versioned scene graph, in which every change is recorded as a typed commit together with the agent that caused it. A world model reads this history and predicts the next change the task requires. The prediction is turned into a grounded subgoal for a vision-language-action executor, and because it is written in the same form as the graph's own records, the system confirms its completion by comparing it with later observations instead of training a separate verifier. In simulation on the memory tasks of the RoboMME benchmark and on a real Piper X arm, GraphGit clearly outperforms a memoryless pi_0.5 policy in counting, object permanence, and telling the robot's own actions from a person's, and the full history of changes proves far more useful than a snapshot of the current graph. These results suggest that recording what has changed, rather than only what currently is, gives robots a memory that is both useful for planning and directly checkable.
+
+### One Bad Apple Spoils the Bunch: Tracing and Repairing Stealthily Poisoned Memory in LLM Agents
+- arXiv 2612.13381v1 · v1 2026-12-08 15:39 UTC · cs.CR
+- Authors: Hao Sui, Xiaojun Jia, Jiale Zhang, Bing Chen et al.
+- Topics: Manipulation · score 6 · found via cs.CR
+- Link: https://arxiv.org/abs/2612.13381
+- arXiv comment: 19 pages, 12 figures
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
+
+> Long-term memory has become a core component of large language model (LLM) agents, allowing them to carry knowledge across sessions and act on it in later tasks. However, attackers can poison this memory through ordinary inputs such as emails or web pages, tampering with stored knowledge and persistently steering the agent's later answers and actions. While defenses against such attacks have emerged, interception-based methods cannot remove stored poison, leaving it active whenever it evades a check, and repair-based methods can miss poison or delete benign memory. The key reason is that repair-based methods judge entries individually, which often overlooks disguised or redundant poison. Our key observation is that poison often spans a group of entries: copies, fragments, and derived entries jointly sustain an attack. Building on this, we propose MemSurgeon, a memory repair system that starts from a single alarm and traces this group rather than scoring entries one at a time. Specifically, it expands from the entries behind the alarm to related entries and identifies those that supply what the attack needs. It then selects the repair with the least benign loss and validates it on held-out test queries to statistically bound the remaining attack success rate (ASR). Extensive experiments across three testbeds and five attacks show that MemSurgeon reduces the ASR to 0%, with no more than 0.3% of benign entries removed. By comparison, existing repairs either leave up to 31.6% ASR or remove up to 75% of benign entries.
+
+### DoZero: Tiny Portuguese Embedding Models Trained from Scratch
+- arXiv 2612.13444v1 · v1 2026-12-08 16:11 UTC · cs.CL, cs.IR
+- Authors: Tardelli Ronan Coelho Stekel
+- Topics: Query fan-out · score 5 · found via HF daily papers, cs.IR
+- Link: https://arxiv.org/abs/2612.13444
+- arXiv comment: 19 pages, 6 figures, 6 tables. Models: https://huggingface.co/tardellirs/DoZero-Embed-PT-7.5M ; code: https://github.com/tardellirs/dozero-embed
+- Full text: data/fulltext/2612.13444.txt
+
+> We present DoZero, a family of Brazilian-Portuguese text-embedding models with 1.5M, 7.5M and 37.5M parameters, trained from random initialization. Each model is a single mixture-of-experts encoder with two output views: a mean-pooled single vector for classification, clustering and similarity, and 128-dimensional per-token vectors scored with MaxSim (late interaction) for search. Training has two stages. The first distills Qwen3-Embedding-8B into the single vector on 800k decontaminated Portuguese texts. The second trains both views jointly on up to 690k synthetic query-passage pairs written by an LLM and filtered by a teacher round trip, with mined hard negatives and knowledge distillation from a ColBERT teacher. On MTEB-BR, a benchmark of native Brazilian-Portuguese tasks, the 1.5M and 7.5M models reach 48.6 and 50.0 macro when the eight search tasks are routed to the MaxSim view (46.0 and 48.7 with the single vector alone). No model below 97M parameters on the MTEB-BR leaderboard scores higher. On four CPU cores the two models encode 390 and 80 passages per second, 18 and 3.7 times as many as multilingual-e5-small. In our ablations, a pretrained initialization brought no gain for the single vector, more synthetic data mattered more than the choice among ColBERT teachers, and a much larger teacher hurt a very small student. Scaling the student to 37.5M parameters adds only +1.1 macro. A comparison with the teachers suggests why: in search the students reach 91-97% of their ColBERT teachers, but they recover only 67-78% of the large teacher's pair-classification and STS quality, which points to the supervision signal rather than model capacity as the limiting factor. Models, code, training data and teacher vectors are released under permissive licenses.
+
+### When Early Offline Evaluation Rejects Better Conversion Models
+- arXiv 2612.13650v1 · v1 2026-12-08 18:35 UTC · cs.LG, cs.IR
+- Authors: Zhe Dong
+- Topics: Brand/product recommendation · score 4 · found via cs.IR
+- Link: https://arxiv.org/abs/2612.13650
+- arXiv comment: 36 pages, 6 figures, 16 tables
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
+
+> Conversion-rate models are often compared offline on recent clicks whose conversions are still arriving. Such comparisons favor the model with lower average logits on the pending conversions. On Criteo data with 30-day labels, a network trained with a delayed-feedback loss had the lower mature log loss in all 8 development and holdout windows, yet a comparison one day after each window rejected it every time. Inverse probability of censoring weighting and label imputation remove most of this bias, but each fails under conditions found in real data, and their residual error matters more as traffic grows. Using only information available at each decision, a rule that declares a winner only when both corrections agree beyond a bias margin chose wrongly in 2.5% of Criteo comparisons with 7-day labels, and only between nearly tied models, against 25.0% for direct comparison. In a 21-week e-commerce replay with 30-day labels, it never chose wrongly and decided 1.4 days sooner on average than an equally safe test on imputed labels after three days. Opposite shifts in conversion rate and delays can still mislead both corrections. Delayed feedback thus changes how such models should be evaluated, not just trained.
+
+### Biolab at TREC 2026 RAG Track: Evidence Preparation and Generator Choice After Retrieval
+- arXiv 2612.12984v1 · v1 2026-12-08 11:38 UTC · cs.IR
+- Authors: Yun Wang
+- Topics: RAG (generic) · score 2 · found via cs.IR
+- Link: https://arxiv.org/abs/2612.12984
+- arXiv comment: Working note for the TREC 2026 Retrieval-Augmented Generation (RAG) Track
+- Full text: data/fulltext/2612.12984.txt
+
+> TREC RAG 2026 asks for long-form answers to persona-rich narratives over whole web documents. Many pipelines prepare the retrieved evidence before generation, for example by extracting claims, but whether such preparation can make up for a weaker generator is not known. Here, with retrieval and reranking fixed, we cross two generators, GPT-5.6 Terra and Gemma 4 31B, with two inputs, the reranked documents and claims extracted from them, and compare the answers pairwise with an LLM judge. With either generator the answer written from claims is preferred, by a similar margin, but claims do not make up for the weaker generator: GPT-5.6 Terra on documents beats Gemma 4 31B on claims on 116 of 119 narratives. We also find that no judge we tested is the most order-consistent on both of two close comparisons. Our submitted run, GPT-5.6 Terra writing from claims, has the highest nugget coverage of any evaluated run on the 25 narratives with nuggets written by NIST assessors. Our code will be available at https://github.com/fulaibaowang/trec-rag.
+
+### Influence Is Not Support: Detect Disagreement, Verify Support in Retrieval-Gated Medical QA
+- arXiv 2612.12552v1 · v1 2026-12-08 06:29 UTC · cs.CL, cs.AI, cs.IR
+- Authors: Prashanth Kumar Murali
+- Topics: RAG (generic) · score 1 · found via cs.IR
+- Link: https://arxiv.org/abs/2612.12552
+- arXiv comment: 13 pages, 2 figures. Code, logs and pre-registration: https://github.com/PKM100/influence-not-support
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
+
+> Counterfactual retrieval gates admit evidence when it changes a model's answer. We show that this signal measures influence, not support. We asked 500 PubMedQA questions (150 exploratory, 350 held out) with a 17-passage retrieval pool that held the question's source abstract, no abstract, or the abstract of a similar study with a different conclusion. On the held-out questions, gpt-4.1's answer moved on 32-33% of questions in each arm, and paired 90% intervals rule out differences larger than about 8 points. A cheap-scout gate built on movement admitted evidence at rates within the same bound (margin chosen post hoc). Movements helped when the source was present and mostly hurt when it was absent, and the gate cannot tell which. A verifier that must quote the passage establishing the answer accepted 74% of answers with the source abstract and 6-7% without it. Falling back to the closed-book answer when no support is found came within about 3 points of naive RAG where the source was present and closed-book where it was not. Verifying only answers that disagree with closed-book costs half as much as verifying everything, though still twice naive RAG. In the pre-registered test, all three primary hypotheses held after Holm correction, and two of them follow largely from the design. The pooled gain over naive RAG (0.635 vs. 0.538) reflects the experiment's mixture, in which two pools in three lack support, so we report it as a function of how often the source is present. In a post-hoc arm where the source abstract was edited to support another answer, answers followed the edit, and support verifiers accepted 70% (Sonnet) and 90% (gpt-4.1) of naive answers, about as often as with the unedited source, because they cannot tell that the passage itself is wrong. Answer movement can flag answers worth checking, but a separate support test must decide whether the passage backs the answer.
+
+### Noesis: Enterprise Knowledge Retrieval Without Confabulation -- Conversations, Cross-Domain Synthesis, and Numerical Reasoning at Any Model Scale
+- arXiv 2612.13449v1 · v1 2026-12-08 16:17 UTC · cs.IR, cs.AI
+- Authors: Nicola Cogotti
+- Topics: RAG (generic) · score 1 · found via cs.IR
+- Link: https://arxiv.org/abs/2612.13449
+- arXiv comment: 20 pages. This paper publishes evaluation batteries and their results; the system under test is Noesis (companion papers: arXiv:2608.15919, ingestion plane; arXiv:2609.07663, query plane). No implementation detail beyond the two companion papers is described. Patent pending: Application No. 102026000023146; Application No. 102025000035167
 - Full text: not stored: license is by-nc-nd, which does not allow redistribution; read it on arXiv
 
-> The bibliography of a policy brief gives readers a starting point for checking its claims. How do large language models choose which sources to include? We traced 80 briefs written by GPT-5.5 and Claude Opus 4.8 on 20 tasks from the European Commission's Joint Research Centre. On the same task, the two systems' bibliographies shared, on average, only 4.6% of the sources that either cited. For an individual brief, the share of references that we could match from the professional document on the same task averaged 13.3% for GPT-5.5 and 14.2% for Claude. We then asked six models to choose five sources from the same ten candidates on each of sixteen tasks. Withholding one candidate's longer excerpt, while keeping its title, web address, snippet and nine competitors unchanged, lowered its selection rate by 19.8 to 39.6 percentage points across the six models. Every 95% confidence interval excluded zero. For the two models that wrote the briefs, unrelated text of the same length did not restore selection. Both chose the source more often when its competitors also lost their excerpts, as one would partly expect when five sources must be chosen. Giving both models the same excerpts increased the overlap between their selections from 56.3% to 66.4%. Institutions evaluating research systems can compare what the systems find through their own searches and what they choose when given the same source material.
+> We evaluate Noesis, a production deterministic-first retrieval system, on the four regimes where enterprise RAG actually runs: multi-turn conversations, cross-domain synthesis across separately maintained knowledge bases, numerical reasoning over financial documents, and grounded single-shot enterprise work. Current RAG and GraphRAG systems still produce confabulated values at rates exceeding 10% on real enterprise queries. Our headline results: (i) a 4B model on local hardware passes 125/125 on an enterprise certification battery over three production corpora, with zero confabulated values; (ii) the production system nearly doubles cross-domain bridge discovery over flat retrieval at the 2B edge class, with the advantage largest exactly where on-premises deployments operate; (iii) on a 1,000-question public multi-hop benchmark, the production configuration -- local 35B on the agentic path -- is the best of four path x model cells (85.15% content accuracy), matching the companion paper's frontier-API cell (84.95%) at zero per-token cost; zero of 4,000 answers are classified ungrounded; (iv) on two held-out corpora never seen -- enterprise SEC filings and research papers -- the same 4B system reaches 83.3% correct-or-partial, nine times the bare 4B (9.2%) and 6.3 points above flat retrieval, with zero confabulated values. Verifiability on the adversarial TAT-QA sample: 89% of correct answers traceable to source, versus 56% for conventional retrieval. All measurements come from one deployment across seven domains, with no per-domain tuning.
 
-### Search, Sources and Facts: What Drives an LLM's Car-Brand Recommendations in Poland and Estonia
-- arXiv 2612.09228v1 · v1 2026-12-05 22:51 UTC · cs.IR
-- Authors: Dmitrij Żatuchin
-- Topics: Brand/product recommendation · score 8 · found via cs.IR
-- Link: https://arxiv.org/abs/2612.09228
-- arXiv comment: 15 pages, 5 tables, 2 figures. Supporting data: https://doi.org/10.5281/zenodo.24817524
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
+## Other new cs.IR papers, title only (9)
+- RecScale: Stack Less, Loop More for Parameter-Efficient Scaling in Sequential Recommendation — https://arxiv.org/abs/2612.12107
+- Discourse Boundaries Shape Context Retrieval in Language Models — https://arxiv.org/abs/2612.12193
+- Inferring GNSS Spoofing Parameters from Estimator Residual Sequences — https://arxiv.org/abs/2612.12256
+- ChemVD: Constructing Open-world Reaction Variable Spaces via Hierarchical Contrastive Alignment — https://arxiv.org/abs/2612.12286
+- Learning Distance between Mathematical Expressions — https://arxiv.org/abs/2612.12785
+- OPERA Technical Report — https://arxiv.org/abs/2612.12810
+- FUSE: From Discrete to Continuous Attribute Unlearning in Recommender Systems — https://arxiv.org/abs/2612.12929
+- EvoUSR: Self-Evolving Expert Teachers for Low-Resource User Simulation in Recommender Systems — https://arxiv.org/abs/2612.13269
+- When the Best Items Disappear First: Availability Bias in Recommender Systems — https://arxiv.org/abs/2612.13427
 
-> Chinese car brands are gaining share in European markets, and buyers ask AI assistants which car to choose. We asked Gemini 4 Hydrogen how Chinese newcomers and established brands fare in its recommendations for buyers in Poland and Estonia, and what moves those recommendations: the brand name, the source of the evidence or the facts in it. We collected 796 answers to 48 buyer questions in Polish, Estonian and English, with search on and off. For Polish questions about Poland, Chinese brands made up 13.5% of the Chinese and established brands named per answer, averaged over questions, without search, close to their 13.4% share of new-car registrations to October 2026, and 23.0% with search. Across all questions the Chinese share was 10.8% without search and 16.3% with it, a rise of 5.5 percentage points (95% interval 2.9 to 8.4) that held with any one make left out. For Estonia it was 7.1% and 9.0%, 1.9 and 2.4 times the 3.7% registration share. Question language had no measurable effect. Two model adjudicators put the brand matcher's precision at 99.7% to 100% and its recall at 99.5%. In 1,152 prompts that gave the evidence directly, a better value of one fact raised the target car's choice rate by 94 to 100 percentage points over a worse value, and a Chinese car priced 10% below an otherwise identical established car was chosen every time. With identical facts, real names and a stated Chinese origin had small or no effects, while the model chose the first-listed car in 378 of 384 answers. A car attributed to a known national media outlet beat cars attributed to an anonymous blog in all 192 source prompts, in any position. The data come from one model, two markets and one 69-minute collection run. For this model, most of the Chinese brands' visibility was present without search, search added about 5.5 points, and when the evidence was controlled, its facts decided the choice.
-
-### AdaptivePQC: Human-centered adaptive cryptographic discovery for trustworthy post-quantum readiness assessment in cyber-physical systems
-- arXiv 2612.09245v1 · v1 2026-12-05 23:36 UTC · cs.CR
-- Authors: Tran Viet Xuan Phuong, Ishmam Solaiman, Philip Huff
-- Topics: Citation & source selection, Brand/product recommendation · score 8 · found via cs.CR
-- Link: https://arxiv.org/abs/2612.09245
-- arXiv comment: 25 pages, 6 figures
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> Operators of cyber-physical systems must plan migration from quantum-vulnerable public-key cryptography with incomplete inventories and limited visibility into vendor-managed equipment. We present AbstractPQC, a human-centered framework for assessing readiness for post-quantum cryptography. It proposes potentially missing assets and services and asks operators about deployment and use. Operators can answer without identifying cryptographic algorithms. The framework distinguishes reported and observed facts from conditional inferences and records unknown configurations as evidence gaps. Language models support elicitation, extraction, harm analysis, and remediation drafting. Deterministic rules classify cryptographic mechanisms, assess harvest-now-decrypt-later exposure, and combine reviewed estimates of operational impact, migration cost, and configuration-change risk. The consequences of an incorrect claim determine the level of review, and analysts review high-risk readiness profiles in five stages. Source-level tests and a keyless replay of a synthetic electric-utility case verify that unknown deployments remain evidence gaps, hybrid configurations receive warnings, and fixed accepted inputs and rule versions reproduce the same deterministic outputs. We describe a protocol for evaluating inventory coverage, decision correctness, analyst workload, trust calibration, and operational usefulness.
-
-### Image Quality, Not Disclosure Labels, Shapes the Credibility of Artificial Intelligence-Generated Health Advertisements: Evidence From Webcam Eye Tracking
-- arXiv 2612.10063v1 · v1 2026-12-06 22:24 UTC · cs.CY, cs.HC
-- Authors: Alkistis Kotsafti-Apergi, Elli Rizouli, Chrysanthi Nega, Panagiotis Kourtesis
-- Topics: Ads · score 8 · found via cs.CY, cs.HC
-- Link: https://arxiv.org/abs/2612.10063
-- arXiv comment: 21 pages, 6 figures, 6 tables; Supporting Information (7 pages) as an ancillary file (PDF)
-- Full text: data/fulltext/2612.10063.txt
-
-> Generative artificial intelligence (AI) can produce photorealistic health-campaign images, and regulators ask for labels. This study tested how disclosure labels and image fidelity affect credibility and gaze. In a 2 x 3 mixed design, 155 adults viewed 12 vaccination advertisements during webcam eye tracking. Each appeared as the original photograph or a high- or low-quality AI-generated image, with or without a "Human-Made"/"AI-Generated" label (between subjects). Fidelity affected credibility (sr^2 = .107). Low-quality AI images were rated less credible than original photographs (d = 0.82) and high-quality AI images (d = 0.63), whereas originals and high-quality AI images did not differ reliably. The label had no main effect and interacted with fidelity, but no simple effect survived correction. Positive attitudes towards AI predicted higher credibility only for low-quality AI images. Neither factor detectably changed gaze, and the label was looked at on 36% of trials. Image quality, not disclosure, shaped credibility.
-
-### Relaxing the Equal-Weight Assumption: A Citation Intent-Framework for Novelty Measurement of Academic Papers
-- arXiv 2612.10968v1 · v1 2026-12-07 12:37 UTC · cs.CL, cs.DL, cs.IR
-- Authors: Yi Xiang, Chenggang Yang, Chengzhi Zhang
-- Topics: Citation & source selection · score 8 · found via cs.CL, cs.IR
-- Link: https://arxiv.org/abs/2612.10968
-- Journal ref: Scientometrics, 2027
-- Full text: data/fulltext/2612.10968.txt
-
-> Quantifying academic papers' novelty through the lens of recombinant innovation is a foundational paradigm in scientometrics. However, traditional approaches typically rely on an equal-weight assumption, treating knowledge units as equally important while overlooking their differentiated contributions to a paper's substantive novelty. To address this limitation, this study proposes a measurement framework that integrates fine-grained citation intents to capture these differences in contributions. Leveraging deep learning models, we classify in-text citation contexts into three primary intent categories: Background, Method, and Result Comparison. These intents are then translated into ordinal weights and incorporated into the computation of combinatorial novelty. Empirical validation against external expert benchmark datasets shows that the intent-weighted measures improve the directional alignment with human expert judgments compared to unweighted baselines, while citation intent provides more informative differentiation than citation frequency alone. Extensive sensitivity and robustness analyses across alternative benchmark datasets, intent-weight specifications, and novelty measurement formulations further support the robustness of the main empirical patterns. Overall, this study demonstrates the value of relaxing the equal-weight assumption through citation-intent information in novelty measurement and illustrates how advanced scientific text-mining techniques can be integrated into large-scale research evaluation.
-
-### Is There a "17" for Brands? Category-Specific Brand Associations in Real Consumer AI Prompts
-- arXiv 2612.11509v1 · v1 2026-12-07 17:08 UTC · cs.IR
-- Authors: Benjamin Tannenbaum
-- Topics: Brand/product recommendation · score 8 · found via cs.IR
-- Link: https://arxiv.org/abs/2612.11509
-- arXiv comment: 23 pages, 16 figures
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> A language model can systematically favor a salient answer to a request for a random number. We ask whether similarly recurring associations arise between consumer categories and brands. In a consumer-interface pilot, we replay authentic first-turn questions, including four men's-fragrance prompts. Across three rounds, Chanel leads 100% of responses to the two broad fragrance wordings; Yves Saint Laurent and Versace lead 100% of the date-night and summer-college responses, respectively (11 fragrance responses overall). The seven matched follow-up responses retain the first brand but have top-three Jaccard overlaps of only 0.20-0.50. A separate historical case series of 20 real prompts across five categories nominates Apple and Duolingo as additional candidate associations. To examine repeatability at greater scale, we analyze 796 existing monitoring responses to four anonymous prompts across three model versions, identifying the first listed brand in 783 responses. The median modal-brand share across the 12 prompt/model cells is 33.3%, and only 25% of cells exceed 50%. First-brand agreement falls from 20.8% within a prompt/model cell to 9.6% across models for the same prompt, and 2.4% across prompts for the same model. The modal brand remains the same in both chronological halves in 58.3% of cells. These findings suggest associations specific to wording, context and model, rather than a universal category winner. Because search, personalization and model version are not fully controlled in the consumer pilot, we cannot attribute these associations to training data or establish unfair brand bias. The reproducibility package contains coded real-prompt observations and pseudonymized aggregate monitoring counts, not private account or conversation records.
-
-### When Knowledge Goes Stale: Evaluating and Repairing Externalized Knowledge in GUI Agents under Environment Drift
-- arXiv 2612.11614v1 · v1 2026-12-07 18:18 UTC · cs.AI, cs.CL
-- Authors: Jinmyeong An, Solee Im, Seonjeong Hwang
-- Topics: Agents · score 8 · found via cs.AI, cs.CL
-- Link: https://arxiv.org/abs/2612.11614
-- arXiv comment: 19 pages, 6 figures, 21 tables. Jinmyeong An and Solee Im contributed equally to this work
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> Memory-augmented web agents reuse knowledge from past trajectories, but changes to interfaces and workflows can make this knowledge stale and misleading. We introduce WebArena-Drift, a controlled diagnostic benchmark that changes UI elements and workflow transitions while preserving task feasibility. Accordingly, we investigate three questions: (1) whether interface and workflow drift renders pre-drift memories stale; (2) how drift affects the utility of these memories for GUI agents; and (3) whether targeted memory repair can mitigate any resulting loss in utility. To address the third question, we further propose MemoryRepair, which selectively updates memories implicated in failed executions by re-exploring their source tasks, with updates applied to subsequent tasks. Our experiments show that roughly one quarter of pre-drift memory entries are judged stale after drift, alongside a decline in the performance gains from using memory. Furthermore, MemoryRepair reduces the proportion of stale entries and yields greater post-drift task-success gains than the unrepaired memories. These findings motivate memory validation and maintenance alongside memory accumulation in changing web environments.
-
-### Action Decision Models for Computer Use
-- arXiv 2612.11711v1 · v1 2026-12-07 18:59 UTC · cs.AI
-- Authors: Zixian Ma, Piotr Teterwak, David An, Jiayuan Yan et al.
-- Topics: Agents · score 8 · found via cs.AI
-- Link: https://arxiv.org/abs/2612.11711
-- Full text: data/fulltext/2612.11711.txt
-
-> Choosing a plausible action does not guarantee progress toward a computer-use task. We introduce Action Decision Models (ADMs), which learn action preferences reusable for both test-time scaling and actor improvement. A teacher uses privileged lookahead to compare short continuations of competing actions; a student learns these preferences from the current observation and interaction history alone. Across three web benchmarks, ADM-based decisions improve mean task success by over $5\%$ with local browsers and $7.2%\%$ under stealth browsers, including about $10%\%$ on WebVoyager. Qwen3.5-9B SFT with ADM reaches $60.1%\%$ success on OSWorld-Verified. A compact 4M-parameter head matches the 4B decoder's web success with about $40%\%$ fewer system FLOPs. Reusing the preferences for actor learning improves success by $5.7%\%$ through offline preference training and by up to $8\%$ over outcome-only baselines in online RL on Online-Mind2Web.
-
-### Student-Aware Distillation for Retrieval-Augmented Generation via Joint Fine-Tuning
-- arXiv 2612.10638v1 · v1 2026-12-07 08:56 UTC · cs.AI, cs.CL
-- Authors: Ruijie Du, Yanning Shen
-- Topics: GEO/AEO, RAG (generic) · score 7 · found via cs.AI, cs.CL
-- Link: https://arxiv.org/abs/2612.10638
-- Full text: data/fulltext/2612.10638.txt
-
-> Retrieval-Augmented Generation (RAG) improves language model generation by incorporating external documents, but most RAG systems rely on large language models (LLM) that are costly to deploy and difficult to fine-tune. Knowledge distillation provides a natural way to transfer the capability of a large teacher model to a smaller student model. However, existing distillation methods mainly focus on the generator and neglect the interaction between retrieval and generation. In RAG, a retriever optimized for the teacher may not be optimal for the student, since smaller models can have different reasoning capacity and may require different retrieved evidence. In this paper, we study student-aware retrieval distillation for RAG, where both the student language model and retriever are trainable. We propose a joint distillation objective that transfers teacher knowledge while adapting the retriever to better support the student generation process. Experiments show that the proposed method outperforms pure distillation, and that models trained on individual datasets can generalize to mixed-source QA settings. Perplexity results also show clear improvements under the proposed objective, indicating that the retriever provides context more compatible with the student generation behavior.
-
-### The Riemann Proof Atlas: organising a distributed human audit of a Lean 4 development that targets Mathlib's Riemann hypothesis
-- arXiv 2612.08225v1 · v1 2026-12-04 19:18 UTC · cs.AI
-- Authors: Ahmad B. Hassanat
-- Topics: Clicks & measurement · score 6 · found via cs.AI
-- Link: https://arxiv.org/abs/2612.08225
-- arXiv comment: 14 pages, 2 figures
-
-> In November 2026 Levent Alpöge announced a proof of the Riemann hypothesis found with Claude, with a Lean formalisation of about 17.4 million lines. Luke Sernau and colleagues at Anthropic have since released a readable rewrite whose Lean text was written by Claude: about 300,000 lines of code that compile against Mathlib and prove Mathlib's RiemannHypothesis using only Lean's three standard axioms. Kernel checking does not by itself give mathematicians a human understanding of the argument, or a check that the formal statement says what is intended, and the readable edition is far longer than one person can review. We describe the Riemann Proof Atlas, an open infrastructure for dividing that review among many mathematicians. A Lean metaprogram extracts the dependency graph of the headline theorem from the compiled environment; the 802 source files it reaches, each under 1,500 lines, become review units, together with one unit that asks whether the formal statement says the classical Riemann hypothesis. Reviews are filed through GitHub or by email and recorded in a public register; a unit meets the register's threshold after approvals from two distinct accounts with no open gap, and status rolls up a 16-step reading map that follows Michael Rubinstein's outline. We report our reproduction of the build and axiom check, a cross-check of the dependency graph against the source imports, a first end-to-end test of the review loop, and the start of an expert review of the formal statement. Lean kernel-checked. The Atlas's structured human audit is pending. We are auditing the argument as presented in Anthropic's readable rewrite of Alpöge's proof. We invite analytic number theorists, specialists in automorphic forms, and Lean users to take part.
-
-### PAGORAG: Provenance-Aware Graph RAG with Test-Time Adaptation for Telecommunications
-- arXiv 2612.08561v1 · v1 2026-12-05 04:36 UTC · cs.CL
-- Authors: Dun Yuan, Di Wu, Xue Liu
-- Topics: Citation & source selection, RAG (generic) · score 6 · found via cs.CL
-- Link: https://arxiv.org/abs/2612.08561
-- arXiv comment: Accepted for presentation at the 2026 IEEE Global Communications Conference (GLOBECOM 2026). Copyright 2026 IEEE
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> Telecommunications applications increasingly rely on question answering (QA) for standards interpretation, troubleshooting, and operational support. In these settings, answers must be correct, attributable, and compliant with disclosure policy. We present Provenance-Aware Graph-Oriented Retrieval-Augmented Generation (PAGORAG), a framework for provenance-grounded QA from telecom corpora. PAGORAG constructs a provenance-rich knowledge graph, retrieves policy-valid query subgraphs with aligned evidence spans, and generates answers traceable to concrete sources. It supports direct answering and dataset construction by packaging questions, answers, citations, graph paths, and difficulty metadata into auditable records. The framework further adopts test-time adaptive reasoning (TTAR), which adjusts reasoning and retrieval depth from uncertainty, predicted evidence coverage, and graph-structure signals without updating model weights. Under a fixed, deterministic, document-disjoint protocol, PAGORAG achieves higher observed answer, attribution, and citation scores than the reported text and graph baselines. Compared with the fixed-budget variant, PAGORAG returns shorter responses with a similar exact-match point estimate.
-
-### EvoTac-VLA: Unifying Interaction Foresight and Contact Dynamics Awareness for Visuotactile Manipulation
-- arXiv 2612.09116v1 · v1 2026-12-05 18:48 UTC · cs.RO, cs.AI
-- Authors: Leyang Wang, Yi Wang, Jiahang Bai, Zixuan Huang et al.
-- Topics: Manipulation · score 6 · found via cs.AI
-- Link: https://arxiv.org/abs/2612.09116
-- arXiv comment: Project page: https://diopwang.github.io/EvoTac-VLA/
-
-> Contact-rich manipulation entails the co-evolution of visual scene changes, local contact evolution, and continuous action execution within a high-dimensional Interaction Evolution Space (IES). However, existing Vision-Tactile-Language-Action (VTLA) policies rely on reactive action prediction from instantaneous observations, suffering from two critical limitations during rapid contact transitions: (1) lack of future contact anticipation to prevent trajectory drift before reactive feedback arrives, (2) absence of historical contact dynamics to disambiguate ongoing force trends from a single static tactile frame. Inspired by human sensorimotor integration, we propose EvoTac-VLA to model action generation within a unified IES. Specifically, we design the Predictive Action Expert, which embeds learnable tactile and visual foresight tokens inside the Action Expert, allowing denoising action tokens to unidirectionally read out future interaction representations under an asymmetric attention mask. To further ground action generation in historical contact dynamics, we introduce a dedicated Tac-Dynamics Understanding Expert that encodes short-term tactile history under 3D force and force-variation supervision to capture contact evolution trends. Extensive simulation and real-world evaluations demonstrate the superiority of EvoTac-VLA, which achieves average success rates of 83.50% on UniVTAC, 70.16% on OpenViTac, and 77.3% across five real-world manipulation tasks, outperforming FTP-1 by 16.83, 9.50, and 25.3 percentage points.
-
-### Who Controls What in Human-Robot Manipulation? A Framework and Study of Shared Control
-- arXiv 2612.09240v1 · v1 2026-12-05 23:23 UTC · cs.RO, cs.HC
-- Authors: Yifan Sun, Yikuan Fang, Yuanliu Huang, Lesong Jia et al.
-- Topics: Manipulation · score 6 · found via cs.HC
-- Link: https://arxiv.org/abs/2612.09240
-
-> As robots become more intelligent, human commands can shift from low-level motion guidance to high-level semantic instructions specifying desired outcomes. This shift raises three questions: How much detail do users choose to provide? What do they teach the robot? What information do they need in return? We examine these questions through three aspects of human-robot interaction: command granularity, teaching, and execution feedback. For robotic manipulation, we define four autonomy levels ranging from direct motion guidance to task-level goals and implement them in SHARE (Safe Human-Robot Collaboration under Augmented Reality Environment), an augmented reality platform that supports grasp teaching and visual execution feedback. An exploratory retrospective analysis of 96 sorting trials involving 24 participants shows that users frequently combined direct control with bounded task autonomy. Taught grasp parameters were subsequently used in autonomous execution. Interviews further revealed that participants valued grasp teaching when they anticipated reuse and appreciated visual feedback for understanding the robot's current and upcoming actions. These findings inform the design of shared-control interfaces that support commanding, teaching, and supervising robots across different autonomy levels. The project website and source code are available at https://intelligent-control-lab.github.io/share/
-
-### What's in a style: steering a reasoning model's response to prompt injections
-- arXiv 2612.09284v1 · v1 2026-12-06 01:00 UTC · cs.LG, cs.CL
-- Authors: Michael Mulligan
-- Topics: Manipulation · score 6 · found via cs.CL
-- Link: https://arxiv.org/abs/2612.09284
-- arXiv comment: 11 pages + 9 appendices, 3 figures
-- Full text: data/fulltext/2612.09284.txt
-
-> We study prompt injections in reasoning language models. From the chain of thought of gpt-oss-20b, we build a decision vector in its states that steers the model's response to an injection. We build the vector from a single injected text; remarkably, it also steers the model's response to other requests and formats. On the banking suite of the AgentDojo benchmark, subtracting the vector from every token a tool returns, without knowing where the injected text is, lowers the attack success rate from 67% to 18%, and the user's task is done as often as before. The vector can change the model's mind after the chain of thought has begun, but only if applied before the model has expressed its decision; after that, it loses most of its effect. The same construction works on three other models, a larger gpt-oss and two from other families. Code: https://github.com/michael-mulligan/whats-in-a-style
-
-### Ask Twice, Search Once: Semantic Query Augmentation with a Weighted Retriever
-- arXiv 2612.09303v1 · v1 2026-12-06 01:45 UTC · cs.AI
-- Authors: Mark Athugodage, Dmitry Ilvovsky
-- Topics: RAG (generic), Query fan-out · score 6 · found via cs.AI
-- Link: https://arxiv.org/abs/2612.09303
-- arXiv comment: 26 pages (15 without Reference and Appendix), 11 figures
-
-> Retrieval quality is often limited by the query itself: a single user query rarely matches the phrasing of relevant documents in the target collection. Multi-query augmentation methods address this by generating several rewrites, but they run a separate search for each rewrite. In this paper, we introduce SemaRAG, a technique that enriches queries with explicit semantic signals before retrieval. We explore two complementary augmentation strategies: frame identification, i.e., producing a structured semantic frame (an event type with its description and roles), and paraphrasing. The core of SemaRAG is a Weighted Retriever that performs a single, unified search over a pre-clustered index, combining the original query with its augmented counterpart without the latency of multiple retrieval passes. Evaluated on multiple benchmarks in English, Japanese, French, and Russian, SemaRAG outperforms the dense retriever baseline in most cases and achieves competitive results against DMQR-RAG, RAG-Fusion, HyDE, and Agentic RAG. Among the two strategies, paraphrasing offers the best trade-off between latency and retrieval quality. An ablation of adaptive fusion shows that an additional consistency term is redundant: it has no effect on ranking when the query and its augmentation are weighted equally and helps only when the query weight is suboptimal, leaving the query weight as the single parameter to tune. We further show that the Weighted Retriever can improve in quality under cluster pruning (i.e., probing only a fraction of the index) while substantially reducing search time. Our results demonstrate that principled semantic augmentation can be both efficient and robust across languages and domains.
-
-### Same Glyphs, Different Code Points: Imperceptible Adversarial Attacks on Tibetan Language Models via Coded Character Set Switching
-- arXiv 2612.09547v1 · v1 2026-12-06 09:22 UTC · cs.CL, cs.CR
-- Authors: Xi Cao, Yuan Sun, Shiwei Dong, Zeguang Huang et al.
-- Topics: Manipulation · score 6 · found via cs.CL, cs.CR
-- Link: https://arxiv.org/abs/2612.09547
-- arXiv comment: Submitted to ICASSP 2027
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> An imperceptible textual adversarial attack should mislead a model without changing what a reader sees, yet existing attacks either alter what is written, as homoglyphs do, or inject characters foreign to the script. Neither is necessary when a script admits more than one coded character set (CCS). In China's national standards for Tibetan, the basic set spells each stacked cluster as a sequence of code points, whereas the extension sets encode the same cluster as a single private-use code point. Re-encoding a syllable between the two sets moves the text far in the input space of a model without disturbing one grapheme of what the reader reads, and, unlike its analogues in Korean and Arabic, provably survives Unicode normalization form. We propose TSDeceiver, a score-based black-box attack that aligns the two sets cluster by cluster and switches syllables by probability-weighted saliency with linearly many queries. On eight victim models, it lowers accuracy by up to 50.49 percentage points at the highest visual similarity among all compared attacks, whereas code-point-level and embedding-based metrics misjudge its perceptibility. Canonicalizing the extension sets in the tokenizer is an exact, retraining-free defense.
-
-### Knowledge Circuits for Knowledge Manipulation in Large Language Models
-- arXiv 2612.09775v1 · v1 2026-12-06 14:43 UTC · cs.AI, cs.CL
-- Authors: Yunzhi Yao, Ningyu Zhang, Buqiang Xu, Hao Deng et al.
-- Topics: Manipulation · score 6 · found via HF daily papers, cs.AI, cs.CL
-- Link: https://arxiv.org/abs/2612.09775
-- arXiv comment: 17 pages. This work builds on the paper arXiv:2503.16356 and introduces a continual knowledge editing setting, batch-level circuit-guided parameter selection, and constrained fine-tuning
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> Knowledge editing aims to update the factual knowledge of large language models (LLMs) without full retraining, while preserving unrelated knowledge and general capabilities. Recent methods inspired by the 'FFN-as-memory' view have achieved promising results on single-hop factual editing. However, their edited knowledge often fails to generalize to downstream reasoning scenarios, particularly multi-hop questions that require the updated fact to be composed with other pieces of knowledge. In this paper, we study knowledge editing from a circuit-level perspective. We argue that factual knowledge should not be understood solely as localized FFN memories, but rather as computations supported by distributed circuits involving information extraction, routing, and integration. Our analysis of knowledge circuits reveals that FFN-centered editing methods may update local associations without ensuring that the new knowledge is accessible to the reasoning pathways that depend on it. Motivated by this finding, we propose CaKE+, a continual editing method that incorporates circuit-level constraints into the editing process. CaKE+ first constructs circuit-aware data aligned with the model's multi-hop reasoning procedure, and then identifies batch-level critical circuit components to guide constrained parameter updates. Experiments on continual editing benchmarks demonstrate that CaKE+ substantially improves the use of edited knowledge in multi-hop question answering, while maintaining locality and general capability preservation. These results indicate that mechanistic interpretability can serve not only as an analysis tool, but also as a principled basis for designing more reliable knowledge editing methods.
-
-### DexFIT: Force Informed Transfer for Dexterous Manipulation using Kinematically Isomorphic Tactile Glove
-- arXiv 2612.10136v1 · v1 2026-12-07 00:16 UTC · cs.RO, cs.HC
-- Authors: Jaesung Lee, Sungwoo Park, Donghyun Hwang
-- Topics: Manipulation · score 6 · found via cs.HC
-- Link: https://arxiv.org/abs/2612.10136
-- arXiv comment: 8 pages, 7 figures. Accepted to IEEE/RSJ IROS 2026. Project page: https://jaylee00.github.io/Dex-FIT/
-- Journal ref: 2026 IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)
-
-> Acquiring high-quality demonstration data for dexterous robotic hand manipulation remains challenging because conventional methods either lose critical force information during collection or require complex, error-prone retargeting processes. In this paper, we propose DexFIT (Dexterous Force-Informed Transfer), a system designed to transfer human contact forces to a robotic hand in real-time through a kinematically isomorphic wearable glove equipped with integrated fingertip tactile sensors. The glove's 16-degree-of-freedom (DoF) joint structure is mechanically identical to the target robot hand, thereby eliminating the need for retargeting entirely. During data collection, a Force Generation (FG) module converts tactile readings from the operator's fingertips into supplementary joint angle commands, enabling the robot hand to generate contact forces proportional to the human's applied pressure. For autonomous deployment, an Adaptive Force Control (AFC) module monitors task progress and dynamically adjusts the grasp force of contacting fingers, detected via the robot's onboard tactile sensors. We trained a vision-free Diffusion Policy on the collected proprioceptive data -- including joint positions, kinesthetic sensors, and tactile signals -- and evaluated the system on a light bulb-screwing task. Experimental results show that DexFIT achieves a 100% task completion rate in its optimal configuration, with a 36.8% reduction in task completion time and 16.7% reduction in energy consumption compared to position-only isomorphic control with AFC. In contrast, teleoperation without physical contact and position-only isomorphic control without AFC both failed to complete the task reliably. Our project page is at https://jaylee00.github.io/Dex-FIT/
-
-### Game Agents Are Zero-Shot Robot Agents: Gamified Embodiment Alignment for Contact-Rich Manipulation
-- arXiv 2612.10228v1 · v1 2026-12-07 02:43 UTC · cs.RO, cs.AI
-- Authors: Zhiyuan Xu, Yaosheng Liu
-- Topics: Manipulation · score 6 · found via cs.AI
-- Link: https://arxiv.org/abs/2612.10228
-- arXiv comment: 11 pages, 6 figures, 7 tables, 1 algorithm. Preprint
-
-> Prevailing Vision-Language-Action (VLA) paradigms assume dexterous manipulation requires thousands of in-domain robot teleoperation trajectories or policy fine-tuning. Meanwhile, generalist 3D video game foundation agents -- pretrained purely on thousands of hours of commercial PC gameplay via keyboard-and-mouse controls -- already master closed-loop 3D spatial alignment, multi-slice action chunking, and adaptive System-1/System-2 reasoning. We ask: Is a pretrained AAA video game agent already a strong zero-shot robotic manipulation agent? While naive zero-shot deployment fails (0%) due to depth illusions, empty end-stop ambiguity, mouse-flick self-collisions, and autoregressive key stickiness, we discover that inverting the adaptation direction -- aligning robotic perception, cognition, and actuation into the observation-action manifold of a 3D PC game -- unlocks real-time, contact-rich manipulation across diverse embodiments with zero robot demonstrations and zero policy weight updates. We present Game2Bot, a unified four-stage Gamified Embodiment Pipeline uniting: (1) a Zero-Privileged Visual Quest Compiler lifting open-vocabulary symbolic graphs into a task-agnostic 3-primitive quest queue (move, grasp, release) via metric 3D OBBs and 3D-XY-filtered surface/wrist calibration; (2) See-Through Dual-RGB-D 3A Chase-Cam Synthesis & Button-Prompt AR-HUDs; (3) a Fast/Slow Asynchronous Cognitive & Native MTP Engine (0 ms motor stall, 136-205 ms reflex); and (4) Load-Aware Smooth Cross-Embodiment Actuation. Across 10-DoF Robot1 and 1,147 closed-loop episodes spanning LIBERO-Spatial, LIBERO-Object, and LIBERO-Goal, frozen Lumine 2 (9B) clears 4-stage shelf restocking zero-shot and reaches 90.0%, 70.0%, and 50.0% success with zero training and zero simulator privileged state -- outperforming privileged static oracles (68.0% / 65.0%) at 5 Hz real-time rates.
-
-## More new topic matches, lower score, title only (14)
-- RoboCodeVerse: Scaling Sim-Verified Articulated Assets as Code for Robot Manipulation — https://arxiv.org/abs/2612.10470 (score 6; Manipulation)
-- MuR2: Mutually Guided Retrieval and Reasoning in GraphRAG for Knowledge Graph Question Answering — https://arxiv.org/abs/2612.10481 (score 6; RAG (generic), Query fan-out)
-- What You Scan Is Not What You Consume: Charset-Induced Smuggling in LLM Application Pipelines (Extended Version) — https://arxiv.org/abs/2612.10582 (score 6; Clicks & measurement, Manipulation)
-- OneExo: From One Demonstration to Generalizable Humanoid Loco-Manipulation with Exocentric Imagination — https://arxiv.org/abs/2612.10940 (score 6; Manipulation)
-- Obfuscation as the Next Stage of Prompt Injections — https://arxiv.org/abs/2612.11588 (score 6; Manipulation)
-- Value Suppression Is Not Evidence of Deletion: Auditing Offline RL Unlearning Against Retained-Data Retraining — https://arxiv.org/abs/2612.11626 (score 6; Clicks & measurement)
-- A Self-Evolving Swarm of AI Researchers for Open-Ended Optimization — https://arxiv.org/abs/2612.08441 (score 4; Ads)
-- Forensic Localization in LLM Multi-Agent Systems — https://arxiv.org/abs/2612.09438 (score 4; Citation & source selection)
-- Automated Data Collection and Registration System for Politically Exposed Persons: A Solution for Financial Innovation — https://arxiv.org/abs/2612.09706 (score 4; Crawl)
-- Past the Plateau: Offline Optimization of Already-Strong Prompts — https://arxiv.org/abs/2612.09781 (score 4; Citation & source selection)
-- One Character at a Time: Frustratingly Simple and Cost-Efficient Black-Box Model Equality Testing — https://arxiv.org/abs/2612.11470 (score 4; Ads)
-- Generating Comparative Table by LLM-based Product Review Summarization — https://arxiv.org/abs/2612.08827 (score 3; Clicks & measurement)
-- EduRAG: A Retrieval-Augmented Chatbot for Open Educational Resource Discovery — https://arxiv.org/abs/2612.09422 (score 2; RAG (generic))
-- Credit Without Context: Rethinking Execution Accuracy in Retrieval-Augmented Text-to-SQL — https://arxiv.org/abs/2612.11688 (score 2; RAG (generic))
-
-## Other new cs.IR papers, title only (33)
-- RaBitQ Vector Search on the Arm Cores of a CXL Memory Device: Costs, Energy, and a Hot Tier — https://arxiv.org/abs/2612.08375
-- Nostrano: Native Italian Retrieval Data and a Compact Reranker Trained on It — https://arxiv.org/abs/2612.08384
-- Breaking the Tie: Personalized Reranking for Relevance-Saturated Educational User-Generated Content Search — https://arxiv.org/abs/2612.08491
-- Evaluating Query-Encoder Updates for a Fixed Image Index: Calibration, Transfer, Update Size, and Rank Depth — https://arxiv.org/abs/2612.08575
-- Unbind, Edit, Then Rebind: On Adaptive Editing for Composed Image Retrieval — https://arxiv.org/abs/2612.08640
-- Base-Preserving Boundary Calibration for LLM-Enhanced Sequential Recommendation — https://arxiv.org/abs/2612.08653
-- PAT: Popularity-Aware Tokenization for Generative Recommendation — https://arxiv.org/abs/2612.08742
-- TG-CLEA: A Triplet Graph Attention Network with Contrastive Learning for Next Basket Recommendation — https://arxiv.org/abs/2612.08772
-- Impact of Response Length on Nugget-Level Stance Distribution in Conversational Search — https://arxiv.org/abs/2612.08838
-- Revisiting Graph Collaborative Filtering: A Propagator-Conditioned Optimization Perspective — https://arxiv.org/abs/2612.09108
-- A Traceable Clause-Level Retrieval and Evidence-Based Question Answering System for Tunnel Specifications — https://arxiv.org/abs/2612.09315
-- Syntactic-Semantic Feature Fusion for Entity Extraction in Tunnel Specification Knowledge Graph Construction — https://arxiv.org/abs/2612.09323
-- WikiSetRisk: Bounded Graph-Conditioned Evidence-Set Retrieval for LLM-Compiled Wikis — https://arxiv.org/abs/2612.09466
-- ADEPT: Adaptive Dual-Path Evolution with Per-User Tuning for Graph-Based Recommendation — https://arxiv.org/abs/2612.09496
-- CRISP: Coarse-to-Fine Refinement with Informative Global Semantic Profiling for Topic Dilution — https://arxiv.org/abs/2612.09736
-- Omni2Vec: From Omni-Modal Language Models to Unified Embeddings — https://arxiv.org/abs/2612.09747
-- Diagnosing Cross-Domain Gains in LLM-Enhanced Sequential Recommendation — https://arxiv.org/abs/2612.09812
-- CHASE: Conformal Heuristic Search for Multi-hop Evidence Retrieval on Knowledge Graphs — https://arxiv.org/abs/2612.09862
-- Lorentz Prefix Entailment Cones for Hyperbolic Generative Product Retrieval — https://arxiv.org/abs/2612.09884
-- More Than a Match: State-Informed Attention for Unified Ranking — https://arxiv.org/abs/2612.10205
-- How Much of a Retrieval Gain Is Noise? — https://arxiv.org/abs/2612.10224
-- Different Strokes for Different Folks: Memory Transformation Routing for LLM Agents — https://arxiv.org/abs/2612.10320
-- Learning Path Recommendation via Self-Corrective Discrete Diffusion with Pedagogically Aware Guidance — https://arxiv.org/abs/2612.10336
-- Learning Semantic and Co-engagement Aware Embedding for Item-to-Item Recommendation — https://arxiv.org/abs/2612.10396
-- A Benchmark Suite for Online Learning of Non-Stationary User Preferences in Recommender Systems — https://arxiv.org/abs/2612.10421
-- Efficient yet Effective: Visual Document Retrieval via Plug-and-Play Reconstructive Late Interaction — https://arxiv.org/abs/2612.10866
-- DRAFT: Recursive Self-Improvement in Sequential Recommendation via Distribution-Aware Score Adjustment and Rademacher-Sampled Fidelity Testing — https://arxiv.org/abs/2612.11029
-- Refining Noisy Textual Modifiers for Cultural Heritage Composed Image Retrieval with Multimodal Large Language Models — https://arxiv.org/abs/2612.11049
-- LiveCast: Probabilistic Future-State Forecasting for Survival-Based Watch-Time Prediction — https://arxiv.org/abs/2612.11107
-- Equal ε, Unequal Exposure: Re-identification Disparities in LDP for Music — https://arxiv.org/abs/2612.11144
-- LTV-GPT: A Generative Framework for Any-Horizon Customer Lifetime Value Prediction — https://arxiv.org/abs/2612.11153
-- OmniDeBERTa: Replacing Modality Towers with One Efficient Encoder that Embeds, Decides and Writes across Text, Images and Speech — https://arxiv.org/abs/2612.11176
-- Measuring Directed Documentation Structure with Normalized Magnetic Spectra — https://arxiv.org/abs/2612.11515
-
-## Already listed on an earlier day, still inside the look-back window (18)
+## Already listed on an earlier day, still inside the look-back window (92)
+- Generative AI search boosts perceived result quality regardless of the underlying information availability — https://arxiv.org/abs/2612.08402 (score 17)
+- Once Generated, Many Times Served: Characterizing and Exploiting Content Recycling in Deep Research Agent Inference — https://arxiv.org/abs/2612.09298 (score 14)
+- HER-Bench: Can Agents Build and Evolve a Research Agent Harness? — https://arxiv.org/abs/2612.09903 (score 14)
 - PANAME: An Open-Source Library for Evaluating the Privacy of AI Models — https://arxiv.org/abs/2612.07943 (score 13)
-- Discovery Net: Aligning Incentives for Open, Cumulative AI Research — https://arxiv.org/abs/2612.06715 (score 9)
-- PAIRS: Causal Adaptation of World Model Agents through Test-time Paired Action Attribution — https://arxiv.org/abs/2612.06903 (score 8)
+- AutoResearch Arena: An Evidence-Linked Benchmark for Auto-research Agents — https://arxiv.org/abs/2612.10395 (score 13)
+- ConfAuto: Securing GUI Agent Interaction on Untrusted Mobile Hosts — https://arxiv.org/abs/2612.08779 (score 11)
+- Friction Control for Risk-Based Authentication: The Price of the Guarantee in Poisoned Events — https://arxiv.org/abs/2612.09077 (score 11)
+- BadCoEvo: Backdooring Skill-Policy Co-Evolving Agents via Environment Interface Manipulation — https://arxiv.org/abs/2612.08466 (score 10)
+- When Better Models Play Worse: Investigating Model Accuracy, Placement, and Search Effort in Competitive Pokémon Search Agents — https://arxiv.org/abs/2612.08749 (score 10)
+- ResearchWorld: Evaluating and Improving AI Research Agents — https://arxiv.org/abs/2612.09905 (score 10)
+- SciNA-Bloom: Science-guided AI model for cyanobacterial bloom prediction and quantitative analysis for bloom development and toxicity — https://arxiv.org/abs/2612.11059 (score 10)
 - When AI Agents Fall Short: Evaluating Computer-Use Agents for Nonvisual Interaction — https://arxiv.org/abs/2612.07780 (score 8)
-- AT-Match: Trust-Anchored Sensor Assignment Against Coordinated Manipulation in Multi-User IoT Wearables — https://arxiv.org/abs/2612.06755 (score 6)
-- Reranking Misses the Bridge: Diagnosing Multi-Hop RAG Failures with Grounded-Bridge Reranking — https://arxiv.org/abs/2612.06892 (score 6)
+- What Do Language Models and Web Agents Reconstruct About Health and Living Conditions? Temporal Provenance and Multimodal Mapping in Africa — https://arxiv.org/abs/2612.08248 (score 8)
+- Stress-Testing RL-based Capability Elicitation with Randomized Underperformance — https://arxiv.org/abs/2612.08317 (score 8)
+- After the Model Change: Answer History Predicts Brand Mentions in a New Gemini Model Better than Brand Memory — https://arxiv.org/abs/2612.08345 (score 8)
+- When Should the Judge Be Asked? Gating LLM Judges in Rule-Based Root-Cause Attribution for Agent Failures — https://arxiv.org/abs/2612.08485 (score 8)
+- GUI-Geass: Reducing the Cost of GUI Agents via Region-of-Interest Observation — https://arxiv.org/abs/2612.08556 (score 8)
+- Vigil: Automating Symbolic Verification for Mobile GUI Agents — https://arxiv.org/abs/2612.08860 (score 8)
+- Large language models cite what they can find and read — https://arxiv.org/abs/2612.08965 (score 8)
+- Search, Sources and Facts: What Drives an LLM's Car-Brand Recommendations in Poland and Estonia — https://arxiv.org/abs/2612.09228 (score 8)
+- AdaptivePQC: Human-centered adaptive cryptographic discovery for trustworthy post-quantum readiness assessment in cyber-physical systems — https://arxiv.org/abs/2612.09245 (score 8)
+- Image Quality, Not Disclosure Labels, Shapes the Credibility of Artificial Intelligence-Generated Health Advertisements: Evidence From Webcam Eye Tracking — https://arxiv.org/abs/2612.10063 (score 8)
+- Relaxing the Equal-Weight Assumption: A Citation Intent-Framework for Novelty Measurement of Academic Papers — https://arxiv.org/abs/2612.10968 (score 8)
+- Is There a "17" for Brands? Category-Specific Brand Associations in Real Consumer AI Prompts — https://arxiv.org/abs/2612.11509 (score 8)
+- When Knowledge Goes Stale: Evaluating and Repairing Externalized Knowledge in GUI Agents under Environment Drift — https://arxiv.org/abs/2612.11614 (score 8)
+- Action Decision Models for Computer Use — https://arxiv.org/abs/2612.11711 (score 8)
+- Student-Aware Distillation for Retrieval-Augmented Generation via Joint Fine-Tuning — https://arxiv.org/abs/2612.10638 (score 7)
 - EdgeVDB: A 324 KB Vector Database for Sub-Millisecond On-Device RAG — https://arxiv.org/abs/2612.07423 (score 6)
 - LiteVA: A Compact Task-Conditioned Vision-Action Policy for Real-Time Industrial Manipulation — https://arxiv.org/abs/2612.07734 (score 6)
+- The Riemann Proof Atlas: organising a distributed human audit of a Lean 4 development that targets Mathlib's Riemann hypothesis — https://arxiv.org/abs/2612.08225 (score 6)
+- PAGORAG: Provenance-Aware Graph RAG with Test-Time Adaptation for Telecommunications — https://arxiv.org/abs/2612.08561 (score 6)
+- EvoTac-VLA: Unifying Interaction Foresight and Contact Dynamics Awareness for Visuotactile Manipulation — https://arxiv.org/abs/2612.09116 (score 6)
+- Who Controls What in Human-Robot Manipulation? A Framework and Study of Shared Control — https://arxiv.org/abs/2612.09240 (score 6)
+- What's in a style: steering a reasoning model's response to prompt injections — https://arxiv.org/abs/2612.09284 (score 6)
+- Ask Twice, Search Once: Semantic Query Augmentation with a Weighted Retriever — https://arxiv.org/abs/2612.09303 (score 6)
+- Same Glyphs, Different Code Points: Imperceptible Adversarial Attacks on Tibetan Language Models via Coded Character Set Switching — https://arxiv.org/abs/2612.09547 (score 6)
+- Knowledge Circuits for Knowledge Manipulation in Large Language Models — https://arxiv.org/abs/2612.09775 (score 6)
+- DexFIT: Force Informed Transfer for Dexterous Manipulation using Kinematically Isomorphic Tactile Glove — https://arxiv.org/abs/2612.10136 (score 6)
+- Game Agents Are Zero-Shot Robot Agents: Gamified Embodiment Alignment for Contact-Rich Manipulation — https://arxiv.org/abs/2612.10228 (score 6)
+- RoboCodeVerse: Scaling Sim-Verified Articulated Assets as Code for Robot Manipulation — https://arxiv.org/abs/2612.10470 (score 6)
+- MuR2: Mutually Guided Retrieval and Reasoning in GraphRAG for Knowledge Graph Question Answering — https://arxiv.org/abs/2612.10481 (score 6)
+- What You Scan Is Not What You Consume: Charset-Induced Smuggling in LLM Application Pipelines (Extended Version) — https://arxiv.org/abs/2612.10582 (score 6)
+- OneExo: From One Demonstration to Generalizable Humanoid Loco-Manipulation with Exocentric Imagination — https://arxiv.org/abs/2612.10940 (score 6)
+- Obfuscation as the Next Stage of Prompt Injections — https://arxiv.org/abs/2612.11588 (score 6)
+- Value Suppression Is Not Evidence of Deletion: Auditing Offline RL Unlearning Against Retained-Data Retraining — https://arxiv.org/abs/2612.11626 (score 6)
 - "Share the Skill but Keep the Know-How": Selective Remote Execution for Agent Skills — https://arxiv.org/abs/2612.07652 (score 4)
+- A Self-Evolving Swarm of AI Researchers for Open-Ended Optimization — https://arxiv.org/abs/2612.08441 (score 4)
+- Forensic Localization in LLM Multi-Agent Systems — https://arxiv.org/abs/2612.09438 (score 4)
+- Automated Data Collection and Registration System for Politically Exposed Persons: A Solution for Financial Innovation — https://arxiv.org/abs/2612.09706 (score 4)
+- Past the Plateau: Offline Optimization of Already-Strong Prompts — https://arxiv.org/abs/2612.09781 (score 4)
+- One Character at a Time: Frustratingly Simple and Cost-Efficient Black-Box Model Equality Testing — https://arxiv.org/abs/2612.11470 (score 4)
+- Generating Comparative Table by LLM-based Product Review Summarization — https://arxiv.org/abs/2612.08827 (score 3)
+- EduRAG: A Retrieval-Augmented Chatbot for Open Educational Resource Discovery — https://arxiv.org/abs/2612.09422 (score 2)
+- Credit Without Context: Rethinking Execution Accuracy in Retrieval-Augmented Text-to-SQL — https://arxiv.org/abs/2612.11688 (score 2)

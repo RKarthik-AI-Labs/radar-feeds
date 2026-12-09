@@ -1,0 +1,2196 @@
+GRAM-RR: Generative Rationale Alignment for Multi-Intent Retrieval and Ranking in E-commerce Search
+https://arxiv.org/abs/2612.12974
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+GRAM-RR: Generative Rationale Alignment for Multi-Intent Retrieval and Ranking in E-commerce Search
+
+CCS: 
+Information systems Language models
+CCS: 
+Computing methodologies Natural language processing
+CCS: 
+Information systems Query intent
+CCS: 
+Information systems Novelty in information retrieval
+
+Chunyuan Yuan
+
+Affiliation: 
+JD.COM
+, 
+Beijing
+, 
+China
+
+email: 
+chunyuany93@gmail.com
+
+, 
+
+Chong Zhang
+
+Affiliation: 
+JD.COM
+, 
+Beijing
+, 
+China
+
+email: 
+zhangchong78@jd.com
+
+, 
+
+Wei Pan
+
+Affiliation: 
+JD.COM
+, 
+Beijing
+, 
+China
+
+, 
+
+Xiaoyu He
+
+Affiliation: 
+JD.COM
+, 
+Beijing
+, 
+China
+
+email: 
+panwei58@jd.com
+
+email: 
+hexiaoyu5@jd.com
+
+, 
+
+Ming Pang
+
+Note: 
+Corresponding author.
+
+Affiliation: 
+JD.COM
+, 
+Beijing
+, 
+China
+
+email: 
+pangming8@jd.com
+
+, 
+
+Changping Peng
+
+Affiliation: 
+JD.COM
+, 
+Beijing
+, 
+China
+
+email: 
+pengchangping@jd.com
+
+ and 
+
+Law Ching
+
+Affiliation: 
+JD.COM
+, 
+Beijing
+, 
+China
+
+email: 
+lawching@jd.com
+
+Abstract.
+
+E-commerce search commonly uses multi-stage cascades that optimize query understanding, retrieval, relevance, and ranking with stage-specific objectives, creating objective mismatches and information loss across stages. Generative retrieval offers a more unified alternative through discrete Semantic IDs, but quantizing continuous item embeddings into finite codes can discard fine-grained semantics. Retrieving candidate sets also incurs multi-step autoregressive decoding and beam expansion, while a limited set of decoding paths must cover diverse query facets. These limitations make semantic fidelity, candidate coverage, and efficient retrieval-ranking integration difficult to achieve together.
+
+To address these challenges, we propose 
+GRAM-RR
+, a unified reasoning-aligned retrieval and ranking framework for search advertising. GRAM-RR replaces discrete ID decoding with continuous latent intent generation and jointly optimizes rationale learning, retrieval, and ranking within a unified student objective. Specifically, reward-aligned Chain-of-Thought (CoT) supervision distills behavior-grounded reasoning signals into continuous intent states during training. Fast-Thinking Inference bypasses explicit CoT and ID generation, directly generating multiple intent embeddings for parallel retrieval and downstream ranking. Extensive offline experiments and an online A/B test on live traffic demonstrate improvements in retrieval/ranking quality and statistically significant business gains.
+
+Keywords: 
+
+Generative Retrieval,
+Rationale Supervision,
+E-commerce Search,
+Multi-Objective Ranking
+
+A schematic outdoor-training search example compares serial Semantic-ID code decoding into a group of products with parallel continuous intent states for shoes and jackets. The continuous states support item-level matching and provide intent features for ranking.
+
+Figure 1. 
+Motivation for shared intent states. Semantic-ID generative retrieval (GR) accesses groups of stock-keeping units (SKUs) through serial code decoding. GRAM-RR uses category-anchored continuous states (crosshairs) for item matching and candidate-specific ranking. The products and category anchors are schematic.
+A schematic outdoor-training search example compares serial Semantic-ID code decoding into a group of products with parallel continuous intent states for shoes and jackets. The continuous states support item-level matching and provide intent features for ranking.
+
+1. 
+Introduction
+
+E-commerce search must retrieve and rank products from a large, rapidly changing catalog under strict latency constraints. Short and ambiguous queries may express several valid facets, while the final ordering must account for fine-grained product semantics, user context, and multiple interaction objectives. Effective search therefore requires both accurate stage-level modeling and consistent intent evidence across retrieval and ranking.
+
+Production systems commonly separate query understanding 
+(
+Yuan et al., 2024
+; 
+Yuan et al., 2025
+)
+, retrieval 
+(
+Li et al., 2021
+; 
+Zheng et al., 2022
+; 
+Jiang et al., 2025
+)
+, relevance estimation 
+(
+Yao et al., 2022
+; 
+Tang et al., 2025
+; 
+Fang et al., 2025
+)
+, and ranking 
+(
+Guo et al., 2017
+; 
+Wang et al., 2017
+; 
+Zhou et al., 2018
+; 
+Pi et al., 2020
+; 
+Wang et al., 2023
+)
+. Although this cascade scales well, its stages use different objectives and representations: retrieval exposes candidates, relevance models emphasize semantic matching, and rankers optimize interaction outcomes. Later stages can evaluate only the candidates and features retained upstream. Once retrieval removes a query facet, relevance and ranking cannot recover it, so improving individual stages does not resolve cross-stage objective mismatch or information loss.
+
+Generative retrieval offers a more unified alternative by generating identifiers that address items or document clusters directly 
+(
+Tay et al., 2022
+; 
+Rajput et al., 2023
+; 
+Chen et al., 2025
+)
+. In e-commerce, Semantic IDs compress continuous item representations into finite token sequences 
+(
+Rajput et al., 2023
+; 
+Yang et al., 2025
+; 
+Zhang et al., 2025b
+)
+. Different queries or items may collide on the same code and lose fine-grained semantic distinctions. Retrieving deep candidate sets also requires multi-step autoregressive decoding and beam expansion, while limited decoding paths must cover multiple query facets. Wider beams improve coverage at greater serving cost; narrower search restricts the semantic diversity passed to ranking. As Figure 
+1
+ illustrates, an outdoor-training query, together with a history of running and cool-weather workouts, can express needs for both shoes and jackets. The system must cover these complementary needs while distinguishing products within each need. Preserving semantic detail, broadening candidate coverage, and limiting online computation therefore become coupled design goals.
+
+LLM reasoning supervision provides complementary intent information. Summaries of historical search, click, and order behaviors can expose preferences, rejection boundaries, and current-query intents that sparse interaction labels may miss 
+(
+Lian et al., 2025
+; 
+Qiu et al., 2026
+; 
+Liu et al., 2026a
+; 
+Yuan et al., 2026
+)
+. However, serving a large summarization model is impractical, explicit CoT generation is sequential, and the online query encoder cannot rely on item evidence available only offline. The challenge is to transfer behavior-grounded reasoning into retrieval and ranking without generating rationales or item IDs online.
+
+We propose 
+GRAM-RR
+, a unified framework that uses continuous multi-intent states for both retrieval and candidate-specific ranking. Parallel Intent Decomposition (PID) predicts category-indexed tokens and encodes their states as continuous embeddings for parallel maximum inner product search (MIPS). The ranker reuses each candidate’s associated retrieval state alongside global context and item features. In the outdoor-training example, complementary states discover shoes and jackets while preserving the intent information used to assess each product. A frozen Teacher LLM and a candidate-agnostic Student provide offline rationale targets, and joint training combines rationale learning, retrieval alignment, and multi-objective ranking. Rationale masking enables Fast-Thinking Inference to construct the shared states without decoding CoT text or item identifiers online.
+
+Our main contributions are summarized as follows:
+
+•
+
+We propose GRAM-RR, a reasoning-aligned retrieval and ranking framework that unifies retrieval and ranking through category-anchored continuous intent states, connecting multi-intent candidate discovery with candidate-specific interaction prediction.
+
+•
+
+We develop a serving-compatible rationale-supervision scheme. Teacher–Student transfer distills rich offline behavioral evidence into supervision derived from request context, while rationale masking enables Fast-Thinking Inference without online rationale decoding.
+
+•
+
+We conduct offline evaluations and a live A/B test. The results show improved candidate coverage and click discrimination over the production replay, a practical quality–latency trade-off, and gains in CTR and advertising revenue.
+
+2. 
+Related Work
+
+2.1. 
+E-commerce Search and Ranking
+
+E-commerce search commonly separates query understanding 
+(
+Yuan et al., 2024
+; 
+Yuan et al., 2025
+)
+, dense retrieval 
+(
+Li et al., 2021
+; 
+Zheng et al., 2022
+; 
+Jiang et al., 2025
+)
+, relevance estimation 
+(
+Yao et al., 2022
+; 
+Tang et al., 2025
+; 
+Fang et al., 2025
+)
+, and ranking 
+(
+Guo et al., 2017
+; 
+Wang et al., 2017
+; 
+Zhou et al., 2018
+; 
+Wang et al., 2023
+; 
+Pi et al., 2020
+)
+. Generative bidword models also align query rewriting with relevance and commercial objectives 
+(
+Liu et al., 2025
+)
+. Although these models improve their designated stages, their objectives remain stage-specific and their interfaces pass only filtered candidates or compressed features. GRAM-RR instead learns continuous intent states under a unified End2End objective and shares them across retrieval and ranking.
+
+2.2. 
+Generative Retrieval and Semantic IDs
+
+Generative retrieval replaces vector search with identifier generation. DSI retrieves documents by generating identifiers from model parameters 
+(
+Tay et al., 2022
+)
+, while TIGER quantizes item embeddings into hierarchical Semantic IDs 
+(
+Rajput et al., 2023
+)
+. GRAM jointly learns shared textual identifier codes from queries and products for generative retrieval 
+(
+Pang et al., 2025
+)
+. Later systems incorporate multimodal or structured product semantics 
+(
+Chen et al., 2025
+; 
+Yang et al., 2025
+)
+, construct shared code spaces for advertising and organic content 
+(
+Zhang et al., 2025b
+)
+, or study shared versus task-specific identifiers 
+(
+Penha et al., 2025
+)
+. GRAM-RR uses continuous intent states for item-level matching and passes the associated state to ranking, extending the interface beyond identifier-based candidate discovery.
+
+Multi-interest retrieval represents user preferences with multiple vectors. MIND 
+(
+Li et al., 2019
+)
+ uses dynamic routing to extract interests, while ComiRec 
+(
+Cen et al., 2020
+)
+ retrieves candidates from multiple interests and controls their aggregation. SetMIR 
+(
+Liu et al., 2026b
+)
+ treats interest retrieval as set prediction and uses presence scores to suppress inactive or redundant ANN queries. GRAM-RR uses category-anchored continuous states conditioned on the current request and reuses each candidate’s associated retrieval state in the ranker.
+
+2.3. 
+Recommendation and Reasoning with LLMs
+
+LLMs enrich recommendation with language semantics, collaborative signals, and behavior modeling 
+(
+Li et al., 2023
+; 
+Zhang et al., 2025a
+; 
+Zheng et al., 2024
+; 
+Chen et al., 2024
+)
+. They have also been used to generate user intents 
+(
+Lian et al., 2025
+)
+ and to unify retrieval and ranking through generative recommendation 
+(
+Deng et al., 2025
+)
+. Qiu et al. 
+(
+Qiu et al., 2026
+)
+ distill multi-perspective CoT into a relevance model, and RGAlign Rec 
+(
+Liu et al., 2026a
+)
+ aligns latent query reasoning with ranking feedback. GRAM-V2 transfers behavioral rationales through Teacher–Student distillation to an efficient CTR model without online rationale decoding 
+(
+Yuan et al., 2026
+)
+. Together, GRAM and GRAM-V2 develop generative retrieval alignment and rationale-supervised ranking, respectively. GRAM-RR extends this line by jointly learning continuous multi-intent states for candidate retrieval and candidate-specific ranking, with rationale-free Fast-Thinking serving.
+
+3. 
+Methodology
+
+3.1. 
+Problem Formulation and Framework Overview
+
+Let 
+ denote the user profile, historical queries and clicked items, and current query; 
+ is a mini-batch of such contexts. The billion-scale catalog 
+ assigns each item 
+ a leaf category 
+. For logged exposures 
+, 
+ and 
+ are the binary label and prediction for 
+. Retrieval positives are clicked items, including those subsequently purchased:
+
+If 
+, the 
+ items with the largest click counts 
+ form 
+; otherwise all positives are retained. GRAM-RR uses at most 
+ branches to retrieve 
+ under total budget 
+.
+
+Figure 
+2
+ shows three stages. Offline, a frozen Teacher summarizes rich behavior evidence and a candidate-agnostic Student distills the summary. During joint training, the End2End LLM learns the Student CoT and category-indexed intent tokens whose states form continuous embeddings aligned with a trainable item encoder and used by an intent-conditioned mixture-of-experts (MoE) ranker. Online, Fast-Thinking omits CoT decoding and generates up to 
+ intent embeddings in parallel for MIPS and ranking.
+
+Figure 2. 
+Overview of GRAM-RR. (A) A frozen Teacher summarizes rich offline behavior, and a candidate-agnostic Student distills this capability. (B) Sharing the Student input, the End2End LLM jointly learns CoT, supervised intent tokens, continuous retrieval embeddings, and intent-conditioned ranking. (C) Fast-Thinking Inference uses an empty reasoning block to predict top-
+ intent tokens and generate their embeddings in parallel for MIPS and ranking.
+The framework has three stages: offline Teacher–Student rationale transfer; joint learning of rationale generation, category-anchored retrieval states, item embeddings, and an intent-conditioned ranker; and online parallel retrieval and ranking without rationale or item-ID decoding.
+
+The Teacher prompt 
+ augments 
+ with purchased and exposed nonclicked items. The Student and End2End prompt 
+ contains only 
+, matching serving, while the item prompt 
+ contains product metadata and interaction features.
+
+3.2. 
+Reasoning Alignment and Unified Generation
+
+Interaction labels reveal outcomes but not the preferences and intents behind them. Directly training on these sparse labels can therefore capture correlations without explaining which historical behaviors support the current query. GRAM-RR first constructs a behavior-grounded rationale offline and then transfers it to the same input boundary used at serving time.
+
+3.2.1. 
+Offline Teacher–Student Transfer
+
+A frozen Teacher summarizes product preferences, rejection boundaries, and current-query intents from 
+:
+
+A Student receives only the serving-time context 
+ and distills this summary through
+
+where 
+ denotes its parameters. This asymmetric design lets the Teacher exploit richer evidence to form supervision without exposing that evidence to the Student. The resulting query-level CoT 
+ is cached as End2End supervision. Because the Student and End2End LLM receive the same candidate-agnostic context, the distilled rationale is reproducible from serving-time inputs; neither Teacher nor Student is served online.
+
+3.2.2. 
+Unified CoT and Intent-Token Generation
+
+The rationale must ultimately influence retrieval rather than remain an auxiliary text-generation task. We therefore add one token 
+ for each leaf category 
+ and train the same End2End LLM to generate both CoT and intent tokens. Unlike a Semantic ID, 
+ does not encode an item or replace its embedding; it only anchors a continuous retrieval branch. The retained targets define the branch-token set and its item assignment:
+
+Let 
+. Branch order is immaterial: supervision only requires each category token to remain paired with its clicked targets. Items from the same category consequently share one branch. For 
+, we define 
+, so only the MoE objective remains active.
+
+Always conditioning on a visible CoT would create a mismatch because online serving omits rationale decoding. We therefore randomly mask the complete Student CoT. Let 
+ denote the masking probability. We sample 
+ once per user–query context and share it across all candidate rows, preserving a consistent representation of that context. We then define
+
+Using 
+ to denote sequence concatenation, the End2End input and the hidden state at the closing delimiter are
+
+At the intent-token position, logits outside 
+ are masked, yielding the constrained next-token distribution
+
+For 
+, we compute the CoT loss only when 
+ and 
+. With the End2End next-token distribution 
+, it is
+
+We set 
+ for masked or empty CoT targets. With weights 
+, the generation loss is
+
+(1)
+
+Clicked categories supervise intent-token generation and the corresponding retrieval branches with or without CoT. At serving, one top-
+ operation selects distinct branch tokens without autoregressive ID decoding.
+
+3.3. 
+Parallel Intent Decomposition
+
+A single query vector must compromise among multiple facets and can overemphasize the dominant one. Parallel Intent Decomposition (PID) instead uses the generated category tokens as branch anchors. Let 
+ denote the End2End hidden state at the appended token 
+ after encoding 
+. Each token therefore attends to the full user–query context, while its token-specific state is projected into the retrieval space:
+
+(2)
+
+During supervised retrieval training, each 
+ remains paired with the clicked items in 
+; branches without a target contribute no retrieval loss. This makes branch diversity arise from different category-conditioned targets rather than from an explicit ordering constraint. For the schematic outdoor-training example in Figure 
+1
+, suppose the retained clicks include shoes and jackets. Their leaf categories supervise the corresponding tokens, and the retrieval loss aligns each category-conditioned state with its clicked products. Multiple clicked products in the same leaf category share a supervised branch. These anchors guide state learning; each continuous state still searches the full item index.
+
+The preceding path may include the Student CoT, whereas serving must generate branches without it. For MoE training and online inference, the End2End LLM therefore uses the empty reasoning block
+
+It selects 
+ tokens from the same vocabulary in one step:
+
+(3)
+
+After selecting the category tokens from one shared context distribution, the model appends each token separately to the same context, forming 
+ independent branches. The branches reuse the context KV cache and are encoded as a batch; each branch attends to the context and its own appended token, without conditioning on the other selected category tokens. Projecting the hidden state at each appended token produces its continuous retrieval embedding:
+
+(4)
+
+Equations 
+3
+ and 
+4
+ correspond to the two parallel levels in Figure 
+2
+: the model first predicts the intent tokens together and then converts their token-specific states into multiple intent embeddings together. The target branches in Equation 
+2
+ provide retrieval supervision, while the predicted branches expose the downstream ranker to the same no-CoT representations used online.
+
+3.4. 
+Retrieval Alignment
+
+We align intent and item embeddings in a shared 128-dimensional retrieval space. On the item side, a learned linear projection maps the pooled encoder states into this space:
+
+Here 
+ denotes the item-encoder parameters and 
+. After joint training, we precompute the projected catalog embeddings for the serving index. We use cosine similarity 
+. For 
+, the negatives are
+
+The exposed nonclicked items provide behavior-grounded hard negatives, while other contexts’ targets enlarge the comparison set at little additional cost. The final set difference prevents a clicked item under 
+ from becoming a false negative merely because it appears elsewhere in the batch. We do not sample random catalog negatives. Let 
+ be the contrastive temperature and 
+ the sigmoid. We omit 
+ from all context-specific sets and losses below.
+
+3.4.1. 
+Intent–Item Alignment
+
+Each retained target contributes separately to its category branch. For 
+, define
+
+The outer normalization is over target items rather than branches. Thus, when several clicked items share a category, each receives its own contrastive term instead of allowing the easiest positive to dominate a multi-positive numerator.
+
+3.4.2. 
+Relative Preference Alignment
+
+Contrastive alignment pulls a branch toward its target, but retrieval quality also depends on the relative ordering around that target. Relative Preference Alignment (RPA) therefore requires each clicked item to outrank the same negatives:
+
+The two terms are complementary: 
+ establishes intent–item correspondence, whereas 
+ directly calibrates pairwise preference. Their sum defines the retrieval objective
+
+(5)
+
+Equation 
+5
+ supplies the retrieval term used in joint training.
+
+3.4.3. 
+Parallel Candidate Retrieval
+
+At serving time, the predicted intent embeddings issue parallel maximum inner product searches over the same catalog index. Each branch searches the complete index: category tokens distinguish query facets but do not quantize or restrict the candidate items to that category. Let 
+ be the branches that retrieve 
+, 
+, and 
+. When branches overlap, we retain the strongest retrieval score:
+
+Each branch retrieves 
+ items with 
+. Their union is deduplicated without backfilling, so 
+. This fixed budget converts additional branches into broader intent coverage without introducing autoregressive decoding depth.
+
+3.5. 
+Intent-Conditioned MoE
+
+Retrieval decides whether an item is covered, whereas ranking must estimate several interaction outcomes for each exposed candidate. Using only a pooled query representation would discard which facet retrieved that item. GRAM-RR therefore carries branch provenance into the ranker. If multiple branches retrieve an item, it uses the highest-similarity one:
+
+Serving.
+ The ranker selects the highest-similarity state among the branches that actually retrieved the candidate. In the outdoor-training example, a product retrieved by both the shoe-anchored and jacket-anchored states is paired with the one giving the higher similarity. The associated continuous state then supplies candidate-specific intent features for ranking.
+
+Training.
+ Logged exposed candidates have no current-model ANN provenance, so 
+ and selection considers all predicted branches. The MoE uses the no-CoT states from Equation 
+4
+, rather than the clicked-category target states used for retrieval supervision. This rule also assigns states to candidates in impression-only contexts, allowing their exposure labels to train the ranker without clicked-category targets.
+
+Let 
+ be the “Prefix emb” in Figure 
+2
+, i.e., the hidden state at 
+ after encoding 
+. The ranking input combines global context, candidate-specific intent, and item semantics:
+
+CTR and CVR depend on overlapping but nonidentical evidence. The MoE ranker therefore shares 
+ experts for common interaction patterns while retaining an objective-specific gate and tower for each 
+:
+
+CTR and CVR respectively label clicks and orders on the logged exposed candidates. Here, CVR denotes impression-to-order probability over all exposures, rather than click-conditioned conversion probability. Positives and negatives are defined independently for each objective over this common impression set; unexposed items are excluded. With binary cross-entropy 
+ and objective weights 
+, the context-level loss is
+
+(6)
+
+Equation 
+6
+ averages the two ranking objectives over the exposed candidates of context 
+.
+
+3.6. 
+Joint Optimization and Fast-Thinking Serving
+
+Joint optimization trains the shared intent states to support rationale learning, item matching, and interaction prediction. Because 
+ and 
+ are defined as zero for contexts without clicked targets, the batch objective is
+
+(7)
+
+Equation 
+7
+ sums the three losses with unit weights. Contexts without clicks contribute only 
+. All three losses update the End2End backbone. The generation loss also updates the LM head, while the retrieval and MoE losses update 
+, the item encoder, and 
+. The MoE loss also updates the ranker. Gradients do not pass through the discrete top-
+ or branch-argmax decisions. Teacher and Student are excluded from this joint stage.
+
+At serving time, the model follows the masked path seen during training. The empty reasoning block directly produces top-
+ intent tokens and their embeddings for MIPS and ranking, using representations trained with rationale supervision without decoding CoT text or item identifiers.
+
+4. 
+Experiments
+
+We organize the evaluation around four research questions. 
+RQ1
+ asks whether GRAM-RR improves retrieval and ranking over representative sequential, LLM-based, and generative retrieval models. 
+RQ2
+ examines the contributions of rationale supervision, parallel intent branching, preference alignment, and intent-conditioned ranking. 
+RQ3
+ studies the quality–latency tradeoff of Fast-Thinking Inference relative to explicit CoT and Semantic-ID decoding. 
+RQ4
+ evaluates whether the offline improvements transfer to live search traffic.
+
+4.1. 
+Dataset
+
+We evaluate GRAM-RR on two industrial datasets collected from e-commerce search logs. Candidate-level interaction records are grouped by individual search request, with each user–query context corresponding to one request. Historical interactions in the request context occurred strictly before that request. The two datasets support different stages of training.
+
+•
+
+Reasoning Alignment Dataset
+:
+This dataset contains 10 million interaction records grouped into 0.69 million user–query contexts and 4.69 million user–item pairs. It is used for Teacher summarization and Student distillation, with an average CoT length of 108 tokens.
+
+•
+
+Search Dataset
+:
+This dataset contains 119 million impression records from seven days of logs after relevance filtering, grouped into 2.15 million user–query contexts and 34 million user–item pairs. It is used for joint End2End retrieval and ranking training and offline evaluation. We use the first six days for training and the final day for testing; all offline results are reported on this final-day test set.
+
+Table 1. 
+Statistics of the real e-commerce datasets; average lengths are in tokens.
+
+Statistics
+
+Reasoning Data
+
+Search Data
+
+#Interaction Records
+
+10M
+
+119M
+
+#User–Query Contexts
+
+0.69M
+
+2.15M
+
+#User–Item Pairs
+
+4.69M
+
+34M
+
+#Unique Users
+
+0.63M
+
+1.85M
+
+#Unique Items
+
+0.82M
+
+3.08M
+
+Avg. Query Length
+
+8.2
+
+7.8
+
+Avg. CoT Length
+
+108
+
+—
+
+4.2. 
+Baseline Models
+
+We compare GRAM-RR with three families of academic baselines on the same data split and item corpus. Each method retains its native representation and prediction mechanism and is evaluated under the same candidate and metric protocol. We additionally replay the production cascade used as the online control on the offline benchmark.
+
+(1) Sequential recommendation and ranking models:
+
+•
+
+SASRec
+ 
+(
+Kang and McAuley, 2018
+)
+ applies causal attention to an interaction sequence and predicts the next item from previous behaviors.
+
+•
+
+DIN
+ 
+(
+Zhou et al., 2018
+)
+ uses target-conditioned attention to activate historical behaviors relevant to each candidate. For retrieval, our implementation scores candidates by vector similarity between query and SKU embeddings.
+
+•
+
+BERT4Rec
+ 
+(
+Sun et al., 2019
+)
+ adopts bidirectional Transformer encoding and a Cloze objective to reconstruct masked items.
+
+(2) LLM-based embedding models:
+
+•
+
+HLLM
+ 
+(
+Chen et al., 2024
+)
+ hierarchically models semantic item information and behavior sequences with LLMs.
+
+•
+
+EGRec
+ 
+(
+Lian et al., 2025
+)
+ generates intent descriptions from user behavior and incorporates them into recommendation.
+
+•
+
+EGR
+ 
+(
+Liu et al., 2026c
+)
+ uses a shared LLM to jointly encode item metadata and user histories into a common dense space for ANN retrieval.
+
+(3) Semantic-ID-based generative models:
+
+•
+
+TIGER
+ 
+(
+Rajput et al., 2023
+)
+ quantizes item embeddings into hierarchical Semantic IDs and generates their code sequences autoregressively in a model-as-index formulation.
+
+•
+
+OneSearch
+ 
+(
+Chen et al., 2025
+)
+ maps multimodal item semantics into Semantic IDs and generates item identifiers from a query within a unified e-commerce search model.
+
+•
+
+GSID
+ 
+(
+Yang et al., 2025
+)
+ constructs and generates structured semantic codes from product titles, categories, attributes, and other metadata.
+
+Production cascade.
+ The production control combines multi-channel keyword and dense-vector retrieval with an optimized DIN ranker. We replay it on the same offline benchmark to connect the academic comparison with the online A/B test.
+
+4.3. 
+Evaluation Metrics
+
+Following previous work 
+(
+Lian et al., 2025
+; 
+Yu et al., 2025
+)
+, we report Recall@
+ for 
+. For a request with a nonempty set of logged click targets 
+, its recall is 
+, where 
+ is the set of items in the top-
+ retrieval results.
+
+For ranking, GAUC groups impressions by user and aggregates within-user ROC AUCs. Each within-user AUC compares CTR scores for clicked and nonclicked impressions and requires both labels. LogLoss measures binary cross-entropy between predicted CTR and logged click labels. We compute both ranking metrics on a common set of logged impressions across methods. The order head provides auxiliary supervision. Higher recall and GAUC and lower LogLoss are better.
+
+For efficiency, we report P99 latency and the number of sequential decoding steps under a controlled serving environment. P99 captures tail cost that is hidden by average latency.
+
+4.4. 
+Experimental Settings
+
+We use a frozen Qwen3-32B Teacher and separate Qwen3-0.6B models for the Student, End2End LLM, and item encoder. The Student and End2End LLM both receive historical queries, up to 10 clicked items, and the current query. The Student generates one offline CoT per user–query context, which is replaced with an empty reasoning block with probability 
+ during joint training. All candidate rows in a context share the CoT and mask. We use one intent token per leaf category and 128-dimensional query and item embeddings. The item encoder takes titles, categories, brands, attributes, and interaction statistics. Catalog embeddings are indexed with IVF and refreshed daily.
+
+GRAM-RR defaults to PID with 
+. We use 
+ retrieval branches and retain up to 
+ positives per context ranked by click count, including clicks followed by purchases. Table 
+2
+ compares one complete Semantic-ID sequence per query with one continuous representation from GRAM-RR or embedding baselines at 
+. At 
+, it compares four complete Semantic-ID sequences with four GRAM-RR intent embeddings. Matching output count controls interface width, while computation and catalog access can differ. We expand Semantic IDs to SKUs, sort by a composite historical click/spend score, deduplicate, and truncate to the candidate budget.
+
+We train with AdamW (
+ learning rate, batch size 50, dropout 0.05) for up to five epochs with early stopping. A separate validation set selects the lowest-loss checkpoint and tunes 
+, hyperparameters, and configurations, with comparable tuning opportunities for baselines. The final-day test set is held out from selection. Query and CoT lengths are capped at 16 and 110 tokens, respectively, and 
+. We measure latency with the same serving environment, index, and batch size.
+
+4.5. 
+Offline Evaluation
+
+4.5.1. 
+Overall Performance
+
+Table 
+2
+ addresses RQ1 by comparing overall offline performance.
+
+Table 2. 
+
+Overall offline performance comparison. The 
+ block compares model
+families under a single-output setting; the 
+ block matches Semantic-ID
+models’ four generated code sequences with GRAM-RR’s four intent embeddings.
+
+Prod. Cascade
+ is an offline replay of the production stack.
+
+Models
+
+R@50
+
+R@100
+
+GAUC
+
+LogLoss
+
+SASRec
+
+0.3433
+
+0.4602
+
+0.5739
+
+0.0144
+
+BERT4Rec
+
+0.3493
+
+0.4867
+
+0.5559
+
+0.0157
+
+DIN
+
+0.4132
+
+0.5795
+
+0.6174
+
+0.0230
+
+HLLM
+
+0.4592
+
+0.5833
+
+0.5793
+
+0.0373
+
+EGRec
+
+0.4881
+
+0.5513
+
+0.5603
+
+0.0184
+
+EGR
+
+0.4495
+
+0.5925
+
+0.5945
+
+0.0157
+
+TIGER (N=1)
+
+0.4445
+
+0.5934
+
+0.5940
+
+0.0168
+
+GSID (N=1)
+
+0.4563
+
+0.6207
+
+0.6031
+
+0.0150
+
+OneSearch (N=1)
+
+0.4660
+
+0.6219
+
+0.6089
+
+0.0085
+
+GRAM-RR (N=1)
+
+0.5457
+
+0.6566
+
+0.6482
+
+0.0142
+
+TIGER (N=4)
+
+0.5728
+
+0.7130
+
+0.6033
+
+0.0159
+
+GSID (N=4)
+
+0.5755
+
+0.7144
+
+0.6188
+
+0.0147
+
+OneSearch (N=4)
+
+0.5864
+
+0.7181
+
+0.6194
+
+0.0083
+
+Prod. Cascade
+
+0.5918
+
+0.7246
+
+0.6238
+
+-
+
+GRAM-RR (N=4)
+
+0.6373
+
+0.7457
+
+0.6456
+
+0.0086
+
+Sequential and LLM-based models.
+
+Under the controlled 
+ setting, GRAM-RR improves over DIN, the strongest sequential/ranking baseline, by 0.1325 R@50, 0.0771 R@100, and 0.0308 GAUC. Against LLM embedding methods, it exceeds the best family result by 0.0576 R@50 (EGRec), 0.0641 R@100 (EGR), and 0.0537 GAUC (EGR). These two families either optimize a stage-specific behavior objective or enrich a single embedding with LLM semantics. GRAM-RR instead shares a reasoning-aligned continuous state across retrieval and ranking; its simultaneous recall and GAUC gains are consistent with reducing cross-stage representation and objective mismatch. Because all methods produce one query-side representation here, the gains cannot be attributed to extra retrieval branches.
+
+Semantic-ID-based generative models.
+
+With 
+, GRAM-RR surpasses the strongest Semantic-ID result by 0.0797 R@50, 0.0347 R@100, and 0.0393 GAUC. After matching the output width at 
+, it remains ahead of OneSearch by 0.0509 R@50, 0.0276 R@100, and 0.0262 GAUC. The advantage therefore persists after controlling for the number of retrieval outputs, supporting the central choice of replacing discrete code sequences with continuous intent embeddings. Although increasing 
+ improves recall for every generative model, GRAM-RR’s parallel intents retain the strongest coverage and ranking discrimination, consistent with PID preserving multiple query facets.
+
+Production cascade.
+
+GRAM-RR (
+) improves over the replayed production stack by 0.0455 R@50, 0.0211 R@100, and 0.0218 GAUC. These gains show that the complete configuration improves both clicked-item discovery and click discrimination relative to the deployed retrieval–ranking stack. The four-branch configuration emphasizes candidate coverage while retaining strong click discrimination. The following comparisons examine the supervision and architectural choices within this configuration.
+
+4.5.2. 
+Ablation Study
+
+We evaluate four variants:
+
+•
+
+w/o. CoT Supervision
+ removes the Teacher–Student reasoning transfer and End2End CoT supervision.
+
+•
+
+w/o PID
+ uses a single intent state.
+
+•
+
+w/o RPA
+ removes 
+.
+
+•
+
+w/o ICR
+ replaces the intent-conditioned MoE with a shared MLP ranker, providing an architecture-level comparison.
+
+Because 
+ also sets the retained-positive limit, w/o PID changes both supervision coverage and serving width. The w/o ICR comparison changes the ranking architecture as well as its use of intent features; it does not isolate the intent input alone.
+
+Table 3. 
+
+Ablation study of GRAM-RR.
+
+Models
+
+R@50
+
+R@100
+
+GAUC
+
+LogLoss
+
+GRAM-RR
+
+0.6373
+
+0.7457
+
+0.6456
+
+0.0086
+
+w/o PID
+
+0.5457
+
+0.6566
+
+0.6482
+
+0.0142
+
+w/o RPA
+
+0.6031
+
+0.7275
+
+0.6368
+
+0.0093
+
+w/o ICR
+
+0.6162
+
+0.7356
+
+0.6230
+
+0.0125
+
+w/o CoT Supervision
+
+0.6132
+
+0.7409
+
+0.6387
+
+0.0085
+
+Rationale supervision and retrieval alignment.
+ Removing rationale supervision reduces R@50 by 0.0241, R@100 by 0.0048, and GAUC by 0.0069, with nearly unchanged LogLoss. The larger recall difference at the shallower cutoff suggests that offline rationales help surface clicked items earlier in the retrieved set. The GAUC difference shows that the shared states also carry useful evidence for click ranking under Fast-Thinking Inference. Removing RPA reduces R@100 by 0.0182 and GAUC by 0.0088. RPA complements intent–item alignment by teaching each state to score its clicked targets above exposed nonclicked and in-batch negatives.
+
+Multi-intent retrieval and candidate-specific ranking.
+ The four-branch configuration raises R@100 from 0.6566 to 0.7457 and lowers LogLoss from 0.0142 to 0.0086, with GAUC changing from 0.6482 to 0.6456. This comparison shows the coverage gain from multiple search directions trained with a broader set of clicked targets. The intent-conditioned MoE achieves 0.6456 GAUC and 0.0086 LogLoss, compared with 0.6230 and 0.0125 for the shared MLP. This architecture-level comparison supports carrying the state associated with each retrieved candidate into the ranker, where it is combined with global context and item features.
+
+The full model achieves the highest recall at both cutoffs and stays within 0.0026 GAUC of the single-state variant. This balance supports sharing rationale-supervised intent states across retrieval and ranking. Table 
+5
+ examines the resulting coverage and discrimination trade-off across branch counts.
+
+4.5.3. 
+Generation-Stage Efficiency
+
+The cost analysis below isolates generation-stage work, whereas the reported P99 measurements cover the end-to-end serving path, including context prefill, parallel branch encoding, ANN retrieval, candidate deduplication, and MoE ranking. Teacher summarization, Student target generation, and item encoding remain offline. Comparisons use
+the same backbone, hardware, index, concurrency, and batch configuration, with
+KV-caching enabled for autoregressive baselines. A Semantic-ID model requires
+
+ serial code-generation steps and maintains a beam of width 
+, whereas
+GRAM-RR generates its fixed number of intent embeddings in one parallel pass
+and delegates candidate retrieval to MIPS.
+
+Let 
+ be the number of concurrent requests, 
+ the latency of one backbone
+step at effective batch size 
+, 
+ the bandwidth–compute crossover, and
+
+ the vector-search latency. For a backbone with 
+ parameters stored in bf16, let 
+ be its weight bytes, 
+ the memory bandwidth, and 
+ the sustained compute throughput. The simplified per-step model is 
+, with crossover 
+. Thus 
+ is approximately constant below the crossover and proportional to 
+ above it. This model holds the backbone fixed and omits attention-cache and scheduling overhead. When
+
+ is small relative to backbone generation, the result is
+
+Thus, GRAM-RR removes the 
+ serial decoding steps in the bandwidth-bound
+regime and additionally avoids beam expansion in the compute-bound regime.
+GRAM-RR maintains a measured P99 of 
+ ms, compared with
+
+ ms for the evaluated Semantic-ID settings, while
+attaining higher R@50.
+
+4.5.4. 
+Fast-Thinking Inference Analysis
+
+We isolate the serving-time trade-off introduced by textual rationale decoding by comparing 
+Explicit CoT Inference
+ and 
+Fast-Thinking Inference
+. Both modes use the same trained End2End backbone and intent-branch decoder. Explicit CoT first autoregressively decodes the rationale and then extracts the branch representations, whereas Fast-Thinking Inference follows the empty-reasoning path used during training and generates the selected intent embeddings in parallel. Table 
+4
+ reports effectiveness and P99 latency under the same controlled environment.
+
+Table 4. 
+Comparison between Explicit CoT and Fast-Thinking Inference.
+
+Inference Mode
+
+R@100
+
+GAUC
+
+P99 (ms)
+
+Explicit CoT Inference
+
+0.7583
+
+0.6528
+
+460.8
+
+Fast-Thinking Inference
+
+0.7457
+
+0.6456
+
+41.0
+
+Fast-Thinking Inference reduces P99 latency from 460.8 to 41.0 ms, a 91.1% reduction and an 
+ speedup over Explicit CoT Inference, while retaining 98.3% of its R@100 and 98.9% of its GAUC. The two paths achieve R@100 of 0.7457 and 0.7583 and GAUC of 0.6456 and 0.6528, respectively. The selected Fast-Thinking path trades the additional quality of explicit rationale decoding for substantially lower serving latency, demonstrating that rationale-supervised training supports efficient inference without online textual reasoning.
+
+4.5.5. 
+Intent Representation Space Analysis
+
+Table 
+5
+ examines complementarity among intent branches through state similarity, candidate-set overlap, and the share of the merged set consisting of relevant items retrieved by a single state.
+
+Table 5. 
+Number of intent branches and representation diversity. Cos. is the mean pairwise
+state cosine similarity, and overlap is the candidate-set Jaccard index; lower
+values indicate greater complementarity. Unique recall is the fraction of the merged
+retrieval set consisting of relevant items retrieved by exactly one state.
+
+Settings
+
+R@50
+
+R@100
+
+GAUC
+
+Cos.
+
+Overlap
+
+Unique Rec.
+
+Single State
+
+0.5457
+
+0.6566
+
+0.6482
+
+—
+
+—
+
+—
+
+PID, 
+
+0.6060
+
+0.7228
+
+0.6444
+
+0.7565
+
+0.5194
+
+0.3119
+
+PID, 
+
+0.6373
+
+0.7457
+
+0.6456
+
+0.7947
+
+0.5792
+
+0.1979
+
+PID, 
+
+0.6457
+
+0.7578
+
+0.6421
+
+0.8128
+
+0.6001
+
+0.1825
+
+PID, 
+
+0.6530
+
+0.7626
+
+0.6405
+
+0.8195
+
+0.6149
+
+0.1747
+
+PID, 
+
+0.6566
+
+0.7674
+
+0.6405
+
+0.8216
+
+0.6255
+
+0.1700
+
+Additional branches expand coverage while increasingly overlapping with existing search directions. Table 
+5
+ characterizes this coverage–redundancy trade-off through recall, state similarity, candidate overlap, and unique recall contribution. Under the reported setting in which supervision retention follows 
+, validation selects 
+ as the serving operating point. Its complementary coverage and click discrimination provide a practical balance between a single state and wider configurations. These metrics quantify the complementary candidate coverage provided by different branches.
+
+4.6. 
+Online Validation with Real Traffic
+
+To answer RQ4, we examine whether offline improvements transfer to live search interactions. In a nine-day A/B test using a total of 5% of live search traffic, randomized at the request level, the treatment replaces the existing retrieval and ranking module with GRAM-RR. The control combines several keyword channels, dense vector retrieval, and an optimized DIN ranker. Table 
+6
+ reports relative changes of +0.32% in impressions, +0.30% in CTR, +0.51% in CPC, and +1.15% in advertising revenue. Each treatment is compared with the production control using a paired 
+-test over nine paired daily observations per metric.
+
+Table 6. 
+
+A/B test results with real traffic. All reported changes are statistically significant with 
+.
+
+Models
+
+Imp.
+
+CTR
+
+CPC
+
+Ad. Revenue
+
+Prod. Cascade
+
+-
+
+-
+
+-
+
+-
+
+GRAM-RR
+
++0.32%
+
++0.30%
+
++0.51%
+
++1.15%
+
+w/o ICR
+
++0.56%
+
+-0.17%
+
++0.21%
+
++0.61%
+
+The complete configuration achieves a 1.15% lift in advertising revenue over the production control, compared with 0.61% for w/o ICR. Its positive CTR change accompanies a smaller impression increase, showing that the system-level gains extend beyond serving more ads. The online trial evaluates retrieval and ranking as a deployed replacement, complementing the configuration comparisons on the fixed offline benchmark.
+
+5. 
+Conclusion and Future Work
+
+GRAM-RR connects retrieval and ranking through rationale-supervised continuous multi-intent states. Category-anchored branches discover complementary candidates, and their associated states provide candidate-specific intent features for ranking. Offline Teacher–Student transfer and rationale masking support this shared representation without online textual reasoning. Offline experiments show improved candidate coverage and click discrimination, while serving measurements demonstrate the efficiency of Fast-Thinking Inference. A live A/B test further confirms gains in click-through rate and advertising revenue. These findings support the practical value of sharing continuous intent states across retrieval and ranking under production latency constraints.
+
+Future work will explore hierarchical and open-vocabulary intent states and their adaptation to evolving catalogs.
+
+6. 
+Ethical Considerations
+
+GRAM-RR is trained from logged search and advertising interactions, including clicks, orders, and exposed nonclicked items. Such signals can encode exposure, position, popularity, and commercial biases rather than user preference alone. Rationales generated from historical behavior may amplify these biases. Applications should therefore control access to behavioral data, limit retention, monitor user and item groups, and prevent optimization objectives from overriding relevance or user experience. The manuscript reports only aggregate statistics and metrics; it does not expose records for individual users. Generated rationales provide offline supervision and should not be read as faithful explanations of private user intent. Online experiments should follow suitable review and data governance procedures and monitor adverse outcomes as well as utility.
+
+References
+
+Cen 
+et al.
+ (2020)
+
+Y. Cen, J. Zhang, X. Zou, C. Zhou, H. Yang, and J. Tang
+
+Controllable multi-interest framework for recommendation
+.
+
+External Links: 
+2005.09347
+,
+
+Link
+
+Cited by: 
+§2.2
+.
+
+Chen 
+et al.
+ (2025)
+
+B. Chen, X. Guo, S. Wang, Z. Liang, Y. Lv, Y. Ma, X. Xiao, B. Xue, X. Zhang, Y. Yang, 
+et al.
+
+Onesearch: a preliminary exploration of the unified end-to-end generative framework for e-commerce search
+.
+
+arXiv
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+2nd item
+.
+
+Chen 
+et al.
+ (2024)
+
+J. Chen, L. Chi, B. Peng, and Z. Yuan
+
+Hllm: enhancing sequential recommendations via hierarchical large language models for item and user modeling
+.
+
+arXiv preprint arXiv:2409.12740
+.
+
+Cited by: 
+§2.3
+,
+
+1st item
+.
+
+Deng 
+et al.
+ (2025)
+
+J. Deng, S. Wang, K. Cai, L. Ren, Q. Hu, W. Ding, Q. Luo, and G. Zhou
+
+Onerec: unifying retrieve and rank with generative recommender and iterative preference alignment
+.
+
+arXiv
+.
+
+Cited by: 
+§2.3
+.
+
+Fang 
+et al.
+ (2025)
+
+Z. Fang, D. Xie, M. Pang, C. Yuan, X. Jiang, C. Peng, Z. Lin, and Z. Luo
+
+ADORE: autonomous domain-oriented relevance engine for e-commerce
+.
+
+In 
+Proceedings of the 48th International ACM SIGIR Conference on Research and Development in Information Retrieval
+,
+
+pp. 4259–4263
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Guo 
+et al.
+ (2017)
+
+H. Guo, T. Ruiming, Y. Ye, Z. Li, and X. He
+
+DeepFM: a factorization-machine based neural network for ctr prediction
+.
+
+In 
+Proceedings of the 26th International Joint Conference on Artificial Intelligence
+,
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Jiang 
+et al.
+ (2025)
+
+H. Jiang, X. He, F. Qu, C. Liu, X. Jiang, C. Peng, Z. Lin, C. Law, and J. Shao
+
+UniERF: a uniform embedding-based retrieval framework for e-commerce search
+.
+
+In 
+Proceedings of the 31st ACM SIGKDD Conference on Knowledge Discovery and Data Mining V. 2
+,
+
+pp. 4555–4565
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Kang and McAuley (2018)
+
+W. Kang and J. McAuley
+
+Self-attentive sequential recommendation
+.
+
+In 
+2018 IEEE international conference on data mining (ICDM)
+,
+
+pp. 197–206
+.
+
+Cited by: 
+1st item
+.
+
+Li 
+et al.
+ (2019)
+
+C. Li, Z. Liu, M. Wu, Y. Xu, P. Huang, H. Zhao, G. Kang, Q. Chen, W. Li, and D. L. Lee
+
+Multi-interest network with dynamic routing for recommendation at tmall
+.
+
+CoRR
+ 
+abs/1904.08030
+.
+
+External Links: 
+1904.08030
+,
+
+Link
+
+Cited by: 
+§2.2
+.
+
+Li 
+et al.
+ (2021)
+
+S. Li, F. Lv, T. Jin, G. Lin, K. Yang, X. Zeng, X. Wu, and Q. Ma
+
+Embedding-based product retrieval in taobao search
+.
+
+In 
+Proceedings of the 27th ACM SIGKDD Conference on Knowledge Discovery & Data Mining
+,
+
+pp. 3181–3189
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Li 
+et al.
+ (2023)
+
+X. Li, B. Chen, L. Hou, and R. Tang
+
+Ctrl: connect collaborative and language model for ctr prediction
+.
+
+ACM Transactions on Recommender Systems
+.
+
+Cited by: 
+§2.3
+.
+
+Lian 
+et al.
+ (2025)
+
+Z. Lian, B. Geng, X. Chang, Y. Zhang, K. Ding, Z. Lyu, G. Yuan, C. Li, M. Yang, Z. Huan, 
+et al.
+
+EGRec: leveraging generative rich intents for enhanced recommendation with large language models
+.
+
+In 
+Companion Proceedings of the ACM on Web Conference 2025
+,
+
+pp. 1113–1117
+.
+
+Cited by: 
+§1
+,
+
+§2.3
+,
+
+2nd item
+,
+
+§4.3
+.
+
+Liu 
+et al.
+ (2026a)
+
+J. Liu, J. Yang, C. Chang, K. Li, B. Fu, and K. H. Lim
+
+RGAlign-Rec: ranking-guided alignment for latent query reasoning in recommendation systems
+.
+
+arXiv preprint arXiv:2602.12968
+.
+
+External Links: 
+2602.12968
+
+Cited by: 
+§1
+,
+
+§2.3
+.
+
+Liu 
+et al.
+ (2026b)
+
+X. Liu, C. Zhang, H. Chao, S. Wang, X. Bai, T. Zhao, J. Ma, W. Zhang, Z. Liu, S. Aggarwal, D. Huang, W. Leach, Y. Zhou, Y. Wang, J. Li, and Y. Zhang
+
+SetMIR: multi-interest retrieval as set prediction
+.
+
+External Links: 
+2608.30251
+,
+
+Link
+
+Cited by: 
+§2.2
+.
+
+Liu 
+et al.
+ (2026c)
+
+X. Liu, C. Zhang, H. Chao, S. Wang, T. Zhao, X. Bai, V. Zhang, J. Ma, Z. Liu, W. Zhuo, Z. Li, J. Krishnan, Y. Zhou, Y. Wang, J. Li, and Y. Zhang
+
+EGR: embedding-native generative retrieval with a shared LLM
+.
+
+Note: 
+Accepted to RecSys 2026
+
+External Links: 
+2607.23038
+,
+
+Link
+
+Cited by: 
+3rd item
+.
+
+Liu 
+et al.
+ (2025)
+
+Z. Liu, C. Yuan, M. Pang, Z. Fang, L. Yuan, X. Jiang, C. Peng, Z. Lin, Z. Luo, and J. Shao
+
+Multi-objective aligned bidword generation model for e-commerce search advertising
+.
+
+In 
+Proceedings of the 48th International ACM SIGIR Conference on Research and Development in Information Retrieval
+,
+
+pp. 4299–4303
+.
+
+Cited by: 
+§2.1
+.
+
+Pang 
+et al.
+ (2025)
+
+M. Pang, C. Yuan, X. He, Z. Fang, D. Xie, F. Qu, X. Jiang, C. Peng, Z. Lin, Z. Luo, 
+et al.
+
+Generative retrieval and alignment model: a new paradigm for e-commerce retrieval
+.
+
+In 
+Companion Proceedings of the ACM on Web Conference 2025
+,
+
+pp. 413–421
+.
+
+Cited by: 
+§2.2
+.
+
+Penha 
+et al.
+ (2025)
+
+G. Penha, E. D’Amico, M. De Nadai, E. Palumbo, A. Tamborrino, A. Vardasbi, M. Lefarov, S. Lin, T. Heath, F. Fabbri, and H. Bouchard
+
+Semantic IDs for joint generative search and recommendation
+.
+
+arXiv preprint arXiv:2508.10478
+.
+
+External Links: 
+2508.10478
+
+Cited by: 
+§2.2
+.
+
+Pi 
+et al.
+ (2020)
+
+Q. Pi, G. Zhou, Y. Zhang, Z. Wang, L. Ren, Y. Fan, X. Zhu, and K. Gai
+
+Search-based user interest modeling with lifelong sequential behavior data for click-through rate prediction
+.
+
+In 
+Proceedings of the 29th ACM International Conference on Information & Knowledge Management
+,
+
+pp. 2685–2692
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Qiu 
+et al.
+ (2026)
+
+B. Qiu, H. Chen, Y. Wu, C. Zan, C. Wei, W. Zhang, and X. Zeng
+
+Thinking broad, acting fast: latent reasoning distillation from multi-perspective chain-of-thought for e-commerce relevance
+.
+
+In 
+Proceedings of the ACM Web Conference 2026
+,
+
+pp. 8171–8182
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2.3
+.
+
+Rajput 
+et al.
+ (2023)
+
+S. Rajput, N. Mehta, A. Singh, R. Hulikal Keshavan, T. Vu, L. Heldt, L. Hong, Y. Tay, V. Tran, J. Samost, 
+et al.
+
+Recommender systems with generative retrieval
+.
+
+Advances in Neural Information Processing Systems
+ 
+36
+, 
+pp. 10299–10315
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+1st item
+.
+
+Sun 
+et al.
+ (2019)
+
+F. Sun, J. Liu, J. Wu, C. Pei, X. Lin, W. Ou, and P. Jiang
+
+BERT4Rec: sequential recommendation with bidirectional encoder representations from transformer
+.
+
+In 
+Proceedings of the 28th ACM international conference on information and knowledge management
+,
+
+pp. 1441–1450
+.
+
+Cited by: 
+3rd item
+.
+
+Tang 
+et al.
+ (2025)
+
+T. Tang, Z. Tian, Z. Zhu, C. Wang, H. Hu, G. Tang, L. Liu, and S. Xu
+
+Lref: a novel llm-based relevance framework for e-commerce search
+.
+
+In 
+Companion Proceedings of the ACM on Web Conference 2025
+,
+
+pp. 468–475
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Tay 
+et al.
+ (2022)
+
+Y. Tay, V. Tran, M. Dehghani, J. Ni, D. Bahri, H. Mehta, Z. Qin, K. Hui, Z. Zhao, J. Gupta, 
+et al.
+
+Transformer memory as a differentiable search index
+.
+
+Advances in Neural Information Processing Systems
+ 
+35
+, 
+pp. 21831–21843
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+Wang 
+et al.
+ (2023)
+
+D. Wang, K. Salamatian, Y. Xia, W. Deng, and Q. Zhang
+
+Bert4ctr: an efficient framework to combine pre-trained language model with non-textual features for ctr prediction
+.
+
+In 
+Proceedings of the 29th ACM SIGKDD Conference on Knowledge Discovery and Data Mining
+,
+
+pp. 5039–5050
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Wang 
+et al.
+ (2017)
+
+R. Wang, B. Fu, G. Fu, and M. Wang
+
+Deep & cross network for ad click predictions
+.
+
+In 
+Proceedings of the ADKDD’17
+,
+
+pp. 1–7
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Yang 
+et al.
+ (2025)
+
+H. Yang, Q. Xie, Q. Zhang, C. L. Yu, H. Zou, C. Lian, S. Han, F. Huang, J. Chen, and B. Zheng
+
+GSID: generative semantic indexing for e-commerce product understanding
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing: Industry Track
+,
+
+pp. 1113–1121
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+3rd item
+.
+
+Yao 
+et al.
+ (2022)
+
+S. Yao, J. Tan, X. Chen, J. Zhang, X. Zeng, and K. Yang
+
+ReprBERT: distilling bert to an efficient representation-based relevance model for e-commerce
+.
+
+In 
+Proceedings of the 28th ACM SIGKDD conference on knowledge discovery and data mining
+,
+
+pp. 4363–4371
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Yu 
+et al.
+ (2025)
+
+X. Yu, L. Zhang, and C. Chen
+
+Explainable ctr prediction via llm reasoning
+.
+
+In 
+Proceedings of the Eighteenth ACM International Conference on Web Search and Data Mining
+,
+
+pp. 707–716
+.
+
+Cited by: 
+§4.3
+.
+
+Yuan 
+et al.
+ (2026)
+
+C. Yuan, M. Pang, Y. Deng, X. He, Z. Fang, D. Xie, F. Qu, C. Peng, and C. Law
+
+GRAM-v2: generative reasoning and ranking alignment for large-scale e-commerce search
+.
+
+In 
+Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing: Industry Track
+,
+
+pp. 1830–1839
+.
+
+Cited by: 
+§1
+,
+
+§2.3
+.
+
+Yuan 
+et al.
+ (2024)
+
+C. Yuan, M. Pang, Z. Fang, X. Jiang, C. Peng, and Z. Lin
+
+A semi-supervised multi-channel graph convolutional network for query classification in e-commerce
+.
+
+In 
+Companion Proceedings of the ACM Web Conference 2024
+,
+
+pp. 56–64
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Yuan 
+et al.
+ (2025)
+
+C. Yuan, C. Zhang, Z. Fang, M. Pang, X. Jiang, C. Peng, Z. Lin, and C. Law
+
+A semi-supervised scalable unified framework for e-commerce query classification
+.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 6: Industry Track)
+,
+
+pp. 1263–1271
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Zhang 
+et al.
+ (2025a)
+
+G. Zhang, Y. Wei, Y. Zhang, H. Feng, and Q. Liu
+
+Balancing efficiency and effectiveness: an llm-infused approach for optimized ctr prediction
+.
+
+In 
+Companion Proceedings of the ACM on Web Conference 2025
+,
+
+pp. 596–600
+.
+
+Cited by: 
+§2.3
+.
+
+Zhang 
+et al.
+ (2025b)
+
+J. Zhang, Y. Li, Y. Liu, C. Wang, Y. Wang, Y. Xiong, X. Liu, H. Wu, Q. Li, E. Zhang, 
+et al.
+
+GPR: towards a generative pre-trained one-model paradigm for large-scale advertising recommendation
+.
+
+arXiv preprint arXiv:2511.10138
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+Zheng 
+et al.
+ (2024)
+
+B. Zheng, Y. Hou, H. Lu, Y. Chen, W. X. Zhao, M. Chen, and J. Wen
+
+Adapting large language models by integrating collaborative semantics for recommendation
+.
+
+In 
+2024 IEEE 40th International Conference on Data Engineering (ICDE)
+,
+
+pp. 1435–1448
+.
+
+Cited by: 
+§2.3
+.
+
+Zheng 
+et al.
+ (2022)
+
+Y. Zheng, J. Bian, G. Meng, C. Zhang, H. Wang, Z. Zhang, S. Li, T. Zhuang, Q. Liu, and X. Zeng
+
+Multi-objective personalized product retrieval in taobao search
+.
+
+arXiv preprint arXiv:2210.04170
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Zhou 
+et al.
+ (2018)
+
+G. Zhou, X. Zhu, C. Song, Y. Fan, H. Zhu, X. Ma, Y. Yan, J. Jin, H. Li, and K. Gai
+
+Deep interest network for click-through rate prediction
+.
+
+In 
+Proceedings of the 24th ACM SIGKDD international conference on knowledge discovery & data mining
+,
+
+pp. 1059–1068
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+,
+
+2nd item
+.
+
