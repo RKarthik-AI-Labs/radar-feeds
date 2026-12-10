@@ -1,7 +1,7 @@
-# Paper candidates — 2026-12-09 (IST)
+# Paper candidates — 2026-12-10 (IST)
 
-Generated 2026-12-09 13:31 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 29 new topic matches · 9 other new cs.IR · 91 seen in earlier runs.
+Generated 2026-12-10 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 29 new topic matches · 9 other new cs.IR · 74 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (29), highest score first
@@ -298,22 +298,15 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - EvoUSR: Self-Evolving Expert Teachers for Low-Resource User Simulation in Recommender Systems — https://arxiv.org/abs/2612.13269
 - When the Best Items Disappear First: Availability Bias in Recommender Systems — https://arxiv.org/abs/2612.13427
 
-## Already listed on an earlier day, still inside the look-back window (91)
-- Generative AI search boosts perceived result quality regardless of the underlying information availability — https://arxiv.org/abs/2612.08402 (score 17)
+## Already listed on an earlier day, still inside the look-back window (74)
 - Once Generated, Many Times Served: Characterizing and Exploiting Content Recycling in Deep Research Agent Inference — https://arxiv.org/abs/2612.09298 (score 14)
 - HER-Bench: Can Agents Build and Evolve a Research Agent Harness? — https://arxiv.org/abs/2612.09903 (score 14)
-- PANAME: An Open-Source Library for Evaluating the Privacy of AI Models — https://arxiv.org/abs/2612.07943 (score 13)
 - AutoResearch Arena: An Evidence-Linked Benchmark for Auto-research Agents — https://arxiv.org/abs/2612.10395 (score 13)
 - ConfAuto: Securing GUI Agent Interaction on Untrusted Mobile Hosts — https://arxiv.org/abs/2612.08779 (score 11)
 - Friction Control for Risk-Based Authentication: The Price of the Guarantee in Poisoned Events — https://arxiv.org/abs/2612.09077 (score 11)
-- BadCoEvo: Backdooring Skill-Policy Co-Evolving Agents via Environment Interface Manipulation — https://arxiv.org/abs/2612.08466 (score 10)
 - When Better Models Play Worse: Investigating Model Accuracy, Placement, and Search Effort in Competitive Pokémon Search Agents — https://arxiv.org/abs/2612.08749 (score 10)
 - ResearchWorld: Evaluating and Improving AI Research Agents — https://arxiv.org/abs/2612.09905 (score 10)
 - SciNA-Bloom: Science-guided AI model for cyanobacterial bloom prediction and quantitative analysis for bloom development and toxicity — https://arxiv.org/abs/2612.11059 (score 10)
-- When AI Agents Fall Short: Evaluating Computer-Use Agents for Nonvisual Interaction — https://arxiv.org/abs/2612.07780 (score 8)
-- What Do Language Models and Web Agents Reconstruct About Health and Living Conditions? Temporal Provenance and Multimodal Mapping in Africa — https://arxiv.org/abs/2612.08248 (score 8)
-- Stress-Testing RL-based Capability Elicitation with Randomized Underperformance — https://arxiv.org/abs/2612.08317 (score 8)
-- After the Model Change: Answer History Predicts Brand Mentions in a New Gemini Model Better than Brand Memory — https://arxiv.org/abs/2612.08345 (score 8)
 - When Should the Judge Be Asked? Gating LLM Judges in Rule-Based Root-Cause Attribution for Agent Failures — https://arxiv.org/abs/2612.08485 (score 8)
 - GUI-Geass: Reducing the Cost of GUI Agents via Region-of-Interest Observation — https://arxiv.org/abs/2612.08556 (score 8)
 - Vigil: Automating Symbolic Verification for Mobile GUI Agents — https://arxiv.org/abs/2612.08860 (score 8)
@@ -327,7 +320,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Action Decision Models for Computer Use — https://arxiv.org/abs/2612.11711 (score 8)
 - Student-Aware Distillation for Retrieval-Augmented Generation via Joint Fine-Tuning — https://arxiv.org/abs/2612.10638 (score 7)
 - LiteVA: A Compact Task-Conditioned Vision-Action Policy for Real-Time Industrial Manipulation — https://arxiv.org/abs/2612.07734 (score 6)
-- The Riemann Proof Atlas: organising a distributed human audit of a Lean 4 development that targets Mathlib's Riemann hypothesis — https://arxiv.org/abs/2612.08225 (score 6)
 - PAGORAG: Provenance-Aware Graph RAG with Test-Time Adaptation for Telecommunications — https://arxiv.org/abs/2612.08561 (score 6)
 - EvoTac-VLA: Unifying Interaction Foresight and Contact Dynamics Awareness for Visuotactile Manipulation — https://arxiv.org/abs/2612.09116 (score 6)
 - Who Controls What in Human-Robot Manipulation? A Framework and Study of Shared Control — https://arxiv.org/abs/2612.09240 (score 6)
@@ -343,8 +335,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - OneExo: From One Demonstration to Generalizable Humanoid Loco-Manipulation with Exocentric Imagination — https://arxiv.org/abs/2612.10940 (score 6)
 - Obfuscation as the Next Stage of Prompt Injections — https://arxiv.org/abs/2612.11588 (score 6)
 - Value Suppression Is Not Evidence of Deletion: Auditing Offline RL Unlearning Against Retained-Data Retraining — https://arxiv.org/abs/2612.11626 (score 6)
-- "Share the Skill but Keep the Know-How": Selective Remote Execution for Agent Skills — https://arxiv.org/abs/2612.07652 (score 4)
-- A Self-Evolving Swarm of AI Researchers for Open-Ended Optimization — https://arxiv.org/abs/2612.08441 (score 4)
 - Forensic Localization in LLM Multi-Agent Systems — https://arxiv.org/abs/2612.09438 (score 4)
 - Automated Data Collection and Registration System for Politically Exposed Persons: A Solution for Financial Innovation — https://arxiv.org/abs/2612.09706 (score 4)
 - Past the Plateau: Offline Optimization of Already-Strong Prompts — https://arxiv.org/abs/2612.09781 (score 4)
