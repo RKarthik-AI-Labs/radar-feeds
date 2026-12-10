@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-10 (IST)
 
-Generated 2026-12-10 14:55 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 30 new topic matches · 11 other new cs.IR · 98 seen in earlier runs.
+Generated 2026-12-10 15:26 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 30 new topic matches · 11 other new cs.IR · 97 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (30), highest score first
@@ -303,7 +303,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - LoRA Scope: Semantic Change Probing for LoRA Search and Evaluation — https://arxiv.org/abs/2612.14821
 - WeMM-Embedding-Omni: Pushing the Embedding Frontier Across Modalities, Tasks, and Scales — https://arxiv.org/abs/2612.15097
 
-## Already listed on an earlier day, still inside the look-back window (98)
+## Already listed on an earlier day, still inside the look-back window (97)
 - Once Generated, Many Times Served: Characterizing and Exploiting Content Recycling in Deep Research Agent Inference — https://arxiv.org/abs/2612.09298 (score 14)
 - HER-Bench: Can Agents Build and Evolve a Research Agent Harness? — https://arxiv.org/abs/2612.09903 (score 14)
 - MaxSail: Navigating the Sea of Web Information with Agentic Search — https://arxiv.org/abs/2612.12367 (score 14)
@@ -317,7 +317,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - A Rank-Level Attribution Analysis for Log-Prob-Based Hallucination Detection — https://arxiv.org/abs/2612.12950 (score 10)
 - Agentic Search for Deployment-Specific Configuration of Promptable Detectors — https://arxiv.org/abs/2612.13066 (score 10)
 - WebLinker: State-Transition Graph Guided Trajectory Synthesis for Autonomous Web Agents — https://arxiv.org/abs/2612.13085 (score 9)
-- Large language models cite what they can find and read — https://arxiv.org/abs/2612.08965 (score 8)
 - Search, Sources and Facts: What Drives an LLM's Car-Brand Recommendations in Poland and Estonia — https://arxiv.org/abs/2612.09228 (score 8)
 - AdaptivePQC: Human-centered adaptive cryptographic discovery for trustworthy post-quantum readiness assessment in cyber-physical systems — https://arxiv.org/abs/2612.09245 (score 8)
 - Image Quality, Not Disclosure Labels, Shapes the Credibility of Artificial Intelligence-Generated Health Advertisements: Evidence From Webcam Eye Tracking — https://arxiv.org/abs/2612.10063 (score 8)
