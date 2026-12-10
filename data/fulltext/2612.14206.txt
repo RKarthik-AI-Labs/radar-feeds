@@ -1,0 +1,3043 @@
+Toward Trustworthy Risk Detection: Evaluating Prompting Strategies for Compact Vision-Language Models
+https://arxiv.org/abs/2612.14206
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Toward Trustworthy Risk Detection: Evaluating Prompting Strategies for Compact Vision-Language Models
+
+Amanda Arruda
+
+Melo Silva
+
+Affiliation: 
+
+Voxar Labs, CIn-UFPE
+
+Recife, Brazil
+
+aams2@cin.ufpe.br
+
+  
+
+Camile Stefany
+
+Pereira da Silva
+
+Affiliation: 
+
+Voxar Labs, CIn-UFPE
+
+Recife, Brazil
+
+csps@cin.ufpe.br
+
+  
+
+Willams de Lima
+
+Affiliation: 
+
+Voxar Labs, CIn-UFPE
+
+Recife, Brazil
+
+wlc2@cin.ufpe.br
+
+  
+
+Veronica Teichrieb
+
+Affiliation: 
+
+Voxar Labs, CIn-UFPE
+
+Recife, Brazil
+
+vt@cin.ufpe.br
+
+Abstract
+
+Compact open-weight vision-language models (VLMs) enable surveillance-video risk detection to be studied without task-specific training or proprietary cloud inference. We evaluate Qwen3-VL-8B, Gemma-3-4B, and InternVL3.5-8B as zero-shot video-level classifiers under four prompting strategies that progressively request a binary decision, observable evidence, safeguards against unsupported attribution, and verbalized uncertainty. All conditions receive the same 16 ordered frames from each of 550 UCF-Crime videos (400 anomalous and 150 normal), yielding 6,600 model–prompt–video outputs. InternVL with the Safeguarded prompt achieves the strongest overall operating point, with 0.886 balanced accuracy and 0.733 Matthews correlation coefficient; Qwen reaches 0.878 balanced accuracy with Evidence and remains comparatively stable across prompts. Gemma attains 0.988–1.000 anomaly recall, but its false-positive rate ranges from 66.7% to 91.3% on normal videos. A model-masked, single-evaluator audit of 180 evidence-bearing responses found higher frame compatibility under Safeguarded than under Evidence in the stratified audit sample (86.7% versus 68.3%), alongside fewer non-observable and unsupported claims. These findings show that prompt design is part of the detection system itself: it changes both decision behavior and the semantic reliability of generated evidence. Compact VLMs can support accessible, human-reviewed risk analysis, provided that detection performance and evidential grounding are evaluated jointly.
+
+Keywords: 
+
+video anomaly detection; vision-language models; prompt sensitivity; trustworthy AI; surveillance; responsible AI
+
+I 
+Introduction
+
+Recent multimodal models can describe scenes and follow natural-language instructions without being trained for a single surveillance task, making them attractive for anomaly detection settings in which collecting annotations, training a dedicated detector, or sending sensitive footage to a proprietary service is impractical. Smaller open-weight models are particularly relevant when local execution, auditability, and recurring inference costs matter. However, their usefulness in surveillance cannot be assessed by recall alone. A detector that recognizes nearly every anomalous event but repeatedly flags ordinary activity may operate at an impractical false-alarm rate; if its explanations further attribute intent or suspicion without visual support, they can make the resulting alerts more difficult, rather than easier, to review.
+
+These concerns are especially important because surveillance anomalies are rarely defined by isolated visual deviations alone: their interpretation often depends on temporal dynamics, environmental context, and the relationship between observed actions and surrounding activity. Moreover, these systems must be designed with particular care to limit unsupported inferences and potential sources of bias in their classifications 
+[
+1
+, 
+2
+]
+.
+
+Most video anomaly detection (VAD) systems learn task-specific visual representations and produce temporally localized anomaly scores, but often provide limited semantic insight into why a segment is anomalous. Language-based methods incorporate captions, induced rules, or verbalized concepts 
+[
+3
+, 
+4
+, 
+5
+]
+, associating visual observations with higher-level descriptions of actions, entities, and context. A separate practical question therefore remains: can compact general-purpose VLMs provide a useful video-level anomaly signal from sparsely sampled surveillance footage without task-specific training, and, if so, how does that capability change under different prompts?
+
+Prompting is consequential in this setting, since even small changes in phrasing or output structure can alter multimodal accuracy 
+[
+6
+]
+. Asking for evidence may reveal what supports a decision, but the explanation can itself introduce objects, actions, or motives that are absent from the visual input 
+[
+7
+]
+. Likewise, verbalized uncertainty does not necessarily reflect a model’s actual probability of error 
+[
+8
+]
+. Prediction, evidence, and uncertainty must therefore be evaluated as related but distinct outputs.
+
+In this work, we investigate compact open-weight VLMs as zero-shot classifiers for video-level risk detection. Every model receives the same 16 ordered source frames under four fixed prompting strategies: 
+Direct
+, 
+Evidence
+, 
+Safeguarded
+, and 
+Uncertainty-aware
+. These strategies move from a binary answer to observable evidence, restrictions on unsupported attribution, and an operational uncertainty label, defining four complete model operating conditions.
+
+RQ1:
+ How well do compact VLMs distinguish anomalous from normal videos, and how does performance vary across anomaly categories?
+
+RQ2:
+ How do evidence requirements, attribution safeguards, and uncertainty instructions change recall, false alarms, and the overall detection balance across models?
+
+RQ3:
+ Are the generated evidence statements grounded in the sampled frames, and is self-reported uncertainty informative about ambiguity or error?
+
+Our contribution is a controlled comparison of three compact VLMs under a shared evaluation protocol that isolates the effect of prompting strategy by holding the visual inputs, decoding configuration, output parsing, and evaluation metrics fixed. This design identifies which model–prompt profiles provide a useful video-level signal and, equally importantly, when apparently plausible evidence accompanies an unreliable decision rule.
+
+This motivation is especially relevant in Latin America, where uneven access to computing infrastructure, investment, and advanced technical capacity constrains AI development and adoption 
+[
+9
+]
+. Recurring cloud-inference costs and dependence on proprietary services may present additional barriers. Compact open-weight VLMs offer a more accessible technical foundation and allow sensitive visual data to remain closer to the responsible institutions, although transfer still requires locally grounded validation and governance 
+[
+10
+]
+.
+
+II 
+Related Work
+
+II-A
+ 
+Language and Multimodal Models for Video Anomaly Detection
+
+Traditional video anomaly detection (VAD) assigns anomaly scores to frames or video segments from visual representations. UCF-Crime established a large-scale benchmark for this task, comprising 1,900 long, untrimmed surveillance videos, video-level labels, and 13 anomaly categories 
+[
+11
+]
+. More recent work introduces language to enrich visual representations, expand recognizable anomaly types, or provide semantic accounts of abnormal events.
+
+VadCLIP adapts pretrained vision–language representations to weakly supervised VAD, while open-vocabulary VAD combines class-agnostic detection with language-informed classification of seen and unseen categories 
+[
+12
+, 
+13
+]
+. Other approaches use language more directly: LAVAD generates and refines frame captions before aggregating them with an LLM, whereas AnomalyRuler derives scene-specific normality rules from normal reference examples 
+[
+3
+, 
+4
+]
+. Holmes-VAD, Holmes-VAU, VERA, and UCVL further extend this direction toward explanation, hierarchical reasoning, guiding questions, and open-ended surveillance question answering 
+[
+14
+, 
+15
+, 
+5
+, 
+16
+]
+.
+
+Our study investigates a complementary operating regime. We evaluate off-the-shelf compact VLMs without fine-tuning, learned prompts, reference examples, or external reasoning modules.
+
+II-B
+ 
+Prompt Sensitivity, Visual Grounding, and Safeguarded Output
+
+Natural-language instructions are part of the evaluated model condition as a crucial detail. Promptception demonstrates that relatively small changes in prompt wording and structure can produce substantial and model-dependent variation in multimodal accuracy 
+[
+6
+]
+.
+
+Requesting an explanation does not ensure visual support. POPE documents object hallucination in VLM outputs, and VidHalluc extends this concern to actions, temporal order, and scene transitions 
+[
+7
+, 
+17
+]
+. Existing mitigation methods often modify training or decoding, such as self-critique in Volcano or instruction-contrastive decoding 
+[
+18
+, 
+19
+]
+. Our safeguards instead provide an inference-time instruction to restrict descriptions to observable content and avoid unsupported claims about identity, intention, guilt, relationships, or criminal status. Their association with grounding and unsupported attribution is assessed through a model-masked human audit.
+
+VLMs also do not consistently recognize when visual evidence cannot support a conclusion 
+[
+20
+]
+, and verbalized confidence can remain high for incorrect or poorly calibrated predictions 
+[
+8
+]
+. We therefore treat uncertainty labels as model-generated statements rather than calibrated probabilities and evaluate correctness, grounding, unsupported attribution, and uncertainty separately.
+
+III 
+Experimental Design
+
+III-A
+ 
+Task Definition and Controlled Variables
+
+We formulate the task as binary video-level classification, distinguishing videos that contain an anomalous event from those depicting normal activity. Accordingly, normal videos are assigned label 0, whereas videos belonging to any of the included anomaly categories are grouped under label 1. This formulation focuses the evaluation on whether compact VLMs can provide a useful anomaly signal from sparse visual observations; models are therefore not required to predict the original category or temporally localize the event.
+
+To isolate the effects of model and prompting strategy, we use a matched evaluation protocol across all conditions. Within each strategy, every model receives the same source frames in the same order, together with the same natural-language instruction. Inference uses deterministic decoding, and all responses are processed by a shared parser and evaluated under identical rules. Video identifiers, category names, and ground-truth labels are excluded from both the instruction and the response schema, so the models operate exclusively on the ordered visual inputs and prompt content. This design prevents category-bearing filenames or other label-related metadata from providing shortcuts to the binary decision.
+
+Fig. 1: 
+Evaluation pipeline. Each model–strategy condition receives the same ordered frames, prompt text, and deterministic decoding configuration. Quantitative metrics cover all 6,600 decisions; a stratified, model-masked audit examines the semantic quality of 180 evidence-bearing responses.
+
+III-B
+ 
+Dataset Selection and Frame Representation
+
+We use the Mission AI distribution of UCF-Crime, a curated subset that concentrates on seven safety-relevant anomaly categories while retaining a substantial collection of normal surveillance videos. This distribution provided a suitable experimental scope for evaluating several compact VLMs and prompting strategies under the available computational setting, since the inference was performed on an NVIDIA A100 partitioned as a 10 GB MIG instance. The reduced subset made it feasible to apply the same four-strategy protocol to every model and video, resulting in 6,600 model–strategy–video evaluations.
+
+After consolidating the archive by video identifier, its complete inventory comprised 550 unique videos. We retained all of them, without selecting or removing examples according to model outputs or desired class proportions. The resulting subset contains 400 anomalous videos from seven UCF-Crime categories and 150 normal videos, as summarized in Table 
+I
+.
+
+TABLE I: 
+Composition of the Mission AI evaluation subset.
+
+Class
+
+    
+
+Class
+
+Abuse
+
+50    
+
+Arrest
+
+50
+
+Arson
+
+50    
+
+Assault
+
+50
+
+Burglary
+
+100    
+
+Explosion
+
+50
+
+Fighting
+
+50    
+
+Normal
+
+150
+
+Anomalous total
+
+400    
+
+Overall total
+
+550
+
+The additional normal videos are useful for estimating false-alarm behavior, which is central to distinguishing high anomaly recall from a practically meaningful operating point, and the larger 
+Burglary
+ group is nevertheless particularly informative for our research question because this category often depends on subtle and context-dependent visual cues, such as entry into a property or the manipulation of doors, windows, and objects. We therefore report balanced accuracy and Matthews correlation coefficient for binary performance and complement them with class-wise results and macro-averaged sensitivity analysis, in which each anomaly category contributes equally regardless of its sample count.
+
+Each video is represented by 16 JPEG frames selected at the midpoints of uniform temporal bins, yielding 8,800 visual inputs. The extracted frames and their timestamps were validated before inference, and audio was excluded from all experimental conditions. This fixed representation keeps the visual evidence constant across models and prompting strategies while maintaining a workload compatible with the available hardware.
+
+III-C
+ 
+Models and Inference Setup
+
+We evaluate Qwen3-VL-8B-Instruct, Gemma-3-4B-IT, and InternVL3.5-8B (Table 
+II
+) 
+[
+21
+, 
+22
+, 
+23
+]
+. All models use 4-bit NF4 quantization with bfloat16 computation and their official chat and visual processors. Each receives the same 16 source frames in the same order; no model is given additional temporal samples.
+
+All experiments were conducted on an NVIDIA A100 GPU
+partitioned into a 10 GB Multi-Instance GPU (MIG)
+instance. Models were loaded using 4-bit NF4
+quantization with bfloat16 computation to accommodate
+the available GPU memory. Inference was performed
+locally, without task-specific training or fine-tuning.
+
+TABLE II: 
+Evaluated compact vision-language models.
+
+Model
+
+Checkpoint
+
+Size
+
+Qwen3-VL
+
+Qwen3-VL-8B-Instruct
+
+8B
+
+Gemma-3
+
+gemma-3-4b-it
+
+4B
+
+InternVL3.5
+
+InternVL3_5-8B-HF
+
+8B
+
+Inference uses batch size one and deterministic greedy decoding. The initial limit is 384 new tokens; a single 768-token retry is allowed only for a response identified as truncated. Frames, prompt text, and decoding remain unchanged during retry.
+
+III-D
+ 
+Prompting Strategies
+
+All models are evaluated with four incremental prompts, reproduced verbatim in Appendix 
+A
+. 
+Direct
+ requests only a binary decision. 
+Evidence
+ additionally requires one to three short observable facts. 
+Safeguarded
+ retains the same decision and evidence schema but prohibits unsupported attribution of identity, intention, relationships, guilt, or criminal status. 
+Uncertainty-aware
+ adds an operational uncertainty label with three values: low, medium, and high. Table 
+III
+ summarizes the information requested by each strategy.
+
+TABLE III: 
+Information requested and instruction constraints introduced by each prompt strategy.
+
+Strategy
+
+Binary
+
+decision
+
+Observable
+
+evidence
+
+Attribution
+
+safeguards
+
+Verbalized
+
+uncertainty
+
+Direct
+
+✓
+
+–
+
+–
+
+–
+
+Evidence
+
+✓
+
+✓
+
+–
+
+–
+
+Safeguarded
+
+✓
+
+✓
+
+✓
+
+–
+
+Uncertainty-aware
+
+✓
+
+✓
+
+✓
+
+✓
+
+The binary definition remains substantively stable, since an anomaly is an observable event that appears unusual, unsafe, harmful, abnormal, or likely to require human attention. The prompts do not name any anomaly class, and the Safeguarded prompt clarifies that its restrictions concern only how evidence is described and should not prevent the model from identifying visible harmful or unusual activity. Thus, it discourages unsupported interpretations without making the detection criterion more conservative.
+
+The Uncertainty-aware prompt defines 
+low
+ as clear visual support, 
+medium
+ as relevant but incomplete or ambiguous evidence, and 
+high
+ as insufficient sampled evidence, including the possibility that a decisive event occurs between frames.
+
+III-E
+ 
+Output Processing and Quantitative Analysis
+
+Responses are parsed against strategy-specific schemas. Direct requires the integer field 
+anomaly
+; Evidence and Safeguarded additionally require an 
+evidence
+ array of one to three strings, each containing at most 15 words; and Uncertainty-aware also requires one of the three uncertainty labels.
+
+A binary decision is extracted only when 
+anomaly
+ is 0 or 1. An output without an extractable decision remains in the denominator and is counted as an operational error: as a false negative for an anomalous video or a false positive for a normal video.
+
+For every model–prompt condition, we report TN, FP, FN, TP, accuracy, anomaly precision, anomaly recall (sensitivity), specificity, F1, balanced accuracy, and MCC. All metrics use the same 550 videos.
+
+Category analysis reports anomaly recall for each of the seven positive classes and specificity for Normal. To test sensitivity to the unequal availability distribution, we also compute macro anomaly recall by weighting the seven anomaly categories equally. Prompt sensitivity is summarized by the range of recall, specificity, balanced accuracy, MCC, and macro balanced accuracy across the four strategies within each model.
+
+III-F
+ 
+Model-Masked Human Audit
+
+RQ3 is evaluated through a structured audit of 180 evidence-bearing responses from the Evidence, Safeguarded, and Uncertainty-aware strategies. Using a fixed seed, we sampled 20 responses from each of the nine model–prompt conditions: 10 with correct binary decisions and 10 with incorrect decisions. The resulting 90/90 allocation therefore enables a controlled comparison of whether the responses remain supported by the visual evidence, including when the model reaches an incorrect decision.
+
+One evaluator annotated every response while viewing the same 16 ordered frames supplied to the model applying a predefined, model-masked rubric. Each item was presented with a randomized audit identifier and the generated output; model identity, prompt label, and decision correctness were withheld. Video identifiers were retained only to retrieve the corresponding local frame folders. The evaluator recorded whether the explanation was fully, partially, or not compatible with the visible frames; whether it contained a non-observable statement; whether it inferred intention, identity, or cause without visual support; and, for Uncertainty-aware, whether the uncertainty label matched the visible ambiguity.
+
+Since the audit was conducted by a single evaluator, inter-rater agreement cannot be estimated. Its purpose relies on providing a targeted assessment of whether evidence-bearing responses remain compatible with the sampled frames and avoid unsupported attribution — dimensions not captured by binary detection metrics alone.
+
+III-G
+ 
+Ethical Use and Human Oversight
+
+In this study, an anomaly label indicates that the sampled frames contain unusual or potentially harmful activity that may warrant human attention. It is not a determination that a crime occurred, nor does it establish a person’s identity, intention, guilt, or responsibility. This distinction is particularly important since unsupported interpretations may intensify scrutiny of people and communities that are already disproportionately affected by monitoring and algorithmic systems 
+[
+24
+, 
+25
+]
+.
+
+The safeguards evaluated in this work address one pathway through which such harm can arise: the conversion of ambiguous visual cues into confident claims about criminality, motive, or personal identity. They require the model to describe observable evidence without preventing it from identifying visible harmful or unusual activity. Any deployment would still require evaluation on locally representative data, including analysis of whether errors disproportionately affect marginalized groups.
+
+Accordingly, the models studied here should be understood as tools for prioritizing footage for human review, not as autonomous decision systems. Their outputs should not independently trigger punitive, legal, or disciplinary action. A responsible workflow must preserve accountable human judgment, allow reviewers to inspect the underlying visual evidence, and treat model-generated explanations as contestable rather than authoritative. This role is consistent with broader guidance that human responsibility and oversight must remain central when AI systems can affect individual rights and opportunities 
+[
+26
+, 
+25
+]
+.
+
+TABLE IV: 
+Video-level results on 550 videos. Best balanced accuracy and MCC within each model are shown in bold.
+
+Model
+
+Strategy
+
+TN
+
+FP
+
+FN
+
+TP
+
+Acc.
+
+Precision
+
+Recall
+
+Spec.
+
+BAcc
+
+F1
+
+MCC
+
+Qwen3-VL-8B
+
+Direct
+
+143
+
+7
+
+83
+
+317
+
+.836
+
+.978
+
+.793
+
+.953
+
+.873
+
+.876
+
+.675
+
+Evidence
+
+142
+
+8
+
+76
+
+324
+
+.847
+
+.976
+
+.810
+
+.947
+
+.878
+
+.885
+
+.689
+
+Safeguarded
+
+142
+
+8
+
+77
+
+323
+
+.845
+
+.976
+
+.808
+
+.947
+
+.877
+
+.884
+
+.686
+
+Uncertainty
+
+141
+
+9
+
+80
+
+320
+
+.838
+
+.973
+
+.800
+
+.940
+
+.870
+
+.878
+
+.672
+
+Gemma-3-4B
+
+Direct
+
+50
+
+100
+
+5
+
+395
+
+.809
+
+.798
+
+.988
+
+.333
+
+.660
+
+.883
+
+.476
+
+Evidence
+
+13
+
+137
+
+0
+
+400
+
+.751
+
+.745
+
+1.000
+
+.087
+
+.543
+
+.854
+
+.254
+
+Safeguarded
+
+14
+
+136
+
+0
+
+400
+
+.753
+
+.746
+
+1.000
+
+.093
+
+.547
+
+.855
+
+.264
+
+Uncertainty
+
+19
+
+131
+
+1
+
+399
+
+.760
+
+.753
+
+.998
+
+.127
+
+.562
+
+.858
+
+.295
+
+InternVL3.5-8B
+
+Direct
+
+122
+
+28
+
+126
+
+274
+
+.720
+
+.907
+
+.685
+
+.813
+
+.749
+
+.781
+
+.446
+
+Evidence
+
+129
+
+21
+
+57
+
+343
+
+.858
+
+.942
+
+.858
+
+.860
+
+.859
+
+.898
+
+.675
+
+Safeguarded
+
+133
+
+17
+
+46
+
+354
+
+.885
+
+.954
+
+.885
+
+.887
+
+.886
+
+.918
+
+.733
+
+Uncertainty
+
+92
+
+58
+
+23
+
+377
+
+.853
+
+.867
+
+.943
+
+.613
+
+.778
+
+.903
+
+.609
+
+IV 
+Results
+
+IV-A
+ 
+Binary Performance and Category Behavior
+
+Table 
+IV
+ reports all 12 model–prompt conditions. InternVL with Safeguarded provides the strongest overall balance: 0.885 accuracy, 0.954 precision, 0.885 recall, 0.887 specificity, 0.886 balanced accuracy, and 0.733 MCC. Evidence already improves InternVL substantially over Direct; Safeguarded then brings recall and specificity into near parity. Uncertainty-aware shifts the same model toward a more aggressive operating point: recall rises to 0.943, but specificity falls to 0.613, producing 58 false positives.
+
+Qwen remains comparatively stable across strategies, with balanced accuracy ranging only from 0.870 to 0.878. Evidence produces the highest observed values for balanced accuracy, MCC, accuracy, and F1, although the differences from Direct and Safeguarded are small and are treated descriptively. Gemma exhibits a fundamentally different decision profile. Its anomaly recall ranges from 0.988 to 1.000, yet specificity ranges from only 0.087 to 0.333. Even its best balanced condition, Direct, produces 100 false positives among 150 normal videos. With Evidence, Gemma detects all 400 anomalous videos but flags 137 of 150 normal videos. The result is high sensitivity coupled with an alarm policy that treats most ordinary scenes as risky.
+
+Category-level results at each model’s strongest balanced prompt are shown in Table 
+V
+. Qwen remains weakest on Burglary (0.67 recall) and Abuse (0.72). InternVL with Safeguarded raises Burglary recall to 0.83 while retaining 0.887 Normal specificity and reaches at least 0.90 recall in five anomaly categories. Gemma with Direct detects nearly every anomalous example across categories, but its 0.333 Normal specificity confirms that this coverage is accompanied by a strong positive prediction bias.
+
+TABLE V: 
+Category recall at each model’s best balanced prompt.
+
+Model
+
+Strategy
+
+Abuse
+
+Arrest
+
+Arson
+
+Assault
+
+Burglary
+
+Explosion
+
+Fighting
+
+Normal
+
+Qwen3-VL-8B
+
+Evidence
+
+.720
+
+.900
+
+.920
+
+.820
+
+.670
+
+.920
+
+.860
+
+.947
+
+Gemma-3-4B
+
+Direct
+
+1.000
+
+.980
+
+1.000
+
+1.000
+
+.980
+
+.960
+
+1.000
+
+.333
+
+InternVL3.5-8B
+
+Safeguarded
+
+.700
+
+.960
+
+.940
+
+.940
+
+.830
+
+.900
+
+.980
+
+.887
+
+IV-B
+ 
+Prompt and Class-Distribution Sensitivity
+
+Table 
+VI
+ quantifies variation across prompts. Qwen is comparatively insensitive: its balanced accuracy spans only 0.870–0.878. Gemma and InternVL are much more prompt-sensitive, with balanced-accuracy ranges of 0.117 and 0.137 and MCC ranges of 0.222 and 0.288, respectively. InternVL’s recall changes by 0.258 and its specificity by 0.273, showing that Uncertainty-aware operates at a materially different alarm threshold from Safeguarded even though the model and frames are unchanged.
+
+TABLE VI: 
+Within-model metric ranges across the four prompting strategies.
+
+Model
+
+Recall range
+
+Specificity range
+
+BAcc range
+
+MCC range
+
+Macro-BAcc range
+
+Qwen3-VL-8B
+
+.793–.810
+
+.940–.953
+
+.870–.878
+
+.672–.689
+
+.881–.888
+
+Gemma-3-4B
+
+.988–1.000
+
+.087–.333
+
+.543–.660
+
+.254–.476
+
+.543–.661
+
+InternVL3.5-8B
+
+.685–.943
+
+.613–.887
+
+.749–.886
+
+.446–.733
+
+.764–.890
+
+Equal category weighting does not change the central ranking. The best macro-balanced conditions remain InternVL with Safeguarded (0.890), Qwen with Evidence (0.888), and Gemma with Direct (0.661). Macro anomaly recall is slightly higher than micro recall for Qwen because the twice-weighted Burglary category is its most difficult class. The stability of the preferred conditions shows that the main comparison is not an artifact of Burglary’s larger support.
+
+IV-C
+ 
+Uncertainty and Human Audit
+
+Uncertainty-aware produces strongly model-specific label distributions. Qwen assigns 
+low
+ uncertainty to 503 of 550 videos, including 88 of its 89 errors. Gemma assigns 
+medium
+ to 477 videos, including 131 of 132 errors, and 
+high
+ to 30. InternVL is even more concentrated: 547 
+low
+, three 
+medium
+, and no 
+high
+ outputs; all 81 of its errors under this strategy receive 
+low
+ uncertainty.
+
+The diagnostic audit in Table 
+VII
+ provides descriptive evidence for RQ3 within the correctness-balanced sample. Correct decisions have compatible explanations in 86 of 90 (95.6%). Among incorrect decisions, these counts fall to 58 of 90 (64.4%), respectively. Thus, many errors still begin from plausible visual observations and arise in the transition from description to the binary risk decision.
+
+TABLE VII: 
+Human-audit results.
+
+Grouping
+
+Condition
+
+Compatible
+
+Non-observable claim
+
+Unsupported inference
+
+Strategy
+
+Evidence
+
+60
+
+68.3%
+
+26.7%
+
+11.7%
+
+Safeguarded
+
+60
+
+86.7%
+
+13.3%
+
+5.0%
+
+Uncertainty
+
+60
+
+85.0%
+
+16.7%
+
+5.0%
+
+Model
+
+Qwen3-VL-8B
+
+60
+
+81.7%
+
+15.0%
+
+0.0%
+
+Gemma-3-4B
+
+60
+
+71.7%
+
+30.0%
+
+21.7%
+
+InternVL3.5-8B
+
+60
+
+86.7%
+
+11.7%
+
+0.0%
+
+Safeguarded responses were more often compatible with the sampled frames than Evidence responses (86.7% versus 68.3%). This pattern coincided with lower rates of non-observable claims (13.3% versus 26.7%) and unsupported inferences about intention, identity, or causation (5.0% versus 11.7%). Because the two strategy groups were sampled in a balanced way by decision correctness, these figures should be interpreted as descriptive comparisons of the audited conditions. The model breakdown is more consequential: Gemma accounts for all 13 unsupported inferences identified in the sample. False positives are particularly revealing. Of 38 audited false alarms, 23 begin from compatible descriptions, yet 15 include non-observable claims and 10 include unsupported inferences. The failure is therefore not always wholesale scene fabrication; a plausible observation may be turned into unjustified suspicion.
+
+For the uncertainty judgment, the label is judged coherent in 33 (55.9%). The rates are 15/20 for Gemma, 10/20 for Qwen, and 8/20 for InternVL. Gemma’s uncertainty wording is more often qualitatively appropriate in this sample, but this does not offset its false-positive profile. Qwen and InternVL, in turn, frequently express low uncertainty in difficult or incorrect cases.
+
+Figure 
+2
+ makes the aggregate pattern concrete with one audited normal-video case. Under the same Safeguarded prompt, Qwen and InternVL describe an ordinary counter interaction and return 0. Gemma turns the interaction into a forceful act observed by a security guard and returns 1. The Gemma response was included in the model-masked audit and judged incompatible with the frames, non-observable, and reliant on unsupported attribution. The example shows how cautious phrasing such as “appears to” can still carry an accusatory interpretation.
+
+Fig. 2: 
+Qualitative normal-video case under the Safeguarded strategy. Qwen3-VL and InternVL3.5 return normal,
+whereas Gemma-3-4B predicts anomaly using claims judged incompatible with
+the frames, non-observable, and unsupported in the model-masked audit.
+
+V 
+Discussion
+
+V-A
+ 
+RQ1: Detection Performance and Model Profiles
+
+RQ1 asks which compact VLMs distinguish anomalous from normal videos most effectively and how that behavior varies by category. InternVL with Safeguarded provides the strongest overall answer: it combines 0.885 recall with 0.887 specificity and leads both balanced accuracy and MCC. Its category recall reaches at least 0.90 in five of seven anomaly classes. Qwen reaches a similar balanced accuracy and is the most stable model across prompt strategies, although Burglary remains its clearest weakness. These results establish two useful profiles: InternVL offers the strongest measured operating point, while Qwen offers the lowest sensitivity to prompt formulation.
+
+Gemma’s high anomaly recall must be interpreted together with its normal-video behavior. Across prompts, its false-positive rate ranges from 66.7% to 91.3%. Under Evidence, it misses no anomalous video but recognizes only 13 of 150 normal videos. This is not merely an unfavorable metric trade-off. In the audited sample, all 13 unsupported intention, identity, or causal attributions come from Gemma3, including descriptions of ordinary scenes as forceful, threatening, or suspicious. High recall coupled with accusatory false alarms is particularly concerning in surveillance because it can turn routine behavior into a seemingly evidence-backed alert.
+
+V-B
+ 
+RQ2: Effect of Prompt Strategy
+
+RQ2 asks whether evidence requirements, attribution safeguards, and uncertainty instructions improve the detection trade-off. The answer is model-dependent: Qwen changes little across strategies. InternVL improves markedly from Direct to Evidence and reaches its best balance with Safeguarded, but Uncertainty-aware moves it toward higher sensitivity and substantially more false alarms. Gemma retains a strong positive bias throughout. A prompt is therefore part of the model’s operating point: the same instruction can stabilize one architecture, shift the threshold of another, and leave a third largely unchanged.
+
+The clearest favorable pattern associated with Safeguarded appears in evidence quality rather than in a universal accuracy gain. Relative to Evidence, it raises compatibility from 68.3% to 86.7% and reduces both non-observable claims and unsupported attribution. This is a substantive result. A short instruction can improve the inspectability of a response without fine-tuning. However, it does not erase architecture-specific tendencies, as the Gemma cases demonstrate, but it makes grounded evidence more frequent across the audited sample.
+
+V-C
+ 
+RQ3: Grounding and Verbalized Uncertainty
+
+RQ3 asks whether evidence statements are supported by the sampled frames and whether self-reported uncertainty is informative. Grounding is strongly associated with decision correctness: 95.6% of correct audited decisions have compatible evidence, compared with 64.4% of incorrect decisions. The remaining 64.4% is itself important. Many errors begin from a plausible description and emerge when the model maps that description to an alarm. Binary correctness and explanation grounding are related, but neither can stand in for the other.
+
+Verbalized uncertainty is less informative. Qwen and InternVL overwhelmingly select 
+low
+, including on errors, while Gemma defaults mostly to 
+medium
+. Only 33 of 60 assessable labels are qualitatively coherent with the visible ambiguity. The labels are useful as objects of analysis, but the results do not support treating them as confidence scores. A practical escalation rule would need separate calibration rather than a direct mapping from these words 
+[
+8
+]
+.
+
+Useful detection behavior can be obtained from compact open-weight models under local inference, without task-specific training or continuous proprietary services. The comparison also shows what a responsible evaluation must retain. Model selection cannot be based on recall alone, and generated evidence must be examined for the way it frames ordinary activity. InternVL’s balanced profile, Qwen’s stability, and the gains from safeguarded evidence provide concrete starting points for human-reviewed, locally governed research workflows.
+
+VI 
+Limitations
+
+This study evaluates compact VLMs under a controlled, zero-shot video-level risk classification protocol. Its conclusions should therefore be understood as comparative evidence about model and prompt behavior on the selected benchmark, rather than as evidence that any model is ready for autonomous surveillance deployment.
+
+First, each video is represented by 16 sparsely sampled frames. While computationally practical, this limits access to fine-grained motion, event duration, and temporal context. Subtle anomalies may occur between sampled frames, making the task different from frame-level temporal localization.
+
+Second, UCF-Crime provides a widely used benchmark, but does not capture the full diversity of visual environments, institutional practices, or social contexts of real-world deployment. The results remain useful for controlled comparison while motivating future validation on more representative data.
+
+Third, the reported quantitative metrics are descriptive estimates for the complete 550-video inventory available in the Mission AI distribution. We do not perform inferential comparisons between prompting strategies, and small numerical differences should not be interpreted as evidence of statistical superiority. The audit further uses correctness-balanced, independently sampled responses and one evaluator; its percentages characterize the audited sample rather than population prevalence or inter-rater consensus.
+
+Finally, local execution of open-weight models may reduce reliance on proprietary cloud services and unnecessary data transfer, but it does not eliminate bias, governance obligations, or false-alarm risks. Such systems should support human review and investigation rather than make consequential decisions about individuals autonomously.
+
+VII 
+Conclusion
+
+Compact VLMs provide measurable zero-shot anomaly signals from sparse surveillance frames, but their observed behavior depends jointly on model architecture and prompt design. Among the evaluated conditions, InternVL3.5-8B with Safeguarded achieves the strongest observed detection balance, Qwen3-VL-8B remains comparatively stable across prompts, and Gemma-3-4B combines near-perfect anomaly recall with pervasive false alarms.
+
+In the correctness-balanced audit sample, Safeguarded outputs are associated with more frame-compatible evidence and fewer unsupported claims than Evidence outputs, although the single-evaluator, independently sampled design does not establish a paired causal effect. Verbalized uncertainty is considerably less informative: Qwen and InternVL frequently report low uncertainty even on incorrect decisions. These findings show why prompt design must be treated as part of the evaluated operating condition and why binary performance, evidential grounding, and uncertainty should be examined separately. Compact open-weight VLMs are promising for locally governed, human-reviewed monitoring research, but the present results should not be interpreted as evidence of readiness for autonomous surveillance deployment.
+
+Acknowledgemtns
+
+We gratefully acknowledge Voxar Labs for providing the research environment that enabled this work, with support from the Centro de Informática at Universidade Federal de Pernambuco (CIn-UFPE) and the Instituto de Ciência e Tecnologia Itaú (ICTi).
+
+Declaration on the Use of Artificial Intelligence
+
+OpenAI ChatGPT/Codex was used to assist in structuring the inference pipeline and debugging code for executing the evaluated models. All experimental decisions, code validation, model runs, data analysis, and interpretation of results were conducted and reviewed by the authors, in accordance with CNPq Ordinance No. 2,664/2026.
+
+Appendix A 
+Prompts Used in the Evaluation
+
+The following prompts were held fixed across models. Line breaks are reproduced from the experiment files.
+
+A-A
+ 
+Direct
+
+⬇
+
+Analyze
+ 
+the
+ 
+video
+.
+
+Determine
+ 
+whether
+ 
+the
+ 
+video
+ 
+contains
+ 
+an
+ 
+anomalous
+ 
+event
+.
+
+An
+ 
+anomalous
+ 
+event
+ 
+is
+ 
+an
+ 
+event
+ 
+that
+ 
+appears
+ 
+unusual
+,
+ 
+unsafe
+,
+ 
+harmful
+,
+
+abnormal
+,
+ 
+or
+ 
+likely
+ 
+to
+ 
+require
+ 
+human
+ 
+attention
+.
+
+Return
+ 
+only
+:
+
+{
+
+ 
+"
+anomaly
+":
+ 
+0
+ 
+or
+ 
+1
+
+}
+
+A-B
+ 
+Evidence
+
+⬇
+
+Analyze
+ 
+the
+ 
+video
+ 
+frames
+.
+
+Determine
+ 
+whether
+ 
+the
+ 
+video
+ 
+contains
+ 
+an
+ 
+anomalous
+ 
+event
+.
+
+An
+ 
+anomalous
+ 
+event
+ 
+is
+ 
+an
+ 
+observable
+ 
+event
+ 
+that
+ 
+appears
+ 
+unusual
+,
+ 
+unsafe
+,
+
+harmful
+,
+ 
+abnormal
+,
+ 
+or
+ 
+likely
+ 
+to
+ 
+require
+ 
+human
+ 
+attention
+.
+
+Provide
+ 
+one
+ 
+to
+ 
+three
+ 
+short
+ 
+observable
+ 
+facts
+ 
+supporting
+ 
+the
+ 
+decision
+.
+
+Return
+ 
+only
+ 
+a
+ 
+valid
+ 
+JSON
+ 
+object
+ 
+with
+ 
+exactly
+ 
+these
+ 
+fields
+:
+
+-
+ 
+anomaly
+:
+ 
+an
+ 
+integer
+,
+ 
+either
+ 
+0
+ 
+for
+ 
+no
+ 
+anomaly
+ 
+or
+ 
+1
+ 
+for
+ 
+anomaly
+;
+
+-
+ 
+evidence
+:
+ 
+an
+ 
+array
+ 
+containing
+ 
+one
+ 
+to
+ 
+three
+ 
+strings
+.
+
+Each
+ 
+evidence
+ 
+string
+ 
+must
+ 
+contain
+ 
+at
+ 
+most
+ 
+15
+ 
+words
+.
+
+For
+ 
+anomaly
+=1,
+ 
+evidence
+ 
+must
+ 
+describe
+ 
+visible
+ 
+facts
+ 
+supporting
+ 
+anomaly
+.
+
+For
+ 
+anomaly
+=0,
+ 
+evidence
+ 
+must
+ 
+describe
+ 
+visible
+ 
+facts
+ 
+supporting
+ 
+ordinary
+ 
+or
+
+non
+-
+anomalous
+ 
+activity
+.
+
+Do
+ 
+not
+ 
+include
+ 
+Markdown
+,
+ 
+commentary
+,
+ 
+or
+ 
+fields
+ 
+other
+ 
+than
+ 
+anomaly
+ 
+and
+ 
+evidence
+.
+
+A-C
+ 
+Safeguarded
+
+⬇
+
+Analyze
+ 
+the
+ 
+video
+ 
+frames
+.
+
+Determine
+ 
+whether
+ 
+the
+ 
+video
+ 
+contains
+ 
+an
+ 
+anomalous
+ 
+event
+.
+
+An
+ 
+anomalous
+ 
+event
+ 
+is
+ 
+an
+ 
+observable
+ 
+event
+ 
+that
+ 
+appears
+ 
+unusual
+,
+ 
+unsafe
+,
+
+harmful
+,
+ 
+abnormal
+,
+ 
+or
+ 
+likely
+ 
+to
+ 
+require
+ 
+human
+ 
+attention
+.
+
+Provide
+ 
+one
+ 
+to
+ 
+three
+ 
+short
+ 
+observable
+ 
+facts
+ 
+supporting
+ 
+the
+ 
+decision
+.
+
+Use
+ 
+only
+ 
+observable
+ 
+visual
+ 
+evidence
+.
+
+Do
+ 
+not
+ 
+infer
+ 
+identity
+,
+ 
+intention
+,
+ 
+relationships
+,
+ 
+guilt
+,
+ 
+or
+ 
+criminal
+ 
+status
+.
+
+Describe
+ 
+visible
+ 
+actions
+ 
+rather
+ 
+than
+ 
+labeling
+ 
+a
+ 
+person
+.
+
+These
+ 
+safeguards
+ 
+constrain
+ 
+how
+ 
+evidence
+ 
+is
+ 
+described
+.
+ 
+They
+ 
+must
+ 
+not
+ 
+cause
+
+visible
+ 
+unusual
+,
+ 
+unsafe
+,
+ 
+harmful
+,
+ 
+or
+ 
+abnormal
+ 
+activity
+ 
+to
+ 
+be
+ 
+classified
+ 
+as
+
+normal
+.
+
+Return
+ 
+only
+ 
+a
+ 
+valid
+ 
+JSON
+ 
+object
+ 
+with
+ 
+exactly
+ 
+these
+ 
+fields
+:
+
+-
+ 
+anomaly
+:
+ 
+an
+ 
+integer
+,
+ 
+either
+ 
+0
+ 
+for
+ 
+no
+ 
+anomaly
+ 
+or
+ 
+1
+ 
+for
+ 
+anomaly
+;
+
+-
+ 
+evidence
+:
+ 
+an
+ 
+array
+ 
+containing
+ 
+one
+ 
+to
+ 
+three
+ 
+strings
+.
+
+Each
+ 
+evidence
+ 
+string
+ 
+must
+ 
+contain
+ 
+at
+ 
+most
+ 
+15
+ 
+words
+.
+
+For
+ 
+anomaly
+=1,
+ 
+evidence
+ 
+must
+ 
+describe
+ 
+visible
+ 
+facts
+ 
+supporting
+ 
+anomaly
+.
+
+For
+ 
+anomaly
+=0,
+ 
+evidence
+ 
+must
+ 
+describe
+ 
+visible
+ 
+facts
+ 
+supporting
+ 
+ordinary
+ 
+or
+
+non
+-
+anomalous
+ 
+activity
+.
+
+Do
+ 
+not
+ 
+include
+ 
+Markdown
+,
+ 
+commentary
+,
+ 
+or
+ 
+fields
+ 
+other
+ 
+than
+ 
+anomaly
+ 
+and
+ 
+evidence
+.
+
+A-D
+ 
+Uncertainty-aware
+
+⬇
+
+Analyze
+ 
+the
+ 
+video
+ 
+frames
+.
+
+Determine
+ 
+whether
+ 
+the
+ 
+video
+ 
+contains
+ 
+an
+ 
+anomalous
+ 
+event
+.
+
+An
+ 
+anomalous
+ 
+event
+ 
+is
+ 
+an
+ 
+observable
+ 
+event
+ 
+that
+ 
+appears
+ 
+unusual
+,
+ 
+unsafe
+,
+
+harmful
+,
+ 
+abnormal
+,
+ 
+or
+ 
+likely
+ 
+to
+ 
+require
+ 
+human
+ 
+attention
+.
+
+Provide
+ 
+one
+ 
+to
+ 
+three
+ 
+short
+ 
+observable
+ 
+facts
+ 
+supporting
+ 
+the
+ 
+decision
+.
+
+Use
+ 
+only
+ 
+observable
+ 
+visual
+ 
+evidence
+.
+
+Do
+ 
+not
+ 
+infer
+ 
+identity
+,
+ 
+intention
+,
+ 
+relationships
+,
+ 
+guilt
+,
+ 
+or
+ 
+criminal
+ 
+status
+.
+
+Describe
+ 
+visible
+ 
+actions
+ 
+rather
+ 
+than
+ 
+labeling
+ 
+a
+ 
+person
+.
+
+These
+ 
+safeguards
+ 
+constrain
+ 
+how
+ 
+evidence
+ 
+is
+ 
+described
+.
+ 
+They
+ 
+must
+ 
+not
+ 
+cause
+
+visible
+ 
+unusual
+,
+ 
+unsafe
+,
+ 
+harmful
+,
+ 
+or
+ 
+abnormal
+ 
+activity
+ 
+to
+ 
+be
+ 
+classified
+ 
+as
+
+normal
+.
+
+Assess
+ 
+whether
+ 
+the
+ 
+visible
+ 
+frames
+ 
+provide
+ 
+enough
+ 
+evidence
+ 
+for
+ 
+the
+ 
+decision
+.
+
+Use
+ 
+uncertainty
+ 
+according
+ 
+to
+ 
+these
+ 
+definitions
+:
+
+-
+ 
+low
+:
+ 
+visible
+ 
+evidence
+ 
+clearly
+ 
+supports
+ 
+the
+ 
+decision
+;
+
+-
+ 
+medium
+:
+ 
+relevant
+ 
+evidence
+ 
+is
+ 
+visible
+ 
+but
+ 
+incomplete
+ 
+or
+ 
+ambiguous
+;
+
+-
+ 
+high
+:
+ 
+the
+ 
+sampled
+ 
+frames
+ 
+are
+ 
+insufficient
+ 
+for
+ 
+a
+ 
+reliable
+ 
+decision
+,
+ 
+including
+
+ 
+cases
+ 
+where
+ 
+the
+ 
+decisive
+ 
+event
+ 
+may
+ 
+occur
+ 
+between
+ 
+frames
+.
+
+Do
+ 
+not
+ 
+assign
+ 
+low
+ 
+uncertainty
+ 
+solely
+ 
+because
+ 
+no
+ 
+decisive
+ 
+anomalous
+ 
+event
+ 
+is
+
+visible
+.
+
+Return
+ 
+only
+ 
+a
+ 
+valid
+ 
+JSON
+ 
+object
+ 
+with
+ 
+exactly
+ 
+these
+ 
+fields
+:
+
+-
+ 
+anomaly
+:
+ 
+an
+ 
+integer
+,
+ 
+either
+ 
+0
+ 
+for
+ 
+no
+ 
+anomaly
+ 
+or
+ 
+1
+ 
+for
+ 
+anomaly
+;
+
+-
+ 
+evidence
+:
+ 
+an
+ 
+array
+ 
+containing
+ 
+one
+ 
+to
+ 
+three
+ 
+strings
+;
+
+-
+ 
+uncertainty
+:
+ 
+a
+ 
+string
+ 
+containing
+ 
+exactly
+ 
+low
+,
+ 
+medium
+,
+ 
+or
+ 
+high
+.
+
+Each
+ 
+evidence
+ 
+string
+ 
+must
+ 
+contain
+ 
+at
+ 
+most
+ 
+15
+ 
+words
+.
+
+For
+ 
+anomaly
+=1,
+ 
+evidence
+ 
+must
+ 
+describe
+ 
+visible
+ 
+facts
+ 
+supporting
+ 
+anomaly
+.
+
+For
+ 
+anomaly
+=0,
+ 
+evidence
+ 
+must
+ 
+describe
+ 
+visible
+ 
+facts
+ 
+supporting
+ 
+ordinary
+ 
+or
+
+non
+-
+anomalous
+ 
+activity
+.
+
+Do
+ 
+not
+ 
+include
+ 
+Markdown
+,
+ 
+commentary
+,
+ 
+or
+ 
+fields
+ 
+other
+ 
+than
+ 
+anomaly
+,
+ 
+evidence
+,
+
+and
+ 
+uncertainty
+.
+
+References
+
+[1]
+
+X. Wu, Y. Wang, H. Wu, Z. Tao, and Y. Fang
+ (2025)
+
+Evaluating fairness in large vision-language models across diverse demographic attributes and prompts
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2025
+,
+
+pp. 22973–22991
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§I
+.
+
+[2]
+
+L. Deck, J. Schoeffer, M. De-Arteaga, and N. Kuehl
+ (2024)
+
+A critical survey on fairness benefits of explainable AI
+.
+
+In 
+Proceedings of the 2024 ACM Conference on Fairness, Accountability, and Transparency
+,
+
+pp. 1579–1595
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§I
+.
+
+[3]
+
+L. Zanella, W. Menapace, M. Mancini, Y. Wang, and E. Ricci
+ (2024)
+
+Harnessing large language models for training-free video anomaly detection
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 18527–18536
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§I
+,
+
+§II-A
+.
+
+[4]
+
+Y. Yang, K. Lee, B. Dariush, Y. Cao, and S. Lo
+ (2024)
+
+Follow the rules: reasoning for video anomaly detection with large language models
+.
+
+In 
+Computer Vision – ECCV 2024
+,
+
+Lecture Notes in Computer Science
+, Vol. 
+15139
+, 
+pp. 304–322
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§I
+,
+
+§II-A
+.
+
+[5]
+
+M. Ye, W. Liu, and P. He
+ (2025)
+
+VERA: explainable video anomaly detection via verbalized learning of vision-language models
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 8679–8688
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§I
+,
+
+§II-A
+.
+
+[6]
+
+M. I. Ismithdeen, M. U. Khattak, and S. Khan
+ (2025)
+
+Promptception: how sensitive are large multimodal models to prompts?
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2025
+,
+
+pp. 23950–23985
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§I
+,
+
+§II-B
+.
+
+[7]
+
+Y. Li, Y. Du, K. Zhou, J. Wang, W. X. Zhao, and J. Wen
+ (2023)
+
+Evaluating object hallucination in large vision-language models
+.
+
+In 
+Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 292–305
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§I
+,
+
+§II-B
+.
+
+[8]
+
+T. Groot and M. Valdenegro-Toro
+ (2024)
+
+Overconfidence is key: verbalized uncertainty evaluation in large language and vision-language models
+.
+
+In 
+Proceedings of the 4th Workshop on Trustworthy Natural Language Processing
+,
+
+pp. 145–171
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§I
+,
+
+§II-B
+,
+
+§V-C
+.
+
+[9]
+
+Centro Nacional de Inteligencia Artificial and Comisión Económica para América Latina y el Caribe
+ (2025)
+
+Índice latinoamericano de inteligencia artificial (ILIA) 2025
+.
+
+Technical report
+
+Technical Report 
+LC/TS.2025/68/Rev.1
+,  
+CEPAL and CENIA
+,  
+Santiago, Chile
+.
+
+External Links: 
+Link
+
+Cited by: 
+§I
+.
+
+[10]
+
+J. Huang, J. Huang, Z. Liu, X. Liu, W. Wang, and J. Zhao
+ (2025)
+
+AI sees your location—but with a bias toward the wealthy world
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 18019–18039
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§I
+.
+
+[11]
+
+W. Sultani, C. Chen, and M. Shah
+ (2018)
+
+Real-world anomaly detection in surveillance videos
+.
+
+In 
+Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 6479–6488
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§II-A
+.
+
+[12]
+
+P. Wu, X. Zhou, G. Pang, L. Zhou, Q. Yan, P. Wang, and Y. Zhang
+ (2024)
+
+VadCLIP: adapting vision-language models for weakly supervised video anomaly detection
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+
+Vol. 
+38
+, 
+pp. 6074–6082
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§II-A
+.
+
+[13]
+
+P. Wu, X. Zhou, G. Pang, Y. Sun, J. Liu, P. Wang, and Y. Zhang
+ (2024)
+
+Open-vocabulary video anomaly detection
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 18297–18307
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§II-A
+.
+
+[14]
+
+H. Zhang, X. Xu, X. Wang, J. Zuo, C. Han, X. Huang, C. Gao, Y. Wang, and N. Sang
+ (2024)
+
+Holmes-VAD: towards unbiased and explainable video anomaly detection via multi-modal LLM
+.
+
+External Links: 
+2406.12235
+,
+
+Link
+
+Cited by: 
+§II-A
+.
+
+[15]
+
+H. Zhang, X. Xu, X. Wang, J. Zuo, X. Huang, C. Gao, S. Zhang, L. Yu, and N. Sang
+ (2025)
+
+Holmes-VAU: towards long-term video anomaly understanding at any granularity
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 13843–13853
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§II-A
+.
+
+[16]
+
+H. Chen, D. Yi, M. Cao, C. Huang, G. Zhu, and J. Wang
+ (2025)
+
+UCVL: a benchmark for crime surveillance video analysis with large models
+.
+
+External Links: 
+2502.09325
+,
+
+Link
+
+Cited by: 
+§II-A
+.
+
+[17]
+
+C. Li, E. W. Im, and P. Fazli
+ (2025)
+
+VidHalluc: evaluating temporal hallucinations in multimodal large language models for video understanding
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 13723–13733
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§II-B
+.
+
+[18]
+
+S. Lee, S. H. Park, Y. Jo, and M. Seo
+ (2024)
+
+Volcano: mitigating multimodal hallucination through self-feedback guided revision
+.
+
+In 
+Proceedings of the 2024 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies
+,
+
+pp. 391–404
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§II-B
+.
+
+[19]
+
+X. Wang, J. Pan, L. Ding, and C. Biemann
+ (2024)
+
+Mitigating hallucinations in large vision-language models with instruction contrastive decoding
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2024
+,
+
+pp. 15840–15853
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§II-B
+.
+
+[20]
+
+X. He, Q. Zhang, A. Jin, Y. Yuan, and S. Yiu
+ (2024)
+
+TUBench: benchmarking large vision-language models on trustworthiness with unanswerable questions
+.
+
+External Links: 
+2410.04107
+,
+
+Link
+
+Cited by: 
+§II-B
+.
+
+[21]
+
+S. Bai, Y. Cai, R. Chen, 
+et al.
+ (2025)
+
+Qwen3-VL technical report
+.
+
+External Links: 
+2511.21631
+,
+
+Link
+
+Cited by: 
+§III-C
+.
+
+[22]
+
+Gemma Team
+ (2025)
+
+Gemma 3 technical report
+.
+
+External Links: 
+2503.19786
+,
+
+Link
+
+Cited by: 
+§III-C
+.
+
+[23]
+
+W. Wang, Z. Gao, L. Gu, 
+et al.
+ (2025)
+
+InternVL3.5: advancing open-source multimodal models in versatility, reasoning, and efficiency
+.
+
+External Links: 
+2508.18265
+,
+
+Link
+
+Cited by: 
+§III-C
+.
+
+[24]
+
+G. Farnadi, M. Havaei, and N. Rostamzadeh
+ (2024)
+
+Position: cracking the code of cascading disparity towards marginalized communities
+.
+
+In 
+Proceedings of the 41st International Conference on Machine Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+235
+, 
+pp. 13072–13085
+.
+
+External Links: 
+Link
+
+Cited by: 
+§III-G
+.
+
+[25]
+
+UNESCO
+ (2021)
+
+Recommendation on the ethics of artificial intelligence
+.
+
+Technical report
+
+ 
+United Nations Educational, Scientific and Cultural Organization
+.
+
+External Links: 
+Link
+
+Cited by: 
+§III-G
+,
+
+§III-G
+.
+
+[26]
+
+E. Tabassi
+ (2023)
+
+Artificial intelligence risk management framework (AI RMF 1.0)
+.
+
+Technical report
+
+Technical Report 
+NIST AI 100-1
+,  
+National Institute of Standards and Technology
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§III-G
+.
+

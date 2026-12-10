@@ -1,0 +1,1178 @@
+Bluetooth Low Energy in the Crosshairs: An Open Advertising-Layer Dataset and Lessons Learned from Spam Attack Analysis
+https://arxiv.org/abs/2612.15408
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Bluetooth Low Energy in the Crosshairs:
+
+An Open Advertising-Layer Dataset and
+
+Lessons Learned from Spam Attack Analysis
+
+Adalynn Martinez
+
+†
+†
+thanks: 
+amartinez176@mercy.edu
+
+Affiliation: 
+Department of Computer Science, Mercy University, New York, USA
+
+  
+
+Usman Rauf
+
+†
+†
+thanks: 
+Corresponding author: urauf@mercy.edu
+
+Affiliation: 
+Department of Computer Science, Mercy University, New York, USA
+
+  
+
+Fadi Mohsen
+
+†
+†
+thanks: 
+f.f.m.mohsen@rug.nl
+
+Affiliation: 
+Bernoulli Institute for Mathematics, Computer Science and Artificial Intelligence,
+University of Groningen, Groningen, The Netherlands
+
+Abstract
+
+Bluetooth Low Energy (BLE) advertising enables billions of phones, wearable, and Internet of Things (IoT) devices to send out announcements without pairing, yet nothing in these advertisements is authenticated. Low-cost tools such as the Flipper Zero have turned this feature into a practical attack surface. Forged advertisements can flood the advertising channels and trigger unsolicited pairing pop-ups on nearby phones and laptops, consuming bandwidth for real advertisements and battery resources. Detecting such attacks requires data that preserve the advertising layer stats during/after capture, whereas the most public BLE datasets record only signal strength, aggregated statistics, or application-layer stats. This article first explains how BLE advertising works and how attackers can use the advertising feature to launch spam attacks. Second, it compares six public BLE datasets and highlights the gaps that need to be addressed. Third, it presents an open dataset of more than 5.7 million raw advertisement packets captured using a heterogeneous testbed under benign conditions and under spam attacks at various (20   ms and 100   ms intervals) settings. Finally, it discusses the lessons learned throughout the process and open challenges for advertising-layer intrusion detection; among them, a (100   ms) spammer adds no more traffic than a single laptop’s beacons, yet betrays itself through address churn and payloads that no genuine device would send.
+
+I 
+Introduction
+
+Bluetooth Low Energy (BLE) is the short-range radio behind fitness trackers, medical sensors, smart-home accessories, item trackers, and nearly every smartphone and laptop sold today. Much of its convenience comes from 
+advertising
+: a device periodically broadcasts short packets on dedicated channels so that any nearby scanner can discover it, read a sensor value, or offer to pair, all without a prior connection. This openness and ease of connectivity comes at a cost. Advertisements are neither encrypted nor authenticated, so any radio can claim to be any device.
+
+The risk became tangible in 2023, when BLE “spam” applications for the Flipper Zero, a pocket-sized hardware multi-tool, began broadcasting forged proximity-pairing advertisements 
+[
+1
+]
+. Phones and laptops within range responded with a stream of pop-ups inviting the user to connect to headphones, televisions, or keyboards that did not exist. Such attacks need no pairing, no software exploit, and no knowledge of the victims; they use the protocol exactly as designed. Defending against them therefore falls largely to monitoring: intrusion detection systems (IDSs) that observe the advertising channels and flag abnormal traffic.
+
+Building and fairly comparing such detectors requires datasets that: (1) retain raw advertisements (not just application layer captures), including addresses, packet types, payloads, and channels. (2) The datasets must also contain attack traffic samples (labeled/unlabeled), alongside realistic benign traffic; and (3) must also reflect the heterogeneous mix of devices found in homes, offices, and hospitals. The security community, over the years, has released several IoT and Bluetooth datasets for anomaly detection, intrusion detection, and device behavior analysis 
+[
+2
+]
+. However, as we explain later in this work, most of these datasets were built for other goals such as localization, radio-frequency (RF) fingerprinting, or application-layer intrusion detection. Furthermore, they expose little data to enable detecting fraudulent traffic over the advertising layer.
+
+This article is written for researchers and practitioners who want to understand, measure, or detect BLE advertising attacks. Therefore, after presenting a brief overview of BLE-based advertising and how spam, spoofing, and flooding attacks manipulate it, the article discusses the main 
+Research Contributions (RC)
+ as follows:
+
+•
+
+RC1: 
+A comparative review of existing public BLE datasets, with guidance on which dataset is most suited for what type of research task.
+
+•
+
+RC2:
+ An open advertising-layer dataset collected in a heterogeneous environment with Android, iOS, and Windows hosts, ambient IoT devices, and a configurable spam attacker 
+[
+3
+]
+.
+
+•
+
+RC3:
+ Lessons learned from building the dataset and a first look at its traffic, followed by open research challenges.
+
+II 
+BLE Advertising in a Nutshell
+
+Fig. 1: 
+BLE advertising at a glance: a) the three advertising channels sit between the most common Wi-Fi channels; b) an advertiser repeats the same packet on all three channels once per advertising interval, and a spammer uses very short intervals; c) the fields of a legacy advertising packet that an attacker manipulates.
+
+BLE operates in the industrial, scientific and medical (ISM) band 2.4   GHz, divided into 40 channels of 2   MHz each 
+[
+4
+]
+. Three of them, namely, channels 37, 38, and 39 at 2402, 2426, and 2480   MHz, are reserved for advertising. They were placed around and between the most widely used Wi-Fi channels 1, 6, and 11, to limit interference (Fig. 
+1
+a). The other 37 channels carry data once two devices connect.
+
+Advertising events:
+ An advertiser transmits 
+advertising events
+. In each event, it sends the same packet to each advertising channel in turn (Fig. 
+1
+b). Events repeat once per 
+advertising interval
+, which, according to the specification, should range from 20-milliseconds (ms) to 10.24 seconds (s), plus a random delay of up to 10-ms so that neighboring advertisers do not collide repeatedly. Short intervals enable a device to be discovered quickly, but that costs energy and airtime, so battery-powered devices usually advertise less frequently, using intervals far exceeding the 20-ms minimum.
+
+Packet Types:
+ Each advertisement carries a protocol data unit (PDU) with a 2-byte header to indicate its type (Fig. 
+1
+c). Connectable advertisements (ADV_IND) invite any scanner to connect; non-connectable ones (ADV_NONCONN_IND) simply broadcast data, as beacons do; scannable ones (ADV_SCAN_IND) let a scanner ask for more data with a SCAN_REQ, which the advertiser answers with a SCAN_RSP. Bluetooth 5 added extended advertising, which moves most of the payload to secondary channels, but the legacy format in Fig. 
+1
+c remains ubiquitous for device discovery.
+
+Addresses and privacy:
+ 
+The header also says whether the advertiser address (AdvA), often loosely called the MAC address, is public, that is, a fixed identifier registered with the IEEE, or random. To prevent tracking, phones and many accessories use resolvable private addresses that change periodically (the specification recommends every 15 minutes) and that only previously bonded devices can link back to their owner. The mechanism that protects users also helps attackers: a spammer can pick a fresh random address for every packet, and a monitor cannot tell a new device from a new disguise.
+
+Payload:
+ Up to 31 bytes of advertising data (AdvData) carry typed fields such as the device name, service identifiers, and manufacturer-specific data. Vendors use manufacturer-specific data for proximity features such as Apple Continuity, Google Fast Pair, and Microsoft Swift Pair, which prompt the user to pair when a supported accessory comes close. The operating system reacts to these messages before any connection or authentication takes place.
+
+What an attacker controls:
+ Because no field is authenticated, an attacker with a programmable radio controls every field in Fig. 
+1
+c, which opens the door to four families of advertising-layer attacks:
+
+•
+
+Spam:
+ forged proximity-pairing messages trigger repeated pop-ups, resulting in degrading the usability and potentially luring users into pairing with an attacker-controlled device.
+
+•
+
+Spoofing:
+ replicated legitimate device’s address and payload lets an attacker impersonate a beacon, tracker, or sensor.
+
+•
+
+Flooding:
+ advertising at the 20 ms minimum from many random addresses consumes airtime on the advertising channels and inflates scanners’ device lists, which can slow the discovery of legitimate devices and consumes on board battery.
+
+•
+
+Tracking:
+ passive listeners can follow devices whose addresses or payloads remain stable over time.
+
+Each family leaves traces at the advertising layer: unusual packet rates, rapid address churn, payloads repeated across addresses, and atypical timing or channel patterns. Detecting such attacks requires data that keep these fields intact at the advertising layer.
+
+III 
+What Existing BLE Datasets Offer
+
+III-A
+ 
+Comparison Criterion & Relatedwork
+
+We reviewed six relevant and publicly available datasets that contain BLE or Bluetooth traffic, asking whether each preserves the advertising layer, includes attacks, and reflects a realistic device mix. Table 
+I
+ compares them in three categories framed as groups of rows. The first group describes
+
+What Was Recorded:
+the 
+protocols
+ covered; the 
+data type
+, ranging from signal-strength logs and aggregated statistics to raw radio samples, host event logs, and raw packets; the 
+protocol layer
+, from the physical layer through the link layer to the host controller interface (HCI); the 
+granularity
+, that is, what one record/sample represents (a periodic reading, an aggregate over a time window, a radio frame, a host event, or an over-the-air packet) and its time resolution; and the 
+attack types
+ present in the testbed. The comparison shows that only the AirTagged dataset and ours keep raw link-layer advertisements, one record per packet. The second group describes
+
+What Can Be Inspected
+in each record: device 
+addresses
+, 
+payloads
+, and the 
+advertising channel
+, each evaluated as fully available, partially, or not at all. The table shows, other than our dataset, only the AirTagged dataset contains all three details, which are crucial for spam, spoofing, and tracking analyses.
+
+The third group indicates the
+
+Supported Analyses
+by the dataset: which can be 
+denial-of-service (DoS)
+ and 
+spoofing
+ detection and device 
+fingerprinting
+ are marked as supported or not, while 
+attribution of traffic
+ to an attacker or to a behavioral signature is graded from low to high. Attack traffic appears in only three datasets, and ours is the only one that can track attacks leveraging the advertising layer. The following discussion briefly overviews each dataset followed by a detailed comparison, presented in Table. 
+I
+.
+
+TABLE I: 
+Comparison of relevant and public BLE datasets and the dataset presented in this article
+
+Feature
+
+BLEBeacon
+
+BlueTack
+
+SDR4IoT
+
+Bouaru et. al.
+
+CICIoMT2024
+
+AirTagged
+
+Our Dataset
+
+ 
+
+ 
+  
+What Was Recorded
+   
+ 
+
+ 
+  
+
+Protocol
+
+BLE
+
+BR/EDR + BLE
+
+BLE + Zigbee
+
+Bluetooth Classic
+
+BLE, Wi-Fi, MQTT
+
+BLE
+
+BLE
+
+  
+ 
+
+ 
+  
+
+Data type
+
+RSSI logs
+
+Aggregated statistics
+
+Raw IQ + demodulated
+
+Passive logs
+
+Protocol event logs
+
+Raw advertisements (PCAP, CSV)
+
+Raw advertisements (PCAPNG)
+
+  
+ 
+
+ 
+  
+
+Protocol layer
+
+Physical
+
+HCI + L2CAP (aggregated metrics)
+
+Physical
+
+Baseband/link (partial address, channel, SNR)
+
+HCI
+
+Link
+
+Link
+
+  
+ 
+
+ 
+  
+
+Granularity (record, resolution)
+
+Per reading (1 s)
+
+Aggregated (100 ms windows)
+
+Per frame (raw IQ)
+
+Per packet (sub-ms)
+
+Per event (ms)
+
+Per packet
+
+Per packet (µs)
+
+  
+ 
+
+ 
+  
+
+Attack types
+
+✗
+
+DoS, MITM, Bluesmack
+
+✗
+
+✗
+
+DoS
+
+✗
+
+Advertisement spam
+
+  
+ 
+
+ 
+
+ 
+
+ 
+  
+What Can Be Inspected
+   
+ 
+
+ 
+  
+
+Address visibility
+
+✗
+
+✗
+
+✗
+
+Partial (LAP only)
+
+Limited
+
+✓
+
+✓
+
+  
+ 
+
+ 
+  
+
+Payload inspection
+
+✗
+
+✗
+
+✗
+
+✗
+
+Partial
+
+✓
+
+✓
+
+  
+ 
+
+ 
+  
+
+Advertising channel index
+
+✗
+
+✗
+
+Via frequency
+
+✗(Classic channel only)
+
+✗
+
+✓
+
+✓
+
+  
+ 
+
+ 
+
+ 
+
+ 
+  
+Supported Analyses
+   
+ 
+
+ 
+  
+
+DoS detection
+
+✗
+
+✓
+
+✗
+
+✗
+
+✓
+
+✗
+
+✓
+
+  
+ 
+
+ 
+  
+
+Advertisement spoofing detection
+
+✗
+
+✗
+
+✗
+
+✗
+
+✗
+
+✗
+
+✓
+
+  
+ 
+
+ 
+  
+
+Device fingerprinting
+
+✗
+
+✗
+
+✓ (RF based)
+
+Limited
+
+Limited
+
+✓
+
+✓
+
+  
+ 
+
+ 
+  
+
+Attack attribution
+
+Low
+
+Moderate (role-based statistics)
+
+High (RF fingerprinting)
+
+Moderate (LAP + SNR + time)
+
+Low
+
+N/A (no attacks)
+
+High (payload signature; fixed address in short captures)
+
+  
+ 
+
+ 
+  
+
+Signature attribution
+
+Low
+
+Moderate (event patterns)
+
+Moderate (burst shape)
+
+Low–moderate (recurrence scoring)
+
+Moderate (GATT behavior types)
+
+Moderate (tracker-state patterns)
+
+High (spam rate + payload repetition)
+
+  
+ 
+
+ 
+  
+
+Use case
+
+Proximity and presence tracking
+
+IDS for IoMT devices
+
+RF fingerprinting and localization
+
+Covert device detection during exams
+
+Multi-protocol IoMT security
+
+Tracker detection and stalking analysis
+
+Air-interface spam/flood detection
+
+  
+ 
+
+ 
+
+BLEBeacon (2019)
+ was built for indoor localization and movement tracking. A month-long deployment of iBeacon tags and 32 Raspberry Pi receivers produced timestamped received signal strength indicator (RSSI) readings, beacon identifiers, and check-in/check-out events. It captures long-term presence patterns well, but it keeps only signal-strength metadata, with no advertisement types, payloads, or packet structure  
+[
+5
+]
+.
+
+BlueTack (2021)
+ targets intrusion detection in Bluetooth-enabled healthcare networks, covering both Bluetooth Classic and BLE. It contains more than 76 hours of traffic from three Internet of Medical Things (IoMT) devices, including denial-of-service (DoS), man-in-the-middle, and L2CAP flooding attacks. BLE traffic, however, is summarized into statistics over 100 ms windows (frame-length distributions, event counts, RSSI ranges). This suits classifier training but hides individual packets, headers, and addresses  
+[
+6
+]
+.
+
+SDR4IoT (2021)
+ offers in-phase and quadrature (IQ) recordings of BLE and Zigbee signals captured with a software-defined radio in the w-iLab.2 testbed, together with transmitter positions and angles. It is valuable for physical-layer fingerprinting and localization, but it carries no protocol identifiers and no malicious traffic  
+[
+7
+]
+.
+
+Bouaru et. al. (2024)
+ recorded passive Bluetooth captures made with Ubertooth One sniffers during five live examination sessions. The dense, realistic environment is attractive, but the data describes Bluetooth Classic activity; keeps only the lower address part rather than full addresses, and contains no attack related signatures 
+[
+8
+]
+.
+
+CICIoMT (2024)
+ is a multi-protocol collection covering BLE, Wi-Fi, and MQTT traffic from 40 real and simulated IoMT devices, with separate profiling and attack captures. Its BLE portion was recorded in a Faraday cage and centers on application-layer Generic Attribute Profile (GATT) interactions. Link-layer behaviors such as address randomization, advertisement types, and packet timing are largely absent, and device identities are generalized  
+[
+9
+]
+.
+
+AirTagged (2025)
+ is the closest dataset to ours in how it was captured. An nRF52840 sniffer recorded raw BLE advertisements on the three advertising channels, released as packet captures and CSV files: 13 million labeled packets over 200 hours from ten types of tracking device in states such as nearby, lost, and searching, recorded in a shielded setting, plus 588,021 unlabeled packets from a busy railway station. Addresses, PDU types, and payload fields are preserved, which makes the dataset well suited to tracker fingerprinting and stalking detection, but it contains no attack traffic  
+[
+10
+]
+.
+
+III-B
+ 
+Choosing The Right Dataset
+
+None of the available datasets combines raw advertisements, labeled attacks, and a noisy, heterogeneous environment, but each remains the best choice for some tasks. RSSI anomaly detection and beacon presence studies fit BLEBeacon; RF burst profiling and motion effects call for the IQ samples of SDR4IoT; host controller interface (HCI) and stack-abuse detection, as well as sequence models of application-layer exchanges, are best served by CICIoMT2024. Spam and flood detection, address spoofing, and payload-repetition analysis need the advertising-layer view that motivated the dataset described next.
+
+IV 
+An Advertising-Layer Testbed & Dataset
+
+Fig. 2: 
+Testbed and attack setup. Idle BLE devices (a thermometer, a speaker, and item trackers, one worn by a pet) broadcast normal advertisements. Three victim hosts (Android phone, Windows laptop, iOS tablet) receive them together with forged advertisements from the spam attacker, while an nRF52840 dongle passively captures all advertising traffic. Any programmable BLE radio can act as the attacker; whereas, Flipper Zero was used as an attacker for all the attack scenarios.
+
+We designed our testbed around four main goals including: device heterogeneity, realistic background noise, a controllable/dynamic attacker, and fully passive capture. Fig (Fig. 
+2
+), highlights the main components of our testbed, and we discuss each component briefly in the following discussion.
+
+Victim hosts:
+ Three co-located end-user devices represent the dominant consumer platforms: an Android smartphone (Samsung Galaxy S8), a Windows laptop (Dell Inspiron), and an iOS tablet (ninth-generation Apple iPad). All three were kept powered with Bluetooth enabled, so that the traffic reflects how each platform’s BLE stack behaves when exposed to spam/flooding packets.
+
+Ambient devices:
+ To reproduce the background of an IoT-rich environment, the testbed included idle BLE devices that advertise without being connected: a Bluetooth thermometer, a portable Bluetooth speaker, and two Apple AirTags attached to household pets, whose movement varies what the sniffer receives. Because captures took place in an open, non-shielded environment, advertisements from nearby devices outside our control are also present, as they would be in any real deployment.
+
+Attacker:
+ A Flipper Zero running a BLE spam application 
+[
+1
+]
+ acts as the adversary. It broadcasts forged advertisements that imitate legitimate proximity-pairing messages at a configurable interval between 20-ms and 200-ms, and it can randomize its address for every broadcast. The attacker has no prior knowledge of the number or type of devices nearby, as it would be the case in a real public-space attack. Note that the Flipper Zero is not the only one option for such attacks: an Android application or a software-defined radio such as the HackRF can play the same role, which is why Fig. 
+2
+ shows the attacker generically.
+
+Sniffer.
+ Traffic was recorded with a Nordic nRF52840 USB dongle running the nRF Sniffer for Bluetooth LE firmware 
+[
+11
+, 
+12
+]
+, feeding Wireshark through the nRF Sniffer plugin, which decodes each BLE packet. Every record preserves the timestamp, advertising channel, advertiser address, PDU type, and the full payload.
+
+IV-A
+ 
+The Dataset
+
+TABLE II: 
+Capture sessions in the released dataset
+
+ID
+
+Traffic
+
+Interval
+
+Attacker addr.
+
+Duration
+
+Packets
+
+Pkt/s
+
+Extended captures
+
+E1
+
+Spam
+
+100 ms
+
+Random
+
+5 h 50 m
+
+1,488,501
+
+70.8
+
+E2
+
+Spam
+
+100 ms
+
+Random
+
+5 h 30 m
+
+1,769,635
+
+89.3
+
+E3
+
+Benign
+
+–
+
+–
+
+12 h 22 m
+
+977,187
+
+21.9
+
+Short captures
+
+S1
+
+Benign
+
+–
+
+–
+
+1 h
+
+210,107
+
+58.1
+
+S2
+
+Spam
+
+20 ms
+
+Fixed
+
+1 h
+
+661,873
+
+183.2
+
+S3
+
+Spam
+
+100 ms
+
+Fixed
+
+1 h
+
+333,919
+
+91.8
+
+S4
+
+Spam
+
+100 ms
+
+Fixed
+
+1 h
+
+305,790
+
+84.2
+
+Total
+
+27 h 44 m
+
+5,747,012
+
+Duration: first to last captured frame. Pkt/s: mean captured rate over the session, attacker and ambient traffic combined.
+
+Our dataset consists of two capture families, listed in Table 
+II
+. The two families trade realism vs. ease of labeling.
+
+Extended captures:
+ These captures consist of three long sessions, totaling nearly 24 hours, provide long-term trends under realistic conditions. In the two attack sessions (E1 and E2), the attacker advertised every 100-ms and used a fresh random address for every advertising event. This is the stealthiest configuration, and most probably the one a real spammer would use. Whereas, a 12-hour benign session (E3) captured only ambient traffic.
+
+Short captures.
+ We also capture, four one-hour sessions to isolate one variable at a time. Address randomization was disabled, so every attacker packet can be attributed from its source address alone. The set comprises a benign baseline (S1), a maximal-disruption attack at the 20-ms protocol minimum (S2), and two conservatives, stealth-oriented attacks at 100-ms (S3 and S4). The 100-ms setting produces visible disruption to the hosts without saturating the channels.
+
+Furthermore, the dataset keeps the raw captures rather than derived features, leaving researchers free to engineer their own. The captures are released as Wireshark packet-capture (PCAP/PCAPNG) files on Mendeley Data under a Creative Commons Attribution (CC BY 4.0) license 
+[
+3
+]
+. The release also includes a step-by-step guide to rebuilding the testbed, so that others can extend the dataset with new devices or attack settings.
+
+V 
+Lessons Learned
+
+Fig. 3: 
+Traffic composition and address churn in each capture session, computed from the released captures. a) Mean captured packet rate, split into the attacker’s packets (identified by their forged payloads), the Windows laptop’s beacons, and all other frames, including frames that fail the CRC check. b) Median number of distinct advertiser addresses per minute (log scale).
+
+Building the dataset and analyzing its 5.7 million packets taught us six unique lessons that we believe apply to any advertising-layer security study. We discuss each lesson one by one, and request readers to use Fig. 
+3
+ as reference for the discussed stats in the following details.
+
+L1. The victim hosts are the loudest and least predictable neighbors:
+ In every session except E3, the Windows laptop’s periodic beacons alone contributed 25 to 27 packets per second, 45% of all traffic in the benign baseline S1. In E3 they are entirely absent, so E3 differs from E1 and E2 in its device mix, not only in the absence of an attack. The silence in E3 likely stems from the laptop being idle and asleep for most of the session rather than actively connected to any BLE devices. Simple IoT devices, by contrast, are steady: the thermometer sent 1.0 to 1.3 packets per second in every session. The practical consequence is a shortcut risk: a classifier trained to separate E3 from E1 and E2 can learn to detect the laptop rather than the attack. Benign and attack captures should share the same device mix, as sessions S1–S4 do, and dataset documentation should record which hosts were actively advertising.
+
+L2. Volume alone cannot catch a patient spammer:
+ The 20-ms attacker is hard to miss: it produced 124 packets per second, 68% of all traffic in S2 (Fig. 
+3
+a). At 100-ms, however, the attacker added only 27 to 28 packets per second in every session, the same as the laptop’s beacons (Fig. 
+3
+a). All of it is sent as non-connectable advertisements (ADV_NONCONN_IND), while connectable advertising from other devices showed no consistent change, at 15 to 23 packets per second across the short sessions with or without the attacker. Detectors built on advertising-frequency thresholds, such as MARC 
+[
+13
+]
+, are therefore poorly matched to detect this attack: a threshold based detector that flags a 100-ms spammer would also flag a laptop waking up. The attacker does betray itself instead through 
+who
+ is transmitting (Fig. 
+3
+b). With randomization, E1 and E2 show about 590 distinct addresses per minute, against 11 to 18 in every other session, because each advertising event carries a new address. With a fixed address, a single device claims to be an Apple, Google, Microsoft, and Samsung accessory in turn, which no benign device does. The header is also inconsistent: the spammer marks every address, even randomly generated ones, as public, whereas genuine public addresses are rare, at most five per session in our benign and fixed-address captures. The tool even names itself: in S2–S4 the Flipper Zero also advertises under its own device name.
+
+L3. Ground truth can come from the payload:
+ The attacker keeps no logs, and with randomization its address cannot label its packets. Its payloads can: the spam application cycles evenly through a fixed set of five or six payload formats, including forged proximity-pairing messages for Apple, Google Fast Pair, Microsoft Swift Pair, and Samsung devices. In S2–S4, a signature built from these formats matched the attacker’s fixed address packet for packet, with no false positives or negatives, and it flagged nothing in the benign sessions. Applied to E1 and E2, it attributes 40% and 31% of all frames to the attacker, with a new address every 101-ms, which confirms the 100-ms setting. Such labels are only as complete as the signature: they suit an off-the-shelf tool like ours, but a custom attacker can keep a track of transmission logs recorded at the source.
+
+L4. Check the capture before trusting it:
+ Two capture artifacts of a single sniffer shape every count. First, 1.4% to 6.3% of the frames in each session fail the Cyclic Redundancy Check (CRC). Raw captures keep them, and if they are not filtered out they invent devices: in S1 they inflate the number of distinct addresses from 91 to 2,581. Second, the nRF52840 has a single radio and listens on one channel at a time. It caught 95% to 97% of the attacker’s advertising events, but on average only 2.7 to 2.9 of the three copies in each event. Packet counts are therefore lower bounds; studies that need complete coverage should use three sniffers, each fixed to one advertising channel, with synchronized clocks.
+
+L5. Traffic tells only half the story:
+ The captures record what was on the air, not how the Android, iOS, and Windows hosts reacted. Windows devices filtered least effectively, allowing attack pop-ups through with minimal interruption. Android and Apple devices exhibited different host-side defense behavior: while initial pop-ups appeared as expected, sustained attack traffic triggered progressive platform filtering, rate-limiting subsequent pop-ups on a cooldown cycle. Logging host-side effects alongside the traffic would allow researchers to study and link detection performance with user impact.
+
+L6. Privacy risk is low, but it should be checked:
+ Captures in real environments include bystanders’ devices. In ours, the only device names on air belong to a thermometer, an air purifier, and a speaker, besides the attacker’s fake names; phones and tablets appear only under rotating private addresses, and the few public addresses belong to fixed devices such as the thermometer and the air purifier. We therefore release the captures unmodified, but datasets recorded in busier places should consistently pseudonymize bystander identifiers before release.
+
+VI 
+Open Challenges
+
+Newer advertising features:
+ All spam in our captures uses legacy non-connectable advertisements on the three primary channels. Extended and periodic advertising, the long-range coded physical layer, and broadcast audio move traffic onto secondary channels and new physical layers, which a sniffer listening only to channels 37–39 at the standard 1 Mb/s rate will capture in part or not at all. Future datasets will need capture/sniffing hardware that incorporate these features; otherwise, detectors trained on legacy traffic will miss to capture evading attack tactics.
+
+Shared benchmarks:
+ Lesson-1 (L1) showed that benign baselines can differ from attack captures in ways unrelated to the attack, tricking the classifier/detector into thinking that its not benign at all. Fair comparisons between detectors therefore require standard training and test splits, benign baselines collected with the same device mix as the attack captures, and consistent metrics such as detection delay and false alarms per hour. Raw captures, such as ours, can serve as foundational material for such a benchmark, but its splits and metrics need to be agreed on by the wider community in IoT domain.
+
+On-device detection:
+ Phones and home gateways already listen to the advertising channels, which makes them the obvious place to detect spam, but they must do so in real time and on a small energy budget. Simple features that can be updated packet by packet may be enough: in our captures, a randomizing spammer raised the number of distinct addresses from 11–18 to about 590 per minute. Stack-level monitors such as BlueSWAT 
+[
+14
+]
+ show that state-aware defenses can run on BLE devices themselves, but they target connection-based attacks. Extending them to connectionless advertising is still an open problem.
+
+Adaptive attackers:
+ We used an off-the-shelf tool as an attacker with fixed settings and gave itself away through address churn, mislabeled address types, and its own device name. A carefully orchestrated attack, on the other hand, could advertise at benign intervals, replay payloads recorded from real accessories, mark its addresses as random, and rotate them no faster than a phone does, leading to consume target device resources. Future detectors should be evaluated against attackers that adapt in these ways, in addition to fixed configurations like ours.
+
+Fig. 4: 
+The 2.4 GHz band outside the shielded enclosure while the spammer transmits every 20 ms, as observed using a TinySA Ultra handheld spectrum analyzer (hardware version v0.4.5.1.1): maximum hold (yellow), live sweep (green), and waterfall over time (bottom). Peaks mark the three BLE advertising channels; a Wi-Fi channel and a transmission on a BLE data channel are also visible. The spammer’s frequent bursts form a dense trail on channel 37 in the waterfall.
+
+Cross-layer evidence:
+ Combining packet captures with spectrum measurements, host logs, and RSSI-based localization may expose attackers that evade any single view. Alongside the packet captures, we recorded 15-minute sweeps of the 2.4 GHz band with a low-cost handheld spectrum analyzer (TinySA Ultra), both for single devices in a shielded enclosure and outside it. Fig. 
+4
+ shows that a 20-ms spammer stands out even in this simple view, as persistent activity on the three advertising channels next to Wi-Fi. A sweeping analyzer, however, samples each frequency only briefly: it misses many short packets from low-rate devices and cannot tell forged packets from genuine ones. Spectrum monitoring is therefore a cheap first alarm that complements, rather than replaces, packet capture.
+
+Although the learned lessons we discussed in details, provide a roadmap for designing future detection techniques, the detection, however, is only a stopgap. Until operating systems rate-limit proximity-pairing prompts and the protocol lets accessories authenticate the advertisements that trigger user-facing actions, monitoring the advertising layer remains the main defense against spam, and open, well-documented captures are needed to test it.
+
+VII 
+Conclusion
+
+BLE advertising is open by design, and inexpensive tools now enable anyone to exploit that openness. This article explained how advertising works and where spam, spoofing, and flooding attacks act on it. This article also reviewed what six public BLE datasets can and cannot support, and presented an open dataset of more than 5.7 million raw advertisement packets captured under benign and attack conditions on a heterogeneous testbed. Our analysis showed that a conservative spammer adds no more traffic than a single laptop’s beacons, yet it betrays itself through address churn, payloads no genuine device would send, and mislabeled address types, so detectors must reason about who is transmitting rather than how much. We hope that the dataset we made open and the lessons-learned from its analysis (as we discussed) in this paper will help the community build, evaluate, and benchmark advertising-layer defenses. Future extensions of this work will focus on broadening the attack scenarios, adding benign baselines with a controlled device mix and host-side ground truth, and deriving behavioral signatures from the captured traffic.
+
+Acknowledgment
+
+The authors used Opus 5.5 to assist with language editing and manuscript formatting. They carefully reviewed all the suggested changes/corrections, and take full responsibility for the final manuscript.
+
+References
+
+[1]
+
+F. Devices
+ (2023)
+
+Flipper zero documentation
+.
+
+Note: 
+https://docs.flipper.net/
+
+Cited by: 
+§I
+,
+
+§IV
+.
+
+[2]
+
+A. Martinez, U. Rauf, and F. Mohsen
+ (2025)
+
+Poster: ble-shield — a hybrid framework for threat identification in bluetooth low energy (ble) networks
+.
+
+In 
+WiSec ’25: Proceedings of the 18th ACM Conference on Security and Privacy in Wireless and Mobile Networks
+,
+
+New York, NY, USA
+, 
+pp. 294–295
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§I
+.
+
+[3]
+
+U. Rauf, A. Martinez, and F. Mohsen
+ (2026)
+
+Bluetooth low energy (ble) dataset: raw-capture for intrusion analysis
+.
+
+ 
+Mendeley Data
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+2nd item
+,
+
+§IV-A
+.
+
+[4]
+
+Bluetooth Special Interest Group
+ (2026)
+
+Bluetooth core specification version 6.3
+.
+
+Note: 
+https://bluetooth.com
+Adopted on May 5, 2026
+
+Cited by: 
+§II
+.
+
+[5]
+
+D. Sikeridis, I. Papapanagiotou, and M. Devetsikiotis
+ (2018)
+
+BLEBeacon: A real-subject trial dataset from mobile bluetooth low energy beacons
+.
+
+CoRR
+ 
+abs/1802.08782
+.
+
+External Links: 
+Link
+,
+
+1802.08782
+
+Cited by: 
+§III-A
+.
+
+[6]
+
+D. Unal
+ (2021)
+
+BlueTack
+.
+
+ 
+IEEE Dataport
+.
+
+Note: 
+https://dx.doi.org/10.21227/skhs-0b39
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§III-A
+.
+
+[7]
+
+A. Duque, M. Finet, T. Vial, and M. Humbert
+ (2021)
+
+SDR4IoT BLE & Zigbee RF dataset
+.
+
+ 
+Zenodo
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§III-A
+.
+
+[8]
+
+R. Bouaru, A. Peculea, B. Iancu, S. Buzura, E. Cebuc, and V. Dadarlat
+ (2024)
+
+Analysis of a bluetooth traffic dataset obtained during university examination sessions
+.
+
+Data
+ 
+9
+ (
+4
+).
+
+External Links: 
+Link
+,
+
+ISSN 2306-5729
+,
+
+Document
+
+Cited by: 
+§III-A
+.
+
+[9]
+
+S. Dadkhah, E. C. P. Neto, R. Ferreira, R. C. Molokwu, S. Sadeghi, and A. A. Ghorbani
+ (2024)
+
+CICIoMT2024: a benchmark dataset for multi-protocol security assessment in iomt
+.
+
+Internet of Things
+ 
+28
+, 
+pp. 101351
+.
+
+External Links: 
+ISSN 2542-6605
+,
+
+Document
+,
+
+Link
+
+Cited by: 
+§III-A
+.
+
+[10]
+
+K. O. E. Müller, S. Saxer, D. Schumm, W. Niu, B. Rodrigues, and B. Stiller
+ (2025)
+
+AirTagged: a dataset and processing framework for heterogeneous high-density IoT environments
+.
+
+In 
+Proc. 21st Int. Conf. Network and Service Management (CNSM)
+,
+
+Bologna, Italy
+.
+
+Cited by: 
+§III-A
+.
+
+[11]
+
+N. Semiconductor
+ (2024)
+
+NRF52840 dongle
+.
+
+Note: 
+https://docs.nordicsemi.com/bundle/ug_nrf52840_dongle/page/UG/nrf52840_Dongle/intro.html
+
+Cited by: 
+§IV
+.
+
+[12]
+
+Nordic Semiconductor
+ (2026)
+NRF sniffer usage overview
+(Website)
+
+External Links: 
+Link
+
+Cited by: 
+§IV
+.
+
+[13]
+
+M. Yaseen, W. Iqbal, I. Rashid, H. Abbas, M. Mohsin, K. Saleem, and Y. A. Bangash
+ (2019)
+
+MARC: a novel framework for detecting MITM attacks in eHealthcare BLE systems
+.
+
+Journal of Medical Systems
+ 
+43
+ (
+11
+), 
+pp. 324
+.
+
+External Links: 
+Document
+
+Cited by: 
+§V
+.
+
+[14]
+
+X. Che, Y. He, X. Feng, K. Sun, K. Xu, and Q. Li
+ (2024)
+
+BlueSWAT: a lightweight state-aware security framework for Bluetooth low energy
+.
+
+In 
+Proc. ACM SIGSAC Conf. Computer and Communications Security (CCS)
+,
+
+Salt Lake City, UT, USA
+.
+
+External Links: 
+Document
+
+Cited by: 
+§VI
+.
+

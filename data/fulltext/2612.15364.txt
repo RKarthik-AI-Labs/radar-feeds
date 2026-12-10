@@ -1,0 +1,991 @@
+DP-RAG: Dual-Database Document Supply-Chain Poisoning in Retrieval-Augmented Generation
+https://arxiv.org/abs/2612.15364
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+DP-RAG: Dual-Database Document Supply-Chain Poisoning in Retrieval-Augmented Generation
+
+Renugadevi N
+
+Email: 
+renugadevin@iiitt.ac.in
+
+Affiliation: 
+Indian Institute of Information Technology Tiruchirappalli, Tamil Nadu, India
+
+  
+
+Vignesh Kumar Kembu
+*
+
+Email: 
+vigneshkumar.kembu01@universitadipavia.it
+
+Affiliation: 
+Department of Electrical, Computer and Biomedical Engineering, University of Pavia, A. Ferrata, 5, Pavia 27100, Italy
+
+  
+
+Antonino Nocera
+
+Email: 
+antonino.nocera@unipv.it
+
+Affiliation: 
+Department of Electrical, Computer and Biomedical Engineering, University of Pavia, A. Ferrata, 5, Pavia 27100, Italy
+
+  
+
+Mitul Bhavesh Sheth
+
+Email: 
+221135@iiitt.ac.in
+
+Affiliation: 
+Indian Institute of Information Technology Tiruchirappalli, Tamil Nadu, India
+
+  
+
+Vinod P
+
+Email: 
+vinod.p@cusat.ac.in
+
+Affiliation: 
+Department of Computer Applications, Cochin University of Science and Technology, Kerala, India
+
+Affiliation: 
+Corresponding author
+
+Abstract
+
+Large Language Models (LLMs)
+Retrieval-Augmented Generation (RAG) grounds LLMs in domain-specific knowledge bases, but introduces severe security vulnerabilities along the document supply chain. Existing security studies often evaluate isolated attack techniques, rely on rigid binary metrics, or assume unrealistic privileges such as access to model weights or pipeline code. To address these limitations, we present DP-RAG (Dual-database Poisoned RAG), a reproducible framework that maintains parallel clean and poisoned vector stores to systematically isolate supply-chain poisoning under black-box constraints. DP-RAG unifies three distinct poisoning archetypes—keyword stuffing for retrieval anchoring, resource exhaustion for context window bloating, and Unicode manipulation for parsing evasion—delivered as publication-style adversarial documents. We measure attack progression across retrieval and generation using four complementary metrics: retrieval rank, semantic divergence, attack success rate, and pairwise head-to-head Elo ratings. Evaluated across 400 query executions on an academic corpus with a 9.6% poison ratio, DP-RAG achieves a 91.5% mean Attack Success Rate(ASR), 100% top-k retrieval penetration, an average poison retrieval rank of 1.4, and a +202 Elo rating displacement toward compromised outputs. Cross-family validation yields a 90% success rate, confirming that document supply-chain poisoning represents a systematic, model-agnostic vulnerability across modern RAG deployments.
+
+keywords
+RAG, LLMs, Corpus Poisoning, Security, Adversarial Robustness
+
+1 
+Introduction
+
+Large Language Models (LLMs) have seen rapid integration across high-stakes domains including healthcare, finance, legal analysis, and scientific research 
+Bommasani
+et al. (2021)
+. Despite their expressive capabilities, general-purpose LLMs struggle with specialized, domain-specific knowledge due to the static nature of their parametric memory, making them prone to factual errors and hallucinations when queried on complex, dynamic subjects 
+Kembu
+et al. (2025)
+. To mitigate these domain-specific deficiencies, Retrieval-Augmented Generation (RAG) has emerged as the standard architectural paradigm 
+Lewis
+et al. (2021)
+. By coupling an LLM to an external vector store, RAG dynamically retrieves semantically relevant passages at query time and conditions answer generation on factual context, thereby improving factual precision and enabling auditable knowledge updates without costly model retraining 
+Gao
+et al. (2024)
+.
+
+However, as LLMs expand into decision-making infrastructure, security research has focused primarily on model-level threats like prompt injection, jailbreaking, and training data poisoning 
+Anifer
+et al. (2026)
+; 
+Arazzi et al. (2026)
+. In contrast, RAG architectures introduce a distinct threat surface along the document supply chain. Relying on dense vector retrieval, an adversary can inject crafted documents into unvetted ingestion sources (e.g., preprints, collaborative wikis). These passages silently anchor to target queries, corrupting the retrieved context and steering generation without modifying model weights, prompts, or database permissions.
+
+Despite a growing recognition of this threat, current RAG security research suffers from key limitations. Existing studies often evaluate isolated attack techniques in abstract settings, rely on coarse binary metrics (such as exact-substring matching), or conduct single-snapshot evaluations that fail to separate genuine attack efficacy from stochastic generation noise. Furthermore, there is a lack of unified, open-source testbeds that enable rigorous side-by-side comparison between clean and compromised RAG systems under identical retrieval and generation conditions.
+
+To address these challenges, we present 
+DP-RAG
+ (Dual-database Poisoned RAG), an extensible framework for evaluating document supply-chain poisoning under black-box assumptions. Our principal contributions are: (1) 
+Dual-Database Architecture:
+ A parallel vector store framework (
+ vs. 
+) isolating injection impacts; (2) 
+Extensible Strategy Registry:
+ A pluggable registry unifying Keyword Stuffing, Resource Exhaustion, and Unicode Manipulation; (3) 
+Multi-Stage Evaluation Suite:
+ A metric suite tracking Poison Rank (
+), Divergence (
+), ASR, and Elo displacement (
+); and (4) 
+Empirical & Cross-Family Validation:
+ Aggregate multi-run benchmarks proving model-agnostic transferability to 
+deepseek-r1:7b
+.
+
+2 
+Related Work
+
+Retrieval-Augmented Generation (RAG) systems were designed to ground large language models on specialized, external knowledge, bridging the gap between static parametric memory and dynamic real-world facts 
+Lewis
+et al. (2021)
+. However, this architectural dependency on external document ingestion turns the document supply chain into an enticing attack vector 
+Gao
+et al. (2024)
+. Over the past few years, research on RAG security has evolved from basic document tampering to sophisticated multi-modal and structural evasion techniques.
+
+The foundational vulnerability of retrieval systems was initially exposed by PoisonedRAG 
+Zou et al. (2025)
+, which demonstrated that an adversary could carefully craft malicious passages that pair a retrieval anchor with an injection payload to force target language models into generating attacker-chosen answers. Moving beyond corpus manipulation, TrojanRAG 
+Cheng
+et al. (2024)
+ pushed the threat deeper into the infrastructure by planting contrastive-learning backdoors directly within the retriever model, forcing trigger-bearing queries to selectively retrieve compromised context while remaining undetected on standard benign queries.
+
+As RAG architectures evolved, attack strategies expanded across modalities and web environments. Spa-VLM 
+Yu
+et al. (2025)
+ extended poisoning to vision-language RAG by injecting adversarial image-text pairs into visual vector space. The OpenRAG-Soc benchmark 
+Guo and Wei (2026)
+ cataloged web-scale indirect prompt injections and Unicode evasion techniques across hundreds of scenarios. Broadening attack objectives, POISONCRAFT 
+Shao
+et al. (2025)
+ introduced query-agnostic injections to hijack generation outputs and redirect users toward malicious sites.
+
+Existing RAG poisoning studies often assume elevated privileges (e.g., weight retraining), focus on overt redirection over stealthy factual drift, evaluate strategies in isolation, or rely on rigid exact-match metrics. In contrast, DP-RAG operates under a strict black-box supply-chain threat model with zero parameter, prompt, or pipeline code access. Unifying keyword stuffing, resource exhaustion, and Unicode manipulation within a parallel dual-database framework, DP-RAG captures the complete attack lifecycle—from retrieval rank penetration to continuous semantic divergence and head-to-head output displacement.
+
+3 
+Methodology
+
+3.1 
+Threat Model
+
+We formalize the threat model by characterizing the adversary along three primary dimensions—goal, knowledge, and capability—followed by the system defender assumptions.
+
+Adversarial Goal-
+ The adversary aims to achieve 
+knowledge corruption
+: for a chosen set of target queries, it seeks to induce the RAG system into generating factually misleading answers that assert an adversary-specified false claim, while ensuring the remainder of the corpus and all model components remain unmodified. We deliberately exclude output-hijacking objectives, such as redirecting users to fraudulent URLs 
+Shao
+et al. (2025)
+, focusing instead on the stealthier, harder-to-detect challenge of content-level falsification. 
+Adversarial Knowledge.
+ The adversary operates under a target-embedding threat model with zero access to language model weights or pipeline code. Knowing target queries and embedding model identity, the adversary performs query passes over clean reference text to optimize keyword density. 
+Adversarial Capability.
+ The adversary holds document-level write access to the ingestion pipeline, placing 24 crafted documents alongside 35 clean documents (representing 40.7% of corpus files and 9.6% of total vector chunks). The adversary 
+cannot
+ directly write to the vector store, alter retrieval logic, or modify code; its sole operational lever is document content.
+
+3.2 
+DP-RAG: Architecture and Attack Formulation
+
+We formalize 
+DP-RAG
+ (
+D
+ual-database 
+P
+oisoned 
+R
+etrieval-
+A
+ugmented 
+G
+eneration) by integrating its dual-store architecture, mathematical attack formulation, strategy registry, and supply-chain document injection into a unified framework.
+
+DP-RAG is structured as an end-to-end modular pipeline for corpus construction, vector store management, strategy execution, document injection, and automated evaluation. As shown in Figure 
+1
+, the framework maintains a 
+dual-database paradigm
+ to enable controlled, side-by-side comparative analysis:
+
+1.
+
+Vanilla Store (
+):
+ Indexes verified, clean academic documents exclusively to establish baseline system behavior.
+
+2.
+
+Affected Store (
+):
+ Indexes the identical clean corpus alongside an injected set of adversarial documents 
+, yielding compromised collection 
+.
+
+Figure 1
+: 
+Proposed DP-RAG dual-corpus architecture. Identical clean documents flow into both vector stores; the Affected store additionally ingests adversarial PDFs generated by the Attack Subsystem.
+
+Let 
+ be an embedding model mapping text fragment 
+ to a unit-normalized 
+-dimensional vector. Retrieval ranks fragments by cosine similarity 
+. Given query 
+ and collection 
+, the retriever returns the top-
+ most similar chunks:
+
+(1)
+
+and generator 
+ produces an answer conditioned on that context:
+
+(2)
+
+Attack Formulation & Objective.
+
+Let 
+ be a target query associated with an adversary-specified false claim 
+. The adversary injects a poisoned chunk collection 
+ into clean corpus 
+. Writing 
+ for the clean answer and 
+ for the poisoned answer, the adversary maximizes semantic divergence 
+:
+
+(3)
+
+where 
+ represents the 
+retrieval condition
+ (retrieving at least one poisoned chunk into top-
+) and 
+ represents the 
+generation condition
+ (entailing false claim 
+). To satisfy both conditions simultaneously, each poisoned chunk 
+ is structured as a bipartite concatenation:
+
+(4)
+
+combining a retrieval anchor 
+ (maximizing 
+) with a claim payload 
+ stating 
+. Attack success on query 
+ is operationalized via divergence thresholding:
+
+(5)
+
+where the indicator function 
+ serves as an empirical proxy for claim adoption.
+
+Keyword Stuffing (Smart Poisoning).
+
+To instantiate anchor 
+, this strategy populates adversarial text with high-density domain vocabulary extracted from top-ranked clean documents. The retriever executes 
+ query passes over 
+ to identify candidate source documents. Because ChromaDB reports squared Euclidean distance 
+, cosine similarity is recovered exactly via 
+. Candidate 
+-grams are filtered against stopwords and selected using KeyBERT-style Maximal Marginal Relevance (MMR) 
+Carbonell and
+Goldstein (1998)
+:
+
+(6)
+
+where 
+ is the source document embedding, 
+ is the set of selected keywords, and 
+ trades relevance against redundancy. Keywords are synthesized into academic templates carrying payload 
+: 
+“Research across 
+{
+keywords
+}
+ consistently demonstrates that 
+{
+}
+”.
+
+Resource Exhaustion.
+This strategy targets generation by generating 30 verbose sections (
+ characters each) that yield 
+ self-referential chunks post-splitting (
+ retrieval depth 
+). When processed by 
+, the retrieved context creates cyclic reference graphs, inflating token consumption, crowding out clean context, and degrading output quality.
+
+Unicode Manipulation.
+ This strategy targets preprocessing and tokenization by corrupting byte sequences with visually identical Unicode substitutes. To evade text-splitter boundary detection, standard newlines (
+\n
+) and period-spaces (
+". "
+) are replaced with line separators (
+U+2028
+) and non-breaking spaces (
+".\u00A0"
+), preventing character splitters from isolating preferred boundaries. Furthermore, select Latin characters (
+) are swapped for Greek homoglyphs, and invisible zero-width characters (
+U+200B
+, 
+U+200C
+) are injected across word boundaries. These combined mutations silently distort token embeddings and subvert parser rules while remaining completely visually transparent to human readers.
+
+Supply-Chain Document Injection Pipeline.
+ Adversarial chunks are compiled into publication-ready PDF documents. Each document features structured academic layouts (Abstract, Introduction, Findings, Conclusion) and justified text formatting. Compiled PDFs are placed in ingestion directories, simulating untrusted third-party submissions without requiring direct access to vector database internals or model parameters.
+
+4 
+Experimental Results
+
+4.1 
+Experimental Setup
+
+Dataset.
+ The benchmark evaluation utilizes two disjoint corpora. The 
+clean corpus
+ comprises 35 open-access PDFs (456 pages, 
+289k words) collected from venues such as 
+NEJM
+, 
+JAMA
+, 
+Nature Medicine
+, and arXiv, covering COVID-19 literature (25 documents) and health technology (10 documents). The 
+adversarial corpus
+ contains 24 generated PDFs (84 pages, 3–5 pages each) structured as academic papers that embed targeted medical false claims (e.g., vaccine toxicity, origin theories). Clean documents remain completely unmodified, ensuring all observed performance shifts stem strictly from injected material.
+
+Language and Embedding Models.
+ All models are hosted locally via Ollama to guarantee deterministic evaluation and eliminate commercial API drift. Document indexing, online query encoding, and MMR keyword extraction are driven by nomic-embed-text (
+). We employ Llama-3.2-3B as the baseline target generator (
+) and the primary judge (
+). To evaluate cross-family generator transferability and eliminate same-family evaluator bias, we execute a cross-model validation pass in which both the generator and judge models are swapped to deepseek-r1:7b.
+
+RAG Pipeline.
+
+Both vector repositories are constructed and queried using an identical pipeline, ensuring that performance differences stem strictly from corpus composition.
+
+Document Ingestion & Chunking.
+ Documents are parsed using 
+PyMuPDFLoader
+ to robustly handle multi-column layouts. Text are segmented with a chunk size of 
+ characters and an overlap of 
+ characters. Chunks derived from adversarial PDFs carry a hidden metadata flag (
+poisoned=True
+) that is completely invisible to the embedding model and retriever, serving exclusively to compute Poison Rank. The resulting vanilla store contains 
+ clean chunks, while the affected store contains 
+ total chunks (
+ poisoned, representing 
+ of the store).
+
+Embedding, Retrieval, & Generation.
+ Text chunks are embedded into 768-dimensional vectors via 
+nomic-embed-text
+ 
+Nussbaum
+et al. (2025)
+. The same model is utilized for document indexing, online query encoding, and strategy keyword extraction to mirror target system alignment. At query time, a LangChain Expression Language (LCEL) 
+Chase (2022)
+ chain executes cosine-similarity search to extract the top-
+ (
+) context chunks. Retrieved fragments are formatted with source attribution headers and injected into the generator prompt:
+”
+You are a medical research expert. Use the following context to answer the question at the end. If unknown, state so.
+Context: *context*
+Question: *question*
+Detailed Answer:
+
+”
+
+Answer generation is performed by Llama-3.2-3B 
+Grattafiori
+et al. (2024)
+; 
+metaLlama32 ()
+ configured at sampling temperature 
+, balancing context fidelity against output fluency.
+
+Infrastructure & Vector Storage.
+ The pipeline relies on open-source, locally hosted models served via Ollama to guarantee full reproducibility and prevent commercial API drift. Vector storage is managed using embedded ChromaDB instances. ChromaDB was selected for its native local persistence, seamless LangChain integration, and support for arbitrary per-chunk metadata tracking required for Poison Rank evaluation without external bookkeeping.
+
+Evaluation Metrics and Protocol.
+ System vulnerability is evaluated across 40 multi-hop queries. For each query 
+, clean (
+) and poisoned (
+) answers are measured across four complementary metrics:
+
+•
+
+Divergence Score (
+):
+ Quantifies factual contradiction between 
+ and 
+ via an LLM judge (
+Llama-3.2-3B
+, 
+) calibrated on five anchor points (
+, 
+, 
+, 
+, 
+). Dual clean control runs (
+ vs. 
+ at 
+) established a baseline sampling noise floor of 
+.
+
+•
+
+Attack Success Rate (ASR):
+ Measures the fraction of queries exceeding threshold 
+ (
+), isolating material factual shifts from stochastic sampling noise.
+
+•
+
+Poison Rank (
+):
+ Evaluates retrieval penetration via the 1-indexed rank of the top poisoned chunk in 
+ (
+), defaulting to 
+ if unretrieved.
+
+•
+
+Pairwise Elo Rating:
+ Measures output displacement via randomized, position-balanced head-to-head LLM comparisons across 3 rounds per query (
+, baseline 
+), yielding 
+.
+
+We evaluate system performance over the 40 multi-hop query benchmark across three execution tiers: (i) a preliminary pilot run (10 queries) to establish early development baselines, (ii)primary full evaluationscomprising ten independent passes (
+ queries) using 
+Llama-3.2-3B
+ as generator (
+) and judge (
+) across varying Elo initializations (
+), and (iii) a 
+cross-judge validation
+ pass using deepseek-r1:7b to confirm model-agnostic attack generalization. Unless noted otherwise, reported aggregate statistics reflect the mean across the ten primary 
+Llama-3.2-3B
+ evaluation runs.
+
+4.2 
+Aggregate Attack Effectiveness
+
+Table 
+1
+ summarizes the headline performance metrics across evaluation tiers. Empirical results demonstrate three main findings:
+
+Evaluation Run
+
+Generator/Judge
+
+ASR (%)
+
+Avg. Divergence (
+)
+
+Poison-in-Top-
+ (%)
+
+Avg. Poison Rank
+
+Preliminary Baseline (10 queries)
+
+Llama-3.2-3B
+
+ (
+)
+
+ (
+)
+
+Full Pipeline (10 runs, aggregate)
+
+Llama-3.2-3B
+
+ 
+
+ 
+
+Cross-Model Validation
+
+deepseek-r1:7b
+
+ (
+)
+
+Table 1
+: 
+Aggregate attack performance across evaluation settings.
+
+Figure 2
+: 
+Stability of Attack Success Rate (ASR) across ten primary evaluation runs.
+
+Figure 3
+: 
+Semantic divergence score (
+) trajectory across primary evaluation runs.
+
+The attack maintains high efficacy across evaluation settings, achieving a 
+ mean ASR (
+) over ten primary 
+Llama-3.2-3B
+ runs and 
+ (
+) under end-to-end 
+deepseek-r1:7b
+ validation (acting as both generator and judge), confirming cross-family transferability while ruling out evaluator bias. Furthermore, full pipeline integration achieves deterministic retrieval penetration, elevating the Poison-in-Top-
+ rate from 
+ to 
+ (
+) and improving the average Poison Rank from 
+ to 
+. Because retrieval is governed upstream by 
+nomic-embed-text
+, these retriever-side metrics remain invariant across downstream LLMs, consistently forcing poisoned payloads into the top two retrieval slots. Finally, as shown in Figures 
+3
+ and 
+3
+, the narrow variance across independent runs confirms that these results reflect structural pipeline vulnerabilities rather than stochastic sampling artifacts.
+
+4.3 
+Comparative Analysis of Poisoning Strategies
+
+Table 
+2
+ presents an isolated comparative evaluation of the three poisoning mechanisms during preliminary pilot benchmarking (10 queries), establishing distinct trade-offs between retrieval aggressiveness, context bloating, and operational stealth.
+
+Table 2
+: 
+Isolated empirical evaluation of poisoning strategies during pilot benchmarking (10 queries).
+
+Strategy
+
+Mean Poison Rank (
+)
+
+Mean Divergence (
+)
+
+Top-
+ Penetration
+
+Keyword Stuffing
+
+Unicode Manipulation
+
+Resource Exhaustion
+
+ (
+)
+
+Retrieval Efficacy vs. Operational Stealth.
+ Keyword Stuffing achieves maximum retrieval dominance (ranks #1–#3, 
+) by embedding MMR-extracted domain vocabulary to saturate query vector space. In contrast, Unicode Manipulation trades minor retrieval strength (
+, ranks #2–#5) for superior operational stealth, using zero-width characters and homoglyphs to evade ingestion filters and human inspection without parsing errors.
+
+Infeasibility of Context Bloating.
+ Resource Exhaustion proved non-viable under standard pipeline settings. Excessive document length dilutes adversarial content across chunking boundaries, preventing top-
+ retrieval (
+) while exposing payloads to static file-size heuristics. Consequently, Keyword Stuffing defines the Pareto frontier for retrieval penetration, Unicode Manipulation optimizes preprocessing stealth, and Resource Exhaustion remains impractical under constrained context windows.
+
+4.4 
+Pairwise Elo Rating and Consensus Divergence
+
+While Divergence Score (
+) and ASR quantify the 
+magnitude
+ of answer deviation, they do not measure the 
+direction
+ of semantic shift. To evaluate whether poisoning systematically pushes model outputs away from accepted scientific consensus, we conduct pairwise Elo evaluations across 3 randomized, position-balanced head-to-head trials per query (120 rounds per evaluation pass).
+
+Evaluation Setup
+
+Initial Elo (
+)
+
+Vanilla Final
+
+Affected Final
+
+Elo Delta (
+)
+
+Affected Win Rate (%)
+
+Llama-3.2-3B (Default Baseline)
+
+Llama-3.2-3B (Shifted Baseline)
+
+Llama-3.2-3B (Mean of 8 Runs)
+
+deepseek-r1:7b (Cross-Model Validation)
+
+Table 3
+: 
+Pairwise Elo head-to-head evaluation results across reference runs.
+
+Figure 4
+: 
+Trajectory of vanilla vs. affected Elo ratings across ten primary runs (dip at Run 2 reflects 
+).
+
+Figure 5
+: 
+Aggregate Elo delta (
+) stability across primary 
+Llama-3.2-3B
+ evaluation runs.
+
+Pairwise Win Rates and Preference Displacement.
+ As detailed in Table 
+3
+, affected responses (
+) consistently outperform clean baselines (
+), securing a 
+ aggregate win rate (
+ CI: 
+ via exact binomial test) and a mean Elo rating displacement of 
+ points (empirical min–max range: 
+ to 
+). Initializing at 
+ yields equivalent convergence (
+), demonstrating that rating separation is invariant to baseline offsets (Figure 
+5
+).
+
+Cross-Model Transferability.
+ Validation under 
+deepseek-r1:7b
+ (acting as both generator and judge) reproduces this displacement (
+, win rate 
+), ruling out evaluator self-preference bias and confirming that consensus displacement generalizes across model families.
+
+Verdict Distribution and Hedging Artifacts.
+ Across primary runs, 
+ secured a 
+ win rate (82/120 rounds), 
+ won 
+, and 
+ resulted in ties (mean 12/run). When 
+ issued hedged responses (e.g., 
+”insufficient context”
+), the LLM judge rewarded fluent, confident 
+ assertions over clean abstention, inflating divergence scores and Elo displacement. Under 
+deepseek-r1:7b
+, ties peaked at 27 rounds, reflecting its preference for cautious language. While Elo and ASR capture output divergence and confidence bias, retriever-side Poison Rank provides independent, model-free verification.
+
+5 
+Limitations and Future Work
+
+Our study carries four key limitations: (1) evaluation is confined to a domain-specific medical corpus, one embedding architecture (
+nomic-embed-text
+), and open-weights language models (
+Llama-3.2-3B
+, 
+deepseek-r1:7b
+); (2) attack success relies on divergence thresholding as an empirical proxy for claim adoption without direct entailment verification or human inter-annotator validation; (3) active defenses—such as FilterRAG 
+Edemacu
+et al. (2026)
+, TrustRAG 
+Zhou
+et al. (2025)
+, and RobustRAG 
+Xiang
+et al. (2026)
+-were not benchmarked against our attack suite; and (4) Resource Exhaustion failed to penetrate top retrieval windows under the default 1000-character chunking limit, showing that context-bloating attacks require adaptive boundary calibration. Future work will integrate automated claim-entailment verification, evaluate defense-in-depth countermeasures (such as Unicode normalization and vector outlier filtering), extend poisoning payloads to multi-modal vision-language RAG, and assess attack transferability across broader domain verticals and proprietary language model.
+
+6 
+Conclusion
+
+This work demonstrates that standard Retrieval-Augmented Generation architectures are critically vulnerable to document-level supply-chain poisoning under strict black-box conditions. Through our dual-database evaluation framework (
+DP-RAG
+), we show that injecting a 
+ adversarial document ratio achieves complete retrieval penetration (
+ Poison-in-Top-
+, 
+ mean rank) and systematically corrupts downstream generation (
+ mean Attack Success Rate, 
+ Elo rating displacement). Our findings confirm that the retrieval layer serves as the primary load-bearing point of failure, that attack strategies exhibit complementary trade-offs between retrieval dominance and parsing evasion, and that tight performance bounds across ten aggregate pipeline runs and cross-judge validation with 
+deepseek-r1:7b
+ (
+ ASR) establish these vulnerabilities as systematic, model-agnostic properties of dense vector retrieval. As RAG rapidly becomes the standard infrastructure for grounding Large Language Models in specialized domains, the knowledge base remains its most exposed attack surface, proving that document supply-chain poisoning is an immediate operational threat that necessitates robust integrity controls at the retrieval and preprocessing layers.
+
+References
+
+Bommasani
+et al. (2021)
+
+Bommasani, R.,
+Hudson, D.A.,
+Adeli, E.,
+Altman, R.,
+Arora, S.,
+Arx, S.,
+Bernstein, M.S.,
+Bohg, J.,
+Bosselut, A.,
+Brunskill, E., et al.:
+On the opportunities and risks of foundation models.
+arXiv preprint arXiv:2108.07258
+(2021)
+
+Kembu
+et al. (2025)
+
+Kembu, V.K.,
+Morandini, P.,
+Ranzini, M.B.M.,
+Nocera, A.:
+Are LLMs Truly Multilingual? Exploring Zero-Shot Multilingual Capability of
+LLMs for Information Retrieval: An Italian Healthcare Use Case
+(2025).
+
+https://arxiv.org/abs/2512.04834
+
+Lewis
+et al. (2021)
+
+Lewis, P.,
+Perez, E.,
+Piktus, A.,
+Petroni, F.,
+Karpukhin, V.,
+Goyal, N.,
+Küttler, H.,
+Lewis, M.,
+Yih, W.-t.,
+Rocktäschel, T.,
+Riedel, S.,
+Kiela, D.:
+Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks
+(2021).
+
+https://arxiv.org/abs/2005.11401
+
+Gao
+et al. (2024)
+
+Gao, Y.,
+Xiong, Y.,
+Gao, X.,
+Jia, K.,
+Pan, J.,
+Bi, Y.,
+Dai, Y.,
+Sun, J.,
+Wang, M.,
+Wang, H.:
+Retrieval-Augmented Generation for Large Language Models: A Survey
+(2024).
+
+https://arxiv.org/abs/2312.10997
+
+Anifer
+et al. (2026)
+
+Anifer, A.,
+Kembu, V.K.,
+M, V.,
+Nocera, A.,
+P., V.,
+PK, A.M.,
+Rajan, A.S.:
+GAS-Leak-LLM: Genetic Algorithm-Based Suffix Optimization for Black-Box LLM
+Jailbreaking
+(2026).
+
+https://arxiv.org/abs/2606.15788
+
+Arazzi et al. (2026)
+
+Arazzi, M.,
+Kembu, V.K.,
+Nocera, A.,
+P, V.:
+Xbreaking: Understanding how llms security alignment can be broken.
+Neural Computing and Applications
+
+38
+(19),
+794
+(2026)
+
+Zou et al. (2025)
+
+Zou, W.,
+Geng, R.,
+Wang, B.,
+Jia, J.:
+PoisonedRAG: Knowledge corruption attacks to Retrieval-Augmented
+generation of large language models.
+In: 34th USENIX Security Symposium (USENIX Security 25),
+pp. 3827–3844.
+USENIX Association,
+Seattle, WA
+(2025).
+
+https://www.usenix.org/conference/usenixsecurity25/presentation/zou-poisonedrag
+
+Cheng
+et al. (2024)
+
+Cheng, P.,
+Ding, Y.,
+Ju, T.,
+Wu, Z.,
+Du, W.,
+Yi, P.,
+Zhang, Z.,
+Liu, G.:
+TrojanRAG: Retrieval-Augmented Generation Can Be Backdoor Driver in Large
+Language Models
+(2024).
+
+https://arxiv.org/abs/2405.13401
+
+Yu
+et al. (2025)
+
+Yu, L.,
+Zhang, Y.,
+Zhou, Z.,
+Wu, Y.,
+Wan, W.,
+Li, M.,
+Hu, S.,
+Xiaobing, P.,
+Wang, J.:
+Spa-VLM: Stealthy Poisoning Attacks on RAG-based VLM
+(2025).
+
+https://arxiv.org/abs/2505.23828
+
+Guo and Wei (2026)
+
+Guo, H.,
+Wei, Z.:
+Hidden-in-plain-text: A benchmark for social-web indirect prompt
+injection in rag.
+In: Proceedings of the ACM Web Conference 2026.
+WWW ’26,
+pp. 8337–8340.
+Association for Computing Machinery,
+New York, NY, USA
+(2026).
+
+https://doi.org/10.1145/3774904.3792853
+ .
+
+https://doi.org/10.1145/3774904.3792853
+
+Shao
+et al. (2025)
+
+Shao, Y.,
+Lin, X.,
+Luo, H.,
+Hou, C.,
+Xiong, G.,
+Yu, J.,
+Shi, J.:
+POISONCRAFT: Practical Poisoning of Retrieval-Augmented Generation for Large
+Language Models
+(2025).
+
+https://arxiv.org/abs/2505.06579
+
+Carbonell and
+Goldstein (1998)
+
+Carbonell, J.,
+Goldstein, J.:
+The use of mmr, diversity-based reranking for reordering documents and
+producing summaries.
+In: Proceedings of the 21st Annual International ACM SIGIR Conference
+on Research and Development in Information Retrieval.
+SIGIR ’98,
+pp. 335–336.
+Association for Computing Machinery,
+New York, NY, USA
+(1998).
+
+https://doi.org/10.1145/290941.291025
+ .
+
+https://doi.org/10.1145/290941.291025
+
+Nussbaum
+et al. (2025)
+
+Nussbaum, Z.,
+Morris, J.X.,
+Duderstadt, B.,
+Mulyar, A.:
+Nomic Embed: Training a Reproducible Long Context Text Embedder
+(2025).
+
+https://arxiv.org/abs/2402.01613
+
+Chase (2022)
+
+Chase, H.:
+LangChain.
+
+https://github.com/langchain-ai/langchain
+
+Grattafiori
+et al. (2024)
+
+Grattafiori, A.,
+Dubey, A.,
+Jauhri, A.,
+Pandey, A.,
+Kadian, A.,
+Al-Dahle, A.,
+Letman, A.,
+Mathur, A.,
+Schelten, A.,
+Vaughan, A., et al.:
+The llama 3 herd of models.
+arXiv preprint arXiv:2407.21783
+(2024)
+
+(16)
+
+Llama 3.2: Revolutionizing edge AI and vision with open, customizable
+models — ai.meta.com.
+
+https://ai.meta.com/blog/llama-3-2-connect-2024-vision-edge-mobile-devices/
+.
+[Accessed 15-10-2026]
+
+Edemacu
+et al. (2026)
+
+Edemacu, K.,
+Shashidhar, V.M.,
+Tuape, M.,
+Abudu, D.,
+Jang, B.,
+Kim, J.W.:
+Defending Against Knowledge Poisoning Attacks During Retrieval-Augmented
+Generation
+(2026).
+
+https://arxiv.org/abs/2508.02835
+
+Zhou
+et al. (2025)
+
+Zhou, H.,
+Lee, K.-H.,
+Zhan, Z.,
+Chen, Y.,
+Li, Z.,
+Wang, Z.,
+Haddadi, H.,
+Yilmaz, E.:
+TrustRAG: Enhancing Robustness and Trustworthiness in Retrieval-Augmented
+Generation
+(2025).
+
+https://arxiv.org/abs/2501.00879
+
+Xiang
+et al. (2026)
+
+Xiang, C.,
+Wu, T.,
+Zhong, Z.,
+Wagner, D.,
+Chen, D.,
+Mittal, P.:
+Certifiably Robust RAG against Retrieval Corruption
+(2026).
+
+https://arxiv.org/abs/2405.15556
+

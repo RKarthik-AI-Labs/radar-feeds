@@ -1,0 +1,3285 @@
+Learning-Free Attribute Hypergraphs for Relational Retrieval
+https://arxiv.org/abs/2612.15128
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Learning-Free Attribute Hypergraphs for 
+
+Relational Retrieval
+
+Tsuyoshi Yamashita
+
+  
+
+Andrew Shin
+
+  
+
+Kunitake Kaneko
+
+†
+†
+thanks: 
+This work was conducted as joint research between Keio University and Dai Nippon Printing Co., Ltd. (DNP).
+†
+†
+thanks: 
+T. Yamashita and A. Shin contributed equally to this work.
+†
+†
+thanks: 
+T. Yamashita, A. Shin, and K. Kaneko are with the Faculty of Science and Technology, Keio University, Yokohama, Japan (e-mail: tullys@inl.ics.keio.ac.jp; shin@inl.ics.keio.ac.jp; kaneko@inl.ics.keio.ac.jp).
+
+Abstract
+
+Graph neural networks (GNNs) are the default for relational retrieval, such as prior-art search and recommendation, but they need labeled training data and retraining whenever the data change. We study a learning-free alternative. Items are vertices of a hypergraph whose hyperedges are shared attribute values or interactions—terms, classification codes, applicants, past citations, readers, tags, or visitors—and candidates are ranked by simple scoring functions on this hypergraph: a weighted random walk with restart, its exact one-step transition, or BM25. Nothing is trained; a few settings are tuned, on validation queries where available. In three main experiments the best learning-free scorer matches or exceeds a GNN: on 164,075 Japanese patents it reaches the recall of a supervised GNN for cut-offs up to 100 once applicant, attorney, and IPC hyperedges are added; on Goodbooks book recommendation the one-step scorer exceeds LightGCN by 4.5 points of Recall@20 (95% CI 3.7–5.3); on Gowalla location recommendation it reaches 18.5%, comparable to the published LightGCN (18.3%). An in-depth analysis of PubMed citation recommendation delineates where the approach does not apply: for new papers connected to the corpus only through 500 vocabulary words, GraphSAGE leads by 7.2 points, and by 4.7 points even when new papers keep half of their citation links, although the best learning-free scorer then switches from BM25 to the random walk. Elsewhere, wherever all three scorers were compared, the one-step or BM25 scorer matched or beat the walk. Attribute hypergraphs are thus a practical learning-free basis when relevance is carried by shared relational structure.
+
+Index Terms: 
+Hypergraph, learning-free retrieval, personalized PageRank, random walk with restart, recommender systems, patent retrieval, prior-art search, graph neural networks, cold start.
+
+I 
+Introduction
+
+Many retrieval problems are relational. A patent examiner searching for prior art looks for documents that share technical vocabulary, classification codes, and applicants with a new application; a book or location recommender looks for items that share readers, tags, or visitors with what a user already likes. Graph neural networks (GNNs) have become the default model for such problems, from GNN-based prior-art search 
+[
+1
+, 
+2
+]
+ to graph-convolutional recommenders such as NGCF and LightGCN 
+[
+3
+, 
+4
+]
+. GNNs are accurate, but they carry structural costs. They need relevance labels, such as past examiner citations or user interactions, to train on. Any new data source, such as a new metadata field or a new batch of items, requires another round of training. Their embedding distances give users little to inspect when asking 
+why
+ an item was retrieved. And training them is a substantial computational job.
+
+There is reason to doubt that this machinery is always needed. In recommendation, carefully tuned neighborhood methods have repeatedly been found to match recent neural models 
+[
+5
+]
+, and random-walk recommenders without learned parameters remain strong baselines 
+[
+6
+, 
+7
+]
+. This paper asks a broader question: can a 
+single learning-free representation
+, applied unchanged across domains, match GNNs on relational retrieval, and where does it fail?
+
+The representation we study is an 
+attribute hypergraph
+. Every item is a vertex, and every shared attribute value or interaction becomes a hyperedge that groups the items carrying it: a term, a classification code, an applicant, a past citation, a reader, a tag, or a visitor. Hyperedges from different attributes connect through the items they share, so new data sources are integrated by appending hyperedges, with no alignment or training. On this structure we rank candidates with three scoring functions: a weighted random walk with restart that builds on our earlier hypergraph weighting framework 
+[
+8
+]
+, the exact one-step transition of the same walk, and BM25 
+[
+9
+]
+ over shared hyperedges. A handful of settings (edge-size and degree exponents, a pruning threshold, a restart probability) are selected on validation queries; nothing is fitted to training labels.
+
+The approach originated in a joint research project between Keio University and Dai Nippon Printing (DNP), in which patent prior-art search served as a deliberately quantitative test: it offers ground truth (examiner citations) and a strong learned baseline. To test whether the findings generalize, we add two recommendation domains with standard GNN baselines, and we analyze in depth a fourth dataset on which the approach does not work, to delineate its scope. We report every dataset we evaluated.
+
+Our contributions are as follows.
+
+•
+
+We formulate relational retrieval as scoring on an attribute hypergraph and describe a complete learning-free pipeline with three scoring functions, edge-dependent vertex weights, multi-source restart for user queries, and validation-based selection of its few settings (Section 
+IV
+).
+
+•
+
+In three main experiments the best learning-free scorer matches or exceeds a GNN (Sections 
+V
+–
+VII-C
+): it reaches the recall of a supervised GNN on 164,075 Japanese patents for cut-offs up to 100 once applicant, attorney, and IPC hyperedges are added; it exceeds LightGCN on Goodbooks book recommendation by 4.5 points of Recall@20; and it is comparable to the published LightGCN on Gowalla location recommendation.
+
+•
+
+An in-depth analysis of cold-start citation recommendation on PubMed shows where the approach does not apply (Section 
+VIII
+): when queries are connected to the corpus only through a small vocabulary, a GraphSAGE model is clearly better, even after weighting each paper’s membership in a word hyperedge by its TF-IDF value. A warm-start variant of the same task, in which new papers keep half of their links, narrows the gap and makes the random walk the best learning-free scorer, consistent with the approach depending on relational structure around the query.
+
+•
+
+Wherever all three scorers were compared (books, locations, held-out patent citations, cold-start papers), the simple one-step or BM25 scorer matched or beat the random walk; the walk paid off when a query had a few relational links whose neighborhoods had to be explored. On patents we trace this to the conflicting roles of the walk’s edge-weighting exponent (Section 
+VI-C
+) and quantify the variance of its Monte Carlo estimate: at the prototype’s budget two random seeds share only 58% of their top-50 lists (Section 
+VI-B4
+). We distill these findings into practical guidance (Section 
+IX
+).
+
+II 
+Related Work
+
+II-A
+ 
+Patent Retrieval
+
+Patent retrieval has been studied in evaluation campaigns such as NTCIR 
+[
+10
+]
+ and CLEF-IP 
+[
+11
+]
+; surveys are given in 
+[
+12
+, 
+13
+, 
+14
+]
+. Classical systems rely on Boolean and ranked keyword retrieval such as BM25 
+[
+9
+]
+, often combined with classification codes. Because patent language is deliberately general and terminology varies across fields, purely lexical matching misses many relevant documents; the keyword full-text baseline in our setting reaches only 25.2% Recall@50.
+
+II-B
+ 
+Learned Representations and Graph Neural Networks
+
+Neural approaches learn dense representations of patents, from domain-specific word embeddings 
+[
+15
+]
+ and fine-tuned BERT models 
+[
+16
+]
+ to citation-informed document encoders 
+[
+17
+, 
+18
+]
+. Graph-based neural models exploit the relational structure of patents: Nakayama 
+et al.
+ 
+[
+1
+]
+ build a bipartite graph between patents and classification codes, apply a GNN 
+[
+19
+, 
+20
+]
+ to reflect classification information in document embeddings, and use an MLP that judges whether a citation relation exists as the training loss, so that the GNN output becomes a representation suited to search; Daniell 
+et al.
+ 
+[
+2
+]
+ represent each invention as a graph and train a graph transformer on examiner citations. All of these require supervision from examiner citations or similar labels. We use 
+[
+1
+]
+ as the reference model because it was evaluated on the same corpus and protocol as ours.
+
+II-C
+ 
+Recommendation and Citation Recommendation
+
+Graph-based collaborative filtering propagates user and item embeddings over the user–item graph; NGCF 
+[
+3
+]
+ and its simplification LightGCN 
+[
+4
+]
+, trained with the BPR loss 
+[
+21
+]
+, are standard GNN baselines, and PinSage scales graph convolutions to web-scale recommendation 
+[
+22
+]
+. Neighborhood methods score items by their co-occurrence with a user’s past items 
+[
+23
+]
+, and random-walk recommenders such as P
+ and RP
+ rank items by short walks on the user–item graph, the latter with a degree penalty similar to our vertex weighting 
+[
+6
+, 
+7
+]
+. A reproducibility study found that several neural recommenders were outperformed by such tuned simple baselines 
+[
+5
+]
+. Citation recommendation and link prediction on citation graphs are commonly studied on the Planetoid datasets 
+[
+24
+, 
+25
+]
+, with inductive GNNs such as GraphSAGE 
+[
+20
+]
+ able to embed new papers from their features alone.
+
+II-D
+ 
+Personalized PageRank and Random Walks on Hypergraphs
+
+PPR, or random walk with restart, scores vertices by their proximity to a source vertex 
+[
+26
+, 
+27
+, 
+28
+]
+. Exact computation is expensive on large graphs, so practical systems use Monte Carlo random walks 
+[
+29
+]
+, local push 
+[
+30
+]
+, or their combination 
+[
+31
+]
+. Our group has developed cache-efficient and index-based PPR algorithms 
+[
+32
+, 
+33
+]
+ and random-walk-based graph summarization 
+[
+34
+]
+. Random walks on hypergraphs were formalized by Zhou 
+et al.
+ 
+[
+35
+]
+ and extended to edge-dependent vertex weights by Chitra and Raphael 
+[
+36
+]
+; they have been used for local community detection 
+[
+37
+]
+. Random-walk recommenders such as Pixie 
+[
+38
+]
+ show that walk-based retrieval scales to industrial graphs without learning.
+
+II-E
+ 
+Integrating Heterogeneous Relations
+
+Combining relations of different types is often modeled with multilayer networks 
+[
+39
+]
+. In our previous work we proposed a framework for converting relational databases to hypergraphs whose edge-size and vertex-degree weights control how strongly PageRank correlates with hyperedge size and vertex degree 
+[
+8
+]
+, a method for controlling the correlation between personalized rankings and vertex degree 
+[
+40
+, 
+41
+]
+, weighted PPR for multilayer community extraction 
+[
+42
+]
+, and TF-IDF term hypergraphs ranked with PPR as a learning-free retriever for retrieval-augmented generation 
+[
+43
+]
+. The present paper combines these components with simpler exact scorers and measures, across several domains with supervised baselines, how close a learning-free pipeline comes to learned ones.
+
+III 
+Problem Formulation
+
+Let 
+ be a collection of 
+ items (patents, papers, books, or locations). Each item carries attribute values (terms, classification codes, applicants, tags, authors) and may take part in relations or interactions (citations, or the users who read or visited it). A query 
+ is given by a set of 
+source
+ items 
+: a single item for document queries (the new patent or paper), or a user’s past items for recommendation. Each query also has an exclusion set 
+ of items that must not be returned (the source items and any already known relations of the query, or all items the user has already interacted with) and a hidden set 
+ of relevant items (the examiner-cited patents, the cited papers, or the user’s held-out items). The task is to return a ranked list 
+ of items in 
+ in which the items of 
+ appear as early as possible. We report Recall@
+,
+
+(1)
+
+averaged over a query set 
+ (macro-average over queries). The relations used as ground truth for a query are never part of the hypergraph used to answer it.
+
+IV 
+Method
+
+Fig. 
+1
+ summarizes the pipeline, using patents as the example: (1) every attribute is converted into a hypergraph over the same item vertices; (2) the hypergraphs are interconnected through their shared vertices after pruning overly generic hyperedges; (3) for each query, candidates are scored on the hypergraph—by a random walk with restart, its exact one-step transition, or BM25—and the top-
+ items are returned together with the hyperedges that connect them to the query.
+
+(1) One hyperedge per attribute value
+
+term
+
+F-term
+
+applicant
+(2) Prune hyperedges with 
+; layers join at shared patents
+(3) Random walks with restart from query 
+term
+F-term
+applicant
+Or: exact one-step or BM25 score; explain hits by shared hyperedges
+
+Fig. 1: 
+Overview of the learning-free pipeline, with patents as the example. Each attribute value is a hyperedge over item vertices; layers built from different attributes connect through the shared vertices. Candidates are ranked by a random walk with restart from the query, by its exact one-step transition, or by BM25 over shared hyperedges.
+
+IV-A
+ 
+Attribute Hypergraphs
+
+A hypergraph 
+ has the items as its vertex set and a multiset 
+ of hyperedges 
+. We create one hyperedge per attribute value or interaction. For patents these are:
+
+•
+
+Term hyperedges
+: for each term 
+ in the tokenized patent text, 
+.
+
+•
+
+Classification hyperedges
+: for each F-term or IPC code 
+, the set of patents labeled with 
+.
+
+•
+
+Party hyperedges
+: for each applicant and each patent attorney (agent), the set of patents filed by or through that party.
+
+•
+
+Citation hyperedges
+: for each past examiner citation from 
+ to 
+, the two-element hyperedge 
+. The query patents’ own (outgoing) citations are withheld; citations 
+to
+ a query patent from other patents remain in the graph (Section 
+VI-A
+).
+
+In the recommendation domains, each user’s training interactions form one hyperedge over the items they read or visited (reader and visitor hyperedges), and item metadata such as tags and authors form further hyperedges. For citation recommendation, each vocabulary word and each known citation forms a hyperedge (Section 
+VIII
+). The hypergraph representation follows directly from tabular metadata, so a relational database can be converted without feature engineering 
+[
+8
+]
+. Because all attribute hypergraphs share the vertex set, their union 
+ is already an interconnected structure: a walk can enter a patent through one attribute and leave through another. No alignment, embedding, or training step is involved, and a new attribute is integrated by appending its hyperedges.
+
+IV-B
+ 
+Frequency-Based Hyperedge Pruning
+
+Some attribute values are shared by almost every document, for example boilerplate words of the claim language. In our corpus the most frequent term hyperedge contains all 164,075 patents and the next ones contain over 160,000 (Fig. 
+2
+). Such hyperedges act like a uniform teleport and wash out the locality that PPR relies on. We therefore remove every content hyperedge whose cardinality exceeds a fraction 
+ of the corpus:
+
+(2)
+
+where 
+ denotes all non-citation hyperedges (in the released code, term and F-term hyperedges) and 
+ is the edge-ratio threshold. This is the hypergraph analogue of a document-frequency stop-word filter 
+[
+44
+]
+. It removes very few hyperedges but a large share of incidences: at 
+ only 481 of 57,279 term hyperedges (0.8%) are dropped, yet the number of term–patent incidences falls from 14.3 M to 4.7 M (Table 
+II
+).
+
+Fig. 2: 
+Complementary cumulative distribution of hyperedge cardinalities. Term hyperedges are heavy-tailed up to the full corpus size; dotted lines mark the pruning threshold 
+ for 
+.
+
+IV-C
+ 
+Weighted Random Walk with Restart
+
+We use the weighted hypergraph random walk of our earlier framework 
+[
+8
+]
+, which follows the two-phase walk of Chitra and Raphael 
+[
+36
+]
+. From the current item 
+, the walker first selects an incident hyperedge with probability proportional to its weight, and then moves to another member of that hyperedge with probability proportional to the member’s weight. Hyperedges are weighted by their size and vertices by their degree 
+ (the number of hyperedges containing 
+):
+
+(3)
+
+with 
+. The factor 
+ is an optional edge-dependent vertex weight 
+[
+36
+]
+, for example how strongly a paper uses the word that defines 
+; it equals one unless stated otherwise. In the PubMed experiments we set 
+ to the paper’s TF-IDF value for the word, divided by the mean nonzero TF-IDF value; optionally, the walker’s choice of hyperedge is then also weighted by 
+. The exponent on 
+ reflects that the walker never stays at its current vertex: the selected hyperedge offers 
+ destinations. The one-step transition probability from 
+ to 
+ is therefore
+
+(4)
+
+The two exponents interpolate between familiar extremes. With 
+ a hyperedge is chosen in proportion to the number of destinations it offers, so every co-member of 
+ is equally likely, as in a clique expansion; this lets large, generic hyperedges dominate. With 
+ every incident hyperedge is equally likely regardless of size, the unweighted hypergraph walk 
+[
+35
+]
+. Likewise 
+ chooses uniformly among the members of a hyperedge, while 
+ steers the walker away from high-degree items. In 
+[
+8
+]
+, 
+ mainly lowers the correlation between PageRank and hyperedge size, and 
+ mainly lowers the correlation between PageRank and vertex degree.
+
+The patent prototype uses 
+ and 
+; in the other domains all settings are selected on validation queries (Section 
+IV-F
+). At 
+ a hyperedge has weight 
+: a citation pair has weight 1, a typical five-patent term hyperedge 1.32, and a hyperedge at the 
+ limit (16,407 patents) about 7.0. Larger hyperedges are therefore still favored, but only sublinearly. Frequency-based pruning and 
+ are complementary: pruning removes near-universal hyperedges outright, and 
+ damps the influence of the large hyperedges that remain. With 
+, the member is drawn uniformly from 
+.
+
+At every step the walk terminates with probability 
+, and the next walk restarts at a source item drawn uniformly from 
+. The resulting PPR vector 
+ satisfies
+
+(5)
+
+where 
+ is the uniform distribution over 
+ (a single item for document queries)
+and 
+ collects the transition probabilities of Eq. (
+4
+). The score 
+ equals the expected fraction of steps a restarting walker spends at 
+.
+
+IV-D
+ 
+Monte Carlo Estimation and Ranking
+
+We estimate 
+ with 
+ independent walks from the sources, each terminating with probability 
+ per step, and count visits to every vertex 
+[
+29
+]
+:
+
+(6)
+
+With 
+ a walk visits 
+ vertices on average, so 
+ walks yield about 
+ visits per query; for a single source, its own share is approximately 
+. Candidates are ranked by 
+, excluding the items in 
+. Algorithm 
+1
+ summarizes the procedure.
+
+Algorithm 1
+ 
+ Learning-free retrieval with the weighted walk
+
+0:
+
+              
+              
+             attribute tables, threshold 
+, walks 
+, restart probability 
+, parameters 
+, sources 
+, exclusions 
+, cut-off 
+
+1:
+
+              
+              
+             
+
+2:
+
+              
+              
+             
+for
+ each attribute 
+ and each value 
+ of 
+ 
+do
+
+3:
+
+              
+              
+              
+
+4:
+
+              
+              
+              
+if
+ 
+ is a citation 
+or
+ 
+ 
+then
+
+5:
+
+              
+              
+               
+
+6:
+
+              
+              
+              
+end
+ 
+if
+
+7:
+
+              
+              
+             
+end
+ 
+for
+
+8:
+
+              
+              
+             build vertex-to-hyperedge incidence lists; compute degrees 
+ and weights (Eq. 
+3
+)
+
+9:
+
+              
+              
+             
+
+10:
+
+              
+              
+             
+for
+ 
+ 
+to
+ 
+ 
+do
+
+11:
+
+              
+              
+              
+ uniform random item of 
+
+12:
+
+              
+              
+              
+loop
+
+13:
+
+              
+              
+               
+
+14:
+
+              
+              
+               
+with probability
+ 
+: 
+break
+
+15:
+
+              
+              
+               sample 
+ with prob. 
+
+16:
+
+              
+              
+               sample 
+ with prob. 
+; 
+
+17:
+
+              
+              
+              
+end
+ 
+loop
+
+18:
+
+              
+              
+             
+end
+ 
+for
+
+19:
+
+              
+              
+             
+return
+ top-
+ of 
+ excluding 
+
+IV-E
+ 
+Exact One-Step and BM25 Scoring
+
+Two simpler scorers use the same hypergraph and require no sampling. The 
+one-step
+ scorer ranks candidates by the exact probability that a single step of the walk leads from a source to them,
+
+(7)
+
+i.e., a walk that always stops after one step. For a user query it is a weighted item-to-item co-occurrence score, closely related to item-based collaborative filtering 
+[
+23
+]
+. The 
+BM25
+ scorer treats the hyperedges shared with a source as matching query terms 
+[
+9
+]
+:
+
+(8)
+
+where 
+, 
+ is the candidate’s length (its degree when 
+), 
+ is the mean length, 
+, and 
+. Both scorers are exact and take milliseconds per query.
+
+IV-F
+ 
+Model Selection
+
+The approach has no trainable parameters, but each scorer has a few settings: 
+, 
+, 
+, and 
+ for the walk; 
+, 
+, and 
+ for the one-step scorer; 
+ and the choice of hyperedge layers for BM25. The pruning threshold 
+ applies only to content hyperedges (patent terms and F-terms, PubMed words, Goodbooks tags); interaction and citation hyperedges are never pruned. In the recommendation and citation experiments we select the settings by Recall@20 on validation queries that are disjoint from the test queries (Gowalla’s validation users also appear among its test users, but their validation items are taken from the training data). The grids are small: 
+ for the one-step scorer (a subset 
+ for the TF-IDF-weighted and warm-start PubMed grids) and 
+ for the walk; 
+, with 
+ additionally tried for the Gowalla one-step scorer and for the best Goodbooks settings; 
+, with 
+ additionally tried for the best Goodbooks walks; two to four values of 
+ where pruning applies; and, for TF-IDF-weighted PubMed hyperedges, whether the hyperedge choice is weighted by 
+. The walk always uses 
+ walks. Test queries are evaluated once with the selected settings. The GNN baselines receive the same validation queries for model selection and early stopping (Section 
+V
+). In the patent prototype, by contrast, the settings were fixed by hand and the configurations in Section 
+VI-B
+ were compared on the benchmark itself.
+
+IV-G
+ 
+Explainability
+
+Each ranked item is reached through concrete hyperedges—for instance a shared F-term followed by a shared applicant, or readers who also liked a source book. Recording the hyperedges traversed by the walks that reach a candidate yields a human-readable justification (“reached through F-term 
+X
+ and applicant 
+Y
+”), which an embedding distance cannot provide.
+
+IV-H
+ 
+Complexity
+
+Building the incidence lists is linear in the number of incidences 
+. Each query costs 
+ sampling steps, independent of 
+. Hyperedge sampling takes 
+ time with per-vertex prefix sums of the weights, or 
+ with alias tables. Member sampling takes 
+ for 
+; for 
+ it can be made 
+ with per-hyperedge alias tables, at the cost of memory linear in the number of incidences. The one-step and BM25 scorers cost 
+ per query. Adding a new attribute or new items only appends hyperedges; nothing is retrained.
+
+V 
+Experimental Overview
+
+We evaluate on four datasets from four domains (Table 
+I
+). Patents, books, and locations are the main experiments; PubMed citation recommendation is analyzed in depth in Section 
+VIII
+ as a case in which the approach does not apply. We report every dataset we evaluated.
+
+TABLE I: 
+Datasets. Hyperedge Counts Are Before Pruning; 
+ Is the Mean Number of Relevant Items per Test Query
+
+Dataset
+
+Task
+
+Items
+
+Hyperedge layers (count)
+
+Test / val. queries
+
+GNN baseline
+
+Patents
+
+prior-art search
+
+164,075
+
+terms (57,279), F-terms (87,634), citations (87,172), IPC, applicants, attorneys
+
+benchmark; held-out 500
+
+GNN 
+[
+1
+]
+
+2.7
+†
+
+Goodbooks
+
+books
+
+10,000
+
+readers (10,000), tags (3,047), authors (1,874)
+
+1,000 / 500
+
+LightGCN
+
+15.5
+
+Gowalla
+
+locations
+
+40,981
+
+visitors (29,858)
+
+29,858 / 1,000
+
+LightGCN
+
+7.3
+
+PubMed
+
+citations
+
+19,717
+
+words (500), citations (33,915 cold / 38,675 warm)
+
+1,000 / 500
+
+GraphSAGE
+
+7.2 / 4.0
+
+†
+Held-out test set (Section 
+VI-C
+); the benchmark’s relevant-set sizes are not available to us.
+
+V-A
+ 
+Datasets and Protocols
+
+Patents
+ (Section 
+VI
+) are 164,075 Japanese applications evaluated under the protocol shared with 
+[
+1
+]
+, plus a second test set of 500 patents whose examiner citations we hide ourselves.
+
+Goodbooks
+ 
+[
+45
+]
+ contains six million ratings of the 10,000 most popular books on Goodreads, with user-assigned tags and author lists. Ratings of 4 or 5 count as positive. We sample 10,000 readers with at least ten positives; for 1,000 test readers and 500 separate validation readers we hide a random 20% of their positives. Each reader’s remaining positives form a reader hyperedge; each book’s 20 most frequent tags and each author form further hyperedges. Queries use a reader’s remaining books as sources and exclusions; there are 750,084 training interactions.
+
+Gowalla
+ 
+[
+46
+]
+ is a location-based social network; we use the subset and training/test split distributed with LightGCN 
+[
+4
+]
+ (29,858 users, 40,981 locations), so that our numbers are comparable with published results. For validation we hide 20% of the training check-ins of 1,000 users; all methods, including the GNN, are then trained or built on the remaining 804,812 training interactions, and test queries exclude all of a user’s training locations. Each user’s training check-ins form a visitor hyperedge.
+
+PubMed
+ 
+[
+24
+, 
+25
+]
+ is described in Section 
+VIII
+.
+
+V-B
+ 
+GNN Baselines
+
+LightGCN
+ 
+[
+4
+]
+ is the standard graph-convolutional recommender. We re-implemented it in JAX with the published architecture (three propagation layers, 64-dimensional embeddings, BPR loss 
+[
+21
+]
+, 
+ regularization 
+, Adam). Because training ran on two CPU cores without a GPU, we use batches of 32,768 interactions; the learning rate is selected from 
+ on validation Recall@20, evaluated every five epochs, with early stopping after four evaluations without improvement. Each run takes 30–40 minutes. (Initial Goodbooks runs with batches of 8,192 converged more slowly and were superseded.) On Gowalla our model reaches 16.6% Recall@20, below the 18.3% published for LightGCN on the same split 
+[
+4
+]
+; our CPU training is shorter than the original, so we treat the published value as the reference and report both.
+
+GraphSAGE
+ 
+[
+20
+]
+ and the patent GNN of 
+[
+1
+]
+ are described with their experiments.
+
+V-C
+ 
+Statistics
+
+We report Recall@
+ with 95% percentile-bootstrap confidence intervals over queries (2,000 resamples) and paired bootstrap tests for differences between methods on the same queries. All experiments of Sections 
+VI-C
+–
+VIII
+ ran on a two-core CPU with 7 GB of memory; the patent prototype and the patent GNN ran on the collaborators’ hardware.
+
+VI 
+Main Experiment I: Patent Prior-Art Search
+
+VI-A
+ 
+Setup
+
+VI-A
+1 
+Data
+
+We use the corpus of the reference study 
+[
+1
+]
+: 164,075 Japanese patent applications. Table 
+II
+ lists the hypergraph statistics. Outgoing examiner citations are available for the first 147,667 patents (by internal identifier) and are withheld for the remaining 16,408, from which the query patents are drawn. The 87,172 retained citation pairs originate from 33,390 citing patents. Because the split is by identifier rather than strictly by filing date, some retained citations point 
+to
+ withheld patents: 7,503 withheld patents are cited by retained ones, including 530 of the 821 listed queries (36 of the 50 queries in our run logs). These incoming citation hyperedges connect a query to patents that cited it, which is information an applicant would not have before filing.
+
+TABLE II: 
+Hypergraph Statistics (
+ patents)
+
+Layer
+
+Hyperedges
+
+Median 
+
+Incidences
+
+Term (
+)
+
+57,279
+
+5
+
+14.28 M
+
+Term (
+)
+
+57,139
+
+–
+
+7.49 M
+
+Term (
+)
+
+56,798
+
+–
+
+4.68 M
+
+F-term (
+)
+
+87,634
+
+6
+
+4.66 M
+
+F-term (
+)
+
+87,605
+
+–
+
+4.48 M
+
+Citation
+
+87,172
+
+2
+
+0.17 M
+
+VI-A
+2 
+Methods Compared
+
+•
+
+Keyword
+: full-text keyword search, reported at 
+ only.
+
+•
+
+GNN
+ 
+[
+1
+]
+: GNN-based embeddings trained with patent text, F-terms, and examiner citations; numbers as reported for the shared protocol.
+
+•
+
+Graph-PPR (ours)
+ with different attribute sets (Table 
+IV
+). We refer to three configurations as 
+Same
+ (abstract terms, F-terms, citations—the GNN’s attributes), 
+All
+ (all six attributes), and 
+All
+Cit.
+ (all attributes except examiner citations).
+
+VI-A
+3 
+Implementation
+
+The hypergraph and random walks are implemented in C++. Unless stated otherwise we use 
+ walks, restart probability 
+, 
+, and 
+; the threshold 
+ was swept over 
+. For the variance analysis in Section 
+VI-B4
+ we additionally use an independent single-threaded re-implementation of the walk of Eq. (
+4
+) with a 64-bit Mersenne Twister generator; it removes repeated members within a hyperedge (23 hyperedges, e.g., self-citations), which would otherwise leave the walker no other member to move to.
+
+VI-B
+ 
+Results
+
+VI-B
+1 
+Comparison with the GNN
+
+Table 
+III
+ and Fig. 
+3
+ compare the methods. With exactly the GNN’s attributes, Graph-PPR reaches 32.4% Recall@50, 4.7 points below the GNN (37.1%) but well above keyword search (25.2%). Adding the applicant, attorney, and IPC hyperedges—a change that costs nothing in our pipeline but would require retraining a learned model—closes the gap: across the six configurations with all attributes (G6, G8–G12 in Table 
+IV
+), Recall@50 averages 36.9% with a standard deviation of 0.4 (range 36.2–37.5%), and the configuration highlighted in Table 
+III
+ reaches 37.5%. For 
+ the mean of these configurations lies within 0.25 points of the GNN, which is inside their own spread. At larger cut-offs the GNN remains ahead by 1.8 points (
+) and 3.0 points (
+). We therefore interpret the result as parity in the top 100, not as superiority.
+
+TABLE III: 
+Recall@
+ (%) on Similar-Patent Search
+
+Method
+
+10
+
+30
+
+50
+
+100
+
+150
+
+200
+
+Keyword full-text
+
+–
+
+–
+
+25.2
+
+–
+
+–
+
+–
+
+GNN 
+[
+1
+]
+
+18.8
+
+30.4
+
+37.1
+
+48.1
+
+54.7
+
+59.4
+
+Graph-PPR, Same
+
+14.1
+
+26.1
+
+32.4
+
+41.0
+
+46.9
+
+50.7
+
+Graph-PPR, All
+
+18.4
+
+30.3
+
+37.5
+
+48.5
+
+53.1
+
+56.4
+
+Graph-PPR, All
+Cit.
+
+19.2
+
+30.0
+
+37.0
+
+47.8
+
+53.0
+
+56.0
+
+Graph-PPR, All (mean of 6)
+
+18.7
+
+30.3
+
+36.9
+
+47.9
+
+52.9
+
+56.5
+
+std. dev.
+
+0.2
+
+0.2
+
+0.4
+
+0.6
+
+0.4
+
+0.2
+
+Fig. 3: 
+Recall@
+ as a function of the cut-off. The learning-free method with all six attributes tracks the GNN up to 
+; the GNN is ahead at larger cut-offs.
+
+VI-B
+2 
+Attribute Ablation
+
+Table 
+IV
+ lists all evaluated attribute combinations. Three observations stand out.
+
+Party information is the strongest addition.
+ Adding applicant and attorney hyperedges to abstract terms and F-terms raises Recall@50 from 30.4% to 35.6% without citations, and from 32.4% (30.6% in a second configuration) to 36.3% with citations. A plausible explanation is that patents from the same applicant, or drafted by the same attorney, tend to concern related technology and are therefore likely candidates for examiner citations.
+
+IPC codes add a further gain
+ even though F-terms already encode fine-grained classification: 1.2–1.4 points at 
+ (35.6
+37.0; 36.3
+37.5, or 36.3
+36.9 against the mean of all six full-attribute configurations), and a larger 3.8–4.1 points at 
+, where its effect is comparable to that of the party attributes.
+
+The citation layer matters little once other metadata are present.
+ Without other metadata, the citation layer adds 0.2–2.0 points depending on the run (30.4
+30.6 or 32.4). With all other attributes, removing the layer changes Recall@50 by only 0.5 points (37.5
+37.0) and even raises Recall@10 (18.4
+19.2). This matters in practice: examiner citations are exactly the relevance labels that a learned model needs, and the graph method reaches GNN-level recall without them. (The queries’ own outgoing citations are withheld in every configuration; G7 removes the remaining citation layer entirely.)
+
+TABLE IV: 
+Attribute Ablation for Graph-PPR, Recall@
+ (%). Rows with Identical Attributes Differ in Run Settings
+
+Abstract
+
+F-term
+
+Citation
+
+Applicant
+
+Agent
+
+IPC
+
+30
+
+50
+
+100
+
+150
+
+200
+
+GNN 
+[
+1
+]
+
+✓
+
+✓
+
+✓
+
+18.8
+
+30.4
+
+37.1
+
+48.1
+
+54.7
+
+59.4
+
+G1
+
+✓
+
+✓
+
+✓
+
+13.5
+
+24.6
+
+30.6
+
+41.1
+
+46.4
+
+50.4
+
+G2 (Same)
+
+✓
+
+✓
+
+✓
+
+14.1
+
+26.1
+
+32.4
+
+41.0
+
+46.9
+
+50.7
+
+G3
+
+✓
+
+✓
+
+14.6
+
+24.5
+
+30.4
+
+39.2
+
+44.1
+
+48.2
+
+G4
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+16.9
+
+29.4
+
+36.3
+
+44.4
+
+50.3
+
+53.9
+
+G5
+
+✓
+
+✓
+
+✓
+
+✓
+
+18.2
+
+29.4
+
+35.6
+
+44.0
+
+49.7
+
+53.2
+
+G6 (All)
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+18.4
+
+30.3
+
+37.5
+
+48.5
+
+53.1
+
+56.4
+
+G7 (All
+Cit.)
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+19.2
+
+30.0
+
+37.0
+
+47.8
+
+53.0
+
+56.0
+
+G8
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+18.8
+
+30.3
+
+37.0
+
+47.1
+
+52.3
+
+56.3
+
+G9
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+18.7
+
+30.4
+
+36.8
+
+48.0
+
+52.7
+
+56.9
+
+G10
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+18.9
+
+30.4
+
+36.2
+
+48.5
+
+53.2
+
+56.3
+
+G11
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+18.9
+
+29.8
+
+37.2
+
+47.4
+
+52.9
+
+56.4
+
+G12
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+18.6
+
+30.4
+
+36.8
+
+47.7
+
+53.2
+
+56.4
+
+VI-B
+3 
+Cost and Applicability
+
+Table 
+V
+ contrasts the two approaches as measured in the joint prototype. The GNN needs two to three days of preprocessing, after which a query is answered in under a minute. Graph-PPR needs 17 minutes of preprocessing and no training. The prototype reported a main processing time of 19 minutes per patent. For reference, our single-threaded C++ re-implementation of the same weighted walk (Section 
+VI-B4
+) answers a query in about 0.3–0.4 s after a 3 s graph load at 
+, so the per-query cost of the method itself is small and the prototype’s query time is not inherent to the approach. More important than speed is applicability: the learned model can be built only where examiner-style labels exist and must be retrained for every new attribute, whereas the graph method accepts new attributes by appending hyperedges.
+
+TABLE V: 
+Qualitative and Cost Comparison
+
+Graph-PPR (ours)
+
+GNN 
+[
+1
+]
+
+Preprocessing
+
+17 min (no training)
+
+2–3 days
+
+Query
+
+19 min
+†
+
+ min
+
+Labels needed
+
+No
+
+Yes (citations)
+
+New attribute
+
+Append hyperedges
+
+Retrain
+
+Explanation
+
+Traversed hyperedges
+
+Not inherent
+
+†
+As reported for the prototype, per patent; see text.
+
+VI-B
+4 
+Effect of Pruning and Variance of the Estimator
+
+Pruning changes how concentrated the walk mass is around the query. Table 
+VI
+ reports, for 50 queries, the median number of visits received by the candidate at a given rank, recovered from the released scores by dividing by the smallest nonzero score (one visit). At 
+ the 50th candidate receives 53 visits; at 
+ it receives only 17.5, because the near-universal hyperedges spread the walks over the whole corpus. Fewer visits mean coarser scores: the median number of candidates tied with the 50th-ranked one rises from 5 to 16.
+
+TABLE VI: 
+Median Visits Received by the Candidate at Rank 
+ (
+, 50 Queries)
+
+10
+
+50
+
+100
+
+200
+
+ties@50
+
+0.03
+
+394
+
+76
+
+53
+
+44
+
+34.5
+
+5
+
+0.1
+
+263
+
+50.5
+
+37
+
+30.5
+
+24
+
+8
+
+1.0
+
+115
+
+25.5
+
+17.5
+
+15
+
+13
+
+16
+
+With visit counts of a few dozen, Poisson sampling noise is roughly 
+, i.e., 14–24% of a candidate’s score around rank 50, enough to reorder many candidates. Fig. 
+4
+ shows the mean overlap of the top-50 lists between runs with different thresholds: neighboring thresholds share 43–64% of their top-50 (mean 53%; 58–64% among 
+), and the overlap is about 48% between 
+ and 
+.
+
+To measure pure sampling noise, we re-implemented the walk of Eq. (
+4
+) (
+, 
+, 
+, 
+) and ran it twice with different random seeds on the 
+ graph. The re-implementation reproduces the prototype statistically: the median visit counts at ranks 1, 10, 50, 100, and 200 are 255, 51.5, 36.5, 31, and 23.5 (prototype: 263, 50.5, 37, 30.5, 24; Table 
+VI
+), and the overlap of its top-50 with the prototype’s top-50 (57.0–57.6% for the two seeds) matches its overlap with its own second seed (57.9%). That seed-to-seed overlap is only 
+58%
+ at 
+ (62.8% at 
+, 55.9% at 
+). It is no higher than the overlap between neighboring thresholds with 
+ (58–64%), so at this walk budget the rankings produced by those thresholds cannot be distinguished from repeated runs of a single configuration. Even the most different pair (
+ vs. 
+, 48%) lies only about ten points below this noise floor.
+
+Three consequences follow. First, the choice of 
+ within 
+ has no effect on individual rankings that is detectable at this walk budget, so tuning 
+ in that range by inspecting rankings is not meaningful. Second, recall differences of a fraction of a point between configurations, such as the spread across G6 and G8–G12, are of the size expected from sampling noise and should not be used to select settings. Third, since aggregate recall at 
+ nevertheless varies little across these configurations (std. 0.4 points), the method is robust in aggregate even though individual rankings fluctuate; larger walk budgets or deterministic push-based solvers 
+[
+30
+, 
+31
+, 
+32
+]
+ would sharpen individual rankings at modest cost.
+
+Fig. 4: 
+Mean overlap of the top-50 candidate lists for 50 queries between runs with different pruning thresholds 
+ (abstract, F-term, and citation layers). For comparison, two runs of the same configuration (
+) with different random seeds overlap by only 58% (orange mark on the color bar).
+
+VI-C
+ 
+Analysis of the Scorers on Held-Out Citations
+
+The examiner citations that serve as ground truth for the main benchmark are held out from the released graph data, so they cannot be used for further analysis. To compare against simple baselines and to study the walk parameters with confidence intervals, we built a second test set from citations that 
+are
+ in the data.
+
+VI-C
+1 
+Protocol
+
+We sampled 500 patents uniformly at random (fixed seed) from the 33,390 patents with retained outgoing examiner citations. For each test patent 
+ we hide its outgoing citation hyperedges, run the method on the remaining graph, and measure Recall@
+ against the hidden cited patents (2.7 per patent on average, 1,341 in total). The graph contains the term, F-term, and citation layers at 
+, i.e., the configuration of the released run logs; applicant, attorney, and IPC data were not available for these experiments. Unless varied, the walk uses 
+, 
+, 
+, and 
+ (the prototype’s settings), run with the re-implementation validated in Section 
+VI-B4
+. Ties in scores are broken by a fixed random ordering of the vertices (one per seed). Vertex degrees, used for BM25 length normalization and for 
+, are computed on the full graph; the hidden citations change the degree of each cited patent by one, a negligible effect that slightly favors the baselines. We report 95% percentile-bootstrap confidence intervals (2,000 resamples of queries) and paired bootstrap tests against the default walk.
+
+The absolute numbers are not comparable with the main benchmark. In this corpus 99.1% of citations point to a patent with a higher identifier, which suggests that identifiers decrease with filing date. The benchmark queries (identifiers above 147,667) would then be among the oldest documents, whereas the local test patents are spread over the whole collection, and the two query populations need not be equally difficult. Comparisons 
+within
+ Table 
+VII
+ are, however, made on identical queries.
+
+TABLE VII: 
+Held-Out-Citation Evaluation (500 Test Patents; Term, F-Term, and Citation Layers). 
+ Is the Paired Difference in Recall@50 from the Default Walk
+
+Group
+
+Method
+
+R@10
+
+R@50
+
+R@200
+
+95% CI (R@50)
+
+R@50 [95% CI]
+
+Default
+
+PPR walk (
+, 
+, 
+, 
+)
+
+6.7
+
+18.1
+
+33.3
+
+[15.5, 21.0]
+
+—
+
+Baselines
+
+BM25, terms
+
+16.0
+
+28.5
+
+43.5
+
+[25.1, 31.6]
+
+ [
+, 
+]
+
+BM25, F-terms
+
+9.1
+
+20.6
+
+37.7
+
+[17.7, 23.7]
+
+ [
+, 
+]
+
+BM25, terms + F-terms
+
+16.6
+
+33.0
+
+52.3
+
+[29.7, 36.4]
+
+ [
+, 
+]
+
+BM25, terms + F-terms + citations
+
+16.0
+
+32.3
+
+51.8
+
+[28.9, 35.7]
+
+ [
+, 
+]
+
+One-step transition, 
+
+8.0
+
+21.4
+
+39.9
+
+[18.3, 24.3]
+
+ [
+, 
+]
+
+One-step transition, 
+
+13.5
+
+28.3
+
+45.8
+
+[25.1, 31.7]
+
+ [
+, 
+]
+
+Weighting
+
+PPR, 
+
+1.7
+
+4.3
+
+9.0
+
+[2.9, 5.9]
+
+ [
+, 
+]
+
+PPR, 
+
+4.8
+
+11.4
+
+21.7
+
+[9.1, 13.8]
+
+ [
+, 
+]
+
+PPR, 
+ (unweighted walk)
+
+7.6
+
+19.4
+
+34.2
+
+[16.5, 22.5]
+
+ [
+, 
+]
+
+PPR, 
+
+7.6
+
+19.9
+
+38.3
+
+[17.0, 23.0]
+
+ [
+, 
+]
+
+PPR, 
+
+7.7
+
+19.5
+
+37.3
+
+[16.6, 22.6]
+
+ [
+, 
+]
+
+PPR, 
+
+6.8
+
+17.8
+
+35.0
+
+[15.0, 20.6]
+
+ [
+, 
+]
+
+PPR, 
+
+7.9
+
+19.0
+
+34.1
+
+[16.2, 22.0]
+
+ [
+, 
+]
+
+PPR, 
+
+6.1
+
+16.1
+
+29.3
+
+[13.5, 18.9]
+
+ [
+, 
+]
+
+PPR, without citation layer
+
+6.4
+
+16.5
+
+31.7
+
+[13.9, 19.3]
+
+ [
+, 
+]
+
+Walk budget
+
+PPR, 
+
+5.4
+
+11.4
+
+18.3
+
+[9.0, 13.8]
+
+ [
+, 
+]
+
+PPR, 
+
+6.9
+
+19.8
+
+35.6
+
+[17.0, 22.8]
+
+ [
+, 
+]
+
+PPR, default, second random seed
+
+6.9
+
+18.2
+
+32.7
+
+[15.5, 21.1]
+
+ [
+, 
+]
+
+Leakage
+
+PPR, incoming citations also hidden
+
+7.5
+
+18.1
+
+33.1
+
+[15.3, 21.0]
+
+ [
+, 
+]
+
+VI-C
+2 
+Simple Baselines
+
+We compare the walk with two baselines that use the same hypergraph. 
+BM25
+ 
+[
+9
+]
+ scores a candidate 
+ by 
+, i.e., an IDF-weighted count of shared attribute values with length normalization by the candidate’s degree (
+, 
+, no pruning). The 
+one-step
+ baseline ranks candidates by the exact one-step transition probability 
+ of Eq. (
+4
+), i.e., a walk that always stops after one step.
+
+Both baselines outperform the walk (Table 
+VII
+). BM25 over terms and F-terms reaches 33.0% Recall@50, 14.9 points above the walk (95% CI 11.9–18.0), and the one-step ranking with the walk’s own weights reaches 21.4% (+3.3 points). On this test set, with the prototype’s weighting, propagating beyond the query’s immediate neighbors therefore does not improve the ranking; it dilutes it. (With 
+ the walk and the one-step ranking are on par: 19.4% vs. 18.6%.) Both baselines are also exact and fast (about 4–15 ms per query on one core versus 0.37 s for the walk).
+
+VI-C
+3 
+Effect of the Weighting Parameters
+
+The edge-size exponent matters a great deal for the walk: at 
+ (every co-member equally likely, as in clique expansion) Recall@50 collapses to 4.3%, and it rises monotonically to 18.1% at 
+ and 19.4% at 
+ (Fig. 
+5
+). The weighting of 
+[
+8
+]
+ is thus essential compared with an unweighted clique expansion, although on this test set the fully size-independent edge choice (
+) is at least as good as the prototype’s 
+. Node weighting helps slightly (
+ points at 
+, not significant at the 5% level), and the restart probability has no significant effect between 
+ and 
+ (the lowest value, 16.1% at 
+, is not significantly different from the default).
+
+The one-step baseline shows why the walk falls short. In a single step a candidate sharing hyperedge 
+ with the query receives weight proportional to 
+. At 
+ this is extremely steep: an attribute shared by 2 patents counts about 40 times as much as one shared by 100, so the ranking is dominated by the single rarest shared attribute. IDF in BM25 grows only logarithmically with rarity and rewards candidates that share 
+many
+ moderately specific attributes. Flattening the exponent confirms this: the one-step ranking improves from 21.4% at 
+ to 28.3% at 
+ (the best of the six values tried, so slightly optimistic). This matches BM25 on terms alone (28.5%) and recovers about two thirds of the gap to BM25 on terms and F-terms (33.0%); the remainder presumably reflects BM25’s length normalization and logarithmic IDF. The walk cannot use such a flat exponent, however, because over several steps a small 
+ steers walkers into large generic hyperedges and destroys locality. In the walk, 
+ thus serves two conflicting purposes: it sets how much a rare shared attribute counts 
+and
+ it keeps walkers away from hubs. A single exponent cannot serve both well for this task.
+
+Fig. 5: 
+Recall@50 versus the edge-size exponent 
+ for the random walk and for the exact one-step ranking on the held-out-citation test set (error bars: 95% bootstrap CIs). The dashed line is BM25 over terms and F-terms. A flat exponent helps a one-step ranking but ruins the multi-step walk.
+
+VI-C
+4 
+Walk Budget
+
+Table 
+VII
+ and Fig. 
+6
+ quantify the cost–quality trade-off of the Monte Carlo estimator. Reducing the budget tenfold to 
+ walks (0.04 s per query) loses 6.7 points of Recall@50, and two seeds then share only 22% of their top-50. Increasing it tenfold to 
+ (3.5 s per query) gains 1.7 points (95% CI 0.3–3.2, 
+ uncorrected) and raises the seed-to-seed top-50 overlap to 82% (measured on the first 100 test patents, for which the default budget gives 56%; 58% over all 500). Aggregate recall at the prototype’s budget is reproducible (second seed: 
+ points), but individual rankings are not; applications that show users a ranked list, rather than report averaged recall, need roughly ten times the prototype’s budget or a deterministic solver 
+[
+30
+, 
+31
+]
+.
+
+Fig. 6: 
+Effect of the number of walks 
+ on Recall@50 (left, 95% CIs) and on the overlap between the rankings of two runs with different random seeds (right).
+
+VI-C
+5 
+Incoming Citations
+
+Of the 500 test patents, 203 are cited by other patents (425 incoming citation pairs). Hiding these incoming citations as well leaves Recall@50 unchanged (
+ points, 95% CI 
+ to 
+), and the citation layer as a whole contributes 1.6 points (95% CI 0.1–3.1, 
+ before any correction for the roughly 20 comparisons in Table 
+VII
+, so only marginally significant). This agrees with the main benchmark, where the citation layer adds 0.2–2.0 points when only terms and F-terms are present and less than one point once applicant, attorney, and IPC hyperedges are added. On this test set, the incoming-citation leak identified in Section 
+VI-A
+ therefore has no measurable effect. Whether the same holds for the main benchmark, whose query patents are among the oldest and are cited in 530 of 821 cases, can only be verified with its held-out citations.
+
+VII 
+Main Experiment II: Book and Location Recommendation
+
+Table 
+VIII
+ reports both recommendation domains. All learning-free settings were selected on validation readers or users.
+
+TABLE VIII: 
+Recommendation Results (Test Recall@
+, %). 
+ Is the Paired Difference in Recall@20 From the Selected LightGCN, With 95% CI
+
+Dataset
+
+Method
+
+Selected settings
+
+R@10
+
+R@20
+
+R@50
+
+R@100
+
+R@20 [95% CI]
+
+Goodbooks
+
+LightGCN (ours)
+
+lr 
+
+12.3
+
+19.6
+
+33.8
+
+47.3
+
+—
+
+(1,000 readers)
+
+One-step, all layers
+
+, 
+
+16.2
+
+24.1
+
+37.9
+
+51.2
+
+ [
+, 
+]
+
+One-step, readers only
+
+, 
+
+15.4
+
+22.9
+
+36.4
+
+49.6
+
+ [
+, 
+]
+
+BM25, all layers
+
+—
+
+13.9
+
+20.3
+
+32.0
+
+43.0
+
+ [
+, 
+]
+
+Random walk
+
+, 
+, 
+, 
+
+12.8
+
+19.6
+
+32.7
+
+45.8
+
+ [
+, 
+]
+
+Random walk, patent settings
+
+, 
+, 
+
+4.8
+
+7.9
+
+15.0
+
+22.7
+
+ [
+, 
+]
+
+Popularity
+
+—
+
+4.2
+
+6.8
+
+12.6
+
+18.7
+
+ [
+, 
+]
+
+Gowalla
+
+LightGCN (published 
+[
+4
+]
+)
+
+—
+
+—
+
+18.3
+
+—
+
+—
+
+—
+
+(29,858 users)
+
+LightGCN (ours)
+
+lr 
+
+11.8
+
+16.6
+
+25.6
+
+34.8
+
+—
+
+One-step
+
+, 
+
+13.0
+
+18.5
+
+28.3
+
+37.6
+
+ [
+, 
+]
+
+BM25
+
+—
+
+6.8
+
+10.6
+
+18.3
+
+26.5
+
+ [
+, 
+]
+
+Random walk
+∗
+
+, 
+, 
+
+11.6
+
+16.9
+
+27.1
+
+36.5
+
+ [
+, 
+]
+
+Random walk, patent settings
+∗
+
+, 
+, 
+
+9.8
+
+14.2
+
+22.5
+
+30.9
+
+ [
+, 
+]
+
+Popularity
+
+—
+
+2.9
+
+4.2
+
+6.2
+
+8.5
+
+ [
+, 
+]
+
+∗
+Evaluated on a random sample of 3,000 test users (the walk takes 0.2 s per user); 
+ against LightGCN on the same users, whose Recall@20 there is 16.6.
+
+VII-A
+ 
+Book Recommendation
+
+On Goodbooks the exact one-step scorer is the best method: 24.1% Recall@20, 4.5 points above LightGCN (95% CI 3.7–5.3). Its advantage does not depend on metadata: with reader hyperedges alone it still leads by 3.3 points, and tags and authors add another 1.2. BM25 and the tuned random walk are not significantly different from LightGCN; with the patent prototype’s settings the walk collapses to 7.9%, barely above popularity. The selected settings differ markedly from the patent prototype: hyperedges are chosen independently of their size (
+) and popular books are down-weighted (
+).
+
+VII-B
+ 
+Location Recommendation
+
+On Gowalla the one-step scorer reaches 18.5% Recall@20 over all 29,858 users. This is 1.9 points above our LightGCN (CI 1.7–2.1) and comparable to the 18.3% published for LightGCN on the same split (no confidence interval is available for the published value); we regard the latter as the fairer comparison, since our CPU-trained LightGCN falls short of the published result. The tuned walk is not significantly different from our LightGCN. BM25 performs poorly here (10.6%). We did not analyze why; a plausible reason is that, with only visitor hyperedges, its length normalization penalizes frequently visited locations and its IDF strongly up-weights users with very short histories.
+
+VII-C
+ 
+Summary Across the Main Experiments
+
+Fig. 
+7
+ summarizes the comparison with the GNN baselines. In all three main domains, at least one learning-free scorer is on par with or better than the GNN: the walk with all six attributes on patents (Recall@50, mean of six configurations, 0.2 points below the GNN; range 
+ to 
+), the one-step scorer on Goodbooks (
+) and on Gowalla (
+ against our LightGCN, 
+ against the published one, i.e., comparable). Which scorer is best differs by domain, but the hypergraph is the same kind of object in each case and no learned parameters are involved.
+
+The learning-free methods are also cheap (Table 
+IX
+). Building a hypergraph from its hyperedge files takes seconds (0.2 s for Gowalla, about 3 s for the patent graph), and the selected recommendation scorers answer a query in 4–190 ms on one CPU core (the patent walk takes 0.3–0.4 s in our re-implementation). Our GNN baselines need 15–40 minutes of training per configuration on the same machine, and the patent GNN two to three days of preprocessing 
+[
+1
+]
+; they must be retrained when the data change, after which a query is a single matrix–vector product.
+
+Fig. 7: 
+Difference between learning-free scorers and the GNN baseline in each domain (points of Recall@20; Recall@50 for patents), with 95% bootstrap CIs. Patents: walk with all attributes, mean and range over six configurations (no CI available). Gowalla: filled marker against our LightGCN, open marker against the published LightGCN (no CI); the walk is evaluated on a 3,000-user sample. PubMed cold walk: first of two seeds (the second gives 
+). The shaded rows are the PubMed analysis of Section 
+VIII
+.
+
+TABLE IX: 
+Cost on a Two-Core CPU (Selected Settings)
+
+Dataset
+
+Learning-free: per query
+
+GNN: training per configuration
+
+Goodbooks
+
+one-step 34 ms; BM25 23 ms
+
+LightGCN 32 min
+
+Gowalla
+
+one-step 4 ms; walk 190 ms
+
+LightGCN 32 min
+
+PubMed (cold)
+
+BM25 (TF-IDF) 0.7 ms
+
+GraphSAGE 30 min
+
+PubMed (warm)
+
+walk 25 ms
+
+GraphSAGE 15 min
+
+Hypergraph construction takes at most a few seconds. Patent timings are given in Table 
+V
+.
+
+VIII 
+When the Approach Does Not Apply: Citation Recommendation From Text
+
+All three main domains share a property: the query is connected to relevant items through rich relational structure—patents through many specific attribute values, users through their own interaction histories. We now examine a task in which this structure is deliberately missing, to delineate where learning-free attribute hypergraphs stop being competitive.
+
+VIII-A
+ 
+Task
+
+PubMed 
+[
+24
+, 
+25
+]
+ contains 19,717 papers on diabetes with 44,324 undirected citation links; each paper is described by a TF-IDF vector over a fixed vocabulary of 500 words (50 words per paper on average). We sample 1,000 test and 500 validation papers with at least two links. In the 
+cold-start
+ setting all links of these papers are hidden (10,409 links), so each query is a new paper connected to the corpus only through its words, and the task is to recover the papers it is linked to. In the 
+warm-start
+ setting the same papers keep half of their links (rounded down; at least one for most papers), the other half (5,649 links) is hidden, and the known links are excluded from the ranking. The hypergraph contains one hyperedge per word (500 hyperedges of 1,976 papers on average) and one per remaining citation link; optionally, each paper’s membership in a word hyperedge is weighted by its TF-IDF value through 
+ in Eq. (
+3
+).
+
+GraphSAGE
+ 
+[
+20
+]
+ serves as the GNN: two mean-aggregator layers over the paper features and the remaining citation links (hidden size 256 or 512, output 128, dropout 0.5), trained with a binary cross-entropy link-prediction loss with one random negative per positive and AdamW (weight decay 
+). Because cold-start queries have no links, half of the training pairs encode the query side from its own features only, and test queries are embedded in the same way. For cold start we tried two training schemes—message passing over all training links, and disjoint message-passing and supervision links (80/20, redrawn every epoch)—with learning rates 
+ and hidden sizes 
+ for the first scheme, up to 800 epochs. For warm start we used the disjoint scheme with learning rates 
+ and two variants: neighbor-aggregated query embeddings without cold-start training pairs, and the cold-start variant (feature-only query embeddings, half of the training pairs encoded from features only). Configuration and epoch are selected on validation Recall@20. The selected models are the shared-edge scheme with hidden size 256 and learning rate 0.001 (cold start; other seeds and sizes give 19.6–20.2%) and the disjoint scheme with a feature-only query embedding and learning rate 0.005 (warm start). Training takes 15–30 minutes per configuration.
+
+VIII-B
+ 
+Results
+
+Table 
+X
+ shows the results. In the cold-start setting GraphSAGE is far ahead: 19.6% Recall@20 against 12.4% for the best learning-free scorer, BM25 with TF-IDF weights (difference 7.2 points, 95% CI 5.3–9.0). The scorers that worked best in the main domains are worse still: the tuned walk reaches 9.0% (7.7% with a second random seed), the one-step scorer 7.9%, and the walk with the patent prototype’s settings 4.6%. TF-IDF weights help BM25 by 1.9 points but do not help the walk or the one-step scorer, whose validation recall did not improve.
+
+When papers keep half of their links (warm start), the picture changes in two ways. First, the gap narrows: GraphSAGE reaches 23.0%, the walk 18.3% (difference 4.7 points, CI 2.1–7.3), and at 
+ the two are close (14.2% vs. 13.0%). Second, the walk becomes the best learning-free scorer by a wide margin, ahead of BM25 (13.1%) and the one-step scorer (8.4%); its result is stable across random seeds (18.3% and 18.4%). A plausible explanation is that the walk can now move from the query through its few known citations into their neighborhoods, which a one-step or BM25 score cannot reach.
+
+TABLE X: 
+PubMed Citation Recommendation (Test Recall@
+, %). 
+ Is the Paired Difference in Recall@20 From GraphSAGE, With 95% CI. Selected Walks: 
+, 
+, 
+, 
+; One-Step: 
+ (
+ Cold, 
+ Warm); BM25: Words Only
+
+Method
+
+R@10
+
+R@20
+
+R@50
+
+R@20 [95% CI]
+
+Cold start (all links of the query hidden)
+
+GraphSAGE
+
+12.4
+
+19.6
+
+32.0
+
+—
+
+BM25, TF-IDF weights
+
+8.3
+
+12.4
+
+19.1
+
+ [
+, 
+]
+
+BM25, binary
+
+7.0
+
+10.5
+
+16.4
+
+ [
+, 
+]
+
+Random walk (tuned)
+∗
+
+5.5
+
+9.0
+
+14.0
+
+ [
+, 
+]
+
+One-step (tuned)
+
+5.4
+
+7.9
+
+13.8
+
+ [
+, 
+]
+
+Random walk, patent settings
+
+2.3
+
+4.6
+
+7.7
+
+ [
+, 
+]
+
+Warm start (half of the links kept)
+
+GraphSAGE
+
+14.2
+
+23.0
+
+38.1
+
+—
+
+Random walk (tuned)
+
+13.0
+
+18.3
+
+25.8
+
+ [
+, 
+]
+
+BM25, TF-IDF weights
+
+8.8
+
+13.1
+
+19.5
+
+ [
+, 
+]
+
+BM25, binary
+
+7.2
+
+10.9
+
+16.6
+
+ [
+, 
+]
+
+One-step (tuned)
+
+5.8
+
+8.4
+
+13.9
+
+ [
+, 
+]
+
+Random walk, patent settings
+
+4.1
+
+6.0
+
+9.9
+
+ [
+, 
+]
+
+∗
+A second random seed gives 5.2 / 7.7 / 14.1 (cold); warm-start seeds agree within 0.1.
+
+VIII-C
+ 
+Why the Approach Falls Short Here
+
+Several properties of this task plausibly work against a learning-free hypergraph; our experiments support but do not isolate them. (i) 
+The query’s only connections are coarse.
+ The 500 vocabulary words are shared by 241 to over 10,000 papers each (median 1,350), so every hyperedge of a new paper leads to hundreds or thousands of candidates; there are no small, specific hyperedges such as a shared applicant, a rare F-term, or a co-reader. (ii) 
+Relevance is largely a matter of content similarity, which GraphSAGE can learn.
+ The GNN maps the TF-IDF vector into a representation trained on tens of thousands of known links, i.e., it learns which word combinations predict citations; a fixed scoring function over word overlap cannot do this, even with TF-IDF weights. In the warm-start setting the best GraphSAGE variant also embedded queries from their features (with cold-start training pairs), whereas the neighbor-aggregated variant performed poorly; since the two variants also differ in training, we do not read this as conclusive. (iii) 
+Without known links, the walk can only propagate through coarse word hyperedges.
+ Its strength in the warm-start setting suggests that the relational part of the approach works as intended once relations exist.
+
+These results suggest a practical boundary: learning-free attribute hypergraphs are competitive when queries are connected to relevant items by specific shared attributes or interactions, and a learned model is preferable when relevance must be inferred from content alone, particularly for cold-start queries described by a small, generic vocabulary. A single dataset cannot establish this boundary in general.
+
+IX 
+Discussion
+
+IX-A
+ 
+Which Scorer to Use
+
+The same hypergraph supported three scorers, and the best one depended on how relevance is structured.
+
+•
+
+One-step
+ was best when queries are users and items are linked by many small interaction hyperedges (readers, visitors). It is an exact, weighted item co-occurrence score and a strong default for recommendation-style data.
+
+•
+
+BM25
+ was best when queries are documents described by many attribute values of varying specificity (patents on the held-out test set, cold-start papers), where IDF weighting rewards candidates that share many moderately specific values. It performed poorly when only interaction hyperedges exist (Gowalla).
+
+•
+
+The 
+random walk
+ was not the best scorer in any setting where all three were compared, except PubMed warm start, where queries have only a few known relations and it was clearly the best learning-free scorer. (On the patent benchmark only the walk was evaluated; there it reached GNN parity.) It is also the most fragile: its settings must be tuned per domain (the patent prototype’s settings are far from optimal on every other dataset), its Monte Carlo estimate is noisy at moderate budgets (Section 
+VI-B4
+), and its edge-size exponent must serve two conflicting roles (Section 
+VI-C3
+).
+
+Because all three scorers are cheap, selecting among them on validation queries, as we did, is a practical default.
+
+IX-B
+ 
+When Learning-Free Retrieval Is Preferable
+
+Our results suggest that learning-free attribute hypergraphs are a sound choice when relevance is carried by shared relational structure, and particularly when (i) no supervision exists, as for unprecedented events; (ii) the correct answer changes over time, which would require continuous retraining; (iii) new attributes or items arrive often, since they are integrated by appending hyperedges; (iv) results must come with a justification, which the shared hyperedges provide; and (v) compute is limited, since nothing is trained. They are not the right tool when relevance must be inferred from content alone, as for cold-start queries described by a small, generic vocabulary (Section 
+VIII
+); there, a learned model such as GraphSAGE is clearly better.
+
+IX-C
+ 
+Limitations and Threats to Validity
+
+GNN training budget.
+ All GNNs except the patent GNN were trained by us on a two-core CPU. Each was given a small hyperparameter search with early stopping on validation queries (LightGCN was trained until validation recall stopped improving), but on Gowalla our LightGCN remains 1.7 points below the published GPU result; we therefore compare against the published value as well. The learning-free methods received larger validation grids (27 to about 160 settings per dataset across the three scorers, each evaluated in seconds to minutes) than the GNNs (two to eight configurations each), which reflects their cost but favors the learning-free side.
+
+Dataset selection.
+ Goodbooks and PubMed were chosen together as two new domains; Gowalla was added after the PubMed result, specifically to test a domain with strong relational signal. We report all four datasets we evaluated, and we present PubMed as an analysis of a limitation rather than omit it.
+
+Patent comparison.
+ The patent GNN numbers are taken from the reference study under the shared protocol; we did not retrain that GNN with the additional metadata, so the comparison at equal attributes (G2 vs. GNN) is the cleanest one, and there the GNN is ahead. Several rows of Table 
+IV
+ differ in run settings that are not recorded, and the patent configurations were compared on the benchmark itself rather than on separate validation queries, so we also report the mean and spread of all configurations with full attributes. Citations from retained patents to the query patents remain in the benchmark graph (Section 
+VI-A
+); on the held-out-citation test set, hiding them had no measurable effect (Section 
+VI-C
+), but this should be confirmed on the benchmark itself. If examiner citations frequently point to earlier filings by the same applicant, applicant hyperedges exploit this regularity directly.
+
+Scope.
+ Each domain is represented by one dataset, and the recommendation datasets use positive-only feedback. Other tasks, languages, and patent offices remain to be tested.
+
+IX-D
+ 
+Future Work
+
+The conflicting roles of the walk’s edge-size exponent suggest ranking functions that decouple first-hop scoring from propagation, for example IDF-weighted first hops followed by steeply damped exploration, or combinations of BM25 or one-step scores with the walk. Other directions are predicting the usefulness of an attribute layer before merging it, variance-reduced PPR estimation, hybrid models that add a learned content representation only for cold-start queries, personalized hypergraph summarization for interactive exploration 
+[
+34
+]
+, and connecting independently owned hypergraphs through hashed item identifiers so that retrieval can span repositories without centralizing their data.
+
+X 
+Conclusion
+
+We studied learning-free attribute hypergraphs as an alternative to GNNs for relational retrieval. Items become vertices, shared attribute values and interactions become hyperedges, and candidates are ranked by a random walk with restart, its exact one-step transition, or BM25, with a few settings tuned on validation queries where available. In three main experiments the best learning-free scorer matched or exceeded a GNN: it reached the recall of a supervised GNN on Japanese prior-art search for cut-offs up to 100 once applicant, attorney, and IPC hyperedges were added; it exceeded LightGCN by 4.5 points of Recall@20 on Goodbooks; and it was comparable to the published LightGCN on Gowalla. It did so without training, in milliseconds to a fraction of a second per query, and with results that can be traced to shared hyperedges. An in-depth analysis of PubMed citation recommendation showed the boundary of the approach: when new papers are connected to the corpus only through a small vocabulary, GraphSAGE leads by 7.2 points, and the gap narrows to 4.7 points, with the walk becoming the best learning-free scorer, once papers have some known links. Wherever the three scorers were compared, the simple one-step and BM25 scorers were the most reliable, and the walk paid off when relational links had to be explored. Attribute hypergraphs are thus a practical, learning-free basis for retrieval when relevance is carried by shared relational structure.
+
+Acknowledgment
+
+This work was conducted as joint research between Keio University and Dai Nippon Printing (DNP) Co., Ltd.
+
+References
+
+[1]
+
+I. Nakayama, R. Kikuchi, H. Nakanishi, Y. Sasaki, Y. Arase, and M. Onizuka,
+“Improving the accuracy of similar patent search using graph deep
+learning,” in 
+Proc. 16th Forum on Data Engineering and Information
+Management (DEIM 2024)
+, no. T2-B-4-02, Mar. 2024, (in Japanese).
+
+[2]
+
+K. Daniell, I. Buzhinsky, and S. Björkqvist, “Efficient patent searching
+using graph transformers,” arXiv:2508.10496, 2025.
+
+[3]
+
+X. Wang, X. He, M. Wang, F. Feng, and T.-S. Chua, “Neural graph collaborative
+filtering,” in 
+Proc. 42nd Int. ACM SIGIR Conf. Research and
+Development in Information Retrieval
+, 2019, pp. 165–174.
+
+[4]
+
+X. He, K. Deng, X. Wang, Y. Li, Y. Zhang, and M. Wang, “LightGCN:
+Simplifying and powering graph convolution network for recommendation,” in
+
+Proc. 43rd Int. ACM SIGIR Conf. Research and Development in Information
+Retrieval
+, 2020, pp. 639–648.
+
+[5]
+
+M. Ferrari Dacrema, P. Cremonesi, and D. Jannach, “Are we really making much
+progress? A worrying analysis of recent neural recommendation approaches,”
+in 
+Proc. 13th ACM Conf. Recommender Systems (RecSys)
+, 2019, pp.
+101–109.
+
+[6]
+
+C. Cooper, S. H. Lee, T. Radzik, and Y. Siantos, “Random walks in recommender
+systems: Exact computation and simulations,” in 
+Proc. 23rd Int. Conf.
+World Wide Web (WWW Companion)
+, 2014, pp. 811–816.
+
+[7]
+
+B. Paudel, F. Christoffel, C. Newell, and A. Bernstein, “Updatable, accurate,
+diverse, and scalable recommendations for interactive applications,”
+
+ACM Transactions on Interactive Intelligent Systems
+, vol. 7, no. 1,
+pp. 1:1–1:34, 2017.
+
+[8]
+
+K. Fujii, T. Yamashita, A. Shin, and K. Kaneko, “A flexible weighting
+framework for converting relational database to hypergraphs,” in 
+Proc.
+Int. Conf. Information Networking (ICOIN)
+, 2025, pp. 607–612.
+
+[9]
+
+S. Robertson and H. Zaragoza, “The probabilistic relevance framework: BM25
+and beyond,” 
+Foundations and Trends in Information Retrieval
+, vol. 3,
+no. 4, pp. 333–389, 2009.
+
+[10]
+
+A. Fujii, M. Iwayama, and N. Kando, “Overview of the patent retrieval task at
+the NTCIR-6 workshop,” in 
+Proc. NTCIR-6 Workshop Meeting
+, 2007, pp.
+359–365.
+
+[11]
+
+F. Piroi, M. Lupu, A. Hanbury, and V. Zenz, “CLEF-IP 2011: Retrieval in the
+intellectual property domain,” in 
+CLEF 2011 Labs and Workshops,
+Notebook Papers
+, 2011.
+
+[12]
+
+M. Lupu and A. Hanbury, “Patent retrieval,” 
+Foundations and Trends in
+Information Retrieval
+, vol. 7, no. 1, pp. 1–97, 2013.
+
+[13]
+
+W. Shalaby and W. Zadrozny, “Patent retrieval: A literature review,”
+
+Knowledge and Information Systems
+, vol. 61, no. 2, pp. 631–660, 2019.
+
+[14]
+
+R. Krestel, R. Chikkamath, C. Hewel, and J. Risch, “A survey on deep learning
+for patent analysis,” 
+World Patent Information
+, vol. 65, p. 102035,
+2021.
+
+[15]
+
+J. Risch and R. Krestel, “Domain-specific word embeddings for patent
+classification,” 
+Data Technologies and Applications
+, vol. 53, no. 1,
+pp. 108–122, 2019.
+
+[16]
+
+J.-S. Lee and J. Hsiang, “Patent classification by fine-tuning BERT language
+model,” 
+World Patent Information
+, vol. 61, p. 101965, 2020.
+
+[17]
+
+A. Cohan, S. Feldman, I. Beltagy, D. Downey, and D. S. Weld, “SPECTER:
+Document-level representation learning using citation-informed
+transformers,” in 
+Proc. 58th Annu. Meeting Assoc. Comput. Linguistics
+(ACL)
+, 2020, pp. 2270–2282.
+
+[18]
+
+M. Ghosh, S. Erhardt, M. E. Rose, E. Buunk, and D. Harhoff, “PaECTER:
+Patent-level representation learning using citation-informed transformers,”
+arXiv:2402.19411, 2024.
+
+[19]
+
+T. N. Kipf and M. Welling, “Semi-supervised classification with graph
+convolutional networks,” in 
+Proc. Int. Conf. Learning Representations
+(ICLR)
+, 2017.
+
+[20]
+
+W. L. Hamilton, R. Ying, and J. Leskovec, “Inductive representation learning
+on large graphs,” in 
+Advances in Neural Information Processing Systems
+30
+, 2017, pp. 1024–1034.
+
+[21]
+
+S. Rendle, C. Freudenthaler, Z. Gantner, and L. Schmidt-Thieme, “BPR:
+Bayesian personalized ranking from implicit feedback,” in 
+Proc. 25th
+Conf. Uncertainty in Artificial Intelligence (UAI)
+, 2009, pp. 452–461.
+
+[22]
+
+R. Ying, R. He, K. Chen, P. Eksombatchai, W. L. Hamilton, and J. Leskovec,
+“Graph convolutional neural networks for web-scale recommender systems,” in
+
+Proc. 24th ACM SIGKDD Int. Conf. Knowledge Discovery and Data Mining
+,
+2018, pp. 974–983.
+
+[23]
+
+B. Sarwar, G. Karypis, J. Konstan, and J. Riedl, “Item-based collaborative
+filtering recommendation algorithms,” in 
+Proc. 10th Int. Conf. World
+Wide Web (WWW)
+, 2001, pp. 285–295.
+
+[24]
+
+P. Sen, G. Namata, M. Bilgic, L. Getoor, B. Gallagher, and T. Eliassi-Rad,
+“Collective classification in network data,” 
+AI Magazine
+, vol. 29,
+no. 3, pp. 93–106, 2008.
+
+[25]
+
+Z. Yang, W. W. Cohen, and R. Salakhutdinov, “Revisiting semi-supervised
+learning with graph embeddings,” in 
+Proc. 33rd Int. Conf. Machine
+Learning (ICML)
+, 2016, pp. 40–48.
+
+[26]
+
+L. Page, S. Brin, R. Motwani, and T. Winograd, “The PageRank citation
+ranking: Bringing order to the web,” 
+Stanford InfoLab Technical
+Report
+, no. 1999-66, 1999.
+
+[27]
+
+G. Jeh and J. Widom, “Scaling personalized web search,” in 
+Proc. 12th
+Int. Conf. World Wide Web (WWW)
+, 2003, pp. 271–279.
+
+[28]
+
+H. Tong, C. Faloutsos, and J.-Y. Pan, “Fast random walk with restart and its
+applications,” in 
+Proc. 6th IEEE Int. Conf. Data Mining (ICDM)
+, 2006,
+pp. 613–622.
+
+[29]
+
+D. Fogaras, B. Rácz, K. Csalogány, and T. Sarlós, “Towards scaling
+fully personalized PageRank: Algorithms, lower bounds, and experiments,”
+
+Internet Mathematics
+, vol. 2, no. 3, pp. 333–358, 2005.
+
+[30]
+
+R. Andersen, F. Chung, and K. Lang, “Local graph partitioning using PageRank
+vectors,” in 
+Proc. 47th IEEE Symp. Foundations of Computer Science
+(FOCS)
+, 2006, pp. 475–486.
+
+[31]
+
+S. Wang, R. Yang, X. Xiao, Z. Wei, and Y. Yang, “FORA: Simple and effective
+approximate single-source personalized PageRank,” in 
+Proc. 23rd ACM
+SIGKDD Int. Conf. Knowledge Discovery and Data Mining
+, 2017, pp. 505–514.
+
+[32]
+
+K. Tsuchida, N. Matsumoto, A. Shin, and K. Kaneko, “Cache-efficient approach
+for index-free personalized PageRank,” 
+IEEE Access
+, vol. 11, pp.
+6944–6957, 2023.
+
+[33]
+
+T. Yamashita, N. Matsumoto, and K. Kaneko, “Reducing re-indexing for top-k
+personalized PageRank computation on dynamic graphs,” 
+IEEE
+Transactions on Big Data
+, vol. 11, no. 4, pp. 1707–1719, 2025.
+
+[34]
+
+K. Okamatsu, T. Yamashita, and K. Kaneko, “WalkSum: Graph summarization for
+accurate random walks,” in 
+Proc. Int. Conf. Ubiquitous and Future
+Networks (ICUFN)
+, 2025, pp. 644–649.
+
+[35]
+
+D. Zhou, J. Huang, and B. Schölkopf, “Learning with hypergraphs:
+Clustering, classification, and embedding,” in 
+Advances in Neural
+Information Processing Systems 19
+, 2006, pp. 1601–1608.
+
+[36]
+
+U. Chitra and B. J. Raphael, “Random walks on hypergraphs with edge-dependent
+vertex weights,” in 
+Proc. 36th Int. Conf. Machine Learning (ICML)
+,
+2019, pp. 1172–1181.
+
+[37]
+
+R. Oka, N. Matsumoto, Y. Takai, M. Ikeda, and K. Kaneko, “Local community
+detection by random walk on hypergraphs,” 
+Communications in Statistics
+– Theory and Methods
+, vol. 55, no. 5, pp. 1–20, 2025.
+
+[38]
+
+C. Eksombatchai, P. Jindal, J. Z. Liu, Y. Liu, R. Sharma, C. Sugnet, M. Ulrich,
+and J. Leskovec, “Pixie: A system for recommending 3+ billion items to 200+
+million users in real-time,” in 
+Proc. 2018 World Wide Web Conference
+(WWW)
+, 2018, pp. 1775–1784.
+
+[39]
+
+M. Kivelä, A. Arenas, M. Barthelemy, J. P. Gleeson, Y. Moreno, and M. A.
+Porter, “Multilayer networks,” 
+Journal of Complex Networks
+, vol. 2,
+no. 3, pp. 203–271, 2014.
+
+[40]
+
+T. Yamashita and K. Kaneko, “Balancing global importance and source proximity
+for personalized recommendations using random walk length,” in 
+Lecture
+Notes in Computer Science
+. Springer,
+2025, vol. 15669, pp. 141–153.
+
+[41]
+
+T. Yamashita and K. Kaneko, “Flexible adjustment of feature vector
+correlations for personalized recommendations,” in 
+Advances in Social
+Networks Analysis and Mining
+. Springer Nature, 2025, pp. 262–268.
+
+[42]
+
+S. Nakano, T. Yamashita, A. Shin, N. Matsumoto, and K. Kaneko, “Weighted
+APPR with restart for community extraction from multilayer networks,”
+
+Knowledge and Information Systems
+, vol. 67, no. 10, pp. 1–21, 2025.
+
+[43]
+
+R. Ishikawa, T. Yamashita, A. Shin, and K. Kaneko, “Efficient graph-based
+retrieval for LLMs via TF-IDF hypergraphs,” in 
+Proceedings of the
+18th International Conference on Advances in Social Networks Analysis and
+Mining
+. Springer, Aug. 2026.
+
+[44]
+
+K. Spärck Jones, “A statistical interpretation of term specificity and its
+application in retrieval,” 
+Journal of Documentation
+, vol. 28, no. 1,
+pp. 11–21, 1972.
+
+[45]
+
+Z. Zając, “Goodbooks-10k: A new dataset for book recommendations,”
+
+https://github.com/zygmuntz/goodbooks-10k
+, 2017.
+
+[46]
+
+E. Cho, S. A. Myers, and J. Leskovec, “Friendship and mobility: User movement
+in location-based social networks,” in 
+Proc. 17th ACM SIGKDD Int.
+Conf. Knowledge Discovery and Data Mining
+, 2011, pp. 1082–1090.
+
+Tsuyoshi Yamashita
+ 
+received the M.S. and Ph.D. degrees from the Graduate School of Science and Technology, Keio University. He is currently a Project Assistant Professor at Keio University. His research interests include graph algorithms, big data analysis, and distributed systems.
+
+Andrew Shin
+ 
+received the B.S. degree in computer science and mathematics from the University of California, Los Angeles (UCLA), the M.S. degree from the Tokyo Institute of Technology, and the Ph.D. degree from the University of Tokyo. He worked for Sony R&D before joining Keio University in 2022, where he is currently an Assistant Professor. His research interests include natural language processing, computer vision, and machine learning.
+
+Kunitake Kaneko
+ 
+(Member, IEEE) received the M.S. degree from the Graduate School of Engineering, the University of Tokyo, and the Ph.D. degree from the Graduate School of Information Science and Technology. In 2006, he joined the Research Institute for Digital Media and Content (DMC), Keio University. He is currently an Associate Professor with the Faculty of Science and Technology, Keio University. His major research interest is data networking as a new-generation network architecture. He is a member of IEEE, SMPTE, IPSJ, and IEICE.
+

@@ -1,0 +1,2222 @@
+Hybrid Episodic-Recurrent Memory-Augmented Vision-Language-Action Models for Long-Horizon Manipulation
+https://arxiv.org/abs/2612.14495
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Hybrid Episodic-Recurrent Memory-Augmented Vision-Language-Action Models for Long-Horizon Manipulation
+
+Jiacong Zhou
+
+Affiliation: 
+School of Computer Science, Hangzhou Dianzi University
+
+  
+
+Jiaxu Miao
+
+Affiliation: 
+The School of Intelligence Science and Engineering, Harbin
+Institute of Technology, Shenzhen
+
+  
+
+Yourun Lin
+
+Affiliation: 
+The School of Intelligence Science and Engineering, Harbin
+Institute of Technology, Shenzhen
+
+  
+
+Tian Xu
+
+Affiliation: 
+School of Computer Science, Hangzhou Dianzi University
+
+  
+
+Xiaoxing You
+
+Affiliation: 
+School of Computer Science, Hangzhou Dianzi University
+
+  
+
+Jun Yu
+2
+2
+
+2
+
+          
+          
+          
+          
+          
+          
+          
+        Corresponding author.
+
+Affiliation: 
+The School of Intelligence Science and Engineering, Harbin
+Institute of Technology, Shenzhen
+
+Abstract
+
+Vision-Language-Action (VLA) models have emerged as a powerful paradigm for closed-loop robot control, yet their limited memory remains a critical bottleneck for long-horizon embodied manipulation.
+Existing memory-augmented VLAs typically rely on short temporal windows, recurrent memory, or keyframe-based visual memories.
+These approaches either emphasize recent context, compress away long-range information, or commit to keyframes before later decisions reveal what is needed, making it difficult to jointly maintain temporal continuity and preserve task-relevant evidence over long horizons.
+To address these limitations, we propose 
+HERM-VLA
+, a Hybrid Episodic-Recurrent Memory Vision-Language-Action model that pairs a compact working state with fine-grained episodic memory accessed through query-dependent retrieval.
+The 
+Recurrent Working Memory
+ summarizes task progress in a small latent state updated at every decision, while the 
+Episodic Evidence Memory
+ stores backbone visual representations of past camera views.
+The backbone accesses this memory through hybrid memory attention in several layers, where each attention query attends to the current context together with a fixed number of the most relevant stored views. This hybrid design allows HERM-VLA to maintain temporal continuity and retrieve task-relevant evidence on demand, while keeping the token-level attention cost constant as the history grows.
+Extensive experiments on RMBench show that HERM-VLA surpasses the strongest prior method by 15.8 points in average success rate, demonstrating its effectiveness.
+
+1 
+Introduction
+
+Vision-Language-Action (VLA) models have emerged as a powerful paradigm for closed-loop robot control by integrating visual perception, language understanding, and action generation 
+[
+15
+]
+. Recent advances 
+[
+4
+, 
+15
+, 
+3
+]
+ have broadened the capabilities of VLAs from semantic transfer and generalist manipulation to long-horizon control in complex environments 
+[
+22
+, 
+16
+]
+. For long-horizon control, VLAs may function either as end-to-end control policies or as low-level action policies within embodied agent frameworks 
+[
+30
+, 
+10
+, 
+36
+]
+. Regardless of their role, long-horizon tasks often exhibit non-Markovian dependencies 
+[
+25
+]
+, as appropriate actions may depend on task progression and prior execution outcomes, as well as previously observed objects or visual context that is no longer available in the current observation. Effective action generation therefore requires memory that continuously tracks task progress and preserves task-relevant evidence from a history that grows with the task horizon.
+
+Recent memory-augmented VLAs 
+[
+25
+, 
+28
+, 
+12
+]
+ have explored different mechanisms for retaining historical context. Short-horizon visual memory 
+[
+28
+]
+ keeps a bounded window of recent observations, so earlier information becomes inaccessible. Recurrent-memory VLAs 
+[
+17
+, 
+7
+]
+ propagate compact latent states that continuously track task progress, but fine-grained details from distant interactions are gradually attenuated or overwritten. Keyframe-based memories 
+[
+26
+, 
+32
+]
+ store selected frames to extend the temporal reach, and MemoryVLA 
+[
+25
+]
+ pairs current working representations with a memory bank whose entries are compressed and consolidated. These designs choose which history to keep at the time of writing, whereas the policy often identifies the evidence it needs only at the moment of decision. Moreover, long-horizon tasks require both decision-time access to fine-grained observations and a running state of task progress, such as how many times the robot has pressed a button. Recurrent states track such progress but lose fine-grained details, whereas visual memories retain observations without recording progress.
+
+Our key insight is that these requirements call for two complementary memories, one that keeps fine-grained observations available until a decision selects them and one that maintains a running record of task progress. To this end, we propose 
+HERM-VLA
+, a Hybrid Episodic-Recurrent Memory Vision-Language-Action model that realizes these two memories as an 
+Episodic Evidence Memory
+ and a 
+Recurrent Working Memory
+, respectively. The Recurrent Working Memory maintains a small set of memory slots throughout the episode and prepends them to the backbone input as memory tokens, giving all subsequent tokens a compact summary of task progress. Learnable write queries appended to the input read the complete context of the current decision, and a slot-wise gate writes their outputs into the state, balancing retained progress against the current decision.
+
+Complementing the recurrent working memory, the Episodic Evidence Memory stores the visual key-value states that the backbone computes for each camera view at every past decision, accumulating fine-grained history without an additional encoder. To retrieve episodic evidence during action prediction, we introduce 
+hybrid memory attention
+, which extends self-attention in several backbone layers so that each attention query also retrieves a fixed number of the most relevant past views and attends to them together with the current tokens. Because each query selects its own views at decision time under a fixed retrieval budget, different tokens can draw on different moments of the episode, including views written long before they become relevant, while the token-level attention cost stays constant as the history grows. The two memories thus play complementary roles, with the working state summarizing task progress and the episodic evidence retaining the fine-grained details that the state cannot preserve. Extensive experiments on RMBench show that HERM-VLA achieves an 83.6% average success rate, surpassing the strongest prior method by 15.8 points. Our contributions are as follows.
+
+•
+
+We propose HERM-VLA, a hybrid episodic-recurrent VLA that couples a recurrent working state with fine-grained episodic memory inside the backbone.
+
+•
+
+We develop an episodic evidence memory that retains fine-grained past views and selects evidence at decision time with constant token-level attention cost.
+
+•
+
+We conduct extensive experiments on long-horizon manipulation tasks from RMBench, demonstrating that HERM-VLA surpasses the strongest prior method in average success rate.
+
+2 
+Related Works
+
+2.1 
+Vision-Language-Action Models
+
+Vision-language-action (VLA) models 
+[
+15
+, 
+3
+, 
+9
+, 
+18
+]
+ extend pretrained vision-language models 
+[
+1
+, 
+23
+, 
+21
+, 
+31
+, 
+40
+]
+ to robotic control by leveraging large-scale vision-language knowledge and robot demonstrations 
+[
+24
+]
+. Representative approaches such as RT-2 
+[
+4
+]
+, OpenVLA 
+[
+15
+]
+, and 
+ 
+[
+3
+]
+ have demonstrated strong generalization across diverse manipulation tasks. More recent approaches 
+[
+35
+, 
+34
+, 
+27
+]
+ further incorporate predictive world modeling into robot policies, coupling future observation prediction with action generation. Despite these advances, long-horizon robotic manipulation is inherently non-Markovian 
+[
+6
+, 
+25
+]
+, as effective decision-making depends on temporal dependencies extending beyond the current observation, while existing VLA models remain limited in capturing historical context.
+
+2.2 
+Memory-Augmented VLAs
+
+Recently, memory-augmented VLAs 
+[
+25
+, 
+17
+, 
+28
+, 
+6
+, 
+39
+]
+ have emerged to incorporate historical context into long-horizon manipulation. Within this line of work, approaches using short-horizon visual memory 
+[
+28
+]
+ condition the policy on a limited window of recent observations, while retrieval-based methods 
+[
+26
+, 
+13
+, 
+20
+]
+ selectively retrieve task-relevant observations, keyframes, or prior experiences from interaction history to inform subsequent decisions. Recurrent-memory VLAs 
+[
+19
+, 
+17
+, 
+29
+]
+ compress interaction history into compact latent states that are propagated across control steps. Furthermore, VLAs with explicit memory buffers 
+[
+25
+, 
+32
+]
+ preserve selected observations, keyframes, or compact perceptual and semantic representations as task-relevant evidence for subsequent decision-making. Despite these advances, existing memory designs still face a tension between maintaining temporal continuity and retaining task-relevant evidence over long horizons 
+[
+33
+]
+. Recurrent memories compress interaction history into compact states, potentially creating an information bottleneck that discards fine-grained historical information 
+[
+32
+]
+, whereas explicit memories require selective retention to avoid redundancy and increasing computational overhead 
+[
+25
+, 
+33
+]
+. HERM-VLA addresses this tension by coupling recurrent state propagation with selectively retrieved episodic evidence, preserving temporal continuity while retaining task-relevant context beyond the horizon of recurrent memory.
+
+Figure 1
+: 
+
+Overview of 
+HERM-VLA
+. Recurrent Working Memory tracks task progress through memory tokens and is updated from write-query outputs via a gated update. Episodic Evidence Memory stores past visual key-value states as per-view entries, which hybrid memory attention retrieves by relevance to each query. After each decision, the current views are written to the episodic memory for later retrieval.
+
+3 
+Method
+
+We propose 
+HERM-VLA
+, a Hybrid Episodic-Recurrent Memory Vision-Language-Action model that maintains two complementary memories for two kinds of historical information (Fig. 
+1
+). The 
+Recurrent Working Memory
+ summarizes the evolving task context into a compact gated state that is carried across decisions. The 
+Episodic Evidence Memory
+ instead stores the visual key-value states of past decisions, from which each decision retrieves relevant evidence through query-dependent routing. Through 
+Hybrid Memory Integration
+, the working state and the retrieved evidence are processed jointly with the current observation inside the backbone to guide action prediction.
+
+3.1 
+Problem Formulation
+
+Following prior work 
+[
+32
+, 
+25
+]
+, we formulate long-horizon robotic manipulation as a non-Markovian sequential decision-making problem, where action prediction depends on both the current observation and historical task context.
+At decision step 
+, the policy receives a language instruction 
+ and an observation context 
+, comprising current and historical frames from 
+ camera views, and predicts an action chunk 
+.
+Here, 
+ is the action horizon and 
+ is the action dimension.
+
+To incorporate historical task context across decisions, HERM-VLA maintains a recurrent working state 
+ and an episodic evidence bank 
+, representing the 
+Recurrent Working Memory
+ and 
+Episodic Evidence Memory
+, respectively.
+The policy is formulated as
+
+(1)
+
+where 
+ consists of a vision-language backbone and an MLP action head. At each decision, the working state is updated to 
+, and the visual key-value states of the current frame from each camera view are appended to 
+ to form 
+ for subsequent decisions.
+
+3.2 
+Hybrid Memory Representation
+
+Recurrent working memory.
+
+To maintain task context across decisions, we introduce 
+Recurrent Working Memory
+, which summarizes interaction history into a compact latent state 
+.
+Here, 
+ is the number of memory slots and 
+ is the backbone hidden dimension.
+The state is initialized to zero at the beginning of each episode and propagated across decisions.
+At each decision, a gated update incorporates the current context into the state, balancing retained information with newly extracted information.
+
+Episodic evidence memory.
+
+To complement the compact recurrent state with fine-grained historical visual evidence, we introduce 
+Episodic Evidence Memory
+, which stores the visual key-value states computed by the backbone at preceding decisions in an episodic evidence bank 
+.
+Each entry in the bank corresponds to a single camera image from a past decision. We denote the 
+-th entry as
+
+(2)
+
+where 
+ and 
+ are the key and value of the 
+-th visual token in the image, 
+ is the number of visual tokens, and layer and head indices are omitted for brevity.
+The image-level descriptor 
+ is computed as the mean of these keys,
+
+(3)
+
+At decision step 
+, the bank contains the entries written at preceding decisions of the current episode,
+
+(4)
+
+where 
+ denotes the indices of these entries.
+The bank is empty at the beginning of each episode. After decision step 
+, the visual key-value states of the current frame from each of the 
+ camera views are appended as separate entries, forming 
+.
+Within each entry, 
+ serves as a compact key for query-dependent routing over 
+, while 
+ provides the token-level keys and values through which the selected entries participate in attention within the backbone.
+This per-view granularity allows routing to retrieve an individual view from a past decision without also retrieving the other views of that decision.
+
+3.3 
+Memory Integration and Update for Action Prediction
+
+This section describes how the two memories are integrated into the backbone to guide action prediction and updated for subsequent decisions.
+We first formulate 
+memory-guided action prediction
+, in which the recurrent working state 
+ is prepended to the backbone input as memory tokens and the action chunk 
+ is predicted. We then detail 
+hybrid memory attention
+, through which the backbone retrieves episodic evidence from 
+ inside its attention layers.
+Finally, the 
+hybrid memory update
+ uses representations from the same forward pass to produce 
+ and 
+.
+
+Memory-guided action prediction.
+
+To predict the action chunk 
+, the 
+-layer vision-language backbone 
+ of 
+ processes the observation context 
+ and the instruction 
+ jointly with the two memories, which enter the backbone at different levels.
+The working state 
+ is prepended to the input sequence as memory tokens, so that its compact summary of the task context is available to all subsequent tokens throughout the backbone.
+In contrast, the episodic bank 
+ stores the fine-grained details of individual past views as key-value states and is accessed inside attention, where each token retrieves the entries most relevant to its query.
+To enable this retrieval, we equip 
+ uniformly spaced layers of 
+ with hybrid memory attention and refer to them as 
+hybrid memory layers
+, while the remaining layers are kept unchanged.
+
+Let 
+ denote the multimodal token embeddings of 
+ and 
+.
+We construct the input sequence as
+
+(5)
+
+where 
+ denotes token concatenation, 
+ are learnable write queries for the working-state update, and 
+ are learnable action queries, one for each step of the action chunk.
+Under causal attention, prepending 
+ allows all subsequent tokens to condition on the working state, and appending 
+ and 
+ allows these queries to attend to the complete context of the current decision.
+Since the memory tokens cannot attend to the inputs that follow them, the working state is updated from the outputs of 
+ rather than from those of 
+.
+At the first decision of an episode, the working state is zero-initialized and carries no information, so its memory tokens are masked out.
+
+Starting from 
+, 
+ computes the hidden states layer by layer for 
+,
+
+(6)
+
+where 
+ denotes the 
+-th layer of 
+, 
+ is the index set of the memory layers with 
+, and 
+ denotes the key-value states and descriptors of all entries in 
+ cached at layer 
+.
+
+For 
+, 
+ operates only on the current input sequence, as in the original backbone.
+For 
+, hybrid memory attention extends the self-attention of 
+ so that each token additionally attends to the entries retrieved from 
+, as detailed below.
+Let 
+ and 
+ denote the final-layer hidden states in 
+ at the positions of 
+ and 
+, respectively.
+The MLP action head 
+ maps each action-query output to the corresponding action step,
+
+(7)
+
+while 
+ is used to update the working state, as described in the hybrid memory update.
+
+Hybrid memory attention.
+
+In each hybrid memory layer 
+, hybrid memory attention extends the self-attention of 
+.
+Since it is applied independently in each attention head with head-specific descriptors and key-value states, we present its formulation for a single head and omit the head index.
+As in standard multi-head attention, each token of the layer input 
+ is projected into a query vector 
+, a key 
+, and a value 
+, where 
+ is the head dimension.
+Each query vector is then processed in two steps. It first routes over the entries in 
+ to select the most relevant ones, and then attends jointly to the current tokens and the tokens of the selected entries.
+
+Given a query vector 
+, we score each entry 
+ by its descriptor 
+ and select the 
+ highest-scoring entries,
+
+(8)
+
+where 
+ is the retrieval budget, and 
+ if 
+.
+By Eq. (
+3
+), 
+ equals the average of the attention logits 
+ over the 
+ tokens of entry 
+, so a single dot product estimates the relevance of the entire entry to the query.
+After routing, 
+ attends jointly to the current tokens and the tokens of the selected entries,
+
+(9)
+
+where 
+ denotes the key-value pairs of the tokens in 
+ visible to 
+ under the causal mask, and 
+ is the attention output for 
+.
+
+The outputs of all heads are concatenated and mapped by the output projection as in standard multi-head attention, and the remaining components of 
+ are kept unchanged. Because the attention weights in Eq. (
+9
+) are normalized jointly over the current and retrieved tokens, the retrieved evidence and the current context are weighted within a single attention distribution.
+Routing is performed independently for each token, head, and hybrid memory layer, allowing different tokens to retrieve different past views.
+Since routing scores each entry with a single dot product and each query attends to the tokens of at most 
+ entries, the cost of token-level attention over the history remains constant as the bank grows, allowing the bank to cover long horizons without increasing the attention cost.
+When 
+ is empty, 
+ and hybrid memory attention reduces to standard causal attention.
+
+Hybrid memory update.
+
+After each decision, the two memories are updated independently using representations from the current forward pass.
+The working state is refreshed from the write-query outputs 
+, while the episodic bank is extended with the visual key-value states of the current frame. To incorporate the current decision context while preserving information from earlier decisions, we update the working state through a slot-wise gate.
+Specifically, 
+ is first mapped to a candidate state 
+, where 
+ consists of a normalization layer followed by a linear projection.
+A learnable gate then controls the extent to which the candidate is written into each slot,
+
+(10)
+
+where 
+ indexes the memory slots and the corresponding write queries, 
+ is a linear projection that maps the concatenation of its normalized inputs to a scalar, and 
+ denotes the sigmoid function.
+At the first decision of an episode, the gate is fixed to one so that the candidate replaces the zero-initialized state.
+Slot-wise gating allows each slot to independently balance the retention of earlier context against the incorporation of the current decision.
+
+To accumulate fine-grained visual evidence without additional encoding, the episodic bank directly reuses the visual key-value states computed in the current forward pass.
+In each hybrid memory layer, the keys and values of the visual tokens in the current frame are collected separately for each camera view, and the corresponding descriptors are computed by Eq. (
+3
+).
+The resulting 
+ entries are appended to 
+ to form 
+.
+The stored states are detached from the computation graph, so gradients are not propagated to earlier decisions through the bank.
+Entries written at early decisions thus remain retrievable at later stages, allowing distant evidence to be recovered when it becomes relevant.
+
+3.4 
+Model Training
+
+We instantiate the HERM-VLA policy 
+ with the Qwen-OFT framework 
+[
+9
+]
+, which applies the parallel action decoding of OpenVLA-OFT 
+[
+14
+]
+ to a Qwen vision-language backbone.
+We train 
+ end-to-end with action supervision only, and both memories are learned through their contribution to action prediction.
+As in OpenVLA-OFT, we minimize the L1 regression loss between the predicted action chunk 
+ and the ground-truth chunk 
+,
+
+(11)
+
+which is averaged over the action steps.
+
+To match the sequential use of memory at inference, we process each episode as a temporally ordered stream of decisions, carrying 
+ and 
+ across decisions and resetting both at the start of each episode.
+We optimize 
+ with truncated backpropagation through time over windows of 
+ consecutive decisions.
+Within each window, gradients flow through the working state, so that the action losses of later decisions supervise how earlier decisions update it.
+The working state is detached at window boundaries, and the key-value states are detached when written into the bank.
+
+4 
+Experiments
+
+In this section, we evaluate HERM-VLA on RMBench for memory-dependent manipulation and RoboCasa365 for long-horizon manipulation. We further conduct ablation studies to analyze the contribution of each memory component and key design choices.
+
+Table 1
+: 
+Performance comparison on RMBench across nine memory-dependent manipulation tasks. HERM-VLA achieves the best overall performance among the compared methods. 
+Bold
+ and 
+underlined
+ values indicate the best and second-best results, respectively.
+
+Tasks
+
+ 
+
+Observe and
+
+Pick Up
+
+ 
+
+Rearrange
+
+Blocks
+
+ 
+
+Put Back
+
+Block
+
+ 
+
+Swap
+
+Blocks
+
+ 
+
+Swap
+
+T
+
+ 
+
+Battery
+
+Try
+
+ 
+
+Blocks
+
+Ranking Try
+
+ 
+
+Cover
+
+Blocks
+
+ 
+
+Press
+
+Button
+
+ 
+
+Total
+
+average
+
+Non Memory-based Vision-language-action Models:
+
+Diffusion Policy 
+[
+8
+]
+
+1%
+
+0%
+
+0%
+
+11%
+
+20%
+
+10%
+
+10%
+
+0%
+
+0%
+
+5.8%
+
+ACT 
+[
+37
+]
+
+1%
+
+29%
+
+0%
+
+2%
+
+2%
+
+19%
+
+0%
+
+0%
+
+0%
+
+5.9%
+
+ 
+[
+11
+]
+
+9%
+
+13%
+
+11%
+
+24%
+
+15%
+
+16%
+
+6%
+
+0%
+
+0%
+
+10.4%
+
+X-VLA 
+[
+38
+]
+
+9%
+
+13%
+
+18%
+
+16%
+
+3%
+
+26%
+
+1%
+
+2%
+
+0%
+
+9.8%
+
+Qwen-OFT 
+[
+9
+]
+
+0%
+
+0%
+
+0%
+
+0%
+
+0%
+
+14%
+
+37%
+
+0%
+
+0%
+
+5.6%
+
+Memory-based Methods:
+
+MemER 
+[
+26
+]
+
+7%
+
+17%
+
+0%
+
+14%
+
+7%
+
+27%
+
+0%
+
+6%
+
+0%
+
+8.7%
+
+Mem-0 
+[
+5
+]
+
+4%
+
+89%
+
+90%
+
+67%
+
+14%
+
+28%
+
+18%
+
+68%
+
+0%
+
+42.0%
+
+MemoryVLA (OpenVLA) 
+[
+25
+]
+
+0%
+
+22%
+
+50%
+
+17%
+
+9%
+
+25%
+
+12%
+
+40%
+
+0%
+
+19.4%
+
+MemoryVLA (QwenOFT) 
+[
+25
+]
+
+2%
+
+53%
+
+81%
+
+76%
+
+9%
+
+33%
+
+53%
+
+69%
+
+0%
+
+41.7%
+
+EventVLA 
+[
+32
+]
+
+21%
+
+96%
+
+95%
+
+96%
+
+87%
+
+35%
+
+81%
+
+97%
+
+3%
+
+67.8%
+
+HERM-VLA
+
+16%
+
+100%
+
+100%
+
+100%
+
+80%
+
+76%
+
+100%
+
+100%
+
+80%
+
+83.6%
+
+4.1 
+Experimental Settings
+
+Benchmarks.
+ We conduct experiments on two challenging benchmarks: RMBench 
+[
+5
+]
+ for evaluating memory-dependent manipulation and RoboCasa365 
+[
+22
+]
+ for evaluating long-horizon manipulation. 
+RMBench.
+ This benchmark evaluates memory-dependent robotic manipulation through nine tasks with controlled memory requirements, including five tasks requiring single-step historical recall and four tasks requiring multi-step temporal integration. All tasks are instantiated on the ALOHA-AgileX robot in RoboTwin 2.0, and we evaluate on all nine tasks. 
+RoboCasa365.
+ This large-scale household manipulation benchmark contains 365 kitchen tasks, including 65 atomic tasks and 300 composite tasks with multi-step structures. It uses a PandaOmron robot with a 12-dimensional action space.
+
+Baselines.
+ We compare HERM-VLA with a broad range of competitive baselines spanning non-memory policies and memory-based methods. The non-memory group includes Diffusion Policy 
+[
+8
+]
+, ACT 
+[
+37
+]
+, 
+ 
+[
+11
+]
+, X-VLA 
+[
+38
+]
+, and Qwen-OFT 
+[
+9
+]
+. For memory-based methods, we consider several representative memory paradigms. MemER 
+[
+26
+]
+ retrieves task-relevant historical keyframes, while Mem-0 
+[
+5
+]
+ combines sliding-window and keyframe memories in a hierarchical policy. MemoryVLA 
+[
+25
+]
+ maintains an explicit perceptual-cognitive memory bank, whereas EventVLA 
+[
+32
+]
+ dynamically preserves sparse keyframes.
+
+Figure 2
+: 
+Performance comparison on RoboCasa365. HERM-VLA outperforms its GR00T N1.5 backbone across Atomic Seen, Composite Seen, and Composite Unseen tasks.
+
+Implementation details.
+ We implement HERM-VLA on the Qwen-OFT framework 
+[
+9
+]
+ with a Qwen3.5-4B 
+[
+31
+]
+ backbone. The Recurrent Working Memory contains 
+ memory slots and is updated after each action chunk. The Episodic Evidence Memory stores one entry per camera view at each decision. We insert one hybrid memory layer in every four backbone layers, which yields 
+ hybrid memory layers for the 32-layer backbone. In each hybrid memory layer, every query retrieves the top-
+ entries from the episodic bank. All models are implemented in PyTorch and trained on 8 NVIDIA H100 GPUs. For RMBench, we train HERM-VLA with a batch size of 8 per GPU for 80,000 steps. Similar to EventVLA 
+[
+32
+]
+, 
+ on RMBench includes frames at 
+, 
+, and 
+ from each camera view. For RoboCasa365, we build HERM-VLA upon the pretrained GR00T N1.5 
+[
+2
+]
+ and train it with a batch size of 16 per GPU for 200,000 steps. Further implementation details are provided in the supplementary material.
+
+Table 2
+: 
+Ablation of temporal context and memory components in HERM-VLA. Temporal context is the historical frames in 
+.
+
+Temporal
+
+Recurrent
+
+Episodic
+
+Success
+
+Context
+
+Working Memory
+
+Evidence Memory
+
+Rate
+
+6.8%
+
+✓
+
+52.2%
+
+✓
+
+✓
+
+64.0%
+
+✓
+
+✓
+
+76.0%
+
+✓
+
+✓
+
+✓
+
+83.6%
+
+4.2 
+Main Results
+
+RMBench.
+ HERM-VLA achieves the highest average success rate of 
+83.6%
+ on RMBench, outperforming the strongest baseline, EventVLA, by 15.8 percentage points (Table 
+1
+). It ranks first on seven of the nine tasks, with particularly substantial gains on Battery Try (76% vs. 35%) and Press Button (80% vs. 3%). Both tasks require integrating information across multiple interaction steps, making these gains especially relevant to the memory requirements that motivate HERM-VLA. The results support the effectiveness of its hybrid design, which combines continuous task-progress tracking through Recurrent Working Memory with decision-time retrieval of fine-grained historical observations through Episodic Evidence Memory.
+
+Table 3
+: 
+Ablation of the write source and write rule in Recurrent Working Memory. Memory tokens and write queries denote updating the memory from the outputs of 
+ and 
+, respectively.
+
+ 
+
+Write
+
+Source
+
+ 
+
+Write
+
+Rule
+
+ 
+
+Success
+
+Rate
+
+Memory Tokens
+
+Overwrite
+
+75.6%
+
+Gated
+
+73.8%
+
+Write Queries
+
+Overwrite
+
+76.0%
+
+Gated
+
+83.6%
+
+Figure 3
+: 
+Effect of memory slots in Recurrent Working Memory.
+
+RoboCasa365.
+ HERM-VLA consistently outperforms its pretrained GR00T N1.5 backbone across all three evaluation settings (Fig. 
+2
+). It increases the success rate from 50.7% to 
+68.9%
+ on Atomic Seen, from 14.8% to 
+31.5%
+ on Composite Seen, and from 2.7% to 
+9.5%
+ on Composite Unseen. Beyond the improvement on atomic tasks, the gains on both seen and unseen compositions demonstrate the effectiveness of HERM-VLA in multi-step household manipulation. These findings provide further support for a memory design that maintains task context across subtask transitions while keeping earlier visual evidence accessible when it becomes relevant to subsequent decisions.
+
+4.3 
+Ablation Studies
+
+We conduct ablation studies to assess the individual and combined contributions of Recurrent Working Memory and Episodic Evidence Memory in HERM-VLA.
+
+Effect of memory components.
+
+We divide the observation context 
+ into the current frame at 
+ and the temporal context, which consists of the historical frames at 
+ and 
+ from each camera view. Building on this setting, we evaluate the individual and combined contributions of Recurrent Working Memory and Episodic Evidence Memory in Table 
+2
+. Adding temporal context increases the success rate from 6.8% to 52.2%, establishing the importance of historical observations for these tasks. Adding Recurrent Working Memory or Episodic Evidence Memory alone further improves performance to 64.0% and 76.0%, respectively. Combining both memories achieves the highest success rate of 
+83.6%
+, exceeding the variants with only Recurrent Working Memory or only Episodic Evidence Memory by 19.6 and 7.6 percentage points, respectively. These results show that each memory provides benefits beyond the temporal context already available in 
+, and that their combination outperforms either component alone. This supports the complementary roles of maintaining a running representation of task progress and retrieving fine-grained historical evidence at decision time.
+
+Table 4
+: 
+Ablation of the entry unit and the number of retrieved entries in Episodic Evidence Memory.
+
+Entry Unit
+
+Retrieval
+
+Success Rate (%)
+
+All Views
+
+Top-2
+
+78.2%
+
+Top-4
+
+78.7%
+
+Top-8
+
+75.4%
+
+Single View
+
+Top-2
+
+82.7%
+
+Top-4
+
+83.6%
+
+Top-8
+
+83.1%
+
+Table 5
+: 
+Ablation of routing rules for episodic evidence retrieval.
+
+Routing Rule
+
+Success Rate (%)
+
+Random
+
+60.9%
+
+Uniform
+
+66.7%
+
+Relevance (Ours)
+
+83.6%
+
+Figure 4
+: 
+Real-robot qualitative results on Pick Block. Top: HERM-VLA uncovers and places the target block into the box. Bottom: historical views retrieved by hybrid memory attention at 
+ s.
+
+Ablation on Recurrent Working Memory.
+
+Table 
+3
+ compares two write sources, the memory tokens 
+ and the write queries 
+, each combined with direct overwriting or gated updates. Write queries with gated updates achieve the highest success rate, exceeding direct overwriting by 7.6 percentage points, while the other three variants range from 73.8% to 76.0%. Under causal attention, the memory tokens precede the current inputs and cannot access the current decision context, whereas the write queries attend to the full input sequence. Gated updates are therefore most effective when the working state is written from the write queries. Fig. 
+3
+ shows that 64 slots perform best at 83.6%, with 32 slots comparable at 83.1% and 128 slots dropping to 77.3%, indicating that a moderate capacity is sufficient.
+
+Ablation on Episodic Evidence Memory.
+
+We ablate the entry unit, the number of retrieved entries, and the routing rule of Episodic Evidence Memory. All Views stores all camera views from a decision step as one entry, whereas Single View stores each view as a separate entry. As shown in Table 
+4
+, Single View outperforms All Views and reaches 
+83.6%
+ with Top-4 retrieval. Per-view entries let each query retrieve only the relevant views of a past decision step. To evaluate routing, we replace relevance-based Top-
+ selection with random or uniform selection in the same trained model. These alternatives reduce the success rate to 60.9% and 66.7%, respectively (Table 
+5
+). The drops show that performance depends on selecting query-relevant evidence rather than merely storing past observations.
+
+Table 6
+: 
+Task success and inference latency across memory configurations and retrieval budgets.
+
+Configuration
+
+Success (%)
+
+Mean (ms)
+
+Median (ms)
+
+HERM-VLA (Top-4)
+
+83.6
+
+98.97
+
+98.89
+
+w/o Episodic Evidence Memory
+
+64.0
+
+84.09
+
+83.44
+
+w/o Recurrent Working Memory
+
+76.0
+
+97.02
+
+97.15
+
+w/o Both Memories
+
+52.2
+
+82.55
+
+82.09
+
+HERM-VLA (Top-2)
+
+82.7
+
+98.08
+
+98.36
+
+HERM-VLA (Top-4)
+
+83.6
+
+98.97
+
+98.89
+
+HERM-VLA (Top-8)
+
+83.1
+
+100.25
+
+99.76
+
+Table 7
+: 
+Mean inference latency as interaction history grows.
+
+Env. Step
+
+History Views
+
+Top-2
+
+Top-4
+
+Top-8
+
+500
+
+30
+
+99.71
+
+101.70
+
+101.71
+
+750
+
+45
+
+100.08
+
+100.30
+
+100.00
+
+1000
+
+60
+
+101.12
+
+101.84
+
+104.15
+
+1250
+
+75
+
+100.56
+
+102.25
+
+103.11
+
+1450
+
+87
+
+102.39
+
+103.09
+
+110.56
+
+Efficiency Analysis.
+
+Table 
+6
+ summarizes task success from the ablation experiments and latency measured with a fixed checkpoint. HERM-VLA achieves an 83.6% success rate with 98.97 ms per decision, adding 16.42 ms over the configuration without either memory. Recurrent Working Memory accounts for only 1.95 ms of this overhead, making continuous task-progress tracking inexpensive. Top-4 retrieval improves success over Top-2 with just 0.89 ms of additional latency. Table 
+7
+ further shows that Top-4 latency remains within 100.30–103.09 ms as historical views increase from 30 to 87, supporting efficient access to a growing history under a fixed retrieval budget.
+
+Table 8
+: 
+Real-world performance on Pick Blocks over 12 trials.
+
+Method
+
+Successes
+
+Success Rate (%)
+
+Backbone w/o Memory
+
+3/12
+
+25.0
+
+HERM-VLA
+
+12/12
+
+100.0
+
+4.4 
+Real-World Experiments
+
+Experimental setup.
+
+We evaluate HERM-VLA on the real-world Pick Blocks task using a single Piper robot arm equipped with an external RGB camera and a wrist camera. We compare against the same backbone policy without memory augmentation. Three differently colored blocks are initially visible on the table. While the robot places a separate object into a receiving box, a human assistant covers the blocks with opaque cups. The robot must then uncover the block of the instructed color and place it into the box. Since the instruction specifies only the target color, the policy must retain the observed color-location association throughout the intervening action to select correct cup.
+
+Results.
+
+As shown in Table 
+8
+, HERM-VLA trained for 40,000 steps succeeds in all 12 trials, compared with 3 out of 12 for the backbone without memory, increasing the success rate from 25.0% to 100.0%. Fig. 
+4
+ illustrates a successful rollout and the historical views retrieved during cup selection. Although the blocks are covered, hybrid memory attention retrieves the initial view showing the target block’s location alongside more recent observations. This example illustrates decision-time access to earlier visual evidence, complementing the quantitative gains in memory-dependent physical manipulation. More challenging variants involving intermediate reveals and object rearrangements are detailed in the supplementary material.
+
+5 
+Limitations and Conclusion
+
+We presented HERM-VLA, which combines Recurrent Working Memory and Episodic Evidence Memory to track task progress and retrieve fine-grained historical evidence at decision time. Hybrid memory attention integrates this evidence with the current context under a fixed retrieval budget. Experiments on RMBench, RoboCasa365, and real-world Pick Blocks demonstrate its effectiveness, while ablations support the complementary benefits of the two memories. Current limitations include growing episodic storage and limited real-world task coverage. Future work will explore more compact memory management and broader real-world evaluation.
+
+LLM Usage Statement
+
+We use LLMs to polish the manuscript text, including grammar correction, sentence rephrasing, and improvements to clarity and fluency. The authors review and revise all suggested edits before incorporating them into the manuscript.
+
+References
+
+[1]
+
+J. Achiam, S. Adler, S. Agarwal, L. Ahmad, I. Akkaya, F. L. Aleman, D. Almeida, J. Altenschmidt, S. Altman, S. Anadkat, 
+et al.
+ (2023)
+
+Gpt-4 technical report
+.
+
+arXiv preprint arXiv:2303.08774
+.
+
+Cited by: 
+§2.1
+.
+
+[2]
+
+J. Bjorck, F. Castañeda, N. Cherniadev, X. Da, R. Ding, L. Fan, Y. Fang, D. Fox, F. Hu, S. Huang, 
+et al.
+ (2025)
+
+Gr00t n1: an open foundation model for generalist humanoid robots
+.
+
+arXiv preprint arXiv:2503.14734
+.
+
+Cited by: 
+§4.1
+.
+
+[3]
+
+K. Black, N. Brown, D. Driess, A. Esmail, M. Equi, C. Finn, N. Fusai, L. Groom, K. Hausman, B. Ichter, 
+et al.
+ (2024)
+
+: A vision-language-action flow model for general robot control
+.
+
+arXiv preprint arXiv:2410.24164
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+[4]
+
+A. Brohan, N. Brown, J. Carbajal, Y. Chebotar, X. Chen, K. Choromanski, T. Ding, D. Driess, A. Dubey, C. Finn, 
+et al.
+ (2023)
+
+Rt-2: vision-language-action models transfer web knowledge to robotic control
+.
+
+arXiv preprint arXiv:2307.15818
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+[5]
+
+T. Chen, Y. Wang, M. Li, Y. Qin, H. Shi, Z. Li, Y. Hu, Y. Zhang, K. Wang, Y. Chen, 
+et al.
+ (2026)
+
+Rmbench: memory-dependent robotic manipulation benchmark with insights into policy design
+.
+
+arXiv preprint arXiv:2603.01229
+.
+
+Cited by: 
+§4.1
+,
+
+§4.1
+,
+
+Table 1
+.
+
+[6]
+
+Y. Chen, W. Tan, L. Zhu, F. Li, J. Li, G. Yang, and H. T. Shen
+ (2026)
+
+Non-markovian long-horizon robot manipulation via keyframe chaining
+.
+
+arXiv preprint arXiv:2603.01465
+.
+
+Cited by: 
+§2.1
+,
+
+§2.2
+.
+
+[7]
+
+E. Cherepanov, N. Kachaev, D. Zelezetsky, A. Bulatov, A. Pshenitsyn, Y. Kuratov, A. Skrynnik, A. I. Panov, and A. K. Kovalev
+ (2026)
+
+ VLA: on recurrent memory for partially observable manipulation in vla models
+.
+
+arXiv preprint arXiv:2606.12497
+.
+
+Cited by: 
+§1
+.
+
+[8]
+
+C. Chi, Z. Xu, S. Feng, E. Cousineau, Y. Du, B. Burchfiel, R. Tedrake, and S. Song
+ (2025)
+
+Diffusion policy: visuomotor policy learning via action diffusion
+.
+
+The International Journal of Robotics Research
+.
+
+Cited by: 
+§4.1
+,
+
+Table 1
+.
+
+[9]
+
+S. Community
+ (2026)
+
+StarVLA: a lego-like codebase for vision-language-action model developing
+.
+
+arXiv preprint arXiv:2604.05014
+.
+
+Cited by: 
+§2.1
+,
+
+§3.4
+,
+
+§4.1
+,
+
+§4.1
+,
+
+Table 1
+.
+
+[10]
+
+J. Hu, M. Shridhar, C. Lu, D. Shah, H. L. Chiang, J. Tan, and A. Xie
+ (2026)
+
+What matters in orchestrating robot policies: a systematic study of hierarchical vla agents
+.
+
+arXiv preprint arXiv:2606.10267
+.
+
+Cited by: 
+§1
+.
+
+[11]
+
+P. Intelligence, K. Black, N. Brown, J. Darpinian, 
+et al.
+ (2025)
+
+: a vision-language-action model with open-world generalization
+.
+
+CoRR
+.
+
+Cited by: 
+§4.1
+,
+
+Table 1
+.
+
+[12]
+
+H. Jang, S. Yu, H. Kwon, H. Jeon, Y. Seo, and J. Shin
+ (2025)
+
+Contextvla: vision-language-action model with amortized multi-frame context
+.
+
+arXiv preprint arXiv:2510.04246
+.
+
+Cited by: 
+§1
+.
+
+[13]
+
+L. Ji, S. Wang, P. Qian, X. Yu, Y. Tian, Z. Fei, J. Gong, and X. Qiu
+ (2026)
+
+HiMe: hierarchical embodied memory for long-horizon vision-language-action control
+.
+
+In 
+ICML
+,
+
+External Links: 
+Link
+
+Cited by: 
+§2.2
+.
+
+[14]
+
+M. J. Kim, C. Finn, and P. Liang
+ (2025)
+
+Fine-tuning vision-language-action models: optimizing speed and success
+.
+
+CoRR
+.
+
+Cited by: 
+§3.4
+.
+
+[15]
+
+M. J. Kim, K. Pertsch, S. Karamcheti, T. Xiao, A. Balakrishna, S. Nair, R. Rafailov, E. P. Foster, P. R. Sanketi, Q. Vuong, T. Kollar, B. Burchfiel, R. Tedrake, D. Sadigh, S. Levine, P. Liang, and C. Finn
+ (2025)
+
+OpenVLA: an open-source vision-language-action model
+.
+
+In 
+CoRL
+,
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+[16]
+
+C. Li, R. Zhang, J. Wong, 
+et al.
+ (2023)
+
+BEHAVIOR-1k: a benchmark for embodied ai with 1,000 everyday activities and realistic simulation
+.
+
+In 
+Proceedings of The 6th Conference on Robot Learning
+,
+
+Cited by: 
+§1
+.
+
+[17]
+
+H. Li, F. Shen, D. Chen, L. Yang, X. Wang, J. Shi, Z. Bing, Z. Liu, and A. Knoll
+ (2026)
+
+Remem-vla: empowering vision-language-action model with memory via dual-level recurrent queries
+.
+
+arXiv preprint arXiv:2603.12942
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+[18]
+
+X. Li, P. Li, L. Qian, M. Liu, D. Wang, J. Liu, B. Kang, X. Ma, X. Wang, D. Guo, 
+et al.
+ (2026)
+
+What matters in building vision–language–action models for generalist robots
+.
+
+Nature Machine Intelligence
+.
+
+Cited by: 
+§2.1
+.
+
+[19]
+
+X. Li, M. Liu, H. Zhang, C. Yu, J. Xu, H. Wu, C. Cheang, Y. Jing, W. Zhang, H. Liu, 
+et al.
+ (2024)
+
+Vision-language foundation models as effective robot imitators
+.
+
+In 
+ICLR
+,
+
+Vol. 
+2024
+, 
+pp. 26703–26721
+.
+
+Cited by: 
+§2.2
+.
+
+[20]
+
+M. Lin, X. Liang, B. Lin, L. Jingzhi, Z. Jiao, K. Li, Y. Sun, W. Liufu, Y. Ma, Y. Liu, 
+et al.
+ (2025)
+
+EchoVLA: synergistic declarative memory for vla-driven mobile manipulation
+.
+
+arXiv preprint arXiv:2511.18112
+.
+
+Cited by: 
+§2.2
+.
+
+[21]
+
+H. Liu, C. Li, Q. Wu, and Y. J. Lee
+ (2023)
+
+Visual instruction tuning
+.
+
+Advances in neural information processing systems
+ 
+36
+, 
+pp. 34892–34916
+.
+
+Cited by: 
+§2.1
+.
+
+[22]
+
+S. Nasiriany, S. Nasiriany, A. Maddukuri, and Y. Zhu
+ (2026)
+
+RoboCasa365: a large-scale simulation framework for training and benchmarking generalist robots
+.
+
+In 
+The Fourteenth International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§4.1
+.
+
+[23]
+
+L. Ouyang, J. Wu, X. Jiang, D. Almeida, C. Wainwright, P. Mishkin, C. Zhang, S. Agarwal, K. Slama, A. Ray, 
+et al.
+ (2022)
+
+Training language models to follow instructions with human feedback
+.
+
+Advances in neural information processing systems
+ 
+35
+, 
+pp. 27730–27744
+.
+
+Cited by: 
+§2.1
+.
+
+[24]
+
+A. O’Neill, A. Rehman, A. Maddukuri, A. Gupta, A. Padalkar, 
+et al.
+ (2024)
+
+Open x-embodiment: robotic learning datasets and RT-X models : open x-embodiment collaboration
+.
+
+In 
+IEEE International Conference on Robotics and Automation, ICRA
+2024, Yokohama, Japan, May 13-17, 2024
+,
+
+Cited by: 
+§2.1
+.
+
+[25]
+
+H. Shi, B. Xie, Y. Liu, L. Sun, F. Liu, T. Wang, E. Zhou, H. Fan, X. Zhang, and G. Huang
+ (2026)
+
+Memoryvla: perceptual-cognitive memory in vision-language-action models for robotic manipulation
+.
+
+In 
+ICLR
+,
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2.1
+,
+
+§2.2
+,
+
+§3.1
+,
+
+§4.1
+,
+
+Table 1
+,
+
+Table 1
+.
+
+[26]
+
+A. Sridhar, J. Pan, S. Sharma, and C. Finn
+ (2026)
+
+Scaling up memory for robotic control via experience retrieval
+.
+
+In 
+ICLR
+,
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+§4.1
+,
+
+Table 1
+.
+
+[27]
+
+Y. Tian, S. Yang, J. Zeng, P. Wang, D. Lin, H. Dong, and J. Pang
+ (2025)
+
+Predictive inverse dynamics models are scalable learners for robotic manipulation
+.
+
+In 
+ICLR
+,
+
+Cited by: 
+§2.1
+.
+
+[28]
+
+M. Torne, K. Pertsch, H. Walke, K. Vedder, S. Nair, B. Ichter, A. Z. Ren, H. Wang, J. Tang, K. Stachowicz, 
+et al.
+ (2026)
+
+Mem: multi-scale embodied memory for vision language action models
+.
+
+arXiv preprint arXiv:2603.03596
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+[29]
+
+L. Xiao, J. Li, J. Gao, F. Ye, Y. Jin, J. Qian, J. Zhang, Y. Wu, and X. Yu
+ (2026)
+
+AVA-vla: improving vision-language-action models with active visual attention
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+,
+
+pp. 13453–13463
+.
+
+Cited by: 
+§2.2
+.
+
+[30]
+
+P. Xu, J. Zheng, and Y. Mu
+ (2026)
+
+RoboAgent: chaining basic capabilities for embodied task planning
+.
+
+In 
+CVPR
+,
+
+Cited by: 
+§1
+.
+
+[31]
+
+A. Yang, A. Li, B. Yang, B. Zhang, B. Hui, B. Zheng, B. Yu, C. Gao, C. Huang, C. Lv, 
+et al.
+ (2025)
+
+Qwen3 technical report
+.
+
+arXiv preprint arXiv:2505.09388
+.
+
+Cited by: 
+§2.1
+,
+
+§4.1
+.
+
+[32]
+
+G. Yang, Z. Tu, Y. Yang, S. Mao, J. Dong, T. Chen, J. Peng, J. Xiong, J. Cao, J. Dai, 
+et al.
+ (2026)
+
+EventVLA: event-driven visual evidence memory for long-horizon vision-language-action policies
+.
+
+arXiv preprint arXiv:2606.20092
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+§3.1
+,
+
+§4.1
+,
+
+§4.1
+,
+
+Table 1
+.
+
+[33]
+
+S. Yang, J. Mu, T. Wei, C. Lu, X. Li, L. Xu, Z. Xue, Z. Yuan, D. Lin, J. Pang, 
+et al.
+ (2026)
+
+Memorywam: efficient world action modeling with persistent memory
+.
+
+arXiv preprint arXiv:2606.20562
+.
+
+Cited by: 
+§2.2
+.
+
+[34]
+
+S. Ye, Y. Ge, K. Zheng, S. Gao, S. Yu, G. Kurian, S. Indupuru, Y. L. Tan, C. Zhu, J. Xiang, 
+et al.
+ (2026)
+
+World action models are zero-shot policies
+.
+
+arXiv preprint arXiv:2602.15922
+.
+
+Cited by: 
+§2.1
+.
+
+[35]
+
+T. Yuan, Z. Dong, Y. Liu, and H. Zhao
+ (2026)
+
+Fast-wam: do world action models need test-time future imagination?
+.
+
+arXiv preprint arXiv:2603.16666
+.
+
+Cited by: 
+§2.1
+.
+
+[36]
+
+Y. Zhang, H. Zhang, F. Gao, X. Li, Z. Liu, C. Zhu, J. Qiu, Y. Yan, J. Liu, W. Tang, 
+et al.
+ (2026)
+
+Harness vla: steering frozen vlas into reliable manipulation primitives via memory-guided agents
+.
+
+arXiv preprint arXiv:2607.08448
+.
+
+Cited by: 
+§1
+.
+
+[37]
+
+T. Z. Zhao, V. Kumar, S. Levine, and C. Finn
+ (2023)
+
+Learning fine-grained bimanual manipulation with low-cost hardware
+.
+
+In 
+Robotics: Science and Systems XIX, Daegu, Republic of Korea, July
+10-14, 2023
+,
+
+Cited by: 
+§4.1
+,
+
+Table 1
+.
+
+[38]
+
+J. Zheng, J. Li, Z. Wang, D. Liu, X. Kang, Y. Feng, Y. Zheng, J. Zou, Y. Chen, J. Zeng, T. Wang, Y. Zhang, J. Liu, and X. Zhan
+ (2026)
+
+X-VLA: soft-prompted transformer as scalable cross-embodiment vision-language-action model
+.
+
+In 
+The Fourteenth International Conference on Learning Representations,
+ICLR 2026, Rio de Janeiro, Brazil, April 23-27, 2026
+,
+
+Cited by: 
+§4.1
+,
+
+Table 1
+.
+
+[39]
+
+J. Zhou, J. Miao, Y. Lin, X. Wang, J. Xiao, and J. Yu
+ (2026)
+
+Memory-augmented scene understanding and exploration for open-world aerial object-goal navigation
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 21616–21626
+.
+
+Cited by: 
+§2.2
+.
+
+[40]
+
+J. Zhou, J. Miao, x. wang, and J. Yu
+ (2025)
+
+Enhancing llm planning for robotics manipulation through hierarchical procedural knowledge graphs
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Cited by: 
+§2.1
+.
+
