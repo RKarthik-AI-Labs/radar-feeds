@@ -1,0 +1,3199 @@
+Fingerprints Run in the Family: Open-World Lineage Attribution of Generative Models
+https://arxiv.org/abs/2611.36977
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Fingerprints Run in the Family: Open-World Lineage Attribution of Generative Models
+
+Tianle Chen
+
+  
+
+Yuwen Tan
+
+  
+
+Wenqi Wang
+
+  
+
+Lingxiao Li
+
+  
+
+Jike Zhong
+
+  
+
+Jean Huang
+
+  
+
+Pushkar Singh
+
+†
+†
+thanks: 
+Pushkar Singh contributed in an advisory role only. This work did not use any Google resources.
+
+Abstract
+
+Many new image generators are fine-tuned from a small number of base models. While most image forensics methods focus on whether an image is real or generated, they do not tell us which generator produced it or how it relates to other models.
+Here we study this problem in an open-world setting: given a set of outputs, can we identify the registered generator or model family that produced them, or detect that they came from an unseen generator?
+We introduce LineagePrint, which projects frozen forensic features onto a subspace that separates registered generators and averages them into one fingerprint per set.
+We use outputs processed in the same way as the test set to center the fingerprint and calibrate the threshold for flagging unseen generators.
+On sets of 8 images, LineagePrint separates 29 unseen models from 12 registered generators with an AUROC of 0.89 across ten processing pipelines. The strongest out-of-distribution baseline reaches 0.82 with the same set averaging and centering.
+LineagePrint also outperforms the baselines on a second image dataset and on speech across codecs, and the false-alarm rate stays close to the target.
+Light descendants and weight merges are often attributed to their base model, while heavy style fine-tunes rarely are.
+Using the distance to a base model’s fingerprint, we verify family membership for 25 documented relatives with an AUROC of 0.92.
+Models with the same architecture can have different fingerprints: Playground v2, trained from scratch on the SDXL architecture, is as far from SDXL as from SD1 and SD2.
+Changing only the decoder switches the attribution from SD1 to SD2.
+By contrast, SDXL, FLUX.1, and SD3.5 are still attributed to their original families after a round trip through another family’s autoencoder.
+
+1
+Boston University
+
+2
+University of Southern California
+
+3
+University of Toronto
+
+4
+Google
+
+{tianle, yuwentan, wqwang, lxli}@bu.edu, pushkarsingh@google.com
+
+Figure 1: 
+LineagePrint.
+
+(a) Sets of 
+ outputs from a registered generator (SDXL) and from generators to identify (?) enter a frozen encoder.
+(b) The generator subspace keeps the directions that separate registered generators and drops content, dataset and processing.
+A set’s fingerprint is the mean of its 
+ projected outputs.
+Anchor sets from the same pipeline fix the threshold 
+, and the gold query exceeds it.
+(c) A fingerprint inside a ring is (1) attributed to that family (here FLUX.1).
+One outside every ring is (2) discovered as an unseen generator (
+) and (3) enrolled as a new branch (in 
+).
+Each family band holds light descendants that are attributed to their base (
+).
+DS: DreamShaper, Anim: Animagine, Turbo-LoRA: FLUX.1-dev with the Turbo-Alpha LoRA fused.
+\pdfdest
+nameref.fig:pipeline xyz
+
+1 
+Introduction
+
+\pdfdest
+nameref.sec:intro xyz
+
+New image generators appear every week, and many are fine-tunes of a few base models.
+Community Forensics 
+(
+Park and Owens 2025
+)
+ collects images from 4,803 generators, and many of them are based on Stable Diffusion 
+(
+Rombach et al. 2022
+)
+.
+Most work in image forensics asks whether an image is real or generated. Detectors generally work best on generators represented in their training data 
+(
+Corvi et al. 2023b
+; 
+Ojha, Li, and Lee 2023
+; 
+Park and Owens 2025
+)
+.
+
+For platforms, licensors, and investigators responding to synthetic media, it also matters where the outputs came from.
+
+Which generator produced this set of outputs?
+
+Is it a registered generator or one we have not seen before?
+
+Which model family does it belong to?
+
+A family includes a base model and descendants produced by fine-tuning, distillation, weight merging, or version updates.
+These questions are 
+open-world
+ because the list of registered generators is never complete.
+Prior attribution methods score one image at a time 
+(
+Yu, Davis, and Fritz 2019
+; 
+Song, Khayatkhoei, and AbdAlmageed 2024
+; 
+Yang et al. 2023
+; 
+Nguyen, Azizpour, and Stamm 2025
+; 
+Girish et al. 2021
+)
+. Lineage methods need model weights, prompts, or a fingerprint for each reference model 
+(
+Horwitz, Shul, and Hoshen 2025
+; 
+Ha et al. 2026
+; 
+Sinitsa and Fried 2024
+)
+.
+By contrast, we attribute a set of released outputs without accessing the generator’s weights or querying it.
+
+Averaging features from a few outputs of the same generator gives a stable representation, which we call its 
+fingerprint
+.
+Two properties make this fingerprint useful.
+First, fingerprints of different generators 
+differ along a few directions
+. These directions stay nearly the same when the captions or rendering setup change, so we can use a subspace fit on one dataset to analyze another (
+).
+Second, fingerprints are often 
+inherited
+, consistent with the fine-tuning relationships that DIF 
+(
+Sinitsa and Fried 2024
+)
+ finds from images. Our method usually attributes light descendants and weight merges to their base model, but rarely does so for heavy style fine-tunes (
+).
+
+Based on these observations, we propose LineagePrint (
+).
+We apply linear discriminant analysis (LDA) to frozen encoder features from the registered generators to fit a 
+generator subspace
+. The fingerprint of a set is the mean of its projected features.
+The subspace keeps only the directions that separate generators, so their fingerprints remain distinguishable when the dataset or processing changes.
+To detect unseen generators, LineagePrint (LDA) scores a set by its distance to the nearest registered fingerprint. LineagePrint (PLDA) uses a probabilistic LDA likelihood ratio instead.
+An unlabeled 
+pool
+ of generated outputs centers the fingerprint. We use 
+anchor sets
+ from registered generators to calibrate a split-conformal threshold with a target false-alarm rate of 
+. Both use the same processing as the test sets.
+Set averaging, the LDA and PLDA back end, and conformal calibration come from camera fingerprints 
+(
+Lukáš, Fridrich, and Goljan 2006
+)
+, speaker verification 
+(
+Dehak et al. 2011
+; 
+Garcia-Romero and Espy-Wilson 2011
+)
+ and conformal testing 
+(
+Bates et al. 2023
+)
+. LineagePrint brings them to open-world generator discovery.
+
+We test LineagePrint in three settings.
+For 
+discovery
+, we score 29 unseen models from 11 families and 12 unseen generators on a second dataset 
+(
+Lin et al. 2014
+; 
+Young et al. 2014
+)
+ against the registered generators across ten processing pipelines. We compare with out-of-distribution scores 
+(
+Hendrycks and Gimpel 2017
+; 
+Liu et al. 2020
+; 
+Lee et al. 2018
+; 
+Sun et al. 2022
+)
+ using the same set averaging and centering.
+For 
+lineage
+, we use an 18-model family tree with known relationships and descendants from two newer families. We test when a descendant can still be attributed to its base model.
+To see what changes the fingerprint, we vary the decoder, sampling resolution, or autoencoder one at a time.
+
+In summary, our contributions are:
+
+•
+
+Open-world lineage attribution from sets.
+ We ask whether a set of outputs came from a registered generator, a model family, or an unseen generator. We introduce LineagePrint, a closed-form set fingerprint with a calibrated false-alarm rate.
+
+•
+
+Discovery of unseen generators (
+).
+ From sets of 8 images, LineagePrint separates 29 unseen models from the registered generators with 
+AUROC 0.89
+ across ten processing pipelines. The strongest out-of-distribution baseline reaches 0.82 with the same set averaging and centering. LineagePrint keeps the false-alarm rate near 
+.
+
+•
+
+Fingerprints run in families, up to a boundary (
+).
+ LineagePrint attributes light descendants and merges to their base model in 551 of 576 sets, compared with just 1 of 360 sets from heavy style fine-tunes. The distance to the base model’s fingerprint verifies family membership with 
+AUROC 0.92
+. 
+A shared architecture does not make a shared fingerprint
+: Playground v2, trained from scratch on the SDXL architecture, lies outside the SDXL family.
+
+•
+
+What carries the family signal (
+).
+ Swapping only the decoder changes the attribution from SD1.5 to SD2.1 in all 24 sets. By contrast, SDXL, FLUX.1, and SD3.5 keep their original family attribution when their images are passed through another family’s autoencoder. In controlled LoRA fine-tuning, forensic features follow the base model while semantic features follow the style.
+
+2 
+Related Work
+
+\pdfdest
+nameref.sec:related xyz
+
+AI-generated image detection and its generalization.
+
+Some detectors train on images from one generative adversarial network (GAN) 
+(
+Wang et al. 2020a
+)
+ or on frozen CLIP 
+(
+Radford et al. 2021
+)
+ features 
+(
+Ojha, Li, and Lee 2023
+)
+.
+Thresholds can shift on unseen generators, but a small target set can help recalibrate them 
+(
+Yang et al. 2026
+)
+.
+These detectors ask whether an image is real or generated. We ask which generator or family produced a set of outputs.
+
+Model attribution and fingerprints.
+
+Camera forensics averages sensor noise across images to obtain a device fingerprint 
+(
+Lukáš, Fridrich, and Goljan 2006
+)
+. 
+Marra et al. (2019)
+ use the same idea for GANs.
+
+Yu, Davis, and Fritz (2019)
+ learn fingerprints that separate GANs differing only in their training seed, and ManiFPT 
+(
+Song, Khayatkhoei, and AbdAlmageed 2024
+)
+ defines fingerprints by the artifacts in a model’s outputs. Other methods attribute single images to text-to-image generators 
+(
+Sha et al. 2023
+)
+, or to an architecture or family 
+(
+Yang et al. 2022
+)
+.
+Open-set attribution rejects images of unseen generators 
+(
+Yang et al. 2023
+)
+. 
+Girish et al. (2021)
+ and others 
+(
+Nguyen, Azizpour, and Stamm 2025
+)
+ cluster the rejected images into new sources.
+These methods score one test image at a time. We instead compute a fingerprint for the whole test set in a subspace that separates registered generators. We use it to flag unseen generators at a target false-alarm rate.
+
+Model lineage and provenance.
+
+From weights, 
+Horwitz, Shul, and Hoshen (2025)
+ recover fine-tuning relationships in a Stable Diffusion family tree, including both parents of a merge.
+Neural Lineage and Neural Phylogeny find the parent and the direction of a fine-tune 
+(
+Yu and Wang 2024
+; 
+Yu and Wang 2025
+)
+.
+From outputs, DIF 
+(
+Sinitsa and Fried 2024
+)
+ extracts a fingerprint of one model from a few of its images and relates fine-tuned models to it. The closest work, 
+Ha et al. (2026)
+, tests the output features of a prompted suspect model against a pool of base models.
+These methods need the weights, prompts sent to the suspect model, or a fingerprint extracted for each reference model.
+We use one subspace to attribute community fine-tunes and descendants of FLUX.1 and SD3.5 from released outputs. We also place weight merges in a family tree and test how decoder swaps change the family fingerprint.
+Concurrent work recovers family structure from an image attributor 
+(
+Livne, Jevnisek, and Avidan 2026
+)
+.
+
+Out-of-distribution scores, set-level tests and conformal calibration.
+
+Out-of-distribution (OOD) scores include maximum softmax probability (MSP) 
+(
+Hendrycks and Gimpel 2017
+)
+, energy 
+(
+Liu et al. 2020
+)
+, Mahalanobis distance 
+(
+Lee et al. 2018
+)
+ and nearest-neighbor (kNN) distance 
+(
+Sun et al. 2022
+)
+.
+Set-level tests such as maximum mean discrepancy (MMD) 
+(
+Gretton et al. 2012
+)
+ ask whether a sample differs from a reference, and MMD on embeddings separates generative processes 
+(
+Mukherjee and Chang 2026
+)
+.
+Conformal prediction turns a score into a threshold with a finite-sample guarantee 
+(
+Vovk, Gammerman, and Shafer 2005
+)
+. Conformal outlier tests bound the false-alarm rate when calibration and test inliers are exchangeable 
+(
+Bates et al. 2023
+)
+.
+We draw calibration sets from registered generators and process the outputs through the same pipeline as the test sets.
+
+3 
+LineagePrint
+
+\pdfdest
+nameref.sec:method xyz
+
+Problem setup.
+
+We observe a set 
+ of 
+ outputs from one generator after processing, such as encoding with a codec, resizing, or uploading to a platform.
+The registered generators 
+ form the gallery. A generator outside the gallery is unseen.
+Registered generator 
+ provides 
+ fitting outputs 
+, 
+, and a frozen encoder 
+ maps each output 
+ to 
+.
+Attribution assigns 
+ to a registered generator or family, and open-world discovery decides whether 
+ comes from an unseen generator.
+We use two groups of outputs processed through the same pipeline as 
+. An unlabeled pool of generated outputs centers the fingerprint (
+), and anchor sets of registered generators calibrate the threshold (
+).
+
+3.1 
+Generator subspace
+
+\pdfdest
+nameref.sec:method_subspace xyz
+
+Generators differ mainly along a few feature directions.
+We measure this with the participation ratio 
+ of the singular values 
+ of the centered generator means, which estimates the effective number of directions.
+In the forensic features of 
+, the mean features of 12 generators have a participation ratio of 2.30 of a possible 11. The first two directions span nearly the same plane in two datasets with different captions and rendering setups. The affinity between the planes is 0.90, compared with 0.52 for random splits. We measure affinity as the mean squared cosine of the principal angles between the planes.
+Mean images show the same structure in raw pixels, with global brightness as the first axis (in 
+).
+To keep the directions that separate registered generators, we apply reduced-rank linear discriminant analysis (LDA) 
+(
+Hastie, Tibshirani, and Friedman 2009
+)
+ on the fitting features.
+Let 
+ be the mean feature of generator 
+, 
+ the mean of all fitting features, and 
+.
+The within-generator scatter is 
+, where 
+ is the covariance of generator 
+ shrunk toward its diagonal with the Ledoit-Wolf intensity 
+(
+Ledoit and Wolf 2004
+)
+ (in 
+).
+The between-generator scatter is 
+, where 
+ is the shrunk covariance of all fitting features. Without shrinkage this is 
+.
+The generator subspace 
+ consists of the top 
+ solutions of
+
+(1)
+
+ordered by 
+, the ratio of between-generator to within-generator variance along 
+.
+
+Whitening the full feature space, as the Mahalanobis score 
+(
+Lee et al. 2018
+)
+ does, enlarges a shift of dataset or processing along directions in which each generator barely varies. The generator subspace drops such directions unless they separate generator means (
+).
+
+3.2 
+Set fingerprint
+
+\pdfdest
+nameref.sec:method_fingerprint xyz
+
+The fingerprint of a set is the mean of its projected features.
+Let 
+ be the projected mean of all fitting outputs.
+Registered generator 
+ has the gallery fingerprint
+
+(2)
+
+A change in dataset or processing can shift the test features together.
+We remove this common shift with the mean of the pool 
+, which is disjoint from the test sets. This pool centering is a first-moment version of the feature alignment used in domain adaptation 
+(
+Sun, Feng, and Saenko 2016
+)
+.
+The pool can be small and does not need outputs from unseen generators. In the main tests it contains only outputs from registered generators, and using 50 images changes the discovery AUROC by 0.01 (in 
+).
+With 
+ the mean of 
+ over the pool, the set fingerprint is
+
+(3)
+
+Averaging over 
+ outputs reduces variation from content and sampling while retaining the generator offset.
+
+3.3 
+Attribution, discovery and family tree
+
+\pdfdest
+nameref.sec:method_readouts xyz
+
+Attribution and discovery.
+
+LineagePrint (LDA) assigns a set to the generator with the nearest gallery fingerprint. Its discovery score is the squared distance to that fingerprint:
+
+(4)
+
+For family attribution, we fit the subspace with family labels. The gallery then holds one fingerprint per family, and 
+ assigns the family.
+Our second variant, LineagePrint (PLDA), replaces the distance with a two-covariance probabilistic LDA (PLDA) model 
+(
+Ioffe 2006
+)
+.
+It scores 
+, where 
+ is the log-likelihood ratio between “
+ comes from 
+” and “
+ comes from an unseen generator”, and attributes 
+ to 
+.
+In our experiments, we use the distance for attribution and for comparing fingerprints in family trees, merges, and verification. We use PLDA as the default discovery score because its results vary less across pools and set sizes (in 
+).
+
+Family tree.
+
+We compute one fingerprint 
+ for each model 
+ from all its outputs. We compare two models using the fingerprint distance 
+.
+A descendant is attributed to its nearest registered base model with 
+.
+For a weight merge 
+ of parents 
+ and 
+, we project its fingerprint onto the segment between the parent fingerprints:
+
+(5)
+
+so 
+ is parent 
+ and 
+ is parent 
+. We compare 
+ with the mixing weight 
+ that the merge gives parent 
+.
+The family-tree subspace keeps the top 64 directions of the generator means of the Community Forensics small release, fit without the generators that match a Family-Tree model, and whitens them (in 
+).
+
+3.4 
+Calibrated discovery
+
+\pdfdest
+nameref.sec:method_calibration xyz
+
+We flag a set as unseen if its discovery score exceeds a threshold 
+.
+A pipeline can move the scores of registered generators, so we calibrate 
+ on the anchor sets.
+For each anchor set 
+, we draw a registered generator uniformly at random and then sample 
+ of its outputs. These outputs do not overlap with the pool or the test sets.
+Given the anchor scores 
+ and a target false-alarm rate 
+, split-conformal calibration 
+(
+Vovk, Gammerman, and Shafer 2005
+)
+ sets
+
+(6)
+
+where 
+ is the 
+-th smallest score (
+, 
+ from 20 to 216 by test).
+
+Proposition 1 (False-alarm control, proof in 
+).
+
+Let 
+ be a set from a registered generator. If the scores 
+ are exchangeable, then 
+.
+
+Anchor and test sets drawn the same way from the registered generators and the same pipeline are exchangeable. For each pipeline with anchor sets, the bound holds over the registered generators and the sampled sets, not separately for each generator.
+
+4 
+Experiments
+
+\pdfdest
+nameref.sec:experiments xyz
+
+We test three claims.
+LineagePrint discovers unseen generators across datasets and processing, at a chosen false-alarm rate (
+).
+Fingerprints run in families, up to a boundary (
+).
+The decoder and the sampling resolution carry part of the family signal (
+).
+
+4.1 
+Setup
+
+\pdfdest
+nameref.sec:exp_setup xyz
+
+Data.
+
+We build two datasets of generated images that differ in captions and rendering setup. In the COCO dataset, 12 text-to-image generators render captions of COCO 
+(
+Lin et al. 2014
+)
+ photographs. In the Flickr dataset, 12 generators render captions of Flickr30k 
+(
+Young et al. 2014
+)
+ photographs. Ten generators are shared across the two datasets.
+Our Family-Tree set contains 13 public models and 5 weight merges with known relationships. We also use 15 newer open models from the FLUX.1, SD3.5, Z-Image, and SANA families to render the same 400 COCO captions.
+CF-Small holds 1,951 community generators from Community Forensics 
+(
+Park and Owens 2025
+)
+.
+
+Features.
+
+We use the frozen penultimate features of the Community Forensics (CF) ViT-S/16 detector 
+(
+Park and Owens 2025
+)
+, a real-versus-generated classifier trained without generator labels.
+Images are resized to 256 pixels before encoding. The 15 newer models and AuraFlow are not among its training generators. The detector saw outputs from the CF-Small generators and 12 of the 13 public Family-Tree models, labeled only as “generated”.
+
+Baselines.
+
+Four standard out-of-distribution (OOD) scores use the same features and fitting images: MSP 
+(
+Hendrycks and Gimpel 2017
+)
+ and Energy 
+(
+Liu et al. 2020
+)
+ of a logistic-regression classifier over the registered generators, kNN distance 
+(
+Sun et al. 2022
+)
+ and Mahalanobis distance 
+(
+Lee et al. 2018
+)
+.
+Per-image baselines average the score over the set.
+Set-mean baselines score the mean feature of the set after the pool mean is subtracted. These baselines use the same averaging and centering as LineagePrint. This lets us isolate the effect of the generator subspace and its score.
+
+Metrics.
+
+Discovery AUROC measures how well we separate sets from unseen and registered generators (chance: 0.50).
+At a threshold set for 
+, we report the false-alarm rate (FPR) and the detection rate (TPR), the fraction of unseen-generator sets flagged.
+
+4.2 
+Discovery across datasets and processing
+
+\pdfdest
+nameref.sec:exp_discovery xyz
+
+Table 1: 
+Discovery of unseen generators.
+ CF features, sets of 
+, pool of registered generators only, chance 0.50. 
+29 models
+: unseen models from 11 families against 12 registered generators on 400 fresh captions, 36 sets each. 
+12 generators
+: fit in the COCO dataset, test in the Flickr dataset, 12 families, 120 sets each. New / All: mean over the six pipelines never used in fitting / all ten. Best in bold, second best underlined. Intervals in 
+ and 
+.
+\pdfdest
+nameref.tab:unseen xyz
+
+Discovery AUROC 
+
+29 models
+
+12 generators
+
+Method
+
+Clean
+
+New
+
+All
+
+Clean
+
+New
+
+All
+
+Per-image scores, averaged over the set
+
+MSP 
+(
+Hendrycks and Gimpel 2017
+)
+
+0.77
+
+0.61
+
+0.66
+
+0.84
+
+0.68
+
+0.72
+
+Energy 
+(
+Liu et al. 2020
+)
+
+0.80
+
+0.65
+
+0.69
+
+0.91
+
+0.73
+
+0.77
+
+Energy, centered
+
+0.73
+
+0.70
+
+0.71
+
+0.82
+
+0.76
+
+0.77
+
+Mahalanobis 
+(
+Lee et al. 2018
+)
+
+0.57
+
+0.61
+
+0.62
+
+0.62
+
+0.60
+
+0.61
+
+kNN 
+(
+Sun et al. 2022
+)
+
+0.57
+
+0.54
+
+0.55
+
+0.58
+
+0.58
+
+0.58
+
+Set-mean baselines: the same scores on the centered set mean
+
+MSP
+
+0.82
+
+0.82
+
+0.82
+
+0.94
+
+0.89
+
+0.90
+
+Energy
+
+0.81
+
+0.81
+
+0.81
+
+0.93
+
+0.89
+
+0.90
+
+Mahalanobis
+
+0.77
+
+0.75
+
+0.76
+
+0.75
+
+0.67
+
+0.69
+
+Nearest centroid
+
+0.77
+
+0.75
+
+0.76
+
+0.68
+
+0.66
+
+0.66
+
+LineagePrint (LDA)
+
+0.81
+
+0.86
+
+0.86
+
+0.87
+
+0.88
+
+0.88
+
+LineagePrint (PLDA)
+
+0.90
+
+0.88
+
+0.89
+
+0.97
+
+0.93
+
+0.94
+
+Figure 2: 
+Discovery against set size and anchor source.
+
+The 29 unseen models, sets of 
+ in (b), mean over ten pipelines.
+(a) Discovery AUROC rises with the number of images per set for every score, and LineagePrint (PLDA) stays ahead of the best set-mean baseline (MSP) and the best per-image score (Energy). The dashed line is LineagePrint (LDA).
+(b) The false-alarm rate of LineagePrint (PLDA) stays at the 0.05 target (dashed) only when the pool and the anchor sets come from the same pipeline as the query, and not when they come from the nearest other pipeline or from unprocessed images (none).
+\pdfdest
+nameref.fig:discovery_main xyz
+
+We first test whether LineagePrint discovers generators it has never seen when the captions, the dataset and the processing change.
+Both tests use sets of 
+ images and ten processing pipelines. Clean images, JPEG 70 and blur are fitting conditions, JPEG 80 is close to them, and six pipelines are never used in fitting.
+In the first test, we fit on the COCO dataset and score 29 unseen models from 11 families against the 12 registered generators using 400 new captions.
+In the second test, we fit on COCO and test on Flickr. The 12 unseen generators include AuraFlow, SD3.5, and the ten shared generators, which we hold out of the fit one at a time.
+
+Unseen generators are discovered.
+
+LineagePrint (PLDA) outperforms every out-of-distribution baseline in both tests, on clean images and across the six new pipelines (
+).
+On the 29 unseen models it reaches a discovery AUROC of 
+0.89
+.
+Set averaging and centering raise the baseline AUROC from 0.69 to 0.82. LineagePrint improves it by another 0.07.
+It is ahead of every other score on nine of the ten pipelines and 0.01 behind MSP on the set mean under sharpening (
+b).
+The lead grows with the number of images per set (
+a) and holds on the second dataset, where LineagePrint reaches 0.93 on the six new pipelines against 0.89.
+A second run on 400 new captions, with the comparison fixed in advance, confirms the lead (0.86 against 0.76, in 
+).
+The closed-form LineagePrint method performs about as well as a prototype classifier trained on the same features.
+On native-resolution crops of 25 of these models LineagePrint (LDA) reaches 0.94, against at most 0.79 for the set-averaged noise residual 
+(
+Marra et al. 2019
+)
+, DIF 
+(
+Sinitsa and Fried 2024
+)
+ and Forensic Self-Descriptions 
+(
+Nguyen, Azizpour, and Stamm 2025
+)
+.
+
+Figure 3: 
+What each part adds, and each pipeline.
+
+The 29 unseen models, sets of 
+.
+(a) Discovery AUROC over ten pipelines with one part of the method removed.
+(b) Discovery AUROC on each pipeline for LineagePrint (PLDA, Ours), the best set-mean baseline (MSP) and the best per-image score (Energy). The six pipelines right of the dotted line are never used in fitting.
+\pdfdest
+nameref.fig:ablation xyz
+
+What each part adds.
+
+Removing one part of LineagePrint at a time shows that all four matter (
+a).
+With a single image instead of a set of eight the AUROC drops from 0.89 to 0.63, without the pool centering to 0.81, with raw features in place of the generator subspace to 0.76, and with the distance in place of the PLDA score to 0.86.
+The subspace makes a larger difference across datasets. On the second dataset, AUROC rises from 0.66 with raw features to 0.88 with the subspace.
+
+Beyond these two tests.
+
+The gain does not rely on the encoder having seen the generators.
+On the Community Forensics evaluation set (CF-Eval) 
+(
+Park and Owens 2025
+)
+, which holds 21 generators outside the CF detector’s training set, 15 of them registered, LineagePrint (LDA) reaches a discovery AUROC of 0.97 and attributes 0.99 of the registered sets to the right generator.
+On ASVspoof 2021 LA 
+(
+Liu et al. 2023
+)
+, with anti-spoofing features 
+(
+Tak et al. 2022
+)
+ and sets of 16 utterances, LineagePrint (PLDA) reaches 0.83 over five codecs, a telephone line and uncompressed audio, compared with 0.78 for the best baseline (in 
+).
+
+False alarms stay within the target rate.
+
+\pdfdest
+nameref.sec:exp_calibration xyz
+
+With anchor sets from the test pipeline the FPR is 
+0.02
+ for the 0.05 target and stays between 0.01 and 0.05 on each of the ten pipelines.
+At this threshold LineagePrint flags 0.66 of the unseen-model sets, compared with 0.52 for the best set-mean baseline.
+With a pool and anchors from clean images the FPR rises to 
+0.35
+ (
+b), so both must share the processing of the query.
+
+Unseen descendants.
+
+Of the 29 models, 17 derive from a registered generator or are its sibling.
+Seven of them, such as FLUX.1-lite-8B and SD1.4, are attributed to that relative in most of their sets, and the other ten are mostly flagged as new.
+
+From discovery to enrollment.
+
+Sets that are flagged as unseen can be enrolled without any label.
+We cluster the flagged sets and add each cluster to the gallery as a new fingerprint.
+On 19 generators outside the gallery, the clusters have a purity of 0.77. Later sets are assigned to the cluster for their own generator with an accuracy of 0.76.
+
+4.3 
+Fingerprints run in families
+
+\pdfdest
+nameref.sec:exp_tree xyz
+
+Figure 4: 
+Fingerprints of a model family tree.
+
+(a) Documented tree of the 18 Family-Tree models, each at its measured fingerprint distance to its family’s base (Playground v2 gold, bases ringed, hollow circles unsampled checkpoints placed schematically, merges as diamonds on a bar between their parents).
+(b) Position 
+ of each SD1.5
+DreamShaper-8 (DS-8) merge vs its mixing weight 
+ (CF and CLIP ViT-L/14 features, identity dashed).
+(c) Pair distances within a family, across families, and from Playground v2 to SDXL (ticks).
+DS: DreamShaper, RV: RealisticVision, Anim-XL: Animagine-XL-3.1. CF unless stated, 
+.
+\pdfdest
+nameref.fig:tree xyz
+
+Next, we test whether LineagePrint can trace descendants to their base models.
+
+A controlled family tree.
+
+The Family-Tree set holds the SD1, SD2 and SDXL families and Playground v2 
+(
+Playground 2023
+)
+, with SD1.5, SD2.1, SDXL and Playground v2 registered (sets of 
+).
+The mean fingerprint distance is 3.30 within a family and 6.62 across families (
+a,c). The distance also correlates with the number of edges between two models in the documented tree (Spearman correlation 0.46 over 153 pairs).
+We take the kind of each descendant from its model card: a heavy style fine-tune is trained toward a distinct visual style, such as anime or photorealism.
+The eight light descendants, a sibling version, a 768-pixel relative, a distilled model, a light fine-tune and four merges with a base parent, are attributed to the base of their family in 
+551 of 576
+ sets.
+Merges of SD1.5 and DreamShaper-8 lie between their parents in the order of their mixing weight, at positions 0.14, 0.29 and 0.47 for weights 0.25, 0.50 and 0.75, nearer the parent whose autoencoder they keep (
+b).
+
+Where inheritance stops.
+
+LineagePrint attributes the five heavy style fine-tunes in the tree to their base models in only 
+1 of 360
+ sets.
+The contrast is clearest in the SDXL family. LineagePrint attributes every set from the light fine-tune DreamShaper-XL to SDXL, but no sets from the heavy style fine-tune Animagine-XL-3.1 (
+c).
+Playground v2 has the architecture and the autoencoder of SDXL, was trained from scratch, and lies as far from the SDXL family (6.85) as from SD1 (7.02) and SD2 (6.46, 
+c).
+A shared architecture and autoencoder thus do not make a shared fingerprint, whereas in GANs architecture traces survive retraining 
+(
+Yang et al. 2022
+)
+.
+
+Table 2: 
+Descendants in three families.
+ CF features, sets of 
+ images, 72 sets per model, 17 registered bases. To base: share of a model’s sets whose nearest registered fingerprint is the base of its family. 
+ and 
+: fingerprint distance to that base and to the nearest other base. Green: attributed to the base in at least 0.80 of the sets, the rule fixed before the run. Red: attributed to another base. 
+†
+Chosen before the run. Relations come from the model cards.
+\pdfdest
+nameref.tab:families xyz
+
+(a) FLUX.1 family
+, base FLUX.1-dev
+
+(b) SD3.5 family
+, base SD3.5-large
+
+Descendant
+
+Relation
+
+To base 
+
+ 
+
+Descendant
+
+Relation
+
+To base 
+
+ 
+
+FLUX.1-lite-8B
+†
+
+distilled
+
+0.96
+
+1.47
+
+3.38
+
+SD3.5-large-TurboX
+†
+
+few-step
+
+0.99
+
+2.63
+
+4.09
+
+FLUX.1-dev + Turbo-Alpha
+†
+
+fused LoRA
+
+0.90
+
+2.01
+
+3.23
+
+SD3.5-medium
+
+sibling
+
+0.96
+
+2.62
+
+4.25
+
+FLUX.1-schnell
+
+sibling
+
+0.96
+
+1.76
+
+3.48
+
+SD3.5-medium-turbo
+
+sibling, distilled
+
+0.43
+
+4.94
+
+4.82
+
+FLUX.1-dev 
+ Krea-dev
+
+merge
+
+0.99
+
+1.91
+
+3.97
+
+SD3.5-large-turbo
+
+distilled
+
+0.01
+
+5.19
+
+4.02
+
+FLUX.1-Krea-dev
+
+variant
+
+0.00
+
+4.73
+
+3.07
+
+(c) SDXL family
+, base SDXL
+
+AWPortrait-FL
+
+fine-tune
+
+0.04
+
+4.11
+
+3.28
+
+DreamShaper-XL
+
+light fine-tune
+
+1.00
+
+4.64
+
+6.54
+
+Flex.1-alpha
+
+from schnell
+
+0.00
+
+5.27
+
+2.78
+
+Animagine-XL-3.1
+
+heavy fine-tune
+
+0.00
+
+6.89
+
+4.56
+
+Newer families.
+
+\pdfdest
+nameref.sec:exp_scale xyz
+
+FLUX.1 
+(
+Black Forest Labs 2024
+)
+ and SD3.5 
+(
+Esser et al. 2024
+)
+, which the CF detector never saw, show the same pattern with 17 bases registered (
+).
+Mean within-family distances are 3.61 for FLUX.1 and 4.60 for SD3.5, compared with distances of 7.93 and 7.42 to models from other families, respectively.
+Three few-step or distilled descendants chosen before the run are attributed to their base in 
+205 of 216
+ sets, and FLUX.1-schnell, SD3.5-medium and a merge of FLUX.1-dev with FLUX.1-Krea-dev in at least 0.96 of theirs.
+By contrast, three other relatives of FLUX.1-dev and the distilled SD3.5-large-turbo are attributed to another base, and SD3.5-medium-turbo reaches its base in 0.43 of its sets.
+
+Family verification.
+
+We also score each set from the 25 relatives against every registered base.
+The fingerprint distance verifies the documented family with AUROC 
+0.92
+, compared with 0.82 for the same distance on CLIP ViT-L/14 features, and this includes the relatives whose nearest base is another one.
+At a larger scale, among 495 community fine-tunes with a documented SD1/SD2 or SDXL base, unseen fine-tunes are attributed to their family with top-1 accuracy 0.87, on par with linear classifiers. Within one dataset the raw set mean and standard distances on it separate the two families as well (in 
+).
+
+4.4 
+What carries the family signal
+
+\pdfdest
+nameref.sec:exp_controls xyz
+
+Finally, we examine which part of a generator carries the family fingerprint.
+To this end, we change one component of a generator at a time and attribute its 24 sets of 
+ images again (in 
+).
+
+Decoder.
+
+The decoder affects whether sets are attributed to SD1 or SD2.
+When we decode SD1.5 latents with the SD2.1 decoder, all 24 sets are attributed to SD2.1. In the reverse swap, only 1 of 24 sets retains its attribution.
+Openjourney, an SD1.5 fine-tune that ships another decoder, returns to SD1.5 in all 24 sets once decoded with the SD1.5 decoder, and DreamShaper-8 in 11 of 24.
+
+Sampling resolution.
+
+At 512 pixels, none of the sets from SDXL, DreamShaper-XL, or Playground v2 keep their original attribution. Their fingerprints move toward SD1.5 and SD2.1.
+Registering a base at the query resolution repairs this: with FLUX.1-dev and SD3.5-large also registered at 512 and 768 pixels, four of their relatives sampled at these resolutions reach the base of their family in 182 of 192 sets (in 
+).
+
+Autoencoder.
+
+After a round trip through another family’s autoencoder, 19 to 24 of 24 sets retain their family attribution for SDXL, FLUX.1, and SD3.5. This suggests that the autoencoder alone does not account for their fingerprints.
+After a round trip through each other’s autoencoder, SD1.5 and SD2.1 retain their attribution in only 3 and 1 of 24 sets, respectively.
+
+Base model against style.
+
+In controlled LoRA 
+(
+Hu et al. 2022
+)
+ fine-tuning of SD1.5 and SDXL on photographs and anime, the base model explains 0.61 of the variance of forensic features and the style 0.24. With CLIP features the shares reverse (0.24 and 0.57).
+With CLIP features, the anime fine-tunes Anything-v5 (of SD1.5) and Animagine-XL-3.1 (of SDXL) are closer to each other than to their own base models.
+Thus, forensic features follow the base model, whereas semantic features follow the style.
+
+4.5 
+What this means for provenance
+
+\pdfdest
+nameref.sec:exp_implications xyz
+
+A registry should hold one fingerprint for each base model and sampling resolution, and record the decoder a model ships with, because the sampling resolution and decoder can both shift the fingerprint.
+A set from an unknown source should be centered and calibrated with outputs of the registered generators that went through the same upload pipeline.
+A flagged set that lies close to a registered base is a candidate descendant of that base, and one that lies far from every base is enrolled as a new branch (in 
+).
+
+5 
+Conclusion
+
+\pdfdest
+nameref.sec:conclusion xyz
+
+LineagePrint identifies generators from sets of outputs using fingerprints computed in a subspace that separates registered generators.
+On 8-image sets from 29 unseen models across 11 families, LineagePrint reaches an AUROC of 0.89 over ten pipelines. The strongest out-of-distribution baseline reaches 0.82 on the centered set mean. LineagePrint also detects unseen speech generators across codecs, and the false-alarm rate stays close to the target.
+LineagePrint usually attributes light descendants to their base models, but rarely does so for heavy style fine-tunes. Merges project between their parents, and the distance to a base model verifies family membership with an AUROC of 0.92.
+Flagged sets can be enrolled as new branches (in 
+) to expand the gallery for provenance, licensing, and platform integrity.
+
+Limitations.
+
+The discovery tests cover three caption sets with one run each, and the speech evidence covers one corpus.
+The lineage experiments cover latent text-to-image families with relations from model cards.
+A base fingerprint is specific to the sampling resolution.
+The pool and the anchor sets must be generated outputs from the test pipeline, and a pool of real photographs gives discovery AUROC 0.37 (in 
+).
+The false-alarm bound is marginal over the registered generators, and a skewed mix of generators calls for class-conditional calibration 
+(
+Ding et al. 2023
+)
+.
+We assume each query set comes from one generator. In sets of eight, one image from another generator lowers AUROC by 0.01, and two raise the false-alarm rate of LineagePrint (PLDA) to about 0.26 (in 
+).
+The lead in discovery holds with forensic features and shrinks or reverses with CLIP and DINOv2 features (in 
+).
+We compare against one published open-set attribution system, Forensic Self-Descriptions.
+
+References
+
+Abady et al. (2024)
+
+Abady, L.; Wang, J.; Tondi, B.; and Barni, M. 2024.
+
+A siamese-based verification system for open-set architecture
+attribution of synthetic images.
+
+Pattern Recognition Letters
+, 180: 75–81.
+
+Alabdulmohsin et al. (2023)
+
+Alabdulmohsin, I.; Zhai, X.; Kolesnikov, A.; and Beyer, L. 2023.
+
+Getting ViT in Shape: Scaling Laws for Compute-Optimal Model
+Design.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+.
+
+Angelopoulos and Bates (2023)
+
+Angelopoulos, A. N.; and Bates, S. 2023.
+
+Conformal Prediction: A Gentle Introduction.
+
+Foundations and Trends in Machine Learning
+, 16(4): 494–591.
+
+Asnani et al. (2023)
+
+Asnani, V.; Yin, X.; Hassner, T.; and Liu, X. 2023.
+
+Reverse Engineering of Generative Models: Inferring Model
+Hyperparameters from Generated Images.
+
+IEEE Transactions on Pattern Analysis and Machine
+Intelligence
+, 45(12): 15477–15493.
+
+Babu et al. (2022)
+
+Babu, A.; Wang, C.; Tjandra, A.; Lakhotia, K.; Xu, Q.; Goyal, N.; Singh, K.;
+von Platen, P.; Saraf, Y.; Pino, J.; Baevski, A.; Conneau, A.; and Auli, M.
+2022.
+
+XLS-R: Self-supervised Cross-lingual Speech Representation Learning
+at Scale.
+
+In 
+Proc. Interspeech
+.
+
+Baevski et al. (2020)
+
+Baevski, A.; Zhou, Y.; Mohamed, A.; and Auli, M. 2020.
+
+wav2vec 2.0: A Framework for Self-Supervised Learning of Speech
+Representations.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+.
+
+Bammey (2024)
+
+Bammey, Q. 2024.
+
+Synthbuster: Towards Detection of Diffusion Model Generated Images.
+
+IEEE Open Journal of Signal Processing
+, 5: 1–9.
+
+Bates et al. (2023)
+
+Bates, S.; Candès, E.; Lei, L.; Romano, Y.; and Sesia, M. 2023.
+
+Testing for outliers with conformal p-values.
+
+The Annals of Statistics
+, 51(1): 149–178.
+
+Bendale and Boult (2016)
+
+Bendale, A.; and Boult, T. E. 2016.
+
+Towards Open Set Deep Networks.
+
+In 
+Proceedings of the IEEE Conference on Computer Vision and
+Pattern Recognition (CVPR)
+, 1563–1572.
+
+Black Forest Labs (2024)
+
+Black Forest Labs. 2024.
+
+FLUX.1 [dev].
+
+Hugging Face model card.
+
+Bongini et al. (2025)
+
+Bongini, P.; Mandelli, S.; Montibeller, A.; Casu, M.; Pontorno, O.; Ragaglia,
+C. V.; Zanchetta, L.; Aquilina, M.; Wani, T. M.; Guarnera, L.; Tondi, B.;
+Boato, G.; Bestagini, P.; Amerini, I.; De Natale, F.; Battiato, S.; and
+Barni, M. 2025.
+
+WILD: a new in-the-Wild Image Linkage Dataset for synthetic image
+attribution.
+
+arXiv preprint arXiv:2504.19595
+.
+
+Bui, Yu, and Collomosse (2022)
+
+Bui, T.; Yu, N.; and Collomosse, J. 2022.
+
+RepMix: Representation Mixing for Robust Attribution of Synthesized
+Images.
+
+In 
+Computer Vision – ECCV 2022
+, 146–163.
+
+Cervenka (2022)
+
+Cervenka, E. 2022.
+
+Naruto BLIP captions.
+
+https://huggingface.co/datasets/lambdalabs/naruto-blip-captions/
+.
+
+Chen et al. (2024a)
+
+Chen, B.; Zeng, J.; Yang, J.; and Yang, R. 2024a.
+
+DRCT: Diffusion Reconstruction Contrastive Training towards
+Universal Detection of Diffusion Generated Images.
+
+In 
+Proceedings of the 41st International Conference on Machine
+Learning (ICML)
+, volume 235 of 
+Proceedings of Machine Learning
+Research
+, 7621–7639.
+
+Chen et al. (2024b)
+
+Chen, J.; Ge, C.; Xie, E.; Wu, Y.; Yao, L.; Ren, X.; Wang, Z.; Luo, P.; Lu, H.;
+and Li, Z. 2024b.
+
+PixArt-
+: Weak-to-Strong Training of Diffusion Transformer
+for 4K Text-to-Image Generation.
+
+In 
+European Conference on Computer Vision (ECCV)
+, 74–91.
+
+Chen, Chakka, and Ghadiyaram (2025)
+
+Chen, T.; Chakka, C.; and Ghadiyaram, D. 2025.
+
+Improving Physical Object State Representation in Text-to-Image
+Generative Systems.
+
+arXiv:2505.02236.
+
+Chen et al. (2025)
+
+Chen, X.; Lin, I.-M.; Zhang, L.; Du, J.; Wu, H.; Lee, H.-y.; and Jang, J.-S. R.
+2025.
+
+Codec-Based Deepfake Source Tracing via Neural Audio Codec Taxonomy.
+
+In 
+Proc. Interspeech
+.
+
+Chhibber, Mishra, and Kinnunen (2026)
+
+Chhibber, M.; Mishra, J.; and Kinnunen, T. H. 2026.
+
+Advancing Zero-Shot Open-Set Speech Deepfake Source Tracing.
+
+In 
+Proc. The Speaker and Language Recognition Workshop
+(Odyssey)
+.
+
+Cioni et al. (2025)
+
+Cioni, D.; Tzelepis, C.; Seidenari, L.; and Patras, I. 2025.
+
+Are CLIP Features All You Need for Universal Synthetic Image Origin
+Attribution?
+
+In 
+Computer Vision – ECCV 2024 Workshops
+, 363–382.
+
+Corvi et al. (2023a)
+
+Corvi, R.; Cozzolino, D.; Poggi, G.; Nagano, K.; and Verdoliva, L.
+2023a.
+
+Intriguing Properties of Synthetic Images: From Generative
+Adversarial Networks to Diffusion Models.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition Workshops (CVPRW)
+, 973–982.
+
+Corvi et al. (2023b)
+
+Corvi, R.; Cozzolino, D.; Zingarini, G.; Poggi, G.; Nagano, K.; and Verdoliva,
+L. 2023b.
+
+On the detection of synthetic images generated by diffusion models.
+
+In 
+IEEE International Conference on Acoustics, Speech and
+Signal Processing (ICASSP)
+, 1–5.
+
+Dehak et al. (2011)
+
+Dehak, N.; Kenny, P. J.; Dehak, R.; Dumouchel, P.; and Ouellet, P. 2011.
+
+Front-End Factor Analysis for Speaker Verification.
+
+IEEE Transactions on Audio, Speech, and Language Processing
+,
+19(4): 788–798.
+
+Deng et al. (2019)
+
+Deng, J.; Guo, J.; Xue, N.; and Zafeiriou, S. 2019.
+
+ArcFace: Additive Angular Margin Loss for Deep Face Recognition.
+
+In 
+Proc. IEEE/CVF Conference on Computer Vision and Pattern
+Recognition (CVPR)
+.
+
+Ding et al. (2023)
+
+Ding, T.; Angelopoulos, A.; Bates, S.; Jordan, M.; and Tibshirani, R. 2023.
+
+Class-Conditional Conformal Prediction with Many Classes.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, 64555–64576.
+
+Esser et al. (2024)
+
+Esser, P.; Kulal, S.; Blattmann, A.; Entezari, R.; Müller, J.; Saini, H.;
+Levi, Y.; Lorenz, D.; Sauer, A.; Boesel, F.; Podell, D.; Dockhorn, T.;
+English, Z.; and Rombach, R. 2024.
+
+Scaling Rectified Flow Transformers for High-Resolution Image
+Synthesis.
+
+In 
+Proceedings of the 41st International Conference on Machine
+Learning (ICML)
+, volume 235 of 
+Proceedings of Machine Learning
+Research
+, 12606–12633.
+
+fal (2024)
+
+fal. 2024.
+
+AuraFlow v0.3.
+
+Hugging Face model card.
+
+Falez et al. (2025)
+
+Falez, P.; Marteau, T.; Lolive, D.; and Delhay, A. 2025.
+
+Audio Deepfake Source Tracing using Multi-Attribute Open-Set
+Identification and Verification.
+
+In 
+Proc. Interspeech
+.
+
+Fang, Nguyen, and Stamm (2023)
+
+Fang, S.; Nguyen, T. D.; and Stamm, M. C. 2023.
+
+Open Set Synthetic Image Source Attribution.
+
+In 
+British Machine Vision Conference (BMVC)
+.
+
+Firc et al. (2025)
+
+Firc, A.; Chhibber, M.; Mishra, J.; Singh, V. P.; Kinnunen, T.; and Malinka, K.
+2025.
+
+STOPA: A Dataset of Systematic VariaTion Of DeePfake Audio for
+Open-Set Source Tracing and Attribution.
+
+In 
+Proc. Interspeech
+, 1553–1557.
+
+Garcia-Romero and Espy-Wilson (2011)
+
+Garcia-Romero, D.; and Espy-Wilson, C. Y. 2011.
+
+Analysis of i-vector Length Normalization in Speaker Recognition
+Systems.
+
+In 
+Proc. Interspeech
+, 249–252.
+
+Girish et al. (2021)
+
+Girish, S.; Suri, S.; Rambhatla, S.; and Shrivastava, A. 2021.
+
+Towards Discovery and Attribution of Open-world GAN Generated
+Images.
+
+In 
+Proceedings of the IEEE/CVF International Conference on
+Computer Vision (ICCV)
+, 14074–14083.
+
+Goljan, Fridrich, and Filler (2009)
+
+Goljan, M.; Fridrich, J.; and Filler, T. 2009.
+
+Large scale test of sensor fingerprint camera identification.
+
+In 
+Media Forensics and Security, Proceedings of SPIE
+, volume
+7254, 72540I.
+
+Google (2026)
+
+Google. 2026.
+
+Gemini image generation models: Gemini 2.5 Flash Image and Gemini
+3.1 Flash Image.
+
+Gemini API model documentation.
+
+Accessed November 2026.
+
+Gretton et al. (2012)
+
+Gretton, A.; Borgwardt, K. M.; Rasch, M. J.; Schölkopf, B.; and Smola, A.
+2012.
+
+A Kernel Two-Sample Test.
+
+Journal of Machine Learning Research
+, 13(25): 723–773.
+
+Grommelt et al. (2025)
+
+Grommelt, P.; Weiss, L.; Pfreundt, F.-J.; and Keuper, J. 2025.
+
+Fake or JPEG? Revealing Common Biases in Generated Image Detection
+Datasets.
+
+In 
+Computer Vision – ECCV 2024 Workshops
+, Lecture Notes in
+Computer Science, 80–95. Springer.
+
+Guarnera, Giudice, and Battiato (2024)
+
+Guarnera, L.; Giudice, O.; and Battiato, S. 2024.
+
+Level Up the Deepfake Detection: A Method to Effectively Discriminate
+Images Generated by GAN Architectures and Diffusion Models.
+
+In 
+Intelligent Systems and Applications (IntelliSys 2023)
+,
+615–625.
+
+Guillaro et al. (2025)
+
+Guillaro, F.; Zingarini, G.; Usman, B.; Sud, A.; Cozzolino, D.; and Verdoliva,
+L. 2025.
+
+A Bias-Free Training Paradigm for More General AI-generated Image
+Detection.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 18685–18694.
+
+Guo et al. (2023)
+
+Guo, X.; Liu, X.; Ren, Z.; Grosz, S.; Masi, I.; and Liu, X. 2023.
+
+Hierarchical Fine-Grained Image Forgery Detection and Localization.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 3155–3165.
+
+Ha et al. (2026)
+
+Ha, A. Y. J.; Ding, W.; Wu, S.; Shan, S.; Zheng, H.; and Zhao, B. Y. 2026.
+
+Identifying Provenance of Generative Text-to-Image Models.
+
+In 
+35th USENIX Security Symposium (USENIX Security 26)
+,
+4503–4522.
+
+Hastie, Tibshirani, and Friedman (2009)
+
+Hastie, T.; Tibshirani, R.; and Friedman, J. 2009.
+
+The Elements of Statistical Learning: Data Mining, Inference,
+and Prediction
+.
+
+New York: Springer, second edition.
+
+Hendrycks and Gimpel (2017)
+
+Hendrycks, D.; and Gimpel, K. 2017.
+
+A Baseline for Detecting Misclassified and Out-of-Distribution
+Examples in Neural Networks.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+.
+
+Horwitz et al. (2025)
+
+Horwitz, E.; Kurer, N.; Kahana, J.; Amar, L.; and Hoshen, Y. 2025.
+
+We Should Chart an Atlas of All the World’s Models.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, 162852–162873.
+
+Horwitz, Shul, and Hoshen (2025)
+
+Horwitz, E.; Shul, A.; and Hoshen, Y. 2025.
+
+Unsupervised Model Tree Heritage Recovery.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+.
+
+Hu et al. (2022)
+
+Hu, E. J.; Shen, Y.; Wallis, P.; Allen-Zhu, Z.; Li, Y.; Wang, S.; Wang, L.; and
+Chen, W. 2022.
+
+LoRA: Low-Rank Adaptation of Large Language Models.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+.
+
+Hubert and Arabie (1985)
+
+Hubert, L.; and Arabie, P. 1985.
+
+Comparing Partitions.
+
+Journal of Classification
+, 2(1): 193–218.
+
+Infantino, Schiavella, and Amerini (2026)
+
+Infantino, A.; Schiavella, C.; and Amerini, I. 2026.
+
+Face-Trace: Open-Set Attribution and Progressive Discovery of
+Synthetic Face Generators.
+
+arXiv:2607.07545.
+
+Ioffe (2006)
+
+Ioffe, S. 2006.
+
+Probabilistic Linear Discriminant Analysis.
+
+In 
+Computer Vision – ECCV 2006
+, Lecture Notes in Computer
+Science, 531–542. Springer.
+
+Jung et al. (2022)
+
+Jung, J.-w.; Heo, H.-S.; Tak, H.; Shim, H.-j.; Chung, J. S.; Lee, B.-J.; Yu,
+H.-J.; and Evans, N. 2022.
+
+AASIST: Audio Anti-Spoofing Using Integrated Spectro-Temporal Graph
+Attention Networks.
+
+In 
+Proc. IEEE International Conference on Acoustics, Speech and
+Signal Processing (ICASSP)
+, 6367–6371.
+
+Khosla et al. (2020)
+
+Khosla, P.; Teterwak, P.; Wang, C.; Sarna, A.; Tian, Y.; Isola, P.; Maschinot,
+A.; Liu, C.; and Krishnan, D. 2020.
+
+Supervised Contrastive Learning.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+.
+
+Klein et al. (2024)
+
+Klein, N.; Chen, T.; Tak, H.; Casal, R.; and Khoury, E. 2024.
+
+Source Tracing of Audio Deepfake Systems.
+
+In 
+Proc. Interspeech
+.
+
+Klein, Tak, and Khoury (2025)
+
+Klein, N.; Tak, H.; and Khoury, E. 2025.
+
+Open-Set Source Tracing of Audio Deepfake Systems.
+
+In 
+Proc. Interspeech
+.
+
+Kolors Team (2024)
+
+Kolors Team. 2024.
+
+Kolors: Effective Training of Diffusion Model for Photorealistic
+Text-to-Image Synthesis.
+
+Technical report, Kuaishou Technology.
+
+Lai et al. (2024)
+
+Lai, Y.; Zhou, Y.; Liu, X.; and Zhou, T. 2024.
+
+Memory-Assisted Sub-Prototype Mining for Universal Domain Adaptation.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+.
+
+Laszkiewicz et al. (2024)
+
+Laszkiewicz, M.; Ricker, J.; Lederer, J.; and Fischer, A. 2024.
+
+Single-Model Attribution of Generative Models Through Final-Layer
+Inversion.
+
+In 
+Proceedings of the 41st International Conference on Machine
+Learning (ICML)
+, volume 235 of 
+PMLR
+, 26007–26042.
+
+Ledoit and Wolf (2004)
+
+Ledoit, O.; and Wolf, M. 2004.
+
+A well-conditioned estimator for large-dimensional covariance
+matrices.
+
+Journal of Multivariate Analysis
+, 88(2): 365–411.
+
+Lee and Yi (2025)
+
+Lee, H.; and Yi, J. 2025.
+
+Few-Shot Class-Incremental Model Attribution Using Learnable
+Representation From CLIP-ViT Features.
+
+arXiv:2503.08148.
+
+Lee, Koo, and Kwak (2026)
+
+Lee, J.; Koo, M.; and Kwak, N. 2026.
+
+CSF: Black-box Fingerprinting via Compositional Semantics for
+Text-to-Image Models.
+
+arXiv preprint arXiv:2604.16363
+.
+
+Lee et al. (2018)
+
+Lee, K.; Lee, K.; Lee, H.; and Shin, J. 2018.
+
+A Simple Unified Framework for Detecting Out-of-Distribution Samples
+and Adversarial Attacks.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, volume 31.
+
+Lei et al. (2018)
+
+Lei, J.; G’Sell, M.; Rinaldo, A.; Tibshirani, R. J.; and Wasserman, L. 2018.
+
+Distribution-Free Predictive Inference for Regression.
+
+Journal of the American Statistical Association
+, 113(523):
+1094–1111.
+
+Li et al. (2024a)
+
+Li, D.; Kamko, A.; Akhgari, E.; Sabet, A.; Xu, L.; and Doshi, S.
+2024a.
+
+Playground v2.5: Three Insights towards Enhancing Aesthetic Quality
+in Text-to-Image Generation.
+
+arXiv preprint arXiv:2402.17245
+.
+
+Li et al. (2022)
+
+Li, J.; Li, D.; Xiong, C.; and Hoi, S. 2022.
+
+BLIP: Bootstrapping Language-Image Pre-training for Unified
+Vision-Language Understanding and Generation.
+
+In 
+Proceedings of the 39th International Conference on Machine
+Learning (ICML)
+, volume 162 of 
+Proceedings of Machine Learning
+Research
+, 12888–12900.
+
+Li et al. (2025)
+
+Li, L.; Fan, K.; Gong, B.; and Yue, X. 2025.
+
+HypDAE: Hyperbolic Diffusion Autoencoders for Hierarchical Few-shot
+Image Generation.
+
+In 
+IEEE/CVF International Conference on Computer Vision
+(ICCV)
+, 17119–17128.
+
+Li et al. (2024b)
+
+Li, M.; Zhong, J.; Li, C.; Li, L.; Lin, N.; and Sugiyama, M.
+2024b.
+
+Vision-Language Model Fine-Tuning via Simple Parameter-Efficient
+Modification.
+
+In 
+Conference on Empirical Methods in Natural Language
+Processing (EMNLP)
+, 14394–14410.
+
+Li et al. (2024c)
+
+Li, Z.; Zhang, J.; Lin, Q.; Xiong, J.; Long, Y.; Deng, X.; Zhang, Y.; Liu, X.;
+Huang, M.; Xiao, Z.; Chen, D.; He, J.; Li, J.; Li, W.; Zhang, C.; Quan, R.;
+Lu, J.; Huang, J.; Yuan, X.; Zheng, X.; Li, Y.; Zhang, J.; Zhang, C.; Chen,
+M.; Liu, J.; Fang, Z.; Wang, W.; Xue, J.; Tao, Y.; Zhu, J.; Liu, K.; Lin, S.;
+Sun, Y.; Li, Y.; Wang, D.; Chen, M.; Hu, Z.; Xiao, X.; Chen, Y.; Liu, Y.;
+Liu, W.; Wang, D.; Yang, Y.; Jiang, J.; and Lu, Q. 2024c.
+
+Hunyuan-DiT: A Powerful Multi-Resolution Diffusion Transformer with
+Fine-Grained Chinese Understanding.
+
+arXiv preprint arXiv:2405.08748
+.
+
+Lin et al. (2024)
+
+Lin, S.; Liu, B.; Li, J.; and Yang, X. 2024.
+
+Common Diffusion Noise Schedules and Sample Steps are Flawed.
+
+In 
+Proceedings of the IEEE/CVF Winter Conference on
+Applications of Computer Vision (WACV)
+, 5392–5399.
+
+Lin et al. (2014)
+
+Lin, T.-Y.; Maire, M.; Belongie, S.; Hays, J.; Perona, P.; Ramanan, D.;
+Dollár, P.; and Zitnick, C. L. 2014.
+
+Microsoft COCO: Common Objects in Context.
+
+In 
+Computer Vision – ECCV 2014
+, Lecture Notes in Computer
+Science, 740–755. Springer.
+
+Liu et al. (2024)
+
+Liu, F.; Luo, H.; Li, Y.; Torr, P.; and Gu, J. 2024.
+
+Which Model Generated This Image? A Model-Agnostic Approach for
+Origin Attribution.
+
+In 
+Computer Vision – ECCV 2024
+, 282–301.
+
+Liu et al. (2025)
+
+Liu, M.-H.; Liu, X.-Q.; Luo, X.; and Xu, X.-S. 2025.
+
+DATA: Multi-Disentanglement Based Contrastive Learning for
+Open-World Semi-Supervised Deepfake Attribution.
+
+IEEE Transactions on Multimedia
+, 27: 8239–8250.
+
+Liu et al. (2020)
+
+Liu, W.; Wang, X.; Owens, J. D.; and Li, Y. 2020.
+
+Energy-based Out-of-distribution Detection.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, volume 33.
+
+Liu et al. (2023)
+
+Liu, X.; Wang, X.; Sahidullah, M.; Patino, J.; Delgado, H.; Kinnunen, T.;
+Todisco, M.; Yamagishi, J.; Evans, N.; Nautsch, A.; and Lee, K. A. 2023.
+
+ASVspoof 2021: Towards Spoofed and Deepfake Speech Detection in the
+Wild.
+
+IEEE/ACM Transactions on Audio, Speech, and Language
+Processing
+, 31: 2507–2522.
+
+Livne, Jevnisek, and Avidan (2026)
+
+Livne, A.; Jevnisek, A.; and Avidan, S. 2026.
+
+Scalable Black-Box Model Attribution for Images.
+
+arXiv:2608.15652.
+
+Lukáš, Fridrich, and Goljan (2006)
+
+Lukáš, J.; Fridrich, J.; and Goljan, M. 2006.
+
+Digital Camera Identification From Sensor Pattern Noise.
+
+IEEE Transactions on Information Forensics and Security
+, 1(2):
+205–214.
+
+Marra et al. (2019)
+
+Marra, F.; Gragnaniello, D.; Verdoliva, L.; and Poggi, G. 2019.
+
+Do GANs Leave Artificial Fingerprints?
+
+In 
+IEEE Conference on Multimedia Information Processing and
+Retrieval (MIPR)
+, 506–511.
+
+Marra et al. (2017)
+
+Marra, F.; Poggi, G.; Sansone, C.; and Verdoliva, L. 2017.
+
+Blind PRNU-Based Image Clustering for Source Identification.
+
+IEEE Transactions on Information Forensics and Security
+,
+12(9): 2197–2211.
+
+Muandet and Schölkopf (2013)
+
+Muandet, K.; and Schölkopf, B. 2013.
+
+One-Class Support Measure Machines for Group Anomaly Detection.
+
+In 
+Proceedings of the Conference on Uncertainty in Artificial
+Intelligence (UAI)
+.
+
+Mukherjee and Chang (2026)
+
+Mukherjee, A.; and Chang, H. H. 2026.
+
+Beyond Pairwise Comparisons: A Distributional Test of Distinctiveness
+for Machine-Generated Works in Intellectual Property Law.
+
+arXiv:2601.18156.
+
+Müller et al. (2024)
+
+Müller, N. M.; Kawa, P.; Choong, W. H.; Casanova, E.; Gölge, E.;
+Müller, T.; Syga, P.; Sperl, P.; and Böttinger, K. 2024.
+
+MLAAD: The Multi-Language Audio Anti-Spoofing Dataset.
+
+In 
+International Joint Conference on Neural Networks
+(
+I
+JCNN)
+.
+
+Nalisnick et al. (2019)
+
+Nalisnick, E.; Matsukawa, A.; Teh, Y. W.; and Lakshminarayanan, B. 2019.
+
+Detecting Out-of-Distribution Inputs to Deep Generative Models Using
+Typicality.
+
+arXiv:1906.02994.
+
+Neamtu et al. (2026)
+
+Neamtu, C.-T.; Mihalache, S.; Smeu, S.; Oneata, D.; Cucu, H.; and Burileanu, D.
+2026.
+
+Anchoring the Unknown: Open-Set Model Attribution via Proxy-Anchor
+Learning.
+
+In 
+Proc. European Signal Processing Conference (EUSIPCO)
+.
+
+Negroni et al. (2025)
+
+Negroni, V.; Salvi, D.; Bestagini, P.; and Tubaro, S. 2025.
+
+Source Verification for Speech Deepfakes.
+
+In 
+Proc. Interspeech
+, 1548–1552.
+
+Nguyen, Azizpour, and Stamm (2025)
+
+Nguyen, T. D.; Azizpour, A.; and Stamm, M. C. 2025.
+
+Forensic Self-Descriptions Are All You Need for Zero-Shot Detection,
+Open-Set Source Attribution, and Clustering of AI-generated Images.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 3040–3050.
+
+Nikolic, Baluta, and Saxena (2025)
+
+Nikolic, I.; Baluta, T.; and Saxena, P. 2025.
+
+Model Provenance Testing for Large Language Models.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, 38370–38397.
+
+Ojha, Li, and Lee (2023)
+
+Ojha, U.; Li, Y.; and Lee, Y. J. 2023.
+
+Towards Universal Fake Image Detectors that Generalize Across
+Generative Models.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 24480–24489.
+
+Oquab et al. (2024)
+
+Oquab, M.; Darcet, T.; Moutakanni, T.; Vo, H.; Szafraniec, M.; Khalidov, V.;
+Fernandez, P.; Haziza, D.; Massa, F.; El-Nouby, A.; Assran, M.; Ballas, N.;
+Galuba, W.; Howes, R.; Huang, P.-Y.; Li, S.-W.; Misra, I.; Rabbat, M.;
+Sharma, V.; Synnaeve, G.; Xu, H.; Jegou, H.; Mairal, J.; Labatut, P.; Joulin,
+A.; and Bojanowski, P. 2024.
+
+DINOv2: Learning Robust Visual Features without Supervision.
+
+Transactions on Machine Learning Research
+.
+
+Park and Owens (2025)
+
+Park, J.; and Owens, A. 2025.
+
+Community Forensics: Using Thousands of Generators to Train Fake
+Image Detectors.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 8245–8257.
+
+Playground (2023)
+
+Playground. 2023.
+
+Playground v2.
+
+Hugging Face model card.
+
+Podell et al. (2024)
+
+Podell, D.; English, Z.; Lacey, K.; Blattmann, A.; Dockhorn, T.; Müller,
+J.; Penna, J.; and Rombach, R. 2024.
+
+SDXL: Improving Latent Diffusion Models for High-Resolution Image
+Synthesis.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+.
+
+Qin et al. (2026)
+
+Qin, H.; Chang, D.; Gao, Y.; Tan, Y.; Chen, L.; and Ma, Z. 2026.
+
+IncreFA: Breaking the Static Wall of Generative Model Attribution.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 35405–35415.
+
+Qin et al. (2025)
+
+Qin, Q.; Zhuo, L.; Xin, Y.; Du, R.; Li, Z.; Fu, B.; Lu, Y.; Yuan, J.; Li, X.;
+Liu, D.; Zhu, X.; Zhang, M.; Beddow, W.; Millon, E.; Perez, V.; Wang, W.; He,
+C.; Zhang, B.; Liu, X.; Li, H.; Qiao, Y.; Xu, C.; and Gao, P. 2025.
+
+Lumina-Image 2.0: A Unified and Efficient Image Generative Framework.
+
+arXiv preprint arXiv:2503.21758
+.
+
+Qing et al. (2026)
+
+Qing, Y.; Zheng, K.; Li, L.; Gong, B.; and Xiao, C. 2026.
+
+Moiré Video Authentication: A Physical Signature Against AI
+Video Generation.
+
+In 
+European Conference on Computer Vision (ECCV)
+.
+
+Rabanser, Günnemann, and Lipton (2019)
+
+Rabanser, S.; Günnemann, S.; and Lipton, Z. C. 2019.
+
+Failing Loudly: An Empirical Study of Methods for Detecting Dataset
+Shift.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, volume 32.
+
+Radford et al. (2021)
+
+Radford, A.; Kim, J. W.; Hallacy, C.; Ramesh, A.; Goh, G.; Agarwal, S.; Sastry,
+G.; Askell, A.; Mishkin, P.; Clark, J.; Krueger, G.; and Sutskever, I. 2021.
+
+Learning Transferable Visual Models From Natural Language
+Supervision.
+
+In 
+Proceedings of the 38th International Conference on Machine
+Learning (ICML)
+, volume 139 of 
+Proceedings of Machine Learning
+Research
+, 8748–8763.
+
+Rajan et al. (2025)
+
+Rajan, A. S.; Ojha, U.; Schloesser, J.; and Lee, Y. J. 2025.
+
+Aligned Datasets Improve Detection of Latent Diffusion-Generated
+Images.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+.
+
+Ricker, Lukovnikov, and Fischer (2024)
+
+Ricker, J.; Lukovnikov, D.; and Fischer, A. 2024.
+
+AEROBLADE: Training-Free Detection of Latent Diffusion Images Using
+Autoencoder Reconstruction Error.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 9130–9140.
+
+Rombach et al. (2022)
+
+Rombach, R.; Blattmann, A.; Lorenz, D.; Esser, P.; and Ommer, B. 2022.
+
+High-Resolution Image Synthesis with Latent Diffusion Models.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 10684–10695.
+
+Rubio et al. (2026)
+
+Rubio, S.; Almudévar, A.; Miguel, A.; Lleida, E.; and Ortega, A. 2026.
+
+Open-Set Source Tracing as Compositional Factors via Structured
+Prototypes.
+
+arXiv:2607.03134.
+
+Scheirer et al. (2013)
+
+Scheirer, W. J.; de Rezende Rocha, A.; Sapkota, A.; and Boult, T. E. 2013.
+
+Toward Open Set Recognition.
+
+IEEE Transactions on Pattern Analysis and Machine
+Intelligence
+, 35(7): 1757–1772.
+
+Sha et al. (2023)
+
+Sha, Z.; Li, Z.; Yu, N.; and Zhang, Y. 2023.
+
+DE-FAKE: Detection and Attribution of Fake Images Generated by
+Text-to-Image Generation Models.
+
+In 
+Proceedings of the ACM SIGSAC Conference on Computer and
+Communications Security (CCS)
+, 3418–3432.
+
+Shang et al. (2026)
+
+Shang, Z.; Li, J.; Chen, P.; Liu, Y.; Gu, X.; and Wang, W. 2026.
+
+Attesting Model Lineage by Consisted Knowledge Evolution with
+Fine-Tuning Trajectory.
+
+arXiv preprint arXiv:2601.11683
+.
+
+Shi (2026)
+
+Shi, G. 2026.
+
+Clean Accuracy Does Not Guarantee Provenance Robustness: A
+Prospective Codec-Stress Evaluation of Audio Attribution.
+
+arXiv:2609.07981.
+
+Sinitsa and Fried (2024)
+
+Sinitsa, S.; and Fried, O. 2024.
+
+Deep Image Fingerprint: Towards Low Budget Synthetic Image Detection
+and Model Lineage Analysis.
+
+In 
+Proceedings of the IEEE/CVF Winter Conference on
+Applications of Computer Vision (WACV)
+, 4055–4064.
+
+Song and Itti (2025)
+
+Song, H. J.; and Itti, L. 2025.
+
+Riemannian-Geometric Fingerprints of Generative Models.
+
+In 
+Proceedings of the IEEE/CVF International Conference on
+Computer Vision (ICCV)
+, 11425–11435.
+
+Song, Khayatkhoei, and AbdAlmageed (2024)
+
+Song, H. J.; Khayatkhoei, M.; and AbdAlmageed, W. 2024.
+
+ManiFPT: Defining and Analyzing Fingerprints of Generative Models.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 10791–10801.
+
+Sullivan-Pao, Tian, and Khorrami (2024)
+
+Sullivan-Pao, D.; Tian, N.; and Khorrami, P. 2024.
+
+LoRAX: LoRA eXpandable Networks for Continual Synthetic Image
+Attribution.
+
+In 
+Media Authenticity in the Age of Artificial Intelligence
+Workshop at the British Machine Vision Conference (BMVC)
+.
+
+Sun, Feng, and Saenko (2016)
+
+Sun, B.; Feng, J.; and Saenko, K. 2016.
+
+Return of Frustratingly Easy Domain Adaptation.
+
+In 
+Proceedings of the AAAI Conference on Artificial
+Intelligence
+, volume 30.
+
+Sun et al. (2022)
+
+Sun, Y.; Ming, Y.; Zhu, X.; and Li, Y. 2022.
+
+Out-of-Distribution Detection with Deep Nearest Neighbors.
+
+In 
+Proceedings of the 39th International Conference on Machine
+Learning (ICML)
+.
+
+Sun et al. (2023)
+
+Sun, Z.; Chen, S.; Yao, T.; Yin, B.; Yi, R.; Ding, S.; and Ma, L. 2023.
+
+Contrastive Pseudo Learning for Open-World DeepFake Attribution.
+
+In 
+Proceedings of the IEEE/CVF International Conference on
+Computer Vision (ICCV)
+, 20825–20835.
+
+Tak et al. (2022)
+
+Tak, H.; Todisco, M.; Wang, X.; Jung, J.-w.; Yamagishi, J.; and Evans, N. 2022.
+
+Automatic Speaker Verification Spoofing and Deepfake Detection Using
+wav2vec 2.0 and Data Augmentation.
+
+In 
+Proc. The Speaker and Language Recognition Workshop
+(Odyssey)
+, 112–119.
+
+Tan et al. (2024)
+
+Tan, C.; Liu, H.; Zhao, Y.; Wei, S.; Gu, G.; Liu, P.; and Wei, Y. 2024.
+
+Rethinking the Up-Sampling Operations in CNN-based Generative Network
+for Generalizable Deepfake Detection.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 28130–28139.
+
+Tan, Qing, and Gong (2026)
+
+Tan, Y.; Qing, Y.; and Gong, B. 2026.
+
+The LLM Bottleneck: Why Open-Source Vision LLMs Struggle with
+Hierarchical Visual Recognition.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern
+Recognition (CVPR)
+, 38532–38543.
+
+Tibshirani et al. (2019)
+
+Tibshirani, R. J.; Foygel Barber, R.; Candès, E.; and Ramdas, A. 2019.
+
+Conformal Prediction Under Covariate Shift.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, volume 32.
+
+Vaze et al. (2022a)
+
+Vaze, S.; Han, K.; Vedaldi, A.; and Zisserman, A. 2022a.
+
+Generalized Category Discovery.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 7482–7491.
+
+Vaze et al. (2022b)
+
+Vaze, S.; Han, K.; Vedaldi, A.; and Zisserman, A. 2022b.
+
+Open-Set Recognition: A Good Closed-Set Classifier is All You Need.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+.
+
+Vovk, Gammerman, and Shafer (2005)
+
+Vovk, V.; Gammerman, A.; and Shafer, G. 2005.
+
+Algorithmic Learning in a Random World
+.
+
+Springer.
+
+Wang et al. (2026)
+
+Wang, H.; Cheng, R.; Han, C.; and Gui, J. 2026.
+
+Attribution as Retrieval: Model-Agnostic AI-Generated Image
+Attribution.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 14062–14072.
+
+Wang et al. (2022)
+
+Wang, H.; Li, Z.; Feng, L.; and Zhang, W. 2022.
+
+ViM: Out-Of-Distribution with Virtual-logit Matching.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 4911–4920.
+
+Wang et al. (2020a)
+
+Wang, S.-Y.; Wang, O.; Zhang, R.; Owens, A.; and Efros, A. A.
+2020a.
+
+CNN-generated images are surprisingly easy to spot… for now.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 8692–8701.
+
+Wang et al. (2020b)
+
+Wang, X.; Yamagishi, J.; Todisco, M.; Delgado, H.; Nautsch, A.; Evans, N.;
+Sahidullah, M.; Vestman, V.; Kinnunen, T.; Lee, K. A.; Juvela, L.; Alku, P.;
+Peng, Y.-H.; Hwang, H.-T.; Tsao, Y.; Wang, H.-M.; Le Maguer, S.; Becker,
+M.; Henderson, F.; Clark, R.; Zhang, Y.; Wang, Q.; Jia, Y.; Onuma, K.;
+Mushika, K.; Kaneda, T.; Jiang, Y.; Liu, L.-J.; Wu, Y.-C.; Huang, W.-C.;
+Toda, T.; Tanaka, K.; Kameoka, H.; Steiner, I.; Matrouf, D.; Bonastre, J.-F.;
+Govender, A.; Ronanki, S.; Zhang, J.-X.; and Ling, Z.-H. 2020b.
+
+ASVspoof 2019: A large-scale public database of synthesized,
+converted and replayed speech.
+
+Computer Speech & Language
+, 64: 101114.
+
+Wang et al. (2023)
+
+Wang, Z.; Chen, C.; Zeng, Y.; Lyu, L.; and Ma, S. 2023.
+
+Where Did I Come From? Origin Attribution of AI-Generated Images.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, 74478–74500.
+
+Wang et al. (2024)
+
+Wang, Z.; Sehwag, V.; Chen, C.; Lyu, L.; Metaxas, D. N.; and Ma, S. 2024.
+
+How to Trace Latent Generative Model Generated Images without
+Artificial Watermark?
+
+In 
+Proceedings of the 41st International Conference on Machine
+Learning (ICML)
+, volume 235 of 
+PMLR
+, 51396–51414.
+
+Ward (1963)
+
+Ward, J. H., Jr. 1963.
+
+Hierarchical Grouping to Optimize an Objective Function.
+
+Journal of the American Statistical Association
+, 58(301):
+236–244.
+
+Wu et al. (2026)
+
+Wu, S.; Li, S.; Li, J.; Liu, J.; and Wang, Y. 2026.
+
+Few-Shot Synthetic Image Attribution: Identifying Unseen Generators
+with Limited Samples.
+
+In 
+Computer Vision – ECCV 2026
+, 319–338.
+
+Xiang et al. (2022)
+
+Xiang, X.; Tan, Y.; Wan, Q.; Ma, J.; Yuille, A.; and Hager, G. D. 2022.
+
+Coarse-To-Fine Incremental Few-Shot Learning.
+
+In 
+European Conference on Computer Vision (ECCV)
+, 205–222.
+
+Xie et al. (2025a)
+
+Xie, E.; Chen, J.; Chen, J.; Cai, H.; Tang, H.; Lin, Y.; Zhang, Z.; Li, M.;
+Zhu, L.; Lu, Y.; and Han, S. 2025a.
+
+SANA: Efficient High-Resolution Text-to-Image Synthesis with Linear
+Diffusion Transformers.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+.
+
+Xie et al. (2024)
+
+Xie, Y.; Fu, R.; Wen, Z.; Wang, Z.; Wang, X.; Cheng, H.; Ye, L.; and Tao, J.
+2024.
+
+Generalized Source Tracing: Detecting Novel Audio Deepfake Algorithm
+with Real Emphasis and Fake Dispersion Strategy.
+
+In 
+Proc. Interspeech
+.
+
+Xie et al. (2025b)
+
+Xie, Y.; Song, J.; Wang, H.; and Song, M. 2025b.
+
+Training Data Provenance Verification: Did Your Model Use Synthetic
+Data from My Generative Model for Training?
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 23817–23827.
+
+Xie et al. (2025c)
+
+Xie, Y.; Wang, X.; Wang, Z.; Fu, R.; Wen, Z.; Cao, S.; Ma, L.; Li, C.; Cheng,
+H.; and Ye, L. 2025c.
+
+Neural Codec Source Tracing: Toward Comprehensive Attribution in
+Open-Set Condition.
+
+arXiv:2501.06514.
+
+Xu, Zhang, and Shi (2025)
+
+Xu, K.; Zhang, L.; and Shi, J. 2025.
+
+Detecting Origin Attribution for Text-to-Image Diffusion Models.
+
+In 
+Proceedings of the IEEE/CVF Winter Conference on
+Applications of Computer Vision (WACV)
+, 8764–8774.
+
+Xuan et al. (2025)
+
+Xuan, X.; Xiao, Y.; Das, R. K.; and Kinnunen, T. 2025.
+
+Multilingual Source Tracing of Speech Deepfakes: A First Benchmark.
+
+In 
+Proc. Symposium on Security and Privacy in Speech
+Communication (SPSC), Interspeech satellite
+, 27–34.
+
+Yan et al. (2025)
+
+Yan, S.; Li, O.; Cai, J.; Hao, Y.; Jiang, X.; Hu, Y.; and Xie, W. 2025.
+
+A Sanity Check for AI-generated Image Detection.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+.
+
+Yang et al. (2018)
+
+Yang, H.-M.; Zhang, X.-Y.; Yin, F.; and Liu, C.-L. 2018.
+
+Robust Classification with Convolutional Prototype Learning.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 3474–3482.
+
+Yang et al. (2026)
+
+Yang, M.; Goenawan, G. J.; Wang, H.; Qin, H.; Xu, C.; Yang, Y.; Fang, F.; Sun,
+Y.; Lim, J.-H.; and Zhu, H. 2026.
+
+Your AI-Generated Image Detector Can Secretly Achieve SOTA Accuracy,
+If Calibrated.
+
+In 
+Proceedings of the AAAI Conference on Artificial
+Intelligence
+, volume 40, 11622–11630.
+
+Yang et al. (2022)
+
+Yang, T.; Huang, Z.; Cao, J.; Li, L.; and Li, X. 2022.
+
+Deepfake Network Architecture Attribution.
+
+In 
+Proceedings of the AAAI Conference on Artificial
+Intelligence
+, volume 36, 4662–4670.
+
+Yang et al. (2023)
+
+Yang, T.; Wang, D.; Tang, F.; Zhao, X.; Cao, J.; and Tang, S. 2023.
+
+Progressive Open Space Expansion for Open-Set Model Attribution.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 15856–15865.
+
+Yax, Oudeyer, and Palminteri (2025)
+
+Yax, N.; Oudeyer, P.-Y.; and Palminteri, S. 2025.
+
+PhyloLM: Inferring the Phylogeny of Large Language Models and
+Predicting their Performances in Benchmarks.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+.
+
+Yi et al. (2023)
+
+Yi, J.; Tao, J.; Fu, R.; Yan, X.; Wang, C.; Wang, T.; Zhang, C. Y.; Zhang, X.;
+Zhao, Y.; Ren, Y.; Xu, L.; Zhou, J.; Gu, H.; Wen, Z.; Liang, S.; Lian, Z.;
+Nie, S.; and Li, H. 2023.
+
+ADD 2023: The Second Audio Deepfake Detection Challenge.
+
+In 
+Proc. 
+I
+JCAI 2023 Workshop on Deepfake Audio Detection
+and Analysis (DADA 2023)
+, volume 3597 of 
+CEUR Workshop Proceedings
+,
+125–130.
+
+Young et al. (2014)
+
+Young, P.; Lai, A.; Hodosh, M.; and Hockenmaier, J. 2014.
+
+From Image Descriptions to Visual Denotations: New Similarity Metrics
+for Semantic Inference over Event Descriptions.
+
+Transactions of the Association for Computational Linguistics
+,
+2: 67–78.
+
+Yu, Davis, and Fritz (2019)
+
+Yu, N.; Davis, L.; and Fritz, M. 2019.
+
+Attributing Fake Images to GANs: Learning and Analyzing GAN
+Fingerprints.
+
+In 
+Proceedings of the IEEE/CVF International Conference on
+Computer Vision (ICCV)
+, 7555–7565.
+
+Yu and Wang (2024)
+
+Yu, R.; and Wang, X. 2024.
+
+Neural Lineage.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 4797–4807.
+
+Yu and Wang (2025)
+
+Yu, R.; and Wang, X. 2025.
+
+Neural Phylogeny: Fine-Tuning Relationship Detection among Neural
+Networks.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+.
+
+Zhai et al. (2023)
+
+Zhai, X.; Mustafa, B.; Kolesnikov, A.; and Beyer, L. 2023.
+
+Sigmoid Loss for Language Image Pre-Training.
+
+In 
+Proceedings of the IEEE/CVF International Conference on
+Computer Vision (ICCV)
+, 11975–11986.
+
+Zheng et al. (2026)
+
+Zheng, H.; Pu, N.; Li, W.; Long, T.; Sebe, N.; and Zhong, Z. 2026.
+
+Open-World Deepfake Attribution via Confidence-Aware Asymmetric
+Learning.
+
+In 
+Proceedings of the AAAI Conference on Artificial
+Intelligence
+, volume 40, 13378–13386.
+
+Zheng et al. (2024)
+
+Zheng, W.; Teng, J.; Yang, Z.; Wang, W.; Chen, J.; Gu, X.; Dong, Y.; Ding, M.;
+and Tang, J. 2024.
+
+CogView3: Finer and Faster Text-to-Image Generation via Relay
+Diffusion.
+
+In 
+Computer Vision – ECCV 2024
+, Lecture Notes in Computer
+Science, 1–22. Springer.
+
+Zhipu AI (2025)
+
+Zhipu AI. 2025.
+
+CogView4-6B.
+
+Hugging Face model card.
+
+Zhou et al. (2024)
+
+Zhou, Q.; Tan, Y.; Gong, B.; and Xiang, X. 2024.
+
+Continual Adapter Tuning with Semantic Shift Compensation for
+Class-Incremental Learning.
+
+arXiv:2403.19979.
+
+Appendix
+
+This supplement gives the implementation details (
+), the datasets and generators (
+), the discovery tests in full, with every score and its interval, the pixel fingerprints at 256 pixels and on native crops, every baseline under equal treatment and the pool study (
+), the confirmation on fresh captions (
+), the speech experiment (
+), three studies of what moves a fingerprint (
+), the heavy fine-tunes of the Stable Diffusion family tree (
+), every model of the FLUX.1 and SD3.5 experiment (
+), every condition of the autoencoder and resolution controls (
+), the discovery and enrollment of unseen generators (
+) and the related work in full (
+).
+
+Appendix A 
+Implementation details
+
+\pdfdest
+nameref.sec:supp_impl xyz
+
+Every step of LineagePrint is closed form on cached features.
+Every random choice (splits, generator subsets, set draws) uses a seed derived from SHA-256 hashes of identifiers, and the same seeds are shared across encoders and methods.
+
+A.1 
+Encoders and features
+
+\pdfdest
+nameref.sec:supp_features xyz
+
+Images.
+
+Every image, generated or real, is converted to RGB and resized to 
+ pixels with bicubic interpolation.
+Processing pipelines act on this image, and each encoder then applies its own preprocessing.
+CF features are the 384-dimensional penultimate activations of the released Community Forensics ViT-S/16 detector 
+(
+Park and Owens 2025
+)
+, after resizing the short side to 440 pixels, a center crop of 384 pixels and ImageNet normalization.
+CLIP ViT-B/32 and ViT-L/14 
+(
+Radford et al. 2021
+)
+ give 512- and 768-dimensional image embeddings, DINOv2-L 
+(
+Oquab et al. 2024
+)
+ its 1,024-dimensional class token, and SigLIP so400m at 384 pixels 
+(
+Zhai et al. 2023
+; 
+Alabdulmohsin et al. 2023
+)
+ a 1,152-dimensional image embedding.
+Features are extracted once, and all methods read the same cached features.
+
+What the encoders saw.
+
+The CF encoder (
+OwensLab/commfor-model-384
+) is trained end to end as a binary classifier of real against generated images with a single sigmoid output, so its training used no generator labels 
+(
+Park and Owens 2025
+)
+.
+It was trained on the 4,782 generators of the Community Forensics training set, 4,763 latent diffusion models from Hugging Face and 19 hand-picked models, and the 21 CF-Eval generators are not among them 
+(
+Park and Owens 2025
+)
+.
+Neither unseen generator of the cross-dataset test, AuraFlow and SD3.5, is among them, nor are 7 of the 10 registered generators (PixArt-
+, SANA, Hunyuan-DiT, Lumina-Image 2.0, Kolors, CogView4 and FLUX.1-dev).
+SD1.5 and SDXL are among them, and so is a third-party upload named 
+playground-v25
+.
+None of the 15 newer models of 
+ is among them, and the training list holds no generator with a FLUX or SD3 pipeline.
+CF-Small is drawn from the training images of this detector, so all 1,951 CF-Small generators are among its training generators, and so are 12 of the 13 public Family-Tree models (RealisticVision-5.1 appears only as third-party copies).
+In the lineage-at-scale and Family-Tree experiments, unseen therefore means absent from the LineagePrint gallery and fit, while the encoder saw these generators under the single label “generated”.
+CLIP ViT-B/32, CLIP ViT-L/14, DINOv2-L and SigLIP were pretrained on web images without real/generated or generator labels.
+For speech, the AASIST network was trained to separate bona fide from spoofed speech on ASVspoof 2019 LA (systems A01 to A06), none of which is among the 11 unseen 2021 systems, and wav2vec 2.0 base was trained on LibriSpeech without spoofed speech.
+
+Speech.
+
+Each utterance contributes its first 64,600 samples (about 4 seconds at 16 kHz), repeated when it is shorter.
+The feature is the 160-dimensional penultimate layer of the frozen anti-spoofing network of 
+Tak et al. (2022)
+, an XLS-R 
+(
+Babu et al. 2022
+)
+ wav2vec 2.0 
+(
+Baevski et al. 2020
+)
+ front end with an AASIST back end 
+(
+Jung et al. 2022
+)
+, trained on ASVspoof 2019 LA (checkpoint 
+SpeechAntiSpoofingBenchmarks/W2V2-AASIST
+).
+We standardize the features and reduce them to at most 128 dimensions with principal component analysis (PCA), both fit on the ASVspoof 2019 LA training utterances only.
+
+A.2 
+Generator subspace and scores
+
+\pdfdest
+nameref.sec:supp_subspace xyz
+
+Shrinkage LDA.
+
+To keep the covariances well conditioned, we shrink each one toward its diagonal,
+
+(S1)
+
+where 
+ is the sample covariance of the features of generator 
+.
+Without shrinkage, the between-generator scatter of 
+ is 
+.
+The intensity 
+ is the Ledoit-Wolf estimate 
+(
+Ledoit and Wolf 2004
+)
+ on the standardized residuals of generator 
+, computed in blocks of 128 features.
+With shrinkage, 
+ is this scatter shrunk toward its diagonal with the intensity 
+ of 
+, plus 
+.
+Each covariance is stored as a low-rank term plus a diagonal, so no 
+ matrix is formed.
+We solve 
+ with a Lanczos eigensolver and conjugate-gradient inverses, and add a ridge of 
+ times the mean diagonal for numerical stability.
+The subspace keeps 
+ directions, and image features enter the fit at full dimension.
+
+PLDA.
+
+LineagePrint (PLDA) whitens the LDA projection by the within-generator covariance of the projected fitting outputs and scales each projected output to a fixed length 
+(
+Garcia-Romero and Espy-Wilson 2011
+)
+.
+From these embeddings it estimates a between-generator covariance 
+ and a within-generator covariance 
+, each with a ridge of 
+.
+For a set of 
+ outputs, 
+ is the log-likelihood ratio of the set mean under “the set comes from generator 
+” against “the set comes from an unseen generator drawn from 
+”, with the within-generator noise of a mean of 
+ outputs.
+We compute all ratios after a simultaneous diagonalization of 
+ and 
+.
+
+Calibration.
+
+The threshold of 
+ uses the strict rule 
+.
+For images, each anchor set first draws a registered generator uniformly at random among those with at least 
+ anchor outputs and then draws 
+ of its outputs.
+
+Proof of Proposition 1.
+
+\pdfdest
+nameref.sec:supp_proof xyz
+
+The probability in Proposition 1 is over the draw of the anchor and test sets, and so over the registered generator a set comes from, as in conformal outlier testing 
+(
+Bates et al. 2023
+)
+. The guarantee is therefore marginal over the registered generators. Control for each generator separately would need class-conditional calibration 
+(
+Ding et al. 2023
+)
+.
+By exchangeability 
+ is equally likely to hold each of the 
+ ranks among the 
+ scores (ties only lower the chance of exceeding 
+), and 
+ needs a rank above 
+, which has probability at most 
+. 
+
+A.3 
+Family-tree distance
+
+\pdfdest
+nameref.sec:supp_tree_metric xyz
+
+The family-tree subspace is fit on the images of the generators named in the CF-Small shards (up to 96 images each, 
+).
+Before the fit we remove every generator whose name, ignoring case and punctuation, contains the name of a Family-Tree model, such as 
+runwayml/stable-diffusion-v1-5
+ or 
+frankjoshua/sdxl-turbo
+.
+This rule removes 64 of the 2,253 names, and the fit uses the remaining 2,189.
+These images are disjoint from the Family-Tree images.
+We standardize the features, center the generator means and keep the top 64 right singular vectors of the matrix of generator means.
+In this 64-dimensional space we estimate the within-generator covariance, shrink it toward its diagonal with weight 0.15, add a ridge of 
+ times its mean variance and whiten by its inverse square root.
+The fingerprint distance of 
+ is the Euclidean distance in this whitened space, in which the pool mean of 
+ cancels.
+
+We also use a label-free variant that needs no generator labels.
+It keeps the top 64 principal directions of the standardized features of the same 2,189 names and scales each to unit variance.
+In the label-free distance the Family-Tree set has a mean distance of 2.78 within a family and 6.06 across families, and its distances agree with the known tree with Spearman correlation 0.48 (CF, 
+).
+The controlled fine-tuning experiment of 
+ reports distances in this label-free variant.
+
+A.4 
+Sets, splits, centering and anchors
+
+\pdfdest
+nameref.sec:supp_splits xyz
+
+A set holds 
+ distinct outputs of one generator.
+We never draw a set from a pool of fewer than 
+ outputs.
+Different sets of the same generator can share outputs, except where stated.
+
+The two larger discovery tests.
+
+Both tests, and the repeat of the first on fresh captions (
+), use the augmented fit, disjoint test sets and a pool drawn from registered generators only.
+The 25-model test fits on the COCO-dataset images of the 12 COCO-dataset generators, without the images whose caption is one of the 400 Family-Tree captions or whose COCO image is shared with one of them, 507 to 510 images per generator.
+It tests on the 400 captions, where each of the 25 unseen models and each registered generator gives 42 disjoint sets of 8.
+The 25 models are the Family-Tree and newer models of 
+ that are neither a checkpoint of a registered generator nor a weight merge of the Family-Tree set.
+One of the 25 is our weight merge of FLUX.1-dev and FLUX.1-Krea-dev.
+The 12-generator test fits i

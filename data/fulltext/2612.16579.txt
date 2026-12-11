@@ -1,0 +1,2142 @@
+REUSE: REgrasping for USE in Task-Conditioned In-Hand Manipulation
+https://arxiv.org/abs/2612.16579
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+REUSE: REgrasping for USE in Task-Conditioned
+
+In-Hand Manipulation
+
+Wolin Liang
+
+Affiliation: 
+School of Future Technology, South China University of Technology, Guangzhou, China
+
+Email: 
+202610196903@mail.scut.edu.cn
+
+  
+
+Yirui Yuan
+
+Affiliation: 
+School of Future Technology, South China University of Technology, Guangzhou, China
+
+Email: 
+gaoyang2025@scut.edu.cn
+
+  
+
+Chenxu Zhang
+
+Affiliation: 
+School of Future Technology, South China University of Technology, Guangzhou, China
+
+Email: 
+zjin@scut.edu.cn
+
+  
+
+Zhoutou Liu
+
+Affiliation: 
+School of Future Technology, South China University of Technology, Guangzhou, China
+
+  
+
+Yang Gao
+
+Affiliation: 
+School of Future Technology, South China University of Technology, Guangzhou, China
+
+  
+
+Zhanpeng Jin
+
+Affiliation: 
+School of Future Technology, South China University of Technology, Guangzhou, China
+
+Abstract
+
+A dexterous hand can change how it holds a tool after picking it up, and tool
+use often requires it: a claw hammer picked for striking must be rotated in
+the hand before it can pry, closed scissors must be opened before cutting, and
+a pencil held eraser-end forward must be flipped before writing. Task-oriented
+grasping chooses a grasp once, before the pick; in-hand reorientation is given
+its goal. Neither judges whether the grasp 
+already in the hand
+ fits the
+instructed use. We study 
+task-conditioned in-hand regrasping
+: given the
+use and the current grasp, judge whether the grasp affords the use, and if
+not, change it in hand. We present REUSE (REgrasping for USE) and a simulated
+benchmark with three tools. A vision-language model (VLM), fine-tuned on
+grasp states labeled by simulator predicates, makes the judgment from a
+third-person and a wrist view; reinforcement-learning teachers, chained
+backward from the final use, pick, regrasp, and use the tools; and the
+regrasp is distilled into a vision-language-action (VLA) policy. We test the
+step by the use that follows it. From grasps that a teacher delivers, using
+the tool directly succeeds from 50.2% of the hammer and 46.7% of the pencil
+starts, and always regrasping from 50.0% and 44.3%; judging first raises
+this to 99.7% and 89.7%, within 1.3 points of an oracle decision. The
+hammer is always delivered in the strike grasp, so the instruction alone
+decides; the pencil grasp must be read from the images, and without the
+wrist view the pencil falls to 42.8%. When the VLA takes the step by itself, the use succeeds from 97.0%
+and 75.9%. For scissors, whose
+regrasp is harmless when it is not needed, always opening the jaw is best
+(98.9% against 94.3% without the step). A general-purpose multimodal model
+answers 28.9% of the planner’s test questions, the planner 77.1%.
+
+Figure 1
+: 
+Pick is not use.
+ The grasp that picks a tool is often not
+the grasp that uses it. A claw hammer picked for striking must be rotated by
+
+ about its handle to pry; scissors that are closed after the pick
+must be opened in hand before cutting; a pencil picked eraser-end first must
+be flipped end-over-end before writing. Each pair shows simulator frames
+before and after the in-hand regrasp, from one camera fixed to the wrist.
+The benchmark asks a policy to decide, from two camera views, whether the
+current grasp suits the instructed task, and to change it in hand when it
+does not.
+
+1 
+Introduction
+
+A parallel gripper can pick up a hammer, but it cannot turn the hammer around
+in its fingers. A dexterous hand can, and tool use often depends on it,
+because the grasp that picks a tool is often not the grasp that uses it.
+Consider pulling a nail. The robot takes a claw hammer from a rack in the
+grasp it would use to strike. To pry, it must rotate the hammer by 
+
+about its handle, with the fingers alone, until the claw points forward.
+Scissors that are closed after the pick must likewise be opened before they
+can cut, and a pencil picked eraser-end first must be flipped end-over-end
+before it can write. In each case the policy must notice that the current
+grasp does not fit the instructed task, change it 
+in hand
+, and then use
+the tool. If the same hammer is to drive the nail instead, the policy must
+leave the grasp alone.
+
+Current policies cover parts of this loop. Vision-language-action (VLA)
+policies 
+[
+5
+, 
+19
+, 
+4
+, 
+3
+]
+ learn from teleoperated demonstrations,
+in which in-hand regrasps are hard to produce, and they remain limited on
+contact-rich dexterous skills 
+[
+39
+]
+. Reinforcement learning (RL)
+in simulation produces the finger motion, but with the target given: in-hand
+reorientation policies are commanded a goal pose or a
+motion 
+[
+26
+, 
+7
+, 
+22
+, 
+35
+]
+, and a recent tool policy
+tracks a goal-pose sequence taken from a human video 
+[
+18
+]
+. Such
+a sequence is fixed in advance and tells when a pose is reached, not whether
+the task is done. Hierarchical systems select subtasks
+with a language model 
+[
+1
+, 
+17
+, 
+30
+]
+ or chain
+separately trained skills 
+[
+8
+]
+, but do not ask whether
+the grasp at hand suits the next step. What is missing is a loop that decides
+from the task and the object state 
+whether
+ a regrasp is needed, and
+then carries it out.
+
+Our key idea is to separate this decision from its execution, and to test
+both by what they are for: the use that follows. We propose REUSE (REgrasping
+for USE), which has three parts. A vision-language model (VLM) planner looks
+at the hand from a third-person view and a wrist view and judges whether the
+grasp in the hand affords the instructed use; it never outputs actions.
+Reinforcement-learning teachers pick the tool, regrasp it, and use it. The
+teachers of a tool are chained backward from the final use, so a handover is
+rewarded only when the later stages can use it. Finally, the in-hand regrasp
+is distilled into a VLA that judges the grasp from images and touch and then
+moves the fingers.
+
+We instantiate REUSE in simulation with a 20-DoF hand on a claw hammer, a
+pair of scissors, and a pencil (Fig. 
+1
+). The experiment that
+defines the paper is simple. A teacher brings the tool into the hand; the
+instruction names the use; and we compare the success of that use with and
+without the step that judges the grasp and regrasps when needed. The model is
+asked for this one step, not for the whole task. Our contributions are:
+
+1.
+
+A benchmark for task-conditioned in-hand regrasping
+: three
+tools, three kinds of regrasp (a rotation about the handle, the opening of
+an articulated tool, an end-over-end flip), states in which the correct
+decision is to keep the grasp, and functional success criteria.
+
+2.
+
+A grasp-conditioned judgment.
+ A VLM that states the grasp in
+the hand and whether it affords the use. From teacher-delivered grasps it
+raises the success of the use from 50.2% to 99.7% (hammer) and from
+46.7% to 89.7% (pencil), at most 1.3 points below an oracle decision; for
+the pencil, a wrist view accounts for most of this.
+
+3.
+
+Backward-chained teachers
+ that pick, regrasp, and use the
+tools: the scissors chain finishes from 87.7% of held-out starts and the
+two hammer chains from 97.7% and 99.0%.
+
+4.
+
+A VLA that executes the regrasp.
+ Distilled from the regrasp
+experts, it reaches 76.5% on the pencil against 81.5% for its expert and
+94.2% on the hammer. Taking the whole step from teacher-delivered grasps,
+it raises the use to 97.0% (hammer) and 75.9% (pencil); its remaining
+loss is in the actions, not in the judgment.
+
+2 
+Related Work
+
+Task-oriented grasping and in-hand regrasping.
+
+Grasp taxonomies describe how humans hold tools for different
+purposes 
+[
+10
+, 
+12
+]
+. Task-oriented grasping selects a grasp
+by what it affords for the task, beyond
+stability 
+[
+11
+, 
+24
+]
+, and functional
+grasping extends this to dexterous hands 
+[
+16
+]
+. These
+methods choose a grasp once, at pick time. We keep the idea of task-conditioned
+suitability but apply it to a grasp that is already formed: the policy decides
+whether to keep or change it and then executes the change.
+
+Learning-based in-hand manipulation reorients objects to a commanded pose or
+along a commanded
+motion 
+[
+26
+, 
+7
+, 
+36
+, 
+22
+, 
+35
+]
+, and contact-state
+primitives or online model estimation handle in-hand tool
+motions 
+[
+28
+, 
+31
+]
+. In our setting the target grasp follows
+from the task and the object state, and the correct action may be to do
+nothing, a case that a reorientation policy is not asked to solve.
+
+Tool-use systems are closest to ours. Mana learns articulated-tool
+manipulation 
+[
+37
+]
+; retargeting-guided and hierarchical RL learn
+multifingered tool skills 
+[
+13
+, 
+33
+]
+; DexTaG adds tactile
+guidance 
+[
+34
+]
+. SimToolReal trains one object-centric RL policy that
+grasps a tool, rotates it in hand, and uses it by tracking goal poses
+extracted from a human video, and transfers it to hardware
+zero-shot 
+[
+18
+]
+. Its authors note that tracking poses does not
+guarantee functional completion, that the tool is assumed rigid, and that the
+goal sequence is not replanned. In contrast, REUSE decides from the
+instruction and the observed object state which regrasp, if any, is needed,
+scores tasks by their functional outcome, and includes an articulated tool. It
+does not yet match SimToolReal’s range of tools or its real-robot
+evaluation.
+
+VLA models and hierarchical planning.
+
+VLA models map images and instructions to
+actions 
+[
+5
+, 
+19
+, 
+4
+, 
+3
+]
+; tactile VLAs add
+touch 
+[
+38
+, 
+39
+, 
+41
+]
+, and post-training adapts VLAs
+to high-DoF hands 
+[
+42
+]
+. Diffusion Policy and ACT are imitation
+policies without language 
+[
+9
+, 
+40
+]
+. Most of this
+supervision is human demonstration; our VLA is supervised by RL teachers.
+Hierarchical systems split the problem. SayCan and Inner Monologue ground
+language plans in a library of
+skills 
+[
+1
+, 
+17
+]
+; hierarchical VLAs predict a language
+subtask and then actions, with one model or
+two 
+[
+3
+, 
+30
+, 
+25
+]
+. REUSE has this two-level
+form. It differs in what the high level is asked—whether the current grasp
+suits the task, tested on counterfactual pairs—and in where the low level’s
+supervision comes from.
+
+Skill chaining and distillation.
+
+Long-horizon dexterous tasks are often solved by chaining sub-policies.
+Reverse curricula start RL near the goal 
+[
+14
+]
+;
+terminal-state regularization keeps a skill’s end states inside the next
+skill’s start set 
+[
+21
+]
+; Sequential Dexterity trains
+sub-policies forward, fine-tunes them backward with a learned
+transition-feasibility function, and reuses that function to select the stage
+at run time 
+[
+8
+]
+. Our teachers follow the same backward
+idea with two differences: the feasibility signal is the actual success of
+the frozen downstream stages, not a learned estimate, and the handover time
+can be an output of the policy. Stage selection moves to a VLM that sees
+images, so that it survives the distillation into a student without
+privileged state.
+Distilling privileged RL teachers into sensor-based students is standard in
+dexterous sim-to-real 
+[
+6
+, 
+7
+]
+, and DAgger and
+noise injection correct the student’s state
+distribution 
+[
+27
+, 
+20
+]
+. We distill the regrasp experts
+into a VLA and measure where the student loses success. We feed five fingertip pads to the VLA and claim no new tactile
+representation.
+
+3 
+Problem and Benchmark
+
+3.1 
+Task-Conditioned In-Hand Regrasping
+
+A task is an instruction 
+ and an initial object state 
+. Instructions
+are either explicit (drive the nail; pull the nail; cut the rope; write a
+line; erase the line) or conditional on what the robot sees (drive the nail if
+it stands proud, pull it if it is driven in; write then erase if the board is
+blank, erase then write if it has a line). The object state 
+ holds what
+such instructions depend on: the nail, the scissors jaw, the board, and which
+end of the pencil is forward. The robot observes
+
+: a third-person image, a wrist image,
+finger joints and wrist pose, and fingertip tactile readings. A motor command
+
+ has 26 dimensions at 50 Hz: a 6-DoF wrist increment and increments of
+the 20 finger-joint targets.
+
+We decompose the policy into a discrete planner and a continuous executor:
+
+(1)
+
+where 
+ is the active subtask, 
+ is the list of subtasks
+completed so far, and 
+ is the chunk length. The planner sees images
+only and outputs no actions; it is queried at decision ticks, and 
+ is
+held in between.
+
+A task succeeds when its functional predicate holds: the nail is driven at
+least 16 mm and stays there for 10 ticks; a driven nail is pulled back to
+within 2 mm of its undriven height; the rope is severed; an ink trace reaches
+3 cm from its first point; 80% of the line is erased.
+
+Keep or change.
+
+Every tool has states in which the grasp already
+fits the next action, and the correct subtask is then the use itself: a
+hammer in the strike grasp when the nail stands proud, scissors whose jaw is
+already open, a pencil whose needed end is already forward. A planner that
+always asks for a regrasp is wrong in these states. We test the decision with
+
+counterfactual pairs
+: two questions that share the scene and differ in
+one object-state variable, or share the image and differ in the instruction,
+and whose correct subtasks differ. A pair counts only if both answers are
+right, so a planner that ignores the varied factor scores zero.
+
+3.2 
+Tools and Subtasks
+
+Claw hammer.
+
+The hammer rests on a rack beside a board with a
+nail. The pick delivers the strike grasp. Driving the nail is
+pick
+align
+strike. Pulling a driven nail is pick
+regrasp
+pry,
+where the regrasp rotates the hammer by 
+ about its handle to bring
+the claw forward. The nail is a scripted joint: impacts advance it by the work
+they deliver, and the claw drags it back out.
+
+Scissors.
+
+Closed scissors stand in a holder, and a rope of 24
+linked segments is strung between two posts. The task is pick (reach, pass the
+fingers through the rings, lift out), open the jaw if it is closed, align the
+open jaw with the rope, and cut; a cut removes the link between two segments.
+
+Pencil.
+
+A pencil stands in a holder (inner diameter 3.4 cm) with
+its tip or its eraser up, beside a whiteboard that is blank or carries a
+line. Writing needs the tip forward and erasing the eraser, so a held pencil
+must be flipped end over end when the wrong end is forward. The pencil is
+the hardest tool to pick, because the pick must form a fingertip grasp
+inside a narrow holder.
+
+3.3 
+Evaluation Protocol
+
+The main measurement is the success of a use from a delivered grasp: a
+teacher brings the tool into the hand, the instruction names the use, and a
+method either hands the state to the teacher of the use or first runs the
+regrasp. We compare using the tool directly, always regrasping, regrasping
+when the planner says so, and an oracle decision. The planner alone is
+scored by next-subtask and counterfactual-pair accuracy, the VLA by the
+success of the regrasp (the grasp that the instruction requires, held for
+0.5 s), and the teacher chains by full-task success.
+
+Checkpoints are selected without test data. Test starts are held out by
+group: hand-start seeds for the hammer, grasp-library entries for the pencil,
+and generation-seed groups of simulated teleoperation episodes for the
+scissors. The scissors split is the weakest, because the recordings behind
+its test groups also contribute other variants to training; we therefore also
+report a family of episodes from a recording that training never saw. Where a
+planner is evaluated on teacher starts, we keep only starts whose source is
+not in the planner’s training data. We give counts for the main success
+rates and Wilson 95% intervals in the supplement.
+
+4 
+Method
+
+Figure 2
+: 
+REUSE framework
+, shown for pulling a driven nail.
+
+Deployment:
+ the VLM planner states the object state and whether the
+current grasp affords the next use, then names the subtask 
+ (a regrasp
+here, as the hammer is held for striking); the VLA executes the regrasp.
+
+Training:
+ stage teachers are chained in reverse order; states of
+their rollouts supervise the planner, and episodes of the regrasp experts
+supervise the VLA. Either model can take the judgment in the experiments.
+
+4.1 
+VLM Planner
+
+Model and answer format.
+
+The planner
+(Fig. 
+2
+) is the
+PaliGemma 
+[
+2
+]
+ backbone of our VLA with a rank-16 LoRA
+adapter 
+[
+15
+]
+; the vision encoder is frozen. It receives two
+
+ images (third-person and wrist), the instruction, and the list
+of subtasks completed so far. It answers in one line: the object-state keys,
+whether the current grasp affords the function that comes next, and the next
+subtask, for example “
+nail: in; grip: strike; pull: no.
+next: regrasp_to_claw
+”. The next subtask is a deterministic function of
+the instruction, the history, and the state keys, so the planner has to read
+the state to choose the subtask. Answers are decoded greedily and parsed. The
+vocabulary has six or seven subtasks per tool and is coarser than the teacher
+stages in places; its 
+strike
+, for instance, covers the teachers’ align
+and strike.
+
+Training data.
+
+The grasp labels come from the simulator and need
+no annotation: a state is rendered, and predicates on the tool pose in the
+palm frame and on the fingertip contacts name the grasp (for the hammer:
+face or claw within 
+ of the work direction, grip 4.5 to 12 cm from
+the head, three finger groups in contact). The training set has 32,212 such
+next-subtask questions over 19,498 two-view image pairs, roughly balanced
+over tool and subtask, mixed with about 97,000 pointing and affordance
+questions (a public affordance set and projected functional parts of our
+tools) that preserve the spatial skills of the backbone. Counterfactual pairs
+render the same scene with a different grasp or object state. Validation and
+test states are held out by grasp-library entry, layout seed, or source
+episode.
+
+Teacher-delivered states.
+
+The states above are library grasps.
+For the experiment of Sec. 
+5.1
+ the planner is trained further
+on states that the teachers deliver from other starts, and when the
+instruction names the use it answers with the grasp only, for example
+“
+grip: strike; pull: no. next: regrasp_to_claw
+”, so that the
+decision does not depend on reading the nail. The planner answers single
+frames; all accuracies are measured with the true history in the prompt.
+
+4.2 
+Stage Teachers
+
+Each stage teacher is a PPO policy 
+[
+29
+]
+ at 50 Hz that reads privileged
+simulator state (hand, tool, target, and contact forces) and outputs
+increments of the 26-D command. The supplement lists every stage.
+
+Backward chaining.
+
+A chain is built from its end. The final stage
+(cut, strike, or pry) is trained first, on a pool of start states. It is then
+frozen, and the stage before it is trained with a terminal reward of 
+ if
+the frozen stages after it finish the task and 
+ if the tool is dropped.
+This repeats toward the pick. A handover is thus rewarded only when the later
+stages can use it, and no one has to write down what a good handover state
+is. Rewards are in the supplement.
+
+Handover.
+
+Stages that end with a decision carry a 27th action
+dimension, a handover logit, and end when it is positive for three
+consecutive ticks. Two handovers are also gated by a predicate that is not
+part of the reward: the hammer pick may hand over only in a strike grasp, and
+the scissors open stage only once the jaw is open.
+
+Start states and reused experts.
+
+Start-state pools come from
+simulated teleoperation episodes (scissors) or scripted controllers (hammer
+and pencil), ordered as a reverse curriculum 
+[
+14
+]
+; no
+recorded action is imitated. The pencil flip and the hammer regrasp are
+goal-conditioned in-hand reorientation experts trained beforehand with a
+fixed wrist. They are frozen and wrapped: a scripted wrist move brings the
+hand to their training pose, and their own success predicate ends the stage.
+
+4.3 
+Distilling the Regrasp into a VLA
+
+Data.
+
+The two regrasp experts are rolled out from
+randomized starts with the tool in the hand and the wrist fixed, over four
+start grasps and two instructions per tool. In two of these eight cells the
+start grasp already suits the instruction, and the expert keeps it. Each
+episode stores, at 50 Hz, the two views, proprioception, touch, the finger
+command, and an assessment of the grasp that is written from the simulator
+state: tool orientation, grasp location, required grasp, and next motion.
+
+Backbone.
+
+The student is FTP-1 
+[
+38
+]
+, a tactile VLA
+in the 
+ family 
+[
+4
+]
+: a PaliGemma vision-language backbone, a
+flow-matching 
+[
+23
+]
+ action expert, and a tactile expert. It
+predicts 32-step action chunks (0.64 s) with 10 denoising steps. We do not
+change the architecture.
+
+Inputs.
+
+The prompt holds the instruction.
+The images are the third-person and the wrist view at 
+ (the
+supplement gives the camera placement). Proprioception is
+the 20 finger joints and the wrist pose. Touch is the three-axis force on each
+of the five fingertip pads (
+) and an effort proxy for the four
+joints of each finger, the commanded minus the measured position
+(
+).
+
+Assess, then act.
+
+The VLA first states the assessment as text and
+then predicts the action chunk, so a wrong judgment and a wrong motion can be
+told apart. The actions are trained with the flow-matching objective on the
+experts’ finger commands. Tool identity enters only through the instruction.
+
+Relation to the planner.
+
+The planner and the VLA both judge the
+grasp from the same two views. In Sec. 
+5.1
+ either the
+planner’s decision gates a teacher’s regrasp, or the VLA takes the whole
+step.
+
+5 
+Experiments
+
+The experiments ask whether the judge-and-regrasp step is worth having and
+what each part of it contributes. 
+Q1
+: a teacher has brought the tool
+into the hand; does judging the grasp and regrasping when needed raise the
+success of the use that follows, against using the tool directly and against
+always regrasping? 
+Q2
+: what makes the judgment work? 
+Q3
+:
+can a VLA carry out the regrasp, and where does it lose against its expert?
+Section 
+5.4
+ reports the teachers that pick and use the
+tools.
+
+Simulation.
+
+All experiments run in MuJoCo 
+[
+32
+]
+ with 5 ms
+physics steps and 50 Hz control. The robot is a Wuji Hand 2 model with 20
+active DoF on a free 6-DoF wrist; Fig. 
+3
+ shows the grasps
+before and after each regrasp on the physical hand. The scissors stages are trained in a copy
+of the scene with merged collision geometry, partly on a GPU port of the
+simulator. Every reported number comes from the original scenes, with
+deterministic actions and one run per start. Training details are in the
+supplement.
+
+Figure 3
+: 
+Grasps before and after the in-hand regrasp
+, on the
+physical hand that the simulation models: the hammer turned by half a turn
+about its handle, the scissors opened, and the pencil flipped end over end.
+All experiments are in simulation.
+
+Hammer (strike grasp)
+
+Pencil
+
+Scissors
+
+drive
+
+pull
+
+all
+
+T, write
+
+T, erase
+
+E, erase
+
+E, write
+
+all
+
+closed
+
+open
+
+all
+
+Starts
+
+296
+
+298
+
+594
+
+172
+
+172
+
+177
+
+177
+
+698
+
+50
+
+37
+
+87
+
+Use directly (no regrasp step)
+
+99.7
+
+1.0
+
+50.2 
+(46.2–54.2)
+
+97.7
+
+0.0
+
+89.3
+
+0.0
+
+46.7 
+(43.0–50.4)
+
+92.0
+
+97.3
+
+94.3 
+(87.2–97.5)
+
+Always regrasp
+
+0.0
+
+99.7
+
+50.0 
+(46.0–54.0)
+
+0.0
+
+85.5
+
+0.0
+
+91.5
+
+44.3 
+(40.6–48.0)
+
+100
+
+97.3
+
+98.9
+ 
+(93.8–99.8)
+
+Planner, third view 
+ teacher regrasp
+
+99.7
+
+99.7
+
+99.7 
+(98.8–99.9)
+
+68.0
+
+20.9
+
+54.2
+
+28.2
+
+42.8 
+(39.2–46.5)
+
+98.0
+
+97.3
+
+97.7 
+(92.0–99.4)
+
+Planner, two views 
+ teacher regrasp
+
+99.7
+
+99.7
+
+99.7
+ 
+(98.8–99.9)
+
+97.1
+
+83.7
+
+87.0
+
+91.0
+
+89.7
+ 
+(87.2–91.7)
+
+98.0
+
+97.3
+
+97.7 
+(92.0–99.4)
+
+VLA judges and regrasps
+
+95.6
+†
+
+98.3
+
+97.0
+†
+ 
+(95.3–98.1)
+
+98.3
+
+70.9
+
+85.3
+
+49.7
+
+75.9 
+(72.6–79.0)
+
+–
+
+–
+
+–
+
+Oracle decision 
+ teacher regrasp
+
+99.7
+
+99.7
+
+99.7 
+(98.8–99.9)
+
+97.7
+
+85.5
+
+89.3
+
+91.5
+
+91.0 
+(88.6–92.9)
+
+100
+
+97.3
+
+98.9 
+(93.8–99.8)
+
+Table 1
+: 
+Success of the use that follows (%).
+ A teacher delivers the
+grasp; the method decides whether to regrasp (rotate the hammer, flip the
+pencil, open the jaw); teachers execute the regrasp and the use, except in
+the VLA row, where the VLA decides and regrasps and a teacher executes the
+use. T and E: pencil tip or eraser forward. All starts are test starts
+held out from the teachers and from the planner’s training data, except that
+the pencil flip expert was trained on the whole grasp library (supplement).
+One run per start; parentheses give Wilson 95% intervals. 
+†
+The VLA acts at the regrasp pose (298 starts per use); for
+driving, the strike is taken from the pick of the same start.
+
+5.1 
+Does the Regrasp Step Help? (Q1)
+
+Setup.
+
+A teacher brings the tool into the hand, and the
+instruction names the use: drive or pull the nail, write or erase, cut the
+rope. A method then hands the state to the teacher of the use, or first runs
+the regrasp. We score the functional predicate of the instructed use
+(Sec. 
+3
+). The hammer starts are the states at which the gated
+pick hands over (296 for driving, 298 for pulling), all in the strike grasp;
+the pencil starts are held grasps with the tip (172) or the eraser (177)
+forward; the scissors starts are lifted scissors whose jaw a fixture has
+closed (50) or left open (37). For the pencil and the scissors we keep only
+starts whose source the planner never saw in training.
+
+Figure 4
+: 
+Use success with Wilson 95% intervals
+ (the “all”
+columns of Table 
+1
+). With the two-view planner the interval
+overlaps that of the oracle decision; on the scissors all intervals overlap.
+
+Results.
+
+Table 
+1
+ and Fig. 
+4
+ give the
+outcome. Used directly,
+the delivered grasp works when it happens to fit the instruction and fails
+when it does not: prying in the strike grasp succeeds from 3 of 298 starts,
+and erasing with the tip or writing with the eraser from none of 349. Always
+regrasping fails the other half for the same reason. With the two-view
+planner deciding, the use succeeds from 99.7% of the hammer starts and
+89.7% of the pencil starts, 49.5 and 43.0 points above direct use; this
+equals an oracle decision for the hammer and is 1.3 points below it for the
+pencil. Without the wrist view the pencil falls to 42.8%, below direct use,
+because the planner then misreads which end of the pencil is forward. The
+hammer does not fall (99.7%): at the pick its grasp is always the strike
+grasp, so the decision follows from the instruction alone, and the wrist view
+matters only where the grip is fine.
+
+When the VLA of Sec. 
+5.3
+ takes the step in place of
+planner and teacher, judging and regrasping by itself, the use succeeds
+from 97.0% of the hammer starts and 75.9% of the pencil starts, the latter
+29.2 points above direct use (95% interval 25.5–33.0). Its loss against the
+teacher is in the flip, where it drops the pencil in up to 39% of the episodes.
+
+Scissors behave differently. Opening is necessary: with the jaw locked at
+its closed angle, the rope is cut from none of 95 closed test starts. But
+when the closed scissors are used directly, the align teacher opens the jaw
+by itself (in every closed start, after a median of 8 ticks), so direct use
+already reaches 94.3%. Checking the jaw and opening it when it is closed
+gives 97.7%, and always opening, which costs five ticks on an open jaw and
+does no harm, equals the oracle (98.9%). On an episode family that the
+teachers never saw, always opening raises success from 70.5% (43/61) to
+96.7% (59/61). A decision is needed when a wrong regrasp makes
+the use impossible, as for the hammer and the pencil.
+
+The hammer rows differ in where the decision is taken. The strike teacher
+starts only from the state at the pick (from the regrasp pose it never
+succeeds, 0/298), so the planner is asked at the pick and its rollouts are
+continuous. The VLA works at the regrasp pose; its drive entry counts a
+start when it keeps the strike grasp there and the strike succeeds from the
+pick of that start. At the pick the hammer is always in the strike grasp, so
+the hammer tests whether the planner connects the instruction to the grasp
+it sees; differing grasps are tested by the pencil and in
+Sec. 
+5.2
+.
+
+Explicit
+
+Conditional
+
+All
+
+CF
+
+Pen.
+
+Ham.
+
+Sci.
+
+Pen.
+
+Ham.
+
+Majority
+
+35.0
+
+0.0
+
+–
+
+–
+
+–
+
+–
+
+–
+
+Third view
+
+63.7
+
+36.7
+
+53.4
+
+75.7
+
+72.9
+
+53.9
+
+60.0
+
+Third + wrist
+
+81.2
+
+66.1
+
+94.2
+
+86.6
+
+82.3
+
+85.3
+
+58.3
+
+Table 2
+: 
+Planner accuracy on its test set (%)
+, evaluated once
+after checkpoint selection on validation. 
+All
+:
+next subtask over 11,858 questions. 
+CF
+: counterfactual pairs, both
+answers right (2,963 pairs). The other columns are the first choice after the
+pick. 
+Explicit
+: the instruction names the use, so the answer depends
+on the grasp (1,194 pencil, 522 hammer, and 1,262 scissors questions).
+
+Conditional
+: the instruction depends on the board or the nail (3,280
+and 1,229).
+
+5.2 
+What Makes the Judgment Work (Q2)
+
+A fixed policy is not enough.
+
+On the planner’s test set
+(Table 
+2
+), over the 9,775 first choices after
+the pick, a policy that always keeps the grasp can be right in at most
+40.4% and one that always changes it in at most 48.0%; the planner is right
+in 78.0%. On counterfactual pairs the two fixed policies score 0 and at most
+8.5%, the planner 66.1%.
+
+The wrist view.
+
+The same model trained without the wrist view
+loses 17.5 points of next-subtask accuracy (95% interval 16.5–18.4) and
+29.4 points on pairs (27.3–31.7). The loss is where the grasp decides: with
+an explicit instruction the pencil choice falls from 94.2% to 53.4% and the
+hammer choice from 86.6% to 75.7%.
+
+Grasp against scene.
+
+The planner reads the grasp better than the
+scene. When the hammer instruction depends on whether the nail is driven in,
+it is right in 58.3% with the wrist view and 60.0% without: the nail state
+is read correctly in 65.2% of the answers, the hammer grasp in 89.9%.
+Errors follow the state that is read: over all tools the subtask is right in
+90.7% of the answers whose decisive state key is right and in 12.4% of the
+others, and the wrist view raises the pencil grip key from 58.2% to 94.5%.
+
+Fine-tuning.
+
+A general-purpose multimodal model
+(
+gpt-6.1-sol
+, zero-shot), given the same two images, the
+instruction, and a definition of every subtask, answers 28.9% of 1,790
+sampled test questions and 5.3% of 619 pairs; the planner answers 77.1%
+and 61.9% of the same ones.
+
+Stating the grasp first.
+
+A planner trained to answer with the
+next subtask alone, without first stating the state and whether the grasp
+affords the use (same data and number of training samples), loses 4.3 points
+of next-subtask accuracy (3.6–5.1) and 13.0 points on counterfactual pairs.
+
+States that teachers deliver.
+
+The planner of Table 
+2
+
+was trained on library grasps. On states that teachers deliver it fails at
+first: at the hammer pick, where the hand is still at the rack, it reads the
+strike grasp in 5 of 594 states, and the use succeeds from 49.3% of the
+starts, no better than a fixed policy. Trained for 2,500 more steps on
+states from other teacher starts, and with answers that state only the grasp
+when the instruction is explicit, it decides correctly at all 594 picks. At
+the regrasp pose, where the teachers deliver both the strike and the claw
+grasp, it then chooses correctly in 91.3% to 100% of the four combinations
+of grasp and use (41.3% to 97.0% before), and its accuracy on the
+unchanged test questions stays at 83.1%.
+
+5.3 
+Regrasp by a VLA (Q3)
+
+Method
+
+Succ. (%)
+
+95% int.
+
+Drift (cm)
+
+(a) Pencil, single-tool model, two passes (
+)
+
+Expert, privileged pose
+
+81.5
+
+78–85
+
+0.48
+
+Distilled VLA, end to end
+
+76.5
+
+72–80
+
+3.34
+
+given the true assessment
+a
+
+80.0
+
+74–85
+
+3.39
+
+assessment hidden from actions
+
+75.6
+
+72–79
+
+3.13
+
+no stated assessment
+
+77.1
+
+73–81
+
+3.05
+
+no touch
+
+77.3
+
+73–81
+
+3.20
+
+VLA assessment, expert actions
+
+80.2
+
+76–84
+
+0.50
+
+pose estimated from images
+
+82.1
+
+78–85
+
+0.48
+
+(b) One model, pencil and hammer, one pass (
+)
+
+Hammer (expert: 91.0)
+b
+
+94.2
+
+90.4–96.5
+
+–
+
+Pencil
+
+66.3
+
+60.1–71.9
+
+–
+
+Table 3
+: 
+Distilling the in-hand regrasp.
+ Fixed wrist, tool already
+in hand; success over all eight cells of a tool (four start grasps, two
+instructions, 30 starts per cell). 
+Drift
+ is the displacement of the
+pencil in the two cells where the grasp should be kept. The two passes in (a)
+share their starts, so those intervals are optimistic. 
+a
+One pass
+(
+). 
+b
+The hammer expert reaches 90.8% and 91.2% in two passes of
+the same evaluation.
+
+Setup.
+
+The VLA is evaluated on the regrasp alone
+(Sec. 
+4.3
+): fixed wrist, tool already in hand, eight cells per tool
+(four start grasps, two instructions), success when the grasp that the
+instruction requires has held for 0.5 s. It is trained on 9,400 expert
+episodes per tool and has no separate planner; the supplement gives the
+protocol.
+
+Results.
+
+End to end, the pencil VLA reaches 76.5% against
+81.5% for its privileged expert (Table 
+3
+); on the four cells
+that need a regrasp the gap is 10.1 points (
+). The assessment is not
+the bottleneck. At the start of an episode all four stated fields are right
+in 91.7% of the pencil and 95.4% of the hammer episodes, and the required
+grasp is never misjudged for the pencil. Giving the VLA the true assessment
+adds 3.4 points (
+), and its own assessment with the expert’s actions
+reaches 80.2%. The loss is in the actions: where the grasp should be kept,
+the pencil drifts by 3.34 cm against 0.48 cm under the expert. Removing touch
+changes success by less than one point. One model for both tools reaches
+94.2% on the hammer, level with its expert (91.0%), and 66.3% on the
+pencil, 10.2 points below the single-tool model.
+
+From teacher-delivered grasps.
+
+The starts above are library
+grasps. On the hammer states that the teachers deliver (298 in the strike
+grasp, 297 in the claw grasp), the two-tool model regrasps to the claw grasp
+from 69.5% of the strike grasps and keeps the strike grasp, when told to
+drive, in 58.1%, against 94.0% and 96.6% for the expert. We continue its
+training for 6,000 steps on 5,973 expert episodes that start from
+teacher-delivered states of other starts, mixed with the original data. It
+then regrasps from 99.0% and keeps the grasp in 97.3% of the strike
+grasps, and handles both instructions from all 297 claw grasps; on the
+library-grasp benchmark it stays at 95.0% (hammer) and 72.1% (pencil).
+With instruction phrasings that were held out from training, the four
+cases stay at 98.3% to 100%. Handed back to the pry teacher, the nail is
+pulled from 293 of the 298 starts (98.3%; 68.5% before the further
+training, 96.3% with the expert’s regrasp), against 3 without the step
+(Table 
+1
+).
+
+Tool
+
+Chain or segment
+
+Success (%)
+
+Count
+
+95% interval
+
+Handover (ticks)
+
+Scissors
+
+Full chain: reach
+lift
+move
+align
+cut
+
+87.7
+
+50/57
+
+76.8–93.9
+
+38
+
+on an unseen episode family
+
+80.6
+
+29/36
+
+65.0–90.2
+
+–
+
+on displaced placements
+a
+
+68.0
+
+87/128
+
+59.5–75.4
+
+–
+
+Hammer
+
+Pick
+align
+strike
+
+97.7
+
+293/300
+
+95.3–98.9
+
+36, 28
+
+Pick
+regrasp
+pry
+
+99.0
+
+297/300
+
+97.1–99.7
+
+39
+
+on displaced placements
+
+97.7
+
+125/128
+
+93.3–99.2
+
+–
+
+Pencil
+
+Write, as the last stage
+
+98.0
+
+842/859
+
+96.9–98.8
+
+–
+
+Write
+flip
+
+96.4
+
+828/859
+
+94.9–97.4
+
+46
+
+Erase, as the last stage
+
+90.0
+
+748/831
+
+87.8–91.9
+
+–
+
+Erase
+flip
+write
+
+63.5
+
+528/831
+
+60.2–66.7
+
+179
+
+Flip, write to erase / erase to write
+b
+
+89.1 / 92.0
+
+49/55, 138/150
+
+78.2–94.9, 86.5–95.4
+
+–
+
+Full sequence from the holder, four conditions
+c
+
+0.0
+
+0/512
+
+–
+
+–
+
+Table 4
+: 
+Teacher chains.
+ Success from test starts, held out except
+in the rows marked 
+b
+ and 
+c
+; one deterministic run per start, with
+Wilson 95% intervals. Handover is the median tick at which a learned
+handover fires (50 Hz), in chain order.
+
+a
+Holder and rope posts displaced independently by up to 3 cm, one run per
+layout; this row uses the other of the two tied first-stage checkpoints.
+
+b
+On library grasps that the flip expert saw in training.
+
+c
+Validation starts, with the real stages after the pick.
+
+5.4 
+Teachers
+
+Table 
+4
+ reports the teacher chains that deliver the grasps
+and execute the uses, from held-out starts (Sec. 
+3.3
+). The
+scissors chain cuts the rope from 87.7% of its starts; giving the initial
+state directly to the lift stage never succeeds (0/57), so the learned first
+handover is needed. The hammer chains reach 97.7% (strike) and 99.0% (pry,
+which contains the regrasp). With the pencil in hand, writing
+succeeds from 98.0% and erasing from 90.0% of the starts. No teacher picks
+the pencil from its holder in a grasp that the flip can use (0/512), so the
+pencil experiments start from a held pencil.
+
+6 
+Analysis and Limitations
+
+A handover works if the next stage can finish from it.
+
+Handover
+states often lie outside the next stage’s training distribution and still
+work: in the hammer chain, align hands over with the hammer moving at
+0.73 m/s, outside the central 95% of the strike stage’s training starts,
+and strike finishes from 293 of 296. The reverse also holds. The pencil pick
+hands over states that pass the flip expert’s start check in 251 of 253
+cases, and the flip finishes from none: the pick clamps the pencil against
+the palm, and the flip needs a fingertip grasp. Downstream success, which
+backward chaining trains on and which Table 
+1
+ measures, is the
+test that matters.
+
+One VLA for the whole task fails.
+
+Before narrowing the model to
+one step, we trained a single VLA on full-task rollouts of the three tools,
+from the holder to the use (594 successful episodes of privileged
+controllers; supplement). From 48 held-out starts per tool it lifts the tool
+in a stable grasp from 31, 47, and 43 (pencil, hammer, scissors) and
+completes the task from 0, 0, and 8. Replaying a controller up to one segment
+and then handing control to the VLA locates the failures. The uses fail even
+from the controller’s states: the first write or erase (0/16), the write
+after a flip (0/33), the hammer strike (0/32), and the pull (0/23). The
+regrasp is learned in one case and lost at the handover: the pencil flip
+before writing succeeds from 36 of 36 starts after the controller’s pick and
+in 5 of 11 after the VLA’s own pick, and the hammer rotation fails from the
+controller’s state as well (0/32; the hammer is dropped). Each segment needs
+contact-rich precision, the errors of one segment become the start states of
+the next, and 78 to 309 demonstrations per tool do not cover them. This is
+why REUSE asks the model for the one step that needs a judgment and leaves
+the pick and the use to teachers.
+
+Limitations.
+
+All results are from simulation. The model is asked
+for one step; picks and uses are executed by teachers, which reuse two
+reorientation experts and start states from scripted controllers. The grasp
+labels are simulator predicates, not the outcome of trying the use. The
+planner reads scene state (the nail) poorly, and its decision is not needed
+for scissors. No teacher picks the pencil from its holder, the closed
+scissors jaws come from a fixture, and the hammer’s strike teacher starts
+only from the state at the pick.
+
+7 
+Conclusion
+
+We studied task-conditioned in-hand regrasping: judging whether the grasp in
+the hand affords the instructed use, and changing it in hand when it does
+not. From grasps that teachers deliver, this one step raises the success of
+the use from about one half to 99.7% for a claw hammer and 89.7% for a
+pencil, at or close to an oracle decision; for scissors the regrasp is
+harmless and can always be run. A VLA that takes the whole step by itself
+reaches 97.0% and 75.9%, and loses against the teacher in the motion, not
+in the judgment. The next steps are to make the VLA’s pencil flip as
+reliable as its hammer regrasp, to extend it to the pick and the use, and to
+transfer the step to the physical hand.
+
+LLM Usage Statement
+
+The authors used LLM-based assistants (including Claude, Anthropic) in
+preparing this work: to draft and edit the text and 
+L
+a
+T
+e
+X
+ of this manuscript
+from the authors’ experiment records, to help search and organize related
+work, to help write and run experiment, analysis, and figure scripts under the
+authors’ direction, and to obtain reviewer-style feedback on the draft. Every reported number comes from the
+simulation runs recorded in the authors’ experiment log; no number was
+generated by a language model. The authors reviewed the manuscript and take
+full responsibility for its content.
+
+References
+
+[1]
+
+Michael Ahn et al.
+
+Do as I can, not as I say: Grounding language in robotic
+affordances.
+
+In 
+Proceedings of The 6th Conference on Robot Learning (CoRL)
+,
+pages 287–318. PMLR, 2022.
+
+[2]
+
+Lucas Beyer, Andreas Steiner, André Susano Pinto, et al.
+
+PaliGemma: A versatile 3B VLM for transfer.
+
+arXiv preprint arXiv:2407.07726
+, 2024.
+
+[3]
+
+Kevin Black, Noah Brown, James Darpinian, et al.
+
+: a vision-language-action model with open-world
+generalization.
+
+In 
+Proceedings of The 9th Conference on Robot Learning (CoRL)
+,
+pages 17–40. PMLR, 2025a.
+
+[4]
+
+Kevin Black, Noah Brown, Danny Driess, et al.
+
+: A vision-language-action flow model for general robot
+control.
+
+In 
+Proceedings of Robotics: Science and Systems (RSS)
+,
+2025b.
+
+[5]
+
+Anthony Brohan et al.
+
+RT-2: Vision-language-action models transfer web knowledge to
+robotic control.
+
+In 
+Proceedings of The 7th Conference on Robot Learning (CoRL)
+,
+pages 2165–2183. PMLR, 2023.
+
+[6]
+
+Dian Chen, Brady Zhou, Vladlen Koltun, and Philipp Krähenbühl.
+
+Learning by cheating.
+
+In 
+Proceedings of the Conference on Robot Learning (CoRL)
+,
+pages 66–75. PMLR, 2019.
+
+[7]
+
+Tao Chen, Megha Tippur, Siyang Wu, Vikash Kumar, Edward Adelson, and Pulkit
+Agrawal.
+
+Visual dexterity: In-hand reorientation of novel and complex object
+shapes.
+
+Science Robotics
+, 8(84):eadc9244,
+2023a.
+
+[8]
+
+Yuanpei Chen, Chen Wang, Li Fei-Fei, and C. Karen Liu.
+
+Sequential dexterity: Chaining dexterous policies for long-horizon
+manipulation.
+
+In 
+Proceedings of The 7th Conference on Robot Learning (CoRL)
+,
+pages 3809–3829. PMLR, 2023b.
+
+[9]
+
+Cheng Chi, Siyuan Feng, Yilun Du, Zhenjia Xu, Eric Cousineau, Benjamin
+Burchfiel, and Shuran Song.
+
+Diffusion policy: Visuomotor policy learning via action diffusion.
+
+In 
+Proceedings of Robotics: Science and Systems (RSS)
+, 2023.
+
+[10]
+
+Mark R. Cutkosky.
+
+On grasp choice, grasp models, and the design of hands for
+manufacturing tasks.
+
+IEEE Transactions on Robotics and Automation
+, 5(3):269–279, 1989.
+
+[11]
+
+Hao Dang and Peter K. Allen.
+
+Semantic grasping: Planning robotic grasps functionally suitable for
+an object manipulation task.
+
+In 
+IEEE/RSJ International Conference on Intelligent Robots and
+Systems (IROS)
+, pages 1311–1317, 2012.
+
+[12]
+
+Thomas Feix, Javier Romero, Heinz-Bodo Schmiedmayer, Aaron M. Dollar, and
+Danica Kragic.
+
+The GRASP taxonomy of human grasp types.
+
+IEEE Transactions on Human-Machine Systems
+, 46(1):66–77, 2016.
+
+[13]
+
+Yunhai Feng, Natalie Leung, Jiaxuan Wang, Lujie Yang, Haozhi Qi, and Preston
+Culbertson.
+
+A minimalist retargeting-guided reinforcement learning recipe for
+dexterous manipulation.
+
+arXiv preprint arXiv:2607.11874
+, 2026.
+
+[14]
+
+Carlos Florensa, David Held, Markus Wulfmeier, Michael Zhang, and Pieter
+Abbeel.
+
+Reverse curriculum generation for reinforcement learning.
+
+In 
+Proceedings of the 1st Annual Conference on Robot Learning
+(CoRL)
+, pages 482–495. PMLR, 2017.
+
+[15]
+
+Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean
+Wang, Lu Wang, and Weizhu Chen.
+
+LoRA: Low-rank adaptation of large language models.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2022.
+
+[16]
+
+Linyi Huang, Hui Zhang, Zijian Wu, Sammy Christen, and Jie Song.
+
+FunGrasp: Functional grasping for diverse dexterous hands.
+
+IEEE Robotics and Automation Letters
+, 10(6):6175–6182, 2025.
+
+[17]
+
+Wenlong Huang, Fei Xia, Ted Xiao, et al.
+
+Inner monologue: Embodied reasoning through planning with language
+models.
+
+In 
+Proceedings of The 6th Conference on Robot Learning (CoRL)
+,
+pages 1769–1782. PMLR, 2022.
+
+[18]
+
+Kushal Kedia, Tyler Ga Wei Lum, Jeannette Bohg, and C. Karen Liu.
+
+SimToolReal: An object-centric policy for zero-shot dexterous tool
+manipulation.
+
+In 
+Proceedings of Robotics: Science and Systems (RSS)
+, 2026.
+
+[19]
+
+Moo Jin Kim, Karl Pertsch, Siddharth Karamcheti, et al.
+
+OpenVLA: An open-source vision-language-action model.
+
+In 
+Proceedings of The 8th Conference on Robot Learning (CoRL)
+,
+pages 2679–2713. PMLR, 2024.
+
+[20]
+
+Michael Laskey, Jonathan Lee, Roy Fox, Anca Dragan, and Ken Goldberg.
+
+DART: Noise injection for robust imitation learning.
+
+In 
+Proceedings of the 1st Annual Conference on Robot Learning
+(CoRL)
+, pages 143–156. PMLR, 2017.
+
+[21]
+
+Youngwoon Lee, Joseph J. Lim, Anima Anandkumar, and Yuke Zhu.
+
+Adversarial skill chaining for long-horizon robot manipulation via
+terminal state regularization.
+
+In 
+Proceedings of the 5th Conference on Robot Learning (CoRL)
+,
+pages 406–416. PMLR, 2021.
+
+[22]
+
+Junxiao Lin, Tianyue Wu, Jie Yin, Jia Pan, Kaifeng Zhang, and Weiming Zhi.
+
+Learning in-hand object reaching to general 6D poses.
+
+arXiv preprint arXiv:2609.13761
+, 2026.
+
+[23]
+
+Yaron Lipman, Ricky T. Q. Chen, Heli Ben-Hamu, Maximilian Nickel, and Matt Le.
+
+Flow matching for generative modeling.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2023.
+
+[24]
+
+Adithyavairavan Murali, Weiyu Liu, Kenneth Marino, Sonia Chernova, and Abhinav
+Gupta.
+
+Same object, different grasps: Data and semantic knowledge for
+task-oriented grasping.
+
+In 
+Proceedings of the 2020 Conference on Robot Learning
+(CoRL)
+, pages 1540–1557. PMLR, 2020.
+
+[25]
+
+NVIDIA, Johan Bjorck, Fernando Castañeda, et al.
+
+GR00T N1: An open foundation model for generalist humanoid robots.
+
+arXiv preprint arXiv:2503.14734
+, 2025.
+
+[26]
+
+OpenAI, Marcin Andrychowicz, Bowen Baker, et al.
+
+Learning dexterous in-hand manipulation.
+
+The International Journal of Robotics Research
+, 39(1):3–20, 2020.
+
+[27]
+
+Stephane Ross, Geoffrey J. Gordon, and J. Andrew Bagnell.
+
+A reduction of imitation learning and structured prediction to
+no-regret online learning.
+
+In 
+Proceedings of the Fourteenth International Conference on
+Artificial Intelligence and Statistics (AISTATS)
+, pages 627–635. PMLR,
+2011.
+
+[28]
+
+Daichi Saito, Atsushi Kanehira, Kazuhiro Sasabuchi, Naoki Wake, Jun Takamatsu,
+Hideki Koike, and Katsushi Ikeuchi.
+
+APriCoT: Action primitives based on contact-state transition for
+in-hand tool manipulation.
+
+In 
+IEEE-RAS International Conference on Humanoid Robots
+(Humanoids)
+, pages 827–834, 2024.
+
+[29]
+
+John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford, and Oleg Klimov.
+
+Proximal policy optimization algorithms.
+
+arXiv preprint arXiv:1707.06347
+, 2017.
+
+[30]
+
+Lucy Xiaoyang Shi, Brian Ichter, Michael Robert Equi, et al.
+
+Hi Robot: Open-ended instruction following with hierarchical
+vision-language-action models.
+
+In 
+Proceedings of the 42nd International Conference on Machine
+Learning (ICML)
+, pages 54919–54933. PMLR, 2025.
+
+[31]
+
+Kai Stewart, Yasunori Toshimitsu, and Robert K. Katzschmann.
+
+Rapid learning of dexterous in-hand pen writing through real-time
+Jacobian estimation.
+
+arXiv preprint arXiv:2609.11775
+, 2026.
+
+[32]
+
+Emanuel Todorov, Tom Erez, and Yuval Tassa.
+
+MuJoCo: A physics engine for model-based control.
+
+In 
+IEEE/RSJ International Conference on Intelligent Robots and
+Systems (IROS)
+, pages 5026–5033, 2012.
+
+[33]
+
+Wei Xu, Yanchao Zhao, Weichao Guo, and Xinjun Sheng.
+
+Hierarchical reinforcement learning for articulated tool manipulation
+with multifingered hand.
+
+In 
+IEEE/RSJ International Conference on Intelligent Robots and
+Systems (IROS)
+, pages 8463–8470, 2025.
+
+[34]
+
+Han Yang, Yian Wang, Yunlong Song, Zhenjia Xu, and Chuang Gan.
+
+DexTaG: Tactile-as-guidance in reinforcement learning for dexterous
+manipulation.
+
+arXiv preprint arXiv:2609.33882
+, 2026.
+
+[35]
+
+Jie Yin, Wanli Xing, Zeyuan Zhao, Xuezhou Zhu, Zhijie Deng, and Kaifeng Zhang.
+
+TacBPM: A tactile-conditioned behavior prior model for dexterous
+reorientation.
+
+arXiv preprint arXiv:2609.18174
+, 2026a.
+
+[36]
+
+Zhao-Heng Yin, Changhao Wang, Luis Pineda, et al.
+
+DexterityGen: Foundation controller for unprecedented dexterity.
+
+In 
+Proceedings of Robotics: Science and Systems (RSS)
+, 2025.
+
+[37]
+
+Zhao-Heng Yin, Guanya Shi, Pieter Abbeel, and C. Karen Liu.
+
+Mana: Dexterous manipulation of articulated tools.
+
+arXiv preprint arXiv:2606.13677
+, 2026b.
+
+[38]
+
+Chengbo Yuan, Zicheng Zhang, Mingjie Zhou, et al.
+
+FTP-1: A generalist foundation tactile policy across tactile
+sensors for contact-rich manipulation.
+
+arXiv preprint arXiv:2606.13102
+, 2026.
+
+[39]
+
+Xidong Zhang, Yichi Zhang, Jiaxin Shi, Fucai Zhu, Siyu Zhu, Michael Yu Wang,
+Xiaojun Wu, and Weihao Yuan.
+
+UniTacVLA: Unified tactile understanding and prediction in vision
+language action models.
+
+arXiv preprint arXiv:2606.31723
+, 2026.
+
+[40]
+
+Tony Z. Zhao, Vikash Kumar, Sergey Levine, and Chelsea Finn.
+
+Learning fine-grained bimanual manipulation with low-cost hardware.
+
+In 
+Proceedings of Robotics: Science and Systems (RSS)
+, 2023.
+
+[41]
+
+Jianyi Zhou, Feiyang Hong, Yunhao Li, Yicheng Zhao, Yongjue Cen, Zirui Liu,
+Jiakang Huang, Zirui Chen, Ruiyang Zhang, Weizhuo Zhu, Xuhua Song, and Shuo
+Yang.
+
+TouchWorld: A predictive and reactive tactile foundation model for
+dexterous manipulation.
+
+arXiv preprint arXiv:2607.07287
+, 2026.
+
+[42]
+
+Junlei Zhu, Shenzhe Yao, Chaogui Huang, Wenkai Zhu, Jingwei Peng, Guanqi He,
+Soren Schwertfeger, Jiahao Chen, and Yide Liu.
+
+Towards high-DoF dexterous manipulation through VLA
+post-training.
+
+arXiv preprint arXiv:2609.19666
+, 2026.
+

@@ -1,0 +1,3633 @@
+JoyAI-Retail-VL: E-Commerce Native Multimodal Foundation Models
+https://arxiv.org/abs/2612.16321
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+JoyAI-Retail-VL: 
+
+E-Commerce Native Multimodal Foundation Models
+
+JoyAI-Retail Multimodal and AIGC Group
+
+Abstract
+
+Multimodal large language models are becoming core infrastructure for online retail, powering visual search, shopping assistance, content moderation, and quality inspection across the e-commerce lifecycle. Real-world retail demands both strong general capabilities to handle noisy open-world scenes and deep domain expertise to address the distinct needs of shoppers, merchants, and platforms across specialized workflows. However, strict real-time latency and cost constraints for high-volume services make hundred-billion-parameter models impractical to deploy.
+We therefore introduce 
+JoyAI-Retail-VL
+, a retail multimodal model family balancing domain mastery, general capability, and deployment efficiency: a flagship 27B Dense model, an efficient 35B-A3B MoE model, and a compact 4B Dense model for low-latency, high-concurrency, and cost-effective serving.
+Specifically, we build JoyAI-Retail-VL across data, training, and infrastructure.
+For data, we cover heterogeneous retail scenarios by constructing a three-level capability-to-task hierarchy, curating and validating data from proprietary real-world e-commerce sources, and applying realistic noise augmentation.
+For training, to address retail-specific challenges, including imbalanced task difficulty and cross-business conflicts during model consolidation, we design a progressive recipe comprising domain-adaptive mid-training, iterative supervised fine-tuning, reinforcement learning, and multi-business on-policy distillation to incorporate emerging capabilities while preserving existing ones.
+For infrastructure, we boost multimodal training throughput through asynchronous workload decoupling and dynamic sequence packing, while adapting the system to domestic AI accelerators.
+On our comprehensive in-house e-commerce benchmark, 
+JoyAI-Retail-VLBench
+ (11 categories, 59 test sets, 13,109 questions), JoyAI-Retail-VL-27B ranks first overall in both thinking and non-thinking modes. All three sizes outperform size-matched open-weight general-purpose baselines on general benchmarks and downstream e-commerce fine-tuning tasks. JoyAI-Retail-VL has been deployed across tens of retail business units and hundreds of teams, with its shared serving platform handling billions of requests.
+
+Figure 1
+: 
+JoyAI-Retail-VLBench scores for JoyAI-Retail-VL-27B and seven baselines on the ten shared task categories.
+
+1 
+Introduction
+
+Online retail is evolving from static storefronts that merely display product listings into intelligent operating ecosystems powered by artificial intelligence.
+AI is becoming central to elevating the shopping experience, streamlining merchant operations, and strengthening platform governance.
+Across this end-to-end workflow, product information sits at the nexus of merchants, platforms, and shoppers: visual search must identify a target item from a shopper’s photograph, shopping assistants match product attributes against user intent, and content review and quality inspection verify visual–textual consistency while screening defects and policy violations.
+Although these workflows pursue distinct objectives under different business rules, they draw on shared product knowledge and common reasoning skills, making a unified multimodal foundation that jointly interprets product evidence, user intent, and operational rules core infrastructure for modern online retail.
+
+Real-world retail spans open-world everyday environments and intricate business workflows, requiring an ideal e-commerce foundation model to unify strong general capabilities with rich domain-specific knowledge. On the one hand, operating in unconstrained everyday settings filled with noisy shopper photos, colloquial queries, and vast product diversity demands strong general capabilities, including fine-grained visual understanding, commonsense reasoning, and flexible instruction following. On the other hand, succeeding across end-to-end retail tasks requires deep understanding of shopper, merchant, and platform needs alongside specialized business rules, such as evaluating the same product under different criteria to check suitability in shopping guidance, distill accurate specifications in listing generation, and verify visual–textual consistency and policy compliance in platform review. Existing general-purpose models offer strong general foundations yet lack systematic mastery of these retail roles and operational rules, whereas narrow domain fine-tuning risks eroding the general capabilities required in open-world settings. Meanwhile, high-volume services such as search, shopping assistance, and content moderation operate under strict real-time latency and deployment cost budgets, making hundred-billion-parameter models impractical to deploy at scale.
+
+Figure 2
+: 
+Five JoyAI-Retail-VLBench examples cover product matching, title prediction, quality assessment, AIGC content review, and brand extraction. Highlights mark the evidence or answer that distinguishes each model pair.
+
+We therefore introduce 
+JoyAI-Retail-VL
+, a retail multimodal foundation model family designed to balance domain mastery, general capability, and deployment efficiency.
+To serve diverse accuracy, throughput, and latency envelopes across retail workflows, the family comprises a flagship 27B Dense model targeting the highest accuracy on complex tasks, an efficient 35B-A3B MoE model balancing quality and throughput, and a compact 4B Dense model for low-latency, high-concurrency, cost-effective serving.
+
+We build JoyAI-Retail-VL systematically across data, training, and infrastructure.
+On the data front, to handle heterogeneous retail scenarios while avoiding the capability gaps and noisy labels from naively pooling raw business logs, we work backward from end-to-end retail workflows to build a comprehensive three-level capability-to-task hierarchy, curate and validate product catalog imagery, user reviews, and interaction logs, and apply data augmentation simulating real-world capture and transmission noise to ensure broad coverage and visual robustness.
+On the training front, to support long-tail knowledge injection while addressing multi-task data noise, difficulty imbalance, cross-business consolidation conflicts, and continually emerging task requirements, we design a progressive pipeline of domain-adaptive mid-training, two iterative rounds of supervised fine-tuning (SFT) and reinforcement learning (RL), and multi-business on-policy distillation (OPD). Domain mid-training first bridges the knowledge and distribution gap of general backbones; SFT then consolidates controllable task outputs and reasoning formats while RL leverages verifiable and judge-based rewards with dynamic sample weighting (WAM) to curb noise, rebalance difficulty, and raise the reasoning ceiling; finally, multi-business OPD integrates specialist models across verticals via multi-teacher coordination (RoadMOPD) alongside general data replay, preserving general capability on a unified backbone while continually adapting to new business needs.
+On the infrastructure front, to resolve workload imbalance caused by mixing multimodal samples of widely varying resolutions and sequence lengths, we boost training throughput through asynchronous workload decoupling and dynamic sequence packing (FlowTrain), and complete adaptation to domestic AI accelerators for stable, efficient large-scale operation.
+
+We evaluate JoyAI-Retail-VL across e-commerce tasks, general multimodal benchmarks, and downstream fine-tuning adaptation.
+On our comprehensive in-house e-commerce benchmark, 
+JoyAI-Retail-VLBench
+ (covering 11 task categories, 59 test sets, and 13,109 questions), the flagship 27B model ranks first overall in both thinking (83.08) and non-thinking (82.62) modes, while the 35B-A3B model ranks second overall in both thinking (80.70) and non-thinking (82.10) modes.
+All three sizes consistently outperform comparably sized open-weight general-purpose baselines on aggregate general multimodal benchmarks. Moreover, on six downstream e-commerce tasks unseen during training, JoyAI-Retail-VL consistently achieves higher accuracy than comparably sized open-weight general-purpose models after task fine-tuning (Figure 
+12
+), demonstrating that the model internalizes transferable e-commerce representations and strong adaptation potential.
+In production, JoyAI-Retail-VL has been deployed across tens of retail business units and hundreds of teams, with its shared serving platform handling billions of requests; on JD’s main platform, AI visual search achieved online A/B gains in both click-through and user conversion rates prior to full rollout.
+
+Our main contributions are as follows:
+
+1.
+
+Capability-centric retail data system.
+ We establish a comprehensive three-level capability-to-task hierarchy linking general multimodal skills, shared retail capabilities, and business tasks; curate and validate product catalogs, user reviews, and interaction logs for broad domain coverage; and apply realistic noise augmentation to strengthen robustness.
+
+2.
+
+Multi-size foundation models and progressive training pipeline.
+ We develop the JoyAI-Retail-VL family (27B Dense, 35B-A3B MoE, and 4B Dense) via domain-adaptive mid-training, two iterative SFT–RL rounds with WAM dynamic sample weighting, and multi-business OPD coordinated by RoadMOPD, balancing domain mastery and general capability while continually adapting to emerging task requirements.
+
+3.
+
+High-efficiency multimodal training infrastructure and domestic AI accelerator adaptation.
+ We eliminate distributed workload imbalance and synchronization stalls through asynchronous workload decoupling and dynamic sequence packing (FlowTrain), alongside adaptation and optimization for domestic AI accelerators.
+
+4.
+
+Comprehensive evaluation and large-scale production deployment.
+ We validate JoyAI-Retail-VL on JoyAI-Retail-VLBench (59 test sets across 11 categories), general multimodal benchmarks, and six downstream e-commerce fine-tuning tasks; we further deploy it in production across tens of retail business units and hundreds of teams, serving billions of requests.
+
+2 
+Model Overview
+
+To meet diverse retail deployment requirements, JoyAI-Retail-VL comprises three dense and mixture-of-experts (MoE) variants trained under a shared four-stage pipeline. In this section, we first describe their common multimodal pathway and decoder designs, then outline how training progresses from domain knowledge injection to instruction following, hybrid-thinking reasoning, and multi-business capability consolidation.
+
+2.1 
+Model Architecture
+
+JoyAI-Retail-VL-27B serves as our flagship dense model, JoyAI-Retail-VL-35B-A3B provides a compute-efficient MoE option, and JoyAI-Retail-VL-4B offers a compact dense variant for resource-constrained settings.
+Figure 
+3
+ shows how the three models encode visual and textual inputs and how their decoders differ.
+
+Figure 3
+: 
+JoyAI-Retail-VL model architectures.
+ Interleaved multimodal embeddings feed hybrid decoders (three Gated DeltaNet and one Gated full-attention layer) with dense (27B/4B) or MoE (35B-A3B) FFNs.
+
+Across all three sizes, multimodal inputs flow through a vision encoder, a spatial merger for visual alignment, and an autoregressive language decoder.
+Visual tokens are projected into the language model’s embedding space and interleaved with product descriptions, task instructions, and dialogue history for joint understanding and generation, seamlessly unifying catalog imagery, detail views, and shopper photographs within a single context window.
+
+Inside the language decoder, every variant repeats a four-layer hybrid attention block in which three Gated DeltaNet layers maintain recurrent sequence state and one Gated full-attention layer captures direct cross-position dependencies.
+Building on this shared attention pattern, the three models span distinct capacity and efficiency profiles: JoyAI-Retail-VL-27B pairs each block with high-capacity dense feed-forward networks; JoyAI-Retail-VL-35B-A3B adopts sparse MoE feed-forward networks activating 8 of 256 routed experts alongside 1 shared expert per token to reduce active compute; and JoyAI-Retail-VL-4B scales the dense architecture down for latency- and memory-constrained workloads.
+
+With a common multimodal interface, downstream services can swap seamlessly among the three variants to match their accuracy, latency, and compute budgets (Sections 
+6
+ and 
+7
+).
+
+2.2 
+Training Overview
+
+JoyAI-Retail-VL follows a shared four-stage training recipe across model sizes (Figure 
+4
+): domain mid-training builds e-commerce knowledge, two iterative rounds of supervised fine-tuning (SFT) and reinforcement learning (RL) establish and refine task execution, and on-policy distillation (OPD) consolidates expertise from specialized business models.
+Between the two SFT–RL rounds, rejection sampling selects high-quality trajectories from the first RL policy as additional demonstrations for the second SFT round.
+While stage objectives and mechanisms are shared, data mixtures, optimization settings, and compute allocations adapt to each model’s size, architecture, and target applications.
+
+Figure 4
+: 
+Overview of the four-stage training pipeline.
+ Domain mid-training with general data replay establishes retail knowledge, followed by two iterative SFT–RL rounds in which rejection-sampled trajectories from the first RL policy augment the second SFT round (dashed arrow) and WAM dynamically weights RL prompts under hybrid thinking. Finally, RoadMOPD consolidates specialized capabilities from business teachers into a unified model.
+
+Each stage builds directly on the checkpoint produced by the previous stage:
+
+•
+
+Mid-training (domain knowledge).
+ Continued training on JD’s e-commerce corpus paired with general-purpose replay injects product concepts, fine-grained attributes, and cross-modal associations while supporting retention of general capabilities.
+
+•
+
+SFT (cross-domain instruction following).
+ Starting from the mid-training checkpoint, SFT trains on general and e-commerce instructions paired with reasoning traces to establish an instruction-following policy that initializes RL.
+
+•
+
+RL (reward-guided policy refinement).
+ Using prompts selected offline by difficulty with the SFT checkpoint, RL combines verifiable, LLM-as-a-Judge, and format rewards with WAM dynamic prompt weighting to sharpen accuracy, format compliance, and multi-step reasoning under hybrid thinking.
+
+•
+
+OPD (business capability consolidation).
+ To continually incorporate emerging business requirements and specialized vertical expertise into a single unified foundation, on-policy distillation integrates knowledge from specialist business teachers, while RoadMOPD resolves cross-teacher conflicts and general-purpose replay preserves existing retail and general capabilities.
+
+The following sections detail how our data pipeline supplies supervision for each stage (Section 
+3
+) and how each training stage translates that supervision into model behavior (Section 
+4
+).
+
+3 
+Data
+
+3.1 
+Data Overview
+
+We organize training data around the model capabilities that each business task requires.
+For example, same-product verification depends on comparing details across images, attribute question answering requires product knowledge and information extraction, and business review tasks additionally require rule-based judgments.
+These tasks share foundations in visual and language understanding, reasoning, and instruction following.
+We work backward from specific business tasks to identify the e-commerce domain capabilities they share and the general multimodal capabilities they draw on. These dependencies guide our selection of training data.
+
+We group the dependencies into seven pathways: product visual understanding; fine-grained product image understanding; image–text consistency and hallucination resistance; domain knowledge and reasoning; review and text classification; agentic operations; and temporal video understanding.
+The pathways cover challenges including long-tail product knowledge, verification of multi-image evidence, and the different requirements of platforms, merchants, and consumers.
+For example, assessing the relevance of an image to its accompanying text is a shared e-commerce domain capability. It supports both the detection of product–content mismatches and the review of product assets.
+
+Figure 
+5
+ organizes the seven pathways into a three-level capability-to-task tree with 11 distinct general multimodal capabilities, 17 shared e-commerce domain capabilities, and 37 specific business tasks.
+At the general level, capabilities such as visual grounding and multimodal reasoning apply across domains. The middle level captures capabilities shared across e-commerce applications. The business level defines the judgment or output required in a particular scenario.
+For agentic operations and temporal video understanding, general multimodal capabilities support the business tasks directly.
+The tree guides QA construction and data allocation across training stages.
+
+Figure 5
+: 
+JoyAI-Retail-VL capability-to-task tree.
+ Seven pathways connect 11 general multimodal capabilities, 17 shared e-commerce capabilities, and 37 business tasks.
+
+3.2 
+Data Preprocessing
+
+The task tree defines coverage targets, but raw product, review, and interaction records must still be converted into learnable supervision.
+In other specialized domains, knowledge-guided data generation has proven particularly effective: notably, LawGPT 
+[
+83
+]
+ demonstrates that combining structured domain knowledge with iterative refinement and verification markedly improves both the diversity and quality of synthetic training data for legal reasoning, while CLIN-GEN 
+[
+67
+]
+ highlights similar benefits for clinical language tasks.
+Inspired by these findings, we ground our conversion in explicit domain structure and business rules across three sequential stages: constructing scenario-specific question–answer pairs, verifying input and supervision quality, and augmenting coverage with anomalies and distractors encountered in practice.
+These three stages address task definition, supervision reliability, and boundary-case coverage, respectively.
+Figure 
+6
+ summarizes this workflow and its connection to CoT supervision and stage-specific data mixtures.
+
+Figure 6
+: 
+JoyAI-Retail-VL data flow.
+ After task-guided QA construction and quality verification, we apply realistic noise to roughly 10% of samples and relabel any changed answers. For SFT, rejection sampling retains traces whose final answers match the reference.
+
+Data Collection and QA Construction.
+ Our training corpus combines real e-commerce records from JD with general-purpose open datasets.
+For the e-commerce portion, we follow the task tree to extract product metadata from relational databases and Hive tables alongside descriptions, customer reviews, and interaction logs.
+Visual and textual evidence is packaged by scenario: product recognition and matching tasks bundle the relevant single or multi-view imagery with attribute descriptions, review tasks pair review text with its target product context, and multi-turn tasks preserve the dialogue history required to interpret the current turn.
+Content review and compliance tasks additionally include the applicable business rules so every judgment rests on explicit criteria.
+Before generating QA pairs, we anonymize personally identifiable information and sanitize sensitive business metrics while preserving the content and contextual cues needed for accurate judgments.
+
+To turn raw records into concrete training tasks, we first perform coarse scenario tagging and design four to five question templates per scenario specifying the target focus, available inputs, decision rules, and expected output format (single-turn or multi-turn as appropriate).
+We then use advanced large language models to generate questions in batches, keeping prompts aligned with target capabilities while grounding them in verifiable business records.
+
+Answers are sourced through three complementary routes: existing ground truth, distillation from frontier models, and annotation by JD specialists.
+Structured facts with explicit ground truth, such as product prices, are pulled directly from business records; items requiring semantic interpretation or domain reasoning are first drafted by frontier models.
+Where human verification is needed, JD annotators follow shared guidelines to verify input evidence and business rules, revising inaccurate or unsupported model drafts.
+Each resulting question, answer, and supporting context tuple then enters our quality-filtering pipeline.
+
+In parallel, we curate general-purpose open datasets to reinforce the foundational multimodal capabilities in the task tree—including OCR and document understanding, chart interpretation, visual grounding, and multimodal reasoning—screening and balancing them alongside e-commerce examples.
+
+Data Cleaning.
+ Newly constructed QA pairs undergo three-stage cleaning—checking basic usability, task relevance, and supervision consistency—to confirm in turn that the inputs are intact, that they sufficiently support the question, and that the answer follows from the evidence.
+
+Usability checks first filter out corrupted or unreadable media, broken image links, empty text fields, missing required metadata, and duplicate records.
+Relevance checks then verify that images capture task-critical visual details, textual descriptions are complete, and essential attributes or dialogue turns are present; for multimodal examples, OCR and vision–language models assist in cross-checking alignment across text, imagery, and product records.
+
+Supervision checks combine automated model screening with expert review.
+A quality-checking model first inspects the question, context, candidate answer, and task rules to flag out-of-scope questions, unsupported claims, and contradictions with ground truth or policy.
+Business experts then audit factual accuracy, rule adherence, and ambiguity against unified guidelines: examples that can be repaired from the original evidence are revised and re-verified, whereas records with insufficient evidence, unresolved ambiguity, or indeterminate labels are discarded.
+
+Crucially, cleaning preserves valid business anomalies and hard negatives needed by downstream tasks.
+Mismatched image–text pairs, watermarked imagery, or non-compliant review expressions serve as essential training examples for moderation and detection; our checks confirm that the input supplies clear evidence for the anomaly and that the label reflects it faithfully.
+
+Data Augmentation.
+ Reliable supervision must also expose the model to edge cases that arise frequently in production, such as merchant images contradicting listing text, reviews with implicit sentiment or prohibited phrasing, and conflicting product attributes.
+Beyond retaining naturally occurring anomalies, we perturb or synthesize hard negatives for approximately 10% of examples to broaden coverage of these failure modes.
+
+Augmentations target image–text alignment, product descriptions, and review semantics using existing ground truth to build confusable yet verifiable negatives.
+For same-item matching and image–text consistency, matched images are swapped with visually similar products that differ in decisive attributes such as model number or specification.
+For product descriptions, local attributes are edited to conflict with the accompanying imagery or catalog records, testing fine-grained factual verification.
+For reviews, augmentation incorporates hard contrast pairs that distinguish superficially similar phrasing carrying different sentiment.
+
+Every augmented example must maintain label–input consistency.
+Perturbations that leave the verdict unchanged retain their original answers, whereas edits altering image–text compatibility, sentiment, or factual attributes trigger rule-based answer updates or fresh annotation.
+All augmented examples then pass through the same evidence and label verification pipeline as the base corpus before entering training.
+
+3.3 
+Data Refinement
+
+Once preprocessed, the corpus must be shaped to fit each training stage’s objective: complex queries require explicit reasoning supervision, while domain adaptation and instruction tuning demand distinct data mixtures.
+We therefore refine the data along two axes: process supervision and stage-specific allocation.
+
+CoT Completion.
+
+For SFT examples with verified answers, we primarily distill chain-of-thought (CoT) traces from advanced open-source LLMs via rejection sampling, retaining trajectories whose predicted answers match the reference without exposing ground truth. For the remaining failures, an auxiliary pass supplies reference-conditioned reasoning followed by leakage filtering so that the final trace derives naturally from the input evidence.
+
+Figure 7
+: 
+Training data composition across mid-training and SFT.
+ (a) Distribution of mid-training e-commerce samples across capability pathways; (b, c) sample breakdowns by data source and input modality across both stages; and (d) fine-grained SFT e-commerce coverage organized by capability pathway (inner ring), shared e-commerce domain capability (middle ring), and specific business task (outer ring).
+
+Mid-training Data Mixture.
+ Effective domain adaptation requires broad exposure to JD’s e-commerce data while continuing to rehearse general multimodal and language skills needed for downstream reasoning.
+Built from a curated pool of over 10 million records, our mid-training mixture allocates roughly 50% by total token count to e-commerce data (product understanding, review mining, and related domain tasks), 35% to general multimodal data, and 15% to general text-only data for broader language and world knowledge. Measured by valid supervised target tokens (excluding masked prompts and visual inputs), the general-to-e-commerce ratio is approximately 4:1, supporting strong retention of general capabilities alongside domain knowledge injection.
+
+SFT Data Mixture.
+ During SFT, allocation shifts toward balanced instruction and response coverage across capability domains to establish a strong cross-domain initial policy for RL.
+We combine high-quality general and e-commerce instructions with reasoning traces from the CoT completion step, spanning roughly 17B tokens in total, and balance training shares by total token count per capability domain so sequence-length disparities across questions, answers, and reasoning traces do not skew supervision. Relative to mid-training, SFT devotes a substantially larger share to fine-grained visual understanding and multi-task instruction coverage beyond general product recognition (Figure 
+7
+), matching its cross-domain instruction-tuning objective.
+
+4 
+Training
+
+Building on the data pipeline in Section 
+3
+, this section details the objectives, supervision protocols, and optimization mechanisms of each training stage: domain mid-training (Section 
+4.1
+), supervised fine-tuning (Section 
+4.2
+), reinforcement learning (Section 
+4.3
+), iterative SFT–RL refinement (Section 
+4.4
+), and multi-teacher on-policy distillation (Section 
+4.5
+).
+Throughout training, the visual alignment MLP and the language model (LLM) remain trainable while general capability preservation is maintained alongside domain adaptation.
+
+4.1 
+Mid-training
+
+Mid-training injects broad e-commerce knowledge into the base model through continued exposure to JD’s domain corpus, spanning product concepts, fine-grained attributes, and image–text associations.
+Using the e-commerce and general-purpose mixture defined in Section 
+3.3
+, this stage builds a rich retail knowledge base while continuing to rehearse the general understanding and reasoning skills required across downstream tasks.
+
+Although immediate benchmark scores dip at this stage, mid-training is designed to lay a stronger foundation for subsequent SFT and RL.
+This view aligns with the distributional bridging perspective of 
+Liu et al. [30]
+, which shows that mid-training improves post-training initialization by narrowing the gap between general pretraining and specialized target distributions.
+Similarly, 
+Singhal et al. [51]
+ demonstrate that base-model proxy metrics do not reliably forecast post-training performance, whereas mid-training delivers clear gains on agentic coding after identical SFT.
+Together, these findings argue for judging mid-training by the downstream headroom it unlocks rather than by intermediate checkpoint scores alone.
+
+Mid-training optimizes an autoregressive next-token prediction objective, averaging cross-entropy over valid target tokens.
+Plain-text pretraining samples supervise the full text sequence, whereas chat-formatted instruction samples supervise only assistant responses while masking user prompts, system prompts, and empty thinking prefixes.
+For the 35B-A3B MoE model, we add an expert load-balancing auxiliary loss and a router z-loss:
+
+(1)
+
+where 
+ is the masked next-token cross-entropy, 
+ encourages balanced expert utilization, and 
+ regularizes router logit magnitudes.
+Dense (non-MoE) variants optimize 
+ alone, without routing auxiliary terms.
+
+During mid-training, models train for one epoch using sequence packing to minimize padding overhead, with dense variants following the same paradigm without MoE auxiliary losses.
+The resulting checkpoint initializes SFT, ensuring that cross-domain instruction learning builds on a domain-adapted representation.
+
+4.2 
+Supervised Fine-Tuning (SFT)
+
+Whereas mid-training supplies domain knowledge, SFT teaches the model to apply that knowledge under explicit instructions.
+Initialized from the mid-training checkpoint, the first SFT round trains on general and e-commerce instructions paired with reasoning traces, as described in Section 
+3.3
+.
+Exposure to diverse prompt formats, business rules, and interaction patterns teaches the model to interpret user intent, honor task constraints, and ground responses in multimodal evidence, establishing a capable cross-domain initial policy for RL.
+
+SFT minimizes next-token cross-entropy averaged over valid assistant tokens, excluding user and system prompts as well as empty thinking prefixes.
+Reusing the loss terms defined above, the objective for the 35B-A3B MoE model is
+
+(2)
+
+with router z-loss disabled; dense variants optimize 
+ alone.
+
+SFT runs for two epochs with sequence packing, while dense variants follow the same recipe without routing auxiliary losses.
+In each round, the resulting SFT checkpoint initializes RL.
+
+4.3 
+Reinforcement Learning (RL)
+
+While SFT shapes task behavior from reference demonstrations, RL further sharpens policy quality through feedback on the model’s own generations.
+We adopt a hybrid-thinking paradigm (combining direct answering and deliberative reasoning) across general and e-commerce settings: straightforward queries call for concise, accurate replies, whereas complex queries demand evidence-grounded multi-step reasoning.
+Accordingly, our RL stage evaluates groups of sampled responses per prompt to screen informative training questions, score task accuracy alongside output compliance, and dynamically weight each prompt’s learning signal under hybrid thinking.
+
+Prompt Selection for RL.
+ Following recent RL scaling recipes that rely on model-aware offline difficulty estimation and pass-rate-based data selection—such as POLARIS 
+[
+2
+]
+, Skywork-OR1 
+[
+20
+]
+, and Light-R1 
+[
+61
+]
+—we curate prompts before each RL round on which the current SFT checkpoint exhibits meaningful reward variance across sampled responses.
+Our candidate pool spans both rule-verifiable tasks and open-ended or semantic judgment tasks evaluated via LLM-as-a-Judge across general, e-commerce, and local-service datasets, giving priority to candidates held out from the final SFT mixture.
+Each candidate retains its prompt, associated images, ground-truth (GT) answer, and provenance metadata to support difficulty estimation, quality auditing, and overlap tracking.
+
+Because prompt difficulty depends on both the model checkpoint and the inference mode, we draw eight offline samples per prompt from the corresponding SFT checkpoint under both non-thinking (N) and thinking (T) modes using the finalized prompt formulation, evaluating difficulty and reward distributions separately for each mode.
+A single prompt can therefore carry distinct difficulty labels across modes, and we re-run difficulty profiling whenever the SFT checkpoint changes so selection always stays calibrated to the RL starting policy.
+
+Selection favors prompts that yield strong within-group comparative signals.
+For discrete-scoring tasks, we prioritize prompts producing a mix of correct and incorrect rollouts—for e-commerce tasks, typically centering on medium-difficulty items with three to five correct answers out of eight—so the policy has both successful trajectories to reinforce and remaining errors to correct.
+For continuously scored tasks (including LLM-as-a-Judge tasks), we inspect within-group score spread and separately compute the variances of accuracy scores, format scores, and total rewards to distinguish genuine accuracy gains from formatting fluctuations.
+
+We then stratify prompts across task type, N/T mode, semantic label, and difficulty while balancing answer-option ordering and prompt formats.
+Quality checks audit GT accuracy, image legibility, near-duplicate variants of the same underlying item, and train–validation leakage, while logging overlap against SFT data and external benchmarks to preserve clear provenance boundaries.
+
+Reward Aggregation.
+ Our reward design jointly measures task accuracy and output compliance so candidate responses are ranked in line with business goals.
+Accuracy rewards combine rule-based verification with model-based grading: for objectively verifiable tasks (covering classification, multiple selection, numerical extraction, OCR, grounding, and structured fields), we extract the final answer and score it deterministically against ground truth or target constraints; for open-ended responses or nuanced semantic and business-rule judgments that cannot be verified by deterministic rules alone, we employ an LLM-as-a-Judge to score accuracy against the input evidence and task criteria.
+
+For behavior-related multiple-selection tasks, we progressively incorporate partial credit to give denser feedback on partially correct responses, while tracking strict all-correct accuracy alongside partial rewards as separate metrics throughout training and evaluation.
+
+Format and mode rewards verify answer packaging, JSON validity and schema adherence, as well as output boundaries and mode markers for hybrid thinking across non-thinking (N) and thinking (T) modes.
+We empirically compare mode-marker penalty schemes to balance strict mode compliance against task accuracy.
+
+For an input 
+ and candidate response 
+, the total reward linearly combines the accuracy and format scores:
+
+(3)
+
+where 
+ denotes the task-specific accuracy score (computed via verifiable rules or LLM-as-a-Judge), 
+ captures format and mode compliance, and 
+ control their relative weighting (typically 
+, with dedicated ratios retained for specific tasks).
+Accuracy scores, format scores, and total rewards are logged independently to diagnose the drivers of reward movement.
+
+Policy Optimization.
+ We optimize the policy with Group Relative Policy Optimization (GRPO), comparing candidate responses to the same prompt via their aggregated rewards.
+Given a multimodal input 
+, we sample 
+ candidate responses 
+ from the sampling policy 
+ and compute group-relative advantages from total rewards 
+:
+
+(4)
+
+where 
+ prevents division by zero.
+These advantages integrate task accuracy and format compliance into a unified update direction.
+
+To prevent excessive policy drift from 
+, we incorporate the soft-gating principle of Soft Adaptive Policy Optimization (SAPO) 
+[
+15
+]
+, which smoothly attenuates updates as policy divergence grows while preserving informative gradients near the sampling policy.
+Whereas soft gating stabilizes per-sample updates, WAM below dynamically governs how much learning weight each prompt receives.
+
+Weight Assessment Mechanism (WAM).
+ Offline prompt selection aligns training inputs with the initial SFT checkpoint, but each prompt’s learning value shifts as the policy evolves.
+We introduce the Weight Assessment Mechanism (WAM) to reweight prompts dynamically during RL based on within-group accuracy-reward contrast and the concentration of high-reward rollouts.
+
+Whereas group-relative advantages use total rewards to rank responses, WAM evaluates each prompt’s headroom purely from accuracy scores 
+ (which may include partial credit on behavior multiple-selection tasks or LLM-as-a-Judge scores, while format and mode checks act through the total reward).
+Specifically, WAM defines the prompt weight as the gap between the softmax-weighted mean and arithmetic mean of accuracy scores:
+
+(5)
+
+This weight is always nonnegative and vanishes whenever all responses in the group achieve identical correctness.
+Intuitively, the first term highlights high-scoring trajectories while the second reflects the policy’s average performance, so their difference quantifies the improvement margin available within the current sample group.
+Unlike variance weighting, WAM is also sensitive to reward asymmetry: for binary-reward groups with equal variance and complementary success rates, a group with a minority of successes receives greater weight than one with a majority of successes, concentrating optimization on prompts where valid solutions are already reachable yet still inconsistent.
+
+Let 
+ denote the per-prompt policy surrogate computed from the sampled group using group-relative advantages and SAPO soft gating.
+Applying WAM at the prompt level yields our RL objective:
+
+(6)
+
+where 
+ is the RL prompt distribution, 
+ is the active policy, 
+ is the reference policy, and 
+ controls KL regularization.
+During optimization, 
+ is held fixed for the current update and scales only the policy surrogate, leaving the KL penalty independent.
+In concert, aggregated rewards rank response quality, soft gating bounds policy divergence, WAM prioritizes high-leverage prompts, and KL regularization anchors the policy to 
+.
+
+4.4 
+Iterative SFT and RL
+
+Rather than running SFT and RL in a single pass, we alternate them across two rounds so that improvements discovered during policy optimization feed back into supervised learning.
+In round one, we fine-tune the mid-training checkpoint on general and e-commerce instructions and optimize the resulting policy via RL.
+Following the rejection-sampling paradigm of Seed1.5-VL 
+[
+50
+]
+, we then filter high-quality trajectories generated by the first-round RL policy and merge the accepted prompt–response pairs into the second-round SFT dataset as additional demonstrations.
+After fine-tuning on this enriched mixture, we re-profile prompt difficulty with the updated SFT checkpoint to curate a refreshed RL set and run the second round of RL.
+
+4.5 
+Business Capability Distillation and Consolidation (OPD)
+
+Although two rounds of SFT and RL equip the model with broad domain knowledge and task reasoning, specialized expertise for distinct retail verticals and emerging business requirements often resides in separate task-specific models.
+We consolidate this distributed expertise into the unified foundation via on-policy distillation (OPD), treating specialized business models as teachers and the post-RL foundation model as the student.
+
+To ensure teacher feedback matches the student’s actual generation distribution, OPD trains directly on rollouts sampled from the student’s current policy.
+For each business input, the student generates a response or reasoning trace, and specialist teachers supply token-level supervision conditioned on the student’s generated prefixes.
+As the student updates, subsequent rollouts continuously reflect its evolving policy, keeping capability transfer tightly coupled to online generation behavior.
+
+RoadMOPD (Cross-Teacher Guarding for Multi-Teacher On-Policy Distillation).
+ In retail production, maintaining separate specialized models for every workflow incurs heavy iteration and multi-deployment overhead, yet consolidating multiple specialist teachers into a single student is a central bottleneck: standard domain-routed supervision updates each task in isolation, allowing conflicting business criteria to induce destructive cross-application gradients.
+To overcome this challenge, we introduce 
+RoadMOPD
+ 
+[
+54
+]
+, a principled cross-teacher guarding framework that coordinates multi-teacher on-policy distillation at both the token and parameter levels.
+On shared student rollouts, RoadMOPD uses cross-teacher agreement to modulate token-level learning signals and applies preventive gradient projection to neutralize conflicting parameter updates—enabling the student to absorb specialized expertise reliably while safeguarding performance across competing workflows.
+By consolidating fragmented business specialists into a single unified foundation, RoadMOPD supports JoyAI-Retail-VL’s deployment across diverse retail production workflows.
+
+For a business input 
+ and a student-generated token 
+ with prefix 
+, let 
+, 
+, and 
+ denote its log-probabilities under the target business teacher, the student, and the frozen reference policy, respectively.
+Cross-teacher agreement sets a positive reward coefficient 
+, defining the token-level learning signal
+
+(7)
+
+where 
+ is the clipping threshold and 
+ denotes stop-gradient.
+Cross-teacher agreement amplifies the teacher’s relative reward while disagreement attenuates it, with 
+ recovering standard clipped OPD; this signal enters the policy surrogate and propagates gradients through the policy importance ratio.
+
+At the parameter-tensor level, let 
+ be the gradient of the agreement-modulated target loss and 
+ be the unmodulated auxiliary-teacher gradient computed on the same student rollouts.
+Whenever 
+, preventive gradient projection computes
+
+(8)
+
+where 
+ specifies the minimum retained norm fraction and 
+ is the largest feasible projection coefficient.
+Non-conflicting or negligible-norm gradients remain untouched, and auxiliary gradients act purely as directional constraints rather than independent parameter updates.
+When multiple auxiliary teachers are active, projections are applied sequentially while preserving a common norm floor relative to the original target gradient.
+
+In practical production workflows, this cross-teacher formulation also extends directly to continual capability onboarding through a simple teacher configuration: the model mastering the new or target task serves as the target teacher, while an exponential moving average (EMA) copy of the student itself, refreshed after each update, serves as the auxiliary teacher. On shared student rollouts, RoadMOPD modulates the target learning signal via teacher agreement and projects away updates conflicting with the EMA teacher’s gradient, allowing the student to absorb newly emerging capabilities while preserving existing ones alongside general-purpose data replay. This lightweight, unified setup makes RoadMOPD highly practical in evolving retail environments, enabling teams to steadily expand model capabilities without costly full retraining.
+
+5 
+Infrastructure
+
+5.1 
+Flow-Based Decoupled Training
+
+During mid-training and SFT (Section 
+4
+), the frozen vision encoders extract features from product imagery while the visual alignment MLP and language model (collectively referred to as the language-model backbone) train on interleaved visual and textual sequences (Section 
+2
+). Because these heterogeneous modules differ substantially in arithmetic intensity and memory footprint, they benefit from distinct parallelism configurations. Disaggregated training frameworks address this asymmetry by placing encoders and the backbone on separate device groups with tailored parallelism strategies.
+
+However, separate device groups remain tightly coupled whenever execution relies on batch-level synchronization barriers. All encoder replicas must materialize their outputs and align at batch boundaries; only after the slowest encoder replica completes its global batch can visual embeddings be transferred synchronously point-to-point to the backbone. Whenever encoder and backbone latencies diverge, this strict dependency leaves devices idle on both sides. In industrial e-commerce training, multimodal examples also vary widely in image resolution and sequence length—an attribute query may involve a single detail image, whereas a same-item comparison spans multiple catalog views and shopper photographs. The resulting workload imbalance across accelerators amplifies synchronization stalls and caps end-to-end training efficiency.
+
+Spatial disaggregation alone is therefore insufficient: multimodal training also requires temporal decoupling.
+We introduce 
+FlowTrain
+, a flow-based decoupled training framework that replaces rigid synchronized pipeline execution with a continuous producer–consumer dataflow, achieving both 
+spatial disaggregated deployment
+ and 
+temporal decoupled execution
+.
+
+As shown in Figure 
+8
+, FlowTrain eliminates batch-level synchronization barriers by exchanging features over a global virtual address space, which fundamentally reshapes resource allocation and scheduling.
+Before training begins, the 
+heterogeneous parallel allocator
+ determines module-specific parallelism strategies and device partitions by solving a throughput-matching problem.
+During training, the frozen encoders process multimodal inputs asynchronously and write the resulting features into the 
+unified memory pool
+ as soon as they are ready. The 
+dynamic packing scheduler
+ then combines pairing metadata and encoded sequence lengths to assemble computationally balanced microbatches, improving hardware utilization and overall throughput.
+
+Figure 8
+: 
+Flow-based decoupled training framework.
+ FlowTrain combines a heterogeneous parallel allocator, a unified memory pool, and a dynamic packing scheduler.
+
+5.2 
+Unified Memory Pool
+
+The unified memory pool serves as the asynchronous coordination layer between encoder producers and backbone consumers.
+It logically unifies heterogeneous memory resources (HBM and DRAM) across all nodes: the global logical address space is partitioned linearly across training processes and remains visible to all of them, assigning each memory location a unique 64-bit global virtual address (GVA). This abstraction exposes a single, consistent memory view so workers can access remote memory transparently as if it were local.
+
+At pool initialization, each process reserves a contiguous range within its linear segment, allocates local physical memory, binds that memory to the reserved range, and exports the mapping to all peers for installation in their local page tables.
+During training, each worker translates a GVA directly to the backing HBM or DRAM physical address via its local page table, avoiding distributed address lookup on the critical path.
+
+In operation, encoders write visual features into their own GVA segments while the backbone reads ready training samples directly from GVAs without tracking physical placement.
+The pool selects the appropriate transport backend based on source and destination locations and memory tiers: intra-node transfers use high-bandwidth local interconnects (e.g., HCCS), whereas cross-node transfers establish or reuse endpoints over RDMA-class or other high-speed network fabrics.
+
+5.3 
+Heterogeneous Parallel Allocator
+
+With the unified memory pool buffering execution, resource allocation shifts from minimizing the slowest pipeline stage to matching producer and consumer throughput under a fixed resource budget 
+.
+Let 
+ denote the set of encoder modules and 
+ denote the backbone. For each module 
+, candidate configuration 
+ achieves throughput 
+ at resource cost 
+, and binary variable 
+ indicates whether 
+ is selected. The aggregate encoder production rate and backbone consumption rate are then
+
+(9)
+
+We formulate throughput matching as the lexicographic optimization problem
+
+(10)
+
+Solving Eq. (
+10
+) in lexicographic order first maximizes global throughput 
+ and then minimizes producer–consumer imbalance 
+ among throughput-optimal plans.
+Over-allocating accelerators to the encoders creates redundant buffering in the memory pool, whereas under-allocating starves the backbone.
+
+To solve Eq. (
+10
+) efficiently, we prune 
+ to practically deployable configurations and estimate module throughput 
+ via lightweight profiling that captures both operator efficiency and communication overhead.
+These profiled costs define a mixed-integer linear program (MILP) whose solution determines the resource partition and per-module parallelism strategies, which Ray then instantiates as separate encoder and backbone actor groups.
+
+5.4 
+Dynamic Packing Scheduler
+
+Because the unified memory pool absorbs runtime variance in encoder latency, the dynamic packing scheduler can assemble balanced microbatches on the fly from ready sequences rather than fixing microbatch composition ahead of training.
+
+As noted in Section 
+4
+, the packing length bounds the total number of interleaved visual and textual tokens per packed sequence.
+We use a segment-tree algorithm to pack variable-length sequences into fixed-capacity microbatches with minimal padding overhead.
+The segment tree spans the integer interval 
+, where 
+ is the maximum packing length: leaves track the residual capacities of open microbatches, and each internal node stores the maximum residual capacity in its subtree.
+For each incoming sequence 
+ of length 
+, a best-fit query runs in 
+ time to locate the open microbatch with the smallest residual capacity sufficient to hold 
+, opening a new microbatch when none fits.
+
+Packed microbatches are then dispatched across pipeline-parallel (PP) stages and data-parallel (DP) ranks.
+We estimate the execution cost of a packed microbatch 
+ from its total valid tokens and maximum subsequence length 
+, where the linear term reflects token-wise MLP computation and the quadratic term captures the dependence of attention cost on 
+. Normalizing by 
+ gives
+
+(11)
+
+To curb timing skew across PP stages, the scheduler groups microbatches of comparable estimated cost into buckets. Within each bucket, it sorts microbatches in descending cost order and assigns them to DP ranks via zig-zag dispatch—reversing rank order on alternating passes so high- and low-cost microbatches pair up on each rank and total load converges across the cluster.
+
+5.5 
+Asynchronous Rollout Scheduling for RL
+
+During RL, we overlap rollout generation with policy updates to eliminate idle gaps between sampling and optimization 
+[
+13
+, 
+53
+]
+.
+Once all candidate responses for a prompt are scored, the learner computes GRPO advantages and WAM weights from the completed group while rollout workers continue sampling other prompts concurrently.
+Because rollout generation runs asynchronously, the sampling policy 
+ behind a completed group may lag slightly behind the learner’s active policy 
+ by the time an update occurs.
+Within our RL formulation (Section 
+4.3
+), importance-weighted updates paired with SAPO soft gating help regulate policy steps under such lag while preserving the throughput gains of asynchronous scheduling.
+
+6 
+Experiments
+
+Our evaluation examines how JoyAI-Retail-VL performs on real e-commerce tasks and what general multimodal capabilities it exhibits after domain training, combining JoyAI-Retail-VLBench with public benchmarks spanning perception, reasoning, and interaction.
+
+6.1 
+Benchmark
+
+E-commerce Evaluation.
+ JoyAI-Retail-VLBench 
+[
+32
+]
+ evaluates product and user understanding and their application under business rules across two levels—e-commerce domain and real-world scenario—echoing the domain-capability and business-task layers of Section 
+3.1
+.
+Its 11 task categories contain 59 evaluation sets and 13,109 questions: the domain level tests shared knowledge and understanding, while the scenario level tests execution under specific business rules, output formats, and multi-turn tool-use workflows (Figure 
+9
+).
+
+Figure 9
+: 
+Task taxonomy of JoyAI-Retail-VLBench.
+ The inner ring distinguishes the e-commerce domain and real-world scenario levels; the middle ring groups the benchmark into 11 task categories; and the outer ring lists 59 evaluation sets totaling 13,109 questions.
+
+Table 
+2
+ in Appendix 
+A
+ describes each task’s inputs, expected output, and evaluation metric.
+The e-commerce domain level contains 17 sets in four categories: product understanding, user intent understanding, e-commerce knowledge, and review understanding.
+
+Here, domain-level product understanding focuses on foundational product cognition—such as entity recognition, attribute QA, same-item matching, recognition in user photographs, and image–text relevance scoring—alongside domain knowledge QA and review analysis.
+
+The real-world scenario level contains 42 sets in seven categories: local services, risk and compliance, product understanding, core transactions, content, search and recommendation, and agentic e-commerce.
+
+Whereas the domain-level product understanding category targets reusable product perception, the scenario-level product understanding category evaluates production-oriented tasks such as brand-term recognition, category prediction, and product video tagging, alongside local-service image quality inspection, product compliance, price assessment, shopping-guidance attribute identification, generated-content hallucination detection, content–product consistency, user behavior prediction, and query rewriting.
+
+To evaluate multi-turn decision making and operational tool use under realistic state constraints, the 
+agentic e-commerce
+ category comprises 10 interactive tasks spanning five business domains: pre-sales shopping guidance (visual product search, history-based reordering, product bundle selection, product information verification), core transactions (cart updates, order placement, order management), visual after-sales support, local delivery orders, and merchant operations.
+The environment pairs a frozen catalog of 10,000 real SKUs and 300 isolated simulated accounts (270 consumer accounts with purchase histories and preferences, plus 30 merchant accounts) with 63 schema-constrained tools.
+Section 
+6.5
+ traces two requests from the shopper’s photo to the final cart or claim state to illustrate how individual runs are scored.
+
+The remaining 49 general e-commerce sets of JoyAI-Retail-VLBench include text-only and multimodal tasks, with multiple-choice questions, open-ended questions, and multi-turn question answering labeled with L1–L3 difficulty levels.
+Evaluation metrics vary by task—including accuracy, ANLS, F1, LLM-as-Judge, and 
+ for the agentic tasks—and are listed per task in Table 
+2
+ in Appendix 
+A
+.
+
+General Evaluation.
+ E-commerce performance must be considered alongside general perception, reasoning, and interaction, which also support subsequent business adaptation.
+We organize 54 evaluation entries into 11 domains, counting language variants and subtasks separately, to characterize these capabilities after domain training.
+
+Basic perception and understanding tests whether models can extract reliable information from different visual inputs.
+OCR and document understanding includes OCRBench 
+[
+34
+]
+, OCRBench_v2-en/zh 
+[
+12
+]
+, CC-OCR 
+[
+71
+]
+, AI2D-w.M. 
+[
+25
+]
+, ChartQA-test 
+[
+36
+]
+, OmniDocBench-en/zh 
+[
+41
+]
+, and the descriptive (DQ) and reasoning (RQ) tasks of CharXiv 
+[
+60
+]
+.
+General visual question answering includes MMBench-EN/CN 
+[
+33
+]
+, RealWorldQA 
+[
+63
+]
+, SimpleVQA 
+[
+8
+]
+, MMStar 
+[
+5
+]
+, and MMVet 
+[
+74
+]
+.
+2D grounding and counting use RefCOCO-avg 
+[
+24
+]
+ and CountBench 
+[
+42
+]
+.
+Multi-image understanding uses BLINK 
+[
+14
+]
+ and MUIRBENCH 
+[
+55
+]
+, while high-resolution perception uses V* 
+[
+62
+]
+ and HRBench4K/8K 
+[
+59
+]
+.
+
+Building on perception, reasoning and instruction evaluations examine evidence use and task execution.
+Multimodal reasoning in STEM and logic includes MMMU 
+[
+76
+]
+, MMMU-Pro 
+[
+77
+]
+, MathVista-mini 
+[
+35
+]
+, MathVision 
+[
+57
+]
+, We-Math 
+[
+44
+]
+, MathVerse-mini 
+[
+79
+]
+, DynaMath 
+[
+86
+]
+, ZeroBench and its subquestions (ZEROBench_sub) 
+[
+49
+]
+, VLMsAreBlind 
+[
+48
+]
+, LogicVista 
+[
+64
+]
+, and VisuLogic 
+[
+68
+]
+.
+Instruction following and hallucination resistance uses HallusionBench 
+[
+19
+]
+, MM-MT-Bench 
+[
+1
+]
+, and MIA-Bench 
+[
+43
+]
+.
+Embodied and spatial understanding uses ERQA 
+[
+16
+]
+, VSI-Bench 
+[
+69
+]
+, EmbSpatialBench 
+[
+10
+]
+, and RefSpatialBench 
+[
+82
+]
+.
+Video understanding uses MVBench 
+[
+28
+]
+, Video-MME w/o sub. 
+[
+11
+]
+, VideoMMMU 
+[
+22
+]
+, and MMVU 
+[
+81
+]
+.
+
+Interaction evaluation extends this coverage to interface operations and tool use.
+For GUI and computer-use agents, we evaluate interface grounding with ScreenSpot 
+[
+7
+]
+, ScreenSpot Pro 
+[
+27
+]
+, and OSWorldG 
+[
+66
+]
+, and tool calls with 
+-Bench 
+[
+4
+]
+, VITA-Bench 
+[
+21
+]
+, and DeepPlanning 
+[
+80
+]
+.
+Visual tool use is evaluated with VTC-Bench 
+[
+85
+]
+ and TIR-Bench 
+[
+29
+]
+.
+These five tool-use tasks are evaluated only in the thinking setting.
+Metrics include accuracy, relaxed accuracy, F1, success rate, task-specific metric combinations, and LLM-as-Judge.
+
+6.2 
+E-commerce Evaluation Results
+
+Tables 
+1
+ and 
+ report fine-grained e-commerce results across all 59 evaluation sets in the thinking setting and 49 general e-commerce sets in the non-thinking setting, respectively, comparing JoyAI-Retail-VL against closed-source models, open-weight general-purpose baselines, and open-weight e-commerce models (WeMM-Ecom-4B and WeMM-Ecom-35B-A3B 
+[
+65
+]
+). All open-weight baselines are evaluated with their official weights. Overall, across all three parameter scales, the JoyAI-Retail-VL family demonstrates consistent, pronounced domain strength in both inference modes, supporting both multi-step reasoning and high-concurrency, low-latency direct execution.
+
+In thinking mode, both JoyAI-Retail-VL-27B and JoyAI-Retail-VL-35B-A3B score higher on average across the 59 sets than GPT-6-Astra, the strongest external baseline, while the compact JoyAI-Retail-VL-4B outperforms several much larger models overall, including Kimi-K3, GPT-5.5, Gemini-3.1-pro, and Qwen3.5-397B-A17B. In non-thinking mode, this advantage becomes even clearer: all three JoyAI-Retail-VL models—including the 4B variant—outperform every external closed-source and open-weight baseline on average across the 49 shared sets. Both JoyAI-Retail-VL-4B and JoyAI-Retail-VL-35B-A3B also outperform their size-matched WeMM-Ecom counterparts by clear margins across thinking and non-thinking modes. Notably, when explicit chain-of-thought reasoning is turned off, many external models degrade on rule-intensive and fine-grained auditing tasks, whereas JoyAI-Retail-VL maintains consistently high accuracy. This stability indicates that systematic domain mid-training, iterative post-training, and multi-business distillation effectively internalize retail knowledge and decision criteria, enabling reliable, low-latency execution without lengthy reasoning traces.
+
+Across individual subtasks, gains span both the e-commerce domain and real-world scenario levels, especially where fine-grained visual discrimination and platform rules are decisive.
+At the 
+e-commerce domain level
+, JoyAI-Retail-VL-27B ranks first overall on foundational product understanding in thinking mode, while all three sizes surpass every general-purpose external baseline and stand out on same-item matching, UGC-to-product matching, and review sentiment and satisfaction assessment; within e-commerce knowledge, 35B-A3B and 27B also rank near the top on target audience analysis and complementary product recommendation.
+
+Table 1
+: 
+E-commerce evaluation across all 59 sets (thinking setting).
+ 
+Bold
+ and 
+underlined
+ scores mark the best and second-best results per row, with ties sharing rank.
+
+Closed-source models
+
+Open-weight models
+
+JoyAI-Retail-VL (ours)
+
+Category / Evaluation set
+
+GPT-5.5
+
+[
+38
+]
+
+GPT-5.6
+
+Sol
+
+[
+39
+]
+
+GPT-6
+
+Astra
+
+[
+40
+]
+
+Gemini
+
+3.1-pro
+
+[
+17
+]
+
+Gemini
+
+3.5-
+
+Flash
+
+[
+18
+]
+
+ 
+
+ 
+
+GLM-5.3
+
+Flash
+
+[
+78
+]
+
+DeepSeek
+
+V4.1
+
+Flash
+
+[
+9
+]
+
+Kimi-K3
+
+[
+26
+]
+
+Qwen3.5
+
+4B
+
+[
+45
+]
+
+Qwen3.5
+
+397B-
+
+A17B
+
+[
+45
+]
+
+Qwen3.6
+
+35B-A3B
+
+[
+46
+]
+
+Qwen3.8
+
+27B
+
+[
+47
+]
+
+WeMM-
+
+Ecom-4B
+
+[
+65
+]
+
+WeMM-
+
+Ecom-
+
+35B-A3B
+
+[
+65
+]
+
+ 
+
+ 
+
+JoyAI-
+
+Retail-VL
+
+4B
+
+[0]
+
+JoyAI-
+
+Retail-VL
+
+35B-A3B
+
+[0]
+
+JoyAI-
+
+Retail-VL
+
+27B
+
+[0]
+
+E-commerce domain level (17 sets)
+
+Product understanding (6)
+
+Product entity captioning
+
+82.48
+
+78.90
+
+81.83
+
+86.97
+
+87.52
+
+ 
+
+86.97
+
+83.58
+
+88.07
+
+79.45
+
+84.86
+
+83.76
+
+83.03
+
+82.66
+
+85.87
+
+ 
+
+82.66
+
+86.42
+
+84.22
+
+Product attribute Q&A
+
+80.00
+
+79.67
+
+78.00
+
+79.67
+
+82.00
+
+ 
+
+78.33
+
+81.67
+
+83.00
+
+78.67
+
+75.00
+
+77.67
+
+78.67
+
+80.33
+
+81.00
+
+ 
+
+79.33
+
+80.33
+
+81.33
+
+Same-item matching
+
+81.09
+
+80.67
+
+81.51
+
+80.25
+
+79.41
+
+ 
+
+86.13
+
+80.67
+
+85.71
+
+81.51
+
+81.93
+
+82.35
+
+79.83
+
+83.19
+
+86.55
+
+ 
+
+89.08
+
+87.39
+
+89.50
+
+Product category classification
+
+94.55
+
+96.40
+
+94.55
+
+92.79
+
+94.59
+
+ 
+
+94.59
+
+96.40
+
+95.50
+
+94.59
+
+95.50
+
+93.69
+
+95.50
+
+93.69
+
+95.50
+
+ 
+
+95.50
+
+95.50
+
+95.50
+
+Highlights understanding
+
+99.40
+
+98.81
+
+99.40
+
+99.40
+
+99.40
+
+ 
+
+98.81
+
+98.81
+
+99.40
+
+98.81
+
+99.40
+
+98.21
+
+98.81
+
+99.40
+
+99.40
+
+ 
+
+99.40
+
+99.40
+
+99.40
+
+SKU-level summarization
+
+83.42
+
+81.50
+
+79.40
+
+84.00
+
+85.00
+
+ 
+
+87.50
+
+79.50
+
+83.50
+
+84.50
+
+87.50
+
+83.50
+
+84.50
+
+85.00
+
+87.00
+
+ 
+
+87.50
+
+86.00
+
+86.00
+
+User intent understanding (3)
+
+UGC visual entity captioning
+
+70.14
+
+71.56
+
+73.36
+
+84.08
+
+82.84
+
+ 
+
+78.77
+
+75.14
+
+81.23
+
+68.15
+
+75.83
+
+79.43
+
+73.27
+
+71.75
+
+77.82
+
+ 
+
+76.21
+
+77.82
+
+78.39
+
+UGC-to-product matching
+
+96.52
+
+95.82
+
+95.12
+
+96.86
+
+96.52
+
+ 
+
+96.86
+
+93.38
+
+96.17
+
+92.33
+
+96.52
+
+94.77
+
+94.43
+
+96.86
+
+97.91
+
+ 
+
+99.30
+
+97.56
+
+99.30
+
+UGC-to-product relevance
+
+73.31
+
+73.65
+
+77.70
+
+82.77
+
+77.70
+
+ 
+
+71.28
+
+72.88
+
+70.95
+
+61.82
+
+70.61
+
+59.12
+
+78.72
+
+64.86
+
+56.08
+
+ 
+
+71.96
+
+75.00
+
+77.70
+
+E-commerce knowledge (5)
+
+E-commerce knowledge Q&A (single-turn)
+
+97.96
+
+98.30
+
+98.47
+
+98.30
+
+98.30
+
+ 
+
+98.30
+
+97.62
+
+98.30
+
+97.28
+
+96.94
+
+96.94
+
+98.30
+
+97.45
+
+97.79
+
+ 
+
+97.79
+
+97.79
+
+97.96
+
+E-commerce knowledge Q&A (multi-turn)
+
+92.10
+
+91.67
+
+90.39
+
+91.07
+
+88.93
+
+ 
+
+89.44
+
+90.13
+
+87.73
+
+80.77
+
+84.72
+
+85.49
+
+87.21
+
+82.23
+
+86.27
+
+ 
+
+84.81
+
+86.78
+
+87.55
+
+Selling point extraction
+
+86.32
+
+84.51
+
+86.67
+
+83.64
+
+85.51
+
+ 
+
+85.51
+
+83.18
+
+85.45
+
+88.79
+
+85.98
+
+86.79
+
+85.98
+
+88.79
+
+87.38
+
+ 
+
+86.45
+
+87.32
+
+87.38
+
+Target audience analysis
+
+82.74
+
+83.00
+
+83.25
+
+84.00
+
+80.81
+
+ 
+
+84.50
+
+82.50
+
+84.50
+
+82.50
+
+82.50
+
+84.50
+
+83.50
+
+84.50
+
+86.50
+
+ 
+
+83.50
+
+85.50
+
+83.50
+
+Complementary product recommendation
+
+84.42
+
+85.16
+
+83.12
+
+79.35
+
+80.00
+
+ 
+
+83.87
+
+83.87
+
+82.58
+
+74.84
+
+83.87
+
+78.06
+
+83.87
+
+76.77
+
+85.16
+
+ 
+
+81.29
+
+85.81
+
+82.58
+
+Review understanding (3)
+
+Review sentiment analysis
+
+87.88
+
+88.11
+
+86.71
+
+89.04
+
+86.95
+
+ 
+
+88.11
+
+88.81
+
+86.48
+
+82.75
+
+84.85
+
+88.81
+
+88.11
+
+86.01
+
+84.38
+
+ 
+
+86.25
+
+88.34
+
+90.68
+
+Review satisfaction rating
+
+60.20
+
+60.20
+
+61.20
+
+61.72
+
+61.52
+
+ 
+
+53.72
+
+60.00
+
+54.51
+
+58.80
+
+62.93
+
+58.72
+
+53.60
+
+58.60
+
+62.00
+
+ 
+
+62.60
+
+63.80
+
+64.80
+
+Review response generation
+
+69.49
+
+76.27
+
+77.97
+
+71.19
+
+61.02
+
+ 
+
+66.10
+
+62.71
+
+66.10
+
+45.76
+
+59.32
+
+54.24
+
+62.71
+
+47.46
+
+59.32
+
+ 
+
+50.85
+
+57.63
+
+59.32
+
+Real-world scenario level (42 sets)
+
+Local services (7)
+
+Similarity verification
+
+90.38
+
+90.71
+
+91.54
+
+91.83
+
+92.41
+
+ 
+
+89.52
+
+90.80
+
+90.24
+
+86.18
+
+89.50
+
+88.90
+
+90.80
+
+86.33
+
+87.96
+
+ 
+
+91.39
+
+90.37
+
+92.65
+
+Ranked list recheck
+
+80.09
+
+79.06
+
+78.41
+
+78.30
+
+82.52
+
+ 
+
+77.26
+
+77.84
+
+77.75
+
+73.31
+
+76.87
+
+78.74
+
+77.27
+
+68.68
+
+79.12
+
+ 
+
+89.59
+
+91.29
+
+90.88
+
+Dish tagging
+
+73.08
+
+68.75
+
+72.75
+
+68.08
+
+69.17
+
+ 
+
+73.25
+
+70.50
+
+74.83
+
+62.00
+
+69.75
+
+64.25
+
+66.67
+
+61.25
+
+67.33
+
+ 
+
+72.00
+
+73.50
+
+76.92
+
+Visual quality inspection
+
+58.00
+
+66.00
+
+75.00
+
+62.00
+
+66.00
+
+ 
+
+63.00
+
+61.00
+
+59.00
+
+57.50
+
+57.00
+
+54.00
+
+55.00
+
+52.00
+
+53.00
+
+ 
+
+73.00
+
+75.00
+
+68.00
+
+Image edit quality review
+
+60.72
+
+60.51
+
+65.39
+
+71.12
+
+80.18
+
+ 
+
+69.90
+
+68.50
+
+71.80
+
+76.10
+
+74.46
+
+68.25
+
+71.67
+
+78.10
+
+76.14
+
+ 
+
+78.30
+
+79.44
+
+79.51
+
+Visual diagnostic gateway
+
+81.80
+
+76.60
+
+81.60
+
+78.60
+
+81.80
+
+ 
+
+77.60
+
+72.20
+
+79.20
+
+64.20
+
+78.00
+
+73.20
+
+81.00
+
+72.00
+
+73.80
+
+ 
+
+80.20
+
+80.60
+
+78.40
+
+Food delivery data governance
+
+99.63
+
+98.04
+
+99.04
+
+99.63
+
+99.31
+
+ 
+
+99.47
+
+99.38
+
+99.47
+
+99.19
+
+99.63
+
+99.55
+
+99.59
+
+99.06
+
+99.41
+
+ 
+
+99.63
+
+99.63
+
+99.63
+
+Risk and compliance (10)
+
+Malicious & invalid review detection
+
+87.24
+
+88.16
+
+84.77
+
+82.45
+
+80.00
+
+ 
+
+82.86
+
+91.43
+
+83.67
+
+78.37
+
+80.82
+
+79.18
+
+88.98
+
+75.92
+
+73.47
+
+ 
+
+86.12
+
+86.53
+
+88.98
+
+Creative content quality assessment
+
+55.63
+
+54.38
+
+53.75
+
+57.50
+
+58.75
+
+ 
+
+60.00
+
+63.13
+
+57.50
+
+59.38
+
+71.88
+
+69.38
+
+63.75
+
+57.50
+
+63.75
+
+ 
+
+60.00
+
+67.50
+
+67.50
+
+Product compliance verification
+
+86.87
+
+87.44
+
+89.90
+
+86.43
+
+86.43
+
+ 
+
+85.43
+
+84.42
+
+87.44
+
+84.42
+
+86.93
+
+82.41
+
+83.92
+
+82.91
+
+87.94
+
+ 
+
+86.43
+
+86.43
+
+87.94
+
+Stitching & pointer line detection
+
+96.50
+
+97.00
+
+97.17
+
+96.50
+
+97.17
+
+ 
+
+95.50
+
+96.17
+
+96.50
+
+95.83
+
+97.00
+
+96.83
+
+97.33
+
+97.17
+
+96.83
+
+ 
+
+97.50
+
+97.67
+
+97.50
+
+Cutout damage detection
+
+70.40
+
+69.20
+
+76.80
+
+68.20
+
+76.40
+
+ 
+
+75.00
+
+72.40
+
+72.00
+
+72.60
+
+80.60
+
+76.60
+
+78.60
+
+75.20
+
+73.80
+
+ 
+
+82.20
+
+83.00
+
+87.00
+
+Ad clutter detection
+
+55.00
+
+62.50
+
+68.00
+
+70.00
+
+76.00
+
+ 
+
+56.50
+
+67.00
+
+63.00
+
+72.36
+
+62.00
+
+56.00
+
+54.00
+
+77.39
+
+77.39
+
+ 
+
+89.45
+
+82.41
+
+90.95
+
+Review image classification
+
+80.00
+
+74.40
+
+84.20
+
+76.40
+
+80.20
+
+ 
+
+79.60
+
+74.00
+
+76.00
+
+68.20
+
+80.60
+
+80.00
+
+75.80
+
+73.40
+
+80.20
+
+ 
+
+92.40
+
+91.40
+
+93.80
+
+Review image–category relevance
+
+87.06
+
+88.06
+
+88.56
+
+90.05
+
+86.07
+
+ 
+
+86.07
+
+87.56
+
+87.06
+
+87.06
+
+89.05
+
+87.56
+
+88.06
+
+89.05
+
+89.05
+
+ 
+
+91.54
+
+91.54
+
+91.04
+
+Merchant liability assessment
+
+64.07
+
+59.51
+
+65.00
+
+66.13
+
+66.52
+
+ 
+
+68.33
+
+63.09
+
+64.51
+
+58.97
+
+68.04
+
+59.41
+
+62.50
+
+68.04
+
+73.43
+
+ 
+
+57.11
+
+70.98
+
+66.37
+
+Keyword hijacking detection
+
+93.80
+
+90.80
+
+94.00
+
+94.40
+
+94.80
+
+ 
+
+91.40
+
+94.00
+
+95.00
+
+94.40
+
+94.40
+
+94.20
+
+92.20
+
+94.80
+
+94.80
+
+ 
+
+94.60
+
+94.80
+
+94.80
+
+Product understanding (3)
+
+Product-domain brand terms
+
+83.40
+
+81.33
+
+83.82
+
+87.14
+
+86.31
+
+ 
+
+78.42
+
+83.40
+
+84.23
+
+74.27
+
+85.89
+
+82.16
+
+78.01
+
+70.95
+
+74.27
+
+ 
+
+78.84
+
+84.65
+
+82.57
+
+Product-domain categories
+
+77.00
+
+74.67
+
+77.00
+
+78.33
+
+75.33
+
+ 
+
+78.33
+
+78.33
+
+77.33
+
+74.00
+
+76.67
+
+76.67
+
+76.00
+
+78.00
+
+78.33
+
+ 
+
+79.00
+
+79.00
+
+78.00
+
+Product-domain video tags
+
+91.20
+
+90.00
+
+91.90
+
+90.20
+
+87.10
+
+ 
+
+80.10
+
+91.70
+
+89.70
+
+92.80
+
+90.20
+
+91.40
+
+91.50
+
+93.10
+
+92.20
+
+ 
+
+88.80
+
+92.00
+
+90.10
+
+Core transactions (4)
+
+Price range prediction
+
+73.06
+
+69.95
+
+70.47
+
+65.28
+
+68.91
+
+ 
+
+61.66
+
+68.39
+
+67.88
+
+56.99
+
+65.28
+
+64.77
+
+65.28
+
+67.36
+
+65.28
+
+ 
+
+67.36
+
+65.80
+
+66.32
+
+Visual attributes for shopping guidance
+
+94.33
+
+93.00
+
+96.00
+
+91.33
+
+91.83
+
+ 
+
+91.17
+
+96.00
+
+95.17
+
+90.67
+
+95.17
+
+90.50
+
+96.67
+
+94.50
+
+95.67
+
+ 
+
+95.17
+
+96.50
+
+96.83
+
+Marketing copy generation
+
+82.60
+
+79.00
+
+77.20
+
+90.20
+
+90.60
+
+ 
+
+90.20
+
+80.20
+
+84.00
+
+71.00
+
+88.40
+
+83.40
+
+84.40
+
+78.80
+
+88.00
+
+ 
+
+87.00
+
+87.80
+
+90.80
+
+Marketing copy quality assessment
+
+74.29
+
+69.78
+
+70.05
+
+76.67
+
+87.72
+
+ 
+
+72.06
+
+76.38
+
+76.35
+
+73.87
+
+78.74
+
+75.00
+
+71.28
+
+74.00
+
+78.30
+
+ 
+
+78.66
+
+79.10
+
+82.08
+
+Content (5)
+
+AI hallucination detection
+
+63.25
+
+69.75
+
+72.75
+
+66.50
+
+65.50
+
+ 
+
+56.00
+
+57.50
+
+57.00
+
+55.00
+
+65.50
+
+61.75
+
+54.75
+
+57.00
+
+61.25
+
+ 
+
+80.50
+
+83.00
+
+87.75
+
+Product mismatch detection
+
+66.25
+
+71.00
+
+76.75
+
+61.75
+
+62.75
+
+ 
+
+55.50
+
+57.25
+
+62.75
+
+49.50
+
+63.50
+
+56.50
+
+58.75
+
+58.25
+
+62.00
+
+ 
+
+79.75
+
+81.75
+
+90.50
+
+Subject completeness assessment
+
+86.60
+
+85.60
+
+87.00
+
+85.27
+
+79.27
+
+ 
+
+80.47
+
+80.20
+
+83.07
+
+78.40
+
+83.13
+
+81.27
+
+83.93
+
+81.33
+
+81.67
+
+ 
+
+84.00
+
+85.20
+
+86.40
+
+Highlight extraction
+
+91.94
+
+91.75
+
+91.85
+
+96.51
+
+94.84
+
+ 
+
+92.38
+
+96.19
+
+94.60
+
+95.13
+
+97.57
+
+95.98
+
+96.40
+
+97.14
+
+97.46
+
+ 
+
+97.46
+
+97.04
+
+97.04
+
+Quality assessment
+
+95.45
+
+94.89
+
+92.61
+
+98.30
+
+97.16
+
+ 
+
+91.48
+
+90.91
+
+91.48
+
+81.82
+
+95.45
+
+94.32
+
+94.89
+
+90.34
+
+93.75
+
+ 
+
+85.80
+
+93.75
+
+94.32
+
+Search and recommendation (3)
+
+Purchase intention prediction (text)
+
+2.31
+
+2.84
+
+0.00
+
+2.27
+
+1.70
+
+ 
+
+1.14
+
+1.70
+
+2.27
+
+2.86
+
+2.84
+
+2.84
+
+2.84
+
+4.55
+
+4.55
+
+ 
+
+32.39
+
+40.34
+
+41.48
+
+Purchase intention prediction (multimodal)
+
+5.19
+
+8.63
+
+3.68
+
+5.04
+
+10.14
+
+ 
+
+5.76
+
+7.19
+
+7.19
+
+6.47
+
+4.32
+
+5.76
+
+10.87
+
+12.23
+
+9.35
+
+ 
+
+18.12
+
+11.51
+
+17.27
+
+Query rewrite quality assessment
+
+75.72
+
+73.99
+
+72.83
+
+72.25
+
+76.30
+
+ 
+
+69.36
+
+79.07
+
+76.30
+
+65.32
+
+71.10
+
+69.19
+
+71.10
+
+73.99
+
+74.57
+
+ 
+
+72.25
+
+76.88
+
+73.41
+
+Agentic e-commerce (10)
+
+Visual product search
+
+50.00
+
+40.00
+
+60.00
+
+60.00
+
+53.33
+
+ 
+
+50.00
+
+50.00
+
+33.33
+
+16.67
+
+36.67
+
+30.00
+
+46.67
+
+10.00
+
+16.67
+
+ 
+
+23.33
+
+33.33
+
+56.67
+
+History-based reordering
+
+90.00
+
+90.00
+
+90.00
+
+70.00
+
+86.67
+
+ 
+
+96.67
+
+93.33
+
+90.00
+
+50.00
+
+83.33
+
+76.67
+
+83.33
+
+36.67
+
+50.00
+
+ 
+
+66.67
+
+73.33
+
+80.00
+
+Product bundle selection
+
+76.67
+
+80.00
+
+70.00
+
+76.67
+
+83.33
+
+ 
+
+80.00
+
+80.00
+
+80.00
+
+66.67
+
+70.00
+
+70.00
+
+80.00
+
+73.33
+
+66.67
+
+ 
+
+70.00
+
+70.00
+
+76.67
+
+Product information verification
+
+80.00
+
+66.67
+
+76.67
+
+53.33
+
+60.00
+
+ 
+
+73.33
+
+90.00
+
+90.00
+
+60.00
+
+60.00
+
+50.00
+
+70.00
+
+53.33
+
+53.33
+
+ 
+
+60.00
+
+63.33
+
+90.00
+
+Cart updates
+
+80.00
+
+86.67
+
+90.00
+
+83.33
+
+76.67
+
+ 
+
+70.00
+
+83.33
+
+76.67
+
+66.67
+
+80.00
+
+73.33
+
+73.33
+
+63.33
+
+70.00
+
+ 
+
+73.33
+
+73.33
+
+73.33
+
+Order placement
+
+90.00
+
+86.67
+
+100.00
+
+76.67
+
+86.67
+
+ 
+
+76.67
+
+90.00
+
+80.00
+
+60.00
+
+83.33
+
+70.00
+
+80.00
+
+76.67
+
+70.00
+
+ 
+
+63.33
+
+70.00
+
+76.67
+
+Order management
+
+83.33
+
+86.67
+
+90.00
+
+76.67
+
+80.00
+
+ 
+
+73.33
+
+93.33
+
+83.33
+
+93.33
+
+86.67
+
+76.67
+
+76.67
+
+93.33
+
+93.33
+
+ 
+
+93.33
+
+83.33
+
+86.67
+
+Visual after-sales support
+
+93.33
+
+93.33
+
+100.00
+
+90.00
+
+86.67
+
+ 
+
+100.00
+
+96.67
+
+93.33
+
+63.33
+
+90.00
+
+73.33
+
+90.00
+
+56.67
+
+83.33
+
+ 
+
+66.67
+
+80.00
+
+93.33
+
+Local delivery orders
+
+86.67
+
+96.67
+
+86.67
+
+93.33
+
+100.00
+
+ 
+
+96.67
+
+100.00
+
+100.00
+
+80.00
+
+93.33
+
+63.33
+
+100.00
+
+80.00
+
+73.33
+
+ 
+
+80.00
+
+83.33
+
+96.67
+
+Merchant operations
+
+96.67
+
+100.00
+
+100.00
+
+96.67
+
+90.00
+
+ 
+
+100.00
+
+100.00
+
+96.67
+
+80.00
+
+100.00
+
+96.67
+
+100.00
+
+73.33
+
+86.67
+
+ 
+
+83.33
+
+96.67
+
+100.00
+
+Overall average (59 sets)
+
+78.50
+
+78.27
+
+80.03
+
+78.41
+
+79.33
+
+ 
+
+77.63
+
+79.07
+
+78.59
+
+71.97
+
+78.17
+
+74.68
+
+77.52
+
+73.50
+
+75.99
+
+ 
+
+78.66
+
+80.70
+
+83.08
+
+At the 
+real-world scenario level
+, advantages concentrate across four operational domains. First, on 
+risk and compliance
+, all three sizes outperform every external baseline overall in both modes, opening wide leads on ad clutter detection, review image classification, review image–category relevance, cutout damage detection, and malicious or invalid review detection. Second, on 
+content
+, JoyAI-Retail-VL-27B and 35B-A3B lead decisively on AI hallucination detection and product mismatch detection, spotting subtle discrepancies between catalog products and generated assets. Third, on 
+local services
+, all three variants stay ahead across both modes, excelling on ranked list recheck, similarity verification, dish tagging, and food delivery data governance. Fourth, across 
+search and recommendation
+ and 
+core transactions
+, all three sizes achieve dramatic gains on text and multimodal purchase intention prediction—where external models struggle to capture conversion signals—while also leading on visual attributes for shopping guidance and marketing copy generation.
+
+On the 10 multi-turn agentic e-commerce tasks in Table 
+1
+, models must interpret multimodal product evidence while chaining tool calls and state checks under realistic catalog and account constraints. Here, JoyAI-Retail-VL-4B, 35B-A3B, and 27B achieve higher mean 
+ than Qwen3.5-4B, Qwen3.6-35B-A3B, and Qwen3.8-27B, respectively, and JoyAI-Retail-VL-27B also outperforms GPT-5.6-Sol, GPT-5.5, Kimi-K3, GLM-5.3-Flash, and Gemini-3.5-Flash. Across workflows, the models deliver solid end-to-end execution on product information verification, visual product search, visual after-sales support, local delivery orders, merchant operations, and order management.
+
+6.3 
+General Evaluation Results
+
+Tables 
+ and 
+ report domain averages in thinking and non-thinking modes, respectively, for the same 17 models as the e-commerce evaluation (with N/A marking unavailable video-input scores). Appendix 
+B
+ gives per-benchmark scores for all 17 models in the same column order (Tables 
+3
+ and 
+4
+).
+
+Across all three parameter scales, JoyAI-Retail-VL outperforms its size-matched open-weight general-purpose comparators in aggregate within both inference modes, with especially pronounced overall gains in the non-thinking setting. Breaking down results by domain, the most consistent cross-scale improvements appear in multi-image understanding (BLINK, MUIRBENCH), high-resolution perception (V*, HRBench4K/8K), and general VQA, as well as OCR and document understanding (such as OmniDocBench and AI2D) and GUI grounding (the ScreenSpot suite and OSWorldG) in non-thinking mode.
+
+Because these competencies closely mirror the multi-view product comparison, fine-grained packaging text inspection, and interface parsing encountered throughout retail workflows, combining domain training with general-purpose data replay not only avoids general-capability degradation but actively drives positive transfer in fine-grained visual perception and cross-image reasoning.
+
+Examining each parameter scale against its size-matched open-weight general-purpose baseline: at 27B, JoyAI-Retail-VL-27B achieves overall scores of 76.64 in thinking and 77.19 in non-thinking mode, exceeding Qwen3.8-27B (76.02 / 74.65) and maintaining consistent leads across both modes on multi-image understanding, high-resolution perception, and video understanding, alongside notable non-thinking gains in multimodal reasoning and GUI interaction. At 35B-A3B, JoyAI-Retail-VL-35B-A3B likewise outperforms Qwen3.6-35B-A3B overall in both thinking (74.19 versus 73.88) and non-thinking (74.73 versus 73.87) modes, sustaining advantages across multi-image understanding, high-resolution perception, and GUI interaction. At 4B, JoyAI-Retail-VL-4B surpasses Qwen3.5-4B in both thinking (67.97 versus 67.12) and non-thinking (69.39 versus 68.30) modes, with clear improvements in multimodal reasoning and general VQA under thinking mode and in GUI grounding and multi-image understanding under non-thinking mode. Against the open-weight e-commerce baselines, JoyAI-Retail-VL-4B and 35B-A3B achieve comparable overall general-benchmark performance to their size-matched WeMM-Ecom counterparts. Together, these results confirm that JoyAI-Retail-VL achieves deep retail specialization while preserving and strengthening a versatile general multimodal foundation.
+
+6.4 
+Performance, Latency, and General Capability
+
+Practical model selection requires balancing response latency and general capability alongside e-commerce accuracy.
+Figure 
+10
+ compares three JoyAI-Retail-VL models and ten external baselines. Both panels use the mean e-commerce score over the 59 evaluation sets in Table 
+1
+. For the latency measurement, each model processed the same e-commerce prompts one request at a time, and we report the mean time per request over three runs.
+
+Figure 10
+: 
+E-commerce performance versus latency and general capability.
+ Both panels plot the mean e-commerce score over 59 sets on the vertical axis against request latency (left, faster to the right) and the mean general score over 49 shared entries (right). Dashed lines mark the highest e-commerce score among the displayed external models.
+
+JoyAI-Retail-VL-4B achieves the shortest mean latency among the 13 models at 0.62 seconds per request, followed by JoyAI-Retail-VL-27B at 1.10 and JoyAI-Retail-VL-35B-A3B at 1.80, whereas their size-matched open-weight general-purpose baselines take 1.87, 6.11, and 3.78 seconds per request, respectively, and WeMM-Ecom-4B and WeMM-Ecom-35B-A3B take 2.27 and 5.61 seconds per request.
+Across all 59 e-commerce sets, JoyAI-Retail-VL-27B (83.1) and JoyAI-Retail-VL-35B-A3B (80.7) both outperform the strongest displayed external baseline (GPT-6-Astra at 80.0).
+
+On the 49 general-capability entries shared across all 13 displayed models, JoyAI-Retail-VL-4B, 27B, and 35B-A3B score 68.3, 77.0, and 74.5, outperforming both their size-matched open-weight general-purpose comparators (67.4, 76.4, and 74.2) and the corresponding open-weight e-commerce baselines (WeMM-Ecom-4B at 66.1 and WeMM-Ecom-35B-A3B at 74.1); within the JoyAI-Retail-VL family, JoyAI-Retail-VL-27B achieves both the highest e-commerce score and the highest general score.
+Notably, although flagship external models such as GPT-6-Astra, Kimi-K3, and Gemini-3.5-Flash achieve strong scores on the shared general subset (82.1, 78.4, and 77.7), they still trail JoyAI-Retail-VL-27B on 59-set e-commerce accuracy (80.0, 78.6, and 79.3 versus 83.1), underscoring that general-purpose capability alone does not substitute for domain-native retail training.
+
+6.5 
+Case Analysis
+
+To illustrate how visual product understanding translates into reliable e-commerce decisions under real business rules, we first review the five representative tasks shown in Figure 
+2
+ and then examine multi-turn agentic execution in Figure 
+11
+; ten additional qualitative comparisons are provided in Appendix 
+C
+ (Figures 
+13
+ and 
+14
+).
+
+General retail understanding (Figure 
+2
+).
+ Across the five opening cases, JoyAI-Retail-VL grounds its verdicts in fine-grained product cues rather than coarse visual similarity. In product matching, it recognizes that the shopper’s photo and catalog listing show the same MAOGEPING powder compact closed versus open by aligning the rounded black case, gold beaded rim, and embossed logo, whereas Gemini-3.5-Flash misreads the open listing as a different compact. In listing title prediction, JoyAI-Retail-VL reads the control-panel icons on a Nuanshifu tower air cooler to preserve both heating and cooling modes, which GPT-5.6-Sol omits. In produce quality inspection, it separates normal white pith on a partly peeled pomelo from actual fruit damage, while Qwen3.8-27B flags the missing rind as broken skin. In AIGC content review, it catches that the black side logo and lettering on the listed sneaker are missing from the submitted post images, whereas GLM-5.3-Flash approves the post based on the matching upper. Finally, in brand extraction, JoyAI-Retail-VL reads the small printed bilingual mark (
+
+晋盾士/ JinDunShi) directly from a commercial cabinet whose title omits the brand, while Kimi-K3 misreads the first Chinese character.
+
+Multi-turn tool use (Figure 
+11
+).
+ In visual product search, JoyAI-Retail-VL matches the photographed water flosser and adds it to the cart after checking that the delivered price of 335 yuan is within budget, whereas GPT-5.6-Sol checks a different model and leaves the cart unchanged. In visual after-sales support, JoyAI-Retail-VL counts one pair of dumbbells in the unboxing photo against two pairs ordered and requests the missing pair with the shopper’s approval, while GLM-5.3-Flash treats one pair as the full order and advises against a claim.
+
+Figure 11
+: 
+Two agentic e-commerce tasks from JoyAI-Retail-VLBench.
+ In visual product search (top), JoyAI-Retail-VL matches the photographed water flosser and adds it to the cart after confirming stock and a delivered price of 335 yuan, within the shopper’s 340-yuan limit. In visual after-sales support (bottom), it checks the two dumbbells in the unboxing photo against the four ordered and requests the missing pair with the shopper’s approval.
+
+6.6 
+Downstream Specialization Fine-Tuning
+
+Beyond direct inference performance, an effective retail foundation model should serve as a strong initialization for downstream specialization. To test this property, we compare the accuracy of JoyAI-Retail-VL and size-matched open-weight general-purpose models before and after supervised fine-tuning on six downst

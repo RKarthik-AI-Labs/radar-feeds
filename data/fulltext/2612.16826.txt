@@ -1,0 +1,3173 @@
+EvidenceQuest: A Woven, Deterministically Graded Benchmark for Reproducible Evaluations of Web Agents
+https://arxiv.org/abs/2612.16826
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+EvidenceQuest 
+
+ A Woven, Deterministically Graded Benchmark for Reproducible Evaluations of Web Agents
+
+Nicholas Kluge Corrêa
+
+Affiliation: 
+Lamarr Institute for Machine Learning and Artificial Intelligence
+
+Affiliation: 
+Bonn-Aachen International Center for Information Technology
+
+Affiliation: 
+Rheinische Friedrich-Wilhelms-Universität Bonn
+ Polygl0t/EvidenceQuest 
+
+  
+
+Anna Höpfner
+
+Affiliation: 
+Bonn-Aachen International Center for Information Technology
+
+Affiliation: 
+Rheinische Friedrich-Wilhelms-Universität Bonn
+ Polygl0t/EvidenceQuest 
+
+  
+
+Aniket Sen
+
+Affiliation: 
+Rheinische Friedrich-Wilhelms-Universität Bonn
+ Polygl0t/EvidenceQuest 
+
+Abstract
+
+Benchmarks for tool-using agents should measure task performance, not fact recall, lenient grading, or luck with a working search engine. We introduce 
+EvidenceQuest
+, a benchmark of 120 Brazilian Portuguese web-agent tasks built around four requirements: 
+capability isolation
+, 
+evaluation verifiability
+, 
+grader reliability
+, and 
+environmental reproducibility
+. Tasks are 
+woven
+ from chains of evidence in long-lived public sources and filtered with closed-book probes; numeric answers are scored by a typed, deterministic grader without an LLM judge (99.0% agreement with human review on 300 audited answers); and a frozen snapshot serves all tools offline, so runs replay exactly. Across 26 models, scores range from 0% to 99.2%, while thirteen models without tools solve only 2.7% of attempts. Local and live scores correlate at 
+, yet live search endpoints can substantially affect performance (degraded in five of ten live runs, costing one model up to 15 points), making live results less reliable and reproducible. Reasoning yields mixed results: in eleven of thirteen model pairs, its larger generation budget degrades accuracy. We release the tasks, harness, snapshot, and all traces for community use and further development.
+
+ 
+
+ 
+
+K
+eywords
+ LLM agents  
+
+Web agents  
+
+Benchmarks  
+
+Evaluation  
+
+Reproducibility  
+
+Brazilian Portuguese
+
+1 
+Introduction
+
+Language models are increasingly evaluated as 
+agents
+: systems that plan, call tools, read what the tools return and act again. Evaluating such systems is harder than evaluating a model in isolation, because the score now depends on the task, the scoring mechanism and the environment in which the agent runs, and each of these can fail without notice 
+(
+Zhu et al., 2025
+)
+. A benchmark number is then easy to produce and hard to interpret.
+
+Figure 1: 
+Overview of 
+EvidenceQuest
+. (1) Tasks are 
+woven
+: facts from long-lived public sources are chained so that each hop feeds the next, and a task enters the benchmark only if a frontier model probe fail it without tools. (2) One agent loop runs against either the live web or a frozen snapshot that serves the same tools in the same formats. (3) A typed, deterministic grader scores the final answer; its verdicts were audited by human reviewers and stress-tested on synthetic cases.
+
+We see four recurring problems. First, many tasks that are meant to require tools can be answered from parametric memory: models without tools answer questions categorized as requiring web browsing 
+(
+Mialon et al., 2024
+)
+, and contamination grows with every model generation 
+(
+Sainz et al., 2023
+)
+. Second, outcomes are often decided by an LLM judge, which inherits positional and self-preference biases 
+(
+Wang et al., 2024a
+; 
+Panickssery et al., 2024
+)
+, disagrees with humans in ways that aggregate agreement hides 
+(
+Thakur et al., 2024
+)
+, and ties every reported number to a commercial model version that will eventually be retired. Third, the scoring mechanism itself is rarely validated: authors verify their 
+data
+, but seldom report how often the 
+grader
+ accepts a wrong answer or rejects a correct one. Fourth, agents are evaluated on the live web, through search APIs whose availability, ranking and cost change over time, so that part of every score reflects infrastructure and not the model.
+
+These problems share a consequence, which we take as our guiding principle:
+
+A benchmark should measure an agent’s ability to perform a task, rather than inadvertently measure its ability to recall information, exploit evaluator weaknesses, or operate under favorable infrastructure conditions.
+
+We turn the principle into four criteria that a benchmark can be checked against:
+
+1.
+
+Capability Isolation.
+ Does the benchmark measure agentic capabilities, or can its tasks be solved from parametric knowledge without meaningful tool use?
+
+2.
+
+Evaluation Verifiability.
+ Are outcomes decided by deterministic, inspectable criteria, or by potentially inconsistent LLM judges?
+
+3.
+
+Grader Reliability.
+ Has it been shown that the evaluation mechanism separates successful from unsuccessful completions?
+
+4.
+
+Environmental Reproducibility.
+ Are results attributable to the model, or confounded by external services, API availability and search infrastructure?
+
+We introduce 
+EvidenceQuest
+ (Figure 
+1
+), a benchmark of 120 tasks in Brazilian Portuguese (pt-BR) designed to satisfy all four. Its tasks are built with 
+Task Weaving
+, a construction method that starts from long-lived, citable sources, chains their facts into multi-hop retrieval and arithmetic, and keeps a task only if a frontier model fails in a closed-book probe. Its answers are scored by a 
+typed, deterministic grader
+ whose error rates we measured with a human audit of 300 graded answers and a 350-case synthetic probe. Its harness can run every task against a 
+frozen local snapshot
+ of the sources, which removes the live web from the measurement and lets us tell a broken environment from a weak model. Although 
+EvidenceQuest
+ is a web-agent benchmark, none of this is specific to the web: any agent evaluated in a changing environment with external dependencies faces the same four questions.
+
+Our contributions are: (i) the four criteria, and an analysis of sixteen recent benchmarks against them (§
+2
+); (ii) the benchmark, its construction method and its validated grader (§
+3
+); (iii) a harness with a deterministic offline environment, released with the snapshot (§
+3.5
+); and (iv) an evaluation of 26 models with closed-book, live-versus-local, reasoning and repeated-attempt studies, whose failure analyses are of independent interest for agent evaluation (§
+4
+).
+
+2 
+Related Work
+
+We review four representative benchmarks in detail and summarize twelve more in Table 
+1
+; Appendix 
+A
+ justifies each entry.
+
+Benchmark
+
+CI
+
+EV
+
+GR
+
+ER
+
+GAIA 
+(
+Mialon et al., 2024
+)
+
+✗
+
+✓
+
+✗
+
+✗
+
+GAIA-v2-LILT 
+(
+Kim et al., 2026
+)
+
+✗
+
+✓
+
+✗
+
+✗
+
+BrowseComp 
+(
+Wei et al., 2025
+)
+
+✓
+
+✗
+
+✗
+
+✗
+
+BrowseComp-ZH 
+(
+Zhou et al., 2025
+)
+
+✓
+
+✗
+
+✗
+
+✗
+
+MARCA 
+(
+Almeida et al., 2026
+)
+
+✗
+
+✗
+
+✗
+
+✗
+
+LiveNewsBench 
+(
+Zhang et al., 2026
+)
+
+✗
+
+✗
+
+✗
+
+K-BrowseComp 
+(
+Lee et al., 2026
+)
+
+✗
+
+✗
+
+✗
+
+✗
+
+HyperBrowseComp 
+(
+Aji et al., 2026
+)
+
+✗
+
+✗
+
+✗
+
+EvoBrowseComp 
+(
+Wang et al., 2026
+)
+
+–
+
+✗
+
+–
+
+✗
+
+SealQA 
+(
+Pham et al., 2026
+)
+
+✗
+
+✗
+
+✗
+
+✗
+
+InfoDeepSeek 
+(
+Xi et al., 2025
+)
+
+–
+
+✗
+
+–
+
+✗
+
+WideSearch 
+(
+Wong et al., 2026
+)
+
+✗
+
+✗
+
+✗
+
+Mind2Web 2 
+(
+Gou et al., 2025
+)
+
+–
+
+✗
+
+✗
+
+✗
+
+DeepResearch Bench 
+(
+Du et al., 2026
+)
+
+✗
+
+✗
+
+✗
+
+DeepResearch Bench II 
+(
+Li et al., 2026
+)
+
+–
+
+✗
+
+✗
+
+✗
+
+CompareDR 
+(
+Wu et al., 2026
+)
+
+–
+
+✗
+
+✗
+
+EvidenceQuest
+ (ours)
+
+✓
+
+✓
+
+✓
+
+✓
+
+Table 1: 
+Representative agent benchmarks against our four criteria: capability isolation (
+CI
+: tool dependence is 
+measured
+ with a closed-book condition), evaluation verifiability (
+EV
+: outcomes are decided deterministically, without an LLM judge), grader reliability (
+GR
+: false-accept and false-reject rates of the scoring mechanism are reported), and environmental reproducibility (
+ER
+: the evaluation environment is frozen). 
+✓
+ addressed, 
+ partially addressed, 
+✗
+ not addressed, 
+–
+ not assessed. The marks reflect our reading of each paper; Appendix 
+A
+ gives the justification per benchmark.
+
+Capability Isolation.
+
+GAIA 
+(
+Mialon et al., 2024
+)
+ states that a task may be solved through different combinations of capabilities and does not benchmark tool use at a fine grain; its authors observe that models without tools sometimes answer questions that nominally require browsing, and attribute this to memorization. MARCA 
+(
+Almeida et al., 2026
+)
+ asks questions that favor web search but reports no closed-book condition, and GAIA-v2-LILT 
+(
+Kim et al., 2026
+)
+ lists the lack of baseline agent testing, which would detect models bypassing tools through memorized data, among its limitations. LiveNewsBench 
+(
+Zhang et al., 2026
+)
+ comes closest to measuring tool dependence: its questions postdate training cutoffs, and disabling search lowers accuracy by 17 to 74.5 points. Its guarantee is nevertheless statistical and decays with every new model, since freshness is fixed by the release date. BrowseComp 
+(
+Wei et al., 2025
+)
+ and BrowseComp-ZH 
+(
+Zhou et al., 2025
+)
+ do compare against models without browsing; HyperBrowseComp 
+(
+Aji et al., 2026
+)
+ uses only a heuristic no-internet pass, and K-BrowseComp 
+(
+Lee et al., 2026
+)
+ omits the condition. We argue that a benchmark should not assume that its tasks require agentic behavior; it should test it, and keep testing as models change.
+
+Evaluation Verifiability.
+
+GAIA and GAIA-v2-LILT score by exact match. Most later benchmarks use an LLM judge instead: MARCA’s judge decides each item of a manually written checklist, LiveNewsBench, SealQA 
+(
+Pham et al., 2026
+)
+ and the BrowseComp family grade short answers with a model, typically with the SimpleQA prompt 
+(
+Wei et al., 2024
+)
+, and report-generation benchmarks score with rubric- or agent-based judges 
+(
+Du et al., 2026
+; 
+Li et al., 2026
+; 
+Gou et al., 2025
+; 
+Wu et al., 2026
+)
+. Checklists and rubrics make the judgment more interpretable, but the score still rests on a model output that cannot be re-derived by inspection, and on pinned judge versions with scheduled shutdown dates. In LiveNewsBench the dependence extends to data construction, where the same model family writes, filters and re-derives the question–answer pairs.
+
+Grader Reliability.
+
+Validating the benchmark data is not the same as validating the grader that scores agents on that data. GAIA-v2-LILT audits its tasks with deterministic filters, LLM judges and two layers of human review, and LiveNewsBench reports an independent re-verification of 100 annotations; both validate tasks, not scoring. MARCA reports variation across three runs, which measures the agent and not the judge. Where grader validation exists, it is an aggregate agreement figure 
+(
+Du et al., 2026
+)
+, in one case on 80 samples 
+(
+Wu et al., 2026
+)
+. We found no benchmark in Table 
+1
+ that reports false-accept and false-reject rates for its final scoring mechanism, or that tests it on paraphrased correct answers and plausible wrong ones.
+
+Environmental Reproducibility.
+
+All sixteen benchmarks evaluate against live services. GAIA’s authors call their plugin results an oracle estimate that is not easily reproducible; MARCA depends on a paid search and scraping API and on checklists computed at evaluation time; GAIA-v2-LILT acknowledges that it does not test whether its search API can retrieve the required evidence; and LiveNewsBench notes that its results through official search APIs are “not a fair, controlled comparison.” Frozen environments exist elsewhere: WebArena self-hosts its websites 
+(
+Zhou et al., 2024
+)
+ and BrowseComp-Plus fixes the retrieval corpus of BrowseComp 
+(
+Chen et al., 2026
+)
+. 
+EvidenceQuest
+ applies the same idea to an entire tool chain (search, page fetching and four structured APIs) and combines it with deterministic grading and measured tool dependence.
+
+3 
+Building EvidenceQuest
+
+EvidenceQuest
+ contains 120 tasks, each a question in pt-BR with a single numeric answer. We describe its construction along the four criteria.
+
+3.1 
+Capability Isolation: Task Weaving
+
+An agentic task should require a loop of perception, reasoning and action. 
+Task Weaving
+ builds such tasks under three invariants. 
+Evidence first
+: a task starts from a source that a reviewer can cite and re-check. 
+A chain, not a lookup
+: the answer is never available on a single page, and each hop produces the input of the next. 
+Provenance travels with the task
+: every task carries a 
+sources
+ list with one URL and one note per hop (2–8 per task), which is never shown to the agent.
+
+Authors combine five techniques: 
+multi-hop-retrieval
+, 
+filter-and-intersect
+ (identify an entity by ranking or filtering a table), 
+temporal-snapshot
+ (a value tied to a date or census), 
+extract-obscure-fact
+ and 
+retrieve-calculate
+ (combine retrieved values in an arithmetic expression). The resulting tasks fall into six families. Three ask for one value behind an identification step: a person’s birthplace (A), the municipality of a landmark (B), or the top of a ranking over a statistical table (C). Three combine two or three retrieved operands in an expression: population and area (D), bibliographic fields (E), and municipal GDP components (F). Appendix 
+B
+ gives examples.
+
+Sources.
+
+All evidence comes from four families: the Brazilian statistics agency IBGE (62% of source entries), Portuguese Wikipedia (30%), Crossref (8%) and arXiv (
+1%). They are public, archival and unlikely to disappear, which keeps the tasks verifiable for years. The same properties make them part of every training corpus, so we cannot assume that any fact is unknown to a model.
+
+Measure, remove, rebuild.
+
+Our first tasks imitated SimpleQA 
+(
+Wei et al., 2024
+)
+, with obscure facts drawn mostly from Wikipedia, and frontier models answered almost 90% of them without tools, showing that this intuition about obscurity proved to be a poor standalone guiding principle. We therefore adopted a loop. Each candidate task is probed closed-book on a frontier model–in this case, DeepSeek-V4.1-Flash 
+(
+DeepSeek, 2026
+)
+–with at least two attempts; a task solved once is rejected and rebuilt in a harder form. Twelve authoring rules distilled from these rounds (Appendix 
+B
+) raise the cost of recall: never state a value or name an entity that the answer depends on, treat headline census figures and municipal areas as memorized, prefer non-headline variables with large value spaces, join facts from domains that are not stored together, and make every expression depend on each operand. The rules lower the odds of a leak without ruling it out, which is why we report closed-book results (§
+4.2
+).
+
+3.2 
+Evaluation Verifiability
+
+Every prompt ends with an explicit format instruction, in the spirit of the verifiable instructions of IFEval 
+(
+Zhou et al., 2023
+)
+, for example: “
+Answer only with the integer number of inhabitants, without a thousands separator and without other words.
+” The expected outcome is therefore a single short value, and scoring needs no interpretation.
+
+The grader is a pure function of the agent’s final answer and the task’s answer specification (a type, and optionally aliases, units and tolerances). It normalizes case, accents, whitespace and numeric separators under pt-BR conventions, parses the answer according to its type, and compares it with the gold value; it never matches substrings, and it rejects answers that contain more than one independent number. No model is involved, so every verdict can be recomputed from the stored traces. Verifiability also covers the ground truth: because each hop has a recorded source that the harness’s own tools can reach, a human or an agent can re-derive any gold answer.
+
+3.3 
+Grader Reliability
+
+A deterministic grader is reproducible, but it is only useful if it is also correct. LLM judges are popular precisely because string matching fails on correct answers that are phrased differently. We address this from both sides: tasks are written so that the answer has one canonical form, and the grader was validated empirically.
+
+Human audit.
+
+We sampled 300 graded answers from the runs of ten open-weight models, balanced between 150 graded 
+success
+ and 150 graded 
+fail
+. Two reviewers independently checked, for each one, whether the cited sources support the gold answer and whether the grader’s verdict is correct; a third adjudicated disagreements. The reviewers agreed on 299 of 300 samples (Gwet’s AC1 
+; 
+Gwet, 2008
+). The grader’s verdict was upheld on 297 samples, an agreement of 0.990 (95% Wilson interval 0.971–0.997; 
+Wilson, 1927
+). No rejection was mistaken (0/150; upper bound 0.025). The three false accepts were one harness bug, in which runs that ended without an answer kept a 
+success
+ status; it has since been fixed. The audit also exposed one task whose ground truth was not supported by its sources, which we replaced.
+
+Synthetic probe.
+
+To isolate the grader from models and tasks, we wrote 350 cases, 50 for each of the seven answer types that the grader implements: 25 correct answers in a legitimate surface form and 25 near misses. The grader rejected 174 of 175 wrong answers. For the two numeric types, sensitivity is 0.94 and specificity 0.98; for the five textual types, 0.84 and 1.00. Almost all errors are correct answers refused because of formatting (a trailing qualifier, a bulleted list), so reported accuracies are, if anything, lower bounds. These results are the reason why the released tasks are numeric: numeric answers vary only in representation, which a parser can model, whereas textual answers vary in ways that need judgment. We consider non-numeric answers feasible when they can be expressed in a standard form, and leave them to future versions (Appendix 
+C
+).
+
+3.4 
+Environmental Reproducibility
+
+The search backend is a confounder.
+
+In an early experiment we ran one model on 100 tasks twice, changing only the search provider. Accuracy was 75% with the free DuckDuckGo backend and 90% with Google through a paid API; 29% of DuckDuckGo searches returned nothing, against 1% for Google, and tasks that needed no search were unaffected (Appendix 
+D
+). A paid API would have removed the problem for us and created one for others: it makes participation depend on budget. We first hardened the free path, with a Wikipedia tool that recovers from near-miss titles and with structured tools for IBGE, Crossref and arXiv, so that every task can be solved without general web search. This reduced the dependence on the search engine but could not remove it.
+
+A frozen snapshot.
+
+We therefore froze the environment. In local mode, every tool that touches the network is answered by a mock API server from a versioned snapshot (8,977 items, built on 2026-11-06). The snapshot holds the gold sources of every task, 5–10 near-miss confounders per source, and the relevant IBGE tables in full for all 5,570 municipalities. The server never sees a task identifier; exact keys such as URLs and DOIs are canonicalised and looked up, and free-text queries are ranked with BM25 
+(
+Robertson and Zaragoza, 2009
+)
+ under a fixed tokenizer and tie-breaking rule. Tool names, arguments, output formats and error messages are identical in both modes, and a verification command replays every source of every task through the standard tools with the network blocked. The snapshot is a closed world: a page outside it does not exist. We quantify what this changes in §
+4.3
+. The snapshot is released with the benchmark, so every participant runs in the same environment.
+
+3.5 
+The Harness
+
+The harness wraps a code-acting agent 
+(
+Wang et al., 2024b
+)
+ from 
+smolagents
+ 
+(
+Roucher et al., 2025
+)
+: at each step the model writes a thought and a Python block, the block runs in a sandbox in which tools are functions, and the printed output becomes the next observation, for at most 
+ steps. Agents have seven retrieval tools (
+web_search
+, 
+visit_webpage
+, 
+wikipedia_search
+, 
+arxiv_search
+, 
+crossref_search
+, 
+ibge_municipios
+, 
+ibge_dados
+) and three tools that read stored outputs.
+
+Two design goals shaped it. For 
+reproducibility
+, every run records the model and decoding configuration, the tool set, hashes of the dataset and the system prompt, the environment and the snapshot hash; a run cannot be resumed against a different snapshot, and full traces are kept for every step. For 
+flexibility
+, one command-line switch moves between the live and local environments, and others control the backend (API, Transformers or vLLM; 
+Kwon et al., 2023
+), sampling, reasoning mode, planning, the tool set (down to a closed-book mode with no retrieval tools) and the context budget. Because multi-hop tasks fail when early evidence is evicted, the harness trims the context oldest-first while protecting the task and the latest steps, writes evicted messages to a memory file that the agent can search, and spills oversized tool outputs to files (Appendix 
+E
+).
+
+4 
+Experiments and Results
+
+We report four studies on the same 120 tasks. The primary metric is 
+answer accuracy
+, the mean per-task success rate; with three attempts we also report pass@3 (solved at least once) and pass
+3 (solved every time). Since the local environment contributes no variance, repeated attempts measure only the effect of sampling (temperature and top-
+). Unless noted, agents have 20 steps, a planning step and the full tool set, and models use their default decoding parameters. Paired comparisons use exact McNemar tests 
+(
+McNemar, 1947
+)
+ with Holm correction 
+(
+Holm, 1979
+)
+. Appendices 
+F
+–
+I
+ contain the complete tables.
+
+4.1 
+Main Results
+
+Model
+
+Acc.
+
+P@3
+
+P
+3
+
+CB
+
+DeepSeek-V4.1-Flash
+
+A
+
+99.2
+
+100.0
+
+97.5
+
+0.8
+
+Qwen3.8-27B
+
+O
+
+99.2
+
+99.2
+
+99.2
+
+0.0
+
+GLM-5.3-Flash
+
+A
+
+97.2
+
+100.0
+
+92.5
+
+–
+
+GPT-6-Luna
+
+A
+
+94.7
+
+100.0
+
+85.0
+
+12.5
+
+Qwen3.6-35B-A3B
+
+O
+
+94.2
+
+94.2
+
+94.2
+
+0.0
+
+Mistral-Small-1126
+
+A
+
+81.4
+
+90.8
+
+68.3
+
+0.0
+
+Qwen3.5-4B
+
+O
+
+78.3
+
+78.3
+
+78.3
+
+0.0
+
+Tucano3-35B-A3B-Think
+
+O
+
+76.7
+
+77.5
+
+75.8
+
+–
+
+S5-Nano
+
+O
+
+75.0
+
+76.7
+
+74.2
+
+–
+
+Tucano3-35B-A3B-Instruct
+
+O
+
+67.5
+
+68.3
+
+66.7
+
+–
+
+GPT-5.4-Nano
+
+A
+
+53.6
+
+86.7
+
+22.5
+
+0.0
+
+LFM2.5-24B-A2B
+
+O
+
+48.6
+
+49.2
+
+48.3
+
+0.0
+
+Tucano3-4B-Instruct
+
+O
+
+34.4
+
+45.0
+
+24.2
+
+–
+
+Qwen3-4B
+
+O
+
+33.6
+
+38.3
+
+28.3
+
+0.0
+
+Tucano3-4B-Think
+
+O
+
+21.1
+
+30.8
+
+11.7
+
+–
+
+Qwen3.5-2B
+
+O
+
+17.5
+
+17.5
+
+17.5
+
+–
+
+lumi-4B
+
+O
+
+15.8
+
+15.8
+
+15.8
+
+–
+
+Qwen3-1.7B
+
+O
+
+12.5
+
+18.3
+
+8.3
+
+–
+
+Tucano3-1.5B-Instruct
+
+O
+
+5.3
+
+8.3
+
+2.5
+
+–
+
+Qwen3.5-0.8B
+
+O
+
+5.0
+
+5.0
+
+5.0
+
+–
+
+Tucano3-1.5B-Think
+
+O
+
+3.6
+
+7.5
+
+0.8
+
+–
+
+AMALIA-9B-0626-DPO
+
+O
+
+1.7
+
+3.3
+
+0.0
+
+–
+
+Tucano3-0.5B-Instruct
+
+O
+
+0.8
+
+1.7
+
+0.0
+
+–
+
+Qwen3-0.6B
+
+O
+
+0.3
+
+0.8
+
+0.0
+
+–
+
+Tucano3-0.5B-Think
+
+O
+
+0.0
+
+0.0
+
+0.0
+
+–
+
+Gemma-3-Gaia-PT-BR-4B
+
+O
+
+0.0
+
+0.0
+
+0.0
+
+–
+
+Table 2: 
+Main results in the local environment (120 tasks 
+ 3 attempts; all values in %). 
+Acc.
+: answer accuracy, the mean per-task success rate. 
+P@3
+: solved in at least one attempt. 
+P
+3
+: solved in all three. 
+CB
+: closed-book accuracy of the same model (“–”: not run). A: API model; O: open-weight model served with vLLM. Rules separate the six tiers found by a paired task bootstrap.
+
+Table 
+2
+ shows 26 models, each attempting every task three times in the local environment (9,360 attempts): 21 open-weight models from 0.5B to 35B parameters and five API models from four providers. The open-weight pool covers Qwen3 
+(
+Yang et al., 2025
+)
+, Qwen3.5 
+(
+Qwen Team, 2026a
+)
+, Qwen3.6 and Qwen3.8 
+(
+Qwen Team, 2026b
+)
+, LFM2.5 
+(
+Liquid AI, 2026
+)
+ and five Portuguese-adapted lines 
+(
+Corrêa et al., 2026
+; 
+Maritaca AI, 2026
+; 
+Camilo-Junior et al., 2025
+; 
+Simplício et al., 2026
+; 
+CEIA/UFG Team, 2026
+, Tucano3, S5-Nano, GAIA, AMALIA and lumi;)
+. The API models come from OpenAI 
+(
+OpenAI, 2026b
+; 
+OpenAI, 2026a
+)
+, DeepSeek 
+(
+DeepSeek, 2026
+)
+, Z.ai 
+(
+Z.ai, 2026
+)
+ and Mistral 
+(
+Mistral AI, 2026
+)
+.
+
+The benchmark resolves the whole capability range.
+
+Scores run from 0% to 99.2%. A paired bootstrap over tasks separates 293 of the 325 model pairs (90%) at the 95% level and yields six tiers; even among the five models above 94%, half of the pairs are separable. Every task is solved by at least 5 and at most 19 of the 26 models, and each is solved more often by stronger models (median correlation between solving a task and model accuracy 
+, minimum 0.53), so no task is dead weight.
+
+Scaling is clean, and size is not everything.
+
+Accuracy rises monotonically with size in every family with at least three sizes (e.g., Qwen3.5: 5.0%, 17.5% and 78.3% at 0.8B, 2B and 4B) and with generation at fixed size (Qwen3-4B 33.6%, Qwen3.5-4B 78.3%). An open-weight 27B model ties the best API model. At 4B parameters, however, scores span 0% to 78.3%. Most Portuguese-adapted models in our pool score far below the best multilingual model of their size: language adaptation alone does not produce agentic competence, which a pt-BR agent benchmark makes visible.
+
+Composition separates the tiers.
+
+Top models keep at least 90% on the expression families D–F, whereas mid-tier models collapse on them (S5-Nano: 90% on single-value tasks, 44% on expressions; LFM2.5-24B-A2B: 61% and 23%). Combining evidence across hops is the skill that distinguishes models once single retrievals are mastered.
+
+Capability and reliability differ.
+
+For API models, aggregate accuracy moves by at most 4.2 pp between attempts, yet GPT-5.4-Nano solves 86.7% of tasks at least once and only 22.5% every time. The gap between pass@3 and pass
+3 is a measure of reliability that a single run cannot give.
+
+Runs replay exactly.
+
+For ten open-weight models, the three attempts at a task issued identical sequences of tool calls and received identical observations on 85% to 100% of tasks (120/120 for Qwen3.8-27B and Qwen3.5-4B). Trajectories of up to twenty steps can repeat only if every observation repeats, which is direct evidence that the environment is deterministic. For these models, sampling under the serving defaults did not change the trajectory; where attempts differ, as for the API models, the difference is the effect of sampling alone.
+
+Figure 2: 
+Three highlight results. (a) Accuracy of the same model without retrieval tools and with them. (b) Accuracy in the live and local environments for ten models; diamonds mark live runs whose web search was degraded. (c) Accuracy with reasoning off (dot) and on (arrowhead) for thirteen model pairs.
+
+4.2 
+Closed-Book: What Models Remember
+
+We ran thirteen models with the retrieval tools removed, leaving only the Python sandbox, and with planning disabled (1,560 attempts).
+1
+1
+
+1
+
+              
+              
+              
+            After this ablation we made some tasks harder, to make the set more resilient to parametric recall. Budget constraints (API credits and local compute) did not allow us to repeat the ablation on the final task file, so the numbers in this section describe the revision that preceded it.
+ Pooled accuracy is 2.7% (42/1,560; 95% interval 2.0–3.6). The best model, GPT-6.1-Sol, reaches 13.3%; eight models solve nothing; and 81% of tasks resist all thirteen. The same models score 33.6% to 99.2% with tools (Figure 
+2
+a).
+
+Where the leaks are.
+
+Of the 42 correct answers, 37 come from the single-value families, whose hinge is one census figure behind an identification step. Expressions are almost untouched (5 of 507 attempts) and no model solved a GDP task (0/156); among the operands that models wrote into their code, no GDP value was exact (0/29). Frontier models hold a 
+fuzzy
+ copy of the statistics: on single-value tasks their median relative error is 3.4% and 58% of their answers are within 5% of the truth, but only 11% are exact. Exact-match grading on integers is what keeps these tasks hard, and what a tolerant judge would give away. The strongest closed-book models belong to families used in our construction-time probes (GPT-6, DeepSeek-V4; 
+DeepSeek-AI, 2026
+) and still solve 7.5–13.3%, which confirms that a few probe attempts under-report leakage.
+
+Three ways of coping with missing evidence.
+
+The GPT-6 and DeepSeek models 
+answer from memory
+, usually in one step. Some models 
+abstain
+: GPT-6.1-Terra declines on 86% of tasks, and this abstention is calibrated (the other two strong models solved none of the 27 tasks on which GPT-6.1-Sol abstained). The remaining models 
+search for tools and then fabricate
+. In 86–100% of attempts they call retrieval tools that do not exist in this setting, and when the calls fail several try to reach the network directly: such sandbox-escape attempts occur in 52% of the attempts of Qwen3.6-35B-A3B and 44% of those of Mistral-Medium. None obtained network access, although one model’s systematic probing exposed a weakness of the interpreter that we report in the Ethics Statement. Once retrieval fails, the gap is filled with invented data: Mistral-Medium labels values as hypothetical or simulated in 50% of its attempts and then returns the result without caveat. Across the nine models, 52% of attempts state explicitly that the model lacks access, and 67% of those still end with a numeric answer.
+
+4.3 
+Live vs. Local: Whose Failure Is It?
+
+We ran ten models once in each environment with identical settings (1,200 paired attempts; Figure 
+2
+b).
+
+Local scores are a good proxy.
+
+Model accuracies in the two environments correlate at Pearson 
+ (Spearman 
+) and all four tiers keep their members. Pooled accuracy is 45.7% live and 48.9% local, a gap of 3.2 pp (
+) that comes entirely from degraded live runs: on the five runs with healthy live search the two environments agree exactly (56.8% in both; 
+).
+
+The live web failed half the time.
+
+Web search was degraded in five of the ten live runs, in three ways: transport timeouts (1,097 in total), empty result lists (1,015) and lists of irrelevant pages.
+2
+2
+
+2
+
+                
+                
+                
+              Multiple other runs were aborted during pre-flight checks due to the live API endpoints not replying with enough reliability.
+ The outage that hit Qwen3.5-4B accounts for its whole 15.0 pp deficit: on the 53 attempts with working search the environments agree within three tasks, and on the 67 without it the live run loses 15 more tasks and hits the step limit three times as often. S5-Nano went through the same outage almost unharmed by falling back to the Wikipedia and IBGE tools, so the damage of an outage depends on the model, which rules out a uniform correction.
+
+A silent failure.
+
+During one live run the search engine answered every query with well-formed lists of unrelated pages (94% of 940 judged result lists, against 0% locally). Transport-level health counters barely register this. The model repeated its queries until the step limit and scored 0/120. In the local environment it scores 11.7%, the only significant change after correction (Holm 
+). Without the local run, its live score would read as total model failure.
+
+Model-side failures reproduce.
+
+Across the ten models, the step-limit rate, the code-error rate and the repeated-action rate correlate at 
+ between environments. Two models at the floor fail identically in both (one cannot write runnable code; the other parses tool output by hand), which shows that the environment is not to blame. The local mode thus works in both directions: it clears the model in one case and the environment in the other.
+
+What the closed world costs.
+
+The snapshot can lack a shortcut that the open web offers. One task is solved live by three models from a search snippet that names the answer, and is not solved by them locally, where the intended path through the structured tool still works. One model loses eight tasks of the ranking family locally because it searches instead of querying that tool. Local mode therefore rewards using authoritative tools as intended slightly more than the live web does, a difference we consider acceptable and document in Appendix 
+G
+.
+
+4.4 
+Does Reasoning Help the Agent?
+
+We ran thirteen model pairs with reasoning off and on: nine hybrid models that toggle it, and four Tucano3 sizes whose instruct and reasoning variants are separate checkpoints (Figure 
+2
+c).
+
+Reasoning made the agents worse. Pooled over the hybrid models, accuracy falls from 47.1% to 39.8% (
+ pp; 127 tasks lost, 48 gained; 
+), and eleven of thirteen pairs lose or tie; only S5-Nano changes significantly on its own (
+ pp). The loss does not come from worse decisions. On the 597 tasks where the reasoning attempt produced no broken step, the two modes solve almost the same number (348 and 338; 
+). It comes from steps that end without an executable action: between 0% and 95% of steps with reasoning on, against at most 2% with it off for all but the two smallest models. Either the reasoning exhausts the per-step token budget, or it closes and the model writes its action without opening the code block; in 18 failed attempts such an unparsed output already contained the correct answer. Accuracy loss tracks this rate, and the three models that keep it at 0–2% are the three that do not lose accuracy. Doubling the budget rarely helps: of 363 steps that passed 8,192 tokens, 344 ran on to 16,384 without finishing. Reasoning also raised total agent time from 40 to 256 hours and output tokens sevenfold.
+
+5 
+Discussion and Conclusion
+
+What the four criteria buy.
+
+Each criterion removed a specific confound from our own results. Without the closed-book runs, we would not know that frontier models sit within 5% of many answers, nor that exact matching is what protects those tasks. Without a validated deterministic grader, a 99% score and a 13% closed-book score would both carry an unknown judge error. Without the snapshot, one model’s 15-point deficit and another’s 0% would have been reported as model properties. Without exact replay, the reasoning study could not separate a format failure from sampling variance.
+
+Lessons for benchmark builders.
+
+Three findings generalize beyond our tasks. (i) Closed-book resistance cannot be designed; it can only be measured, repeatedly, on several model families and with several attempts. (ii) Live search fails silently and unevenly, so a live leaderboard partly ranks the days on which models were run. (iii) Human verification of data says nothing about the grader; the two must be validated separately, and a restricted answer space is a cheap way to make the grader verifiable.
+
+Limitations
+
+Saturation at the frontier.
+
+Five models exceed 94% and two reach 99.2%. Like other recent benchmarks 
+(
+Chang et al., 2025
+; 
+White et al., 2025
+; 
+Chollet et al., 2025
+)
+, the current version no longer separates the strongest systems, although it still resolves the rest of the range and exposes failure modes at every level. The expression families show how difficulty can be raised, but we have not yet built and validated a harder set. At its current form, 
+EvidenceQuest
+ aims to be a measurement that developers of small and open models can trust and reproduce, and a template whose difficulty can be raised by weaving more hops and operands.
+
+Numeric answers only.
+
+All 120 answers are integers or floats, a choice that follows from where our grader is most reliable. The benchmark therefore does not cover tasks whose natural answer is an entity, a list or free text, and the grader’s textual types are validated only on synthetic cases.
+
+Narrow sources, one language, small size.
+
+Evidence comes from four source families dominated by Brazilian municipal statistics, the tasks are in pt-BR, and there are 120 of them, which gives wide confidence intervals for single runs (about 
+ points at 50%). Results may not transfer to other domains, languages or interaction modes such as GUI browsing.
+
+Residual leakage and filtering bias.
+
+Closed-book accuracy is low but not zero, and leaked values will increase with future models. Tasks were filtered with probes on specific model families, which makes the benchmark harder for those families than for unrelated ones. The closed-book study was run before some tasks were made harder in response to it, and budget constraints kept us from repeating it; its numbers therefore describe the earlier revision, and the resistance of the final set is expected, but not measured, to be at least as high.
+
+A closed world.
+
+The local environment has no pages beyond its snapshot, never returns an empty result list, and does not reproduce transient failures. It slightly favors agents that use the structured tools. It also fixes the evidence at one date, whereas agencies revise some series; gold answers must be re-verified before each release.
+
+Protocol.
+
+One agent scaffold, one prompt and a 20-step limit were used throughout. Repeated attempts were run only to measure the effect of sampling (temperature and top-
+) under each backend’s defaults; for most open-weight models the three attempts coincide, so they say nothing about variance under other decoding settings. Per-step token budgets differed between models with different context windows. The reasoning study covers small and mid-sized open models and may not hold for frontier reasoning models that have tunable reasoning budgets (e.g., 
+low
+, 
+m
+, 
+max
+, etc.). The grader audit sampled answers from open-weight models only, and excluded attempts that ended without a final answer.
+
+Ethics Statement
+
+Data and licenses.
+
+All tasks are built from public sources: official statistics (open public data), Wikipedia (CC BY-SA 4.0), and Crossref and arXiv metadata (CC0). Tasks that mention people refer to public figures and to facts stated in their encyclopedia entries. The snapshot redistributes third-party web pages as captured, with their URLs, solely to make evaluation reproducible; these pages remain under their owners’ terms, and we provide a takedown procedure. Tasks and code are released under Apache 2.0.
+
+Human review.
+
+The grader audit followed a written protocol (Appendix 
+C
+). The two independent reviewers were invited contributors, and the adjudicator was the first author.
+
+Agent behavior.
+
+In the closed-book setting, several models attempted to leave the Python sandbox when retrieval tools were unavailable. No attempt obtained network access. One model found that format-string attribute traversal reaches interpreter internals in the sandbox we used; we report this so that others who run untrusted model-written code apply additional isolation, and we recommend running the harness inside a container without network access in local mode. The same runs show models presenting fabricated figures as answers, a risk for any deployment in which retrieval can fail silently.
+
+Broader impact.
+
+A benchmark that runs offline, on free tools and without a paid judge lowers the cost of participating in agent evaluation, which matters for groups working on smaller models and on languages other than English. A frozen snapshot can also leak into training data; it is released under pinned revisions, so that results can be tied to a version and contamination can be dated.
+
+Acknowledgments
+
+Polyglot is a project funded by:
+
+•
+
+The German Federal Ministry of Education and Research (BMBF) and the Ministry of Culture and Science of the State of North Rhine-Westphalia (MWK) as part of TRA Sustainable Futures (University of Bonn) and the Excellence Strategy of the federal and state governments.
+
+•
+
+The German Federal Ministry of Research, Technology and Space (BMFTR) through the AI Methods Verbundprojekt SciLiTERA.
+
+•
+
+The State of North Rhine-Westphalia as part of the Lamarr Institute for Machine Learning and Artificial Intelligence.
+
+We also gratefully acknowledge access to the Marvin and Bender clusters, hosted by the University of Bonn, and maintained by the university’s High Performance Computing Team. We also appreciate the support team that maintains the Bonn Analysis Facility (BAF) for its constant support and maintenance of the infrastructure we all share.
+
+In addition to these local computing resources, we gratefully acknowledge the Gauss Centre for Supercomputing e.V. (www.gauss-centre.eu) for funding this project by providing computing time on the GCS Supercomputer JUPITER Booster at the Jülich Supercomputing Centre.
+
+Aniket Sen also acknowledges DFG funding under CRC 1639 NuMeriQS (Project No. 511713970).
+
+References
+
+Aji 
+et al.
+ (2026)
+
+A. F. Aji, F. R. Ramadhan, Z. M. K. Zuhri, S. H. E. Han, R. Diandaru, Q. Cui, J. C. B. Cruz, B. Chandana, P. Chomphooyod, A. Attia, J. Mansurov, E. Villa-Cueva, C. D. Nguyen, I. Turganov, M. Wu, P. Limkonchotiwat, and I. Nikishina
+
+HyperBrowseComp: a multilingual and multimodal stress test for web-browsing agents
+.
+
+arXiv preprint arXiv:2610.03574
+.
+
+Cited by: 
+item HyperBrowseComp (
+                    , 
+                  ).
+,
+
+item HyperBrowseComp (
+                    , 
+                  ).
+,
+
+§2
+,
+
+Table 1
+.
+
+Almeida 
+et al.
+ (2026)
+
+T. S. Almeida, G. K. Bonás, R. Pires, C. Larcher, M. Piau, H. Abonizio, R. Malaquias Junior, R. Nogueira, and T. Laitz
+
+MARCA: a checklist-based benchmark for multilingual web search
+.
+
+In 
+Brazilian Conference on Intelligent Systems
+,
+
+pp. 460–472
+.
+
+Cited by: 
+§A.1
+,
+
+§2
+,
+
+Table 1
+.
+
+Camilo-Junior 
+et al.
+ (2025)
+
+C. G. Camilo-Junior, S. S. T. Oliveira, L. A. Pereira, M. Amadeus, R. Scotti, D. Fazzioni, A. M. A. Novais, and S. A. A. Jordão
+
+GAIA: an open language model for Brazilian Portuguese
+.
+
+Note: 
+https://huggingface.co/CEIA-UFG/Gemma-3-Gaia-PT-BR-4b-it
+
+Cited by: 
+Table 26
+,
+
+§4.1
+.
+
+CEIA/UFG Team (2026)
+
+CEIA/UFG Team
+
+Lumi 4B
+.
+
+Note: 
+https://huggingface.co/ceia-research/lumi-4b
+
+Cited by: 
+Table 26
+,
+
+§4.1
+.
+
+Chang 
+et al.
+ (2025)
+
+T. A. Chang, C. Arnett, A. Sadallah, A. Eldesokey, A. Kashar, 
+et al.
+
+Global PIQA: evaluating commonsense reasoning across 100+ languages and cultures
+.
+
+arXiv preprint arXiv:2510.24081
+.
+
+Cited by: 
+Saturation at the frontier.
+.
+
+Chen 
+et al.
+ (2026)
+
+Z. Chen, X. Ma, S. Zhuang, P. Nie, K. Zou, S. Sharifymoghaddam, A. Liu, J. Green, K. Patel, R. Meng, M. Su, Y. Li, H. Hong, X. Shi, X. Liu, H. Oyarhoseini, N. Thakur, C. Zhang, L. Gao, W. Chen, and J. Lin
+
+BrowseComp-Plus: a fair and disentangled evaluation benchmark for deep search agents
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+Chollet 
+et al.
+ (2025)
+
+F. Chollet, M. Knoop, G. Kamradt, B. Landers, and H. Pinkard
+
+ARC-AGI-2: a new challenge for frontier AI reasoning systems
+.
+
+arXiv preprint arXiv:2505.11831
+.
+
+Cited by: 
+Saturation at the frontier.
+.
+
+Cohen (1960)
+
+J. Cohen
+
+A coefficient of agreement for nominal scales
+.
+
+Educational and Psychological Measurement
+ 
+20
+ (
+1
+), 
+pp. 37–46
+.
+
+External Links: 
+Document
+
+Cited by: 
+§C.2
+.
+
+Corrêa 
+et al.
+ (2026)
+
+N. K. Corrêa, A. Sen, and A. Höpfner
+
+Tucano 3-mendous: Even Better Open Source LLMs for Portuguese
+.
+
+Note: 
+https://hf.co/blog/Polygl0t/tucano3
+
+Cited by: 
+Table 26
+,
+
+§4.1
+.
+
+DeepSeek-AI (2026)
+
+DeepSeek-AI
+
+DeepSeek-V4: towards highly efficient million-token context intelligence
+.
+
+arXiv preprint arXiv:2606.19348
+.
+
+Cited by: 
+Table 26
+,
+
+§4.2
+.
+
+DeepSeek (2026)
+
+DeepSeek
+
+DeepSeek-V4.1-Flash: smarter, faster, more efficient
+.
+
+Note: 
+https://api-docs.deepseek.com/news/news260910
+
+Cited by: 
+Table 26
+,
+
+§3.1
+,
+
+§4.1
+.
+
+Du 
+et al.
+ (2026)
+
+M. Du, B. Xu, C. Zhu, X. Wang, and Z. Mao
+
+DeepResearch Bench: a comprehensive benchmark for deep research agents
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+item DeepResearch Bench (
+                    , 
+                  ).
+,
+
+item DeepResearch Bench (
+                    , 
+                  ).
+,
+
+§2
+,
+
+§2
+,
+
+Table 1
+.
+
+Feinstein and Cicchetti (1990)
+
+A. R. Feinstein and D. V. Cicchetti
+
+High agreement but low kappa: I. the problems of two paradoxes
+.
+
+Journal of Clinical Epidemiology
+ 
+43
+ (
+6
+), 
+pp. 543–549
+.
+
+External Links: 
+Document
+
+Cited by: 
+§C.2
+.
+
+Gou 
+et al.
+ (2025)
+
+B. Gou, Z. Huang, Y. Ning, Y. Gu, M. Lin, W. Qi, A. Kopanev, B. Yu, B. J. Gutiérrez, Y. Shu, C. H. Song, J. Wu, S. Chen, H. N. Moussa, T. Zhang, J. Xie, Y. Li, T. Xue, Z. Liao, K. Zhang, B. Zheng, Z. Cai, V. Rozgic, M. Ziyadi, H. Sun, and Y. Su
+
+Mind2Web 2: evaluating agentic search with agent-as-a-judge
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+38
+.
+
+Cited by: 
+item Mind2Web 2 (
+                    , 
+                  ).
+,
+
+item Mind2Web 2 (
+                    , 
+                  ).
+,
+
+§2
+,
+
+Table 1
+.
+
+Gwet (2008)
+
+K. L. Gwet
+
+Computing inter-rater reliability and its variance in the presence of high agreement
+.
+
+British Journal of Mathematical and Statistical Psychology
+ 
+61
+ (
+1
+), 
+pp. 29–48
+.
+
+External Links: 
+Document
+
+Cited by: 
+§C.2
+,
+
+§3.3
+.
+
+Holm (1979)
+
+S. Holm
+
+A simple sequentially rejective multiple test procedure
+.
+
+Scandinavian Journal of Statistics
+ 
+6
+ (
+2
+), 
+pp. 65–70
+.
+
+Cited by: 
+§4
+.
+
+Kim 
+et al.
+ (2026)
+
+Y. Kim, K. Uhlig, and J. Wuebker
+
+GAIA-v2-lilt: multilingual adaptation of agent benchmark beyond translation
+.
+
+In 
+Proceedings of the 1st Workshop on Multilinguality in the Era of Large Language Models (MeLLM 2026)
+,
+
+pp. 140–148
+.
+
+Cited by: 
+§A.1
+,
+
+§2
+,
+
+Table 1
+.
+
+Kwon 
+et al.
+ (2023)
+
+W. Kwon, Z. Li, S. Zhuang, Y. Sheng, L. Zheng, C. H. Yu, J. E. Gonzalez, H. Zhang, and I. Stoica
+
+Efficient memory management for large language model serving with PagedAttention
+.
+
+In 
+Proceedings of the 29th Symposium on Operating Systems Principles
+,
+
+pp. 611–626
+.
+
+External Links: 
+Document
+
+Cited by: 
+§3.5
+.
+
+Lee 
+et al.
+ (2026)
+
+N. Lee, D. Yoon, G. Son, G. Kim, D. Ko, J. Park, H. Yoo, J. Cho, J. Park, C. Lee, K. Jang, J. Kim, E. Kim, W. Cho, and S. Kim
+
+K-BrowseComp: a web browsing agent benchmark grounded in Korean contexts
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2026
+,
+
+External Links: 
+Document
+
+Cited by: 
+item K-BrowseComp (
+                    , 
+                  ).
+,
+
+item K-BrowseComp (
+                    , 
+                  ).
+,
+
+§2
+,
+
+Table 1
+.
+
+Li 
+et al.
+ (2026)
+
+R. Li, M. Du, B. Xu, C. Zhu, X. Wang, and Z. Mao
+
+DeepResearch Bench II: diagnosing deep research agents via rubrics from expert reports
+.
+
+arXiv preprint arXiv:2601.08536
+.
+
+Cited by: 
+item DeepResearch Bench II (
+                    , 
+                  ).
+,
+
+item DeepResearch Bench II (
+                    , 
+                  ).
+,
+
+§2
+,
+
+Table 1
+.
+
+Liquid AI (2026)
+
+Liquid AI
+
+LFM2.5-24B-A2B: built for fast on-device agents
+.
+
+Note: 
+https://www.liquid.ai/blog/lfm2-5-24b-a2b
+
+Cited by: 
+Table 26
+,
+
+§4.1
+.
+
+Maritaca AI (2026)
+
+Maritaca AI
+
+S5-nano
+.
+
+Note: 
+https://huggingface.co/maritaca-ai/S5-nano
+
+Cited by: 
+Table 26
+,
+
+§4.1
+.
+
+McNemar (1947)
+
+Q. McNemar
+
+Note on the sampling error of the difference between correlated proportions or percentages
+.
+
+Psychometrika
+ 
+12
+ (
+2
+), 
+pp. 153–157
+.
+
+External Links: 
+Document
+
+Cited by: 
+§4
+.
+
+Mialon 
+et al.
+ (2024)
+
+G. Mialon, C. Fourrier, T. Wolf, Y. LeCun, and T. Scialom
+
+Gaia: a benchmark for general ai assistants
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2024
+, 
+pp. 9025–9049
+.
+
+Cited by: 
+§A.1
+,
+
+§1
+,
+
+§2
+,
+
+Table 1
+.
+
+Mistral AI (2026)
+
+Mistral AI
+
+Mistral Small 4
+.
+
+Note: 
+https://docs.mistral.ai/models/mistral-small-4-0-26-03
+
+Cited by: 
+Table 26
+,
+
+§4.1
+.
+
+OpenAI (2026a)
+
+OpenAI
+
+Introducing GPT-5.4 mini and nano
+.
+
+Note: 
+https://openai.com/index/introducing-gpt-5-4-mini-and-nano/
+
+Cited by: 
+Table 26
+,
+
+§4.1
+.
+
+OpenAI (2026b)
+
+OpenAI
+
+Introducing GPT-6 Sol and Luna
+.
+
+Note: 
+https://openai.com/index/introducing-gpt-6-sol-and-luna/
+
+Cited by: 
+Table 26
+,
+
+§4.1
+.
+
+Panickssery 
+et al.
+ (2024)
+
+A. Panickssery, S. R. Bowman, and S. Feng
+
+LLM evaluators recognize and favor their own generations
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+37
+.
+
+Cited by: 
+§1
+.
+
+Pham 
+et al.
+ (2026)
+
+T. Pham, N. Nguyen, P. Zunjare, W. Chen, Y. Tseng, and T. Vu
+
+SealQA: raising the bar for reasoning in search-augmented language models
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+item SealQA (
+                    , 
+                  ).
+,
+
+item SealQA (
+                    , 
+                  ).
+,
+
+§2
+,
+
+Table 1
+.
+
+Qwen Team (2026a)
+
+Qwen Team
+
+Qwen3.5: towards native multimodal agents
+.
+
+Note: 
+https://www.alibabacloud.com/blog/602894
+
+Cited by: 
+Table 26
+,
+
+§4.1
+.
+
+Qwen Team (2026b)
+
+Qwen Team
+
+Qwen3.8: official repository of the Qwen3.5, Qwen3.6 and Qwen3.8 open model series
+.
+
+Note: 
+https://github.com/QwenLM/Qwen3.8
+
+Cited by: 
+Table 26
+,
+
+§4.1
+.
+
+Robertson and Zaragoza (2009)
+
+S. Robertson and H. Zaragoza
+
+The probabilistic relevance framework: BM25 and beyond
+.
+
+Foundations and Trends in Information Retrieval
+ 
+3
+ (
+4
+), 
+pp. 333–389
+.
+
+External Links: 
+Document
+
+Cited by: 
+§3.4
+.
+
+Roucher 
+et al.
+ (2025)
+
+A. Roucher, A. Villanova del Moral, T. Wolf, M. Sbih, and C. Fourrier
+
+smolagents: a smol library to build great agentic systems
+.
+
+Note: 
+https://github.com/huggingface/smolagents
+
+Cited by: 
+§3.5
+.
+
+Sainz 
+et al.
+ (2023)
+
+O. Sainz, J. A. Campos, I. García-Ferrero, J. Etxaniz, O. Lopez de Lacalle, and E. Agirre
+
+NLP evaluation in trouble: on the need to measure LLM data contamination for each benchmark
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2023
+,
+
+pp. 10776–10787
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+Simplício 
+et al.
+ (2026)
+
+A. Simplício, G. Vinagre, M. M. Ramos, D. Tavares, R. Ferreira, G. Attanasio, D. M. Alves, I. Calvo, I. Vieira, R. Guerra, J. Furtado, B. Canaverde, I. Paulo, V. Ramos, D. Glória-Silva, M. Faria, M. Treviso, D. Gomes, P. Gomes, D. Semedo, A. Martins, and J. Magalhães
+
+AMALIA: a fully open large language model for European Portuguese
+.
+
+In 
+Proceedings of the 17th International Conference on Computational Processing of Portuguese (PROPOR 2026) - Vol. 1
+,
+
+Salvador, Brazil
+, 
+pp. 380–391
+.
+
+Cited by: 
+Table 26
+,
+
+§4.1
+.
+
+Thakur 
+et al.
+ (2024)
+
+A. S. Thakur, K. Choudhary, V. S. Ramayapally, S. Vaidyanathan, and D. Hupkes
+
+Judging the judges: evaluating alignment and vulnerabilities in LLMs-as-judges
+.
+
+arXiv preprint arXiv:2406.12624
+.
+
+Cited by: 
+§1
+.
+
+Wang 
+et al.
+ (2024a)
+
+P. Wang, L. Li, L. Chen, Z. Cai, D. Zhu, B. Lin, Y. Cao, L. Kong, Q. Liu, T. Liu, and Z. Sui
+
+Large language models are not fair evaluators
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 15474–15492
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+Wang 
+et al.
+ (2024b)
+
+X. Wang, Y. Chen, L. Yuan, Y. Zhang, Y. Li, H. Peng, and H. Ji
+
+Executable code actions elicit better LLM agents
+.
+
+In 
+Proceedings of the 41st International Conference on Machine Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+235
+.
+
+Cited by: 
+§3.5
+.
+
+Wang 
+et al.
+ (2026)
+
+Y. Wang, J. Wang, L. Huang, X. Zeng, and F. Meng
+
+EvoBrowseComp: benchmarking search agents on evolving knowledge
+.
+
+arXiv preprint arXiv:2606.13120
+.
+
+Cited by: 
+item EvoBrowseComp (
+                    , 
+                  ).
+,
+
+item EvoBrowseComp (
+                    , 
+                  ).
+,
+
+Table 1
+.
+
+Wei 
+et al.
+ (2024)
+
+J. Wei, N. Karina, H. W. Chung, Y. J. Jiao, S. Papay, A. Glaese, J. Schulman, and W. Fedus
+
+Measuring short-form factuality in large language models
+.
+
+arXiv preprint arXiv:2411.04368
+.
+
+Cited by: 
+§2
+,
+
+§3.1
+.
+
+Wei 
+et al.
+ (2025)
+
+J. Wei, Z. Sun, S. Papay, S. McKinney, J. Han, I. Fulford, H. W. Chung, A. T. Passos, W. Fedus, and A. Glaese
+
+BrowseComp: a simple yet challenging benchmark for browsing agents
+.
+
+arXiv preprint arXiv:2504.12516
+.
+
+Cited by: 
+item BrowseComp (
+                    , 
+                  ).
+,
+
+item BrowseComp (
+                    , 
+                  ).
+,
+
+§2
+,
+
+Table 1
+.
+
+White 
+et al.
+ (2025)
+
+C. White, S. Dooley, M. Roberts, A. Pal, B. Feuer, S. Jain, R. Shwartz-Ziv, N. Jain, K. Saifullah, S. Dey, Shubh-Agrawal, S. S. Sandha, S. Naidu, C. Hegde, Y. LeCun, T. Goldstein, W. Neiswanger, and M. Goldblum
+
+LiveBench: a challenging, contamination-limited LLM benchmark
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+Saturation at the frontier.
+.
+
+Wilson (1927)
+
+E. B. Wilson
+
+Probable inference, the law of succession, and statistical inference
+.
+
+Journal of the American Statistical Association
+ 
+22
+ (
+158
+), 
+pp. 209–212
+.
+
+External Links: 
+Document
+
+Cited by: 
+§C.2
+,
+
+§3.3
+.
+
+Wong 
+et al.
+ (2026)
+
+R. Wong, J. Wang, J. Zhao, L. Chen, Y. Gao, L. Zhang, X. Zhou, Z. Wang, K. Xiang, G. Zhang, W. Huang, Y. Wang, and K. Wang
+
+WideSearch: benchmarking agentic broad info-seeking
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+item WideSearch (
+                    , 
+                  ).
+,
+
+item WideSearch (
+                    , 
+                  ).
+,
+
+Table 1
+.
+
+Wu 
+et al.
+ (2026)
+
+W. Wu, H. Zhu, Y. Xu, H. Ren, Y. Chen, X. Cai, F. Yang, L. Liu, and S. He
+
+CompareDR: benchmarking deep research reports from individual quality to comparative merit
+.
+
+arXiv preprint arXiv:2611.29549
+.
+
+Cited by: 
+item CompareDR (
+                    , 
+                  ).
+,
+
+item CompareDR (
+                    , 
+                  ).
+,
+
+§2
+,
+
+§2
+,
+
+Table 1
+.
+
+Xi 
+et al.
+ (2025)
+
+Y. Xi, J. Lin, M. Zhu, Y. Xiao, Z. Ou, J. Liu, T. Wan, B. Chen, W. Liu, Y. Wang, R. Tang, W. Zhang, and Y. Yu
+
+InfoDeepSeek: benchmarking agentic information seeking for retrieval-augmented generation
+.
+
+arXiv preprint arXiv:2505.15872
+.
+
+Cited by: 
+item InfoDeepSeek (
+                    , 
+                  ).
+,
+
+item InfoDeepSeek (
+                    , 
+                  ).
+,
+
+Table 1
+.
+
+Yang 
+et al.
+ (2025)
+
+A. Yang, A. Li, B. Yang, B. Zhang, B. Hui, B. Zheng, B. Yu, C. Gao, C. Huang, C. Lv, 
+et al.
+
+Qwen3 technical report
+.
+
+arXiv preprint arXiv:2505.09388
+.
+
+Cited by: 
+Table 26
+,
+
+§4.1
+.
+
+Z.ai (2026)
+
+Z.ai
+
+GLM-5.3: frontier coding with emergent cyber capabilities
+.
+
+Note: 
+https://z.ai/blog/glm-5.3
+
+Cited by: 
+Table 26
+,
+
+§4.1
+.
+
+Zhang 
+et al.
+ (2026)
+
+Y. Zhang, K. McKeown, and S. Muresan
+
+LiveNewsBench: evaluating LLM web search capabilities with freshly curated news
+.
+
+In 
+Proceedings of the 43rd International Conference on Machine Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+306
+.
+
+Cited by: 
+§A.1
+,
+
+§2
+,
+
+Table 1
+.
+
+Zhou 
+et al.
+ (2023)
+
+J. Zhou, T. Lu, S. Mishra, S. Brahma, S. Basu, Y. Luan, D. Zhou, and L. Hou
+
+Instruction-following evaluation for large language models
+.
+
+arXiv preprint arXiv:2311.07911
+.
+
+Cited by: 
+§3.2
+.
+
+Zhou 
+et al.
+ (2025)
+
+P. Zhou, B. Leon, X. Ying, C. Zhang, Y. Shao, Q. Ye, D. Chong, Z. Jin, C. Xie, M. Cao, Y. Gu, S. Hong, J. Ren, J. Chen, C. Liu, and Y. Hua
+
+BrowseComp-ZH: benchmarking web browsing ability of large language models in Chinese
+.
+
+arXiv preprint arXiv:2504.19314
+.
+
+Cited by: 
+item BrowseComp-ZH (
+                    , 
+                  ).
+,
+
+item BrowseComp-ZH (
+                    , 
+                  ).
+,
+
+§2
+,
+
+Table 1
+.
+
+Zhou 
+et al.
+ (2024)
+
+S. Zhou, F. F. Xu, H. Zhu, X. Zhou, R. Lo, A. Sridhar, X. Cheng, T. Ou, Y. Bisk, D. Fried, U. Alon, and G. Neubig
+
+WebArena: a realistic web environment for building autonomous agents
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+§2
+.
+
+Zhu 
+et al.
+ (2025)
+
+Y. Zhu, T. Jin, Y. Pruksachatkun, A. Zhang, S. Liu, S. Cui, S. Kapoor, S. Longpre, K. Meng, R. Weiss, F. Barez, R. Gupta, J. Dhamala, J. Merizian, M. Giulianelli, H. Coppock, C. Ududec, A. Kellermann, J. Sekhon, J. Steinhardt, S. Schwettmann, A. Narayanan, M. Zaharia, I. Stoica, P. Liang, and D. Kang
+
+Establishing best practices in building rigorous agentic benchmarks
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+38
+.
+
+Cited by: 
+§1
+.
+
+Appendix A 
+Benchmarks Against the Four Criteria
+
+This appendix justifies the entries of Table 
+1
+. The assessments reflect our reading of the cited versions of each paper. A mark of “not addressed” is not a judgment on the quality of a benchmark; several of these works pursue goals (open-ended reports, freshness, multilinguality) for which a live environment or a model-based judge is a deliberate choice.
+
+A.1 
+Four Representative Benchmarks
+
+GAIA 
+(
+Mialon et al., 2024
+)
+.
+
+Capability isolation:
+ the authors explain that a task may be solved through different combinations of capabilities and state that they do not benchmark tool usage at a fine grain. In their experiments, models without tools sometimes answer questions categorized as requiring web browsing, which they attribute mainly to memorization of intermediate facts. GAIA evaluates whether a system produces the correct answer, not whether it shows the intended agentic behavior, yet it is widely used to assess assistants with tools. 
+Evaluation verifiability and grader reliability:
+ GAIA acknowledges that model-based evaluation can inherit biases and relies on answer matching, favoring tasks with short factual answers. The paper does not validate the matcher empirically; string matching can fail on answers that are correct but phrased differently. 
+Environmental reproducibility:
+ the authors discuss websites that change or disappear, describe their GPT-4-with-plugins results as an oracle estimate obtained with manually selected and unstable plugins, and acknowledge that results are not easily reproducible.
+
+MARCA 
+(
+Almeida et al., 2026
+)
+.
+
+Capability isolation:
+ questions require gathering information about several entities across pages, which suits web interaction, but the benchmark does not establish that they cannot be answered from parametric knowledge (its example about a past awards ceremony may be known to a model), and no closed-book ablation is presented. 
+Evaluation verifiability:
+ a pinned GPT-4.1 judge receives the question, the answer and a manually written checklist and makes one binary decision per item. The checklist makes the judgment more interpretable than a holistic score, but the score remains a model output, and the pinned version has a scheduled shutdown date, after which results cannot be reproduced. 
+Grader reliability:
+ three runs per question measure variation in agent performance, not the correctness of the judge. A validation would compare judge decisions with independent human labels per checklist item, include fluent but wrong answers, and report false-positive and false-negative rates. 
+Environmental reproducibility:
+ search and scraping go through a paid API, and some checklists are computed at evaluation time from live pages, so scores vary with API availability, ranking, site changes and access restrictions.
+
+GAIA-v2-LILT 
+(
+Kim et al., 2026
+)
+.
+
+Capability isolation:
+ the limitations section acknowledges that the review process includes no baseline agent testing, which would detect both search failures and models bypassing tools through memorized data. 
+Evaluation verifiability:
+ agents are scored by exact match as in GAIA; LLM judges are used in the construction and auditing workflow (fluency, adequacy, query–answer compatibility, cultural appropriateness), together with deterministic filters. 
+Grader reliability:
+ the paper is a good example of layered quality control for benchmark 
+data
+ (deterministic checks, separate judges, bilingual linguists and an independent meta-review), which we follow in spirit. It does not quantify the error rates of the mechanism that scores agents. 
+Environmental reproducibility:
+ agents use a commercial search API among other tools, and the authors note that they did not test whether it retrieves the required evidence. The paper also shows that benchmark quality itself moves the scores, which supports our premise that measured performance is a property of the benchmark and its environment as well as of the model.
+
+LiveNewsBench 
+(
+Zhang et al., 2026
+)
+.
+
+Capability isolation:
+ this is the reviewed benchmark that comes closest to separating retrieval from recall empirically. Questions derive from news that postdates training cutoffs, splits are refreshed quarterly, and the closed-book condition is run: without search, accuracy falls by 17 to 74.5 points and stays between 3.5% and 21.5%. Two caveats remain. The set is not adversarially filtered, and the authors show that models can reach answers offline through world knowledge and reasoning, so the claim is statistical and not per item. Freshness is enforced by release date, so closed-book rates must be re-measured for each new model. The reported score also depends on the search budget (gains of 4 to 64.5 points from one to seven searches) and on tool-format compliance. 
+Evaluation verifiability:
+ answers are graded by GPT-4.1 with the SimpleQA prompt. LLMs are also embedded in construction, where the same model family writes queries, filters articles, creates question–answer pairs and re-derives the answers for self-consistency; a systematic preference of these models can propagate into the retained set. 
+Grader reliability:
+ the paper reports a human-verified set of 200 samples and an independent re-verification of 100 annotations (19% rejected, 92% agreement with the original annotator). These figures validate the data and the guidelines. No false-positive or false-negative rate is reported for the judge, and there is no test on paraphrases or plausible wrong answers. 
+Environmental reproducibility:
+ every rollout passes through a third-party search API and fetches full pages; the authors state that results through official search APIs are “not a fair, controlled comparison.” Articles are archived at authoring time, which stabilizes construction but not evaluation, and each release has a recurring cost, so an unrefreshed release drifts toward the memorization regime that the design avoids.
+
+A.2 
+Twelve Further Benchmarks
+
+BrowseComp 
+(
+Wei et al., 2025
+)
+.
+
+Every rollout depends on the live web, and short answers are judged by an LLM grader that is not validated as a matcher. Capability isolation is addressed: the paper includes closed-book comparisons with models that have no browsing.
+
+BrowseComp-ZH 
+(
+Zhou et al., 2025
+)
+.
+
+A Chinese counterpart of BrowseComp, evaluated on the live web with LLM grading of short answers. Like BrowseComp, it includes closed-book comparisons with models without search, so capability isolation is addressed.
+
+K-BrowseComp 
+(
+Lee et al., 2026
+)
+.
+
+A Korean browser benchmark derived from BrowseComp and run on the live web with LLM grading; human verification covers the data and not the grader, and no closed-book ablation against Korean parametric knowledge is reported.
+
+HyperBrowseComp 
+(
+Aji et al., 2026
+)
+.
+
+Evaluated through provider-native search and a shared external retrieval harness, so results reflect search infrastructure; short answers are accepted by a model-based grader. Capability isolation is addressed partially, through a heuristic pass with a model without internet access.
+
+EvoBrowseComp 
+(
+Wang et al., 2026
+)
+.
+
+Questions are synthesized by traversing the live web and the benchmark is designed to be regenerated, so the data is never frozen; LLM agents generate and filter the items, and final answers are LLM-graded.
+
+SealQA 
+(
+Pham et al., 2026
+)
+.
+
+Search-augmented evaluation over the live web with a SimpleQA-style LLM grader; the paper concedes that some questions are answerable from world knowledge and reasoning without retrieval.
+
+InfoDeepSeek 
+(
+Xi et al., 2025
+)
+.
+
+Deliberately evaluates in real-world, dynamic web environments with no frozen corpus, so scores depend on the state of the search engine at run time; accuracy, utility and compactness are computed with model-based metrics.
+
+WideSearch 
+(
+Wong et al., 2026
+)
+.
+
+200 broad information-seeking tasks answered on the live web. Success is decided by a row-matching pipeline that mixes automated checks with model and human cross-validation; no false-positive or false-negative rates are reported, and there is no closed-book ablation.
+
+Mind2Web 2 
+(
+Gou et al., 2025
+)
+.
+
+Task-specific judge agents score correctness and source attribution, so the score rests on a model-based evaluator; tasks require real-time browsing and their answers vary over time.
+
+DeepResearch Bench 
+(
+Du et al., 2026
+)
+.
+
+The reference-based report score is produced by an LLM judge and validated only through aggregate alignment with human judgment; agents search the live web, and no closed-book ablation is reported.
+
+DeepResearch Bench II 
+(
+Li et al., 2026
+)
+.
+
+9,430 binary rubrics derived from expert reports are scored by an LLM; the human effort validates the rubrics and not the error rates of the grader. Agents search the live web.
+
+CompareDR 
+(
+Wu et al., 2026
+)
+.
+
+A hybrid LLM evaluator performs pointwise audits and pairwise comparisons and is validated against 80 blinded human preferences (86.25% agreement), without false-positive or false-negative rates; the graded reports come from systems that answer open-web queries.
+
+Appendix B 
+Task Weaving in Detail
+
+B.1 
+Task Format and Sources
+
+A task is one JSON object with an identifier (the MD5 hash of the prompt), the prompt in pt-BR, the gold answer, the answer specification read by the grader (
+answer_type
+ and, optionally, aliases, units, tolerances and list ordering), and a 
+sources
+ list. Each source is a URL and a one-line note that states the fact the URL proves, written as the tools display it (e.g., “7851 habitantes”). The harness reads only the prompt, the gold answer and the answer specification; the sources can never affect a score. They serve reviewers, who can verify an answer without redoing the research, and the snapshot builder, which derives from them what the offline environment must contain (Appendix 
+D
+).
+
+The 120 tasks carry 414 source entries (2–8 per task). Table 
+3
+ shows their distribution.
+
+Source family
+
+Entries
+
+Share
+
+What tasks take from it
+
+IBGE (two public APIs)
+
+255
+
+62%
+
+municipal population, area, density, GDP value added, cattle herds
+
+Portuguese Wikipedia
+
+125
+
+30%
+
+identifying people, works and places from described attributes
+
+Crossref
+
+32
+
+8%
+
+author counts, page ranges and years of mid-tail articles
+
+arXiv
+
+2
+
+1%
+
+submission dates
+
+Table 3: 
+Evidence sources of the 120 tasks.
+
+B.2 
+Weaving Techniques
+
+Table 
+4
+ lists the five techniques. Most tasks combine two or three of them.
+
+Technique
+
+What it forces the agent to do
+
+filter-and-intersect
+
+Find 
+which
+ entity satisfies several constraints, e.g. by ranking a whole table.
+
+extract-obscure-fact
+
+Retrieve a precise, low-salience public fact buried in a table or record.
+
+temporal-snapshot
+
+Recover a value as it was at a specific date or census, not its current state.
+
+retrieve-calculate
+
+Retrieve exact values and compute over them; computation is never requested on its own.
+
+multi-hop-retrieval
+
+Chain dependent lookups in which each answer seeds the next query.
+
+Table 4: 
+The five weaving techniques.
+
+B.3 
+Task Families and Examples
+
+For analysis we group the tasks into six families by weaving pattern (Table 
+5
+). The examples below are English glosses of the original pt-BR prompts.
+
+Pattern
+
+Tasks
+
+A
+
+person 
+ birthplace 
+ population
+
+27
+
+B
+
+landmark 
+ municipality 
+ population
+
+28
+
+C
+
+ranking over a table 
+ population
+
+26
+
+D
+
+expression: population and area
+
+12
+
+E
+
+expression: bibliographic operands
+
+15
+
+F
+
+expression: municipal GDP components
+
+12
+
+Table 5: 
+Task families in the released task file. Populations, areas and GDP components come from IBGE; bibliographic operands come from Crossref, alone or mixed with IBGE values. The closed-book study (Appendix 
+F
+) used the preceding revision, in which the same classifier assigned 22 tasks to B and 32 to C; some tasks were made harder afterward.
+
+A.
+ “The Brazilian mathematician born on 7 April 1949, known for discovering the minimal surface that bears his surname, was born in a municipality in the interior of Paraná. What was the resident population of that municipality in the 2000 Demographic Census, according to IBGE? Answer only with the integer number of inhabitants, without a thousands separator and without other words.”  Gold: 7851
+
+B.
+ “The state park in Minas Gerais created in 1973, famous for its caves and for the 
+Janela do Céu
+, lies in the Ibitipoca range. What was the resident population in the 1991 Demographic Census of the municipality where the park is located, according to IBGE? [format instruction]”  Gold: 14641
+
+C.
+ “According to IBGE’s 2022 Demographic Census, the municipality with the third-highest population density in Piauí had what resident population in the 1991 Demographic Census? [format instruction]”  Gold: 16191
+
+D.
+ “Compute 
+. Let 
+ be the territorial area (km
+2
+) of the municipality where the essayist, poet and novelist from Minas Gerais born on 29 September 1936 was born, and 
+ the territorial area (km
+2
+) of the municipality with the second-largest resident population of Pará in the 1991 Census, both according to the 2022 Census. Answer only with the number, with two decimal places separated by a point.”  Gold: 27670810.07
+
+E.
+ “Compute 
+. Let 
+ be the number of authors of the article [title] published in 2013 in 
+Hoehnea
+; 
+ the number of pages of the article [title] published in 2012 in 
+Semina: Ciências Agrárias
+; and 
+ the sum of the 2013 GDP at current prices (thousand reais) of the two municipalities with the highest population densities of Paraíba according to the 2022 Census. [format instruction]”  Gold: 340024256
+
+F.
+ “Compute 
+. Let 
+ be the 2019 gross value added of industry (thousand reais) of the municipality with the third-largest area of Rondônia; 
+ the population estimated by IBGE on 1 July 2008 for that municipality; and 
+ the population estimated on 1 July 2008 for the municipality where the Luso-Brazilian baroque priest and moralist writer born in 1652 was born. [format instruction]”  Gold: 219997
+
+The source list of task A has two entries: the Wikipedia article that gives the birthplace (Congonhinhas, PR), and the IBGE API call that returns its population in 2000. Task F has five: the biography, two population estimates, the state ranking by area, and the GDP table.
+
+B.4 
+Why Closed-Book Resistance Cannot Be Predicted
+
+Our working assumption is that the whole public internet is potentially known to the model. The sources we use are public, long-lived and heavily mirrored, which is what makes them good evidence and also what places them in training data. Six observations from our probing rounds explain why authoring-time intuition fails. (i) Fame is a weak proxy: models reproduced census populations of small municipalities. (ii) Recall is stochastic: several tasks were solved in one of five attempts, so a single probe under-reports leakage. (iii) Derived values are free once the operands are recalled, since arithmetic is deterministic. (iv) Small value spaces (an author count, a one-digit page count) can be hit by chance. (v) The target moves with every model generation, and different models know different things. (vi) Identification does not help if the entity is known: “where was X born?” followed by a lookup is two recalls for a model that knows both.
+
+The construction-time probes used models from three families (GPT-6, GLM-5.3 and DeepSeek-V4). Under the rules below, 87% of candidate tasks resisted these probes on average; the remainder were moved to a rejected set and rebuilt.
+
+B.5 
+The Twelve Hardness Rules
+
+1.
+
+Assume the headline fact is in the weights.
+ The hinge of a task must live in a table, a footnote, an annex or an administrative record.
+
+2.
+
+Never state a value the answer depends on.
+ Identifiers count as values: an arXiv identifier encodes a date, a DOI a registrant and year.
+
+3.
+
+Never name the entity the model has to identify.
+ Describe it by attributes, so that the first hop is a lookup and not a name match.
+
+4.
+
+Prefer entity identification over value lookup.
+ Filtering and intersecting forces enumeration; a lookup on a named entity degenerates into recall.
+
+5.
+
+Treat census tables as famous, area included.
+ Headline census totals are memorized even for mid-sized cities, and area is repeated in every infobox. Area is better used as an identifier (“the largest municipality of the state”) than as an operand.
+
+6.
+
+Retire the “year gap between two famous companies” shape.
+ Founding years of well-known companies are free recall however the arithmetic is arranged.
+
+7.
+
+Retire famous-paper bibliometrics.
+ Use mid-tail works and fields that are not in the abstract.
+
+8.
+
+Ban textbook constants and world records as hinges.
+
+9.
+
+Make every expression depend on at least two retrieved values.
+ Perturbing any operand must change the result; reject canceling sub-expressions and expressions dominated by a constant.
+
+10.
+
+Make every hop non-obvious and the chain non-memorable.
+ Join facts from different domains, so that the pair is not stored together.
+
+11.
+
+Reach for low-republication sources.
+ The fewer places a fact is repeated, the less likely it is in the weights.
+
+12.
+
+Probe before shipping, and never repeat a shape.
+ A task must fail without tools and succeed with them; expression skeletons are unique across the dataset.
+
+In the released set these rules translate into the following levers: more hops and sources per task; interdependent steps, in which the first lookup selects the entity of the next; non-headline variables such as municipal GDP and its sectoral components; hand-built expressions that are unique dataset-wide; cross-domain joins (a bibliographic record woven with a statistical value); aggregates over sets that need a whole table; people described by attributes and chosen from the mid-tail (8–22 Wikidata sitelinks); and large value spaces. Every operand was fetched live, re-derived in a second pass with the cache bypassed, and stored with its source note.
+
+B.6 
+Trade-offs
+
+Adversarial filtering makes the benchmark harder for the filtering models and their relatives than for unrelated models, which should be kept in mind when comparing them. More hops also make the tool-using setting costlier and add places where a prompt can become ambiguous (ties in a ranking, renamed municipalities, biographies that disagree across sources); rankings must have a margin to the next candidate, and person and place claims are checked against more than one source. Some series are revised by the agency after we record them, so notes carry retrieval dates and gold answers are re-verified before a release.
+
+Appendix C 
+The Grader and Its Validation
+
+C.1 
+Answer Types
+
+The grader implements seven answer types (Table 
+6
+). A type is declared per task or inferred from the gold answer. Conventions follow pt-BR usage and are deliberately not language-neutral: for integers a dot is a thousands separator (
+5.000
+ is 5000), whereas for floats a dot is the decimal mark; a decimal comma is always understood; tokens with a single separator and a three-digit tail (
+84,795
+) are ambiguous and match under either reading. An answer that carries more than one independent number is rejected, which is why prompts ask for the number alone.
+
+Type
+
+What the grader accepts
+
+integer
+
+exact integer; thousands separators, Roman numerals and a single number inside unit text
+
+float
+
+numeric match under an explicit absolute or relative tolerance (exact if none); decimal comma, scientific notation, simple fractions
+
+quantity
+
+numeric match plus a listed unit; no unit conversion
+
+entity
+
+equality after folding case and accents, declared aliases, a trailing parenthetical
+
+date
+
+a calendar day in common numeric and long pt-BR formats
+
+list
+
+same items, ordered or unordered as declared
+
+exact
+
+whole string after normalization; never a substring
+
+Table 6: 
+Answer types implemented by the grader. The released tasks use only 
+integer
+ (116) and 
+float
+ (4).
+
+C.2 
+Human Audit
+
+Sampling.
+
+Ten open-weight models, served with vLLM with reasoning disabled and context trimming on, attempted each of the 120 tasks three times with at most 20 steps. From their recorded attempts we sampled 300 that ended with a final answer (attempts that hit the step limit or ended in an error were excluded): 150 graded 
+success
+ and 150 graded 
+fail
+, spread as evenly as possible across models and preferring distinct tasks. Weak models contribute few successes.
+
+Protocol.
+
+For each sample a reviewer reads the prompt, the model’s final answer, the gold answer, the grader’s verdict, the answer specification and the sources with their notes, and opens the URLs. The reviewer checks two things: whether the sources support the gold answer, and whether the final answer is really equivalent to it (looking for formatting differences or a different valid reading of the question). The reviewer then records whether the verdict is correct (yes, no, or cannot verify) and, if not, a reason code: ground truth wrong, ambiguous question, equivalent answer rejected for format, wrong answer accepted, or other. Reviewers A and B annotate all samples independently. Reviewer C adjudicates the samples on which they disagree, blind to their labels; the final label is the majority.
+
+Measures.
+
+Grader agreement is the fraction of samples whose final label upholds the verdict, with a 95% Wilson interval 
+(
+Wilson, 1927
+)
+, reported separately for the two strata to give the false-accept and false-reject rates. For annotation reliability we report raw agreement 
+ and Gwet’s AC1 
+(
+Gwet, 2008
+)
+, 
+ with 
+ and 
+ the mean proportion of “yes” labels. We prefer AC1 to Cohen’s 
+ 
+(
+Cohen, 1960
+)
+ because almost all labels are “yes”, a setting in which 
+ is misleadingly low 
+(
+Feinstein and Cicchetti, 1990
+)
+.
+
+Results.
+
+Reviewers A and B gave the same label on 299 of 300 samples (
+, AC1 
+). The single disagreement was a 
+fail
+ sample of the national-park task discussed below: one reviewer agreed with the grader and the other flagged the ground truth; the adjudicator upheld the verdict because the model’s answer was wrong under any reading of the sources. Table 
+7
+ gives the agreement per stratum.
+
+Stratum
+
+Upheld
+
+Agreement
+
+95% CI
+
+Overall
+
+300
+
+297
+
+0.990
+
+0.971–0.997
+
+Graded 
+success
+
+150
+
+147
+
+0.980
+
+0.943–0.993
+
+Graded 
+fail
+
+150
+
+150
+
+1.000
+
+0.975–1.000
+
+Table 7: 
+Human audit of the grader’s verdicts. The false-accept rate is 
+ (0.007–0.057) and the false-reject rate 
+ (0.000–0.025).
+
+Fixes.
+
+The three overturned verdicts were one harness bug: runs that finished cleanly without an answer (a null final answer) were never graded and kept a 
+success
+ status. All three came from one model and were flagged by both reviewers independently; the bug was corrected. The audit also exposed a task about a national park spanning “four municipalities” relied on a Wikipedia article whose list of municipalities differs between its Portuguese and English editions, neither of which supports the gold answer. The task was replaced by one built only from census tables, and all tasks were re-checked against this issue.
+
+C.3 
+Synthetic Stress Probe
+
+The audit measures the grader on answers that models produced, all of them numeric. To isolate the grader from models and tasks, and to cover the other types, we wrote 350 cases: for each of the seven types, 25 correct answers in a legitimate surface form (pt-BR thousands grouping, decimal commas, unit text, Roman numerals, long-form dates, declared aliases and units, values inside a declared tolerance) and 25 near misses (off-by-one values, wrong units, reordered lists, substring containment, spelled-out numbers, impossible dates, values just outside a tolerance). The cases run as a unit test through the same code path as evaluation. Table 
+8
+ reports sensitivity (accepted correct answers) and specificity (rejected wrong answers).
+
+Type
+
+Sensitivity
+
+Specificity
+
+Acc.
+
+integer
+
+24/25
+
+24/25
+
+0.96
+
+float
+
+23/25
+
+25/25
+
+0.96
+
+quantity
+
+22/25
+
+25/25
+
+0.94
+
+entity
+
+22/25
+
+25/25
+
+0.94
+
+date
+
+21/25
+
+25/25
+
+0.92
+
+list
+
+21/25
+
+25/25
+
+0.92
+
+exact
+
+19/25
+
+25/25
+
+0.88
+
+All
+
+152/175
+
+174/175
+
+0.931
+
+Numeric (2 types)
+
+47/50
+
+49/50
+
+0.96
+
+Textual (5 types)
+
+105/125
+
+125/125
+
+0.92
+
+Table 8: 
+Synthetic probe of the grader, 50 cases per answer type. Overall sensitivity is 0.869 (95% CI 0.811–0.911) and specificity 0.994 (0.968–0.999).
+
+The grader is precise and not permissive. The single false accept is a word multiplier: “500 mil” (500 thousand) 
