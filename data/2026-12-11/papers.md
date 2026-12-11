@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-11 (IST)
 
-Generated 2026-12-11 16:28 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 29 new topic matches · 7 other new cs.IR · 114 seen in earlier runs.
+Generated 2026-12-11 17:03 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 29 new topic matches · 7 other new cs.IR · 113 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (29), highest score first
@@ -293,7 +293,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Fill in the Blanks: Efficient Cloze-Based User Profiling for Personalized Recommendation — https://arxiv.org/abs/2612.16498
 - Beyond Asset Recurrence: Transition-Specific Evaluation for Signed Next-Basket Recommendation — https://arxiv.org/abs/2612.16568
 
-## Already listed on an earlier day, still inside the look-back window (114)
+## Already listed on an earlier day, still inside the look-back window (113)
 - Rethinking Search Agents Beyond Weights: Harness Evolution via Recursive Self-Improvement — https://arxiv.org/abs/2612.15230 (score 18)
 - HER-Bench: Can Agents Build and Evolve a Research Agent Harness? — https://arxiv.org/abs/2612.09903 (score 14)
 - MaxSail: Navigating the Sea of Web Information with Agentic Search — https://arxiv.org/abs/2612.12367 (score 14)
