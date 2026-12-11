@@ -1,6 +1,6 @@
 # Paper candidates — 2026-12-11 (IST)
 
-Generated 2026-12-11 15:53 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Generated 2026-12-11 16:28 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
 Totals: 29 new topic matches · 7 other new cs.IR · 114 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
