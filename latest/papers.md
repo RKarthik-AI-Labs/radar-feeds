@@ -1,10 +1,10 @@
-# Paper candidates — 2026-12-10 (IST)
+# Paper candidates — 2026-12-11 (IST)
 
-Generated 2026-12-10 15:57 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 30 new topic matches · 11 other new cs.IR · 97 seen in earlier runs.
+Generated 2026-12-11 01:10 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 29 new topic matches · 11 other new cs.IR · 89 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
-## New papers matching your topics (30), highest score first
+## New papers matching your topics (29), highest score first
 
 ### Rethinking Search Agents Beyond Weights: Harness Evolution via Recursive Self-Improvement
 - arXiv 2612.15230v1 · v1 2026-12-09 16:17 UTC · cs.AI
@@ -80,15 +80,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Full text: data/fulltext/2612.15301.txt
 
 > The structure of data supply chains for large language model (LLM) developers has not been analysed, limiting our understanding of critical dependencies in LLM supply chains. We reconstructed the commercial supply network from multiple public sources to assess risks from shared dependence and trace cross-border sourcing patterns. In our framework, research agents actively traced supply ties from both developers and suppliers, guided by an initial ontology of entities and relationships derived from a systematic scoping review of 341 works. We then applied ontology-based extraction, hierarchical attribution, entity resolution and independent source verification to the retrieved evidence, identifying 1,950 typed supply relationships among 1,386 nodes. These transactions yielded the first network-wide map of the main flows of data, annotation labour and models. Network analysis showed that leading developers, including OpenAI, Google and Anthropic, shared direct data and labour suppliers more extensively than expected given the number of trading partners on each side. Faulty inputs at a shared supplier could thus affect several LLMs, and contamination could spread downstream via model reuse. Community detection without geographic labels revealed clusters along national lines, the two largest centred on US and Chinese firms. Domestic labour and in-house or equity-linked sourcing were more common in mainland China, while US developers relied more on independent suppliers and overseas labour. Among the main communities, direct ties between US and Chinese firms were sparse. US firms mainly provided model access to Chinese buyers, while Chinese firms mainly supplied data or annotation to US buyers. The network not only offers a system-wide view of commercial data supply, its shared risks and geopolitical structure but also gives regulators a tool to set priorities and choose oversight methods.
-
-### Invisible in Space, Visible in Time: Motion Vision CAPTCHA against GUI Agents
-- arXiv 2609.27461 · v1 2026-12-08 00:00 UTC · 
-- Authors: Zeyu Zhang, Dingyi Rong, Zijian Chen, Zicheng Zhang et al.
-- Topics: Agents · score 8 · found via HF daily papers
-- Link: https://arxiv.org/abs/2609.27461
-- Full text: data/fulltext/2609.27461.txt
-
-> Most existing visual CAPTCHAs remain spatially solvable: the required information is exposed by static appearance, local structure, and interface state. This assumption is weakened by advances in multimodal large language models (MLLMs) and Graphical User Interface (GUI) agents, which exhibit strong visual perception, reasoning, and browser interaction capabilities. We propose Motion Vision CAPTCHA (MVCAP), a hierarchical motion-based CAPTCHA framework in which target semantics are instantiated as motion-defined foreground structures and become recoverable only through temporal segregation from a dynamically evolving background. Built on this shared principle, MVCAP is instantiated in three perceptually progressive levels: coherent motion, structural motion, and biological motion. To evaluate this framework, we introduce MVCAP-Bench, a browser-based benchmark with 600 live CAPTCHA instances, together with a matched foreground-only control benchmark, MVCAP-Bench-FG. We evaluate humans, Browser Use agents, native computer use agents, and a supplementary offline VQA setting derived from the same instances. Results reveal a substantial human--agent gap: on the full MVCAP-Bench, human accuracy reaches 99.6%, whereas the best GUI agent achieves only 16.8%, close to the six-way chance level. The foreground-only control further shows that the key difficulty comes from dynamic background camouflage rather than answer format or browser interaction alone. These findings identify a measurable human--agent perception gap and position MVCAP-Bench as a benchmark for studying motion-defined perception in current agents. The benchmark and generation code are available at https://github.com/zeyu1998/MVCAP.
 
 ### A Text-Attentive GCN for Scholarly Paper Recommendation on the AMiner Citation Network
 - arXiv 2612.13931v1 · v1 2026-12-08 20:11 UTC · cs.IR
@@ -303,22 +294,19 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - LoRA Scope: Semantic Change Probing for LoRA Search and Evaluation — https://arxiv.org/abs/2612.14821
 - WeMM-Embedding-Omni: Pushing the Embedding Frontier Across Modalities, Tasks, and Scales — https://arxiv.org/abs/2612.15097
 
-## Already listed on an earlier day, still inside the look-back window (97)
+## Already listed on an earlier day, still inside the look-back window (89)
 - Once Generated, Many Times Served: Characterizing and Exploiting Content Recycling in Deep Research Agent Inference — https://arxiv.org/abs/2612.09298 (score 14)
 - HER-Bench: Can Agents Build and Evolve a Research Agent Harness? — https://arxiv.org/abs/2612.09903 (score 14)
 - MaxSail: Navigating the Sea of Web Information with Agentic Search — https://arxiv.org/abs/2612.12367 (score 14)
 - AutoResearch Arena: An Evidence-Linked Benchmark for Auto-research Agents — https://arxiv.org/abs/2612.10395 (score 13)
 - Forth-and-Back: Experiential Learning for Self-Evolving Agents through Back-Propagated Failure Attribution — https://arxiv.org/abs/2612.12383 (score 12)
 - GRAM-RR: Generative Rationale Alignment for Multi-Intent Retrieval and Ranking in E-commerce Search — https://arxiv.org/abs/2612.12974 (score 12)
-- Friction Control for Risk-Based Authentication: The Price of the Guarantee in Poisoned Events — https://arxiv.org/abs/2612.09077 (score 11)
 - Truthful in Price, Grounded in Words: Proof-Carrying Context Auctions for LLM Advertising — https://arxiv.org/abs/2612.12337 (score 11)
 - ResearchWorld: Evaluating and Improving AI Research Agents — https://arxiv.org/abs/2612.09905 (score 10)
 - SciNA-Bloom: Science-guided AI model for cyanobacterial bloom prediction and quantitative analysis for bloom development and toxicity — https://arxiv.org/abs/2612.11059 (score 10)
 - A Rank-Level Attribution Analysis for Log-Prob-Based Hallucination Detection — https://arxiv.org/abs/2612.12950 (score 10)
 - Agentic Search for Deployment-Specific Configuration of Promptable Detectors — https://arxiv.org/abs/2612.13066 (score 10)
 - WebLinker: State-Transition Graph Guided Trajectory Synthesis for Autonomous Web Agents — https://arxiv.org/abs/2612.13085 (score 9)
-- Search, Sources and Facts: What Drives an LLM's Car-Brand Recommendations in Poland and Estonia — https://arxiv.org/abs/2612.09228 (score 8)
-- AdaptivePQC: Human-centered adaptive cryptographic discovery for trustworthy post-quantum readiness assessment in cyber-physical systems — https://arxiv.org/abs/2612.09245 (score 8)
 - Image Quality, Not Disclosure Labels, Shapes the Credibility of Artificial Intelligence-Generated Health Advertisements: Evidence From Webcam Eye Tracking — https://arxiv.org/abs/2612.10063 (score 8)
 - Relaxing the Equal-Weight Assumption: A Citation Intent-Framework for Novelty Measurement of Academic Papers — https://arxiv.org/abs/2612.10968 (score 8)
 - Is There a "17" for Brands? Category-Specific Brand Associations in Real Consumer AI Prompts — https://arxiv.org/abs/2612.11509 (score 8)
@@ -331,10 +319,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Student-Aware Distillation for Retrieval-Augmented Generation via Joint Fine-Tuning — https://arxiv.org/abs/2612.10638 (score 7)
 - Errors Cascade but Answers Survive: Self-Exciting Error Dynamics in Mathematical Chain-of-Thought Reasoning — https://arxiv.org/abs/2612.11852 (score 7)
 - Application Papers in the Age of AI: Towards Greater Impact in the Domain Sciences — https://arxiv.org/abs/2612.12247 (score 7)
-- LiteVA: A Compact Task-Conditioned Vision-Action Policy for Real-Time Industrial Manipulation — https://arxiv.org/abs/2612.07734 (score 6)
-- EvoTac-VLA: Unifying Interaction Foresight and Contact Dynamics Awareness for Visuotactile Manipulation — https://arxiv.org/abs/2612.09116 (score 6)
-- Who Controls What in Human-Robot Manipulation? A Framework and Study of Shared Control — https://arxiv.org/abs/2612.09240 (score 6)
-- What's in a style: steering a reasoning model's response to prompt injections — https://arxiv.org/abs/2612.09284 (score 6)
 - Ask Twice, Search Once: Semantic Query Augmentation with a Weighted Retriever — https://arxiv.org/abs/2612.09303 (score 6)
 - Same Glyphs, Different Code Points: Imperceptible Adversarial Attacks on Tibetan Language Models via Coded Character Set Switching — https://arxiv.org/abs/2612.09547 (score 6)
 - Knowledge Circuits for Knowledge Manipulation in Large Language Models — https://arxiv.org/abs/2612.09775 (score 6)
