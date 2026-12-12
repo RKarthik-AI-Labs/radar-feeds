@@ -1,6 +1,6 @@
 # News candidates — 2026-12-12 (IST)
 
-Generated 2026-12-12 15:02 UTC. Showing 200 items first seen in the last 18 h or published in the last 30 h; 241 older items from the 3-day window are only in news.json.
+Generated 2026-12-12 15:08 UTC. Showing 197 items first seen in the last 18 h or published in the last 30 h; 243 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -55,7 +55,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-10 17:38 UTC] Spyro AI Launches An AI Search Visibility Platform That Shows Brands When Chatgpt, Gemini And Perplexity Recommend Them — MENAFN.com — (Google News link; search the headline) · Brand/product recommendation, GEO/AEO · +1 other hits
 - [2026-12-09 16:00 UTC] Google adds API for AI performance data and platform properties — TechTimes Vietnam — https://www.techtimes.vn/en/google-search-console-api-google-adds-api-for-ai-performance-data-and-platform-p/
 
-### Model & lab launches (news search) (57)
+### Model & lab launches (news search) (53)
 - [2026-12-12 14:06 UTC] OpenAI launches GPT-6.3 Astra with native audio, video and persistent AI — Beinsure — https://beinsure.com/news/openai-launches-gpt-6-3-astra-with-native-audio-video-and-persistent-ai/ · +1 other hits
 - [2026-12-12 12:03 UTC] BABA - Alibaba's In-House AI Chips May Unlock Value The Market Is Missing — Simply Wall St — (Google News link; search the headline)
 - [2026-12-12 11:37 UTC] DeepSeek Plans an IPO at About $250 Billion, More Than Alibaba’s Entire Market Cap. So Where Does That Leave Alibaba? — TIKR.com — https://finance.yahoo.com/markets/stocks/articles/deepseek-plans-ipo-250-billion-085736504.html · +1 other hits
@@ -63,7 +63,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-12 09:34 UTC] OpenAI launches GPT-6.3 Astra with Persistent mode — TestingCatalog AI News — (Google News link; search the headline)
 - [2026-12-12 09:25 UTC] OpenAI launches new model amid growing calls to slow AI race — Tech Xplore — https://www.straitstimes.com/world/united-states/openai-launches-new-model-amid-growing-calls-to-slow-ai-race · +1 other hits
 - [2026-12-12 07:28 UTC] Open-Weight AI Models: Amazon, Alibaba and Cohere Release Free Downloads in One Week — Intelligent Living — (Google News link; search the headline) · GEO/AEO
-- [2026-12-12 06:19 UTC] OpenAI updates Codex with GPT-6.3 Astra, expands coding limits and code review tools — beinsure — https://beinsure.com/news/openai-updates-codex-with-gpt-6-3-astra/
+- [2026-12-12 02:33 UTC] OpenAI GPT-6.3 Astra launched: New AI model can analyse videos, build apps and work autonomously for a day — Mint — https://www.livemint.com/ai/openai-gpt-6-3-astra-launched-new-ai-model-can-analyse-videos-build-apps-and-work-autonomously-for-a-day-11797070264896.html · GEO/AEO
 - [2026-12-12 02:07 UTC] Moonshot Says It Stripped Kimi's Hacking Lessons. The UK Still Found It Hacks Like Claude Mythos 5 — Memeburn — https://memeburn.com/kimi-k3-1-pro-cyber-attacks/
 - [2026-12-12 01:31 UTC] OpenAI launches flagship GPT-6.3 model with efficiency, video processing improvements — SiliconANGLE — (Google News link; search the headline)
 - [2026-12-12 00:46 UTC] Ani Grok Companion Rug Pull Empties 68.80 ETH Pool in 19 Minutes — Live Bitcoin News — https://www.livebitcoinnews.com/ani-grok-companion-rug-pull-robinhood-chain-68-eth/
@@ -89,21 +89,17 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-11 17:08 UTC] Alibaba expands cloud footprint to Turkey, Finland, Netherlands — scanx.trade — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-11 16:49 UTC] Google Launches Gemini Transcribe 1 and Transcribe Live 1 to Upgrade Voice Agents and Captions — eWeek — https://www.eweek.com/news/google-gemini-transcribe-1-live-1/ · (already listed on an earlier day) · +1 other hits
 - [2026-12-11 16:08 UTC] Moonshot Kimi K3.1 Pro Matches Claude Mythos in Cyber Tests — AI Magazine — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-11 15:59 UTC] DeepSeek's State Backing and Alibaba's Qwen-SVG Raise the Stakes in China's AI Race — ctol.digital — https://ctol.digital/news/deepseek-state-capital-alibaba-qwen-svg-china-ai-competition/
 - [2026-12-11 15:30 UTC] OpenAI financials show just how much it has riding on new model launches — The Wall Street Journal on MSN — https://www.msn.com/en-us/news/other/openai-financials-show-just-how-much-it-has-riding-on-new-model-launches/ar-AA2jnaXB
 - [2026-12-11 15:16 UTC] OpenAI launches GPT-6.3 Astra with new ways to understand sound and video — Android Authority — https://www.androidauthority.com/gpt-6-3-astra-3745840/
-- [2026-12-11 14:54 UTC] DeepSeek's Three-Step Strategy in Embodied Intelligence — Gasgoo Automotive News — https://autonews.gasgoo.com/articles/news/deepseeks-three-step-strategy-in-embodied-intelligence-2131402358403559425
 - [2026-12-11 14:35 UTC] Meta's Universal Brain Model Reads 5 Brain Signals — Technology Org — (Google News link; search the headline)
 - [2026-12-11 13:59 UTC] OpenAI Really Wants You to Know Its New Model Doesn’t Suck — Gizmodo — https://gizmodo.com/openai-really-wants-you-to-know-its-new-model-doesnt-suck-2000851978
 - [2026-12-11 13:26 UTC] Five Chinese AI Flagships Debut Without Open Weights — The Defiant — https://thedefiant.io/frontier/ai/five-chinese-ai-flagships-debut-without-open-weights
-- [2026-12-11 12:45 UTC] SpaceX vs. Anthropic: Here's Where I'd Put $1,000 Right Now — The Motley Fool — https://www.fool.com/investing/2026/12/11/spacex-vs-anthropic-heres-where-id-put-1000-right-now/
 - [2026-12-11 11:41 UTC] Google Launches Gemini Transcription Models For Live And Long Audio — Dataconomy — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-11 11:00 UTC] OpenAI announces GPT-6.3 Astra after lukewarm reception to its previous model — CNBC — https://www.cnbc.com/2026/12/11/openai-announces-gpt-6point3-astra-its-latest-ai-model.html
 - [2026-12-11 11:00 UTC] OpenAI says GPT-6.3 Astra now natively understands video and audio — The Verge — https://www.theverge.com/ai-artificial-intelligence/1054987/openai-gpt-6-3-astra · GEO/AEO
 - [2026-12-11 10:44 UTC] DeepSeek Targets USD250 Billion Valuation in Shanghai IPO, Report Says — Yicai Global — (Google News link; search the headline)
-- [2026-12-11 10:00 UTC] Anthropic Launches Claude Async Tools: Agents Work While Slow Jobs Run, Developers Enforce Timeouts — Tech Times — https://www.msn.com/en-us/technology/tech-companies/anthropic-launches-claude-async-tools-agents-work-while-slow-jobs-run-developers-enforce-timeouts/ar-AA2jl3xI · (already listed on an earlier day) · +1 other hits
+- [2026-12-11 10:00 UTC] Anthropic Launches Claude Async Tools: Agents Work While Slow Jobs Run, Developers Enforce Timeouts — Tech Times — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-11 09:54 UTC] DeepSeek targets $250 billion IPO valuation in planned Shanghai listing — Modern Ghana — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-11 09:24 UTC] Anthropic releases Claude Duet into general availability — TechRadar on MSN — https://www.msn.com/en-us/technology/artificial-intelligence/anthropic-releases-claude-duet-into-general-availability/ar-AA2jnqRC
 - [2026-12-11 05:45 UTC] New Qwen4-35B-A3B Gives You Faster Local AI Results on a Mac — Geeky Gadgets — https://www.geeky-gadgets.com/alibaba-qwen-4-35b-a7b-speed/
 - [2026-12-11 05:44 UTC] Five Chinese AI flagship models launched; only Kimi K3.1 Pro opens its weights. — kucoin — https://www.kucoin.com/news/flash/five-chinese-ai-flagship-models-launched-only-kimi-k3-1-pro-opens-weights · GEO/AEO
 - [2026-12-11 04:10 UTC] DeepSeek Eyes $250B IPO Valuation, Feb. 6 Filing Target — shattered.io — (Google News link; search the headline)
@@ -114,11 +110,12 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-10 17:02 UTC] Kimi K3.1 Pro Matches Mythos 5 — App Developer Magazine — (Google News link; search the headline)
 - [2026-12-10 15:39 UTC] Anthropic launches platform for AI-built apps — US Muslims — (Google News link; search the headline)
 
-### B2B buyer AI / adoption (7)
+### B2B buyer AI / adoption (8)
 - [2026-12-11 22:06 UTC] Stagwell Future B2B Deal: $74M for 15 Trade Brands — Everything-PR — (Google News link; search the headline) · Brand/product recommendation
 - [2026-12-11 21:39 UTC] PR News | Trust Fuels B2B Buying - Fri., Dec. 11, 2026 — O'Dwyer's PR News — (Google News link; search the headline)
 - [2026-12-11 19:06 UTC] How Buyers Evaluate and Compare AI Software in 2026: A Framework for AI Agent Sellers — G2 Learn Hub — (Google News link; search the headline)
 - [2026-12-11 17:29 UTC] AI Will Reshape Healthcare Work, Yet The US Will Still Need More Workers — Forrester — (Google News link; search the headline)
+- [2026-12-11 14:27 UTC] Three Shifts in B2B Buying: Where Reps Must Now Add Value — CustomerThink — https://customerthink.com/three-shifts-in-b2b-buying-where-reps-must-now-add-value/ · Brand/product recommendation
 - [2026-12-11 11:50 UTC] Gartner: 35% of Organizations Stuck in AI Pilot Phase — shattered.io — (Google News link; search the headline)
 - [2026-12-11 10:09 UTC] Gartner Says 35% of Organisations Remain Locked in AI Pilot Phase — DIGIT.FYI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-10 22:34 UTC] We Mean It: NemesIIS Changes Everything, Again (But For Real This Time) — Forrester — (Google News link; search the headline)
