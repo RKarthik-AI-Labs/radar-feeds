@@ -1,6 +1,6 @@
 # News candidates — 2026-12-12 (IST)
 
-Generated 2026-12-12 15:38 UTC. Showing 199 items first seen in the last 18 h or published in the last 30 h; 238 older items from the 3-day window are only in news.json.
+Generated 2026-12-12 16:00 UTC. Showing 195 items first seen in the last 18 h or published in the last 30 h; 238 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -12,25 +12,25 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - nothing new
 
 ### Agents (1)
-- [2026-12-11 17:44 UTC] Google Chrome Can Now Learn How You Like Things Done — ProPakistani — https://propakistani.pk/2026/12/12/google-chrome-can-now-learn-how-you-like-things-done/ · Agents
+- [2026-12-12 07:45 UTC] Google Chrome Can Now Learn How You Like Things Done — ProPakistani — https://propakistani.pk/2026/12/12/google-chrome-can-now-learn-how-you-like-things-done/ · Agents
 
 ### Crawl (1)
 - [2026-12-12 10:23 UTC] Bing's AI answer opt-outs take effect February 1, at a visibility cost — PPC Land — https://ppc.land/bings-ai-answer-opt-outs-take-effect-february-1-at-a-visibility-cost/ · Crawl · +1 other hits
 
-### Ads (8)
-- [2026-12-12 10:34 UTC] Adobe Opens a ChatGPT Ads Route for Its DSP Advertisers — www.thekeyword.co — (Google News link; search the headline) · Ads
+### Ads (9)
+- [2026-12-12 15:33 UTC] Adobe Opens ChatGPT Ads Access Through Its DSP — remio — https://www.remio.ai/post/adobe-opens-chatgpt-ads-access-through-its-dsp · Ads · +1 other hits
+- [2026-12-12 10:34 UTC] Adobe Opens a ChatGPT Ads Route for Its DSP Advertisers — https://www.thekeyword.co/ — (Google News link; search the headline) · Ads
 - [2026-12-12 10:34 UTC] ChatGPT Ads Moves Product Feed Setup Into ChatGPT Itself — https://www.thekeyword.co/ — (Google News link; search the headline) · Ads
 - [2026-12-12 10:21 UTC] Google pilots Search ads for people who are just looking, Nick Fox says — PPC Land — https://ppc.land/google-pilots-search-ads-for-people-who-are-just-looking-nick-fox-says/ · Ads
 - [2026-12-11 21:08 UTC] Google Expands UCP Checkout To YouTube Ads And More Platforms via @sejournal, @brookeosmundson — Search Engine Journal — https://www.searchenginejournal.com/google-expands-ucp-checkout-youtube-ads-ecommerce-platforms/601252/ · Brand/product recommendation, Ads
 - [2026-12-11 18:02 UTC] WebMD Ignite brings ChatGPT ads to health systems — Healthcare IT News — https://www.healthcareitnews.com/news/webmd-ignite-brings-chatgpt-ads-health-systems · (already listed on an earlier day) · Ads · +2 other hits
 - [2026-12-11 17:30 UTC] Google AI Mode Ads: 10 New Countries and Direct Offers — Everything-PR — (Google News link; search the headline) · Ads, GEO/AEO · +1 other hits
-- [2026-12-11 15:40 UTC] ChatGPT Ads expands Business Agents and simplifies product feed management — Search Engine Land — https://searchengineland.com/chatgpt-ads-expands-business-agents-and-simplifies-product-feed-management-504215 · (already listed on an earlier day) · Ads · +1 other hits
+- [2026-12-11 15:40 UTC] ChatGPT Ads expands Business Agents and simplifies product feed management — Search Engine Land — (Google News link; search the headline) · (already listed on an earlier day) · Ads
 - [2026-12-10 17:00 UTC] Can Lead Gen Brands Use Value-Based Bidding Without A Sale Value? – Ask A PPC via @sejournal, @navahf — Search Engine Journal — https://www.searchenginejournal.com/ask-a-ppc-how-do-you-make-value-based-bidding-work-for-lead-gen/599397/ · Brand/product recommendation, Ads
 
-### Search / AEO / GEO (26)
+### Search / AEO / GEO (23)
 - [2026-12-12 10:01 UTC] AZK Media Doubles Client Base And Grows APAC Team On Demand For AI Search Visibility — SMBtech — (Google News link; search the headline) · GEO/AEO
 - [2026-12-12 09:16 UTC] If you are not ranking on AI Overviews and AI engines in 2027, you may lose business — Hindustan Metro — (Google News link; search the headline) · GEO/AEO
-- [2026-12-12 05:29 UTC] What’s hot in marketing right now? What we’re learning about AI search visibility — mediafeed.co — https://mediafeed.co/whats-hot-in-marketing-right-now-what-were-learning-about-ai-search-visibility/ · GEO/AEO
 - [2026-12-12 04:49 UTC] How to Organize Research With Perplexity Spaces — Online Tech Tips — (Google News link; search the headline) · GEO/AEO
 - [2026-12-12 03:03 UTC] Best AI visibility tools for marketing teams — ContentGrip — (Google News link; search the headline)
 - [2026-12-11 22:24 UTC] GreenBanana SEO Launches Audit Methodology for AI Search Visibility — apg-wi.com — https://www.jsonline.com/press-release/story/279298/greenbanana-seo-launches-audit-methodology-for-ai-search-visibility/ · Brand/product recommendation, GEO/AEO · +1 other hits
@@ -50,20 +50,19 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-11 12:41 UTC] Google AI Mode Where To Learn More Cards — Search Engine Roundtable — https://www.seroundtable.com/google-ai-mode-where-learn-more-42736.html · (already listed on an earlier day) · GEO/AEO · +2 other hits
 - [2026-12-11 10:41 UTC] Semrush AI Visibility Toolkit review: is it worth $99 a month? — contentgrip — https://www.contentgrip.com/semrush-ai-visibility-toolkit-review/
 - [2026-12-11 10:19 UTC] Google's AI Mode is changing who gets seen and how — TechCabal — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
-- [2026-12-11 09:44 UTC] Commerce Enables BigCommerce Merchants to Integrate UCP Across Google AI Mode & Gemini — Tamebay — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-11 00:00 UTC] AI Overview & AI Mode Clicks Now Show Up In GA4 & Search Console API — Search Engine Journal — https://www.searchenginejournal.com/google-ai-overview-ai-mode-clicks-ga4-search-console-api/601140/ · GEO/AEO, Clicks & measurement · +2 other hits
 - [2026-12-10 17:38 UTC] Spyro AI Launches An AI Search Visibility Platform That Shows Brands When Chatgpt, Gemini And Perplexity Recommend Them — MENAFN.com — (Google News link; search the headline) · Brand/product recommendation, GEO/AEO · +1 other hits
-- [2026-12-09 16:00 UTC] Google adds API for AI performance data and platform properties — TechTimes Vietnam — https://www.techtimes.vn/en/google-search-console-api-google-adds-api-for-ai-performance-data-and-platform-p/
 
-### Model & lab launches (news search) (53)
+### Model & lab launches (news search) (51)
 - [2026-12-12 14:06 UTC] OpenAI launches GPT-6.3 Astra with native audio, video and persistent AI — Beinsure — https://beinsure.com/news/openai-launches-gpt-6-3-astra-with-native-audio-video-and-persistent-ai/ · +1 other hits
 - [2026-12-12 12:03 UTC] BABA - Alibaba's In-House AI Chips May Unlock Value The Market Is Missing — Simply Wall St — (Google News link; search the headline)
 - [2026-12-12 11:37 UTC] DeepSeek Plans an IPO at About $250 Billion, More Than Alibaba’s Entire Market Cap. So Where Does That Leave Alibaba? — TIKR.com — https://finance.yahoo.com/markets/stocks/articles/deepseek-plans-ipo-250-billion-085736504.html · +1 other hits
 - [2026-12-12 11:21 UTC] DeepSeek Races Toward a $250 Billion IPO as AI Giants Face a 'Cash Crunch' — PANews — (Google News link; search the headline)
-- [2026-12-12 09:45 UTC] OpenAI launches GPT-6.3 Astra, AI model that can work autonomously for over a day — Firstpost — (Google News link; search the headline) · GEO/AEO
+- [2026-12-12 09:34 UTC] OpenAI launches GPT-6.3 Astra with Persistent mode — TestingCatalog AI News — (Google News link; search the headline)
 - [2026-12-12 09:25 UTC] OpenAI launches new model amid growing calls to slow AI race — Tech Xplore — https://kuwaittimes.com/article/55408/business/openai-launches-new-model-amid-growing-calls-to-slow-ai-race/ · +1 other hits
-- [2026-12-12 07:30 UTC] OpenAI’s growth is stalling. Is that good or bad for Anthropic stock? — The Motley Fool on MSN — https://www.msn.com/en-us/money/technology/openai-s-growth-is-stalling-is-that-good-or-bad-for-anthropic-stock/ar-AA2jq9X2
+- [2026-12-12 07:45 UTC] DeepSeek Eyes $250 Billion IPO Valuation — briefs — https://www.briefs.co/news/deepseek-eyes-250-billion-ipo-valuation/ · GEO/AEO
 - [2026-12-12 07:28 UTC] Open-Weight AI Models: Amazon, Alibaba and Cohere Release Free Downloads in One Week — Intelligent Living — (Google News link; search the headline) · GEO/AEO
+- [2026-12-12 02:33 UTC] OpenAI GPT-6.3 Astra launched: New AI model can analyse videos, build apps and work autonomously for a day — Mint — https://www.livemint.com/ai/openai-gpt-6-3-astra-launched-new-ai-model-can-analyse-videos-build-apps-and-work-autonomously-for-a-day-11797070264896.html · GEO/AEO
 - [2026-12-12 02:07 UTC] Moonshot Says It Stripped Kimi's Hacking Lessons. The UK Still Found It Hacks Like Claude Mythos 5 — Memeburn — https://memeburn.com/kimi-k3-1-pro-cyber-attacks/
 - [2026-12-12 01:31 UTC] OpenAI launches flagship GPT-6.3 model with efficiency, video processing improvements — SiliconANGLE — (Google News link; search the headline)
 - [2026-12-12 00:46 UTC] Ani Grok Companion Rug Pull Empties 68.80 ETH Pool in 19 Minutes — Live Bitcoin News — https://www.livebitcoinnews.com/ani-grok-companion-rug-pull-robinhood-chain-68-eth/
@@ -74,12 +73,10 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-11 21:05 UTC] OpenAI Launches GPT-6.3 Astra After Users Express Disappointment With Previous Model — International Business Times — (Google News link; search the headline)
 - [2026-12-11 20:56 UTC] GPT-6.3 Astra vs Grok 4.8: Only One Is Shipping Today — OrcaRouter — (Google News link; search the headline)
 - [2026-12-11 20:45 UTC] GPT-6.3 Astra vs DeepSeek V4.1 Pro: No Such Model Yet — OrcaRouter — (Google News link; search the headline)
-- [2026-12-11 20:20 UTC] OpenAI Releases New GPT-6.3 Astra AI Model Amid Year-End Revenue Push — WSJ — https://www.wsj.com/tech/ai/openai-releases-new-gpt-6-3-astra-ai-model-amid-year-end-revenue-push-02b055e9 · GEO/AEO · +1 other hits
-- [2026-12-11 19:07 UTC] OpenAI launches its latest, most advanced model GPT-6.3 Astra — Türkiye Today — (Google News link; search the headline)
+- [2026-12-11 20:20 UTC] OpenAI Releases New GPT-6.3 Astra AI Model Amid Year-End Revenue Push — WSJ — https://www.msn.com/en-us/news/other/openai-releases-new-gpt-63-astra-ai-model-amid-year-end-revenue-push/ar-AA2jnwk2 · GEO/AEO · +1 other hits
+- [2026-12-11 19:47 UTC] OpenAI launches GPT-6.3 Astra to address backlash over its previous model — Quartz — (Google News link; search the headline)
 - [2026-12-11 19:00 UTC] OpenAI launches new flagship model GPT-6.3 Astra — Fortune — (Google News link; search the headline)
-- [2026-12-11 18:36 UTC] Google's Gemini Transcribe models target phone calls and 8-hour audio — BetaNews — https://betanews.com/article/gemini-transcribe-speech-to-text/ · +1 other hits
 - [2026-12-11 18:27 UTC] Alibaba's Qwen Team Introduces Qwen-SVG, an AI System That Generates Cartoon Scenes as Editable Code — Wisevoter — (Google News link; search the headline)
-- [2026-12-11 18:15 UTC] xAI's New Voices Beat the Competition — TechJuice — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-11 18:08 UTC] Qwen-SVG: Alibaba's AI Model for Images, Animation and Sound — KarloBag.eu — (Google News link; search the headline) · GEO/AEO
 - [2026-12-11 17:52 UTC] Alibaba’s Qwen team unveils Qwen-SVG, a model that builds cartoons entirely as code — Crypto Briefing — https://cryptobriefing.com/alibaba-qwen-svg-ai-model-code · +1 other hits
 - [2026-12-11 17:47 UTC] Alibaba's Qwen team unveils Qwen-SVG, an AI model that generates images, animation, text, and sound as code — The Decoder — (Google News link; search the headline) · GEO/AEO
@@ -91,7 +88,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-11 15:30 UTC] OpenAI financials show just how much it has riding on new model launches — The Wall Street Journal on MSN — https://www.msn.com/en-us/news/other/openai-financials-show-just-how-much-it-has-riding-on-new-model-launches/ar-AA2jnaXB
 - [2026-12-11 15:16 UTC] OpenAI launches GPT-6.3 Astra with new ways to understand sound and video — Android Authority — https://www.androidauthority.com/gpt-6-3-astra-3745840/
 - [2026-12-11 14:54 UTC] DeepSeek's Three-Step Strategy in Embodied Intelligence — Gasgoo Automotive News — https://autonews.gasgoo.com/articles/market-industry/deepseeks-three-step-strategy-in-embodied-intelligence-2131402358403559425
-- [2026-12-11 14:37 UTC] Anthropic Drops the Waitlist for Claude Duet AI Agent and Expands Access to Over 150 Countries — Android Headlines — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-11 14:35 UTC] Meta's Universal Brain Model Reads 5 Brain Signals — Technology Org — (Google News link; search the headline)
 - [2026-12-11 13:59 UTC] OpenAI Really Wants You to Know Its New Model Doesn’t Suck — Gizmodo — https://gizmodo.com/openai-really-wants-you-to-know-its-new-model-doesnt-suck-2000851978
 - [2026-12-11 13:26 UTC] Five Chinese AI Flagships Debut Without Open Weights — The Defiant — https://thedefiant.io/frontier/ai/five-chinese-ai-flagships-debut-without-open-weights
@@ -99,15 +95,15 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-11 11:00 UTC] OpenAI announces GPT-6.3 Astra after lukewarm reception to its previous model — CNBC — https://www.cnbc.com/2026/12/11/openai-announces-gpt-6point3-astra-its-latest-ai-model.html
 - [2026-12-11 11:00 UTC] OpenAI says GPT-6.3 Astra now natively understands video and audio — The Verge — https://www.theverge.com/ai-artificial-intelligence/1054987/openai-gpt-6-3-astra · GEO/AEO
 - [2026-12-11 10:44 UTC] DeepSeek Targets USD250 Billion Valuation in Shanghai IPO, Report Says — Yicai Global — (Google News link; search the headline)
+- [2026-12-11 10:36 UTC] Google's Gemini Transcribe models target phone calls and 8-hour audio — BetaNews — https://betanews.com/article/gemini-transcribe-speech-to-text/
 - [2026-12-11 10:00 UTC] Anthropic Launches Claude Async Tools: Agents Work While Slow Jobs Run, Developers Enforce Timeouts — Tech Times — https://www.msn.com/en-us/technology/artificial-intelligence/anthropic-launches-claude-async-tools-agents-work-while-slow-jobs-run-developers-enforce-timeouts/ar-AA2jl3xI · (already listed on an earlier day) · +1 other hits
-- [2026-12-11 09:54 UTC] DeepSeek targets $250 billion IPO valuation in planned Shanghai listing — Modern Ghana — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-11 05:45 UTC] New Qwen4-35B-A3B Gives You Faster Local AI Results on a Mac — Geeky Gadgets — https://www.geeky-gadgets.com/alibaba-qwen-4-35b-a7b-speed/
 - [2026-12-11 05:44 UTC] Five Chinese AI flagship models launched; only Kimi K3.1 Pro opens its weights. — kucoin — https://www.kucoin.com/news/flash/five-chinese-ai-flagship-models-launched-only-kimi-k3-1-pro-opens-weights · GEO/AEO
 - [2026-12-11 05:35 UTC] Breakingviews - COMMENTARY: China's VC push ups the stakes for DeepSeek IPO — Reuters — (Google News link; search the headline)
-- [2026-12-11 04:10 UTC] DeepSeek Eyes $250B IPO Valuation, Feb. 6 Filing Target — shattered.io — (Google News link; search the headline)
+- [2026-12-11 01:23 UTC] Alibaba, ByteDance & DeepSeek Compete for Market Share: Are Embodied Robot Players Panicking? — 36Kr — (Google News link; search the headline)
 - [2026-12-11 00:00 UTC] What Is Grok Bot? Plans, Setup and Safety (2026) — explainx.ai — (Google News link; search the headline)
 - [2026-12-10 22:03 UTC] Universal Brain Model Unifies Brain Scans — App Developer Magazine — https://appdevelopermagazine.com/universal-brain-model-unifies-brain-scans/
-- [2026-12-10 19:23 UTC] DeepSeek targets $250bn valuation for Shanghai IPO — Techloy — (Google News link; search the headline)
+- [2026-12-10 18:06 UTC] Alphabet's Google Launches New Gemini Transcription Models — Moomoo — (Google News link; search the headline)
 - [2026-12-10 17:02 UTC] Kimi K3.1 Pro Matches Mythos 5 — App Developer Magazine — (Google News link; search the headline)
 
 ### B2B buyer AI / adoption (8)
@@ -115,7 +111,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-11 21:39 UTC] PR News | Trust Fuels B2B Buying - Fri., Dec. 11, 2026 — O'Dwyer's PR News — (Google News link; search the headline)
 - [2026-12-11 19:06 UTC] How Buyers Evaluate and Compare AI Software in 2026: A Framework for AI Agent Sellers — G2 Learn Hub — (Google News link; search the headline)
 - [2026-12-11 17:29 UTC] AI Will Reshape Healthcare Work, Yet The US Will Still Need More Workers — Forrester — (Google News link; search the headline)
-- [2026-12-11 15:00 UTC] Is Your PR Actually Working? Here’s How to Tell in 90 Days. — Entrepreneur on MSN — https://www.msn.com/en-us/money/general/is-your-pr-actually-working-here-s-how-to-tell-in-90-days/ar-AA2jnvzI
+- [2026-12-11 14:27 UTC] Three Shifts in B2B Buying: Where Reps Must Now Add Value — CustomerThink — https://customerthink.com/three-shifts-in-b2b-buying-where-reps-must-now-add-value/ · Brand/product recommendation
 - [2026-12-11 11:50 UTC] Gartner: 35% of Organizations Stuck in AI Pilot Phase — shattered.io — (Google News link; search the headline)
 - [2026-12-11 10:09 UTC] Gartner Says 35% of Organisations Remain Locked in AI Pilot Phase — DIGIT.FYI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-10 22:34 UTC] We Mean It: NemesIIS Changes Everything, Again (But For Real This Time) — Forrester — (Google News link; search the headline)
@@ -126,8 +122,8 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-12 11:23 UTC] Best Real Money Online Casinos in Australia 2027 — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-12 09:26 UTC] Online Poker Sites UK: Which Recommended Casinos Offer Poker? Searching for... — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-12 05:44 UTC] Kazino bonuss apgrozījuma prasība x45 (2026): TuffPuff piemēri — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-12 02:15 UTC] HMN_1203626_Audiomob Case Study — HUMAN Security — (Google News link; search the headline)
 - [2026-12-12 01:50 UTC] Audiomob Builds Buyer Confidence with Independent Insight from HUMAN — HUMAN Security — (Google News link; search the headline)
+- [2026-12-11 22:37 UTC] Login - HUMAN Documentation — HUMAN Documentation — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-11 20:25 UTC] HUMAN Named an Example Vendor in the 2026 Gartner® Market Overview for Bot Protection and Management Solutions — HUMAN Security — (Google News link; search the headline) · Brand/product recommendation
 - [2026-12-11 16:21 UTC] ChatGPT now lets users turn AI-generated images into custom merchandise — Search Engine Land — (Google News link; search the headline)
 - [2026-12-11 15:55 UTC] Google Ads adds AI feature performance breakdowns to Search Insights — Search Engine Land — (Google News link; search the headline)
@@ -139,6 +135,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 ## Other items from source feeds
 
 ### Labs (official feeds + trackers) (23)
+- [2026-12-12 15:45 UTC] Virgin Atlantic, Ryanair, Jet2 say customer data was affected by a breach at payment processor Apexx; Ryanair says about 500K customer details were taken (Peter Campbell/Financial Times) — Techmeme — https://www.techmeme.com/261212/p14#a261212p14
 - [2026-12-12 15:10 UTC] The UK Atomic Energy Authority says it was hit by a cyber incident on Wednesday and has contained it; operational sites "remain safe and secure" (Rachel Millard/Financial Times) — Techmeme — https://www.techmeme.com/261212/p13#a261212p13
 - [2026-12-12 14:55 UTC] Brain mapping startup Kaon, which aims to develop AI models that decode human brain activity, raised $265M led by Andreessen Horowitz and UC Investments (Will Maddox/Axios) — Techmeme — https://www.techmeme.com/261212/p12#a261212p12 · GEO/AEO
 - [2026-12-12 12:50 UTC] Q&A with Anthropic Chief Scientist Jared Kaplan on the company's focus on biomedical research, choosing which scientific problems to work on, and more (Nature) — Techmeme — https://www.techmeme.com/261212/p11#a261212p11
@@ -153,7 +150,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-12 05:50 UTC] A look at SkyVault, which sources say SoftBank sold over concerns about possible Megaspeed ties; Jensen Huang had talked up the data center startup to SoftBank (Wall Street Journal) — Techmeme — https://www.techmeme.com/261212/p2#a261212p2
 - [2026-12-12 05:35 UTC] Australia's largest grocer Woolworths faces store supply shortages after shutting systems and its site this week following a second cyberattack this month (Carmeli Argana/Bloomberg) — Techmeme — https://www.techmeme.com/261212/p1#a261212p1
 - [2026-12-12 02:35 UTC] Filings: Iconiq has secured $5.66B in new funding for its next flagship fund; the amount isn't finalized; Iconiq closed a $5.75B fund in 2024, its largest ever (Natasha Mascarenhas/Bloomberg) — Techmeme — https://www.techmeme.com/261211/p42#a261211p42
-- [2026-12-12 01:30 UTC] Sources: top Commerce Department officials say Jensen Huang's clout with Trump led the agency to slow export control probes involving China (Josh Boswell/CBS News) — Techmeme — https://www.techmeme.com/261211/p41#a261211p41
 - [2026-12-11 23:52 UTC] Adding GraphQL support to Datasette, and assembling queries with Datasette Agent (Advent Day 11) — Simon Willison — https://simonwillison.net/2026/Dec/11/adding-graphql-support-to-datasette/
 - [2026-12-11 22:30 UTC] GPT-6.3 Astra — Simon Willison — https://simonwillison.net/2026/Dec/11/gpt-63-astra/
 - [2026-12-11 21:16 UTC] datasette-graphql 3.2a0 — Simon Willison — https://simonwillison.net/2026/Dec/11/datasette-graphql/
