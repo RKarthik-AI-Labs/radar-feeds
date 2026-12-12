@@ -1,10 +1,10 @@
-# Paper candidates — 2026-12-11 (IST)
+# Paper candidates — 2026-12-12 (IST)
 
-Generated 2026-12-11 17:03 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 29 new topic matches · 7 other new cs.IR · 113 seen in earlier runs.
+Generated 2026-12-12 01:10 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 28 new topic matches · 7 other new cs.IR · 108 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
-## New papers matching your topics (29), highest score first
+## New papers matching your topics (28), highest score first
 
 ### SAHM: Semantic Arabic Hybrid Model for Optimized Query Expansion
 - arXiv 2612.16540v1 · v1 2026-12-10 11:04 UTC · cs.AI
@@ -44,15 +44,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Full text: not stored: license is by-nc-sa, which does not allow redistribution; read it on arXiv
 
 > We present RECTHRY (Recommendation Three-tier Hypothesis-driven Research system), an autonomous agent for open-ended model development in recommender systems. Most LLM research agents are driven by scalar search signals that dictate whether search is progressing and what to explore next. Yet recommender-model trials are costly, and a score conflates the underlying idea with its implementation, training configuration, and evaluation noise: a low score can obscure a promising idea, while a high score need not indicate a genuine gain. RECTHRY is instead driven by explicit hypotheses, where trial scores serve as evidence to strengthen or weaken the hypotheses they test. It organizes search into three tiers: hypotheses about performance bottlenecks, ideas describing concrete interventions, and executable candidates pairing implementations with training configurations. To overcome the training-time bottleneck, RECTHRY runs in a batch-wise loop: each round applies explicit modeling operators to propose a coordinated batch of ideas and candidates, evaluates them in parallel, and synthesizes outcomes to update hypotheses. A shared lineage graph records these operator transitions and links trial outcomes across all three tiers, providing structured memory for cross-round reasoning while making the search interpretable and steerable for human researchers to add or revise hypotheses and ideas. Across three public benchmarks (250 trials each), RECTHRY outperforms all LLM-based agents on two sequential retrieval tasks and remains competitive on watch-time prediction. We also applied RECTHRY to a production recommendation model, where it discovered modeling changes that improved performance.
-
-### Fingerprints Run in the Family: Open-World Lineage Attribution of Generative Models
-- arXiv 2611.36977 · v1 2026-11-27 00:00 UTC · 
-- Authors: Tianle Chen, Yuwen Tan, Wenqi Wang, Lingxiao Li et al.
-- Topics: Citation & source selection · score 8 · found via HF daily papers
-- Link: https://arxiv.org/abs/2611.36977
-- Full text: data/fulltext/2611.36977.txt
-
-> Many new image generators are fine-tuned from a small number of base models. While most image forensics methods focus on whether an image is real or generated, they do not tell us which generator produced it or how it relates to other models. Here we study this problem in an open-world setting: given a set of outputs, can we identify the registered generator or model family that produced them, or detect that they came from an unseen generator? We introduce LineagePrint, which projects frozen forensic features onto a subspace that separates registered generators and averages them into one fingerprint per set. We use outputs processed in the same way as the test set to center the fingerprint and calibrate the threshold for flagging unseen generators. On sets of 8 images, LineagePrint separates 29 unseen models from 12 registered generators with an AUROC of 0.89 across ten processing pipelines. The strongest out-of-distribution baseline reaches 0.82 with the same set averaging and centering. LineagePrint also outperforms the baselines on a second image dataset and on speech across codecs, and the false-alarm rate stays close to the target. Light descendants and weight merges are often attributed to their base model, while heavy style fine-tunes rarely are. Using the distance to a base model's fingerprint, we verify family membership for 25 documented relatives with an AUROC of 0.92. Models with the same architecture can have different fingerprints: Playground v2, trained from scratch on the SDXL architecture, is as far from SDXL as from SD1 and SD2. Changing only the decoder switches the attribution from SD1 to SD2. By contrast, SDXL, FLUX.1, and SD3.5 are still attributed to their original families when they use another family's autoencoder.
 
 ### What the DOM Forgets: Provenance, Relevance, and Browser-Agent Security
 - arXiv 2612.15715v1 · v1 2026-12-09 19:24 UTC · cs.AI, cs.CR
@@ -293,16 +284,14 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Fill in the Blanks: Efficient Cloze-Based User Profiling for Personalized Recommendation — https://arxiv.org/abs/2612.16498
 - Beyond Asset Recurrence: Transition-Specific Evaluation for Signed Next-Basket Recommendation — https://arxiv.org/abs/2612.16568
 
-## Already listed on an earlier day, still inside the look-back window (113)
+## Already listed on an earlier day, still inside the look-back window (108)
 - Rethinking Search Agents Beyond Weights: Harness Evolution via Recursive Self-Improvement — https://arxiv.org/abs/2612.15230 (score 18)
-- HER-Bench: Can Agents Build and Evolve a Research Agent Harness? — https://arxiv.org/abs/2612.09903 (score 14)
 - MaxSail: Navigating the Sea of Web Information with Agentic Search — https://arxiv.org/abs/2612.12367 (score 14)
 - Bluetooth Low Energy in the Crosshairs: An Open Advertising-Layer Dataset and Lessons Learned from Spam Attack Analysis — https://arxiv.org/abs/2612.15408 (score 14)
 - AutoResearch Arena: An Evidence-Linked Benchmark for Auto-research Agents — https://arxiv.org/abs/2612.10395 (score 13)
 - Forth-and-Back: Experiential Learning for Self-Evolving Agents through Back-Propagated Failure Attribution — https://arxiv.org/abs/2612.12383 (score 12)
 - GRAM-RR: Generative Rationale Alignment for Multi-Intent Retrieval and Ranking in E-commerce Search — https://arxiv.org/abs/2612.12974 (score 12)
 - Truthful in Price, Grounded in Words: Proof-Carrying Context Auctions for LLM Advertising — https://arxiv.org/abs/2612.12337 (score 11)
-- ResearchWorld: Evaluating and Improving AI Research Agents — https://arxiv.org/abs/2612.09905 (score 10)
 - SciNA-Bloom: Science-guided AI model for cyanobacterial bloom prediction and quantitative analysis for bloom development and toxicity — https://arxiv.org/abs/2612.11059 (score 10)
 - A Rank-Level Attribution Analysis for Log-Prob-Based Hallucination Detection — https://arxiv.org/abs/2612.12950 (score 10)
 - Agentic Search for Deployment-Specific Configuration of Promptable Detectors — https://arxiv.org/abs/2612.13066 (score 10)
@@ -313,7 +302,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Atlas-Patent: Developing a High-Fidelity Search Agent for Patent Practice — https://arxiv.org/abs/2612.15137 (score 10)
 - WebLinker: State-Transition Graph Guided Trajectory Synthesis for Autonomous Web Agents — https://arxiv.org/abs/2612.13085 (score 9)
 - Shared roots, national divides: Mapping the commercial data supply network for large language models — https://arxiv.org/abs/2612.15301 (score 9)
-- Image Quality, Not Disclosure Labels, Shapes the Credibility of Artificial Intelligence-Generated Health Advertisements: Evidence From Webcam Eye Tracking — https://arxiv.org/abs/2612.10063 (score 8)
 - Relaxing the Equal-Weight Assumption: A Citation Intent-Framework for Novelty Measurement of Academic Papers — https://arxiv.org/abs/2612.10968 (score 8)
 - Is There a "17" for Brands? Category-Specific Brand Associations in Real Consumer AI Prompts — https://arxiv.org/abs/2612.11509 (score 8)
 - When Knowledge Goes Stale: Evaluating and Repairing Externalized Knowledge in GUI Agents under Environment Drift — https://arxiv.org/abs/2612.11614 (score 8)
@@ -336,7 +324,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Toward Trustworthy Risk Detection: Evaluating Prompting Strategies for Compact Vision-Language Models — https://arxiv.org/abs/2612.14206 (score 7)
 - BadCarrier: Exploiting GraphRAG Retrieval Interfaces for Prompt Injection — https://arxiv.org/abs/2612.14246 (score 7)
 - Static Benchmarks Are Not Enough: The Need for Dynamic, Adversarial Evaluation of PHI-Handling Medical Agents — https://arxiv.org/abs/2612.15167 (score 7)
-- DexFIT: Force Informed Transfer for Dexterous Manipulation using Kinematically Isomorphic Tactile Glove — https://arxiv.org/abs/2612.10136 (score 6)
 - Game Agents Are Zero-Shot Robot Agents: Gamified Embodiment Alignment for Contact-Rich Manipulation — https://arxiv.org/abs/2612.10228 (score 6)
 - RoboCodeVerse: Scaling Sim-Verified Articulated Assets as Code for Robot Manipulation — https://arxiv.org/abs/2612.10470 (score 6)
 - MuR2: Mutually Guided Retrieval and Reasoning in GraphRAG for Knowledge Graph Question Answering — https://arxiv.org/abs/2612.10481 (score 6)
