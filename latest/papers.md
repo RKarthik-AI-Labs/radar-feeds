@@ -1,14 +1,14 @@
-# Paper candidates — 2026-12-12 (IST)
+# Paper candidates — 2026-12-13 (IST)
 
-Generated 2026-12-12 16:00 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 0 new topic matches · 0 other new cs.IR · 119 seen in earlier runs.
+Generated 2026-12-13 01:10 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 0 new topic matches · 0 other new cs.IR · 102 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (0), highest score first
 
 ## Other new cs.IR papers, title only (0)
 
-## Already listed on an earlier day, still inside the look-back window (119)
+## Already listed on an earlier day, still inside the look-back window (102)
 - Rethinking Search Agents Beyond Weights: Harness Evolution via Recursive Self-Improvement — https://arxiv.org/abs/2612.15230 (score 18)
 - MaxSail: Navigating the Sea of Web Information with Agentic Search — https://arxiv.org/abs/2612.12367 (score 14)
 - Bluetooth Low Energy in the Crosshairs: An Open Advertising-Layer Dataset and Lessons Learned from Spam Attack Analysis — https://arxiv.org/abs/2612.15408 (score 14)
@@ -28,10 +28,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Shared roots, national divides: Mapping the commercial data supply network for large language models — https://arxiv.org/abs/2612.15301 (score 9)
 - Understanding Business Values and Challenges to Design an Innovative Agentic AI Solution in FinTech Data Governance — https://arxiv.org/abs/2612.16198 (score 9)
 - Open-Ended Autonomous Model Research for Recommendation Systems — https://arxiv.org/abs/2612.16576 (score 9)
-- Is There a "17" for Brands? Category-Specific Brand Associations in Real Consumer AI Prompts — https://arxiv.org/abs/2612.11509 (score 8)
-- When Knowledge Goes Stale: Evaluating and Repairing Externalized Knowledge in GUI Agents under Environment Drift — https://arxiv.org/abs/2612.11614 (score 8)
-- Action Decision Models for Computer Use — https://arxiv.org/abs/2612.11711 (score 8)
-- When to Look Again: Learning Observation Boundaries for Efficient Computer-Use Agents — https://arxiv.org/abs/2612.12163 (score 8)
 - Beyond Correctness: Learning from Evolving Analyses for Multi-Agent Failure Attribution — https://arxiv.org/abs/2612.12514 (score 8)
 - Poisoning Multimodal RAG Through Visual Content Alone: Attacks, Analysis, and Defenses — https://arxiv.org/abs/2612.12639 (score 8)
 - MatterProbe: Directed Greybox Fuzzing of Vendor-Specific Firmware Logic — https://arxiv.org/abs/2612.12917 (score 8)
@@ -46,7 +42,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - What the DOM Forgets: Provenance, Relevance, and Browser-Agent Security — https://arxiv.org/abs/2612.15715 (score 8)
 - RoLGaL: Robust Learning for CVR Prediction via Guardrail-Guided Labeling — https://arxiv.org/abs/2612.15876 (score 8)
 - Agentic Skill Attribution via Causal Graph Discovery — https://arxiv.org/abs/2612.15898 (score 8)
-- JoyAI-Retail-VL: E-Commerce Native Multimodal Foundation Models — https://arxiv.org/abs/2612.16321 (score 8)
 - CUPA: Direct Uplift Learning with LLM Counterfactual Profiles for Advertiser Rebate Allocation — https://arxiv.org/abs/2612.16098 (score 8)
 - Unknown Sources, Known Ancestors: Benchmarking Hierarchical Open-Set Synthetic Image Source Attribution — https://arxiv.org/abs/2612.16110 (score 8)
 - State-Grouped Task Memory and Repeated Reads in LLM Agents for Batch Verification — https://arxiv.org/abs/2612.16239 (score 8)
@@ -54,16 +49,11 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - One Model, Two Query Worlds: Unifying Keyword and Natural-Language Query Understanding at NetEase Cloud Music — https://arxiv.org/abs/2612.16518 (score 8)
 - Let the Weak Judge: Annotation-Free Process Rewards for Multimodal E-commerce Relevance — https://arxiv.org/abs/2612.16666 (score 8)
 - EvidenceQuest: A Woven, Deterministically Graded Benchmark for Reproducible Evaluations of Web Agents — https://arxiv.org/abs/2612.16826 (score 8)
-- Application Papers in the Age of AI: Towards Greater Impact in the Domain Sciences — https://arxiv.org/abs/2612.12247 (score 7)
 - Toward Trustworthy Risk Detection: Evaluating Prompting Strategies for Compact Vision-Language Models — https://arxiv.org/abs/2612.14206 (score 7)
 - BadCarrier: Exploiting GraphRAG Retrieval Interfaces for Prompt Injection — https://arxiv.org/abs/2612.14246 (score 7)
 - Static Benchmarks Are Not Enough: The Need for Dynamic, Adversarial Evaluation of PHI-Handling Medical Agents — https://arxiv.org/abs/2612.15167 (score 7)
 - SAVER: Leveraging Successful Demonstrations for Anomaly Diagnosis and Factor-Guided VLA Execution Recovery — https://arxiv.org/abs/2612.16278 (score 7)
 - Current Data and Evaluation Practice Fail to Show Whether Content-Based Detection of LLM-Era Bots Works — https://arxiv.org/abs/2612.16595 (score 7)
-- Obfuscation as the Next Stage of Prompt Injections — https://arxiv.org/abs/2612.11588 (score 6)
-- Value Suppression Is Not Evidence of Deletion: Auditing Offline RL Unlearning Against Retained-Data Retraining — https://arxiv.org/abs/2612.11626 (score 6)
-- RoboCommons: Open, Evolving Evaluation for Generalist Robot Policies — https://arxiv.org/abs/2612.12064 (score 6)
-- Layered Role Authorization for LLM-Enabled Smart-Home Assistants: Execution-Time Enforcement Against Prompt Injection — https://arxiv.org/abs/2612.12274 (score 6)
 - Inferential Theory of Learning as a Framework for Test-Time Computation in Foundation Models — https://arxiv.org/abs/2612.12325 (score 6)
 - SRGuard: Step-by-Step Reasoning Guard Against Indirect Prompt Injection in LLM Agents — https://arxiv.org/abs/2612.12436 (score 6)
 - Beyond single positives: An empirical audit of solution-set adaptation for code retrieval — https://arxiv.org/abs/2612.12460 (score 6)
@@ -74,7 +64,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - GraphGit: A Robotic Manipulation System with Scene-Graph Memory and Checkable World Modeling — https://arxiv.org/abs/2612.13192 (score 6)
 - One Bad Apple Spoils the Bunch: Tracing and Repairing Stealthily Poisoned Memory in LLM Agents — https://arxiv.org/abs/2612.13381 (score 6)
 - Adversarial Anti-Forensics Against ML-Enabled NSFW Detection in Digital Forensic Triage: Poisoning and Evasion Attacks on IPED — https://arxiv.org/abs/2612.13806 (score 6)
-- MobileRUA: An Agent Framework for Household Mobile Manipulation — https://arxiv.org/abs/2612.14377 (score 6)
 - Same Checkpoint, Different Verdict: An Audit of How Forgetting Is Evaluated — https://arxiv.org/abs/2612.14433 (score 6)
 - Hybrid Episodic-Recurrent Memory-Augmented Vision-Language-Action Models for Long-Horizon Manipulation — https://arxiv.org/abs/2612.14495 (score 6)
 - Beyond Hallucinated References: A Benchmark of RAG and Agentic Approaches for Claim Verification — https://arxiv.org/abs/2612.14537 (score 6)
@@ -88,10 +77,8 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - When Can One Medical Term Stand for Another?Sense and Substitution in a Language Model Audit of WHO-MeSH Pairs — https://arxiv.org/abs/2612.17121 (score 6)
 - DoZero: Tiny Portuguese Embedding Models Trained from Scratch — https://arxiv.org/abs/2612.13444 (score 5)
 - MatScout: Evidence-Grounded Materials Property Extraction from Scientific Literature — https://arxiv.org/abs/2612.16907 (score 5)
-- One Character at a Time: Frustratingly Simple and Cost-Efficient Black-Box Model Equality Testing — https://arxiv.org/abs/2612.11470 (score 4)
 - When Early Offline Evaluation Rejects Better Conversion Models — https://arxiv.org/abs/2612.13650 (score 4)
 - Learning-Free Attribute Hypergraphs for Relational Retrieval — https://arxiv.org/abs/2612.15128 (score 4)
-- Credit Without Context: Rethinking Execution Accuracy in Retrieval-Augmented Text-to-SQL — https://arxiv.org/abs/2612.11688 (score 2)
 - Biolab at TREC 2026 RAG Track: Evidence Preparation and Generator Choice After Retrieval — https://arxiv.org/abs/2612.12984 (score 2)
 - ALEX: Adaptive Legal RAG via Complexity-Aware Routing and Coherence-Driven Evidence Optimization — https://arxiv.org/abs/2612.14550 (score 2)
 - GRIPS: Evidence-grounded RAG for Sustainable Public Procurement — https://arxiv.org/abs/2612.14742 (score 2)
