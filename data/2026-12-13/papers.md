@@ -1,22 +1,16 @@
 # Paper candidates — 2026-12-13 (IST)
 
-Generated 2026-12-13 01:10 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 0 new topic matches · 0 other new cs.IR · 102 seen in earlier runs.
+Generated 2026-12-13 13:48 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 0 new topic matches · 0 other new cs.IR · 78 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (0), highest score first
 
 ## Other new cs.IR papers, title only (0)
 
-## Already listed on an earlier day, still inside the look-back window (102)
+## Already listed on an earlier day, still inside the look-back window (78)
 - Rethinking Search Agents Beyond Weights: Harness Evolution via Recursive Self-Improvement — https://arxiv.org/abs/2612.15230 (score 18)
-- MaxSail: Navigating the Sea of Web Information with Agentic Search — https://arxiv.org/abs/2612.12367 (score 14)
 - Bluetooth Low Energy in the Crosshairs: An Open Advertising-Layer Dataset and Lessons Learned from Spam Attack Analysis — https://arxiv.org/abs/2612.15408 (score 14)
-- Forth-and-Back: Experiential Learning for Self-Evolving Agents through Back-Propagated Failure Attribution — https://arxiv.org/abs/2612.12383 (score 12)
-- GRAM-RR: Generative Rationale Alignment for Multi-Intent Retrieval and Ranking in E-commerce Search — https://arxiv.org/abs/2612.12974 (score 12)
-- Truthful in Price, Grounded in Words: Proof-Carrying Context Auctions for LLM Advertising — https://arxiv.org/abs/2612.12337 (score 11)
-- A Rank-Level Attribution Analysis for Log-Prob-Based Hallucination Detection — https://arxiv.org/abs/2612.12950 (score 10)
-- Agentic Search for Deployment-Specific Configuration of Promptable Detectors — https://arxiv.org/abs/2612.13066 (score 10)
 - Improving the Improver: Does Recursive Harness Improvement Emerge in Web Search Agents? — https://arxiv.org/abs/2612.14010 (score 10)
 - ParetoPush: Expanding the Accuracy-Efficiency Frontier of Search Agents Beyond Their Natural Rollouts — https://arxiv.org/abs/2612.14034 (score 10)
 - Skill Discovery as a New Mode of Transcendence in AI models — https://arxiv.org/abs/2612.14182 (score 10)
@@ -24,13 +18,9 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Atlas-Patent: Developing a High-Fidelity Search Agent for Patent Practice — https://arxiv.org/abs/2612.15137 (score 10)
 - SAHM: Semantic Arabic Hybrid Model for Optimized Query Expansion — https://arxiv.org/abs/2612.16540 (score 10)
 - MI-MMSearch: Multi-Image Vision Centric Benchmark for Multimodal Agentic Search — https://arxiv.org/abs/2612.17347 (score 10)
-- WebLinker: State-Transition Graph Guided Trajectory Synthesis for Autonomous Web Agents — https://arxiv.org/abs/2612.13085 (score 9)
 - Shared roots, national divides: Mapping the commercial data supply network for large language models — https://arxiv.org/abs/2612.15301 (score 9)
 - Understanding Business Values and Challenges to Design an Innovative Agentic AI Solution in FinTech Data Governance — https://arxiv.org/abs/2612.16198 (score 9)
 - Open-Ended Autonomous Model Research for Recommendation Systems — https://arxiv.org/abs/2612.16576 (score 9)
-- Beyond Correctness: Learning from Evolving Analyses for Multi-Agent Failure Attribution — https://arxiv.org/abs/2612.12514 (score 8)
-- Poisoning Multimodal RAG Through Visual Content Alone: Attacks, Analysis, and Defenses — https://arxiv.org/abs/2612.12639 (score 8)
-- MatterProbe: Directed Greybox Fuzzing of Vendor-Specific Firmware Logic — https://arxiv.org/abs/2612.12917 (score 8)
 - A Text-Attentive GCN for Scholarly Paper Recommendation on the AMiner Citation Network — https://arxiv.org/abs/2612.13931 (score 8)
 - Critical Success Factors in Generative AI Implementation in Education: A Multi-Vendor Case Study Analysis — https://arxiv.org/abs/2612.14118 (score 8)
 - A2SI: Designing Agent-to-Software Interfaces — https://arxiv.org/abs/2612.14773 (score 8)
@@ -54,14 +44,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Static Benchmarks Are Not Enough: The Need for Dynamic, Adversarial Evaluation of PHI-Handling Medical Agents — https://arxiv.org/abs/2612.15167 (score 7)
 - SAVER: Leveraging Successful Demonstrations for Anomaly Diagnosis and Factor-Guided VLA Execution Recovery — https://arxiv.org/abs/2612.16278 (score 7)
 - Current Data and Evaluation Practice Fail to Show Whether Content-Based Detection of LLM-Era Bots Works — https://arxiv.org/abs/2612.16595 (score 7)
-- Inferential Theory of Learning as a Framework for Test-Time Computation in Foundation Models — https://arxiv.org/abs/2612.12325 (score 6)
-- SRGuard: Step-by-Step Reasoning Guard Against Indirect Prompt Injection in LLM Agents — https://arxiv.org/abs/2612.12436 (score 6)
-- Beyond single positives: An empirical audit of solution-set adaptation for code retrieval — https://arxiv.org/abs/2612.12460 (score 6)
-- MADE: Pre-Generation Auditing of Directional Exposure in Agent Memory — https://arxiv.org/abs/2612.12621 (score 6)
-- Observation-Guided Coordination of Geometry and Local VLA Policies for Long-Horizon Manipulation — https://arxiv.org/abs/2612.12633 (score 6)
-- NeuroLens: An Evidence-Grounded, Self-Updating Retrieval-Augmented Generation Workbench for Parkinson's Disease Literature — https://arxiv.org/abs/2612.12791 (score 6)
-- Explainable Hallucination Detection for Critical Token Identification Based on Log-probs — https://arxiv.org/abs/2612.12952 (score 6)
-- GraphGit: A Robotic Manipulation System with Scene-Graph Memory and Checkable World Modeling — https://arxiv.org/abs/2612.13192 (score 6)
 - One Bad Apple Spoils the Bunch: Tracing and Repairing Stealthily Poisoned Memory in LLM Agents — https://arxiv.org/abs/2612.13381 (score 6)
 - Adversarial Anti-Forensics Against ML-Enabled NSFW Detection in Digital Forensic Triage: Poisoning and Evasion Attacks on IPED — https://arxiv.org/abs/2612.13806 (score 6)
 - Same Checkpoint, Different Verdict: An Audit of How Forgetting Is Evaluated — https://arxiv.org/abs/2612.14433 (score 6)
@@ -79,11 +61,9 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - MatScout: Evidence-Grounded Materials Property Extraction from Scientific Literature — https://arxiv.org/abs/2612.16907 (score 5)
 - When Early Offline Evaluation Rejects Better Conversion Models — https://arxiv.org/abs/2612.13650 (score 4)
 - Learning-Free Attribute Hypergraphs for Relational Retrieval — https://arxiv.org/abs/2612.15128 (score 4)
-- Biolab at TREC 2026 RAG Track: Evidence Preparation and Generator Choice After Retrieval — https://arxiv.org/abs/2612.12984 (score 2)
 - ALEX: Adaptive Legal RAG via Complexity-Aware Routing and Coherence-Driven Evidence Optimization — https://arxiv.org/abs/2612.14550 (score 2)
 - GRIPS: Evidence-grounded RAG for Sustainable Public Procurement — https://arxiv.org/abs/2612.14742 (score 2)
 - A Four-Layer Neurosymbolic Hyperontology Architecture for Local Retrieval-Augmented Generation: Integrating Syntactic n-Grams, Soft Cosine Similarity, Meaning-Text Lexical Functions, and Arithmetic Congruence Indexing — https://arxiv.org/abs/2612.16054 (score 2)
-- Influence Is Not Support: Detect Disagreement, Verify Support in Retrieval-Gated Medical QA — https://arxiv.org/abs/2612.12552 (score 1)
 - Noesis: Enterprise Knowledge Retrieval Without Confabulation -- Conversations, Cross-Domain Synthesis, and Numerical Reasoning at Any Model Scale — https://arxiv.org/abs/2612.13449 (score 1)
 - SpreadRAG: Evidence Spread as a Difficulty Axis for Multi-Evidence Retrieval — https://arxiv.org/abs/2612.14861 (score 1)
 - Can Coding Agents Build Search Engines? — https://arxiv.org/abs/2612.16984 (score 1)
