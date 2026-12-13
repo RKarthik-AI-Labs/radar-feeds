@@ -1,6 +1,6 @@
 # News candidates — 2026-12-13 (IST)
 
-Generated 2026-12-13 13:55 UTC. Showing 164 items first seen in the last 18 h or published in the last 30 h; 188 older items from the 3-day window are only in news.json.
+Generated 2026-12-13 14:29 UTC. Showing 165 items first seen in the last 18 h or published in the last 30 h; 178 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -11,10 +11,8 @@ Each item appears once, in the first section it matches. Dates are as reported b
 ### Query fan-out (0)
 - nothing new
 
-### Agents (3)
-- [2026-12-13 11:38 UTC] gemini in chrome gets major google ai skill updates — NewzTodays — (Google News link; search the headline) · Agents
-- [2026-12-13 10:01 UTC] Gemini in Chrome Gets Three Major Updates for AI Skills — TechJuice — (Google News link; search the headline) · Agents
-- [2026-12-11 20:39 UTC] Gemini in Chrome can now build skills with you and use them automatically - GSMArena.com news — GSMArena.com — (Google News link; search the headline) · Agents · +1 other hits
+### Agents (0)
+- nothing new
 
 ### Crawl (4)
 - [2026-12-12 17:20 UTC] 12 news sites with OpenAI deals turn away Anthropic's crawler, not OpenAI's — PPC Land — https://ppc.land/12-news-sites-with-openai-deals-turn-away-anthropics-crawler-not-openais/ · Crawl · +4 other hits
@@ -37,11 +35,12 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-12 09:16 UTC] If you are not ranking on AI Overviews and AI engines in 2027, you may lose business — Hindustan Metro — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-12 01:36 UTC] ZORO SEO Launches a Free Checker That Shows Whether ChatGPT, Perplexity and Gemini Name a Business — openPR.com — (Google News link; search the headline) · GEO/AEO
 
-### Model & lab launches (news search) (30)
-- [2026-12-13 08:01 UTC] OpenAI Launches GPT-6.3 Astra To Keep Pace With Anthropic — tovima.com — https://www.tovima.com/world/openai-launches-gpt-6-3-astra-to-keep-pace-with-anthropic/ · +1 other hits
+### Model & lab launches (news search) (32)
+- [2026-12-13 12:41 UTC] Anthropic's Claude now lets you turn artifacts into apps — Mashable — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-13 12:07 UTC] OpenAI Launches GPT-6.3 Astra To Keep Pace With Anthropic — tovima.com — https://www.tovima.com/world/openai-launches-gpt-6-3-astra-to-keep-pace-with-anthropic/ · +1 other hits
 - [2026-12-13 04:40 UTC] Skyhorse Sues SpaceX’s AI Unit Over Grok Training — TeslaNorth.com — (Google News link; search the headline)
-- [2026-12-13 04:25 UTC] ChatGPT 6.3 Now Analyzes Videos—What Happened When I Uploaded Mine — Forbes — https://www.forbes.com/sites/rachelwells/2026/12/13/chatgpt-63-now-analyzes-videos-what-happened-when-i-uploaded-mine/
 - [2026-12-13 03:17 UTC] OpenAI Releases GPT-6.3 Astra: 67.3% on Terminal-Bench 4.1 at Same Price — MarkTechPost — (Google News link; search the headline)
+- [2026-12-13 02:34 UTC] Kimi Pricing 2026: Plans, API Costs & Free Tier — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-13 01:57 UTC] DeepSeek Harness Releases v0.3.0-rc.1 Pre-Release With Code Review, Connectors and IM Plugin — Pandaily — (Google News link; search the headline)
 - [2026-12-12 23:30 UTC] Claude Code 2.1.346 arrives with sandbox changes on macOS and Linux — Pasquale Pillitteri — (Google News link; search the headline)
 - [2026-12-12 21:44 UTC] Recursive Self-Improvement: DeepMind's 4 Gemini Releases — shattered.io — (Google News link; search the headline) · (already listed on an earlier day)
@@ -51,38 +50,40 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-12 20:00 UTC] OpenAI releases GPT-6.3 Astra — Mashable SEA — https://mashable.com/tech/openai-releases-gpt-6-3-astra · +1 other hits
 - [2026-12-12 18:43 UTC] OpenAI Launches New Astra 6.3 Model... — www.jordannews.jo — (Google News link; search the headline)
 - [2026-12-12 18:17 UTC] Claude Duet arrives on Apple CarPlay as Anthropic expands its AI work agent to over 150 countries — KarloBag.eu — (Google News link; search the headline)
-- [2026-12-12 18:15 UTC] Anthropic Stock in Focus as OpenAI Launches GPT-6.3 Astra and Nasdaq 100 Inclusion Nears — Benzinga — (Google News link; search the headline)
+- [2026-12-12 17:11 UTC] Gemini 4 Models Compared: Which One Do You Get? — Fello AI — (Google News link; search the headline)
 - [2026-12-12 15:12 UTC] How a researcher found traces of Nvidia chips in DeepSeek’s weights — r3al1ty — ForkLog — (Google News link; search the headline)
 - [2026-12-12 13:51 UTC] Citing safety concerns, Anthropic delays its next Claude model — Mashable — (Google News link; search the headline) · (already listed on an earlier day) · Citation & source selection
 - [2026-12-12 13:22 UTC] Anthropic's Kaplan says biology is now the company's highest priority — MLQ.ai — (Google News link; search the headline)
 - [2026-12-12 12:03 UTC] BABA - Alibaba's In-House AI Chips May Unlock Value The Market Is Missing — Simply Wall St — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-12 11:37 UTC] DeepSeek Plans an IPO at About $250 Billion, More Than Alibaba’s Entire Market Cap. So Where Does That Leave Alibaba? — TIKR.com — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-12 11:14 UTC] Gemini Live redesign now lets you talk and type in real time — 9to5Google — https://9to5google.com/2026/12/12/gemini-live-redesign-type-talk/
 - [2026-12-12 09:25 UTC] OpenAI launches new model amid growing calls to slow AI race — Tech Xplore — https://techxplore.com/news/2026-12-openai-ai.html · (already listed on an earlier day) · +1 other hits
-- [2026-12-12 08:00 UTC] Kimi Pricing 2026: Plans, API Costs & Free Tier — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-12 05:59 UTC] Anthropic officially releases its proactive AI assistant, Claude Duet, in over 150 countries, running autonomously on the cloud. — Vietnam.vn — (Google News link; search the headline)
 - [2026-12-12 03:56 UTC] DeepSeek's Reported $250 Billion IPO Target Tests Whether China's Capital Can Overcome Its Compute Gap — CTOL Digital Solutions — (Google News link; search the headline)
 - [2026-12-12 03:45 UTC] Google Launches Nano Banana 3 with Layer-based Editing and Layered SVG Export — Briefs Finance — (Google News link; search the headline)
 - [2026-12-12 02:15 UTC] DeepSeek’s Ambitious IPO: Chinese AI Startup Aims for $250 Billion Valuation by Next Year — Observer Voice — (Google News link; search the headline)
 - [2026-12-11 20:58 UTC] GPT-6.3 Astra vs Kimi K3.1 Pro: What Open Weights Buy — OrcaRouter — (Google News link; search the headline)
+- [2026-12-11 20:39 UTC] Gemini in Chrome can now build skills with you and use them automatically - GSMArena.com news — GSMArena.com — (Google News link; search the headline)
 - [2026-12-11 20:19 UTC] Google Gemini Transcribe 1 and Live 1 Explained — KarloBag.eu — (Google News link; search the headline)
 - [2026-12-11 17:31 UTC] AWS Runs Claude’s Agent Loop in Amazon Bedrock Preview — The Defiant — (Google News link; search the headline)
 - [2026-12-11 16:45 UTC] DeepSeek IPO Report Puts Shanghai Valuation Target at $250B — Howl.Link — (Google News link; search the headline)
 - [2026-12-11 15:30 UTC] Google Engineer Resigns Over Military Projects and AI Race — ForkLog — (Google News link; search the headline)
-- [2026-12-11 14:12 UTC] Google launches Nano Banana 3 with greater precision and advanced AI image editing capabilities — varindia — (Google News link; search the headline)
 
 ### B2B buyer AI / adoption (3)
-- [2026-12-13 10:52 UTC] Chat Data Launches ChatGPT Plugin to Manage AI Customer Service Agents — The Detroit News — (Google News link; search the headline)
+- [2026-12-13 10:53 UTC] Chat Data Launches ChatGPT Plugin to Manage AI Customer Service Agents — Detroit Free Press — (Google News link; search the headline)
 - [2026-12-13 05:00 UTC] AI Shopping Assistants Could Change How You Shop—Here’s What To Know — Forbes — https://www.forbes.com/sites/technology/article/best-ai-shopping-assistants-and-how-to-use-them/ · Brand/product recommendation
 - [2026-12-12 17:47 UTC] The average ChatGPT query uses nearly nine times the power of a typical one — MarketScale — (Google News link; search the headline)
 
-### Sites with no usable feed (via Google News site: search) (14)
+### Sites with no usable feed (via Google News site: search) (15)
 - [2026-12-13 13:05 UTC] Top 10 Best Online Pokies Free Spins — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-13 11:06 UTC] 10 Best Online Casinos UK published 13th December 2026 On this page are the... — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-13 10:57 UTC] Top 20 Online Casinos UK 2026: 10 Casino Offers and What to Check — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-13 10:54 UTC] 10 Best Online Casinos UK published 13th December 2026 On this page are the... — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-13 10:46 UTC] Top 50 Online Casinos UK 2026: 10 Casino Offers and What to Check — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-13 10:40 UTC] Top 10 Online Casino Australia Real Money No Deposit Bonus — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-13 10:12 UTC] 25 Free Spins on Registration No Deposit Casinos UK Published 13 Dec 2026 Are... — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-13 09:46 UTC] - Search Engine Land — Search Engine Land — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-12 23:30 UTC] Bingo Apps UK: Play Bingo on Your Phone or Tablet — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-12 23:28 UTC] Sites Like bet365 Casino: Other Casinos Worth a Look — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-12 23:28 UTC] Progressive Jackpot Slots UK: Where to Play Growing Jackpots — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-12 23:26 UTC] Casino Sign-Up Offers UK: What You Get When You Join See what UK casinos give... — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-12 04:04 UTC] Best Crypto Casinos: Top 5 Sites I Tested, With 10,400 Games and 10-Minute... — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-11 16:38 UTC] Xanthe Pickford-Avery shares how a local PPC campaign accidentally targeted the entire world — Search Engine Land — (Google News link; search the headline)
@@ -111,7 +112,8 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-12 23:54 UTC] Sign in with Bluesky for Datasette, plus an introduction to Datasette permissions (Advent Day 12) — Simon Willison — https://simonwillison.net/2026/Dec/12/sign-in-with-bluesky/ · Brand/product recommendation
 - [2026-12-12 23:35 UTC] datasette-auth-atproto 0.1 — Simon Willison — https://simonwillison.net/2026/Dec/12/datasette-auth-atproto/
 
-### SEO / search press (79)
+### SEO / search press (80)
+- [2026-12-13 13:17 UTC] Google Drops Its Seasonal Holidays Doodle — Search Engine Roundtable — https://www.seroundtable.com/google-removes-seasonal-holidays-doodle-42750.html
 - [2026-12-13 08:05 UTC] Fast to build, slow to load: 81% of AI-built sites fail Google's speed test — PPC Land — https://ppc.land/fast-to-build-slow-to-load-81-of-ai-built-sites-fail-googles-speed-test/
 - [2026-12-13 06:54 UTC] TF1 bids €1.9bn for M6 as Google tests Search ads for people just browsing — PPC Land — https://ppc.land/tf1-bids-eur1-9bn-for-m6-as-google-tests-search-ads-for-people-just-browsing/ · Brand/product recommendation
 - [2026-12-12 20:13 UTC] Amazon clicks cost no more at Christmas, Sellrbox data from 54 sellers shows — PPC Land — https://ppc.land/amazon-clicks-cost-no-more-at-christmas-sellrbox-data-from-54-sellers-shows/
