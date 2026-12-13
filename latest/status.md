@@ -1,6 +1,6 @@
 # Run status — 2026-12-13 (IST)
 
-Started 2026-12-13 13:48:00 UTC, took 207 s.
+Started 2026-12-13 13:55:55 UTC, took 185 s.
 Sources OK: 141 · failed: 0
 
 ## OK
@@ -93,9 +93,9 @@ Sources OK: 141 · failed: 0
 | Bing News: Perplexity "sponsored" | news search | 0 | 12 off-topic hits dropped |
 | Google News: "Copilot ads" OR "ads in Copilot" | news search | 0 |  |
 | Bing News: "Copilot ads" OR "ads in Copilot" | news search | 0 | 12 off-topic hits dropped |
-| Google News: "AI Overviews" | news search | 1 | 41 off-topic hits dropped |
+| Google News: "AI Overviews" | news search | 1 | 42 off-topic hits dropped |
 | Bing News: "AI Overviews" | news search | 3 | 8 off-topic hits dropped |
-| Google News: "AI Mode" Google | news search | 1 | 20 off-topic hits dropped |
+| Google News: "AI Mode" Google | news search | 1 | 19 off-topic hits dropped |
 | Bing News: "AI Mode" Google | news search | 8 | 4 off-topic hits dropped |
 | Google News: Google "core update" | news search | 0 | 2 off-topic hits dropped |
 | Bing News: Google "core update" | news search | 3 | 7 off-topic hits dropped |
@@ -113,9 +113,9 @@ Sources OK: 141 · failed: 0
 | Bing News: "LLM visibility" OR "AI search visibility" | news search | 2 | 10 off-topic hits dropped |
 | Google News: OpenAI (launches OR releases OR introduces) model | news search | 10 |  |
 | Bing News: OpenAI (launches OR releases OR introduces) model | news search | 10 |  |
-| Google News: Anthropic Claude (launches OR releases OR introduces) | news search | 10 | 2 off-topic hits dropped |
+| Google News: Anthropic Claude (launches OR releases OR introduces) | news search | 10 | 1 off-topic hits dropped |
 | Bing News: Anthropic Claude (launches OR releases OR introduces) | news search | 10 |  |
-| Google News: Google Gemini (launches OR releases OR introduces) model | news search | 10 | 6 off-topic hits dropped |
+| Google News: Google Gemini (launches OR releases OR introduces) model | news search | 10 | 7 off-topic hits dropped |
 | Bing News: Google Gemini (launches OR releases OR introduces) model | news search | 10 |  |
 | Google News: Meta Llama (release OR launches) model | news search | 2 | 4 off-topic hits dropped |
 | Bing News: Meta Llama (release OR launches) model | news search | 6 | 6 off-topic hits dropped |
@@ -123,7 +123,7 @@ Sources OK: 141 · failed: 0
 | Bing News: xAI Grok (release OR launches) | news search | 9 | 3 off-topic hits dropped |
 | Google News: Mistral AI (release OR launches) model | news search | 0 | 8 off-topic hits dropped |
 | Bing News: Mistral AI (release OR launches) model | news search | 9 | 3 off-topic hits dropped |
-| Google News: DeepSeek (release OR launches) model | news search | 9 | 5 off-topic hits dropped |
+| Google News: DeepSeek (release OR launches) model | news search | 8 | 5 off-topic hits dropped |
 | Bing News: DeepSeek (release OR launches) model | news search | 10 | 1 off-topic hits dropped |
 | Google News: Qwen Alibaba (release OR launches) model | news search | 7 | 7 off-topic hits dropped |
 | Bing News: Qwen Alibaba (release OR launches) model | news search | 10 |  |

@@ -1,6 +1,6 @@
 # News candidates — 2026-12-13 (IST)
 
-Generated 2026-12-13 13:48 UTC. Showing 165 items first seen in the last 18 h or published in the last 30 h; 188 older items from the 3-day window are only in news.json.
+Generated 2026-12-13 13:55 UTC. Showing 164 items first seen in the last 18 h or published in the last 30 h; 188 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -37,9 +37,8 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-12 09:16 UTC] If you are not ranking on AI Overviews and AI engines in 2027, you may lose business — Hindustan Metro — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-12 01:36 UTC] ZORO SEO Launches a Free Checker That Shows Whether ChatGPT, Perplexity and Gemini Name a Business — openPR.com — (Google News link; search the headline) · GEO/AEO
 
-### Model & lab launches (news search) (31)
+### Model & lab launches (news search) (30)
 - [2026-12-13 08:01 UTC] OpenAI Launches GPT-6.3 Astra To Keep Pace With Anthropic — tovima.com — https://www.tovima.com/world/openai-launches-gpt-6-3-astra-to-keep-pace-with-anthropic/ · +1 other hits
-- [2026-12-13 06:06 UTC] DeepSeek vs ChatGPT: 2026 Comparison & Verdict — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-13 04:40 UTC] Skyhorse Sues SpaceX’s AI Unit Over Grok Training — TeslaNorth.com — (Google News link; search the headline)
 - [2026-12-13 04:25 UTC] ChatGPT 6.3 Now Analyzes Videos—What Happened When I Uploaded Mine — Forbes — https://www.forbes.com/sites/rachelwells/2026/12/13/chatgpt-63-now-analyzes-videos-what-happened-when-i-uploaded-mine/
 - [2026-12-13 03:17 UTC] OpenAI Releases GPT-6.3 Astra: 67.3% on Terminal-Bench 4.1 at Same Price — MarkTechPost — (Google News link; search the headline)
@@ -76,6 +75,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-12 17:47 UTC] The average ChatGPT query uses nearly nine times the power of a typical one — MarketScale — (Google News link; search the headline)
 
 ### Sites with no usable feed (via Google News site: search) (14)
+- [2026-12-13 13:05 UTC] Top 10 Best Online Pokies Free Spins — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-13 10:57 UTC] Top 20 Online Casinos UK 2026: 10 Casino Offers and What to Check — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-13 10:54 UTC] 10 Best Online Casinos UK published 13th December 2026 On this page are the... — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-13 10:46 UTC] Top 50 Online Casinos UK 2026: 10 Casino Offers and What to Check — Perplexity — (Google News link; search the headline) · GEO/AEO
@@ -83,7 +83,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-13 10:12 UTC] 25 Free Spins on Registration No Deposit Casinos UK Published 13 Dec 2026 Are... — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-12 23:30 UTC] Bingo Apps UK: Play Bingo on Your Phone or Tablet — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-12 23:28 UTC] Sites Like bet365 Casino: Other Casinos Worth a Look — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-12 23:28 UTC] Progressive Jackpot Slots UK: Where to Play Growing Jackpots — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-12 23:26 UTC] Casino Sign-Up Offers UK: What You Get When You Join See what UK casinos give... — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-12 04:04 UTC] Best Crypto Casinos: Top 5 Sites I Tested, With 10,400 Games and 10-Minute... — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-11 16:38 UTC] Xanthe Pickford-Avery shares how a local PPC campaign accidentally targeted the entire world — Search Engine Land — (Google News link; search the headline)
