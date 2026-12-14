@@ -1,14 +1,20 @@
 # Run status — 2026-12-14 (IST)
 
-Started 2026-12-14 14:49:26 UTC, took 326 s.
-Sources OK: 141 · failed: 0
+Started 2026-12-14 14:57:26 UTC, took 252 s.
+Sources OK: 140 · failed: 1
+
+## Failed
+
+| Source | Kind | Error |
+|---|---|---|
+| Google News: site:searchengineland.com | news search | HTTP 429 |
 
 ## OK
 
 | Source | Kind | Items | Note |
 |---|---|---|---|
-| arXiv cs.IR | papers | 35 | 400 fetched, 35 with v1 inside window |
-| arXiv cs.CL | papers | 197 | 500 fetched, 197 with v1 inside window |
+| arXiv cs.IR | papers | 34 | 400 fetched, 34 with v1 inside window |
+| arXiv cs.CL | papers | 196 | 500 fetched, 196 with v1 inside window |
 | arXiv cs.AI | papers | 544 | 1000 fetched, 544 with v1 inside window |
 | arXiv cs.HC | papers | 43 | 400 fetched, 43 with v1 inside window |
 | arXiv cs.CY | papers | 40 | 300 fetched, 40 with v1 inside window |
@@ -22,9 +28,9 @@ Sources OK: 141 · failed: 0
 | arXiv search abs:"web agents" AND abs:"websites" | papers | 0 | 100 fetched, 0 with v1 inside window |
 | arXiv search abs:"advertising" AND abs:"large language model" | papers | 0 | 100 fetched, 0 with v1 inside window |
 | arXiv search abs:"product recommendation" AND abs:"large language model" | papers | 0 | 26 fetched, 0 with v1 inside window |
-| Hugging Face daily papers 2026-12-14 | papers | 36 |  |
 | Hugging Face daily papers 2026-12-13 | papers | 0 |  |
-| arXiv full text | papers | 11 | 11 saved; 10 of 21 checked not stored because of their license |
+| Hugging Face daily papers 2026-12-14 | papers | 36 |  |
+| arXiv full text | papers | 11 | 11 saved; 10 of 10 checked not stored because of their license |
 | OpenAI News | feed | 1459 |  |
 | Anthropic News | page | 27 |  |
 | Google DeepMind Blog | feed | 100 |  |
@@ -52,7 +58,7 @@ Sources OK: 141 · failed: 0
 | Google News: "query fan-out" | news search | 0 | 1 off-topic hits dropped |
 | Bing News: "query fan-out" | news search | 0 | 11 off-topic hits dropped |
 | Google News: "fan-out" "AI Mode" | news search | 0 | 2 off-topic hits dropped |
-| Bing News: "fan-out" "AI Mode" | news search | 0 | 10 off-topic hits dropped |
+| Bing News: "fan-out" "AI Mode" | news search | 0 | 9 off-topic hits dropped |
 | Google News: "synthetic queries" Google | news search | 0 |  |
 | Bing News: "synthetic queries" Google | news search | 0 |  |
 | Google News: "sub-queries" (ChatGPT OR Perplexity OR Gemini OR "AI Mode") | news search | 0 |  |
@@ -61,7 +67,7 @@ Sources OK: 141 · failed: 0
 | Bing News: "agentic browser" | news search | 1 |  |
 | Google News: "ChatGPT Atlas" | news search | 0 | 2 off-topic hits dropped |
 | Bing News: "ChatGPT Atlas" | news search | 0 | 1 off-topic hits dropped |
-| Google News: "Perplexity Comet" | news search | 1 | 3 off-topic hits dropped |
+| Google News: "Perplexity Comet" | news search | 1 | 2 off-topic hits dropped |
 | Bing News: "Perplexity Comet" | news search | 1 | 6 off-topic hits dropped |
 | Google News: "AI agent traffic" OR "agentic traffic" | news search | 2 | 3 off-topic hits dropped |
 | Bing News: "AI agent traffic" OR "agentic traffic" | news search | 0 | 12 off-topic hits dropped |
@@ -72,10 +78,10 @@ Sources OK: 141 · failed: 0
 | Google News: "Web Bot Auth" | news search | 0 | 3 off-topic hits dropped |
 | Bing News: "Web Bot Auth" | news search | 0 | 12 off-topic hits dropped |
 | Google News: "pay per crawl" OR "pay-per-crawl" | news search | 0 |  |
-| Bing News: "pay per crawl" OR "pay-per-crawl" | news search | 2 | 7 off-topic hits dropped |
+| Bing News: "pay per crawl" OR "pay-per-crawl" | news search | 1 | 10 off-topic hits dropped |
 | Google News: "AI crawler" OR "AI crawlers" | news search | 2 | 3 off-topic hits dropped |
 | Bing News: "AI crawler" OR "AI crawlers" | news search | 1 | 11 off-topic hits dropped |
-| Google News: "robots.txt" AI | news search | 1 | 4 off-topic hits dropped |
+| Google News: "robots.txt" AI | news search | 1 | 3 off-topic hits dropped |
 | Bing News: "robots.txt" AI | news search | 1 | 11 off-topic hits dropped |
 | Google News: "llms.txt" | news search | 1 | 15 off-topic hits dropped |
 | Bing News: "llms.txt" | news search | 1 | 11 off-topic hits dropped |
@@ -83,30 +89,30 @@ Sources OK: 141 · failed: 0
 | Bing News: GPTBot OR ClaudeBot OR PerplexityBot OR "OAI-SearchBot" | news search | 0 | 12 off-topic hits dropped |
 | Google News: "AI Crawl Control" | news search | 0 | 1 off-topic hits dropped |
 | Bing News: "AI Crawl Control" | news search | 0 | 7 off-topic hits dropped |
-| Google News: "ChatGPT ads" | news search | 7 | 1 off-topic hits dropped |
+| Google News: "ChatGPT ads" | news search | 7 | 2 off-topic hits dropped |
 | Bing News: "ChatGPT ads" | news search | 10 | 2 off-topic hits dropped |
 | Google News: "AI Mode" ads | news search | 2 | 7 off-topic hits dropped |
 | Bing News: "AI Mode" ads | news search | 1 | 11 off-topic hits dropped |
-| Google News: "AI Overviews" ads | news search | 1 | 17 off-topic hits dropped |
-| Bing News: "AI Overviews" ads | news search | 1 | 10 off-topic hits dropped |
-| Google News: Perplexity "sponsored" | news search | 0 | 1 off-topic hits dropped |
-| Bing News: Perplexity "sponsored" | news search | 0 | 11 off-topic hits dropped |
+| Google News: "AI Overviews" ads | news search | 1 | 18 off-topic hits dropped |
+| Bing News: "AI Overviews" ads | news search | 1 | 11 off-topic hits dropped |
+| Google News: Perplexity "sponsored" | news search | 0 | 2 off-topic hits dropped |
+| Bing News: Perplexity "sponsored" | news search | 0 | 12 off-topic hits dropped |
 | Google News: "Copilot ads" OR "ads in Copilot" | news search | 0 |  |
-| Bing News: "Copilot ads" OR "ads in Copilot" | news search | 0 | 11 off-topic hits dropped |
+| Bing News: "Copilot ads" OR "ads in Copilot" | news search | 0 | 12 off-topic hits dropped |
 | Google News: "AI Overviews" | news search | 2 | 28 off-topic hits dropped |
 | Bing News: "AI Overviews" | news search | 5 | 6 off-topic hits dropped |
 | Google News: "AI Mode" Google | news search | 6 | 16 off-topic hits dropped |
-| Bing News: "AI Mode" Google | news search | 7 | 5 off-topic hits dropped |
+| Bing News: "AI Mode" Google | news search | 8 | 4 off-topic hits dropped |
 | Google News: Google "core update" | news search | 1 | 9 off-topic hits dropped |
 | Bing News: Google "core update" | news search | 2 | 8 off-topic hits dropped |
 | Google News: "Search Console" new | news search | 2 | 8 off-topic hits dropped |
 | Bing News: "Search Console" new | news search | 9 | 3 off-topic hits dropped |
 | Google News: "ChatGPT search" | news search | 0 | 8 off-topic hits dropped |
 | Bing News: "ChatGPT search" | news search | 0 | 2 off-topic hits dropped |
-| Google News: Perplexity search launch | news search | 1 | 1 off-topic hits dropped |
+| Google News: Perplexity search launch | news search | 0 | 1 off-topic hits dropped |
 | Bing News: Perplexity search launch | news search | 2 | 10 off-topic hits dropped |
 | Google News: "generative engine optimization" OR "answer engine optimization" | news search | 1 | 3 off-topic hits dropped |
-| Bing News: "generative engine optimization" OR "answer engine optimization" | news search | 1 | 11 off-topic hits dropped |
+| Bing News: "generative engine optimization" OR "answer engine optimization" | news search | 0 | 12 off-topic hits dropped |
 | Google News: "AI visibility" tool | news search | 3 | 13 off-topic hits dropped |
 | Bing News: "AI visibility" tool | news search | 9 | 3 off-topic hits dropped |
 | Google News: "LLM visibility" OR "AI search visibility" | news search | 0 | 2 off-topic hits dropped |
@@ -120,15 +126,15 @@ Sources OK: 141 · failed: 0
 | Google News: Meta Llama (release OR launches) model | news search | 1 | 2 off-topic hits dropped |
 | Bing News: Meta Llama (release OR launches) model | news search | 6 | 6 off-topic hits dropped |
 | Google News: xAI Grok (release OR launches) | news search | 4 | 5 off-topic hits dropped |
-| Bing News: xAI Grok (release OR launches) | news search | 7 | 4 off-topic hits dropped |
+| Bing News: xAI Grok (release OR launches) | news search | 8 | 4 off-topic hits dropped |
 | Google News: Mistral AI (release OR launches) model | news search | 3 | 1 off-topic hits dropped |
-| Bing News: Mistral AI (release OR launches) model | news search | 9 | 3 off-topic hits dropped |
+| Bing News: Mistral AI (release OR launches) model | news search | 9 | 2 off-topic hits dropped |
 | Google News: DeepSeek (release OR launches) model | news search | 10 | 1 off-topic hits dropped |
-| Bing News: DeepSeek (release OR launches) model | news search | 10 | 1 off-topic hits dropped |
+| Bing News: DeepSeek (release OR launches) model | news search | 10 | 2 off-topic hits dropped |
 | Google News: Qwen Alibaba (release OR launches) model | news search | 0 | 5 off-topic hits dropped |
 | Bing News: Qwen Alibaba (release OR launches) model | news search | 10 |  |
 | Google News: Moonshot Kimi (release OR launches) model | news search | 1 | 6 off-topic hits dropped |
-| Bing News: Moonshot Kimi (release OR launches) model | news search | 8 | 4 off-topic hits dropped |
+| Bing News: Moonshot Kimi (release OR launches) model | news search | 8 | 3 off-topic hits dropped |
 | Google News: B2B buyers AI ChatGPT vendors | news search | 2 | 1 off-topic hits dropped |
 | Bing News: B2B buyers AI ChatGPT vendors | news search | 7 | 4 off-topic hits dropped |
 | Google News: B2B buying AI assistants survey | news search | 0 | 1 off-topic hits dropped |
@@ -141,7 +147,6 @@ Sources OK: 141 · failed: 0
 | Bing News: "Karthik Ramachandiran" | news search | 0 |  |
 | Google News: rkarthik | news search | 0 |  |
 | Bing News: rkarthik | news search | 0 | 12 off-topic hits dropped |
-| Google News: site:searchengineland.com | news search | 5 |  |
 | Google News: site:humansecurity.com | news search | 1 |  |
 | Google News: site:datadome.co | news search | 0 |  |
 | Google News: site:gartner.com/en/newsroom | news search | 3 |  |

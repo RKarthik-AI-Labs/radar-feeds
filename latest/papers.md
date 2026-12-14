@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-14 (IST)
 
-Generated 2026-12-14 14:49 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 21 new topic matches · 13 other new cs.IR · 43 seen in earlier runs.
+Generated 2026-12-14 14:57 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 21 new topic matches · 13 other new cs.IR · 42 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (21), highest score first
@@ -221,7 +221,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - ADMIT: Support-Gated Memory-Write Admission for Document QA Agents — https://arxiv.org/abs/2612.18217
 - Lost in the Expansion: Anchor-Guided Tuning for Expansion-Robust LLM Reranking — https://arxiv.org/abs/2612.18476
 
-## Already listed on an earlier day, still inside the look-back window (43)
+## Already listed on an earlier day, still inside the look-back window (42)
 - Rethinking Search Agents Beyond Weights: Harness Evolution via Recursive Self-Improvement — https://arxiv.org/abs/2612.15230 (score 18)
 - Bluetooth Low Energy in the Crosshairs: An Open Advertising-Layer Dataset and Lessons Learned from Spam Attack Analysis — https://arxiv.org/abs/2612.15408 (score 14)
 - Atlas-Patent: Developing a High-Fidelity Search Agent for Patent Practice — https://arxiv.org/abs/2612.15137 (score 10)
