@@ -105,6 +105,7 @@ All files are public. Base URL: `https://raw.githubusercontent.com/RKarthik-AI-L
 | `data/fulltext/<arxiv id>.txt` | Full text of top new papers, **only for papers whose license allows redistribution** (CC BY, CC BY-SA, CC0). | Paper Radar |
 | `data/YYYY-MM-DD/` | Dated copy of the `latest/` files, kept for 21 days. | History |
 | `state/seen.json` | First-seen ledger used to mark items as NEW. Do not edit by hand. | fetch.py |
+| `data/model-launches.json` | Hand-checked list of major AI model launches since ChatGPT (Nov 30, 2022), one row per named model, each with a source link. Not written by fetch.py. See [Model launch history](#model-launch-history). | Model launch dashboard |
 
 ### How to read the files
 
@@ -113,6 +114,27 @@ All files are public. Base URL: `https://raw.githubusercontent.com/RKarthik-AI-L
 - **Topic tags and scores are keyword matches, not judgments.** They decide what gets listed first. The digest tasks decide what matters.
 - **Google News links are redirects.** The digests open the story by searching its headline. Bing News links point to the publisher directly.
 - **"Full text: not stored"** means the paper's license does not allow republishing it. Read it on its arXiv page.
+
+## Model launch history
+
+`data/model-launches.json` is a separate, slow-changing dataset: every major named model release from OpenAI, Anthropic, Google, Meta, xAI, Mistral, DeepSeek, Qwen (Alibaba), Moonshot and Microsoft from 2022-11-30 onward. It was backfilled from the labs' own announcements, docs and changelogs, with credible press coverage where a lab page could not be read. fetch.py and the workflow never write or prune it.
+
+The file is one object: `title`, `coverage`, `updated_utc`, `labs`, `fields`, and `rows`, a list sorted by `launch_date`. Each row has:
+
+| Field | Meaning |
+|---|---|
+| `id` | Stable slug of lab and model, e.g. `openai-gpt-4` |
+| `launch_date` | First public announcement or availability (a preview counts), `YYYY-MM-DD` as the source states it |
+| `lab`, `model`, `family` | Lab, model name as announced, and series for grouping |
+| `type` | One of `text`, `multimodal`, `reasoning`, `code`, `image`, `video`, `audio`, `embedding` |
+| `weights` | `open` (downloadable weights) or `closed` |
+| `context_window` | Tokens, only when a launch source states it, else `null` |
+| `price_input_per_1m`, `price_output_per_1m` | USD per 1M tokens at launch, only when a source states it, else `null` |
+| `source_url`, `source_kind` | The page the row rests on; `lab` for the lab's own page, `press` for coverage |
+| `confidence` | `high` = the lab's own page confirms name and date; `moderate` = press, or a lab page that only partly confirms; `low` = not confirmed |
+| `notes` | Short context: preview vs GA dates, sizes, price tiers |
+
+Scope is flagship and named releases, not every checkpoint on Hugging Face. Dated snapshots of the same model, pro modes and pure product features are left out. To add a launch, append a row with the same fields and keep the list sorted by `launch_date`.
 
 ## What gets collected
 
@@ -241,6 +263,7 @@ LICENSE                     MIT, covers the code and config
 latest/                     today's files, read by the digests
 data/YYYY-MM-DD/            dated copies, 21-day retention
 data/fulltext/              redistributable full texts only
+data/model-launches.json    model launch history since ChatGPT (hand-checked, not pruned)
 state/seen.json             first-seen ledger
 ```
 
