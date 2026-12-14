@@ -2,6 +2,7 @@
 
 [![Fetch radar feeds](https://github.com/RKarthik-AI-Labs/radar-feeds/actions/workflows/fetch.yml/badge.svg)](https://github.com/RKarthik-AI-Labs/radar-feeds/actions/workflows/fetch.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Model launch data: CC BY 4.0](https://img.shields.io/badge/model%20launch%20data-CC%20BY%204.0-lightgrey.svg)](LICENSE-DATA)
 
 A free GitHub Actions job that collects new arXiv papers and date-filtered AI and search news every morning, and writes them as plain Markdown and JSON files in this repo. Point an AI assistant at those files and it can write a digest from material that is actually new.
 
@@ -105,7 +106,7 @@ All files are public. Base URL: `https://raw.githubusercontent.com/RKarthik-AI-L
 | `data/fulltext/<arxiv id>.txt` | Full text of top new papers, **only for papers whose license allows redistribution** (CC BY, CC BY-SA, CC0). | Paper Radar |
 | `data/YYYY-MM-DD/` | Dated copy of the `latest/` files, kept for 21 days. | History |
 | `state/seen.json` | First-seen ledger used to mark items as NEW. Do not edit by hand. | fetch.py |
-| `data/model-launches.json` | Hand-checked list of major AI model launches since ChatGPT (Nov 30, 2022), one row per named model, each with a source link. Not written by fetch.py. See [Model launch history](#model-launch-history). | Model launch dashboard |
+| `data/model-launches.json` | Hand-checked list of major AI model launches since ChatGPT (Nov 30, 2022), one row per named model, each with a source link. CC BY 4.0. Not written by fetch.py. See [Model launch history](#model-launch-history). | Model launch dashboard |
 
 ### How to read the files
 
@@ -135,6 +136,8 @@ The file is one object: `title`, `coverage`, `updated_utc`, `labs`, `fields`, an
 | `notes` | Short context: preview vs GA dates, sizes, price tiers |
 
 Scope is flagship and named releases, not every checkpoint on Hugging Face. Dated snapshots of the same model, pro modes and pure product features are left out. To add a launch, append a row with the same fields and keep the list sorted by `launch_date`.
+
+The dataset is released under [CC BY 4.0](LICENSE-DATA). Reuse it, chart it, build on it, commercially too. Credit "Karthik Ramachandiran (RKarthik AI Labs)" and link [rkarthik.in/ai-labs/model-launches](https://rkarthik.in/ai-labs/model-launches/) or this repo. The live tracker reads this file directly.
 
 ## What gets collected
 
@@ -251,6 +254,8 @@ A local run updates `latest/`, `data/` and `state/seen.json` in your checkout. D
 The code and configuration (`fetch.py`, `sources.yaml`, the workflow, this README) are released under the [MIT License](LICENSE). Use them, change them, sell them. Keep the copyright notice.
 
 The MIT license does not cover the generated files in `latest/`, `data/` and `state/`. They contain other people's material: arXiv metadata and abstracts (CC0), paper full texts under each paper's own Creative Commons license, and news headlines and snippets that belong to their publishers. Reuse of that material follows its owners' terms, not mine.
+
+One exception: `data/model-launches.json` is my own compilation, released under [CC BY 4.0](LICENSE-DATA). The launch dates and names are facts, and each row links the page it rests on.
 
 ## Repository layout
 
