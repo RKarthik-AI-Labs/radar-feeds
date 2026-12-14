@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-14 (IST)
 
-Generated 2026-12-14 15:45 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 21 new topic matches · 13 other new cs.IR · 38 seen in earlier runs.
+Generated 2026-12-14 16:17 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 21 new topic matches · 13 other new cs.IR · 36 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (21), highest score first
@@ -221,8 +221,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - ADMIT: Support-Gated Memory-Write Admission for Document QA Agents — https://arxiv.org/abs/2612.18217
 - Lost in the Expansion: Anchor-Guided Tuning for Expansion-Robust LLM Reranking — https://arxiv.org/abs/2612.18476
 
-## Already listed on an earlier day, still inside the look-back window (38)
-- Rethinking Search Agents Beyond Weights: Harness Evolution via Recursive Self-Improvement — https://arxiv.org/abs/2612.15230 (score 18)
+## Already listed on an earlier day, still inside the look-back window (36)
 - Bluetooth Low Energy in the Crosshairs: An Open Advertising-Layer Dataset and Lessons Learned from Spam Attack Analysis — https://arxiv.org/abs/2612.15408 (score 14)
 - SAHM: Semantic Arabic Hybrid Model for Optimized Query Expansion — https://arxiv.org/abs/2612.16540 (score 10)
 - MI-MMSearch: Multi-Image Vision Centric Benchmark for Multimodal Agentic Search — https://arxiv.org/abs/2612.17347 (score 10)
@@ -243,7 +242,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - EvidenceQuest: A Woven, Deterministically Graded Benchmark for Reproducible Evaluations of Web Agents — https://arxiv.org/abs/2612.16826 (score 8)
 - SAVER: Leveraging Successful Demonstrations for Anomaly Diagnosis and Factor-Guided VLA Execution Recovery — https://arxiv.org/abs/2612.16278 (score 7)
 - Current Data and Evaluation Practice Fail to Show Whether Content-Based Detection of LLM-Era Bots Works — https://arxiv.org/abs/2612.16595 (score 7)
-- Diffo: Differential Auditing of Formalizations of Code — https://arxiv.org/abs/2612.15219 (score 6)
 - LabFixer: A Policy-Agnostic Execution Framework for Reliable Embodied Manipulation in Biomedical Laboratories — https://arxiv.org/abs/2612.16223 (score 6)
 - Informing the Base Policy with Manipulator State for Coordinated Quadrupedal Loco-Manipulation — https://arxiv.org/abs/2612.16279 (score 6)
 - Kinematic Modeling of Bio-Inspired Hybrid Gough-Stewart Manipulator via Deep-Learning Methods — https://arxiv.org/abs/2612.16574 (score 6)
