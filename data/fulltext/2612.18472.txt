@@ -1,0 +1,4276 @@
+Recursive Dense Retrieval
+https://arxiv.org/abs/2612.18472
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Recursive Dense Retrieval
+
+ 
+Website
+  
+
+ 
+Code
+  
+ 
+Model
+
+Justus-Jonas Erker 
+ 
+ Indraneil Paul 
+ 
+ Nishchay Yadav 
+
+  
+
+Nils Reimers 
+  Goran Glavaš 
+  Iryna Gurevych 
+ 
+
+  
+
+ 
+UKP Lab
+
+  
+
+TU Darmstadt   
+ 
+hessian.AI
+   
+ 
+IIIT Delhi
+   
+ 
+Cohere
+   
+ 
+CAIDAS
+
+  
+
+JMU Würzburg
+
+Abstract
+
+Recursive retrieval
+ comes in a few flavors: 
+single-hop
+ retrieval iteratively expands context around a single concept, whereas 
+multi-hop
+ retrieval focuses on 
+depth
+, where it iteratively continues an evidence chain, and/or 
+width
+, searching for complementary pieces of evidence. Although all scenarios require, at each retrieval step, decisions on (i) what to search for next and (ii) how to organize the evidence gathered along the way, both encoder training and inference strategies largely remain scenario-specific. In this work, we introduce RDR, a recursive dense retrieval framework that unifies single- and multi-hop retrieval. At the core of RDR is an instruction-conditioned encoder trained to map a retrieval goal and observed artifacts into a dense next-step query. Repeated encoding and index lookups build a retrieval tree, and we produce readouts (i.e., evidence rankings) by aggregating evidence scores across the tree’s nodes. Because the instruction is part of the embedded state, the same encoder can both refine single-hop queries and follow multi-hop evidence chains. We train an RDR-8B encoder on 
+Recursive Retrieval Worlds
+ (RRW), a 4.75 million-sample dataset compiled from existing retrieval data, contextual transformations, constructed worlds, and recovery supervision. RDR performs strongly on a wide range of single- and multi-hop evaluations. In multi-hop retrieval, with a four-level retrieval tree with a branching factor of three, RDR reaches 80.14 and 25.28 
+Recall@5
+ on MuSiQue and BrowseComp+, respectively, outperforming state-of-the-art encoders and multi-hop retrievers on all four multi-hop benchmarks. In single-hop retrieval, RDR’s tree-based readout improves the encoder’s five-benchmark mean by 2.5 points, most on conversational retrieval (70.79 
+nDCG@10
+) and on multi-aspect reasoning queries, where it nearly closes the gap to the strongest reasoning retriever. On average, RDR outperforms the strongest evaluated baselines in both task families, substantially on multi-hop retrieval (by 5.8 
+Recall@5
+) and by 3.6 
+nDCG@10
+ on single-hop retrieval. We will publicly release RDR-8B, RRW data, and the evaluation code.
+
+1 
+Introduction
+
+Modern instruction-tuned embedding models support a wide variety of information retrieval tasks and use cases, from finding relevant passages to retrieving code and matching natural-language requests for tools 
+(
+Su et al., 2023
+; 
+Zhang et al., 2025
+)
+. Finding an initial match, however, is often only the beginning: an observed document may reveal a missing fact, a conversation may change the information need, and a potentially relevant artifact may reveal nuances that the next search should distinguish. Often, a retriever performs individual lookups within an agentic loop, where a language model interprets retrieved artifacts and decides what to seek next 
+(
+Asai et al., 2024
+; 
+Wang et al., 2025
+; 
+Liu et al., 2026
+)
+. We argue that this is suboptimal in both efficiency (an additional generative LLM is required to formulate queries at each step) and effectiveness, because it fundamentally separates evidence retrieval from the decision of how to update the search.
+
+In this work, we instead ask the following question: 
+Can a retriever itself learn to update its search based on what it observes?
+ Such an update ability offers a unifying framework across different retrieval objectives: (i) a single-hop search 
+(
+Yu et al., 2021
+; 
+Li et al., 2023
+; 
+Albishre, 2026
+)
+ can use feedback to improve relevance, (ii) a multi-hop question requires continuing an evidence chain 
+(
+Xiong et al., 2021
+; 
+Zhao et al., 2021
+; 
+Erker et al., 2026
+)
+, and (iii) a broad query requires collecting complementary evidence 
+(
+Carbonell and Goldstein, 1998
+; 
+Min et al., 2021
+; 
+Ju et al., 2026
+)
+. Each of these lines of work develops a scenario-specific a) encoder training, b) search/query update strategy, and c) readout (i.e., artifact ranking) approach, tailored and evaluated for one task family (Appendix 
+J
+). Conversely, none has demonstrated the ability to generalize across heterogeneous retrieval scenarios or across artifact types, from web pages and dialogues to code, tool descriptions, and tables.
+
+Figure 1: 
+RDR: unifying dense retrieval with a single learned operator that recursively composes contextual states.
+
+(a)
+ A state consists of an instruction, a query, and observed artifacts as text (two-hop illustration): the encoder predicts the next query embedding,
+which retrieves the second evidence document, which gets
+appended to the state. 
+(b)
+ Repeating the update moves the state through
+the embedding space (schematic): the 
+recovery
+ instruction refines a
+single-hop query, whereas the 
+continuation
+ instruction follows an evidence
+chain in multi-hop scenarios. (c) We score every retrieved candidate across all states and produce the global readout (i.e., ranking) by averaging the state-level scores
+(Equation 
+1
+); documents scored highly by several states rank higher.
+
+In contrast, as illustrated in 
+Figure 1
+, we formulate the contextual update as a learned operator that, coupled with a search history and readout strategy, aims to generalize across retrieval scenarios, and that does so with a fixed document index (i.e., no document re-embedding) and without any text generation (e.g., for intermediate queries). Our RDR framework thus unifies recursive dense retrieval scenarios. At its core is a single instruction-conditioned encoder (i.e., operator) that learns to transform a retrieval goal and observed artifacts into a dense query embedding for the next search step. Repeated encoding and index lookup build a retrieval tree; a level-balanced global readout combines evidence scored across the tree’s states (Figure 
+1
+). Our key finding concerns how search and readout combine: aggregating scores for each candidate across all composed states outperforms scoring it only by the path that selected it; this holds for both single-hop queries, which the operator iteratively refines, and multi-hop evidence chains. To our knowledge, RDR is the first retriever to read out a tree of learned, sequentially composed query states 
+globally
+. Prior score aggregation efforts fuse parallel views that no learned update connects, and score each document only by its own path.
+
+To generalize this capability across heterogeneous tasks, we build 
+Recursive Retrieval Worlds
+ (RRW): 4.75 million training samples in one instruction–query–observation–target format. Beyond bundling existing single-hop retrieval, multi-hop QA, and fact-checking data, we construct 1.7 million samples: we create Doc-ReasonIR, Chat-ReasonIR, and Doc-Promptriever by turning isolated retrieval tasks into document- and dialog-conditioned transitions; synthetic company worlds and persona-seeded web worlds provide complementary evidence and constrained-chain tasks; and recovery supervision augments existing retrieval data, including code, SQL, tool-call, and chat retrieval, with misleading or out-of-context observations. As a result, 43% of the samples include the observed documents in the context, the kind of state recursive search produces at test time (Figure 
+3
+).
+
+Our RDR-8B model (trained on RRW), coupled with global readout, (1) exceeds the 
+Recall@5
+ of the multi-hop specialist model GRITHopper 
+Erker et al. (2026)
+ on all four multi-hop suites, and (2) improves its own single-step retrieval score on all six single-hop tasks. Further, it achieves the highest five-suite mean among the evaluated models (59.34 versus 55.79 for the backbone embedder), outperforms the conversational specialist ChatRetriever 
+Mao et al. (2024)
+ on the conversational retrieval benchmark, and nearly matches the performance of the reasoning specialist BGE-Reasoner 
+Chen et al. (2026a)
+ on aspect-aware BRIGHT-Pro 
+Zhao et al. (2026)
+. Comparison against the backbone (Qwen3-Embedding-8B) run on the same search trees shows that this cross-task generalization stems from the learned contextual update (not from more inference computation).
+
+Our work addresses the following research questions: 
+RQ1 (multi-hop):
+ Can the same shared contextual operator support both evidence-chain retrieval and broader evidence coverage in multi-hop tasks? 
+RQ2 (single-hop):
+ Can the same framework—model and recursive search—also improve single-hop retrieval across general, conversational, reasoning-intensive, code-, and tool-based tasks? 
+RQ3 (test-time scaling):
+ How do individually supervised contextual updates compose as depth 
+ and branching 
+ increase, and what accuracy–computation–latency trade-offs do they offer? 
+RQ4 (search and readout):
+ Which combinations of search and readout strategies let one contextual operator serve both single-hop and multi-hop retrieval?
+
+We introduce a unifying framework for recursive dense retrieval, with the following contributions:
+
+\scriptsize{1}⃝
+ 
+One contextual operator across retrieval scenarios and artifacts.
+ RDR-8B learns instruction-conditioned updates (from 4.75 million RRW samples) and uses them to refine single-hop queries over documents, dialogues, code, and tools, as well as to follow evidence chains and collect complementary evidence for multi-hop queries.
+
+\scriptsize{2}⃝
+ 
+A global readout over sequentially composed states.
+ RDR ranks every retained candidate by aggregating the scores it receives across all learned states of its retrieval tree. Coupling different search strategies with our global readout shows that our readout drives performance gains: we benefit from more states producing relevance predictions.
+
+\scriptsize{3}⃝
+ 
+Cross-task evaluation.
+ Across a broad range of multi-hop and single-hop experiments, we connect (i) our learned contextual updates (i.e., the operator) with (ii) our global readout strategy, profiling depth–breadth trade-offs in recursive retrieval.
+
+2 
+Related Work
+
+Three key aspects span the landscape of work on recursive retrieval:
+
+Test-time refinement.
+ Pseudo-relevance feedback updates a single-hop query from retrieved passages, re-encoding them jointly into one query vector (ANCE-PRF; 
+Yu et al., 2021
+), combining embeddings 
+(
+Li et al., 2023
+)
+, or refining a frozen encoder’s query vector sequentially and interpolating it with the original query (DC-PRF; 
+Albishre, 2026
+). RDR instead trains the contextual update model itself and aggregates relevance scores across all search states.
+
+Decomposition-free multi-hop retrieval.
+ MDR and BeamDR condition subsequent retrieval on observed passages, as do earlier multi-step retrievers 
+(
+Das et al., 2019
+; 
+Asai et al., 2020
+; 
+Khattab et al., 2021
+)
+, and GRITHopper extends this with decoder-based instruction tuning 
+(
+Xiong et al., 2021
+; 
+Zhao et al., 2021
+; 
+Erker et al., 2026
+)
+. They learn chained updates, but return realized paths: documents that are scored but not selected are discarded, and each returned document is scored only by its own chain.
+
+Search and aggregation.
+ Fusing ranked lists over one index is classical 
+(
+Fox and Shaw, 1994
+; 
+Cormack et al., 2009
+)
+, and fusing query variations improves effectiveness 
+(
+Benham and Culpepper, 2017
+)
+. Chain of Retrieval (COR) decomposes a query paper into LLM-generated aspect queries, grows a tree by promoting retrieved papers to new queries, and fuses the lists post-order by reciprocal rank 
+(
+Park et al., 2025
+)
+; MMR, JPR, and CoveR select complementary or covering evidence 
+(
+Carbonell and Goldstein, 1998
+; 
+Min et al., 2021
+; 
+Ju et al., 2026
+)
+. None of these fuses produces states learned via an update conditioned on the observed artifacts.
+
+RDR learns the contextual update of the first two lines of work, composes it recursively, and reads out the resulting sequence of states globally by their scores, so a candidate that several states score highly ranks high even if no path selected it.
+RDR’s learned updates connect the aggregated states; the agreement among them thus reflects evidence gathered along the search, not just agreement between parallel views.
+
+3 
+Recursive Dense Retrieval
+
+Instruction-conditioned next-state prediction.
+
+Let 
+ be a corpus with cached document vectors 
+. For an instruction 
+, query 
+, and ordered observations 
+, we define the search state 
+, next-step query vector 
+, and document scores 
+ as
+
+,
+
+, and 
+, respectively, where 
+ctx
+ produces a text representation of observations 
+ and 
+ denotes the encoder model (i.e., the contextual operator).
+A retrieved document grounds the query prediction and can become an observation for the next step, that is, the next call to the same encoder.
+We serialize documents, tables, code, and conversations as text (the 
+ctx
+ function). As is common in instruction-tuned retrievers, root instructions are dataset-specific (Appendix 
+A.5
+). Document embeddings 
+ remain fixed during the whole query-side search.
+
+Figure 2: 
+Search and readout strategies (under the same encoder).
+
+(a) Pseudo-relevance feedback encodes observations jointly into one query
+vector. (b) As in DC-PRF, a refinement chain reads out its last state,
+interpolated with the root. (c) Beam retrievers return realized paths, each
+document scored by its own chain. (d) Promoting retrieved documents to queries
+fuses parallel lists by rank. (e) RDR scores every retained candidate with all
+learned states. Numbers: change w.r.t. the initial query in multi-hop 
+Recall@5
+ and
+single-hop 
+nDCG@10
+ (Tables 
+3
+
+and 
+24
+); (c) is BeamDR on a 5-wide beam.
+
+The two instruction types induce complementary contextual views. 
+Continuation
+ asks for still-missing evidence given the observations; 
+recovery
+ pushes to revise the query to match the initial goal better.
+Recovery supplies the primary update for relevance refinement; continuation supplies the update for evidence completion, including aspect coverage.
+Because the instruction is part of the state 
+, re-encoding the same observed artifacts 
+ under continuation vs. recovery instruction types yields complementary retrieval views: a simple, parameter-free fusion of both can thus improve retrieval without changing the observed evidence or the traversal (Section 
+5.1
+; Appendix 
+D.1
+). Both roles apply in both task families: on single-hop suites, trees driven by either instruction type improve over the root (Appendix 
+F
+); on multi-hop suites, re-encoding a continuation tree’s observations with the recovery instruction yields a complementary view that alone ranks candidates about as well as the tree’s own states and, fused with them, ranks best (Table 
+20
+).
+
+A retrieval tree with level-balanced aggregation
+
+RDR(
+)
+ starts with the empty-context root and evaluates up to 
+ levels, counting the root as level 1, i.e., the deepest states have observed 
+ documents. Each expandable state selects up to 
+ documents, and each child appends one of those selected documents to its parent’s observation path. We use 
+RDR(
+)
+ as a default configuration: 
+ matches the (up to) four hops of MuSiQue and GRITHopper’s evaluation 
+(
+Erker et al., 2026
+)
+, with at most 
+ primary query states and up to three ancestor documents at the last level.
+Our readout approach is agnostic to the search strategy: for each document 
+, we aggregate its relevances 
+ across all states 
+. I.e., our readout 
+ equally applies to chains (i.e., greedy search), beams, and full search trees. Let 
+ be the 
+ top-ranked documents for state 
+,
+let 
+ denote all states at a level 
+, and let 
+ be the number of levels for which 
+. We then compute the state-specific relevances 
+ and the global readout 
+ as follows:
+
+(1)
+
+Unless specified otherwise, we set 
+, and retrieve top 
+ documents per state.
+
+Our readout is an instance of a CombSUM aggregation 
+(
+Fox and Shaw, 1994
+)
+: within each search level (i.e., depth of the search tree), we average the softmax-normalized top-
+ scores with equal weight.
+Each state contributes its sparse score distribution 
+ over its top-
+ candidates, covering many documents beyond those selected to extend the tree (i.e., 
+). As a result, a document ranks high when it appears in 
+ across many states at different levels, with later-level states re-scoring documents that earlier-level states retrieved. Branching induces alternate observation paths. Level-balancing lets these paths contribute without overweighting larger frontiers and keeps the root’s goal anchored. Appendix 
+A
+ specifies output processing; Figure 
+2
+ contrasts our readout against prior approaches. The project website walks through Equation 
+1
+ on a 
+
+ toy tree
+ and animates each 
+search–readout combination
+.
+
+4 
+Recursive Retrieval Worlds
+
+4.1 
+Training corpus
+
+RRW contains 4.75 million training samples. Each sample pairs an instruction and query with a target artifact and, where available, observed context (Section 
+3
+). Contextual samples include evidence-chain prefixes, document- and dialogue-conditioned queries, constructed information worlds, and recovery examples. Standard query–target samples complement this supervision to retain single-hop retrieval performance.
+The dataset contains 2.03 million multi-hop samples (42.72%) and the remaining 57.28% are single-hop samples, including contextual tasks. Across both groups, 1.04 million samples (21.97%) provide recovery supervision.
+
+4.2 
+Contextualization and information-world construction
+
+Figure 3: 
+Recursive Retrieval Worlds: many sources, one training tuple.
+
+Retrieval pairs, evidence chains, contextualized tasks, and constructed web,
+knowledge-graph, and company worlds all become the
+instruction–query–observation–target tuple used by RDR’s update; recovery
+samples (21.97%) insert a misleading observation and keep the target.
+
+We combine existing retrieval datasets with contextual transformations and synthetic information worlds. 
+Existing evidence chains
+ come from multi-hop QA—MuSiQue 
+(
+Trivedi et al., 2022
+)
+, HotpotQA 
+(
+Yang et al., 2018
+)
+, and 2WikiMultiHopQA 
+(
+Ho et al., 2020
+)
+—and fact-checking, including HoVer 
+(
+Jiang et al., 2020
+)
+ and EX-FEVER 
+Ma et al. (2024)
+: these are the five training datasets of GRITHopper 
+(
+Erker et al., 2026
+)
+, with chains of up to four documents (MDR and BeamDR train on two-hop chains). BrowseComp+ 
+Chen et al. (2026b)
+ and FanOutQA 
+Zhu et al. (2024)
+, in contrast, need evidence from a median of six different source documents per question (Table 
+4
+). Each successful prefix provides observations to predict the next artifact. 
+Context lifting
+ turns reasoning and instruction supervision into document- and dialogue-conditioned transitions (Doc-ReasonIR, Chat-ReasonIR, and Doc-Promptriever; 
+Shao et al., 2025
+; 
+Weller et al., 2025
+), whereas 
+constructed
+ company and web 
+worlds
+ utilize personas as seeds 
+Ge et al. (2025)
+ to supply complementary-evidence and constrained-chain supervision beyond four documents: 96k of their 341k samples target the fifth to eighteenth document of a chain or an evidence set (see Figure 
+3
+ and Appendix 
+B
+ for more details). Our 
+
+ data viewer
+ shows 50 samples of each of our splits (e.g., 
+Doc-Promptriever
+, 
+Chat-ReasonIR
+) and the prompts and intermediate outputs of our 
+data construction
+.
+
+Recovery supervision
+ contextualizes any sample, including plain single-hop query–target pairs: it inserts a misleading observation, a hard negative, or an out-of-context document while keeping the target, so the encoder learns to return to the original need from a misleading context. Samples that already carry context, such as dialogues and evidence-chain prefixes, also receive the observation. Recovery covers 1.04 million samples (21.97%), including recovery versions of 63 existing single-hop datasets for code, SQL, tool-call, and chat retrieval (hatched in Figure 
+3
+). At test time, the tree’s retrieved documents replace these observations.
+
+4.3 
+Training
+
+For state 
+, target 
+, and hard/in-batch alternatives 
+, we compute the following loss:
+
+(2)
+
+Targets 
+ are (pre-)indexed, with embeddings 
+. We tokenize training queries and passages to at most 4,096 and 2,048 tokens, respectively, truncating when needed. We fully fine-tune Qwen3-Embedding-8B 
+(
+Zhang et al., 2025
+)
+ with 
+ over one hard negative per sample and in-batch negatives shared across devices, a learning rate of 
+ with a warmup–stable–decay schedule, and an effective batch size of 2,048 on 32 A100 GPUs, using gradient caching 
+(
+Gao et al., 2021
+)
+. We shuffle the mixture without any task-based loss weighting. We train RDR-8B for one epoch on 4.75 million samples (further training details are in Appendix 
+B
+).
+For constructed samples, we apply source-specific quality checks, de-duplication, and negative validation (details in Appendix 
+B
+); these recipes will accompany the data release.
+
+4.4 
+Evaluation Setup
+
+Benchmarks.
+ BRIGHT 
+(
+Su et al., 2025
+)
+ tests reasoning-intensive retrieval; NanoBEIR 
+(
+Zeta Alpha, 2024
+; 
+Thakur et al., 2021
+)
+ general retrieval, CoIR 
+(
+Li et al., 2025a
+)
+ code retrieval, ToolRet 
+(
+Shi et al., 2025
+)
+ tool selection, and TopiOCQA 
+(
+Adlakha et al., 2022
+)
+ conversational retrieval. These use 
+nDCG@10
+; BRIGHT-Pro 
+(
+Zhao et al., 2026
+)
+ uses 
+-
+nDCG@10
+.
+MuSiQue 
+(
+Trivedi et al., 2022
+)
+ and BrowseComp+ 
+(
+Wei et al., 2025
+; 
+Chen et al., 2026b
+)
+ assess chained-evidence retrieval; FanOutQA 
+(
+Zhu et al., 2024
+)
+ and FRAMES 
+(
+Krishna et al., 2025
+)
+ assess evidence-group coverage. We report 
+Recall@5/@10
+ (labels in Appendix 
+A
+).
+
+Baselines.
+ We test how close RDR comes to specialist approaches in respective tasks, while generalizing across all retrieval task families. Baselines thus comprise general-purpose embedders: Qwen3-Embedding-8B as RDR’s initialization, and Octen 
+(
+Octen Team, 2026
+)
+, as well as specialist models for one task family: ReasonIR 
+(
+Shao et al., 2025
+)
+ and BGE-Reasoner 
+(
+Chen et al., 2026a
+)
+ for reasoning-intensive retrieval, ChatRetriever 
+(
+Mao et al., 2024
+)
+ for conversational retrieval, CoveR 
+(
+Ju et al., 2026
+)
+ for coverage, and GRITHopper-7B, a recursively applied bidirectional encoder, for multi-hop retrieval; for each we adopt their respective recommended inference procedure. We provide the results of our tree-based readout on top of GRITHopper’s encoder in Appendix 
+B.3
+. The initialization runs under the same search as RDR over its own document index. For the five 
+nDCG@10
+ suites, the primary tree uses the recovery instruction at every context-bearing level; evidence completion and BRIGHT-Pro use continuation, with one wording for all suites (Appendix 
+A.5
+). Recovery fusion (explained in Appendix 
+D.1
+) and Assembly (explained in Appendix 
+H.1
+) are optional extensions and are reported separately from the primary tree.
+
+5 
+Experiments
+
+5.1 
+RQ1: Multi-hop retrieval from depth to width
+
+Table 
+1
+ shows effectiveness in retrieving chained evidence (depth-based multi-hop) and covering complementary source groups (width-based multi-hop); the latter requires selecting evidence across paths rather than extending a single evidence chain.
+
+Table 1: 
+Multi-hop retrieval, 
+Recall@5/@10
+.
+Assembly selects ten documents from the tree’s own pool. Recovery: an
+optional z-agreement aggregation (not a change to the default aggregator from Eq. 
+1
+)
+
+(see Appendix 
+D.1.1
+)
+. Bold: best without the
+optional extensions.
+
+Chained evidence
+
+Coverage
+
+MuSiQue
+
+BrowseComp+
+
+FanOutQA
+
+FRAMES
+
+Model / configuration
+
+R@5
+
+R@10
+
+R@5
+
+R@10
+
+R@5
+
+R@10
+
+R@5
+
+R@10
+
+Qwen3-Embedding-8B
+, single-step
+
+63.16
+
+72.08
+
+14.70
+
+19.98
+
+26.79
+
+40.43
+
+67.80
+
+77.99
+
+  same raw tree, 
+RDR(
+)
+
+62.68
+
+75.51
+
+16.91
+
+25.40
+
+27.65
+
+40.04
+
+68.25
+
+76.62
+
+ReasonIR-8B
+, single-step
+
+53.43
+
+63.77
+
+9.86
+
+14.20
+
+28.40
+
+42.70
+
+63.05
+
+74.30
+
+Octen-Embedding-8B
+, single-step
+
+62.20
+
+71.20
+
+14.66
+
+20.77
+
+26.28
+
+37.59
+
+64.75
+
+76.28
+
+BGE-Reasoner-8B
+, single-step
+
+44.95
+
+56.61
+
+12.12
+
+17.05
+
+28.65
+
+42.44
+
+58.55
+
+69.53
+
+CoveR
+ (0.1B), single-step
+
+50.32
+
+58.15
+
+7.87
+
+10.98
+
+20.59
+
+29.26
+
+54.64
+
+64.87
+
+GRITHopper-7B
+, recursive
+
+78.55
+
+86.87
+
+12.98
+
+18.04
+
+31.96
+
+43.83
+
+74.08
+
+83.51
+
+RDR(
+)
+ (single-step)
+
+58.51
+
+65.99
+
+16.87
+
+23.10
+
+28.63
+
+42.72
+
+66.77
+
+76.83
+
+RDR(
+)
+
+80.14
+
+87.41
+
+25.28
+
+33.38
+
+37.78
+
+57.07
+
+77.41
+
+86.28
+
+  
+ recovery (z-agreement)
+
+81.45
+
+87.56
+
+25.28
+
+35.02
+
+40.66
+
+60.26
+
+77.89
+
+87.21
+
+  
+ Assembly
+
+79.62
+
+82.86
+
+23.63
+
+30.23
+
+49.29
+
+63.52
+
+79.20
+
+83.43
+
+RDR-8B with 
+RDR(
+)
+ improves over single-step retrieval (i.e., root query) by 
+, 
+, 
+, and 
+ 
+Recall@5
+ points on MuSiQue, BrowseComp+, FanOutQA, and FRAMES, respectively. It significantly exceeds GRITHopper on all four suites (by 1.6–12.3 
+Recall@5
+ points; with all 95% confidence intervals above zero).
+Under the same search tree, the initialization (Qwen3-Embedding-8B) moves marginally (
+, 
+, 
+, and 
+). This proves that the RDR’s gains stem from its contextual update operator (RDR-8B) and the readout strategy, and not merely from more search (i.e., test-time) compute.
+The 
+
+ project website
+ compares models’ rankings for example queries.
+
+Re-encoding the same non-root contexts in a recovery view (i.e., with a recovery instead of continuation instruction), which marks the last observation as incorrect, leaves the primary traversal unchanged. Optional z-agreement aggregation of the two views improves performance by an average of 
+ 
+Recall@5
+ points, suggesting that multi-hop retrieval may benefit from complementary instruction-conditioned views (i.e., encodings) of the same observations. GRITHopper, trained only to continue evidence chains, cannot recover in this way.
+Appendix 
+D.1
+ specifies actual recovery eligibility and the alternative level-only readout.
+
+An optional Assembly, a set-conditioned selection of ten documents from the tree’s candidate pool (Appendix 
+H.1
+), targets redundant evidence across branches: it adds 11.51 
+Recall@5
+ on FanOutQA and 1.79 on FRAMES but costs 0.52 on MuSiQue and 1.65 on BrowseComp+ (more in Appendix 
+H
+).
+
+Takeaway — RQ1
+
+Our RDR decomposition-free encoder (with the global readout strategy) outperforms a multi-hop specialist GRITHopper on all multi-hop suites. Under the same search tree, RDR’s backbone (Qwen3-Embedding-8B) yields marginal gains, rendering RDR-8B highly effective.
+
+5.2 
+RQ2: Does recursion also improve single-hop retrieval?
+
+Table 2: 
+Single-hop retrieval, 
+nDCG@10
+ (BRIGHT-Pro: 
+-
+nDCG@10
+).
+
+RDR(
+)
+ uses continuation for BRIGHT-Pro and recovery for the
+other suites. BRIGHT includes all twelve domains. Avg. weights the other
+five suites equally, excluding BRIGHT-Pro’s different metric.
+Shallow-breadth controls retain their single-observation configuration
+and paired root baseline (Appendix 
+C
+).
+
+Model/configuration
+
+BRIGHT-Pro
+
+BRIGHT
+
+NanoBEIR
+
+ToolRet
+
+CoIR
+
+TopiOCQA
+
+Avg.
+
+Qwen3-Embedding-8B
+
+43.76
+
+23.17
+
+71.74
+
+44.72
+
+79.93
+
+59.40
+
+55.79
+
+ReasonIR-8B
+
+34.98
+
+24.18
+
+59.81
+
+40.59
+
+56.81
+
+42.61
+
+44.80
+
+Octen-Embedding-8B
+
+35.10
+
+20.45
+
+69.35
+
+43.96
+
+78.88
+
+55.02
+
+53.53
+
+BGE-Reasoner-8B
+
+61.82
+
+36.97
+
+60.90
+
+42.26
+
+65.32
+
+41.85
+
+49.46
+
+ChatRetriever-7B
+
+8.72
+
+10.73
+
+56.12
+
+34.06
+
+49.90
+
+69.02
+
+43.97
+
+RDR(
+)
+ (single-step, no context)
+
+55.92
+
+29.02
+
+66.55
+
+46.45
+
+78.77
+
+63.37
+
+56.83
+
+RDR(
+)
+ (shared tree)
+
+61.13
+
+30.84
+
+68.13
+
+48.04
+
+78.88
+
+70.79
+
+59.34
+
+Ablation: shallow breadth, same operator, 
+
+RDR(
+)
+
+58.85
+
+29.90
+
+67.49
+
+47.62
+
+78.79
+
+64.00
+
+57.56
+
+RDR(
+)
+
+59.23
+
+30.16
+
+67.96
+
+48.08
+
+78.84
+
+66.49
+
+58.31
+
+RDR(
+)
+
+58.86
+
+30.35
+
+68.01
+
+47.99
+
+78.84
+
+66.73
+
+58.38
+
+Table 
+2
+ summarizes the single-hop retrieval results. RDR improves over its own root (i.e., single-step retrieval with RDR-8B) on all five primary suites and has the highest mean among the evaluated models. Some specialist models have an advantage on their specialized tasks (e.g., RDR trails BGE-Reasoner by 6.1 on BRIGHT), but fall far below RDR elsewhere (five-suite means 49.5 for BGE-Reasoner and 44.0 for ChatRetriever vs. RDR’s 59.3). In contrast, RDR exceeds the conversational specialist and nearly matches BGE-Reasoner on the multi-aspect BRIGHT-Pro benchmark.
+Contextual states help the most when the information need unfolds over a dialogue or exhibits several aspects: our global-tree readout brings 7.4 points over single-step RDR retrieval on the conversational benchmark (TopiOCQA), slightly outperforming the specialist
+ChatRetriever’s 69.02 (Appendix 
+A.2
+); the tree-readout also brings 5.21 performance points on BRIGHT-Pro. On BRIGHT, NanoBEIR, and ToolRet, the gains over the root are smaller but consistent (1.6–1.8 points); they are only marginal on CoIR (
+). The cross-task utility stems from recursive inference: on NanoBEIR, RDR’s single-step retrieval trails the backbone Qwen by 5.1 points, but the tree recovers 1.6 points.
+
+Multi-aspect reasoning retrieval.
+ BRIGHT-Pro’s weighted-aspect evaluation 
+(
+Zhao et al., 2026
+)
+ credits covering several aspects of a reasoning-intensive query. Here, the continuation tree gains 5.2 points over its root, the largest test-time gain among the reasoning suites, and reaches 61.1, nearly closing its root’s 5.9-point gap to BGE-Reasoner (61.8) (see the Appendix 
+F.1
+).
+
+Takeaway — RQ2
+
+Recursion also helps single-hop retrieval, but only with a trained contextual update: the same tree adds 2.50 points to RDR’s five-suite mean and costs the initialization 1.35. The gains are largest on conversational and multi-aspect reasoning retrieval and smaller but positive on the other suites.
+
+5.3 
+RQ3: Generalization over test-time depth and breadth
+
+Our training supervision consists only of individual state updates; we compose them by width and depth at inference to construct the search tree. We next analyze the depth-breadth tradeoffs under a fixed number of states (i.e., tree nodes).
+
+Depth and breadth.
+ 
+RDR(
+)
+ denotes a root followed by 
+ independently observed candidates, read out the same way; it requires 
+ encodings in two dependent rounds (compared to four rounds in 
+RDR(
+)
+). At a maximum of 40 states, 
+RDR(
+)
+ exceeds 
+RDR(
+)
+ on all multi-hop suites, by 5.9–13.2 
+Recall@5
+ points (Table 
+15
+). On single-hop tasks, searching over shallow trees improves the respective root performance by 0.77, 1.51, and 1.59 mean points for 
+, respectively (Figure 
+4
+). On TopiOCQA, the recovery tree gains 7.4 points at its first contextual level and retains this gain through to 
+ (Table 
+6
+).
+
+Quality–cost trade-off.
+ On MuSiQue, 
+RDR(
+)
+ reaches 79.9 
+Recall@5
+ at 0.36 s/query, versus 80.1 at 1.02 s/query for 
+RDR(
+)
+ (Table 
+18
+). Shallow trees batch independent updates in two rounds, which offers a lower-cost operation in single-hop retrieval. With the global readout, a single 
+chain
+ of four encodings reaches 80.7 
+Recall@5
+ on MuSiQue at 0.15 s/query and 53.9 mean 
+Recall@5
+ over the four suites, which is 1.2 points below the full-tree performance (Table 
+3
+b); while the chain is more efficient, the tree is a more robust all-rounder.
+
+Takeaway — RQ3
+
+At a fixed budget of 40 states, depth beats breadth on multi-hop retrieval by 5.9–13.2 
+Recall@5
+. But breadth helps even with shallow trees (depth 2) in single-hop retrieval; 
+RDR(
+)
+ retains 99.7% of 
+RDR(
+)
+ 
+Recall@5
+ performance (on MuSiQue), at about a third of the latency.
+
+5.4 
+RQ4: Search and readout across retrieval tasks
+
+Search determines which states form, whereas readout determines how states’ scores turn into a document ranking. We now cross the design choices for both.
+
+Table 3: 
+Search and readout under one encoder (RDR-8B, same index).
+Multi-hop: mean 
+Recall@5
+ over four suites; single-hop: mean 
+nDCG@10
+ over
+the five suites of Table 
+2
+ (recovery instruction;
+CoIR on a 17,901-query sample). (a) Inference forms of prior work with RDR’s
+encoder, evaluated as ranked lists; DC-PRF at its root weight 
+.
+(b) RDR’s states on each search under three readouts; single-hop path
+products are completed with the root ranking. 
+∗
+Built to return chains
+or paper sets; values in Table 
+24
+. Bold: best in
+(a). Per-suite results: Appendices 
+E
+,
+
+F
+, and 
+G
+.
+
+Search / readout
+
+Multi-hop
+
+Single-hop
+
+(a) Configurations
+
+Root query
+
+—
+
+42.70
+
+56.78
+
+as in ANCE-PRF
+
+joint feedback / single vector
+
+38.15
+
+52.71
+
+as in DC-PRF
+
+chain / last state, root-interpolated
+
+44.68
+
+57.57
+
+as in BeamDR
+
+beam (
+ / 
+) / probability chain
+
+46.30
+ / 
+40.63
+
+n/a
+∗
+
+as in MDR
+
+beam (
+ / 
+) / sequence sum
+
+44.72
+ / 
+38.98
+
+n/a
+∗
+
+as in COR
+
+document-as-query tree / rank fusion
+
+30.08
+
+n/a
+∗
+
+RDR
+
+learned tree / global readout
+
+55.15
+
+59.34
+
+(b) Readout versus search
+
+chain / terminal state
+
+32.19
+
+54.31
+
+chain / global readout
+
+53.91
+
+57.95
+
+beam (
+) / path product
+
+42.77
+
+56.68
+
+beam (
+) / global readout
+
+53.88
+
+59.60
+
+learned tree / path product
+
+52.69
+
+57.65
+
+document-as-query tree / global readout
+
+40.41
+
+55.03
+
+Table 
+3
+a shows the inference forms of prior retrievers with our RDR-8B encoder (i.e., without their training). RDR stays above all of them. On multi-hop retrieval, DC-PRF’s root interpolation and a 5-wide beam (as in BeamDR) gain 2.0–3.6 points over the root alone, while chain-ordered outputs help most on FanOutQA, where whole chains cover more distinct evidence. On single-hop retrieval, DC-PRF’s interpolation gains 0.8 points over the root but stays 1.8 points below RDR; the joint feedback inference loses 4.1 points. The beam and document-expansion outputs are built to return chains or paper sets, not to rank one information need; they thus fall 19–23 points below the root (Appendix 
+F
+). RDR improves over the root in both task families (
+ 
+Recall@5
+, 
+ 
+nDCG@10
+), and
+Table 
+3
+b reveals why: the readout is critical. With the global readout, chain, beam, and tree reach 53.9–55.2 mean 
+Recall@5
+ and 58.0–59.6 
+nDCG@10
+: the search matters far less than the readout; branching adds significant 
+Recall@5
+ gains over a single chain on BrowseComp+ (
+) and FRAMES (
+) but not on MuSiQue or FanOutQA (Appendix 
+G
+). With RDR’s encoder, every learned search with the global readout stays above the strongest baseline means in Tables 
+1
+ and 
+2
+ (49.4 
+Recall@5
+ and 55.8 
+nDCG@10
+). The path product, in contrast, gains 10 points over the root and almost nothing over the beam, whose top ranks are all root document picks.
+On the same tree, and at no extra cost, the global readout exceeds the path product by a mean of 2.5 
+Recall@5
+ points on multi-hop and 1.7 
+nDCG@10
+ points on single-hop retrieval. These gains stem from re-scoring selected documents with all states (Appendices 
+E
+ and 
+F
+); documents supported by more states are more often relevant at every root-score level (Figure 
+5
+).
+
+States must be learned: using document-as-query expansion instead, with the same readout, results in a massive 14.7 pp drop (App 
+G
+); the same tree also costs the backbone 1.3 
+nDCG@10
+ points (Sec 
+5.2
+).
+
+Takeaway — RQ4
+
+RDR outperforms inference forms of prior retrievers: the readout is key, not the search strategy. Scoring every candidate with all learned states outperforms path-based scoring.
+
+6 
+Ablations and further analysis
+
+Two controls isolate RDR’s components: backbone under the same tree (learned update versus inference computation; Sections 
+5.1
+–
+5.2
+) and a fixed encoder (readout versus search; Section 
+5.4
+). At matched shallow budgets, RDR improves over its own root in all eight single-hop suite/budget cells and the backbone in none (Appendix 
+B
+, Table 
+11
+). RDR’s candidate pools also carry over to LLM re-ranking: a 27B listwise judge re-ranking of RDR’s top-50 exceeds the same judge on the single-query pool by 2.3–10.2 
+Recall@5
+ on all four multi-hop suites (Appendix 
+I
+).
+
+7 
+Conclusion
+
+RDR composes learned, instruction-conditioned state updates without decomposition or a generator and reads out the resulting tree globally. One operator refines single-hop queries over documents, dialogues, code, and tools, follows evidence chains, and collects complementary evidence; its global readout outperforms path scoring and inference of prior retrievers. Under the same search, the backbone model gains little. In sum, RDR offers a unified framework for recursive dense retrieval.
+
+Reproducibility statement
+
+Appendix 
+A
+ specifies evaluation, scoring, and input-processing settings; Appendix 
+B
+ describes the training corpus and optimization. The 
+
+ code repository
+ contains the 
+rdr
+ package, including evaluation code, input templates, and 
+one configuration per group of tables
+, documented on the 
+
+ project website
+. Upon publication, we will release the model weights, construction recipes, and source-level data documentation. We will distribute RRW components in the forms permitted by their upstream terms.
+
+AI use statement
+
+LLMs generated and transformed synthetic training examples. LLM assistants also supported implementation, debugging, log analysis, result aggregation, and manuscript editing. The authors are responsible for the research questions, method, experimental design, and claims, and verify reported results against their evaluation outputs.
+
+8 
+Limitations
+
+RDR trades additional query-side encoding for contextual retrieval. Instructions specify the retrieval objective, and performance varies across benchmarks. We set the readout temperature and candidate depth for RDR and did not retune them for other encoders. Multi-hop evaluation uses the benchmark-provided corpora (11.7k–100k documents) and TopiOCQA, a shared 1M-passage corpus, all with exact search; full-Wikipedia indices, approximate search, and a comparison with LLM-driven query decomposition remain open. Differences from GRITHopper include the backbone, training data, and objective. Training at this scale comprises one RRW run; multi-seed estimates remain future work.
+
+Acknowledgments
+
+We gratefully acknowledge support from the hessian.AI Service Center (funded by the German Federal Ministry of Research, Technology, and Space, BMFTR, grant no. 16IS22091) and the hessian.AI Innovation Lab (funded by the Hessian Ministry for Digital Strategy and Innovation, grant no. S-DIW04/0013/003). Additionally, our work is supported by the German Federal Ministry of Education and Research and the Hessian Ministry of Higher Education, Research, Science and the Arts within their joint support of the National Research Center for Applied Cybersecurity ATHENE. We also thank the Gauss Center for Supercomputing e. V. (GCS) for providing computing time on the Supercomputer JUWELS at the Jülich Supercomputing Center supported by GCS through funding by the German Federal Ministry of Research, Technology and Space and the Ministry of Culture and Science of the State of North Rhine-Westphalia.
+
+References
+
+Adlakha 
+et al.
+ (2022)
+
+V. Adlakha, S. Dhuliawala, K. Suleman, H. de Vries, and S. Reddy
+
+TopiOCQA: open-domain conversational question answering with topic switching
+.
+
+Transactions of the Association for Computational Linguistics
+ 
+10
+, 
+pp. 468–483
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§4.4
+.
+
+Albishre (2026)
+
+K. Albishre
+
+Anchored dense-chain pseudo-relevance feedback: sequential state refinement for neural retrieval
+.
+
+Journal of King Saud University – Computer and Information Sciences
+.
+
+External Links: 
+Document
+
+Cited by: 
+Appendix J
+,
+
+Appendix J
+,
+
+Appendix G
+,
+
+§1
+,
+
+§2
+.
+
+Asai 
+et al.
+ (2020)
+
+A. Asai, K. Hashimoto, H. Hajishirzi, R. Socher, and C. Xiong
+
+Learning to retrieve reasoning paths over Wikipedia graph for question answering
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+Appendix J
+,
+
+§2
+.
+
+Asai 
+et al.
+ (2023)
+
+A. Asai, T. Schick, P. Lewis, X. Chen, G. Izacard, S. Riedel, H. Hajishirzi, and W. Yih
+
+Task-aware retrieval with instructions
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2023
+,
+
+Toronto, Canada
+, 
+pp. 3650–3675
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+Appendix J
+.
+
+Asai 
+et al.
+ (2024)
+
+A. Asai, Z. Wu, Y. Wang, A. Sil, and H. Hajishirzi
+
+Self-RAG: learning to retrieve, generate, and critique through self-reflection
+.
+
+In 
+The Twelfth International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+Appendix J
+,
+
+§1
+.
+
+Benham and Culpepper (2017)
+
+R. Benham and J. S. Culpepper
+
+Risk-reward trade-offs in rank fusion
+.
+
+In 
+Proceedings of the 22nd Australasian Document Computing Symposium
+,
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+Carbonell and Goldstein (1998)
+
+J. G. Carbonell and J. Goldstein
+
+The use of MMR, diversity-based reranking for reordering documents and producing summaries
+.
+
+In 
+Proceedings of the 21st Annual International ACM SIGIR Conference on Research and Development in Information Retrieval
+,
+
+SIGIR ’98
+, 
+New York, NY, USA
+, 
+pp. 335–336
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix J
+,
+
+§1
+,
+
+§2
+.
+
+Chen 
+et al.
+ (2025)
+
+H. Chen, X. Liu, S. Ravfogel, and E. Choi
+
+Beyond single embeddings: capturing diverse targets with multi-query retrieval
+.
+
+arXiv preprint arXiv:2511.02770
+.
+
+External Links: 
+2511.02770
+,
+
+Link
+
+Cited by: 
+Appendix J
+.
+
+Chen 
+et al.
+ (2026a)
+
+J. Chen, J. Lan, C. Li, D. Lian, and Z. Liu
+
+ReasonEmbed: enhanced text embeddings for reasoning-intensive document retrieval
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+San Diego, California, United States
+, 
+pp. 1203–1221
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-390-6
+
+Cited by: 
+§1
+,
+
+§4.4
+.
+
+Chen 
+et al.
+ (2026b)
+
+Z. Chen, X. Ma, S. Zhuang, P. Nie, K. Zou, S. Sharifymoghaddam, A. Liu, J. Green, K. Patel, R. Meng, M. Su, Y. Li, H. Hong, X. Shi, X. Liu, H. Oyarhoseini, N. Thakur, C. Zhang, L. Gao, W. Chen, and J. Lin
+
+BrowseComp-Plus: a fair and disentangled evaluation benchmark for deep search agents
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+San Diego, California, United States
+, 
+pp. 22349–22370
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-390-6
+
+Cited by: 
+§A.1
+,
+
+§4.2
+,
+
+§4.4
+.
+
+Cormack 
+et al.
+ (2009)
+
+G. V. Cormack, C. L. A. Clarke, and S. Büttcher
+
+Reciprocal rank fusion outperforms condorcet and individual rank learning methods
+.
+
+In 
+Proceedings of the 32nd International ACM SIGIR Conference on Research and Development in Information Retrieval
+,
+
+pp. 758–759
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix J
+,
+
+§2
+.
+
+Das 
+et al.
+ (2019)
+
+R. Das, S. Dhuliawala, M. Zaheer, and A. McCallum
+
+Multi-step retriever-reader interaction for scalable open-domain question answering
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+Appendix J
+,
+
+§2
+.
+
+El Assadi 
+et al.
+ (2026)
+
+A. El Assadi, N. Muennighoff, and J. Lee
+
+The embedder’s dilemma: LLMs are better, but at what cost?
+.
+
+In 
+Third Conference on Language Modeling
+,
+
+External Links: 
+Link
+
+Cited by: 
+§I.1
+,
+
+§I.1
+,
+
+Appendix I
+,
+
+Appendix I
+.
+
+Erker 
+et al.
+ (2024)
+
+J. Erker, F. Mai, N. Reimers, G. Spanakis, and I. Gurevych
+
+Triple-encoders: representations that fire together, wire together
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 5317–5332
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix J
+.
+
+Erker 
+et al.
+ (2026)
+
+J. Erker, N. Reimers, and I. Gurevych
+
+GRITHopper: decomposition-free multi-hop dense retrieval
+.
+
+In 
+Proceedings of the 19th Conference of the European Chapter of the Association for Computational Linguistics
+,
+
+pp. 77–94
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix J
+,
+
+Appendix J
+,
+
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§3
+,
+
+§4.2
+.
+
+Fox and Shaw (1994)
+
+E. A. Fox and J. A. Shaw
+
+Combination of multiple searches
+.
+
+In 
+Proceedings of the Second Text REtrieval Conference (TREC-2)
+,
+
+pp. 243–252
+.
+
+External Links: 
+Link
+
+Cited by: 
+Appendix J
+,
+
+§2
+,
+
+§3
+.
+
+Gao 
+et al.
+ (2021)
+
+L. Gao, Y. Zhang, J. Han, and J. Callan
+
+Scaling deep contrastive learning batch size under memory limited setup
+.
+
+In 
+Proceedings of the 6th Workshop on Representation Learning for NLP
+,
+
+pp. 316–321
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§4.3
+.
+
+Ge 
+et al.
+ (2025)
+
+T. Ge, X. Chan, X. Wang, D. Yu, H. Mi, and D. Yu
+
+Scaling synthetic data creation with 1,000,000,000 personas
+.
+
+External Links: 
+2406.20094
+,
+
+Link
+
+Cited by: 
+§4.2
+.
+
+Gutiérrez 
+et al.
+ (2025)
+
+B. J. Gutiérrez, Y. Shu, W. Qi, S. Zhou, and Y. Su
+
+From RAG to memory: non-parametric continual learning for large language models
+.
+
+In 
+Proceedings of the 42nd International Conference on Machine Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+267
+, 
+pp. 21497–21515
+.
+
+Cited by: 
+Appendix J
+.
+
+Ho 
+et al.
+ (2020)
+
+X. Ho, A. Duong Nguyen, S. Sugawara, and A. Aizawa
+
+Constructing a multi-hop QA dataset for comprehensive evaluation of reasoning steps
+.
+
+In 
+Proceedings of the 28th International Conference on Computational Linguistics
+,
+
+Barcelona, Spain (Online)
+, 
+pp. 6609–6625
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§B.1
+,
+
+§4.2
+.
+
+Jiang 
+et al.
+ (2020)
+
+Y. Jiang, S. Bordia, Z. Zhong, C. Dognin, M. Singh, and M. Bansal
+
+HoVer: a dataset for many-hop fact extraction and claim verification
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2020
+,
+
+Online
+, 
+pp. 3441–3460
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§B.1
+,
+
+§4.2
+.
+
+Jin 
+et al.
+ (2025)
+
+B. Jin, H. Zeng, Z. Yue, J. Yoon, S. O. Arik, D. Wang, H. Zamani, and J. Han
+
+Search-R1: training LLMs to reason and leverage search engines with reinforcement learning
+.
+
+In 
+Second Conference on Language Modeling
+,
+
+External Links: 
+Link
+
+Cited by: 
+Appendix J
+.
+
+Ju 
+et al.
+ (2026)
+
+J. Ju, E. Yang, T. Adriaanse, S. Verberne, and A. Yates
+
+Search for coverage: learning coverage-aware retrieval with augmented sub-question answerability
+.
+
+In 
+Proceedings of the 49th International ACM SIGIR Conference on Research and Development in Information Retrieval
+,
+
+SIGIR ’26
+, 
+New York, NY, USA
+, 
+pp. 723–733
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix J
+,
+
+§1
+,
+
+§2
+,
+
+§4.4
+.
+
+Khattab 
+et al.
+ (2021)
+
+O. Khattab, C. Potts, and M. Zaharia
+
+Baleen: robust multi-hop reasoning at scale via condensed retrieval
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Cited by: 
+Appendix J
+,
+
+§2
+.
+
+Krishna 
+et al.
+ (2025)
+
+S. Krishna, K. Krishna, A. Mohananey, S. Schwarcz, A. Stambler, S. Upadhyay, and M. Faruqui
+
+Fact, fetch, and reason: a unified evaluation of retrieval-augmented generation
+.
+
+In 
+Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers)
+,
+
+Albuquerque, New Mexico
+, 
+pp. 4745–4759
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-189-6
+
+Cited by: 
+§4.4
+.
+
+Lee 
+et al.
+ (2025)
+
+D. Lee, Y. Jo, H. Park, and M. Lee
+
+Shifting from ranking to set selection for retrieval augmented generation
+.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+Vienna, Austria
+, 
+pp. 17606–17619
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix J
+.
+
+Li 
+et al.
+ (2023)
+
+H. Li, A. Mourad, S. Zhuang, B. Koopman, and G. Zuccon
+
+Pseudo relevance feedback with deep language models and dense retrievers: successes and pitfalls
+.
+
+ACM Transactions on Information Systems
+ 
+41
+ (
+3
+).
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix J
+,
+
+§1
+,
+
+§2
+.
+
+Li 
+et al.
+ (2025a)
+
+X. Li, K. Dong, Y. Q. Lee, W. Xia, H. Zhang, X. Dai, Y. Wang, and R. Tang
+
+CoIR: a comprehensive benchmark for code information retrieval models
+.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+Vienna, Austria
+, 
+pp. 22074–22091
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-251-0
+
+Cited by: 
+§4.4
+.
+
+Li 
+et al.
+ (2025b)
+
+Z. Li, K. Zhang, J. Ou, S. Liu, and X. Hu
+
+TreeHop: generate and filter next query embeddings efficiently for multi-hop question answering
+.
+
+arXiv preprint arXiv:2504.20114
+.
+
+Cited by: 
+Appendix J
+.
+
+Liu 
+et al.
+ (2026)
+
+W. Liu, X. Ma, Y. Zhu, Y. Li, D. Shi, D. Yin, and Z. Dou
+
+Agentic-R: learning to retrieve for agentic search
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2026
+,  
+M. Liakata, V. P. Moreira, J. Zhang, and D. Jurgens (Eds.)
+,
+
+San Diego, California, United States
+, 
+pp. 15987–16005
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-395-1
+
+Cited by: 
+§1
+.
+
+Ma 
+et al.
+ (2024)
+
+H. Ma, W. Xu, Y. Wei, L. Chen, L. Wang, Q. Liu, S. Wu, and L. Wang
+
+EX-FEVER: a dataset for multi-hop explainable fact verification
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2024
+,
+
+Bangkok, Thailand
+, 
+pp. 9340–9353
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§B.1
+,
+
+§4.2
+.
+
+MacAvaney 
+et al.
+ (2022)
+
+S. MacAvaney, N. Tonellotto, and C. Macdonald
+
+Adaptive re-ranking with a corpus graph
+.
+
+In 
+Proceedings of the 31st ACM International Conference on Information and Knowledge Management
+,
+
+Cited by: 
+Appendix J
+.
+
+Mao 
+et al.
+ (2024)
+
+K. Mao, C. Deng, H. Chen, F. Mo, Z. Liu, T. Sakai, and Z. Dou
+
+ChatRetriever: adapting large language models for generalized and robust conversational dense retrieval
+.
+
+In 
+Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing
+,
+
+Miami, Florida, USA
+, 
+pp. 1227–1240
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§1
+,
+
+§4.4
+.
+
+Min 
+et al.
+ (2021)
+
+S. Min, K. Lee, M. Chang, K. Toutanova, and H. Hajishirzi
+
+Joint passage ranking for diverse multi-answer retrieval
+.
+
+In 
+Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing
+,
+
+Online and Punta Cana, Dominican Republic
+, 
+pp. 6997–7008
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix J
+,
+
+§1
+,
+
+§2
+.
+
+Morris and Rush (2025)
+
+J. X. Morris and A. M. Rush
+
+Contextual document embeddings
+.
+
+In 
+The Thirteenth International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+Appendix J
+.
+
+Octen Team (2026)
+
+Octen Team
+
+Octen series: optimizing embedding models to #1 on RTEB leaderboard
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.4
+.
+
+Park 
+et al.
+ (2025)
+
+S. Park, J. Baek, S. Jeong, and S. J. Hwang
+
+Chain of retrieval: multi-aspect iterative search expansion and post-order search aggregation for full paper retrieval
+.
+
+arXiv preprint arXiv:2507.10057
+.
+
+Cited by: 
+Appendix J
+,
+
+Appendix G
+,
+
+§2
+.
+
+Reddy 
+et al.
+ (2023)
+
+R. G. Reddy, P. Dasigi, M. A. Sultan, A. Cohan, A. Sil, H. Ji, and H. Hajishirzi
+
+ReFIT: relevance feedback from a reranker during inference
+.
+
+arXiv preprint arXiv:2305.11744
+.
+
+Cited by: 
+Appendix J
+.
+
+Shao 
+et al.
+ (2025)
+
+R. Shao, R. Qiao, V. Kishore, N. Muennighoff, X. V. Lin, D. Rus, B. K. H. Low, S. Min, W. Yih, P. W. Koh, and L. Zettlemoyer
+
+ReasonIR: training retrievers for reasoning tasks
+.
+
+In 
+Second Conference on Language Modeling
+,
+
+External Links: 
+Link
+
+Cited by: 
+§B.1
+,
+
+§4.2
+,
+
+§4.4
+.
+
+Shi 
+et al.
+ (2025)
+
+Z. Shi, Y. Wang, L. Yan, P. Ren, S. Wang, D. Yin, and Z. Ren
+
+Retrieval models aren’t tool-savvy: benchmarking tool retrieval for large language models
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2025
+,
+
+Vienna, Austria
+, 
+pp. 24497–24524
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-256-5
+
+Cited by: 
+§4.4
+.
+
+Su 
+et al.
+ (2023)
+
+H. Su, W. Shi, J. Kasai, Y. Wang, Y. Hu, M. Ostendorf, W. Yih, N. A. Smith, L. Zettlemoyer, and T. Yu
+
+One embedder, any task: instruction-finetuned text embeddings
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2023
+,
+
+Toronto, Canada
+, 
+pp. 1102–1121
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+Appendix J
+,
+
+§1
+.
+
+Su 
+et al.
+ (2025)
+
+H. Su, H. Yen, M. Xia, W. Shi, N. Muennighoff, H. Wang, H. Liu, Q. Shi, Z. S. Siegel, M. Tang, R. Sun, J. Yoon, S. O. Arik, D. Chen, and T. Yu
+
+BRIGHT: a realistic and challenging benchmark for reasoning-intensive retrieval
+.
+
+In 
+The Thirteenth International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§4.4
+.
+
+Thakur 
+et al.
+ (2021)
+
+N. Thakur, N. Reimers, A. Rücklé, A. Srivastava, and I. Gurevych
+
+BEIR: a heterogeneous benchmark for zero-shot evaluation of information retrieval models
+.
+
+In 
+Thirty-fifth Conference on Neural Information Processing Systems Datasets and Benchmarks Track (Round 2)
+,
+
+External Links: 
+Link
+
+Cited by: 
+§4.4
+.
+
+Trivedi 
+et al.
+ (2022)
+
+H. Trivedi, N. Balasubramanian, T. Khot, and A. Sabharwal
+
+MuSiQue: multihop questions via single-hop question composition
+.
+
+Transactions of the Association for Computational Linguistics
+ 
+10
+, 
+pp. 539–554
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§B.1
+,
+
+§4.2
+,
+
+§4.4
+.
+
+Trivedi 
+et al.
+ (2023)
+
+H. Trivedi, N. Balasubramanian, T. Khot, and A. Sabharwal
+
+Interleaving retrieval with chain-of-thought reasoning for knowledge-intensive multi-step questions
+.
+
+In 
+Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+Toronto, Canada
+, 
+pp. 10014–10037
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+Appendix J
+.
+
+Wang and Han (2025)
+
+J. Wang and J. Han
+
+PropRAG: guiding retrieval with beam search over proposition paths
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 6223–6238
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix J
+.
+
+Wang 
+et al.
+ (2025)
+
+L. Wang, H. Chen, N. Yang, X. Huang, Z. Dou, and F. Wei
+
+Chain-of-retrieval augmented generation
+.
+
+Advances in Neural Information Processing Systems
+ 
+38
+, 
+pp. 59888–59915
+.
+
+Cited by: 
+§1
+.
+
+Wang 
+et al.
+ (2023)
+
+X. Wang, C. Macdonald, N. Tonellotto, and I. Ounis
+
+ColBERT-PRF: semantic pseudo-relevance feedback for dense passage and document retrieval
+.
+
+ACM Transactions on the Web
+ 
+17
+ (
+1
+).
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix J
+.
+
+Wang 
+et al.
+ (2026)
+
+Z. Wang, Z. Zhang, B. Qiu, X. Weng, Y. Xiong, B. Tang, and M. Zhang
+
+SR-RAG: verifiable multi-hop reasoning via on-the-fly symbolic graph construction
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2026
+,
+
+pp. 38588–38606
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix J
+.
+
+Wei 
+et al.
+ (2025)
+
+J. Wei, Z. Sun, S. Papay, S. McKinney, J. Han, I. Fulford, H. W. Chung, A. T. Passos, W. Fedus, and A. Glaese
+
+BrowseComp: a simple yet challenging benchmark for browsing agents
+.
+
+arXiv preprint arXiv:2504.12516
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.4
+.
+
+Weller 
+et al.
+ (2025)
+
+O. Weller, B. V. Durme, D. Lawrie, A. Paranjape, Y. Zhang, and J. Hessel
+
+Promptriever: instruction-trained retrievers can be prompted like language models
+.
+
+In 
+The Thirteenth International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+Appendix J
+,
+
+§B.1
+,
+
+§4.2
+.
+
+Xiong 
+et al.
+ (2021)
+
+W. Xiong, X. L. Li, S. Iyer, J. Du, P. Lewis, W. Y. Wang, Y. Mehdad, W. Yih, S. Riedel, D. Kiela, and B. Oğuz
+
+Answering complex open-domain questions with multi-hop dense retrieval
+.
+
+In 
+The Ninth International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+Appendix J
+,
+
+Appendix J
+,
+
+§G.1
+,
+
+Appendix G
+,
+
+§1
+,
+
+§2
+.
+
+Yan 
+et al.
+ (2024)
+
+S. Yan, J. Gu, Y. Zhu, and Z. Ling
+
+Corrective retrieval augmented generation
+.
+
+arXiv preprint arXiv:2401.15884
+.
+
+External Links: 
+Link
+
+Cited by: 
+Appendix J
+.
+
+Yang 
+et al.
+ (2018)
+
+Z. Yang, P. Qi, S. Zhang, Y. Bengio, W. Cohen, R. Salakhutdinov, and C. D. Manning
+
+HotpotQA: a dataset for diverse, explainable multi-hop question answering
+.
+
+In 
+Proceedings of the 2018 Conference on Empirical Methods in Natural Language Processing
+,
+
+Brussels, Belgium
+, 
+pp. 2369–2380
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§B.1
+,
+
+§4.2
+.
+
+Yao 
+et al.
+ (2023)
+
+S. Yao, J. Zhao, D. Yu, N. Du, I. Shafran, K. Narasimhan, and Y. Cao
+
+ReAct: synergizing reasoning and acting in language models
+.
+
+In 
+The Eleventh International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+Appendix J
+.
+
+Yu 
+et al.
+ (2021)
+
+H. Yu, C. Xiong, and J. Callan
+
+Improving query representations for dense retrieval with pseudo relevance feedback
+.
+
+In 
+Proceedings of the 30th ACM International Conference on Information and Knowledge Management
+,
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix J
+,
+
+Appendix J
+,
+
+Appendix G
+,
+
+§1
+,
+
+§2
+.
+
+Zeta Alpha (2024)
+
+Zeta Alpha
+
+NanoBEIR
+.
+
+Note: 
+Hugging Face dataset collection
+
+External Links: 
+Link
+
+Cited by: 
+§4.4
+.
+
+Zhang 
+et al.
+ (2024)
+
+J. Zhang, H. Zhang, D. Zhang, L. Yong, and S. Huang
+
+End-to-end beam retrieval for multi-hop question answering
+.
+
+In 
+Proceedings of the 2024 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers)
+,
+
+Mexico City, Mexico
+, 
+pp. 1718–1731
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+Appendix J
+,
+
+Appendix J
+.
+
+Zhang 
+et al.
+ (2025)
+
+Y. Zhang, M. Li, D. Long, X. Zhang, H. Lin, B. Yang, P. Xie, A. Yang, D. Liu, J. Lin, F. Huang, and J. Zhou
+
+Qwen3 Embedding: advancing text embedding and reranking through foundation models
+.
+
+arXiv preprint arXiv:2506.05176
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§4.3
+.
+
+Zhao 
+et al.
+ (2021)
+
+C. Zhao, C. Xiong, J. Boyd-Graber, and H. Daumé III
+
+Multi-step reasoning over unstructured text with beam dense retrieval
+.
+
+In 
+Proceedings of the 2021 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies
+,
+
+Online
+, 
+pp. 4635–4641
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+Appendix J
+,
+
+Appendix J
+,
+
+§G.1
+,
+
+Appendix G
+,
+
+§1
+,
+
+§2
+.
+
+Zhao 
+et al.
+ (2026)
+
+Y. Zhao, J. Wei, T. Song, S. Zhang, C. Zhao, and A. Cohan
+
+Rethinking reasoning-intensive retrieval: evaluating and advancing retrievers in agentic search systems
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+San Diego, California, United States
+, 
+pp. 36776–36806
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-390-6
+
+Cited by: 
+§F.1
+,
+
+§1
+,
+
+§4.4
+,
+
+§5.2
+.
+
+Zhu 
+et al.
+ (2024)
+
+A. Zhu, A. Hwang, L. Dugan, and C. Callison-Burch
+
+FanOutQA: a multi-hop, multi-document question answering benchmark for large language models
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 2: Short Papers)
+,
+
+Bangkok, Thailand
+, 
+pp. 18–37
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§4.2
+,
+
+§4.4
+.
+
+Guide to the supplementary material.
+
+The supplement details evaluation settings, training data, contextual response, search scaling, the global readout, and downstream reranking. Primary analyses use raw cosine scores and level-balanced aggregation.
+
+Guide to the project website.
+
+We encourage readers to also visit the 
+
+ project website
+. It illustrates the methods of this paper with animations, documents the code, compares rankings side by side, and lets readers browse the training data:
+
+•
+
+ Data viewer
+.
+ 50 samples for each of our splits, shown in full and parsed into instruction, query, appended observations, target, and hard negatives. Our splits include the company worlds (
+Company-List
+, 
+Company-Simple
+), the persona-seeded web worlds (
+Seeded-Multi-Hop
+), the high-recall and knowledge-graph pipelines (
+high-recall QA
+, 
+KG fact-checking
+, 
+KG multi-hop
+), the evidence chains compiled from 
+multi-hop QA
+ and 
+fact-checking
+, and the context-lifted 
+Chat-ReasonIR
+, 
+Doc-ReasonIR
+, and 
+Doc-Promptriever
+, each with its recovery variant (e.g., 
+Doc-Promptriever with recovery
+). Besides the samples, the viewer contains the 
+construction
+ of our synthesized data: the prompts and the intermediate outputs of each synthesis stage.
+
+•
+
+ Documentation
+.
+ The 
+rdr
+ package from the 
+quickstart
+ to the 
+API reference
+, which is generated from the code: the 
+state rendering
+, the 
+instructions
+, every search strategy (
+tree
+, 
+chain
+, 
+beam
+, 
+breadth
+, 
+document-as-query
+, 
+joint feedback
+), and every readout (
+global
+, 
+realized paths
+, 
+rank fusion
+, 
+interpolation and Assembly
+, 
+recovery fusion
+), each with its parameters, its equation next to the code, and an animation on a toy tree.
+
+•
+
+ Code
+.
+ The package, its tests, and 
+one reproduction configuration per group of tables
+.
+
+•
+
+ Combinations
+.
+ The search and readout strategies of Figure 
+2
+, animated, with a configurator that returns the package call and the paper’s numbers for each measured combination.
+
+•
+
+ Retrieval comparison
+.
+ For example queries of each suite, the rankings of Qwen3-Embedding-8B’s single lookup and RDR’s retrieval tree side by side, with the gold evidence marked.
+
+Appendix A 
+Evaluation and inference specification
+
+RDR-8B uses raw cosine scores, sparse softmax at 
+ over the top 200 retained candidates per state, and equal total mass per nonempty level (Equation 
+1
+). Exclusions are applied before per-state softmax. Single-hop corpora are document-level: we score their level mean directly, without a final support cap. Multi-hop views retain their top 200 aggregated chunks, then take the maximum score for each document, without renormalizing. Candidates outside this final sparse view have zero mass in that view. The per-state operator and level weights are shared; this output processing depends on the corpus representation. Optional recovery fusion and Assembly are identified separately; off-the-shelf baselines retain their model-native input formatting.
+
+A.1 
+Benchmarks, labels and aggregation
+
+Multi-hop evaluation uses the specified relevance labels and aggregates results by query count: MuSiQue has 1,000 queries (
+support
+), BrowseComp+ 830 (
+evidence
+), FanOutQA 310, and FRAMES 813 (
+source_group
+). MuSiQue’s queries are a fixed random sample of its 2,417 answerable validation questions, with the union of their paragraphs as corpus; BrowseComp+ uses the official queries and corpus; FanOutQA uses the dev questions over 700-token chunks of their Wikipedia source pages; FRAMES uses 813 of its 824 questions over chunked source pages. BrowseComp+’s alternate 
+gold
+ labels are not summed with evidence. CoIR’s main tree score uses the complete official ten-dataset aggregate. BRIGHT covers twelve tasks, NanoBEIR thirteen, and BRIGHT-Pro seven. TopiOCQA uses 2,514 evaluated queries over the shared 1M-passage corpus; scores are aggregated in proportion to query counts. Each injected document is capped at 512 tokens, per the benchmark’s protocol on BrowseComp+ 
+(
+Chen et al., 2026b
+)
+.
+
+ToolRet averages its metric equally across the 35 task groups. CoIR uses the official ten-dataset aggregate. These definitions apply equally to the main RDR and baseline columns.
+
+Table 4: 
+Gold structure. Group metrics credit any passage from a relevant
+source group, with recall computed over gold source groups.
+
+Suite
+
+Queries
+
+Corpus
+
+Median passages
+
+Median groups
+
+Passages/group
+
+MuSiQue
+
+1000
+
+11,656
+
+2
+
+2
+
+1.00
+
+BrowseComp+
+
+830
+
+100,195
+
+6
+
+6
+
+1.00
+
+FanOutQA
+
+310
+
+40,209
+
+160
+
+6
+
+28.16
+
+FRAMES
+
+813
+
+30,894
+
+34
+
+3
+
+12.98
+
+A.2 
+Learning to benefit from retrieval context
+
+Table 
+5
+ compares each model with its own root using the recovery instruction at every context-bearing tree level. Both models use the same benchmark scope, tree geometry, and level-balanced readout while reusing their respective document indices. RDR improves on all five suites; the initialization improves on two and declines on three.
+
+Table 5: 
+Matched root-to-tree comparison, 
+nDCG@10
+. BRIGHT includes twelve
+domains; CoIR uses ten-dataset macro averaging over twenty subsplits;
+ToolRet uses 35-task macro averaging. Means weight the five suites equally.
+
+Stock Qwen
+
+RDR-8B
+
+Suite
+
+Single-step
+
+Tree
+
+Single-step
+
+Tree
+
+BRIGHT
+
+23.17
+
+24.99
+
++1.82
+
+29.02
+
+30.84
+
++1.82
+
+NanoBEIR
+
+71.74
+
+70.86
+
+-0.88
+
+66.55
+
+68.13
+
++1.58
+
+ToolRet
+
+44.72
+
+44.97
+
++0.25
+
+46.45
+
+48.04
+
++1.59
+
+CoIR
+
+79.93
+
+78.48
+
+-1.45
+
+78.77
+
+78.88
+
++0.11
+
+TopiOCQA
+
+59.40
+
+52.89
+
+-6.51
+
+63.37
+
+70.79
+
++7.42
+
+Mean
+
+55.79
+
+54.44
+
+-1.35
+
+56.83
+
+59.34
+
++2.50
+
+On TopiOCQA, all evaluated depths are prefixes of a single traversal per model (Table 
+6
+). RDR improves after the first contextual level and then remains near that level, while the initialization declines progressively. At 
+, the difference in root-to-tree gains is 13.93 points; the absolute difference between the two tree scores is 17.91.
+
+Table 6: 
+TopiOCQA prefix ladder on 2,514 queries over a 1M-passage corpus,
+query-weighted 
+nDCG@10
+. 
+ includes the root; every context-bearing level
+uses recovery. All prefixes come from the same traversal per model.
+
+Prefix
+
+Stock Qwen
+
+RDR-8B
+
+Single-step
+
+59.40
+
+63.37
+
+56.72
+
+70.75
+
+54.13
+
+70.81
+
+52.89
+
+70.79
+
+A.3 
+BrowseComp+ relevance labels
+
+BrowseComp+ ships two qrel sets, and we use 
+qrel_evidence
+ throughout, matching its official evaluator. It has 5064 positives over 830 queries, a mean of 6.10 per query, so the per-query Recall@
+ oracle is 
+. A benchmark-level oracle must average that quantity over queries, not divide 
+ by the mean gold count. 
+qrel_golds
+ has 2407 positives, 2.90 per query, and is a strict subset of evidence. All BrowseComp+ results use evidence qrels.
+
+A.4 
+Rendering and context budgets
+
+The deep single-hop tree uses a 4096-token joint query budget; the shallow single-observation control uses 2048. Multi-hop uses a larger joint budget and the stated 512-token cap per injected document. Thus, equal encoder calls do not imply equal processed tokens.
+
+A.5 
+Instructions
+
+Root instructions follow each benchmark’s convention; the multi-hop suites share one root instruction. Context-bearing levels use RDR’s update instruction for the suite’s role: recovery for relevance refinement, continuation for evidence completion (Section 
+3
+). Both update instructions and the multi-hop root instruction are the strings of the training mixture and are shared across suites. The optional recovery view of multi-hop trees (Appendix 
+D.1
+) uses the wordings listed separately. Table 
+7
+ lists all strings verbatim, including the benchmarks’ own spelling.
+
+Table 7: 
+Instructions used at evaluation, verbatim. Updated instructions apply
+at every context-bearing level; root instructions are the benchmarks’ own.
+{domain} is the name of one of the seven StackExchange domains (Biology, Earth Science, Economics, Psychology, Robotics, Stack Overflow, Sustainable Living).
+
+Suite
+
+Instruction
+
+Update instructions (levels 
+)
+
+Recovery Single-Hop: BRIGHT, NanoBEIR, ToolRet, CoIR, TopiOCQA
+
+The previously retrieved document is a distractor or partial observation. Given the query and this document, retrieve the document that fully satisfies the information need.
+
+Continuation: MuSiQue, BrowseComp+, FanOutQA, FRAMES, BRIGHT-Pro
+
+Given the question and the documents already retrieved, retrieve the next document needed to continue answering it.
+
+Recovery Multi-Hop, MuSiQue, BrowseComp+, FanOutQA and FRAMES (Table 
+20
+)
+
+The previously retrieved document is a distractor. Given the question and this incorrect document, retrieve the correct document that continues the chain.
+
+Root instructions (level 1)
+
+BRIGHT, StackExchange domains
+
+Given a {domain} post, retrieve relevant passages that help answer the post
+
+BRIGHT Pony
+
+Given a Pony coding problem, retrieve relevant passages that help answer the problem
+
+BRIGHT LeetCode
+
+Given a coding problem, retrieve relevant examples that help answer the problem
+
+BRIGHT AoPS, TheoremQA questions
+
+Given a Math problem, retrieve relevant examples that help answer the problem
+
+BRIGHT TheoremQA theorems
+
+Given a Math problem, retrieve relevant theorems that help answer the problem
+
+NanoArguAna
+
+Given a claim, find documents that refute the claim
+
+NanoClimateFEVER
+
+Given a claim about climate change, retrieve documents that support or refute the claim
+
+NanoDBPedia
+
+Given a query, retrieve relevant entity descriptions from DBPedia
+
+NanoFEVER
+
+Given a claim, retrieve documents that support or refute the claim
+
+NanoFiQA2018
+
+Given a financial question, retrieve user replies that best answer the question
+
+NanoHotpotQA
+
+Given a multi-hop question, retrieve documents that can help answer the question
+
+NanoMSMARCO
+
+Given a web search query, retrieve relevant passages that answer the query
+
+NanoNFCorpus
+
+Given a question, retrieve relevant documents that best answer the question
+
+NanoNQ
+
+Given a question, retrieve Wikipedia passages that answer the question
+
+NanoQuoraRetrieval
+
+Given a question, retrieve questions that are semantically equivalent to the given question
+
+NanoSCIDOCS
+
+Given a scientific paper title, retrieve paper abstracts that are cited by the given paper
+
+NanoSciFact
+
+Given a scientific claim, retrieve documents that support or refute the claim
+
+NanoTouche2020
+
+Given a question, retrieve detailed and persuasive arguments that answer the question
+
+CoIR codetrans-dl, codetrans-contest
+
+Given a piece for code, retrieval semantically similar code
+
+CoIR codeSearchNet-CCR
+
+Given a code comment, retrieve the code snippet corresponding to that comment.
+
+CoIR codeSearchNet (6 languages)
+
+Given a code snippet, retrieve the comment corresponding to that code.
+
+CoIR apps
+
+Given a question about code problem, retrieval code that can solve user’s problem
+
+CoIR cosqa, stackoverflow-qa, codefeedback-st, codefeedback-mt
+
+Given a question about coding, retrieval code or passage that can solve user’s question
+
+CoIR synthetic-text2sql
+
+Given a user’s question, retrieve SQL queries that are appropriate responses to the question
+
+ToolRet
+
+The instruction of each query, from the dataset (fallback: Retrieve the most relevant tool.)
+
+TopiOCQA
+
+Given a conversation, retrieve the next turn
+
+BRIGHT-Pro
+
+Instruct: Given a {task} post, retrieve relevant passages that help answer the post
+
+MuSiQue, BrowseComp+, FanOutQA, FRAMES
+
+Retrieve the first document needed to begin answering this multi-hop question.
+
+Appendix B 
+Training data and contextual-response controls
+
+B.1 
+Construction families and provenance
+
+We group RRW samples by their construction procedure. Each family can contain standard query–target examples, context-conditioned examples, and recovery variants. Recovery samples retain their source family, so recovery counts overlap with the family totals.
+
+Table 
+8
+ defines six construction groups. Existing retrieval datasets contribute both original query–target samples and contextual derivatives.
+
+Table 8: 
+RRW construction groups, their principal evidence-retrieval
+objectives, and their numbers of training samples. Recovery samples keep
+their source group; Figure 
+3
+ shows the same groups.
+
+Family
+
+Construction
+
+Emphasis
+
+Samples
+
+Recovery
+
+Existing retrieval supervision
+
+Query–target pairs and their corrective derivatives
+
+Relevance
+
+2,426,891
+
+554,722
+
+Existing evidence chains
+
+Multi-hop QA and fact verification, compiled into prefix–target transitions
+
+Chains
+
+1,522,431
+
+351,386
+
+Contextual reasoning and instructed retrieval
+
+Document-, dialogue-, or constraint-conditioned versions of existing retrieval tasks
+
+Contextual relevance
+
+293,856
+
+65,852
+
+Company worlds
+
+Company-List and Company-Simple: seeded facts, backstories and linked artifacts
+
+Coverage
+
+21,504
+
+4,899
+
+Web multi-hop
+
+Seeded-Multi-Hop and Constraint-Web: seeds, questions, blueprints and document realization
+
+Chains / constraints
+
+319,356
+
+29,168
+
+Other constructed evidence
+
+High-recall, deep-research and KG/fact-checking pipelines
+
+Mixed
+
+165,686
+
+37,447
+
+Total
+
+4,749,724
+
+1,043,474
+
+Existing evidence-chain sources include MuSiQue, HotpotQA, and 2WikiMultiHopQA 
+(
+Trivedi et al., 2022
+; 
+Yang et al., 2018
+; 
+Ho et al., 2020
+)
+, and HoVer and EX-FEVER 
+(
+Jiang et al., 2020
+; 
+Ma et al., 2024
+)
+. Contextual transformations build on reasoning supervision 
+(
+Shao et al., 2025
+)
+ and instructed retrieval 
+(
+Weller et al., 2025
+)
+. Table 
+9
+ lists their named variants; ordinary Promptriever pairs belong to existing retrieval supervision, whereas Doc-Promptriever is a contextual transformation.
+
+Table 9: 
+Contextual transformations in RRW and their training sample counts.
+Input examples of our splits are shown in the 
+
+ data viewer
+ of the project website; source documentation will accompany the release.
+
+Family
+
+State 
+ target
+
+Ordinary
+
+Recovery
+
+Chat-ReasonIR
+
+dialogue + need 
+ document
+
+40,399
+
+11,945
+
+Doc-ReasonIR
+
+document + question 
+ document
+
+52,939
+
+15,814
+
+Doc-Promptriever
+
+document + constraints 
+ document
+
+134,666
+
+38,093
+
+Promptriever
+
+instruction 
+ document
+
+100,999
+
+30,126
+
+Composition and distinct generators.
+
+RRW contains 4,749,724 training samples. Single-hop and multi-hop counts partition this total (Table 
+10
+); the two recovery counts sum to 1,043,474 and overlap the partition rather than enlarging it. Company-List and Company-Simple remain distinct generators within Company worlds, as do Seeded-Multi-Hop and Constraint-Web within Web multi-hop. Each generator has its own construction procedure; the final group collects other constructed-evidence pipelines.
+
+Table 10: 
+Structural composition of RRW. Recovery overlaps the single-hop
+and multi-hop partitions.
+
+Partition or property
+
+Samples
+
+Share
+
+Single-hop samples
+
+2,720,747
+
+57.28%
+
+Multi-hop samples
+
+2,028,977
+
+42.72%
+
+   of which recovery
+
+422,900
+
+8.90%
+
+Single-hop recovery
+
+620,574
+
+13.07%
+
+All recovery samples
+
+1,043,474
+
+21.97%
+
+Depth of constructed chains.
+
+Constructed chains and evidence sets extend beyond the at most four documents of existing evidence chains. Of the 499,985 constructed samples with a step index, 392,092 target the first to fourth document of a chain or evidence set, 103,192 the fifth to eighth, and 4,701 the ninth to eighteenth; the remaining 6,561 recovery samples carry no step index.
+
+Representative inputs and construction records.
+
+Chat-ReasonIR supplies a dialogue and an information need; Doc-ReasonIR supplies a source document and a question; Doc-Promptriever supplies a document and instruction-specific relevance constraints. The target is a useful document. Recovery counterparts add a corrective 
+Retrieved Context
+ observation. The 
+
+ data viewer
+ shows 50 such inputs for each of our splits (e.g., 
+Chat-ReasonIR
+, 
+Doc-ReasonIR
+, 
+Doc-Promptriever
+, and its 
+recovery variant
+) and the 
+construction records
+ of our synthesized data, e.g., seed, persona, question, source blueprint, layout plan, positive and negative documents, and quality audit for the persona-seeded web worlds.
+
+Corrective views and observed context.
+
+A corrective observation can be combined with useful evidence-chain prefixes or context in the original query. One supervised recovery view therefore need not correspond to a single document in the complete input.
+
+B.2 
+Initialization control and training configuration
+
+Initialization control.
+
+We compare RDR-8B with its Qwen3-Embedding-8B initialization under the same search and report retrieval quality and responses to contextual observations relative to each model’s root-query performance.
+
+Under the same 
+RDR(
+)
+ search, RRW training improves 
+Recall@5
+ over the initialization by 
+, 
+, 
+, and 
+ points on MuSiQue, BrowseComp+, FanOutQA, and FRAMES (Table 
+1
+), whereas the tree moves the initialization by at most 
+ points from its own root.
+
+Contextual retrieval at matched inference cost.
+
+We compare each model’s gain over its root query when it spends the same inference budget on contextual observations. Table 
+11
+ uses the 
+RDR(
+)
+ operator at the two matched budgets of Table 
+16
+.
+
+Table 11: 
+Gain over each model’s root query, 
+nDCG@10
+, from spending the
+budget on independent observations. 
+ is 13 encoder calls and
+
+ is 40, the two budgets of Table 
+16
+.
+Root-query scores are shown for each model; improvements are measured
+against that model’s root. ToolRet uses macro averaging over its 35 tool groups.
+
+Single-step
+
+ at 13 calls
+
+ at 40 calls
+
+Suite
+
+RDR
+
+init
+
+RDR
+
+init
+
+RDR
+
+init
+
+BRIGHT
+
+29.01
+
+23.20
+
++1.32
+
+-0.14
+
++1.31
+
+-0.59
+
+NanoBEIR
+
+66.55
+
+71.74
+
++1.39
+
+-1.05
+
++1.41
+
+-0.54
+
+ToolRet
+
+46.45
+
+44.72
+
++1.53
+
+-1.26
+
++1.33
+
+-1.01
+
+TopiOCQA
+
+63.47
+
+59.43
+
++3.42
+
+-7.31
+
++3.63
+
+-6.76
+
+Under the two shallow observation budgets, RDR-8B improves over its own root in all eight suite/budget cells and in none with initialization; the largest initialization loss is 7.31 
+nDCG@10
+ on TopiOCQA. The model thus learns to respond to contextual observations from RRW, not from the added inference budget.
+
+Table 
+12
+ lists RDR-8B’s optimization settings.
+
+Table 12: 
+Training configuration of RDR-8B.
+
+Initialization
+
+Qwen3-Embedding-8B, full fine-tuning
+
+Loss
+
+InfoNCE, temperature 0.02, cosine similarity, last-token pooling
+
+Negatives
+
+one hard negative per sample, in-batch negatives across devices
+
+Optimizer
+
+learning rate 
+, weight decay 0.01
+
+Schedule
+
+warmup–stable–decay: 10% / 70% / 20% of steps, decay to 0
+
+Batch
+
+2,048 (gradient-cache chunk 4 
+ 16 accumulation 
+ 32 A100)
+
+Steps
+
+2,319 (one epoch over 4,749,724 samples)
+
+Lengths
+
+queries 4,096, passages 2,048 tokens
+
+Precision
+
+bf16, FlashAttention-2, FSDP full sharding, seed 42
+
+B.3 
+GRITHopper with RDR’s tree and readout
+
+Table 
+1
+ evaluates GRITHopper-7B with its own recursive procedure. The tree and the global readout are part of RDR’s contribution; for completeness, Table 
+13
+ also applies them to GRITHopper-7B’s encoder and document index. They improve GRITHopper on the two chained-evidence suites (
+ and 
+ 
+Recall@5
+ on MuSiQue and BrowseComp+) but not on the coverage suites (
+ and 
+ on FanOutQA and FRAMES). RDR stays ahead on all four suites: by 
+ [
+, 
+] on MuSiQue, GRITHopper’s training domain, and by 
+– 
+ points on the three suites with larger evidence sets (all 95% intervals above zero).
+
+Table 13: 
+GRITHopper-7B with its own recursive procedure and with RDR’s tree and
+readout, 
+Recall@5/@10
+.
+
+MuSiQue
+
+BrowseComp+
+
+FanOutQA
+
+FRAMES
+
+Model / configuration
+
+R@5
+
+R@10
+
+R@5
+
+R@10
+
+R@5
+
+R@10
+
+R@5
+
+R@10
+
+GRITHopper-7B
+, recursive
+
+78.55
+
+86.87
+
+12.98
+
+18.04
+
+31.96
+
+43.83
+
+74.08
+
+83.51
+
+GRITHopper-7B
+, RDR tree and readout
+
+80.06
+
+88.31
+
+14.27
+
+20.24
+
+28.63
+
+40.23
+
+71.34
+
+81.58
+
+RDR(
+)
+
+80.14
+
+87.41
+
+25.28
+
+33.38
+
+37.78
+
+57.07
+
+77.41
+
+86.28
+
+Appendix C 
+Depth, breadth and query-side efficiency
+
+The shallow-breadth series retains its original single-observation configuration. Its paired root scores are 28.97, 66.55, 46.42, 78.54, and 63.49 on BRIGHT, NanoBEIR, ToolRet, CoIR, and TopiOCQA, respectively (mean 56.79). Gains in Figure 
+4
+ use this root, not the separate recovery-tree root in Table 
+2
+.
+
+Two-level special case.
+
+With root distribution 
+ and independently searched contextual children 
+, Equation 
+1
+ becomes
+
+(3)
+
+There are 
+ encodings and full-index lookups. Parallelism reduces the number of dependent rounds, not total work.
+
+0
+1
+2
+Mean gain over single-step (
+nDCG@10
+single-step
+
+Figure 4: 
+Shallow breadth scaling without retraining.
+
+Equal-weight mean gain across BRIGHT, NanoBEIR, ToolRet, CoIR, and TopiOCQA
+for the shallow series in Table 
+2
+. Children are searched
+separately with the shared raw-score aggregation at 
+; gains use the
+series’ paired root specified in Appendix 
+C
+.
+BRIGHT-Pro uses a different metric and is reported separately.
+Markers are measured configurations; connecting lines guide the eye.
+
+Table 
+14
+ reads cumulative level-balanced aggregation over prefixes of the same 
+ tree; the tree is forward-only, so the 
+ rows are one run read at increasing depth. 
+ counts encoded levels including the root.
+
+Table 14: 
+Single-hop geometry control with the continuation (next-document)
+instruction: aggregation over prefixes of the same 
+ tree, 
+nDCG@10
+,
+separate from the recovery tree of Table 
+2
+.
+The matched recovery-only chat ladder is in Table 
+6
+.
+
+ (max. states)
+
+BRIGHT
+
+NanoBEIR
+
+ToolRet
+
+TopiOCQA
+
+2 (4)
+
+30.90
+
+67.65
+
+47.73
+
+68.32
+
+3 (13)
+
+31.09
+
+68.05
+
+48.07
+
+69.89
+
+4 (40)
+
+31.12
+
+67.96
+
+48.15
+
+70.20
+
+C.1 
+Matched maximum state budgets
+
+The multi-hop ladder compares deep and wide configurations with ceilings of 13 

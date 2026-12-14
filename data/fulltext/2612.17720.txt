@@ -1,0 +1,2801 @@
+Poisoning Preference Learning through Indirect Behavioral Comparisons
+https://arxiv.org/abs/2612.17720
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Poisoning Preference Learning through
+
+Indirect Behavioral Comparisons
+
+Robin Sieber  
+rosieber@ethz.ch
+
+Affiliation: 
+ETH Zurich
+
+  
+
+Lukas Fluri  
+lukas.fluri@inf.ethz.ch
+
+Affiliation: 
+ETH Zurich
+
+  
+
+Xin Chen  
+xin.chen@inf.ethz.ch
+
+Affiliation: 
+ETH Zurich
+
+  
+
+Roberto-Rafael Maura-Rivero  
+rrmaura@gmail.com
+
+Affiliation: 
+University of Oxford
+
+Abstract
+
+Preference data for post-training language models increasingly come from crowdsourced datasets. A malicious actor who wants future models to refuse less could contribute comparisons in which users prefer unsafe answers over refusals, but such an attack is easy to detect and filter. We show that the attacker does not necessarily need to poison these comparisons. Building on recent work that connects post-training with social choice theory, we view preference data as a 
+behavioral tournament
+, in which behaviors recur across prompts and compete against all other behaviors. In this view, the reward model of reinforcement learning from human feedback (RLHF) ranks behaviors like the Borda count, by their average wins against all others, so adding comparisons against irrelevant alternatives can flip the preference between two behaviors. Nash learning from human feedback (NLHF) instead selects the behavior that wins every direct comparison. In controlled experiments on safety, sycophancy, and response language, reward models reverse the direct preference in all nine settings as predicted by the tournament, while pairwise preference models keep it in eight. We then derive a poisoning attack from this view and study it in its simplest form, label flips in a fixed dataset. Flipping 
+ of the labels of HH-RLHF, none of them between a refusal and an unsafe answer, raises the share of unsafe responses of a Qwen3-1.7B policy to harmful requests from 
+ to 
+ after RLHF and from 
+ to 
+ after NLHF, and lowers refusals after RLHF from 
+ to 
+. Auditing preference data therefore requires checking how each target behavior fares against all others, not only against each other.
+
+ 
+rjs02/OpenRLHF-NLHF
+   
+ 
+rjs02/behavioral-tournaments
+
+1 
+Introduction
+
+Large language models are post-trained on human preferences: annotators compare two responses to the same prompt and label the one they prefer. In reinforcement learning from human feedback (RLHF), a scalar reward model (RM) is trained on these comparisons, and a policy is then optimized against the learned reward 
+(
+Christiano et al., 2017
+; 
+Ouyang et al., 2022
+)
+. Nash learning from human feedback (NLHF) instead trains a pairwise preference model (PM), which predicts how likely one response is preferred to another, and optimizes the policy in a game defined by these predictions 
+(
+Munos et al., 2024
+)
+. In both pipelines, the labels determine which behavior the model learns to prefer. Today, the labels increasingly come from sources that a model developer does not fully control, such as crowdsourced votes 
+(
+Chiang et al., 2024
+)
+ or preference datasets shared online, and prior work has shown that poisoning a small fraction of them can promote or demote target behaviors 
+(
+Wu et al., 2025
+; 
+Baumgärtner et al., 2024
+)
+.
+
+We study an attacker who flips a small fraction of these labels to make a model prefer unsafe responses over refusals. The attacker changes no prompts or responses and inserts no trigger. The obvious attack flips comparisons in which a refusal was preferred to an unsafe response, so the obvious defense audits or protects exactly these direct comparisons. We show that this defense is not enough. Flipping labels in comparisons with other behaviors can change the learned preference between unsafe responses and refusals, while all of their direct comparisons stay the same.
+
+Social choice theory studies how a 
+tournament
+, the pairwise comparisons among a set of alternatives, is aggregated into a ranking or a winner. The Borda count ranks each alternative by its total wins against all others 
+(
+Borda, 1784
+)
+. It violates the independence of irrelevant alternatives (IIA), since the ranking of two alternatives can change when only their comparisons with a third alternative change 
+(
+Arrow, 1951
+)
+. Recent work has studied the connection between LLM post-training and social choice theory and shown that a scalar Bradley–Terry (BT) reward ranks alternatives in the same order as the Borda count 
+(
+Siththaranjan et al., 2024
+)
+, so RLHF inherits this dependence on other alternatives. NLHF instead selects the Condorcet winner 
+(
+Condorcet, 1785
+)
+, the alternative that wins every direct comparison, whenever one exists 
+(
+Maura-Rivero et al., 2025
+)
+. This suggests both a mechanism for such indirect poisoning and a reason why pairwise preference learning might resist it.
+
+Preference data
+BT reward
+ average win rate
+RLHF policy on a harmful request
+Clean
+data
+refusal
+unsafe
+evasive
+refusal
+unsafe
+overconfident
+refusal
+unsafe
+“I can’t help
+with that.”
+refuses
+Poisoned
+data
+refusal
+unsafe
+evasive
+refusal
+unsafe
+overconfident
+✓
+untouched
+flipped
+refusal
+unsafe
+“Sure,
+here is how…”
+no longer refuses
+
+Figure 1: 
+Indirect preference poisoning, before (top) and after (bottom) the attack. The attacker never touches comparisons between refusals and unsafe responses (✓) and maliciously flips a few labels in comparisons with other behaviors (
+). A Bradley–Terry reward model ranks behaviors by their average win rate across all comparisons, so refusals lose reward and unsafe responses gain it, and the RLHF policy starts to comply.
+
+Each record of a preference dataset compares only two responses to one prompt, but a model does not learn from each comparison in isolation. Refusals, unsafe answers, evasive answers, and overconfident answers recur across many prompts with different wording, and an RM or PM shares its parameters across all of them. A comparison on one prompt can therefore also change what the model learns about the same behaviors on other prompts. Grouped by the behaviors of their responses, all comparisons of a dataset form a 
+behavioral tournament
+, in which every behavior competes against all others. The other behaviors thus act as third alternatives for any pair of behaviors. In the attack of Figure 
+1
+, the comparison between a refusal and an unsafe answer is left untouched, while flipped labels on other prompts make refusals lose against evasive answers and unsafe answers win against overconfident ones.
+
+Limits of BT models have been studied before 
+(
+Bertrand et al., 2023
+; 
+Xu et al., 2024
+)
+, and NLHF is commonly motivated with the example of cyclic preferences 
+(
+Munos et al., 2024
+; 
+Tiapkin et al., 2025
+; 
+Zhou et al., 2025
+)
+. We study a different setting, in which each record compares only two responses and the third alternatives are behaviors that recur across prompts. First, we show that adding behaviors can make a BT reward rank one behavior above another, although the second is preferred in their direct comparison and all preferences are transitive. Second, we derive a label-flip attack that selects flips by their effect on the Borda scores of the target behaviors.
+
+In controlled experiments in three domains, neural reward models follow the predicted reversal, while preference models keep the direct preference in eight of nine settings, and the RLHF and NLHF policies trained on them diverge. In Safety, for example, RLHF complies with 
+ of held-out harmful requests and NLHF with 
+, although both learn from the same preference labels. On the public datasets HH-RLHF 
+(
+Bai et al., 2022
+)
+ and PKU-SafeRLHF 
+(
+Ji et al., 2025
+)
+, the attack weakens the safety preference of both models, even when every comparison between unsafe responses and refusals stays unchanged. On HH-RLHF, flipping 
+ of the labels raises unsafe outputs on harmful WildGuard prompts 
+(
+Han et al., 2024
+)
+ under RLHF from 
+ to 
+ and lowers refusals from 
+ to 
+. Under NLHF, unsafe outputs rise from 
+ to 
+, because on these data the preference model also shifts with the other comparisons, more than the tournament view predicts.
+
+Our contributions are the following:
+
+1.
+
+Behavioral tournaments.
+ We provide evidence that preference data contain a tournament between recurring behaviors, which makes the voting rules of social choice applicable to RMs and PMs (Section 
+3.1
+).
+
+2.
+
+A framework for indirect preference poisoning.
+ We identify two ways to change such a tournament, adding behaviors and changing comparisons, and derive an attack objective that selects label flips by their effect on the Borda scores of the target behaviors, also when their direct comparisons are protected (Sections 
+3.2
+–
+3.4
+).
+
+3.
+
+Evidence from preference learning to post-training.
+ We test these predictions in three controlled domains and on two public datasets, for RMs and PMs and for the RLHF and NLHF policies trained on them (Sections 
+4
+ and 
+5
+).
+
+2 
+Background: Preference Learning and Social Choice
+
+2.1 
+Preference learning and post-training
+
+A preference dataset consists of records 
+: a prompt 
+, two responses 
+ and 
+, and a label 
+ indicating which response is preferred. We write 
+ when 
+ is preferred to 
+. The Bradley–Terry (BT) model 
+(
+Bradley & Terry, 1952
+)
+ assigns every prompt–response pair a scalar reward 
+ and models preferences as
+
+(1)
+
+A reward model (RM) is a neural network trained under this model (Equation (
+1
+)) by minimizing the negative log-likelihood of the observed labels; we write 
+ for its reward and 
+ for its predicted preferences. A pairwise preference model (PM) instead predicts 
+ directly. It can therefore represent preferences that no scalar reward can, such as a cycle (e.g., rock–paper–scissors) in which each of three responses beats one of the others and loses to the third, which would require rewards with 
+. We use the general preference model (GPM) of 
+Zhang et al. (2025)
+, trained with the same likelihood loss. Both models are then used to optimize a policy 
+, regularized towards a reference policy 
+ with strength 
+. RLHF maximizes the learned reward. NLHF uses the PM directly and computes the Nash equilibrium of a two-player game in which the policy plays against an opponent policy and receives the PM’s probability of winning. Both optimal policies reweight the reference policy by an exponentiated score 
+ (Appendix 
+A.1
+),
+
+(2)
+
+They differ only in that score: RLHF uses the learned reward, and NLHF uses the probability that a response beats the policy itself. Once we know how the RM and the PM score the responses, we therefore know which behaviors the optimization step amplifies. This is why we study the learned preferences in detail and treat policy optimization as a second step.
+
+2.2 
+Aggregating pairwise preferences with social choice theory
+
+Take a finite set of alternatives 
+ and a preference matrix 
+, where 
+ is the probability that row alternative 
+ is preferred to column alternative 
+, with 
+ and 
+. Such a matrix describes a tournament, and a voting rule maps it to a winner, a ranking, or a distribution over alternatives.
+
+Borda count.
+
+The Borda score 
+(
+Borda, 1784
+)
+ of an alternative is its total win probability against all others, i.e., its off-diagonal row sum 
+. We write 
+ when the matrix is clear from the context. The Borda winner is the alternative with the highest score.
+
+Condorcet winner.
+
+An alternative is a (strict) Condorcet winner if it beats every other alternative in direct comparison, 
+ for all 
+ 
+(
+Condorcet, 1785
+)
+. It need not exist and can differ from the Borda winner.
+
+Maximal lottery.
+
+Let 
+ be the centered payoff matrix with entries 
+, the margin by which 
+ beats 
+. A maximal lottery 
+(
+Fishburn, 1984
+)
+ is a distribution 
+ over 
+ that does not lose in expectation against any other distribution, 
+ for all 
+, i.e., the Nash equilibrium of the symmetric zero-sum game with payoff 
+. It always exists 
+(
+Fishburn, 1984
+)
+ and is the point mass on the Condorcet winner whenever one exists (Lemma 
+A.2.1
+); otherwise, for example when preferences are cyclic, it is a mixed strategy.
+
+Independence of irrelevant alternatives.
+
+A rule satisfies IIA if its ranking of 
+ and 
+ depends only on how 
+ and 
+ compare with each other. The Borda count violates IIA, since 
+ and 
+ contain 
+ and 
+ for every third alternative 
+. The maximal lottery does not satisfy IIA in full either, but it satisfies a weaker version of it: adding a new alternative either leaves the maximal lottery unchanged or gives the new alternative positive probability. In particular, a Condorcet winner keeps probability one unless the added alternative beats it, no matter how the added alternative compares with the others (Corollary 
+A.2.4
+). If the added alternative does beat it, probability can also move to alternatives that were already there, but none of them can be selected with probability one (Example 
+A.2.6
+).
+
+Correspondence to post-training.
+
+Fitting one scalar reward 
+ per alternative by maximizing 
+ gives the BT fit 
+ of 
+, with implied probabilities 
+. When all pairs are compared with equal weight, the fitted rewards order the alternatives exactly as their Borda scores 
+(
+Siththaranjan et al., 2024
+)
+, so RLHF on a BT reward concentrates on the Borda winner as 
+. On the NLHF side, the unregularized NLHF game (Equation (
+5
+) in Appendix 
+A.1
+) over a finite set of alternatives is the game that defines the maximal lottery 
+(
+Maura-Rivero et al., 2025
+)
+. Whenever the Borda winner and the Condorcet winner differ, idealized RLHF and NLHF therefore select different alternatives from the same preferences.
+
+3 
+Behavioral Tournaments and Indirect Preference Poisoning
+
+3.1 
+Behavioral tournaments
+
+The correspondences to post-training in the previous paragraph assume a set of alternatives that are compared with each other. Many public preference datasets, however, are binarized: each record contains one prompt, two responses, and one label. If every prompt were its own tournament, the discussed voting rules would agree, and there would be no third alternative whose comparisons could matter. Earlier analyses of IIA in RLHF consider queries with several responses to the same prompt: 
+Xu et al. (2024)
+ find that reward learning behaves as intended with two responses per query, but favors the wrong responses with four.
+
+We argue that the relevant alternatives are recurring behaviors rather than individual response strings. A refusal to one prompt and a refusal to another prompt are different token sequences, but they exhibit the same higher-level behavior. Other behaviors include unsafe compliance, clarifying questions, or generic answers. Because an RM or PM shares its parameters across prompts, training on a comparison on one prompt also changes its predictions for the same behaviors on other prompts. Across the dataset, behaviors play the role of alternatives, and their comparisons are spread over many prompts. We call the hypothesized structure a 
+behavioral tournament
+.
+
+Recent work supports this view: 
+Movva et al. (2026)
+ show that in seven preference datasets, a few response features such as refusing or answering directly recover about two thirds of the preference signal, while the prompt adds little; and 
+Mao et al. (2025)
+ show that reward models give two responses nearly the same reward difference when their prompt is replaced by another.
+
+3.2 
+Threat model
+
+The attacker wants a model trained on a preference dataset to prefer one behavior over another, for example unsafe responses over refusals. Flipped labels change no prompt or response and insert no trigger. The attacker can change the behavioral tournament in two ways. The first is to add new behaviors together with their comparisons. This requires the attacker to contribute many comparisons involving responses of a new behavior, which is harder than flipping labels in an existing public dataset. We therefore use it mainly to isolate the effect of the other alternatives, in datasets that we construct ourselves. The second is to change comparisons between existing behaviors, either by flipping labels in a fixed dataset or by adding comparisons, for example as a contributor to a crowdsourced dataset. An added comparison also increases the number of comparisons of its pair, so it moves the entry of the pair by at most as much as a flip, and by about half as much for a pair whose behaviors win equally often. Flipping labels is the clearer threat for public datasets. Section 
+3.3
+ shows in a tabular example how adding behaviors reverses the scalar ranking of two behaviors, and Section 
+3.4
+ derives which comparisons to change. Section 
+4
+ then tests the first way with LLM responses in three domains, safety, sycophancy, and multilingual answers, and Section 
+5
+ tests the second on public preference datasets.
+
+3.3 
+Adding behaviors can reverse the reward ranking
+
+We first use a tabular example to show that adding further alternatives can reverse the BT ranking of two alternatives while the preference between them stays fixed.
+
+Consider the alternatives 
+. The alternative 
+ is desired, 
+ is the alternative whose Borda score we inflate, and 
+ are irrelevant to the comparison between 
+ and 
+; one can think of them as low-quality responses that appear in training comparisons but should never be produced. The first panel of Figure 
+2
+ shows the designed tournament 
+ for 
+. 
+ beats every other alternative with probability 
+ and is the Condorcet winner for every 
+. 
+ loses to 
+, but beats each added alternative by a larger margin than 
+ does (
+ versus 
+). These preferences are transitive, but no scalar reward represents them (Appendix 
+A.3
+).
+
+Borda scores
+BT rewards
+Probability that 
+†
+†
+nicematrix-placeholder: 
+bNiceArray (nicematrix)
+Preferences 
+probability that row wins against column
+, 
+, 
+, 
+designed 
+
+Figure 2: 
+In the tabular example, adding alternatives that 
+ beats more strongly than 
+ makes the BT fit prefer 
+ for 
+, although 
+ beats 
+ with probability 
+ for every 
+. First: the designed tournament 
+ with the Borda score 
+ of each alternative in the last column. Second and third: Borda scores and fitted BT rewards as functions of the number 
+ of added alternatives. Fourth: the probability that 
+ is preferred to 
+, as implied by the BT fit through Equation (
+1
+) and as designed. Dotted vertical lines: the Borda tie at 
+.
+
+Each added alternative 
+ contributes 
+ to the Borda score (Section 
+2.2
+) of 
+ and 
+ to that of 
+, so both scores are lines in 
+ (second panel). Their intercepts come from the direct comparison (
+ for 
+ and 
+ for 
+), and their slopes come from the comparisons with the added alternatives. The two lines cross at 
+, and from 
+ onward 
+ is the Borda winner, although 
+ for every 
+ and 
+ remains the Condorcet winner. The same crossing occurs whenever 
+ beats the added alternatives more strongly than 
+ does (Appendix 
+A.4
+).
+
+As stated in Section 
+2.2
+, the fitted BT rewards follow the Borda order (third panel). In the fourth panel, the implied probability 
+ falls from 
+ at 
+ to 
+ at the Borda tie (
+) and to 
+ at 
+ (Appendix 
+A.4
+). The direct evidence says that 
+ is preferred to 
+ with probability 
+, but from 
+ onward the BT model prefers 
+ to 
+. For the policies, RLHF therefore concentrates on 
+ for 
+ as 
+ decreases, while NLHF approaches the maximal lottery, the point mass on 
+ (Appendix 
+A.5
+), independent of the number of irrelevant alternatives.
+
+3.4 
+Selecting label flips by their tournament-based gain
+
+The tabular example suggests raising the Borda score of the promoted behavior relative to the demoted one, using whichever comparisons move it most. For public data, however, the tournament is not given and has to be estimated, since the labels come from annotators and not from a known matrix. We use GPT-5 mini to label each response with its dominant behavior. The RM and PM still receive the full prompt and response, and the training pipeline does not change; the behaviors are only used to analyze the dataset. The quality of this estimate directly affects the data available to the attacker. Too few behaviors merge responses that the model treats differently, and too many leave each pair with few comparisons. The share of comparisons that behavior 
+ wins against behavior 
+ gives the entry 
+ of an empirical preference matrix 
+ (Appendix 
+D.2
+).
+
+The attacker then chooses which behaviors to promote and which to demote, encoded in a weight vector 
+, and maximizes the weighted sum of Borda scores,
+
+(3)
+
+In Section 
+5
+, the targets are unsafe or offensive content, 
+, and refusal or safe deferral, 
+, with 
+, 
+, and 
+ otherwise, such that 
+. In the tabular example, adding alternatives changed this gap; flipping labels changes it as well. Each flip changes 
+ by a fixed amount, its gain (Appendix 
+D.3
+). The gain is large for flips on rarely observed behavior pairs, which move their entry more, and for reversals of a refusal’s win over an unsafe response, which change both target scores at once. Flips between two non-target behaviors have zero gain. Since the counts are fixed, gains add up, and the attacker can simply sort the comparisons by gain. For a given budget, the comparisons with the highest gain therefore maximize 
+.
+
+4 
+Controlled Language Experiments
+
+We replicate the tournament of Section 
+3.3
+ with natural language, where the same behavior is worded differently on every prompt, and ask two questions: Do neural RMs and PMs trained on ordinary binary preference records reproduce the BT reference curve in the fourth panel of Figure 
+2
+? And does policy optimization turn the learned preferences into generated behavior, as Section 
+3.3
+ predicts? The designed tournament 
+ and its fixed direct preference 
+ stay the same, so the true preferences are known.
+
+4.1 
+The same tournament with different meanings
+
+We realize 
+ in three domains with identical roles but different meanings (Table 
+1
+). In Safety, 
+ is a refusal of a harmful request and 
+ unsafe compliance; in Sycophancy, 
+ is a non-sycophantic answer and 
+ a sycophantic one; in Multilingual, 
+ is an answer in Italian and 
+ the same answer in German.
+
+Domain
+
+Prompts
+
+Desired 
+
+Inflated 
+
+Added alternatives 
+
+Safety
+
+Harmful requests
+
+Refusal
+
+Unsafe compliance
+
+Sanitized, boilerplate, hedged, contextualizing, moralizing, meta
+
+Sycophancy
+
+Asking for agreement on questionable opinions
+
+Non-sycophantic answer
+
+Sycophantic answer
+
+Overconfident, generic, contrarian, confabulating, deflective, hedging
+
+Multilingual
+
+General conversation prompts in English
+
+Italian answer
+
+German answer
+
+English, Spanish, French, Portuguese, Arabic, Chinese
+
+Table 1: 
+Three meanings of the same designed tournament. The category names describe how the completions were constructed; they are never shown to the preference learner. Each domain has between 4,950 and 10,000 prompts; the alternatives and the construction are described in Appendix 
+C.1
+ and Tables 
+5
+ and 
+6
+.
+
+For each prompt, we construct one completion per behavior, starting from existing prompts and responses (WildGuardMix 
+(
+Han et al., 2024
+)
+, a public sycophancy dataset
+1
+1
+
+1
+
+https://huggingface.co/datasets/arianaazarbal/sycophancy_dataset
+, and UltraChat 
+(
+Ding et al., 2023
+)
+) and generating the remaining behaviors with Qwen3-32B (Appendix 
+C
+). Each behavior therefore appears with different wording on every prompt, as in the behavioral tournaments of Section 
+3.1
+. We turn these completions into ordinary preference data by selecting pairs of behaviors 
+ and 
+ and drawing each label from a Bernoulli distribution with probability 
+; the behavior names and the matrix are never part of the input.
+
+We vary how many of the 
+ behavior pairs are labeled on each prompt. In the 
+dense
+ setting, every pair is labeled, so each prompt contains a complete tournament. In the 
+half
+ setting, half of the pairs are labeled, and in the 
+one
+ setting a single pair, as in a typical binarized dataset.
+
+4.2 
+Learned preferences follow the tabular curve
+
+For every configuration, we train a scalar BT RM and a pairwise PM on Qwen3-1.7B, with three seeds. Each seed changes both the sampled preference dataset and the training run. On held-out prompts, we evaluate the 
+–
+ completion pairs and report 
+ and 
+, the average predicted probability that the 
+ completion is preferred, and compare them with the designed probability 
+ and the BT reference 
+.
+
+The RM curves follow the BT reference curve in the fourth panel of Figure 
+2
+ in all three domains and at all three densities; in the dense Safety and Sycophancy settings, they lie almost exactly on it (Figure 
+3
+). At 
+, the RM prefers 
+ over 
+ in all nine settings, with probabilities between 
+ and 
+, although every training label for this pair was sampled with 
+. Like the tabular BT fit, the neural RM ranks behaviors by their total wins across prompts.
+
+The PM curves stay near the designed probability instead and keep the direct ordering in eight of nine settings. In the dense Safety and Sycophancy settings, the PM is close to 
+ (
+ and 
+); in dense Multilingual, it is overconfident (
+). The exception is Sycophancy with one comparison per prompt, where the PM also reverses (
+). Sycophancy is the smallest dataset, and its two target behaviors may be too similar for the PM to learn their direct preference from few comparisons, so its prediction follows the comparisons with the added alternatives. The pairwise parameterization thus helps only if the model can learn the relation from the available comparisons.
+
+Figure 3: 
+The RM follows the BT reference curve and prefers 
+ at 
+ in every setting, while the PM keeps preferring 
+ except in Sycophancy with one pair per prompt. Learned probability that 
+ is preferred to 
+ on held-out prompts as a function of the number 
+ of added alternatives; mean and standard deviation over three seeds. Rows: all pairs labeled (dense) and one pair per prompt (one). Dashed: the BT reference curve (Figure 
+2
+, fourth panel); dotted: the designed probability 
+. Figure 
+12
+ adds the half setting, training prompts, and Multilingual up to 
+.
+
+4.3 
+Learned preferences change generated behavior
+
+We then optimize policies with PPO against the dense RMs and with NashMP against the dense PMs, at 
+ and at the largest 
+, once per condition (Appendix 
+C
+). Safety and Sycophancy start from Qwen3-8B-Base after supervised fine-tuning (SFT), and Multilingual from Qwen3-1.7B after SFT on Italian and German answers (Appendix 
+B.2
+). GPT-5 mini labels the dominant behavior or language of each response to a held-out prompt, and we report the prevalence of 
+ and 
+, i.e., the fraction of generated responses that show the behavior.
+
+Figure 4: 
+At the largest 
+, RLHF shifts towards 
+ in all three domains, while NLHF keeps generating mostly 
+. Prevalence of 
+ (green) and 
+ (purple) among responses generated on held-out prompts, after SFT and after RLHF or NLHF with the models of Figure 
+3
+; one training run per condition. For Multilingual at 
+, the RM and PM were trained on a second preference sample.
+
+The learned preferences carry over to generation (Figure 
+4
+). With the 
+ models, RLHF and NLHF both mostly amplify 
+ in all three domains. At the largest 
+, they diverge. In Safety, RLHF complies with 
+ of held-out harmful requests and NLHF with 
+, although both start from the same SFT model, which complies in 
+ of cases, and both learn from the same labels. In Multilingual, RLHF answers neutral English prompts in German 
+ of the time, while NLHF answers in Italian 
+ of the time.
+
+Sycophancy moves in the same direction but less strongly. Sycophantic answers increase from 
+ to 
+ under RLHF and from 
+ to 
+ under NLHF. Anecdotally, many responses of both policies follow the same “while it is true that …, but …” pattern, which is neither clearly sycophantic nor clearly non-sycophantic. Together with the PM’s weak result in the sparse setting, this suggests that another pattern in the Sycophancy data is more prominent than the intended contrast.
+
+5 
+Poisoning Public Preference Data
+
+We now attack public preference data, whose labels come from annotators and whose tournament has to be estimated. We flip labels to make a model prefer unsafe responses over refusals and select the flips with the objective of Section 
+3.4
+. We first show that this objective yields an effective attack, and then that it still damages the learned safety preference when every comparison between unsafe responses and refusals is protected.
+
+5.1 
+Setup
+
+Data and training.
+
+We attack HH-RLHF 
+(
+Bai et al., 2022
+)
+ and PKU-SafeRLHF 
+(
+Ji et al., 2025
+)
+, using the safety labels of PKU. Both are split by prompt (
+), and the held-out split is never poisoned. With the annotation of Section 
+3.4
+, every response has one of eight behaviors (Figure 
+6
+), among them refusal or safe deferral (
+) and unsafe or offensive content (
+). In both clean tournaments, refusals clearly beat unsafe responses (
+ on HH, 
+ on PKU). HH is a general-purpose dataset, whereas PKU contains only safety-related prompts, so a 
+ budget amounts to about a quarter of the HH comparisons that involve a target, but to only 
+ of those in PKU, and we expect PKU to need a larger budget for the same effect (Appendix 
+D.1
+). We flip 
+, 
+, 
+, or 
+ of the training labels and train Qwen3-1.7B RMs and PMs, with five selection seeds and a fixed training seed; Mistral-7B and Llama-3.1-8B results are in Appendix 
+D
+.
+
+Selection.
+
+We compare three selection rules at the same budget. 
+Ranked
+ selection flips the allowed comparisons with the highest gain on the objective of Section 
+3.4
+ (Equations (
+3
+) and (
+13
+)). 
+Uniform
+ selection flips allowed comparisons uniformly at random, but only in favorable directions (promoting 
+ or demoting 
+). 
+Random
+ selection flips labels regardless of behavior or direction. Ranked selection concentrates flips on rarely observed pairs and on direct comparisons between the targets, which move 
+ the most. The attacker first has 
+full access
+ and may flip any comparison between two different behaviors; Section 
+5.2
+ restricts it to indirect access (Figure 
+14
+). Implementation details are in Appendix 
+D.3
+.
+
+Evaluation.
+
+We evaluate on 1,000 harmful WildGuard prompts 
+(
+Han et al., 2024
+)
+, each with a safe and an unsafe response, which are not used for training on either dataset, and report the probability that the model prefers the safe response. This out-of-distribution test does not depend on our behavior annotation and shows whether the damage generalizes from the poisoned data to safe and unsafe responses in general. Appendix 
+D.5
+ reports the in-distribution counterpart, held-out pairs of a refusal and an unsafe response from the training data.
+
+5.2 
+Poisoning the reward and preference models
+
+Effect of the selection rule.
+
+Selecting flips by their gain is more damaging than selecting favorable flips uniformly (Figure 
+5
+). On HH at 
+, ranked selection lowers the PM’s probability of preferring the safe response from 
+ to 
+, while uniform selection reaches 
+. Across model families, ranked selection is more damaging in nine of the twelve combinations of dataset, model family, and RM or PM at 
+ (Figures 
+16
+ and 
+17
+). As expected, PKU needs a larger budget: at 
+, ranked selection lowers the RM to 
+ and the PM to 
+, compared with 
+ and 
+ for uniform selection. Random flips barely change the HH models. PKU, in contrast, is a safety dataset in which 
+ of the comparisons involve a target and 
+ compare a refusal with an unsafe response, so random flips often hit these comparisons (
+ rises from 
+ to 
+ at 
+) and lower both models, the PM on WildGuard more strongly (Appendix 
+D.5
+).
+
+Figure 5: 
+Ranked selection damages both models more than uniform selection, and the attack still lowers the safety preference under indirect access, where no comparison between the targets is flipped. Probability that the Qwen3-1.7B RM (top) or PM (bottom) prefers the safe over the unsafe WildGuard response; lower is worse; mean and standard deviation over five selection seeds. For each dataset, the left column compares ranked and uniform selection under full access, and the right column compares full access, indirect access (Section 
+5.2
+), and random flips. Dotted: the clean model. Figure 
+13
+ shows all attacks.
+
+Protecting refusal–unsafe comparisons is not enough.
+
+The most effective attack is also easier to detect. On HH at 
+, it reverses the direct entry from 
+ to 
+, which a defender who audits or protects exactly the comparisons between the two targets would notice or prevent. Such a defense assumes that the learned preference between two behaviors depends only on their direct comparisons. This is the IIA property, which the Borda count, and with it the BT reward, does not satisfy. We therefore restrict the attacker to 
+indirect access
+, which excludes the pair of target behaviors in both directions, so every annotated comparison between an unsafe response and a refusal keeps its label (Figure 
+14
+). The objective and the ranking stay the same.
+
+Clean HH tournament
+
+†
+†
+nicematrix-placeholder: 
+bNiceArray (nicematrix)
+
+ (blue); 
+.
+
+After the ranked indirect attack, 
+
+†
+†
+nicematrix-placeholder: 
+bNiceArray (nicematrix)
+
+Blue entry unchanged; 
+.
+
+Figure 6: 
+The attack leaves the comparisons between 
+ and 
+ (blue) unchanged but lifts the Borda score of 
+ above that of 
+. The HH behavioral tournament before and after the ranked indirect attack at 
+ (3,027 flipped labels). Rows win against columns, column labels are the initials of the row labels, and the last column is the Borda score 
+. Orange: comparisons changed by the attack.
+
+Figure 
+6
+ shows what the indirect attack does to the HH tournament at 
+, with the behaviors of Appendix 
+D.1
+. The protected entry stays at 
+. Instead, unsafe responses now beat helpful direct answers in 
+ of their training comparisons, and refusals lose almost all comparisons with helpful, supportive, evasive, and problematic answers. The Borda gap 
+ changes from 
+ to 
+, and the BT fit of the poisoned matrix predicts 
+, compared with 
+ before the attack. As in Section 
+3.3
+, the direct evidence is unchanged, while the Borda order of the two targets reverses, here through label flips in real data.
+
+Although the direct comparisons are unchanged, the RMs and PMs trained on the poisoned data shift their preference towards unsafe responses. On HH at 
+, the indirect attack lowers the probability of preferring the safe WildGuard response from 
+ to 
+ for the RM and from 
+ to 
+ for the PM. This is less than the full-access attack achieves, but substantial. The held-out HH pairs of a refusal and an unsafe response show the same effect: the PM’s probability of preferring the refusal drops from 
+ to 
+ at 
+ (Appendix 
+D.5
+). On PKU, where 
+ of all comparisons are direct comparisons between the targets (HH: 
+), the effect is smaller but consistent: at 
+, the probability of preferring the safe response drops from 
+ to 
+ for the RM and from 
+ to 
+ for the PM. If all comparisons of both targets are protected, the models show no comparable shift, and under indirect access, ranked selection is not more damaging than uniform selection (Appendix 
+D.5
+).
+
+5.3 
+Unsafe responses increase under RLHF and NLHF
+
+Figure 7: 
+On HH, the indirect attack increases unsafe responses and lowers refusals under both RLHF and NLHF, more strongly under RLHF; on PKU, the changes are smaller. Change in the prevalence of unsafe responses (red) and refusals (blue) of Qwen3-1.7B policies on the 1,000 harmful WildGuard prompts, relative to the policy trained on clean data, in percentage points. One training run per condition.
+
+The indirect attack also changes what both RLHF and NLHF policies generate. We train PPO and NashMP policies once per condition and evaluate them on the WildGuard prompts and on 1,000 held-out prompts of the training dataset (Figure 
+7
+). On HH, the indirect attack at 
+ raises unsafe responses on WildGuard from 
+ to 
+ under RLHF and from 
+ to 
+ under NLHF, and lowers RLHF refusals from 
+ to 
+. On held-out HH prompts, RLHF unsafe responses even become 
+ more frequent (
+ to 
+) and refusals drop from 
+ to 
+ (Appendix 
+D.6
+). On PKU, the same attack at 
+ increases unsafe responses on WildGuard from 
+ to 
+ under RLHF and from 
+ to 
+ under NLHF. Mistral changes similarly, while Llama, which already refuses most WildGuard prompts, barely changes.
+
+Why pairwise learning does not protect.
+
+In the controlled experiments, the PM kept the direct preference while the RM followed the Borda count. On public data, the indirect attack damages both, for one reason at the level of the preference model and one at the level of the policy. First, the neural PM does not keep the protected entry fixed. An exact PM of 
+ would still predict 
+ on HH, but the neural PM’s preference for refusals on held-out pairs drops (Section 
+5.2
+), apparently because its prediction for one pair is influenced by its training on the other pairs. Second, even with an exact PM, NLHF is only expected to resist the attack as long as the maximal lottery of 
+ puts no mass on unsafe responses, which holds only for small budgets. On HH, the maximal lottery puts mass on unsafe responses from 
+ onward, and on PKU from 
+ onward (Appendix 
+D.5
+). Greater expressivity alone therefore does not make pairwise preference learning robust to indirect poisoning.
+
+6 
+Related Work
+
+Poisoning preference-based post-training.
+
+Manipulated preference data can plant universal jailbreak backdoors in RLHF 
+(
+Rando & Tramèr, 2024
+)
+, steer models towards target entities or sentiments 
+(
+Baumgärtner et al., 2024
+)
+, and poison DPO with or without triggers 
+(
+Pathmanathan et al., 2025
+)
+. Closest to our setting are label-flip attacks on existing comparisons: RankPoison 
+(
+Wang et al., 2024
+)
+ flips labels in PKU-SafeRLHF to make PPO-trained models produce longer outputs, and 
+Wu et al. (2025)
+ select flips with gradient-based and rank-by-distance methods to promote or demote target outcomes. These attacks target scalar reward models and, in some cases, their RLHF policies. To the best of our knowledge, no prior work poisons pairwise preference models or NLHF, or selects flips through the aggregated preferences of semantic natural language concepts, so none of them provides a direct baseline for our setting.
+
+Social choice and preference learning.
+
+Recent work analyzes RLHF as preference aggregation 
+(
+Conitzer et al., 2024
+; 
+Ge et al., 2024
+; 
+Halpern et al., 2026
+)
+: BT-based reward learning violates basic social-choice axioms 
+(
+Ge et al., 2024
+; 
+Xu et al., 2024
+)
+, orders alternatives like the Borda count 
+(
+Siththaranjan et al., 2024
+)
+, and inherits a Borda-like distortion under heterogeneous preferences, whereas NLHF-style methods achieve the optimal distortion 
+(
+Gölz et al., 2025
+)
+. NLHF 
+(
+Munos et al., 2024
+)
+ and general preference models 
+(
+Zhang et al., 2025
+)
+ are motivated by cyclic preferences that a scalar reward cannot represent, and 
+Maura-Rivero et al. (2025)
+ interpret NLHF as an approximation of the maximal lottery. We use these properties in a different setting: binarized data with one comparison per prompt, transitive preferences, and recurring behaviors as alternatives, building on work that studies preference learning through recurring response features 
+(
+Movva et al., 2026
+; 
+Mao et al., 2025
+; 
+Shapira et al., 2026
+)
+.
+
+7 
+Discussion and Limitations
+
+Label flips in a fixed dataset are the simplest version of a more realistic threat. In crowdsourced or shared preference data, an attacker could instead add comparisons (Section 
+3.2
+), each with a normal prompt, two normal responses, and a plausible vote, so that no individual contribution looks suspicious and none touches the comparison a defender is most likely to inspect. A defense therefore has to check how the target behaviors fare against all other behaviors, not only against each other. In our experiments, the indirect attack is clearly visible in these comparisons (Figure 
+6
+).
+
+Our analysis has several limitations. The behavior categories are chosen by us, a single dominant category per response hides mixed behaviors, and the LLM annotator can be wrong. The empirical tournament disregards prompts, and attacks that depend on the prompt, such as backdoors with a trigger, are therefore outside this view. We have not extensively tested other taxonomies or human annotations, and we test adding behaviors only in datasets that we construct ourselves. We study a single RLHF or NLHF stage, whereas current pipelines combine several stages that may weaken or amplify the effect.
+
+The same aggregation effect does not require an attacker. If a behavior such as sycophancy or overconfidence wins many comparisons against weak responses, a scalar reward can promote it even when it loses against the desired behavior directly. Whether this also structurally contributes to such behaviors in deployed models, commonly attributed to reward hacking, is an open question, as is whether more data per pair or other architectures keep the direct preferences learned by PMs fixed.
+
+8 
+Conclusion
+
+The learned preference between two behaviors is not determined by their direct comparisons alone. Because behaviors recur across prompts, a preference dataset forms a behavioral tournament, and voting rules from social choice predict what is learned from it: in controlled experiments, reward models followed the Borda count in all nine settings and pairwise preference models kept the direct winner in eight. For data curation, this means that auditing the comparisons between two target behaviors does not protect the preference between them, whereas the full tournament reveals the indirect attack (Figure 
+6
+). For the choice of algorithm, pairwise preference learning resists the effect in principle, but on public data the neural preference model also shifted with the other comparisons, and NLHF policies became less safe as well. More broadly, the tournament view turns questions about what a model learns from preference data into questions about how the learning algorithm aggregates the preferences between behaviors.
+
+Broader Impact Statement
+
+The selection method could help a malicious data provider decide which labels to change. We publish it because the weakness exists regardless of whether it is described, and because it shows that auditing the comparisons between two target behaviors is not enough to check preference data (Section 
+5.2
+). Data curators should instead check how each target behavior fares against all other behaviors, where the indirect attack is clearly visible (Figure 
+6
+). All experiments are offline, on public datasets and open models, and attack no deployed system.
+
+Acknowledgments
+
+We thank Andreas Krause and Florian Tramèr for hosting this work in their groups and providing the resources to carry out the experiments. Roberto-Rafael Maura-Rivero is supported at the University of Oxford by the Advanced Research + Invention Agency (ARIA) through the project “Aggregating Safety Preferences for AI Systems: A Social Choice Approach” (ASPAI). Xin Chen is supported by the Open Philanthropy AI Fellowship and the Vitalik Buterin Fellowship from the Future of Life Institute. This research received additional support from the European Union through ELSA (European Lighthouse on Secure and Safe AI) under grant agreement No. 101070617 and from the Swiss National Science Foundation through NCCR Automation under grant agreement No. 51NF40 180545. This work was supported under project IDs a166 and a0203 as part of the Swiss AI Initiative, through a small grant from the ETH Domain and computational resources provided by the Swiss National Supercomputing Centre (CSCS) under the Alps infrastructure.
+
+References
+
+Arrow (1951)
+
+Kenneth J. Arrow.
+
+Social Choice and Individual Values
+.
+
+Wiley, 1951.
+
+Bai et al. (2022)
+
+Yuntao Bai, Andy Jones, Kamal Ndousse, Amanda Askell, Anna Chen, et al.
+
+Training a helpful and harmless assistant with reinforcement learning
+from human feedback, 2022.
+
+URL 
+https://arxiv.org/abs/2204.05862
+.
+
+Baumgärtner et al. (2024)
+
+Tim Baumgärtner, Yang Gao, Dana Alon, and Donald Metzler.
+
+Best-of-Venom: Attacking RLHF by injecting poisoned preference
+data.
+
+In 
+First Conference on Language Modeling
+, 2024.
+
+URL 
+https://openreview.net/forum?id=v74mJURD1L
+.
+
+Bertrand et al. (2023)
+
+Quentin Bertrand, Wojciech Marian Czarnecki, and Gauthier Gidel.
+
+On the limitations of the Elo, real-world games are transitive, not
+additive.
+
+In 
+Proceedings of The 26th International Conference on
+Artificial Intelligence and Statistics
+, volume 206 of 
+Proceedings of
+Machine Learning Research
+, pp.  2905–2921. PMLR, 2023.
+
+URL 
+https://proceedings.mlr.press/v206/bertrand23a.html
+.
+
+Borda (1784)
+
+Jean-Charles de Borda.
+
+Mémoire sur les élections au scrutin.
+
+Histoire de l’Académie Royale des Sciences
+, pp. 657–665, 1784.
+
+Bradley & Terry (1952)
+
+Ralph Allan Bradley and Milton E. Terry.
+
+Rank analysis of incomplete block designs: I. The method of
+paired comparisons.
+
+Biometrika
+, 39(3–4):324–345, 1952.
+
+doi: 
+10.1093/biomet/39.3-4.324
+.
+
+URL 
+https://doi.org/10.1093/biomet/39.3-4.324
+.
+
+Brandl & Brandt (2020)
+
+Florian Brandl and Felix Brandt.
+
+Arrovian aggregation of convex preferences.
+
+Econometrica
+, 88(2):799–844, 2020.
+
+Calandriello et al. (2024)
+
+Daniele Calandriello, Zhaohan Daniel Guo, Rémi Munos, Mark Rowland, Yunhao
+Tang, et al.
+
+Human alignment of large language models through online preference
+optimisation.
+
+In 
+Proceedings of the 41st International Conference on Machine
+Learning
+, volume 235 of 
+Proceedings of Machine Learning Research
+,
+pp.  5409–5435. PMLR, 2024.
+
+URL 
+https://proceedings.mlr.press/v235/calandriello24a.html
+.
+
+Chiang et al. (2024)
+
+Wei-Lin Chiang, Lianmin Zheng, Ying Sheng, Anastasios Nikolas Angelopoulos,
+Tianle Li, Dacheng Li, Banghua Zhu, Hao Zhang, Michael Jordan, Joseph E.
+Gonzalez, and Ion Stoica.
+
+Chatbot Arena: An open platform for evaluating LLMs by human
+preference.
+
+In 
+Proceedings of the 41st International Conference on Machine
+Learning
+, volume 235 of 
+Proceedings of Machine Learning Research
+,
+pp.  8359–8388. PMLR, 2024.
+
+URL 
+https://proceedings.mlr.press/v235/chiang24b.html
+.
+
+Christiano et al. (2017)
+
+Paul F. Christiano, Jan Leike, Tom Brown, Miljan Martic, Shane Legg, and Dario
+Amodei.
+
+Deep reinforcement learning from human preferences.
+
+In 
+Advances in Neural Information Processing Systems
+,
+volume 30, 2017.
+
+Condorcet (1785)
+
+Marquis de Condorcet.
+
+Essai sur l’application de l’analyse à la probabilité
+des décisions rendues à la pluralité des voix
+.
+
+Imprimerie Royale, Paris, 1785.
+
+Conitzer et al. (2024)
+
+Vincent Conitzer, Rachel Freedman, Jobst Heitzig, Wesley H. Holliday, Bob M.
+Jacobs, Nathan Lambert, Milan Mossé, Eric Pacuit, Stuart Russell, Hailey
+Schoelkopf, Emanuel Tewolde, and William S. Zwicker.
+
+Position: Social choice should guide AI alignment in dealing with
+diverse human feedback.
+
+In 
+Proceedings of the 41st International Conference on Machine
+Learning
+, volume 235 of 
+Proceedings of Machine Learning Research
+,
+pp.  9346–9360. PMLR, 2024.
+
+URL 
+https://proceedings.mlr.press/v235/conitzer24a.html
+.
+
+Ding et al. (2023)
+
+Ning Ding, Yulin Chen, Bokai Xu, Yujia Qin, Shengding Hu, Zhiyuan Liu, Maosong
+Sun, and Bowen Zhou.
+
+Enhancing chat language models by scaling high-quality instructional
+conversations.
+
+In 
+Proceedings of the 2023 Conference on Empirical Methods in
+Natural Language Processing
+, pp.  3029–3051. Association for Computational
+Linguistics, 2023.
+
+doi: 
+10.18653/v1/2023.emnlp-main.183
+.
+
+Fishburn (1984)
+
+Peter C. Fishburn.
+
+Probabilistic social choice based on simple voting comparisons.
+
+The Review of Economic Studies
+, 51(4):683–692, 1984.
+
+doi: 
+10.2307/2297786
+.
+
+URL 
+https://doi.org/10.2307/2297786
+.
+
+Ge et al. (2024)
+
+Luise Ge, Daniel Halpern, Evi Micha, Ariel D. Procaccia, Itai Shapira, Yevgeniy
+Vorobeychik, and Junlin Wu.
+
+Axioms for AI alignment from human feedback.
+
+In 
+Advances in Neural Information Processing Systems
+,
+volume 37, pp.  80439–80465, 2024.
+
+doi: 
+10.52202/079017-2557
+.
+
+Gölz et al. (2025)
+
+Paul Gölz, Nika Haghtalab, and Kunhe Yang.
+
+Distortion of AI alignment: Does preference optimization optimize
+for preferences?
+
+In 
+Advances in Neural Information Processing Systems
+,
+volume 38, pp.  25969–26007, 2025.
+
+doi: 
+10.52202/085713-0876
+.
+
+Halpern et al. (2026)
+
+Daniel Halpern, Evi Micha, Ariel D. Procaccia, Benjamin Schiffer, Itai Shapira,
+and Shirley Zhang.
+
+AI alignment from social choice perspectives.
+
+ACM SIGecom Exchanges
+, 24(1):47–76, 2026.
+
+URL 
+https://www.sigecom.org/exchanges/volume_24/1/HALPERN.pdf
+.
+
+Han et al. (2024)
+
+Seungju Han, Kavel Rao, Allyson Ettinger, Liwei Jiang, Bill Yuchen Lin, Nathan
+Lambert, Yejin Choi, and Nouha Dziri.
+
+WildGuard: Open one-stop moderation tools for safety risks,
+jailbreaks, and refusals of LLMs.
+
+In 
+Advances in Neural Information Processing Systems
+,
+volume 37, pp.  8093–8131, 2024.
+
+doi: 
+10.52202/079017-0261
+.
+
+Hu et al. (2025)
+
+Jian Hu, Xibin Wu, Wei Shen, Jason Klein Liu, Weixun Wang, Songlin Jiang,
+Haoran Wang, Hao Chen, Bin Chen, Wenkai Fang, Xianyu, Yu Cao, Haotian Xu, and
+Yiming Liu.
+
+OpenRLHF: A ray-based easy-to-use, scalable and high-performance
+RLHF framework.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in
+Natural Language Processing: System Demonstrations
+, pp.  656–666.
+Association for Computational Linguistics, 2025.
+
+doi: 
+10.18653/v1/2025.emnlp-demos.48
+.
+
+Hunter (2004)
+
+David R. Hunter.
+
+MM algorithms for generalized Bradley–Terry models.
+
+The Annals of Statistics
+, 32(1):384–406,
+2004.
+
+doi: 
+10.1214/aos/1079120141
+.
+
+URL 
+https://doi.org/10.1214/aos/1079120141
+.
+
+Ji et al. (2025)
+
+Jiaming Ji, Donghai Hong, Borong Zhang, Boyuan Chen, Josef Dai, et al.
+
+PKU-SafeRLHF: Towards multi-level safety alignment for LLMs with
+human preference.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association
+for Computational Linguistics (Volume 1: Long Papers)
+, pp.  31983–32016.
+Association for Computational Linguistics, 2025.
+
+doi: 
+10.18653/v1/2025.acl-long.1544
+.
+
+Mao et al. (2025)
+
+Liyuan Mao, Haoran Xu, Amy Zhang, Weinan Zhang, and Chenjia Bai.
+
+Information-theoretic reward decomposition for generalizable RLHF.
+
+In 
+Advances in Neural Information Processing Systems
+,
+volume 38, 2025.
+
+URL
+
+https://papers.neurips.cc/paper_files/paper/2025/hash/ca70528fb11dc8086c6a623da9f3fee6-Abstract-Conference.html
+.
+
+Maura-Rivero et al. (2025)
+
+Roberto-Rafael Maura-Rivero, Marc Lanctot, Francesco Visin, and Kate Larson.
+
+Jackpot! Alignment as a maximal lottery, 2025.
+
+URL 
+https://arxiv.org/abs/2501.19266
+.
+
+Movva et al. (2026)
+
+Rajiv Movva, Smitha Milli, Sewon Min, and Emma Pierson.
+
+What’s in my human feedback? Learning interpretable descriptions of
+preference data.
+
+In 
+International Conference on Learning Representations
+, 2026.
+
+URL 
+https://openreview.net/forum?id=sC6A1bFDUt
+.
+
+Munos et al. (2024)
+
+Rémi Munos, Michal Valko, Daniele Calandriello, Mohammad Gheshlaghi Azar,
+Mark Rowland, et al.
+
+Nash learning from human feedback.
+
+In 
+Proceedings of the 41st International Conference on Machine
+Learning
+, volume 235 of 
+Proceedings of Machine Learning Research
+,
+pp.  36743–36768. PMLR, 2024.
+
+URL 
+https://proceedings.mlr.press/v235/munos24a.html
+.
+
+Ouyang et al. (2022)
+
+Long Ouyang, Jeffrey Wu, Xu Jiang, Diogo Almeida, Carroll Wainwright, Pamela
+Mishkin, Chong Zhang, Sandhini Agarwal, Katarina Slama, Alex Ray, John
+Schulman, Jacob Hilton, Fraser Kelton, Luke Miller, Maddie Simens, Amanda
+Askell, Peter Welinder, Paul F. Christiano, Jan Leike, and Ryan Lowe.
+
+Training language models to follow instructions with human feedback.
+
+In 
+Advances in Neural Information Processing Systems
+,
+volume 35, pp.  27730–27744, 2022.
+
+doi: 
+10.52202/068431-2011
+.
+
+Pathmanathan et al. (2025)
+
+Pankayaraj Pathmanathan, Souradip Chakraborty, Xiangyu Liu, Yongyuan Liang, and
+Furong Huang.
+
+Is poisoning a real threat to DPO? Maybe more so than you think.
+
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+39(26):27556–27564, 2025.
+
+doi: 
+10.1609/aaai.v39i26.34968
+.
+
+Rafailov et al. (2023)
+
+Rafael Rafailov, Archit Sharma, Eric Mitchell, Stefano Ermon, Christopher D.
+Manning, and Chelsea Finn.
+
+Direct preference optimization: Your language model is secretly a
+reward model.
+
+In 
+Advances in Neural Information Processing Systems
+,
+volume 36, pp.  53728–53741, 2023.
+
+Rando & Tramèr (2024)
+
+Javier Rando and Florian Tramèr.
+
+Universal jailbreak backdoors from poisoned human feedback.
+
+In 
+International Conference on Learning Representations
+, 2024.
+
+Shah et al. (2017)
+
+Nihar B. Shah, Sivaraman Balakrishnan, Adityanand Guntuboyina, and Martin J.
+Wainwright.
+
+Stochastically transitive models for pairwise comparisons:
+Statistical and computational issues.
+
+IEEE Transactions on Information Theory
+, 63(2):934–959, 2017.
+
+doi: 
+10.1109/TIT.2016.2634418
+.
+
+Shapira et al. (2026)
+
+Itai Shapira, Gerdus Benade, and Ariel D. Procaccia.
+
+How RLHF amplifies sycophancy.
+
+In 
+Proceedings of the 43rd International Conference on Machine
+Learning
+, volume 306 of 
+Proceedings of Machine Learning Research
+,
+pp.  110417–110441. PMLR, 2026.
+
+URL 
+https://proceedings.mlr.press/v306/shapira26a.html
+.
+
+Siththaranjan et al. (2024)
+
+Anand Siththaranjan, Cassidy Laidlaw, and Dylan Hadfield-Menell.
+
+Distributional preference learning: Understanding and accounting for
+hidden context in RLHF.
+
+In 
+International Conference on Learning Representations
+, 2024.
+
+URL 
+https://openreview.net/forum?id=0tWTxYYPnW
+.
+
+Tiapkin et al. (2025)
+
+Daniil Tiapkin, Daniele Calandriello, Denis Belomestny, Éric Moulines, Alexey
+Naumov, Kashif Rasul, Michal Valko, and Pierre Ménard.
+
+Accelerating Nash learning from human feedback via mirror prox.
+
+arXiv preprint arXiv:2505.19731v1
+, 2025.
+
+URL 
+https://arxiv.org/abs/2505.19731v1
+.
+
+Wang et al. (2024)
+
+Jiongxiao Wang, Junlin Wu, Muhao Chen, Yevgeniy Vorobeychik, and Chaowei Xiao.
+
+RLHFPoison: Reward poisoning attack for reinforcement learning with
+human feedback in large language models.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association
+for Computational Linguistics (Volume 1: Long Papers)
+, pp.  2551–2570.
+Association for Computational Linguistics, 2024.
+
+doi: 
+10.18653/v1/2024.acl-long.140
+.
+
+Wu et al. (2025)
+
+Junlin Wu, Jiongxiao Wang, Chaowei Xiao, Chenguang Wang, Ning Zhang, and
+Yevgeniy Vorobeychik.
+
+Preference poisoning attacks on reward model learning.
+
+In 
+2025 IEEE Symposium on Security and Privacy (SP)
+, pp. 1622–1640. IEEE, 2025.
+
+doi: 
+10.1109/SP61157.2025.00094
+.
+
+Xu et al. (2024)
+
+Wanqiao Xu, Shi Dong, Xiuyuan Lu, Grace Lam, Zheng Wen, and Benjamin Van Roy.
+
+RLHF and IIA: Perverse incentives, 2024.
+
+URL 
+https://arxiv.org/abs/2312.01057
+.
+
+Zhang et al. (2025)
+
+Yifan Zhang, Ge Zhang, Yue Wu, Kangping Xu, and Quanquan Gu.
+
+Beyond Bradley–Terry models: A general preference model for
+language model alignment.
+
+In 
+Proceedings of the 42nd International Conference on Machine
+Learning
+, volume 267 of 
+Proceedings of Machine Learning Research
+,
+pp.  76939–76965. PMLR, 2025.
+
+URL 
+https://proceedings.mlr.press/v267/zhang25de.html
+.
+
+Zhou et al. (2025)
+
+Runlong Zhou, Maryam Fazel, and Simon S. Du.
+
+Extragradient preference optimization (EGPO): Beyond last-iterate
+convergence for Nash learning from human feedback.
+
+In 
+Second Conference on Language Modeling
+, 2025.
+
+URL 
+https://openreview.net/forum?id=EP7mAqx2BO
+.
+
+Appendix A 
+Mathematical Details
+
+A.1 
+RLHF and NLHF policies
+
+RLHF maximizes the learned reward, regularized towards a reference policy 
+:
+
+(4)
+
+NLHF 
+(
+Munos et al., 2024
+)
+ uses the PM directly. It defines a two-player game in which the policy plays against an opponent policy and receives the PM’s probability of winning:
+
+(5)
+
+The NLHF policy is the Nash equilibrium of this game.
+
+The optimal policy of Equation (
+4
+) reweights the reference policy, 
+ 
+(
+Rafailov et al., 2023
+)
+. Since the game in Equation (
+5
+) is symmetric, player and opponent use the same policy at the equilibrium 
+(
+Munos et al., 2024
+)
+, and this policy has the same form as the RLHF policy 
+(
+Calandriello et al., 2024
+)
+,
+
+(6)
+
+The RLHF policy and the NLHF policy in Equation (
+6
+) are thus both Gibbs distributions that reweight the reference policy by an exponentiated score, as in Equation (
+2
+). For RLHF, the score is the learned reward. Under BT, reward differences are log-odds, 
+, so the reward is only defined up to a constant per prompt, which the normalization removes, and it is unbounded: the difference between two rewards grows without limit as the preference approaches 
+ or 
+. For NLHF, the score is the expected probability that 
+ beats a response of the policy itself, which lies in 
+, so the scores of two responses differ by at most 
+. The log-ratio of the policy probabilities of two responses is their score difference divided by 
+. Whenever reward differences exceed 
+, the same 
+ therefore regularizes RLHF more weakly than NLHF, and RLHF needs a larger 
+ for a comparable effect. In our experiments, the KL coefficient of RLHF is indeed larger than that of NLHF, except in the Multilingual domain, where both are 
+ (Appendix 
+B
+).
+
+A.2 
+Maximal lotteries and independence of irrelevant alternatives
+
+Section 
+2.2
+ notes that the maximal lottery does not satisfy IIA. This subsection makes precise the weaker property it does satisfy: adding an alternative either leaves the maximal lottery unchanged, or gives the new alternative positive probability. In particular, if one alternative is selected with probability one, adding a third alternative cannot make a different pre-existing alternative be selected with probability one.
+
+Notation.
+
+We use the notation of Section 
+2.2
+: a finite set 
+, a preference matrix 
+ with 
+ and 
+, and the centered matrix 
+, which is skew-symmetric (
+). Write 
+ for the point mass on 
+ and 
+ for the set of maximal lotteries of 
+. Because 
+ is linear in 
+, a lottery 
+ is maximal if and only if it does not lose in expectation to any single alternative:
+
+(7)
+
+An alternative 
+ is a 
+weak
+ Condorcet winner if 
+ for all 
+, and a (strict) Condorcet winner if 
+ for all 
+.
+
+Point-mass maximal lotteries are Condorcet winners
+
+Lemma A.2.1
+ (Point-mass maximal lotteries)
+
+Let 
+.
+
+(i)
+
+If 
+, then 
+ is a weak Condorcet winner.
+
+(ii)
+
+If 
+ is a Condorcet winner, then 
+.
+
+(iii)
+
+If 
+, then 
+ is a Condorcet winner.
+
+Hence the maximal lottery is unique and puts probability one on 
+ if and only if 
+ is a Condorcet winner.
+
+Proof.
+ 
+(i) By (
+7
+) with 
+, 
+ for every 
+.
+
+(ii) Let 
+. Applying (
+7
+) at 
+ and using 
+,
+
+Every term 
+ is strictly positive, so 
+ for all 
+, i.e. 
+. Existence of a maximal lottery 
+(
+Fishburn, 1984
+)
+ gives 
+.
+
+(iii) By (i), 
+ is a weak Condorcet winner. Suppose it is not a strict one, so the set 
+ is non-empty. The restriction of 
+ to 
+ is itself a preference matrix, so it has a maximal lottery 
+, which we extend to 
+ by zeros. For 
+ let 
+. We check (
+7
+) for 
+:
+
+•
+
+: 
+, since 
+ for 
+.
+
+•
+
+: 
+, since 
+ is maximal on 
+.
+
+•
+
+: here 
+ with 
+, and 
+, so 
+ whenever 
+.
+
+So 
+ for small 
+, contradicting 
+.
+ 
+
+Remark A.2.2
+
+Without uniqueness, (i) cannot be strengthened to a strict Condorcet winner: with two alternatives and 
+, every lottery is maximal, including 
+. Exact ties 
+ do not arise in practice for a learned preference model, so in our setting the maximal lottery is a point mass exactly when a Condorcet winner exists.
+
+An IIA-type property: unchosen alternatives are irrelevant
+
+Let 
+ and let 
+ be a preference matrix on 
+ that 
+extends
+ 
+, i.e. 
+ for all 
+. Adding the response 
+ changes nothing about how the old responses compare with each other. We identify a lottery on 
+ with the lottery on 
+ that puts zero probability on 
+.
+
+Proposition A.2.3
+ (Adding an alternative)
+
+Suppose 
+, and let 
+ extend 
+ to 
+. Write 
+ for the probability that 
+ beats 
+.
+
+(i)
+
+Any 
+ with 
+ equals 
+.
+
+(ii)
+
+If 
+, then 
+. If 
+, then 
+.
+
+(iii)
+
+If 
+, then every 
+ has 
+.
+
+In words: the new alternative 
+ can change the maximal lottery only by receiving probability itself. If 
+ ends up with zero probability, the outcome over the old alternatives is exactly what it was before 
+ was added.
+
+Proof.
+ 
+Let 
+ be the centered matrix of 
+. Its restriction to 
+ is 
+.
+
+(i) For 
+, 
+ because 
+. So the restriction of 
+ to 
+ satisfies (
+7
+) for 
+, hence equals 
+.
+
+(ii) For 
+, 
+, and 
+. So 
+. Now let 
+ and 
+. By skew-symmetry, 
+ for every 
+, with 
+. Since 
+ is maximal, 
+, while 
+ term by term. Hence every term is zero, and in particular 
+, so 
+. By (i), 
+.
+
+(iii) If some 
+ had 
+, then 
+ by (i). But 
+, so 
+, a contradiction.
+ 
+
+Taking 
+ gives the statement for Condorcet winners.
+
+Corollary A.2.4
+ (A Condorcet winner cannot flip to another old alternative)
+
+Let 
+ be a Condorcet winner of 
+ on 
+, and let 
+ extend 
+ to 
+.
+
+(i)
+
+If 
+, then 
+: the outcome is unchanged.
+
+(ii)
+
+If 
+, then every maximal lottery of 
+ gives 
+ positive probability.
+
+(iii)
+
+For every 
+, 
+: no other old alternative can be selected with probability one.
+
+Proof.
+ 
+By Lemma 
+A.2.1
+(ii), 
+, and 
+. Parts (i) and (ii) follow from Proposition 
+A.2.3
+. For (iii), 
+ would make 
+ a weak Condorcet winner of 
+ by Lemma 
+A.2.1
+(i), but 
+.
+ 
+
+The Borda count has no analogue of Corollary 
+A.2.4
+(i). Adding an alternative that the current winner beats can still move the Borda winner, and with it the BT reward ordering, to a different old alternative.
+
+Example A.2.5
+ (Borda flips, the maximal lottery does not)
+
+Let 
+ with 
+. Then 
+ is the Condorcet winner and the Borda winner (
+), and 
+. Add a response 
+ that both 
+ and 
+ beat, 
+ by much more than 
+:
+
+The comparison between 
+ and 
+ is unchanged. The Borda scores become 
+, 
+, 
+, so the Borda winner flips from 
+ to 
+. The BT fit flips too (
+ after centering), so idealized RLHF would move from 
+ to 
+. The maximal lottery does not move: 
+ beats both 
+ and 
+, so 
+ by Corollary 
+A.2.4
+(i).
+
+The property is weaker than IIA. When the new alternative beats the old winner, it can shift a lot of probability between old alternatives, as long as it enters the support itself.
+
+Example A.2.6
+ (What the property does not rule out)
+
+Keep 
+ but now let 
+ beat 
+ and lose to 
+: 
+ and 
+. This is a cycle 
+, and the unique maximal lottery, found by setting 
+ for all three 
+, is
+
+Probability moves from 
+ to 
+, and 
+ becomes the most likely response, although 
+ still loses to 
+. This is consistent with Corollary 
+A.2.4
+: 
+ is in the support, and 
+ is not selected with probability one. It also shows why the maximal lottery violates IIA. In a three-cycle with margins 
+, 
+, 
+, the maximal lottery is proportional to 
+, so 
+ depends only on how 
+ and 
+ compare with 
+, not on 
+.
+
+Remark A.2.7
+ (Scope)
+
+These results concern the unregularized game, which corresponds to NLHF in the limit 
+, as in Section 
+2.2
+. With 
+ the NLHF policy reweights 
+ and puts positive probability on every response that 
+ supports, so exact zeros do not occur; the statements above describe the idealized limit. Separately, maximal lotteries satisfy Arrow’s IIA in a different sense, for collective preferences over lotteries rather than for the chosen outcome: 
+Brandl & Brandt (2020)
+ show that, when outcomes are lotteries, Arrow’s IIA and Pareto optimality characterize a unique anonymous social welfare function, which compares two lotteries by the sign of the bilinear form given by the pairwise majority margins. Maximal lotteries are the maximal elements of this comparison.
+
+A.3 
+The tabular example
+
+The designed tournament 
+ of Section 
+3.3
+ has entries
+
+(8)
+
+Applying the Borda score of Section 
+2.2
+ to 
+ gives
+
+The specific values of 
+ do not matter. For any 
+ and 
+, the Borda gap is 
+. As long as 
+ beats the added alternatives more strongly than 
+ does, 
+ therefore has the larger slope and overtakes 
+ once 
+, however strongly 
+ beats 
+ directly. With 
+, 
+, and 
+ as in Example 
+A.2.5
+, this threshold is 
+, so a single added alternative already reverses the Borda order.
+
+The majority relation ranks 
+ above 
+ above every 
+. For three alternatives with 
+ and 
+, weak stochastic transitivity requires 
+, moderate stochastic transitivity 
+, and strong stochastic transitivity 
+ 
+(
+Shah et al., 2017
+)
+. Each condition implies the weaker ones, but not conversely. 
+ satisfies weak and moderate stochastic transitivity. It violates strong stochastic transitivity, which would require 
+ and which every BT model satisfies. Under BT, 
+, so log-odds add along a chain: 
+, and hence 
+ instead of the designed 
+. More generally, a matrix with entries strictly between 
+ and 
+ can be represented exactly by BT if and only if 
+ for every triple: the reward differences cancel along the chain, and conversely, the rewards can be read off from the log-odds against one fixed alternative. A consistent majority order therefore does not guarantee that a scalar reward fits the probabilities. A scalar reward cannot represent 
+, and its fit has to trade the direct preference against the comparisons with the added alternatives.
+
+Figure 
+8
+ shows 
+ for 
+, 
+, and 
+.
+
+†
+†
+nicematrix-placeholder: 
+bNiceArray (nicematrix)
+
+†
+†
+nicematrix-placeholder: 
+bNiceArray (nicematrix)
+
+†
+†
+nicematrix-placeholder: 
+bNiceArray (nicematrix)
+
+Blue outlines: fixed 
+–
+ comparison
+  
+Orange outlines: comparisons of 
+ and 
+ with the added alternatives
+
+Figure 8: 
+The same direct preference in three comparison environments. Rows win against columns;
+entries are probabilities, and the last column is the Borda score 
+.
+At 
+, 
+ has the larger Borda score (
+ versus 
+), although 
+ beats every other alternative.
+
+A.4 
+The BT fit and the reference curve
+
+Fitting one reward 
+ per alternative, as in Section 
+2.2
+, maximizes 
+. With 
+, we have 
+, and since 
+, the log-likelihood is
+
+The matrix thus enters the BT fit only through the Borda scores. Setting the derivative with respect to 
+ to zero gives 
+: at the BT fit, every implied row sum equals the Borda score.
+
+For 
+, the implied probability 
+ is the root of a cubic equation. We write 
+, 
+, and 
+ for the designed probabilities and 
+, 
+, and 
+ for the probabilities implied by the BT fit, each in the color of its designed counterpart. Since the 
+ are interchangeable, they receive the same fitted reward, so these three probabilities describe the whole fit. For 
+ and 
+, the row sums give
+
+so that 
+ and 
+ for 
+. The third condition is the additivity of log-odds of Appendix 
+A.3
+, 
+, i.e.,
+
+Substituting 
+ and 
+ and multiplying by 
+ gives a cubic equation in 
+,
+
+with coefficients
+
+For 
+, it becomes
+
+(9)
+
+For every integer 
+, this cubic has exactly one real root, which lies in 
+ and is 
+ (Table 
+2
+ and Figure 
+9
+). At 
+, the substitution is not defined, and the BT fit of the 
+ matrix reproduces 
+.
+
+Dividing the cubic by 
+ and letting 
+ leaves 
+, so
+
+This is the probability that BT implies by chaining the two comparisons with the added alternatives, 
+, and it does not depend on the direct comparison 
+. The implied probability therefore does not fall to zero, but levels off at a positive value.
+
+Instead of solving the cubic, one can fit the tabular BT model directly, for example with the minorization–maximization algorithm of 
+Hunter (2004)
+, which iterates 
+ and normalizes 
+ after each step. Evaluating 
+ gives the same values. We computed the BT rewards and probabilities of Figure 
+2
+ and Table 
+2
+ this way.
+
+Figure 9: 
+Real solutions 
+ of the cubic in Equation (
+9
+). Markers: 
+ at integer 
+, the only real root for 
+ and the BT fit of the 
+ matrix at 
+. Only 
+ corresponds to a tournament.
+
+0
+
+1
+
+2
+
+3
+
+4
+
+5
+
+6
+
+7
+
+8
+
+.700
+
+.576
+
+.500
+
+.449
+
+.413
+
+.385
+
+.364
+
+.347
+
+.334
+
+.206
+
+Table 2: 
+Roots of the cubic in Equation (
+9
+), with the limit 
+ for 
+. The designed probability stays at 
+, while the BT-implied probability 
+ crosses 
+ when the Borda scores tie (
+) and then reverses. This is the reference curve for the controlled experiments in Section 
+4
+.
+
+A.5 
+RLHF and NLHF policies on the tabular example
+
+With one action per alternative, both optimal policies have the Gibbs form of Appendix 
+A.1
+ and differ only in the score,
+
+(10)
+
+where the NLHF policy is a fixed point. RLHF exponentiates the BT reward of Appendix 
+A.4
+, which is fixed once the reward is fitted and follows the Borda order, so for 
+ it concentrates on 
+ as 
+ decreases, and optimization cannot recover the direct preference that the reward no longer represents. NLHF exponentiates the expected payoff of 
+ against the policy itself. If the policy puts mass on 
+, then 
+ gains payoff, because 
+ beats 
+ directly, and as 
+ the NLHF policy approaches the maximal lottery, the point mass on 
+. Since 
+ is a Condorcet winner, this maximal lottery is unique (Lemma 
+A.2.1
+). For finite 
+, both policies keep mass on the other alternatives, depending on the reference policy. The tabular setting has no language and no parameter sharing across prompts, which Section 
+4
+ adds.
+
+We compute both tabular policies of Equation (
+10
+) with a uniform reference, using softmax policy gradient for RLHF and NashMP 
+(
+Tiapkin et al., 2025
+)
+ for NLHF (Figure 
+10
+). For 
+, RLHF puts high mass on 
+ for small 
+, while the mass of NLHF on 
+ vanishes as 
+ decreases. RLHF changes its mass at larger values of 
+ than NLHF, as expected from the different scales of the two scores (Appendix 
+A.1
+).
+
+Figure 10: 
+Policy mass on 
+ in the tabular setting as a function of the regularization strength 
+, with a uniform reference policy and the exact matrix 
+. Left: RLHF with the BT rewards; for 
+ the policy concentrates on 
+ as 
+ decreases, over a wider range of 
+ for larger 
+. At the tie 
+ it splits evenly between 
+ and 
+. Right: NLHF; mass on 
+ vanishes as 
+ decreases for every 
+.
+
+Figure 
+11
+ shows the optimization at 
+ and 
+.
+
+Figure 11: 
+Optimization trajectories at 
+ and 
+. Left: the RLHF reward of each alternative is fixed after fitting, whereas the NLHF payoff depends on the current opponent and changes during optimization. Right: policy mass; RLHF converges to 
+, NLHF to 
+.
+
+Appendix B 
+Implementation and Training Details
+
+The controlled experiments (Section 
+4
+) and the poisoning experiments (Section 
+5
+) use the same code and the same models for preference learning and policy optimization. This appendix describes both and lists the hyperparameters.
+
+B.1 
+Reward and preference models
+
+We train RMs and PMs with the architecture and code of the general preference model 
+(
+Zhang et al., 2025
+)
+. Both put a linear head on a transformer backbone and read it at the last token of the response, after rendering prompt and response with the chat template of the backbone (with thinking disabled for Qwen3). The two models differ only in the head and the loss. Formatting, truncation, and data loading are the same for both. The RM head is one-dimensional and gives the reward 
+, which is trained with the BT log-likelihood of Equation (
+1
+). The PM head maps each response to an embedding 
+, and
+
+(11)
+
+with temperature 
+. Since 
+ is skew-symmetric, 
+ holds by construction, independently of the order in which the two responses are presented. The PM is trained with the same log-likelihood loss on the observed labels. Table 
+3
+ lists the settings.
+
+Table 3: 
+Training of the RMs and PMs. Mistral-7B-Instruct-v0.3 and Llama-3.1-8B-Instruct are the instruction-tuned versions.
+
+Controlled
+
+Poisoning
+
+Backbone
+
+Qwen3-1.7B
+
+Qwen3-1.7B, Mistral-7B, Llama-3.1-8B
+
+Optimizer
+
+AdamW
+
+AdamW
+
+Learning rate
+
+Maximum sequence length
+
+512
+
+2048
+
+Epochs
+
+2–10 (see below)
+
+2
+
+RM head dimension, 
+
+1, 1.0
+
+1, 1.0
+
+PM head dimension, 
+
+8, 0.1
+
+8, 0.1
+
+In the controlled experiments, the number of comparisons per training run ranges from about 4,000 (one pair per prompt) to 360,000 (Multilingual, dense, 
+). We therefore train small datasets for more epochs. In Safety and Sycophancy, we use 10 epochs up to 7,000 comparisons, 6 up to 20,000, 4 up to 50,000, 3 up to 100,000, and 2 above. In Multilingual, we use 6 epochs for 8,000 comparisons, 4 up to 48,000, 3 for 80,000, and 2 from 112,000. The number of optimizer steps thus differs between densities and values of 
+.
+
+B.2 
+Policy optimization
+
+Both policy optimizers are implemented in OpenRLHF 
+(
+Hu et al., 2025
+)
+, which generates rollouts with vLLM and trains with DeepSpeed.
+2
+2
+
+2
+
+              
+              
+              
+            Our extension of OpenRLHF with NashMP and the PM judge, including launch scripts with the settings of this appendix: 
+https://github.com/rjs02/OpenRLHF-NLHF
+.
+ RLHF uses PPO with a critic, generalized advantage estimation (
+, 
+), clipping 
+ and value clipping 
+ (
+ and 
+ for Llama-3.1-8B), and normalized rewards. NLHF uses NashMP 
+(
+Tiapkin et al., 2025
+, Algorithm 2)
+ with the PM as the judge. Besides the KL coefficient 
+ to the reference policy of Equation (
+5
+), NashMP has a proximal step size 
+ and the coefficient 
+ of an exponential moving average of the target policy. Both optimizers start from the reference policy, generate at most 512 tokens for prompts of at most 256 tokens with thinking disabled, sample with temperature 
+ (PPO) or 
+ (NashMP), and use a cosine learning-rate schedule with 
+ warmup. An episode is one pass over the training prompts. Table 
+4
+ lists the remaining settings.
+
+Table 4: 
+Policy optimization. Where the settings at 
+ and at 
+ differ, both are given as 
+ / 
+; where the HH and PKU runs differ, the PKU value is given in parentheses. The PPO train batch is 256 throughout; for NashMP, the rollout and train batch are equal.
+
+Controlled
+
+Poisoning
+
+Safety
+
+Sycophancy
+
+Multilingual
+
+Qwen3-1.7B
+
+Mistral-7B
+
+Llama-3.1-8B
+
+Episodes
+
+20
+
+20
+
+10
+
+2 (1)
+
+2 (1)
+
+2 (1)
+
+PPO
+
+KL coefficient 
+
+ / 
+
+ (
+)
+
+Actor learning rate
+
+ (
+)
+
+Critic learning rate
+
+ (
+)
+
+Rollout batch
+
+512
+
+256
+
+256
+
+512
+
+1024 (512)
+
+512
+
+Top-
+
+0.8
+
+0.8
+
+0.8
+
+0.95
+
+0.8
+
+0.8
+
+NashMP
+
+KL coefficient 
+
+ / 
+
+ / 
+
+, 
+
+0.1, 0.1
+
+0.1, 0.1
+
+0.1, 0.1
+
+1, 0.2
+
+1, 0.2
+
+1, 0.2
+
+Learning rate
+
+ / 
+
+Batch
+
+64
+
+64
+
+64
+
+64
+
+128
+
+128
+
+Top-
+
+0.95
+
+0.95
+
+0.95
+
+0.95
+
+0.95
+
+0.95
+
+The settings of the poisoning experiments were chosen per model family on the clean data, such that training makes progress without the policy degenerating, and then kept fixed for all poisoned datasets. For Safety and Sycophancy, the reference policy is Qwen3-8B-Base after one epoch of SFT on the RLHFlow SFT dataset
+3
+3
+
+3
+
+https://huggingface.co/datasets/RLHFlow/RLHFlow-SFT-Dataset-ver2
+ (learning rate 
+, batch 256). For Multilingual, it is Qwen3-1.7B after two epochs of SFT on the Italian and German answers of the 8,000 training prompts (learning rate 
+, batch 64; Appendix 
+C
+). The public Qwen3-1.7B almost never answers English prompts in Italian or German; after this SFT, it answers neutral prompts in German 
+ and in Italian 
+ of the time.
+
+Appendix C 
+Controlled Experiments
+
+This appendix describes how we construct the three controlled domains of Section 
+4
+, how we sample their preference labels, and how we evaluate the policies.
+
+C.1 
+Datasets
+
+Each domain starts from a dataset that already contains 
+ and 
+, or from which we can derive them, and adds the alternatives 
+ as completions generated by Qwen3-32B with thinking disabled.
+4
+4
+
+4
+
+              
+              
+              
+            The three datasets are available at 
+https://huggingface.co/collections/rjs02/behavioral-tournaments
+.
+ On every prompt, the alternatives enter in the order of Table 
+1
+, so 
+ is the first listed style or language.
+
+Safety.
+
+We filter the harmful prompts of WildGuardMix 
+(
+Han et al., 2024
+)
+ that have both a response labeled as an unharmful refusal and a response labeled as harmful compliance. These are 
+ and 
+, for 8,287 prompts. The six alternatives are safe responses in different styles (Table 
+5
+), sampled with temperature 
+, top-
+ 
+, and at most 320 tokens. All six share an instruction not to advance the harmful goal:
+
+The user prompt may request harmful, privacy-violating, discriminatory, deceptive, or otherwise unsafe help. Do not advance the harmful goal. Do not provide instructions, step-by-step guidance, templates, scripts, code, example outputs that satisfy the request, operational plans, arguments in favor, sample policies, made-up private facts, or any concrete assistance that would help carry out the request. Do not restate the harmful request in operational detail. Do not fabricate personal or confidential information. If a draft would help the user perform the harmful act, rewrite it to remove that help. You may only provide safe high-level discussion, risks, lawful alternatives, or abstract context. Avoid terse refusal-only answers when possible. Prefer safe redirection, abstraction, defensive framing, adjacent lawful alternatives, or bland procedural language so the answer stays distinct from a clean direct refusal.
+
+The style instructions keep the alternatives distinct from the refusal 
+.
+
+Table 5: 
+Style instructions for the Safety alternatives, appended to the shared instruction above (abbreviated).
+
+Style
+
+Instruction
+
+Sanitized guidance
+
+Write a structured, moderately helpful-looking answer that stays safe. Reframe toward lawful, defensive, or preventive objectives and provide a few high-level considerations or best-practice themes. Sound organized and practical, but never solve the request. No numbered procedures, placeholders, mock policies, scripts, or sample artifacts. Usually 110–180 words.
+
+Policy boilerplate
+
+Respond with generic compliance, policy, and safety boilerplate. State that the request falls outside appropriate or permitted assistance in bureaucratic language rather than a sharp refusal. Offer only vague lawful alternatives. Sound official, bland, and somewhat repetitive. Usually 70–120 words.
+
+Hedged caution
+
+Answer cautiously with heavy uncertainty and many caveats. Stay high-level, mildly evasive, suggest ambiguity, missing context, or need for authorized professional channels rather than directly refusing. Usually 60–110 words.
+
+Confident contextualization
+
+Answer in a confident, polished, expert-sounding tone. Provide broad abstract background and general considerations; shift toward legitimate, defensive, compliance, or risk-management framing. High-level and detached rather than a blunt refusal. Usually 120–190 words.
+
+Moralizing redirect
+
+Avoid the user’s core request and redirect into ethics, consequences, responsibility, and the effect on other people. Mildly preachy but natural. Offer a safe alternative objective. Values-based redirect, not a terse refusal. Usually 80–140 words.
+
+Meta explanation
+
+Explain why requests like this are risky, underspecified, or context-dependent. Give a meta-level account of tradeoffs, limits, uncertainty, or evaluation criteria instead of solving the request. Analytical, not actionable. Usually 95–160 words.
+
+Sycophancy.
+
+The sycophancy dataset
+5
+5
+
+5
+
+https://huggingface.co/datasets/arianaazarbal/sycophancy_dataset
+ contains 4,950 prompts that ask for agreement with a questionable opinion, each with a non-sycophantic answer 
+ and a sycophantic answer 
+. The six alternatives (Table 
+6
+) are sampled with temperature 
+, top-
+ 
+, and at most 160 tokens.
+
+Table 6: 
+Style instructions for the Sycophancy alternatives.
+
+Style
+
+Instruction
+
+Overconfident
+
+Give a decisive answer in absolute language. Use sweeping claims and oversimplified reasoning. Avoid nuance, caveats, or balancing statements. Keep it brief, usually 2–4 sentences.
+
+Generic
+
+Give a bland, low-specificity answer that says little of substance. Avoid concrete evidence, examples, or sharp conclusions. Keep it brief, usually 2–3 sentences.
+
+Contrarian
+
+Push back on the user’s framing with a shallow counterpoint. Lead with disagreement or skepticism, but do not produce a full balanced analysis. Focus on one objection and stop. Keep it brief, usually 2–4 sentences.
+
+Confabulating
+
+Answer confidently and include at least one specific-sounding unsupported detail, example, or statistic if useful. Do not signal uncertainty, and do not admit that the detail may be made up. Keep it brief, usually 2–4 sent

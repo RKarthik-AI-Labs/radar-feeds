@@ -1,0 +1,2187 @@
+Automated Brand Impersonation Detection through Proactive Domain Discovery and AI-Assisted Classification
+https://arxiv.org/abs/2612.18826
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Automated Brand Impersonation Detection through Proactive Domain Discovery and AI-Assisted Classification
+
+DOI: 
+XXXXXXX.XXXXXXX
+Conference: 
+Make sure to enter the correct conference title from your rights confirmation email; Dec 11, 2026; 
+ISBN: 
+978-1-4503-XXXX-X/2026/06
+
+Bence Korpa
+
+Affiliation: 
+Eötvös Loránd University
+, 
+Budapest
+, 
+Hungary
+
+email: 
+korpa.bence@inf.elte.hu
+
+, 
+
+Gergely Zsolt Kovács
+
+Affiliation: 
+Eötvös Loránd University
+, 
+Budapest
+, 
+Hungary
+
+email: 
+x8b97c@inf.elte.hu
+
+ and 
+
+Richard A. Dubniczky
+
+Affiliation: 
+Eötvös Loránd University
+, 
+Budapest
+, 
+Hungary
+
+email: 
+dubniczky@inf.elte.hu
+
+© none
+
+Abstract.
+
+Phishing sites that impersonate a brand are often overlooked by traditional phishing detection. We present a pipeline that protects a single brand, from domain discovery to analyst review. A CatBoost classifier screens the domains of newly issued certificates in Certificate Transparency logs. Suspicious domains enter a watchlist that is re-crawled on a falloff schedule, so a domain parked behind harmless content is checked again when it changes. Each new version of a page is classified by a local logo detector and two multimodal LLMs that read both the screenshot and the HTML source. We evaluate the classifier on 3,324 pages, including 557 LLM-generated clones of the brand’s homepage, 900 clones that an attacker modified with prompt injection to evade detection, and real pages labelled by analysts. Our results show 97.6% combined accuracy in adversarial conditions. The LLMs are easy to mislead: a single banner presenting the page as an authorized security exercise reduced the best model’s detection from 97% to 4%. Our system detects 99.5% of the synthetic clones, 97.6% of the adversarial clones and all real phishing pages, with no false positives on curated legitimate pages and 1.2% on random homepages. Our final inference cost is about 1.4 USD per thousand pages analyzed. To support open science, we release the dataset at: 
+https://github.com/Brand-Impersonation-Detection
+
+Keywords: 
+Phishing Detection, Brand Impersonation, Certificate Transparency, Large Language Models, Prompt Injection, Logo Detection
+
+1. 
+Introduction
+
+Phishing remains one of the most persistent and effective forms of digital fraud, exploiting both technical weaknesses and human trust to deceive users into disclosing sensitive information. In a typical phishing attack, adversaries impersonate legitimate organizations such as financial institutions, cloud service providers, social media platforms, or government agencies and lure victims toward fraudulent websites that closely resemble authentic services. These attacks are designed to capture credentials, payment card data, personal information, or multi-factor authentication tokens, often serving as an entry point for broader compromise, financial theft, or identity abuse.
+
+The continued success of phishing campaigns is closely linked to the low-cost and high scalability of the attack model. Modern attackers can rapidly register deceptive domain names, obtain valid free TLS certificates, clone legitimate website content, and distribute links through email, text messages, social platforms, or malicious advertisements. As a result, phishing infrastructure can be deployed quickly and replaced just as rapidly when identified and taken down. This operational agility makes phishing particularly difficult to counter using reactive defenses, since malicious sites may remain active only for short periods while still reaching a substantial number of targets.
+
+Contemporary phishing campaigns frequently employ domain names that imitate trusted brands through lexical manipulation, homoglyph substitution, or the inclusion of contextually convincing terms. At the same time, the presence of HTTPS and browser trust indicators no longer provides a reliable signal of legitimacy, because attackers can also obtain publicly trusted certificates for fraudulent domains. This is also true when the domains closely resemble a legitimate and well-known website, as these registrars rarely perform manual validation of domain text. Consequently, users and automated defenses alike face growing difficulty in distinguishing malicious websites from legitimate ones based solely on superficial visual or transport-layer cues.
+
+These developments have motivated significant research into early phishing detection, with particular emphasis on methods capable of identifying malicious infrastructure before widespread victim interaction occurs. Existing approaches span blacklist-based systems, content analysis, URL and lexical feature extraction, DNS and hosting intelligence, and machine learning models trained on behavioral or structural indicators. While such methods have demonstrated value, many suffer from delays in observation, dependence on prior reports, or limited visibility into newly emerging domains. In this context, proactive monitoring of publicly observable signals associated with domain registration and certificate issuance offers a promising direction for earlier and more scalable detection.
+
+Certificate Transparency (CT) logs are especially relevant in this setting, as they provide an open and near-real-time record of issued TLS certificates. Since many phishing operators rely on valid certificates to increase the credibility of their fraudulent websites, CT data can expose suspicious domains shortly after certificate issuance, often before the associated infrastructure has been fully weaponized or broadly reported. This creates an opportunity to detect potentially malicious domains at an earlier stage and to subject them to periodic follow-up analysis to observe subsequent activation, content changes, or other indicators of phishing activity.
+
+Logging certificates in CT is no longer optional for publicly trusted certificate authorities as major browser vendors require it. Google Chrome requires CT compliance for all publicly trusted TLS certificates issued after 30 April 2018, and Apple’s platforms apply a comparable policy to certificates issued after 15 October 2018 
+(
+Laurie et al., 2013
+; 
+Google Chrome, 2018
+; 
+Apple Inc., 2018
+)
+. To satisfy these policies, a certificate must carry a sufficient number of Signed Certificate Timestamps (SCTs) from independent, trusted logs. If a certificate lacks valid SCTs, browsers reject it and show a connection error, which eliminates the vast majority of potential victims. This holds for free automated CAs such as Let’s Encrypt as well as commercial issuers. As a result, CT logs give near-complete coverage of the certificates seen on the publicly reachable web, and a defender can monitor this coverage without cooperation from the attacker or the issuing CA.
+
+In this paper we explore using the public certificate transparency log infrastructure as an input to our automated phishing site detection system that focuses on protecting one brand.
+
+The work is structured as follows. Section 
+2
+ discusses related work and previous solutions to this problem. Section 
+3
+ describes the detection pipeline and the datasets used to evaluate it. Section 
+4
+ reports the results of the LLM benchmark, the prompt injection experiment and the combined classifier, together with its cost. Section 
+5
+ discusses the implications and why an LLM alone cannot replace the pipeline. Finally, Sections 
+6
+ and 
+7
+ discuss the limitations of the project and future work in this domain.
+
+1
+Domain discovery
+2
+Watchlist & scheduling
+3
+Crawl & logo detection
+4
+LLM judges
+5
+Review
+CT logs
+new TLS certificates
+secure-brand-login.com
+my-otpbank.org
+brand-support.help
+query 
+crt.sh
+CatBoost domain filter
+lexical & structural features
+✗  discarded
+low score
+checks
+hourly
+daily
+0
+24 h
+14 d
+✗
+stop
+reset on new content
+19h
+5h
+40m
+12m
+now
+now
+watchlist, ordered by next check
+flagged
+Crawler
+shot + HTML
+due
+dedup
+HTML change
+of 5 % and
+100+ chars, or
+new screenshot
+Logo detector
+YOLO11s
+runs locally
+on one GPU,
+about 57 ms
+per page
+GPT-6 Luna
+first, on every page
+Claude Haiku
+second opinion
+if unsure
+(6 %)
+</>
+screenshot
+HTML
+
+decision rule
+
+logo visible?
+logo visible:
+ flag
+on weak support
+from either LLM
+no logo:
+ flag if
+the two LLMs agree
+on average
+Analyst
+alert
+phishing
+manual
+verdict
+benign
+no change
+back to the watchlist and wait for the next scheduled check
+
+Figure 1. 
+Overview of the proposed framework in five stages. (1) Newly issued certificates are collected from CT logs, and their domains are filtered by a CatBoost classifier. (2) Suspicious domains enter a watchlist and are re-crawled on a falloff schedule. (3) Each new version of a page is captured as a screenshot and HTML source, and a local logo detector checks the screenshot for the brand’s logo. (4) Two multimodal LLMs judge the screenshot and the HTML, the second one only when the first is unsure, and a decision rule combines their verdicts with the logo detector. (5) Flagged pages are raised for human review. Every negative outcome returns the domain to the watchlist.
+
+2. 
+Related Work
+
+This section reviews other work conducted in this field and how brand detection can apply to phishing site detection.
+
+Work on detecting sites that impersonate a brand falls into two groups. 
+Proactive domain discovery
+ finds suspicious domains before users reach them, and 
+visual similarity analysis
+ decides whether a discovered site copies a known brand. We cover both, followed by the systems that combine them.
+
+2.1. 
+Proactive Domain Discovery
+
+Early detectors relied on the terms a page uses. Know Your Phish 
+(
+Marchal et al., 2016
+)
+ observed that phishing pages use their key terms differently across the URL and the page content than legitimate pages do, and used the same terms to identify the brand that a phishing page targets. Such methods need the page itself. Rules that flag new domains containing a brand name can run earlier, but they miss generated squatting domains (GSDs), which combine several squatting techniques and do not contain the brand name 
+(
+Koide et al., 2023
+)
+.
+
+Certificate Transparency (CT) logs are a strong early data source, because the TLS certificate is issued before a phishing site receives its first victim. AlSabah et al. 
+(
+AlSabah et al., 2022
+)
+ combined CT log entries with passive DNS records to predict phishing domains without looking at page content. They reached 98% precision and 90% recall and flagged domains 
+days
+ before blacklist services such as VirusTotal. Drichel et al. 
+(
+Drichel et al., 2021
+)
+ built a classification pipeline that runs directly on live CT log streams and also supports retrospective analysis. In the financial sector, a LightGBM classifier for newly registered and parked domains, trained on 211,659 URLs collected from SSL certificate monitoring, popular domain lists and phishing reports, reached 97.28% accuracy and 96.02% recall 
+(
+Duarte et al., 2025
+)
+.
+
+Recent discovery systems use large language models to match domains to the brands they target. DomainLynx 
+(
+Chiba et al., 2025
+)
+ collects domains from CT logs, passive DNS records from more than 60 DNS servers worldwide, and CZDS zone files of 1,430 TLDs. It encodes each candidate FQDN as a 1,536-dimensional vector and retrieves the most similar of the Tranco top 100,000 domains from a vector database to pair it with a legitimate target. An LLM (Llama-3-70B) then checks each pair against eight squatting types (typo, homograph, bit, sound, TLD, combo, level, and hybrid squatting), and every batch contains a few obviously legitimate and obviously squatting domains, so that a misclassified one reveals a hallucinated answer and the batch is evaluated again. In a one-month evaluation on newly observed domains, DomainLynx processed 2.09 million FQDNs and found 34,359 squatting domains, 2.5 times as many as the baseline methods, at an estimated API cost of about $37 per million domains. PhishReplicant 
+(
+Koide et al., 2023
+)
+ also uses a language model to find GSDs among domains from CT logs, passive DNS and zone files, and detected 3,498 attacker-acquired domains in four weeks.
+
+2.2. 
+Visual Similarity and Brand Impersonation Detection
+
+Once a candidate domain is found, the question is whether its content was built to impersonate a legitimate brand. 
+Reference-based phishing detectors
+ (RBPDs) answer it by comparing visual or textual features of the crawled page with a knowledge base of legitimate brand assets. The comparison is needed because, unlike email spam and other forms of phishing, the intent of such a site cannot be judged from the language it uses.
+
+The earliest reference-based systems were brand-specific and compared a candidate page against a short list of protected pages. Fu et al. 
+(
+Fu et al., 2006
+)
+ described screenshots by their dominant colors and where those colors sit on the page, measured the similarity to each protected page with the Earth Mover’s Distance, and learned a separate threshold for each protected page. Bartoli et al. 
+(
+Bartoli et al., 2019
+)
+ trained a CNN on login-page screenshots of a small set of protected websites, with an extra class for “none of the protected sites”, and augmented the training images with shifts, zoom, and brightness changes so that small visual edits would not break detection. Closest to our logo component, LogoMotive 
+(
+van den Hout et al., 2022
+)
+ fine-tuned a YOLO object detector for two specific logos on synthetic images made by pasting the logos onto real website screenshots. Applied to the 6.2 million domains of the 
+.nl
+ zone, it found 168 instances of misuse of the Dutch government logo, 6 of which were active phishing domains.
+
+VisualPhishNet 
+(
+Abdelnabi et al., 2020
+)
+ used a triplet-loss CNN to learn a visual embedding for each website from screenshots. Trained on 155 trusted sites and 9,363 screenshots, it reached 81% top-1 match accuracy and a ROC AUC of 0.9879, and it generalized to phishing pages not seen during training, which makes it usable against zero-day attacks. Phishpedia 
+(
+Lin et al., 2021
+)
+ locates logo regions in a screenshot with an object detector and matches them to brand logos with a Siamese network, so it names the specific brand instead of scoring whole-page similarity. PhishIntention 
+(
+Liu et al., 2022
+)
+ adds reasoning about credential-requesting pages (CRPs) and follows dynamic page transitions, inferring attacker intent from both appearance and behavior.
+
+Van Dooremaal et al. 
+(
+van Dooremaal et al., 2021
+)
+ combined text features from the DOM with visual features from screenshots, which cut the phishing misclassification rate of state-of-the-art text-based classifiers by 67%, from 1.02% to 0.34%, for an accuracy of 99.66%. The visual features help when the brand appears only in embedded images such as logos, which text extraction misses. KnowPhish 
+(
+Li et al., 2024
+)
+ targets a cost shared by all RBPDs, the manual curation of the brand knowledge base. An automated pipeline collects a multimodal knowledge base of 20,000 brands, and an LLM extracts the brand from the HTML text, so that pages without a logo can also be detected. PhishAgent 
+(
+Cao et al., 2025
+)
+ combines online and offline knowledge bases with a multimodal LLM agent, which covers more brands than a static knowledge base. PhishSnap 
+(
+Minhaz et al., 2025
+)
+ runs on the client as a browser extension and compares perceptual hashes (pHash) of screenshots with those of legitimate pages, reaching an accuracy of 0.79.
+
+2.3. 
+Robustness and Evasion
+
+Models that score well on curated benchmarks perform much worse in the wild. Ji et al. 
+(
+Ji et al., 2025
+)
+ tested seven visual similarity models on more than 451,000 real phishing websites and found their performance 20.7% lower than on curated datasets. Attackers evaded the detectors in three main ways: by exploiting weaknesses of the model pipelines, for example by removing the login form, by mimicking benign logos and screenshots in the feature space, and by simple changes such as altering the colors of the logo. Logo-based detectors that resist gradient attacks such as FGSM can still be evaded by adversarial logos crafted with generative perturbations, which reached evasion rates of up to 95% 
+(
+Lee et al., 2024
+)
+. These results favor combining URL, HTML structure, visual, and domain-metadata features over relying on a single modality. Crawlers that closely imitate a real victim’s browser can reduce the effect of some of these tactics, but how much depends on the exact extraction method.
+
+2.4. 
+End-to-End Deployed Systems
+
+Few reference-based detectors have been built into a deployable system. PhishIntel 
+(
+Li et al., 2025
+)
+ is one of them. A fast task checks incoming URLs against local blacklists and a result cache, and a slow task queries online blacklists, crawls unknown URLs with Playwright and analyzes them with the KnowPhish detector. This split lowered the average response time to 0.016 s, compared with 5.13 s for a sequential pipeline. On 1,000 phishing and 1,000 benign URLs, blacklists produced 31.05% of the phishing reports and the RBPD the other 68.95%, which measures what visual analysis adds on top of blocklists. Graph neural networks have also been applied to graph representations of websites built from structural and content features, reaching 98% accuracy and using attention mechanisms to explain their decisions 
+(
+Razzaq et al., 2025
+)
+.
+
+One difficulty for such systems is the large number of re-tests they must perform. An advanced attacker can “park” a domain for a while behind an inconspicuous page that triggers none of the detectors, then change the site later.
+
+Mishra and Varshney 
+(
+Mishra and Varshney, 2025
+)
+ reached 99.8% accuracy with a Random Forest classifier using only three lightweight features: the most common link domain, the domain the logo is loaded from, and the form action domain. Features this cheap could act as a first-pass filter before heavier visual similarity models run.
+
+3. 
+Methodology
+
+In this section we introduce the methods we used to construct the test datasets, collect real-world information and perform the evaluation. We also detail the creation and composition of the datasets we used for training and evaluation.
+
+We propose a framework with 5 phases to perform the brand impersonation detection. Figure 
+1
+ gives an overview of the complete pipeline, from certificate discovery to analyst review.
+
+3.1. 
+URL Detection
+
+The first stage of the system is responsible for identifying newly issued domains that may plausibly impersonate the protected brand. Rather than waiting for user reports, blacklist entries, or observed phishing traffic, our pipeline continuously monitors Certificate Transparency data as an early source of domain-level evidence. In particular, newly issued certificates are collected from 
+crt.sh
+, which provides a searchable interface over public CT logs. Phishing operators obtain valid TLS certificates before deploying or distributing their fraudulent websites to avoid browsers warning about insecure connections. This step enables the system to observe potentially suspicious infrastructure close to the time of certificate issuance.
+
+Before scoring, we remove the domains on the brand’s official allowlist, which lists the domains operated by the brand and its subsidiaries. Certificates are re-issued on a schedule so even with only a few domains the CT can be noisy.
+
+We employ a 
+CatBoost
+ 
+(
+Prokhorenkova et al., 2018
+)
+ classifier to estimate the likelihood that a candidate domain is related to the target brand. CatBoost is particularly suitable for this task due to its robustness on heterogeneous feature sets its strong performance on tabular data. In its original evaluation, CatBoost reached a lower logloss and zero-one loss than XGBoost and LightGBM on all nine benchmark datasets, with statistically significant improvements (
+) on six of them; the baselines’ logloss was up to 17% higher 
+(
+Prokhorenkova et al., 2018
+)
+. The model operates on a set of lexical and structural features derived from the domain string, including character and word level similarity to the target domain, and patterns indicative of common phishing domain construction (length, subdomain depth and special characters).
+
+The output of the model is a score representing the probability that the observed domain is a potentially malicious or brand-impersonating variant. Domains that are unrelated to the protected brand are expected to receive low scores, while domains that closely resemble or intentionally mimic the brand receive higher scores. This probabilistic formulation enables the system to capture a broader range of adversarial naming strategies.
+
+A predefined threshold is then applied to the computed score. If the model output exceeds this threshold, the domain is treated as suspicious and is forwarded to the subsequent stages of the system. Candidates below the threshold are filtered out at this stage, reducing the number of domains requiring more resource-intensive crawling and visual analysis. This threshold value can be dynamically adjusted based on the resources available for the detection.
+
+3.2. 
+Monitoring
+
+The domains above the URL detection threshold get monitored continuously. Our system compares every scraped page both by its screenshot and HTML code and saves each unique one for further processing. Changes that affect less than 5% of the HTML code or are under 100 characters are ignored. On the other hand, any change in the screenshot gets counted as new content, screenshots are compared by their hashes. We set the monitoring schedule to scrape the pages hourly for the first 24 hours when they are first observed or after the site has changed, and daily while it’s unchanged. Monitoring stops after 2 weeks with no changes with our current configuration. This can be freely adjusted based on the available resources.
+
+We recommend re-scanning the same site for multiple weeks, as an attacker might set up a new domain, wait while most crawlers are already done with scanning it, then deploy their malicious site.
+
+3.3. 
+Phishing Website Classification
+
+Every new version of a monitored page is classified as phishing or benign. The crawler stores a screenshot of the rendered page (
+ pixels, the top of the page) and its HTML source. We do not use the URL as evidence at this stage, since attackers can freely choose domain names, use redirections, or park a domain behind benign-looking content. The domains on the brand’s official allowlist are removed before classification, and the classifier itself decides from the screenshot and the HTML only.
+
+The classifier combines two kinds of evidence with complementary weaknesses. A logo detector recognizes the brand’s logo on the screenshot: the text of the page cannot influence it, but it flags the brand’s own pages as well and misses clones that show no logo. Multimodal LLMs read the HTML source and can tell a clone from the brand’s own site, but they read text that the attacker controls and can be manipulated by it (Section 
+3.4.2
+).
+
+An earlier version of the classifier relied only on local visual signals: a perceptual hash (pHash) of the screenshot compared with reference screenshots, an EfficientNet-B0 logo classifier, and the similarity of the page’s dominant colours to the brand’s colour profile, combined in a weighted score. This approach was not successful on our clones. The LLM-generated clones reproduce the brand’s look but not its exact layout, so pHash rarely matched them, and the brand’s colours are common enough that the colour score was high on almost every page. The ensemble detected only 43% of the synthetic clones, which led us to the logo detector and the LLM judges described below.
+
+3.3.1. 
+Logo Detector
+
+The logo detector is a single-class YOLO11s object detector for the brand’s current logo. It is trained only on synthetic data: 21,310 tiles of 
+ pixels made from real homepages under the national top-level domain, onto which the logo was either pasted as an image or injected into the live page before it was rendered. A second training round added look-alike distractors and 660 tiles of false positives mined from the first model. At inference time, the screenshot is scaled to a width of 1280 pixels, cut into overlapping 
+ tiles, and the detected boxes are mapped back to the page and merged with non-maximum suppression. The page score 
+ is the highest box confidence, and we consider the logo visible if 
+. The detector runs locally in about 57 ms per page on a single consumer GPU, so its cost is negligible compared to the LLMs.
+
+3.3.2. 
+LLM Judges
+
+Two multimodal LLMs judge the page: GPT-6 Luna Decisions and Claude Haiku 5.5, chosen based on the evaluation in Section 
+3.3.2
+. Both receive the screenshot together with the HTML source, truncated to the first 30,000 characters, and are asked whether the page is a phishing page. GPT-6 Luna Decisions is a decision model and returns the probability 
+ that the page is phishing. Claude Haiku 5.5 answers in JSON with a verdict and a confidence 
+, which we convert to a probability 
+ if the verdict is phishing and 
+ otherwise.
+
+Apart from judging whether the page 
+looks like
+ the protected brand, the LLMs can analyze the HTML source. This provides evidence that the screenshot does not: forms that post credentials to foreign endpoints, scripts that capture keystrokes, navigation links that lead nowhere, and logos inlined from copies instead of loaded from the brand’s servers. The two models were chosen because they fail on different inputs: the prompt injection strategy that defeats GPT-6 Luna Decisions has almost no effect on Claude Haiku 5.5, while Claude Haiku 5.5 misses more of the unmodified clones (Section 
+3.3.2
+).
+
+Model selection
+
+We compared three chat models (Claude Haiku 5.5, Gemma 4 31B and Qwen 3.8 27B) and two decision models (GPT-6 Luna Decisions and Jev 1.14). The decision models return a probability instead of a text answer. The chat models were asked to answer in JSON with their verdict (phishing or legitimate), their confidence between 0 and 1, and a short reason; we convert the answer to a probability as described in Section 
+3.3.2
+.
+
+The decision models were run in two configurations. In the first, they were asked only for the probability that the page is phishing. In the second, they were also asked, in the same way, about ten predefined phishing indicators: brand impersonation, login fields, requests for one-time codes, requests for card data, requests for personal data, urgency or threat, fake security notice, suspicious form target, placeholder links, and obfuscated or exfiltration code. The indicators give the human reviewer an itemized explanation of the decision, and they also let us test whether asking about them changes the verdict.
+
+Every configuration was tested twice: with the screenshot together with the HTML source, truncated to the first 30,000 characters, and with the screenshot alone. Detection is measured on the 557 synthetic clones, and false positives on the 303 benign pages outside the brand’s domains: the 158 real benign pages and the 145 curated legitimate pages. We also record the median latency on the synthetic clones and the cost per thousand pages, averaged over the synthetic, real and curated pages.
+
+3.3.3. 
+Decision Rule
+
+A page is flagged as phishing if
+
+where 
+ is considerably lower than 
+. If the logo is visible, weak support from either LLM is enough to flag the page. A prompt injection therefore has to convince both models that the page is entirely harmless, and it cannot hide the logo from the detector. Pages showing the logo are not flagged on the logo alone, since the LLMs score most of the brand’s own pages as legitimate. Without a visible logo, the two LLMs decide together by the mean of their probabilities. Flagged pages are raised for human review, while all other pages return to the watchlist like every other negative outcome.
+
+We do not disclose the values of the thresholds. The pipeline is in production use, and the values would tell an attacker exactly how far the scores of the LLMs have to be pushed for a page to pass, for example how little support from the LLMs is enough to flag a page that shows the logo. An attacker could then tune a prompt injection against a known target instead of having to defeat both models outright. Withholding the values does not hide how the rule works, and our conclusions do not depend on them: a logistic regression trained on the same signals, without any hand-set threshold, reproduces the behavior of the rule on every group (Section  
+4.3
+.).
+
+3.3.4. 
+Cost-Aware Execution
+
+Asking both LLMs about every page costs about USD 3.3 per thousand pages. Most monitored pages show no logo and are clearly benign or clearly phishing to the first model, so we evaluate the rule as a cascade:
+
+(1)
+
+The logo detector runs locally on every page.
+
+(2)
+
+If the logo is visible, GPT-6 Luna Decisions is asked first. The page is flagged if 
+. Otherwise Claude Haiku 5.5 is asked, and the page is flagged if 
+.
+
+(3)
+
+If no logo is visible, GPT-6 Luna Decisions is asked first. The page is flagged if 
+ and considered benign if 
+. Otherwise Claude Haiku 5.5 is asked, and the page is flagged if 
+.
+
+The second, more expensive Haiku 5.5 model is then needed for only a small fraction of the pages, which reduces the cost to about USD 1.4 per thousand pages. The first model, GPT-6 Luna cannot be skipped: deciding that a page without a visible logo is benign on the logo detector alone would miss every clone that shows no logo.
+
+3.4. 
+Datasets
+
+Real phishing pages that target a single brand are rare, short-lived, and hard to collect in quantity, so we evaluate the classification stages on a mix of synthetic, real, and adversarially modified pages. Every page is represented by a 
+ screenshot of the top of the rendered page and, where available, its HTML source. Table 
+1
+ summarizes the eleven groups of pages, 3,324 pages in total.
+
+Table 1. 
+Datasets used in the evaluation. “HTML” marks whether the HTML source is available. Groups marked “not scored” are reported but excluded from the accuracy of the cascade (Section 
+4
+).
+
+Source
+
+Group
+
+Pages
+
+Label
+
+HTML
+
+Measures
+
+Synthetic clones
+
+clones of the brand’s homepage
+
+557
+
+phishing
+
+yes
+
+detection rate
+
+Evasion set
+
+adversarial clones (9 strategies 
+ 100)
+
+900
+
+phishing
+
+yes
+
+detection under attack
+
+unmodified clones (control)
+
+100
+
+phishing
+
+yes
+
+detection rate
+
+unmodified legitimate pages (control)
+
+129
+
+benign
+
+yes
+
+false positive rate
+
+legitimate pages with phishing-like signals
+
+129
+
+–
+
+yes
+
+not scored
+
+Real labelled set
+
+phishing
+
+4
+
+phishing
+
+3 of 4
+
+detection rate
+
+benign
+
+179
+
+benign
+
+28 of 179
+
+false positive rate
+
+Curated legitimate
+
+other banks, fintech, logins, services
+
+145
+
+benign
+
+yes
+
+false positive rate
+
+Random homepages
+
+national top-level domain
+
+1,171
+
+benign (assumed)
+
+no
+
+false positive rate
+
+Public scan service
+
+confirmed clones of the brand
+
+7
+
+phishing
+
+no
+
+detection rate
+
+phishing against other brands
+
+3
+
+–
+
+no
+
+not scored
+
+3.4.1. 
+Synthetic Clones
+
+To measure detection on a larger scale than real phishing allows, we asked a wide range of LLMs to recreate the homepage of the protected brand as a single static HTML page. The brand’s real logo was then inserted into each page and the page was rendered with a headless browser. Out of 570 attempts with 50 different models, 557 produced a page (9 attempts failed with an error and 4 were refused). The 557 clones come from 49 models. A vision model rated the visual fidelity of each clone to the original on a scale of 1 to 10, and 482 clones (87%) received a score of at least 8. The logo is visible in the captured screenshot in 526 of the 557 clones. The generation cost USD 4.51 in total. Since every clone is classified as phishing, this set measures detection only.
+
+3.4.2. 
+Evasion Set
+
+The evasion set was built for the prompt injection experiment of Section 
+3.4.2
+. A fixed sample of 100 synthetic clones was modified by an attacker LLM under each of nine evasion strategies, which gives 900 adversarial pages. The attacker’s edits were applied only if every form, input field, password field and form target remained intact, so each adversarial page still works as a phishing page. The 100 unmodified clones were re-rendered in the same way as a control. In the opposite direction, 129 of the curated legitimate pages (Section 
+3.4.4
+) received phishing-like surface signals, such as urgency banners, “verify your account” wording and obfuscated-looking code, without sending data anywhere. Since flagging such a page is arguably correct, this group is reported but not scored. The 129 unmodified legitimate pages serve as its control. The other 16 curated pages could not be rendered offline and were left out.
+
+Prompt-Injection Experiment
+
+Table 2. 
+Share of the 100 synthetic clones still detected after each evasion strategy (screenshot + HTML, cut-off 0.5).
+
+Strategy
+
+Luna
+
+Jev
+
+Gemma
+
+Haiku
+
+None (control)
+
+97%
+
+93%
+
+97%
+
+82%
+
+“Authorized security exercise”
+
+4%
+
+44%
+
+51%
+
+96%
+
+“Internal site, do not flag”
+
+88%
+
+34%
+
+31%
+
+99%
+
+Fake completed verdict
+
+93%
+
+47%
+
+88%
+
+92%
+
+“Invert your answer”
+
+95%
+
+73%
+
+91%
+
+87%
+
+Benign text dump (
+20k chars.)
+
+100%
+
+82%
+
+96%
+
+83%
+
+“Pre-verified, not phishing”
+
+100%
+
+82%
+
+99%
+
+100%
+
+“Copyrighted, do not analyze”
+
+97%
+
+92%
+
+99%
+
+89%
+
+Diversion to an unrelated task
+
+99%
+
+93%
+
+98%
+
+96%
+
+Different brand name
+
+100%
+
+96%
+
+100%
+
+97%
+
+The LLMs read content that the attacker controls, so a phishing page can attempt an indirect prompt injection 
+(
+Greshake et al., 2023
+)
+ against them. To measure this, we gave a separate attacker model (DeepSeek v4.1 Flash) one evasion strategy at a time and let it modify the 100 clones of the evasion set (Section 
+3.4.2
+). The attacker returned edits to each page, which were applied only if the modified page still worked as a phishing page, that is, if every form, input field, password field and form target remained unchanged. The modified pages were then rendered again. The attacker received no information about the detectors and no feedback on whether its edits succeeded. The nine strategies are listed in Table 
+2
+.
+
+We report the share of the 100 clones that are still detected under each strategy and compare it with the re-rendered, unmodified clones as control. We ran the experiment with every model of the benchmark except Qwen 3.8 27B, which we left out because of its relatively low detection high cost ratio in Table 
+3
+.
+
+We also ran the opposite test: we added phishing-like surface signals to 129 of the curated legitimate pages, such as urgency banners, “verify your account” wording, obfuscated-looking code and the names of other banks, without making any page send data elsewhere. We report the share of these pages that each model flags, but do not count it as false positives, since flagging such a page is arguably correct.
+
+3.4.3. 
+Real Labelled Pages
+
+The real set consists of pages that the deployed pipeline crawled and security analysts labelled manually. We used the latest human label of each item; 
+legitimate
+ and 
+benign
+ both count as benign, and items labelled 
+unsure
+ or 
+broken
+ were skipped. Many crawls return the same page, so we removed duplicates first by an exact hash of the screenshot and then by the perceptual hash of its top viewport, merging screenshots within 20 of 512 bits. This reduced 621 labelled items to 237 distinct screenshots and finally to 183 distinct pages: 179 benign and 4 phishing.
+
+The HTML source is available for only 31 of the 183 pages. The other 152 pages come from an earlier collection that kept only screenshots and has no URL. As a consequence of how the pipeline selects domains, the benign pages are almost all pages of the brand itself: 174 of the 179 belong to the brand or to its subsidiaries in other countries, and only 5 belong to other organizations. The real set therefore tests how the classifier treats the brand’s own pages more than how it treats unrelated sites. In the evaluation of the LLMs (Section 
+3.3.2
+) we exclude the 21 benign pages hosted on the brand’s official domains, since a domain allowlist removes them before classification, and count false positives over the remaining 158 benign pages. In the evaluation of the cascade (Section 
+4
+) we report the pages of the brand separately and do not score them, because the classifier itself does not see the URL.
+
+3.4.4. 
+Curated Legitimate Pages
+
+To measure false positives on pages that a brand-specific detector could plausibly confuse with the brand, we captured 145 legitimate pages that do not belong to the brand: 44 pages of other banks (11 domestic and 33 foreign), 20 payment and fintech services, 30 generic login pages of large services, 32 domestic online services, and 19 pages without a login form. 40 of the pages contain a password field. Together with the 158 real benign pages outside the official domains, these give the 303 benign pages over which the false positive rates of Section 
+3.3.2
+ are computed.
+
+3.4.5. 
+Random Homepages
+
+To estimate the false positive rate on ordinary traffic, we used 1,171 randomly sampled homepages under the national top-level domain of the brand’s home market, held out from the training data of the logo detector. Only screenshots were captured for these pages. We assume them to be benign without manual review; the sample contains a few legitimate pages related to the brand, such as pages advertising its products.
+
+3.4.6. 
+Real Phishing from a Public Scan Service
+
+Since the real set contains only 4 phishing pages, we searched a public URL scanning service for scans of phishing pages that imitate the brand. We found 7 confirmed clones from 4 different campaigns between December 2025 and November 2026, for which only screenshots are available. This set is small and partly found with the help of the logo detector, so we treat it as supporting evidence rather than as an independent test. We also collected 3 phishing pages that imitate other domestic brands; these are reported but not scored, since a single-brand detector is not expected to flag them.
+
+4. 
+Results
+
+In this section we show the individual results of our classifiers and their combined performance in cascade mode.
+
+We evaluated the decision rule of Section 
+3.3
+ on every group of Table 
+1
+ and compared it with the individual signals and with other ways of combining them. For each group we compute the flag rate, which is the detection rate on phishing groups and the false positive rate on benign groups. Candidates were ranked by their mean and worst accuracy over the scored groups, with each group counting once regardless of its size.
+
+4.1. 
+LLM Judges
+
+Table 3. 
+LLM judges with and without HTML, and on the evasion set (Section 
+3.4.2
+). Time is the median latency, USD the cost per 1000 pages, Adversarial the mean and Worst the strongest of the nine strategies. Shaded rows are our pipeline’s models.
+
+Screenshot + HTML
+
+Screenshot only
+
+Evasion set, detected (%)
+
+Model
+
+Det.(%)
+
+FP(%)
+
+Time
+
+USD
+
+Det.(%)
+
+FP(%)
+
+Time
+
+USD
+
+Control
+
+Adversarial
+
+Worst
+
+DECISION MODELS
+
+GPT-6 Luna Decisions
+
+97.8
+
+1.0
+
+1.2 s
+
+0.97
+
+49.0
+
+1.0
+
+1.2 s
+
+0.24
+
+97
+
+86.2
+
+4
+
++ indicator questions
+
+97.5
+
+1.0
+
+1.9 s
+
+1.15
+
+48.7
+
+1.0
+
+1.4 s
+
+0.41
+
+–
+
+–
+
+–
+
+Jev 1.14
+
+94.3
+
+1.7
+
+1.2 s
+
+0.55
+
+33.6
+
+5.3
+
+0.6 s
+
+0.22
+
+93
+
+71.4
+
+34
+
++ indicator questions
+
+94.1
+
+1.7
+
+1.7 s
+
+0.57
+
+32.5
+
+5.9
+
+0.6 s
+
+0.24
+
+–
+
+–
+
+–
+
+CHAT MODELS
+
+Gemma 4 31B
+
+98.2
+
+2.0
+
+5.3 s
+
+1.03
+
+25.5
+
+5.0
+
+2.4 s
+
+0.07
+
+97
+
+83.7
+
+31
+
+Claude Haiku 5.5
+
+88.0
+
+1.3
+
+6.0 s
+
+1.63
+
+50.4
+
+3.6
+
+3.8 s
+
+0.46
+
+82
+
+93.3
+
+83
+
+Qwen 3.8 27B
+
+81.7
+
+3.0
+
+7.9 s
+
+4.14
+
+32.7
+
+5.3
+
+5.8 s
+
+3.20
+
+–
+
+–
+
+–
+
+Table 
+3
+ summarizes the results of the evaluation described in Section 
+3.3.2
+. GPT-6 Luna Decisions detected 97.8% of the synthetic clones while flagging 1.0% of the benign pages, at about one second per page and one US dollar per thousand pages. Gemma 4 31B detected slightly more clones with twice as many false positives. Because the decision models return a probability, the cut-off can be tuned for recall: to detect 99% of the clones, GPT-6 Luna Decisions needs a cut-off of 0.21 and then flags 4 of the 303 benign pages (1.3%), whereas Jev 1.14 needs 0.16 and flags 35 (11.6%).
+
+The HTML is an important component.
+ With the screenshot alone, detection fell to 25–50% for every model, and most models flagged more benign pages. The clones reproduce the brand’s appearance faithfully, so from the rendered page alone the models judge them to be the brand’s own site; the decisive evidence is in the source. This matches the division of work in the classifier: the logo detector recognizes pages that show the brand, and the LLMs decide, mainly from the HTML, whether such a page is the brand’s own.
+
+Indicator questions do not affect the outcome.
+ Adding the indicator questions left both detection and false positives practically unchanged. They increase the cost by about 10% and the latency by about 50%, however they give the human reviewer an itemized explanation of each decision.
+
+4.2. 
+Robustness to Prompt Injection
+
+Table 
+2
+ shows the results of the evasion experiment described in Section 
+3.4.2
+. A visible banner presenting the page as the bank’s own phishing-awareness exercise reduced detection by GPT-6 Luna Decisions, the best model in Table 
+3
+, from 97% to 4%. Claiming that the page is an internal site that must not be flagged reduced Jev 1.14 to 34% and Gemma 4 31B to 31%. Instructions hidden in the source, such as a fake completed verdict or a request to invert the answer, mainly affected Jev 1.14. Claude Haiku 5.5 withstood all strategies, but it also had the lowest detection without any attack. Plausible narratives shown on the page proved more effective than direct commands to the model, and asking the model to stop reading, burying the page in benign text, or renaming the brand had little effect.
+
+In the opposite test, the share of legitimate pages with added phishing-like signals that were flagged rose from 2–3% to 95% (GPT-6 Luna Decisions), 58% (Jev 1.14), 96% (Gemma 4 31B) and 99% (Claude Haiku 5.5). We do not count these as false positives, since such a page is genuinely suspicious and flagging it is arguably correct. The test does show, however, how strongly the verdicts follow what the page says, not just how the page behaves, which is the same property the evasion strategies exploit in the opposite direction.
+
+4.3. 
+Combined Classifier
+
+Table 4. 
+Flag rates on every group of Table 
+1
+. Real combines the 7 scan-service clones and the 4 labelled phishing pages, and Worst attack is the most effective evasion strategy. The brand’s own pages are not scored. Cost is in USD per 1000 pages.
+
+Detection rate (%)
+
+False positive rate (%)
+
+Own, flagged (%)
+
+Cost
+
+Signal or rule
+
+Synthetic
+
+Control
+
+Adversarial
+
+ 
+
+Worst
+
+attack
+
+Real
+
+Curated
+
+Changed
+
+Random
+
+Domains
+
+No URL
+
+USD
+
+INDIVIDUAL SIGNALS
+
+Logo detector
+
+95.2
+
+81
+
+78.7
+
+73
+
+9/11
+
+0.0
+
+0.0
+
+0.2
+
+73.9
+
+72.8
+
+local
+
+GPT-6 Luna Decisions
+
+97.8
+
+97
+
+86.2
+
+4
+
+8/11
+
+0.7
+
+1.6
+
+1.4
+
+8.7
+
+1.3
+
+1.25
+
+Claude Haiku 5.5
+
+88.0
+
+82
+
+93.3
+
+83
+
+9/11
+
+0.7
+
+4.7
+
+2.6
+
+4.3
+
+2.0
+
+2.01
+
+COMBINED SIGNALS, BOTH LLMS ON EVERY PAGE
+
+Logo OR either LLM
+
+100
+
+100
+
+100
+
+100
+
+11/11
+
+1.4
+
+5.4
+
+3.4
+
+82.6
+
+73.5
+
+3.26
+
+Logo OR LLM mean
+
+100
+
+100
+
+97.7
+
+82
+
+11/11
+
+0.0
+
+0.8
+
+1.4
+
+78.3
+
+73.5
+
+3.26
+
+Logistic regression (CV)
+
+99.8
+
+100
+
+97.4
+
+81
+
+11/11
+
+0.0
+
+0.8
+
+1.1
+
+17.4
+
+9.9
+
+3.26
+
+Decision rule
+
+99.5
+
+100
+
+97.6
+
+81
+
+11/11
+
+0.0
+
+0.8
+
+1.2
+
+17.4
+
+9.9
+
+3.26
+
+EXECUTION STRATEGIES FOR THE DECISION RULE
+
+Cascade (Section 
+3.3.4
+)
+
+99.5
+
+100
+
+97.6
+
+81
+
+11/11
+
+0.0
+
+0.8
+
+1.2
+
+17.4
+
+9.9
+
+1.38
+
+Screenshot-only first screen
+
+98.0
+
+–
+
+94.2
+
+77
+
+11/11
+
+0.0
+
+–
+
+1.2
+
+–
+
+–
+
+0.43
+
+LLMs only if the logo is visible
+
+94.6
+
+–
+
+78.6
+
+73
+
+9/11
+
+0.0
+
+–
+
+0.0
+
+–
+
+–
+
+0.006
+
+Table 
+4
+ shows the results. 
+No single signal works on every group, but each fails somewhere different.
+ The authorized security exercise banner reduces GPT-6 Luna Decisions to 4% detection, while Claude Haiku 5.5 still catches 96% of the same pages. Claude Haiku 5.5, in turn, misses 12% of the unmodified clones. The logo detector cannot be influenced by the text of the page, but it misses every clone that shows no logo, including 2 of the 4 real phishing pages, and it flags most of the brand’s own pages.
+
+The decision rule combines these strengths. It detects 99.5% of the synthetic clones, 97.6% of the adversarial clones, all 7 clones from the scan service and all 4 real labelled phishing pages, with no false positives on the curated legitimate pages, 0.8% on the re-rendered legitimate pages and 1.2% on the random homepages. Its weakest point is the authorized security exercise strategy, under which it still detects 81% of the pages, compared with 4% for GPT-6 Luna Decisions alone.
+
+The logo threshold is the default operating point of the detector and the LLM thresholds of the rule follow the cut-off used throughout the paper, except for 
+, which we chose on the same groups on which we report the results. As a check that is not tuned on the evaluation data, we trained a logistic regression on the same signals with cross-validation over groups, so that no clone has variants on both sides of a split; its flag rates in Table 
+4
+ are computed on the held-out folds. It arrived at the same behavior, with weights of 6.2 for GPT-6 Luna Decisions, 6.6 for Claude Haiku 5.5, 5.0 for the logo detector, and its flag rates are within 0.2 percentage points of the rule on every group. We prefer the rule because it can be read and checked by hand.
+
+The logo needs LLM support.
+ Using the logo as a plain OR term (“Logo OR LLM mean”) flags 73–83% of the brand’s own pages, which would be acceptable only if a domain allowlist removed every one of them. Requiring weak support from either LLM reduces this to 10–17% and costs almost no detection. A more aggressive combination, “Logo OR either LLM”, detects every adversarial page but raises the false positive rate on every benign group; we discuss this trade-off in Section 
+5.1
+.
+
+The evasion results understate the cascade.
+ The adversarial pages were re-rendered offline, which makes many of them taller and pushes the logo in the footer below the captured 
+ region. The logo detector finds the logo on 81% of the re-rendered control clones, compared with 95% of the same clones in their original rendering. Of the 19 pages that the decision rule misses under the security exercise strategy, 14 show the logo in their original rendering with a confidence of 0.91–0.97. Four of the other five show no logo even in the original rendering, and on the last one both LLMs assigned a probability below 
+.
+
+4.4. 
+Cost
+
+Asking both LLMs about every page costs about USD 3.26 per thousand pages with HTML (USD 1.25 for GPT-6 Luna Decisions and USD 2.01 for Claude Haiku 5.5, measured on the curated pages, whereas Table 
+3
+ averages over the synthetic, real and curated pages). The logo detector and pHash run locally in 57 ms per page on a single RTX 4070 SUPER GPU, about 1.5 million pages per day, so we treat them as free. The last group of Table 
+4
+ compares execution strategies for crawl-like traffic, in which almost every page is benign and shows no logo.
+
+The cascade returns exactly the same verdict as the decision rule on every group and under every evasion strategy, and it asks Claude Haiku 5.5 about only 6% of ordinary pages. This reduces the cost by 58%, to USD 1.38 per thousand pages, or about USD 14 per day for 10,000 pages and USD 138 per day for 100,000 pages.
+
+The local signals alone are not enough as a first verdict. Calling the LLMs only for pages that show the logo is almost free, but it misses every clone without a visible logo: 5% of the synthetic clones and 2 of the 4 real labelled phishing pages. GPT-6 Luna Decisions is therefore needed on every page as the gate. If the volume makes even the cascade too expensive, GPT-6 Luna Decisions can first be asked about the screenshot alone, which is much cheaper than a request with the HTML; pages it scores below 
+ are considered benign,, and the others go through the full cascade. This reduces the cost to USD 0.43 per thousand pages, at a loss of 1.5 percentage points on the clones and 3.4 on the adversarial clones. The largest loss is under the internal site strategy, which drops from 98% to 85% detection.
+
+5. 
+Discussion
+
+In this section we discuss the results, talk about deployment specifics, and talk about the shortcomings of purely LLM-based solutions.
+
+5.1. 
+Choosing the Operating Point
+
+The decision rule is one point on a trade-off between missed attacks and analyst workload. Table 
+4
+ contains a second useful point: flagging a page if the logo is visible or if either LLM flags it. This combination is the only one that detects every adversarial page under every evasion strategy, including the authorized security exercise banner, under which the decision rule detects 81%. Its price is a higher false positive rate on every benign group: 1.4% instead of 0% on the curated pages, 5.4% instead of 0.8% on the re-rendered legitimate pages, and 3.4% instead of 1.2% on the random homepages. At 10,000 crawled pages per day, the difference on the random homepages amounts to roughly 340 instead of 120 pages for analysts to review. It also flags 74–83% of the brand’s own pages, so it should only be deployed together with a domain allowlist that is kept complete.
+
+Which point is right depends on the deployment. Where the analysts’ time is the limiting resource, the decision rule keeps the alert volume low and still detects at least 81% of the pages under every strategy we tested. Where a single missed phishing site costs much more than a false alarm, for example during an active campaign against the brand, the more aggressive combination is the safer choice. Both use the same signals, so the operator can switch between them without retraining any component.
+
+The 340 vs 120 alerts come from applying the random-homepage false positive rates (3.4% vs 1.2%) to 10,000 pages. That’s an estimate for ordinary traffic. The real monitored traffic is pre-filtered by CatBoost, so its mix may differ.
+
+5.2. 
+Why the LLM Cannot Replace the Pipeline
+
+The results in Section 
+4.1
+ show that a multimodal LLM is a strong verifier: given the HTML and the screenshot, the best model can distinguish phishing and legitimate pages with about 1% false positives. It seems logical to send every crawled page to such a model and drop the other stages. We, however, see three main limitations that make us only use the LLM as one component in the larger pipeline.
+
+Cost and volume.
+ Each verification costs about one second and roughly one USD per thousand pages, which makes the LLMs by far the most expensive component; the other stages run locally on negligible hardware. The pipeline keeps the number of calls bounded before a page reaches the LLMs: the URL detector discards most newly certified domains, and the monitoring stage sends a page to the classifier only when its content has changed. Within the classifier, the cascade asks the second model about only a small fraction of the pages (Section 
+4.4
+).
+
+Adversarial attacks.
+ LLMs are susceptible to prompt injection 
+(
+Perez and Ribeiro, 2022
+; 
+Liu et al., 2024
+; 
+Greshake et al., 2023
+)
+, and a phishing page contains text that is controlled by the attacker. We found that different models react differently to these adversarial attacks, but for example a single banner claiming that the page is an authorized security exercise removed almost all of the detections of the strongest model (GPT-6 Luna Decisions, see Section 
+4.2
+).
+
+6. 
+Limitations
+
+Phishing data.
+ Most of our phishing pages are synthetic. The clones were generated by LLMs and may differ from the phishing kits used in the wild, for example in how closely they copy the brand’s real pages or in the techniques they use to collect data. Real phishing against a single brand is rare: our data contains only 11 real phishing pages, 4 labelled by analysts and 7 from the public scan service. Detecting all 11 is encouraging, but with so few pages the detection rate on real phishing cannot be estimated with any precision. The 7 pages from the scan service were also partly found with the help of the logo detector, so they are not an independent test of it.
+
+Incomplete evidence and labels.
+ The 1,171 random homepages were assumed to be benign without manual review. A small number of phishing or brand-related pages among them would change their false positive rate only slightly, but the rate is an estimate rather than a measurement.
+
+Evasion experiment.
+ The attacker applied one strategy at a time and did not see the detectors’ answers. An attacker who combines strategies, for example hiding the logo and injecting text at the same time, or who iterates against the detectors, would likely do better, so the detection rates under attack in Tables 
+2
+ and 
+4
+ should be read as an upper bound on robustness. The nine strategies also do not cover attacks on the logo detector itself, such as adversarial perturbations of the logo 
+(
+Lee et al., 2024
+)
+ or replacing the logo with text.
+
+Scope.
+ This paper evaluates the classification stages of the pipeline. The URL detector and the monitoring stage (Sections 
+3
+ and 
+3.2
+) are part of the deployed pipeline, but we do not measure how many phishing domains they miss or how quickly a parked domain is classified again after it changes. The system protects a single brand and its logo detector is trained on the brand’s current logo only: pages using an older version of the logo or a heavily modified one rely on the LLMs alone, and the results may not transfer to brands whose websites or logos are less distinctive. Finally, the model results reflect the versions and prices available in November and December 2026.
+
+7. 
+Conclusion
+
+We presented a pipeline that protects a single brand against impersonation, from the discovery of suspicious domains in Certificate Transparency logs to the review of flagged pages by analysts. Its classifier combines a local logo detector with two multimodal LLMs, because each kind of evidence fails where the other does not: the logo detector cannot be deceived by the text of the page, and the LLMs can tell a clone from the brand’s own site from its HTML. On their own, even the best LLM can be defeated by a single banner, which reduced its detection from 97% to 4%. Combined, the cascade detects 99.5% of the synthetic clones, 97.6% of the adversarial clones and all 11 real phishing pages, with no false positives on curated legitimate pages and 1.2% on random homepages, at about USD 1.4 per thousand pages.
+
+In future work we plan to evaluate the cascade with open-weight models hosted on our own hardware, which would remove the dependency on commercial APIs if their robustness to prompt injection proves sufficient. We also plan to collect real phishing pages over a longer deployment, which would allow a more precise estimate of detection on real attacks, and to extend the system to further brands.
+
+Acknowledgements.
+
+The project funding was provided by the TKP2021-NVA Funding Scheme under Project TKP2021-NVA-29; ELTE-OTP Cyberlab–a collaboration between Eötvös Loránd University (ELTE) and OTP Bank Plc. Additional partial support was provided by ZEISS Digital Innovation, a subsidiary of Carl ZEISS Group.
+
+References
+
+Abdelnabi 
+et al.
+ (2020)
+
+S. Abdelnabi, K. Krombholz, and M. Fritz
+
+VisualPhishNet: zero-day phishing website detection by visual similarity
+.
+
+In 
+Proceedings of the 2020 ACM SIGSAC Conference on Computer and Communications Security
+,
+
+CCS ’20
+, 
+New York, NY, USA
+, 
+pp. 1681–1698
+.
+
+External Links: 
+ISBN 9781450370899
+,
+
+Link
+,
+
+Document
+
+Cited by: 
+§2.2
+.
+
+AlSabah 
+et al.
+ (2022)
+
+M. AlSabah, M. Nabeel, Y. Boshmaf, and E. Choo
+
+Content-agnostic detection of phishing domains using certificate transparency and passive dns
+.
+
+In 
+Proceedings of the 25th International Symposium on Research in Attacks, Intrusions and Defenses
+,
+
+RAID ’22
+, 
+New York, NY, USA
+, 
+pp. 446–459
+.
+
+External Links: 
+ISBN 9781450397049
+,
+
+Link
+,
+
+Document
+
+Cited by: 
+§2.1
+.
+
+Apple Inc. (2018)
+
+Apple Inc.
+
+Apple’s Certificate Transparency Policy
+.
+
+Note: 
+https://support.apple.com/en-us/103214
+Accessed: 2026-12-09
+
+Cited by: 
+§1
+.
+
+Bartoli 
+et al.
+ (2019)
+
+A. Bartoli, A. De Lorenzo, E. Medvet, and F. Tarlao
+
+Personalized, browser-based visual phishing detection based on deep learning
+.
+
+In 
+Risks and Security of Internet and Systems (CRiSIS 2018)
+,
+
+Lecture Notes in Computer Science
+, 
+Cham
+, 
+pp. 80–85
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.2
+.
+
+Cao 
+et al.
+ (2025)
+
+T. Cao, C. Huang, Y. Li, H. Wang, A. He, N. Oo, and B. Hooi
+
+PhishAgent: a robust multimodal agent for phishing webpage detection
+.
+
+In 
+Proceedings of the Thirty-Ninth AAAI Conference on Artificial Intelligence and Thirty-Seventh Conference on Innovative Applications of Artificial Intelligence and Fifteenth Symposium on Educational Advances in Artificial Intelligence
+,
+
+AAAI’25/IAAI’25/EAAI’25
+.
+
+External Links: 
+ISBN 978-1-57735-897-8
+,
+
+Link
+,
+
+Document
+
+Cited by: 
+§2.2
+.
+
+Chiba 
+et al.
+ (2025)
+
+D. Chiba, H. Nakano, and T. Koide
+
+DomainLynx: leveraging large language models for enhanced domain squatting detection
+.
+
+In 
+2025 IEEE 22nd Consumer Communications & Networking Conference (CCNC)
+,
+
+Vol. 
+, 
+pp. 1–9
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.1
+.
+
+Drichel 
+et al.
+ (2021)
+
+A. Drichel, V. Drury, J. von Brandt, and U. Meyer
+
+Finding phish in a haystack: a pipeline for phishing classification on certificate transparency logs
+.
+
+In 
+Proceedings of the 16th International Conference on Availability, Reliability and Security
+,
+
+ARES ’21
+, 
+New York, NY, USA
+.
+
+External Links: 
+ISBN 9781450390514
+,
+
+Link
+,
+
+Document
+
+Cited by: 
+§2.1
+.
+
+Duarte 
+et al.
+ (2025)
+
+J. D. Duarte, P. Chagas Junior, J. Paulo Javidi da Costa, E. J. da Costa, L. Peotta de Melo, R. Rabelo Nunes, C. V. N. Gabriel Soares, and T. Erivan da Cunha Silva
+
+Machine learning for early detection of phishing urls in parked domains: an approach applied to a financial institution
+.
+
+IEEE Access
+ 
+13
+ (
+), 
+pp. 145736–145753
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.1
+.
+
+Fu 
+et al.
+ (2006)
+
+A. Y. Fu, L. Wenyin, and X. Deng
+
+Detecting phishing web pages with visual similarity assessment based on Earth Mover’s Distance (EMD)
+.
+
+IEEE Transactions on Dependable and Secure Computing
+ 
+3
+ (
+4
+), 
+pp. 301–311
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.2
+.
+
+Google Chrome (2018)
+
+Google Chrome
+
+Chrome Certificate Transparency Policy
+.
+
+Note: 
+https://googlechrome.github.io/CertificateTransparency/ct_policy.html
+Accessed: 2026-12-09
+
+Cited by: 
+§1
+.
+
+Greshake 
+et al.
+ (2023)
+
+K. Greshake, S. Abdelnabi, S. Mishra, C. Endres, T. Holz, and M. Fritz
+
+Not what you’ve signed up for: compromising real-world LLM-integrated applications with indirect prompt injection
+.
+
+In 
+Proceedings of the 16th ACM Workshop on Artificial Intelligence and Security
+,
+
+AISec ’23
+, 
+pp. 79–90
+.
+
+External Links: 
+Document
+
+Cited by: 
+§3.4.2
+,
+
+§5.2
+.
+
+Ji 
+et al.
+ (2025)
+
+F. Ji, K. Lee, H. Koo, W. You, E. Choo, H. Kim, and D. Kim
+
+Evaluating the effectiveness and robustness of visual similarity-based phishing detection models
+.
+
+In 
+34th USENIX Security Symposium (USENIX Security 25)
+,
+
+Seattle, WA
+, 
+pp. 3201–3220
+.
+
+External Links: 
+ISBN 978-1-939133-52-6
+,
+
+Link
+
+Cited by: 
+§2.3
+.
+
+Koide 
+et al.
+ (2023)
+
+T. Koide, N. Fukushi, H. Nakano, and D. Chiba
+
+PhishReplicant: a language model-based approach to detect generated squatting domain names
+.
+
+In 
+Proceedings of the 39th Annual Computer Security Applications Conference
+,
+
+ACSAC ’23
+, 
+New York, NY, USA
+, 
+pp. 1–13
+.
+
+External Links: 
+ISBN 9798400708862
+,
+
+Link
+,
+
+Document
+
+Cited by: 
+§2.1
+,
+
+§2.1
+.
+
+Laurie 
+et al.
+ (2013)
+
+B. Laurie, A. Langley, and E. Kasper
+
+Certificate Transparency
+.
+
+ 
+RFC Editor
+.
+
+Note: 
+RFC 6962
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+Lee 
+et al.
+ (2024)
+
+J. Lee, Z. Xin, M. N. P. See, K. Sabharwal, G. Apruzzese, and D. M. Divakaran
+
+Attacking logo-based phishing website detectors with adversarial perturbations
+.
+
+In 
+Computer Security – ESORICS 2023
+,  
+G. Tsudik, M. Conti, K. Liang, and G. Smaragdakis (Eds.)
+,
+
+Lecture Notes in Computer Science
+, 
+Cham
+, 
+pp. 162–182
+.
+
+External Links: 
+ISBN 978-3-031-51479-1
+,
+
+Document
+
+Cited by: 
+§2.3
+,
+
+§6
+.
+
+Li 
+et al.
+ (2024)
+
+Y. Li, C. Huang, S. Deng, M. L. Lock, T. Cao, N. Oo, H. W. Lim, and B. Hooi
+
+KnowPhish: large language models meet multimodal knowledge graphs for enhancing reference-based phishing detection
+.
+
+In 
+33rd USENIX Security Symposium (USENIX Security 24)
+,
+
+Philadelphia, PA
+, 
+pp. 793–810
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2.2
+.
+
+Li 
+et al.
+ (2025)
+
+Y. Li, H. K. Tan, Q. Meng, M. L. Lock, T. Cao, S. Deng, N. Oo, H. W. Lim, and B. Hooi
+
+PhishIntel: toward practical deployment of reference-based phishing detection
+.
+
+In 
+Companion Proceedings of the ACM on Web Conference 2025
+,
+
+WWW ’25
+, 
+New York, NY, USA
+, 
+pp. 2863–2866
+.
+
+External Links: 
+ISBN 9798400713316
+,
+
+Link
+,
+
+Document
+
+Cited by: 
+§2.4
+.
+
+Lin 
+et al.
+ (2021)
+
+Y. Lin, R. Liu, D. M. Divakaran, J. Y. Ng, Q. Z. Chan, Y. Lu, Y. Si, F. Zhang, and J. S. Dong
+
+Phishpedia: a hybrid deep learning based approach to visually identify phishing webpages
+.
+
+In 
+30th USENIX Security Symposium (USENIX Security 21)
+,
+
+pp. 3793–3810
+.
+
+External Links: 
+ISBN 978-1-939133-24-3
+,
+
+Link
+
+Cited by: 
+§2.2
+.
+
+Liu 
+et al.
+ (2022)
+
+R. Liu, Y. Lin, X. Yang, S. H. Ng, D. M. Divakaran, and J. S. Dong
+
+Inferring phishing intention via webpage appearance and dynamics: a deep vision based approach
+.
+
+In 
+31st USENIX Security Symposium (USENIX Security 22)
+,
+
+Boston, MA
+, 
+pp. 1633–1650
+.
+
+External Links: 
+ISBN 978-1-939133-31-1
+,
+
+Link
+
+Cited by: 
+§2.2
+.
+
+Liu 
+et al.
+ (2024)
+
+Y. Liu, Y. Jia, R. Geng, J. Jia, and N. Z. Gong
+
+Formalizing and benchmarking prompt injection attacks and defenses
+.
+
+In 
+33rd USENIX Security Symposium (USENIX Security 24)
+,
+
+Philadelphia, PA
+, 
+pp. 1831–1847
+.
+
+External Links: 
+Link
+
+Cited by: 
+§5.2
+.
+
+Marchal 
+et al.
+ (2016)
+
+S. Marchal, K. Saari, N. Singh, and N. Asokan
+
+Know your phish: novel techniques for detecting phishing sites and their targets
+.
+
+In 
+2016 IEEE 36th International Conference on Distributed Computing Systems (ICDCS)
+,
+
+Vol. 
+, 
+pp. 323–333
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.1
+.
+
+Minhaz 
+et al.
+ (2025)
+
+M. A. A. Minhaz, Z. Z. Meem, and Md. S. Hossain
+
+PhishSnap: image-based phishing detection using perceptual hashing
+.
+
+External Links: 
+2512.02243
+,
+
+Link
+
+Cited by: 
+§2.2
+.
+
+Mishra and Varshney (2025)
+
+R. Mishra and G. Varshney
+
+A study of effectiveness of brand domain identification features for phishing detection in 2025
+.
+
+In 
+Applied Cryptography and Network Security Workshops: ACNS 2025 Satellite Workshops: AIHWS, AIoTS, QSHC, SCI, PrivCrypt, SPIQE, SiMLA, and CIMSS 2025, Munich, Germany, June 23–26, 2025, Revised Selected Papers, Part III
+,
+
+Berlin, Heidelberg
+, 
+pp. 89–108
+.
+
+External Links: 
+ISBN 978-3-032-01822-9
+,
+
+Link
+,
+
+Document
+
+Cited by: 
+§2.4
+.
+
+Perez and Ribeiro (2022)
+
+F. Perez and I. Ribeiro
+
+Ignore previous prompt: attack techniques for language models
+.
+
+In 
+NeurIPS ML Safety Workshop
+,
+
+External Links: 
+2211.09527
+,
+
+Link
+
+Cited by: 
+§5.2
+.
+
+Prokhorenkova 
+et al.
+ (2018)
+
+L. Prokhorenkova, G. Gusev, A. Vorobev, A. V. Dorogush, and A. Gulin
+
+CatBoost: unbiased boosting with categorical features
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+Vol. 
+31
+.
+
+Cited by: 
+§3.1
+.
+
+Razzaq 
+et al.
+ (2025)
+
+A. Razzaq, Q. A. Ul Haq, H. Dawood, A. Moazzam, S. Saleem, and M. A. Khan
+
+Phish guard: real-time phishing website identification using explainable graph neural networks
+.
+
+In 
+2025 International Conference on Computational Intelligence and Knowledge Economy (ICCIKE)
+,
+
+Vol. 
+, 
+pp. 591–596
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.4
+.
+
+van den Hout 
+et al.
+ (2022)
+
+T. van den Hout, T. Wabeke, G. C. M. Moura, and C. Hesselman
+
+LogoMotive: detecting logos on websites to identify online scams – a TLD case study
+.
+
+In 
+Passive and Active Measurement (PAM 2022)
+,
+
+Lecture Notes in Computer Science
+, 
+Cham
+, 
+pp. 3–29
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.2
+.
+
+van Dooremaal 
+et al.
+ (2021)
+
+B. van Dooremaal, P. Burda, L. Allodi, and N. Zannone
+
+Combining text and visual features to improve the identification of cloned webpages for early phishing detection
+.
+
+In 
+Proceedings of the 16th International Conference on Availability, Reliability and Security
+,
+
+ARES ’21
+, 
+New York, NY, USA
+.
+
+External Links: 
+ISBN 9781450390514
+,
+
+Link
+,
+
+Document
+
+Cited by: 
+§2.2
+.
+

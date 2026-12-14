@@ -1,0 +1,4478 @@
+CyPRESS: Efficient and Robust Anomaly Detection for Industrial Control Systems with Structurally Sparse Representations
+https://arxiv.org/abs/2612.18867
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+CyPRESS: Efficient and Robust Anomaly Detection for Industrial Control Systems with Structurally Sparse Representations
+
+Clement Fung
+2
+2
+
+2
+
+              
+              
+              
+            Work completed while at Carnegie Mellon University.
+
+University of Maryland, Baltimore County
+
+ and 
+
+Alessandro Erba
+
+KASTEL Security Research Labs,
+
+Karlsruhe Institute of Technology
+
+ and 
+
+Christian Wressnegger
+
+KASTEL Security Research Labs,
+
+Karlsruhe Institute of Technology
+
+ and 
+
+Lujo Bauer
+
+Carnegie Mellon University
+
+Abstract
+
+To detect and prevent harmful behaviors in industrial control systems (ICS),
+researchers have proposed several machine-learning-based approaches that detect anomalies in time-series process data.
+Often these approaches use fully-connected neural networks, which are effective for detection
+but are inefficient, difficult to interpret, and susceptible to evasion attacks.
+To overcome these problems, we propose CyPRESS, a novel machine-learning-based approach
+that trains structurally sparse representations of ICS processes.
+Compared to fully-connected neural networks, CyPRESS requires far fewer parameters (i.e., sparse)
+and only trains parameters for pre-specified inter-feature relationships (i.e., structured).
+In an evaluation across three ICS, we compare CyPRESS to fully-connected neural networks and show that it (i) provides similar detection performance with far smaller models (e.g., 1000
+ smaller),
+(ii) improves anomaly attribution (e.g., 50% more accurate at identifying manipulated components),
+and (iii) is more robust to evasion attacks (e.g., resists 75% more evasion attempts).
+
+1 
+Introduction
+
+Industrial control systems (ICS) monitor and govern critical infrastructure,
+such as power grids, water treatment systems, and manufacturing plants.
+Attacks on ICS can cause widespread damage and harm, as evidenced by
+incidents across several industries and locations 
+[
+44
+, 
+54
+]
+.
+
+To protect ICS, process-level monitoring systems
+can help detect and mitigate anomalies in industrial processes 
+[
+19
+]
+.
+Researchers have proposed different types of anomaly-detection approaches,
+such as those based on rules 
+[
+60
+]
+,
+invariants 
+[
+2
+, 
+16
+, 
+28
+]
+, and
+machine learning (ML) 
+[
+4
+, 
+25
+, 
+61
+, 
+17
+]
+.
+Amongst the family of ML-based approaches proposed in prior work,
+neural networks (NNs) are most popular, with several prior works
+focusing on optimizing NNs (e.g., CNNs, RNNs, and LSTMs) for the most accurate detection of ICS anomalies 
+[
+17
+, 
+30
+, 
+42
+, 
+22
+, 
+29
+, 
+33
+, 
+53
+, 
+34
+]
+.
+
+However, accurate detection alone is not sufficient for adoption in practice;
+ICS are often computationally constrained and operate under stringent timing requirements 
+[
+19
+, 
+6
+, 
+37
+, 
+46
+]
+, so anomaly-detection models must be sufficiently efficient for operators to deploy and use them in ICS 
+[
+8
+, 
+9
+, 
+47
+]
+.
+Furthermore, ICS operators require explanations that help support timely responses to ML-predicted anomalies, yet predictions from NNs are challenging to explain 
+[
+19
+, 
+18
+]
+.
+
+Towards more efficient and explainable ICS anomaly-detection models,
+we propose 
+CyPRESS
+ (Cyber-Physical REpresentations with Sparse Structures): a novel ML-based approach for training structurally sparse ML models of ICS processes.
+We observe that ICS processes are governed by well-structured physical and logical relationships between sensors and actuators, but NNs represent these relationships with fully connected layers, which are prone to learning spurious relationships between sensors and actuators that are not semantically related but exhibit learnable patterns in process data 
+[
+40
+, 
+64
+]
+.
+In contrast, 
+CyPRESS
+ trains graph convolution layers that are specifically designed to represent the physical, logical, and temporal relationships inherent to ICS.
+We empirically show that 
+CyPRESS
+ learns fewer spurious relationships from process data, and we hypothesize that reducing the tendency of models to learn spurious relationships makes them more efficient, interpretable, and robust.
+
+In an evaluation across three ICS, we compare 
+CyPRESS
+ with CNNs, RNNs, and LSTMs, and find that 
+CyPRESS
+ (i) provides similar detection accuracy with several orders of magnitude greater efficiency (e.g., models that are 
+1000
+ smaller and faster),
+(ii) can be used to attribute anomalies to attacker-manipulated sensors or actuators up to 50% more accurately,
+and (ii) can resist up to 75% more evasion attacks.
+
+Our contributions are as follows:
+
+•
+
+We demonstrate that models with fully connected layers often learn spurious relationships from ICS process data, hurting their interpretability and robustness. In response, we propose 
+CyPRESS
+, a novel approach for training structurally sparse ML models from ICS process data.
+
+•
+
+We show that 
+CyPRESS
+ is efficient: it produces models that are 
+1000
+ faster and smaller than the best-performing NNs, but with similar detection performance.
+
+•
+
+We show that 
+CyPRESS
+ resists up to 75% more evasion attacks and can produce attributions that are up to 50% more accurate than the best-performing NNs.
+
+The rest of our paper is structured as follows:
+In 
+Sec. 
+2
+, we provide background in ICS, data-driven defenses for ICS, and models used for ICS anomaly detection.
+In 
+Sec. 
+3
+, we describe our design of 
+CyPRESS
+, followed by implementation details for evaluation in 
+Sec. 
+4
+.
+In 
+Sec. 
+5
+, we compare 
+CyPRESS
+ to baseline models for detection, attribution, and robustness.
+Finally, in 
+Sec. 
+6
+, we discuss the limitations of 
+CyPRESS
+ and opportunities for future work.
+
+Figure 1
+: 
+An overview of an ICS and the threat models we consider: attacks at the sensor level (#1), attacks at the PLC level (#2) and attacks that assume knowledge of the anomaly-detection model (#3).
+
+2 
+ICS attacks and data-driven defenses
+
+We first cover background in ICS (
+Sec. 
+2.1
+) and attacks on them (
+Sec. 
+2.2
+).
+Next, we cover methods for defending ICS through anomaly detection (
+Sec. 
+2.3
+) and attribution (
+Sec. 
+2.4
+).
+Then, we cover methods used in prior work for evading ICS anomaly detection with stealthy attack strategies (
+Sec. 
+2.5
+).
+Finally, we review the ML models commonly used for ICS anomaly detection and describe their tendency to learn harmful, spurious correlations found in ICS process data (
+Sec. 
+2.6
+).
+
+2.1 
+ICS background
+
+ICS are composed of interconnected devices, such as sensors, actuators, programmable logic controllers (PLCs), and supervisory control and data acquisition systems (SCADA) 
+[
+52
+]
+ (shown in 
+Fig. 
+1
+).
+To monitor and control physical processes, ICS read process values from sensors, compute low-level control logic in PLCs, compute high-level supervisory logic (such as anomaly detection) in SCADA, and send control commands to actuators.
+ICS are often organized into decentralized, hierarchical structures 
+[
+52
+, 
+51
+]
+: a relevant set of sensors and actuators for a single subprocess are often grouped and controlled by a single PLC; and the outputs from multiple PLCs are often aggregated into a SCADA system.
+Prior work has found that, due to this level of decentralization, centralized locations for data and compute may not be available in ICS environments, which may make it infeasible to train and deploy large neural networks 
+[
+19
+, 
+9
+, 
+47
+]
+.
+
+2.2 
+Attacking ICS
+
+As shown in 
+Fig. 
+1
+, attackers can gain access to various parts of an ICS
+and manipulate sensor readings and control commands to interfere with the physical process and cause harm.
+ICS use control logic to maintain process stability and mitigate sudden process shifts 
+[
+19
+, 
+6
+, 
+50
+]
+,
+so prior work has developed strategies to attack ICS with manipulations that bypass such control logic 
+[
+20
+, 
+24
+, 
+36
+]
+.
+To de-stabilize an ICS process, attackers can succeed with only a limited amount of access 
+[
+7
+]
+,
+such as by manipulating the process values from a single sensor or actuator (as shown by 
+1
+)
+or from a small subset of sensors and actuators (e.g., those that interact with one PLC, as shown by 
+2
+).
+Prior work has further shown that, with black-box access to the anomaly-detection model (as shown by 
+3
+),
+attackers can craft stealthy manipulations that evade detection 
+[
+12
+, 
+13
+, 
+14
+]
+.
+In this work, we design models to detect such manipulations on ICS and evaluate their performance against
+attacks from all three threat models (i.e., 
+1
+, 
+2
+, and 
+3
+), described in further detail in 
+Sec. 
+4.1
+.
+
+2.3 
+Detecting anomalies in ICS
+
+To detect harmful states in ICS process data, researchers have proposed a variety of anomaly-detection approaches.
+
+One type of approach uses rule sets or invariants to represent conditions in ICS process data that must hold during normal operation, which are then used for anomaly detection 
+[
+2
+, 
+16
+, 
+56
+, 
+39
+]
+.
+These approaches often require extensive domain knowledge and can only cover a precise set of anomalous behavior, which makes them easy to evade 
+[
+15
+]
+.
+Another type of approach trains an ML model of benign process operations:
+These models can be based on process-level equations 
+[
+60
+, 
+25
+, 
+61
+, 
+7
+, 
+21
+]
+, clustering 
+[
+4
+]
+,
+neural networks 
+[
+17
+, 
+42
+, 
+38
+]
+, or graph structures 
+[
+10
+, 
+26
+, 
+63
+]
+.
+Prior works have found that simpler approaches, such as small neural networks or process-level equations, can achieve detection results
+that are on par with approaches that rely on larger and more complex neural-network models 
+[
+60
+, 
+17
+]
+.
+
+CyPRESS
+, our proposed approach, combines patterns learned from ICS process data
+with domain knowledge through a lightweight specification process (e.g., specifying which features serve as input and output to a PLC), as described in 
+Sec. 
+3
+.
+As a result, 
+CyPRESS
+ learns representations from process data that are more sparse and structured compared to neural networks with fully connected layers.
+
+2.4 
+Attributing the sources of ICS anomalies
+
+Mitigating harmful anomalies in ICS requires real-time diagnosis, action, and coordination by human operators,
+who prefer that anomaly detection models produce outputs that are understandable and actionable 
+[
+19
+, 
+61
+, 
+18
+]
+.
+To achieve this, previous work has explored two types of approaches for explaining detected ICS anomalies:
+(i) using various attribution methods to generate scores from ML models that explain which input features are the cause of an anomaly 
+[
+18
+, 
+3
+, 
+27
+]
+,
+or (ii) training ML models that are inherently interpretable 
+[
+61
+, 
+10
+, 
+26
+]
+.
+
+CyPRESS
+ can be used for both types of explanations;
+we show in 
+Sec. 
+5.2
+  that 
+CyPRESS
+ is more accurate than neural networks at identifying manipulated components in ICS attacks,
+and we illustrate in 
+Sec. 
+6
+  how 
+CyPRESS
+’s internal representations can be extracted into process-level equations for operator interpretation.
+
+2.5 
+Evading ICS anomaly detection
+
+Another strategy for attacking ICS involves using stealthy manipulations to evade anomaly detection models.
+Previous work has demonstrated that an attacker can craft stealthy manipulations on process data
+to conceal attack behavior and mislead anomaly detection models,
+even in cases where anomaly-detection performance is otherwise strong 
+[
+12
+, 
+13
+, 
+14
+, 
+15
+, 
+35
+, 
+65
+]
+.
+One strategy for bypassing anomaly detection is to send auxiliary data to the anomaly-detection model while the attack is performed.
+For example, an attacker can perform a replay attack that sends a stale trace of benign data to the anomaly-detection model
+while sending a harm-inducing manipulation to the control logic, bypassing detection 
+[
+14
+]
+.
+Another strategy explicitly uses access to the anomaly-detection model (i.e., 
+3
+ in 
+Fig. 
+1
+);
+to perform these attacks, attackers can iteratively query the anomaly detection model
+to craft manipulations that explicitly bypass detection 
+[
+13
+]
+.
+In doing so, an attacker manipulates features auxiliary to the attack while reducing the model’s predicted anomaly score.
+
+In this work, we empirically demonstrate how evasion attacks can leverage learned spurious relationships by manipulating features that are unrelated to the attack but affect a model’s prediction.
+We design 
+CyPRESS
+ to reduce the likelihood of learning such spurious relationships and demonstrate in 
+Sec. 
+5.3
+  that,
+compared to neural networks with fully connected layers, 
+CyPRESS
+ is less susceptible to evasion attacks.
+
+2.6 
+Models used for ICS anomaly detection
+
+Table 1: 
+ML models used in prior work for ICS anomaly detection,
+and how they connect input features across time and between sensors and actuators.
+
+CyPRESS
+ is the only model that strictly enforces pre-defined constraints between all types of inter-feature connections.
+
+ 
+
+Connections
+
+across
+
+timesteps
+
+ 
+
+Connections
+
+between
+
+devices
+
+FC-DNN 
+[
+1
+]
+
+Fully connected
+
+Fully connected
+
+ 
+
+CNN 
+[
+30
+]
+
+RNN 
+[
+33
+]
+
+LSTM 
+[
+42
+]
+
+ 
+
+Pre-defined
+
+constraints
+
+Fully connected
+
+ 
+
+GDN 
+[
+10
+]
+
+FSN 
+[
+26
+]
+
+PGRGAT 
+[
+63
+]
+
+ 
+
+Pre-defined
+
+constraints
+
+ 
+
+Fully connected
+
+with dynamic
+
+edge pruning
+
+ 
+
+CyPRESS
+ (ours)
+
+ 
+
+Pre-defined
+
+constraints
+
+ 
+
+Pre-defined
+
+constraints
+
+In this section, we describe ML models used in prior work for ICS anomaly detection,
+focusing on how they connect input features to forecasted output values.
+We also empirically validate the tendency for these models to learn spurious relationships from training data, revealing their incongruence with the structured nature of ICS operations.
+
+ML models for ICS anomaly detection use a 
+-by-
+ input of process data that contains
+the values of all 
+ sensors and actuators for the past 
+ timesteps.
+To perform inference on this two-dimensional, 
+-by-
+ input, ML models use learned weights that represent inter-feature connections 
+between components
+ (i.e., connections between sensors and actuators in 
+ dimension) and 
+across time
+ (i.e., connections between timesteps in 
+ dimension).
+
+Fully connected neural networks.
+
+A fully connected deep neural network (FC-DNN) connects all input features to all internal feature representations at each layer, learning weights for all connections 
+[
+1
+]
+.
+Thus, spurious correlations in the training data can lead to these models learning relationships between features that are not semantically closely related.
+
+Time-series forecasting models.
+
+Several time-series forecasting models have been proposed for detecting ICS anomalies in time-series process data.
+CNNs use convolutional kernels to structure temporal relationships
+by only connecting and learning weights between neighboring timesteps 
+[
+30
+]
+.
+Models based on recurrent units (RNNs) and long-short-term-memory units (LSTMs) enforce similar types of connections across time 
+[
+42
+, 
+33
+]
+,
+with increased capacity for long-term connections.
+Although CNNs, RNNs, and LSTMs provide temporal structure between features,
+their connections between components are fully connected.
+We evaluate CNNs, RNNs, and LSTMs as a baseline in this work.
+
+Graph neural networks.
+
+Building on top of time-series forecasting models, a variety prior work uses graph neural networks to add sparsity between components 
+[
+10
+, 
+26
+, 
+63
+]
+.
+GDNs and FSNs can limit connections between components to the top-
+ weights in a trained graph attention layer 
+[
+10
+, 
+26
+]
+,
+and PGRGAT uses a pre-defined adjacency matrix to regularize to prune connections between components 
+[
+63
+]
+.
+These models use fully connected layers as a part of their structure or in their initialization before pruning,
+so although their learned connections between components can be sparse, they are unstructured and all potential connections between components can be learned.
+In this work, we compare 
+CyPRESS
+ to GDN and FSN by using their publicly available code
+implementations
+1
+1
+
+1
+
+                
+                
+                
+              We do not evaluate against PGRGAT because there is no public code implementation available.
+.
+
+Spurious relationships in ML models.
+
+As shown in 
+Table 
+1
+, no ML model used in prior work uses structured connections between all types of input features.
+To empirically validate the presence of learned spurious relationships, we perform a series of counterfactual tests on a set of ML models trained on ICS process data;
+the details of these tests and their detailed results can be found in Appendix 
+A
+.
+Overall, we find that, 
+when any input value is perturbed for a FSN, CNN, RNN, or LSTM, all of their forecasted output values change
+.
+As a result, any attacker-induced manipulation on an ICS
+causes a wide range of anomaly scores across features, which introduces difficulty when attributing anomalies and maintaining detection robustness in particular.
+
+Although spurious relationships between features are found in ICS process data,
+ICS processes are highly structured by physics and control logic 
+[
+19
+, 
+37
+, 
+52
+]
+.
+We therefore argue that we need ML models for ICS that are less prone
+to learning spurious correlations in process data
+and instead focus on learning ICS-relevant connections between features.
+
+3 
+CyPRESS
+: Cyber-Physical Representations with Sparse Structures
+
+In this section, we describe 
+CyPRESS
+ (Cyber-Physical REpresentations with Sparse Structures),
+a novel, ML-based approach for ICS anomaly detection.
+First, in 
+Sec. 
+3.1
+, we describe the key design insight of 
+CyPRESS
+:
+fully connected layers lead to learning spurious relationships, and using structured graph convolutions helps avoid this pitfall.
+Next, in 
+Sec. 
+3.2
+, we describe how we derive the structure of these graph convolutions with a variety of lightweight, automated methods.
+Finally, in 
+Sec. 
+3.3
+, we describe how to train 
+CyPRESS
+ with benign process data.
+
+Fig. 
+2
+ shows an overview of these processes.
+
+3.1 
+Key design insight
+
+As described in 
+Sec. 
+2.6
+, ML models currently used for ICS anomaly detection commonly have so many connections between inputs and outputs
+that they are prone to learning spurious, incorrect relationships based on accidental correlations in training data.
+We argue that using much more sparsely connected models can avoid that pitfall, and that by relying on
+automated and lightweight specifications based on the ICS, it is possible to design these sparse models to learn meaningful representations and produce high accuracy.
+
+To enable this model design, 
+CyPRESS
+ uses structurally sparse representations that are based on spatial, temporal, and statistical relationships in ICS.
+
+CyPRESS
+ 
+only
+ uses graph convolution layers and avoids any use of fully connected layers,
+so every process-value output predicted by 
+CyPRESS
+ is 
+only
+ influenced by a pre-defined set of process-value inputs.
+Using the same counterfactual test procedure described in 
+Sec. 
+2.6
+,
+we find that output-value changes from 
+CyPRESS
+ are sparser and better aligned with manipulated input features, suggesting fewer learned spurious relationships.
+
+Using structurally sparse models bring additional benefits compared to ML models based on fully connected layers:
+First, because these models are sparse, they use far fewer model parameters and are more efficient, making them a better fit for resource-constrained ICS environments 
+[
+37
+, 
+46
+]
+; in 
+Sec. 
+5.1
+, we describe our deployment of 
+CyPRESS
+ on resource-constrained devices and demonstrate its efficiency for anomaly detection.
+Second, because these models are trained to focus on ICS-relevant relationships, they are more explainable and robust, matching operator preferences 
+[
+19
+]
+;
+we show that 
+CyPRESS
+ produces more accurate attributions in 
+Sec. 
+5.2
+  and is less susceptible to evasion attacks in 
+Sec. 
+5.3
+.
+
+Figure 2
+: 
+An illustration of how 
+CyPRESS
+ can be specified for the SWaT system.
+We first specify sets of learnable inter-feature connections using light-weight system information, such as the inputs and outputs of each PLC (described in 
+Sec. 
+3.2
+).
+We then these sets to guide which connections in 
+CyPRESS
+ can be trained from benign process data (described in 
+Sec. 
+3.3
+).
+
+CyPRESS
+ uses the same training data as the ML models used in prior work, but specified information constrains which inter-feature connections are learned.
+
+3.2 
+Specifying sets of inter-feature connections
+
+In this section, we describe a variety of methods for specifying how input features are connected in 
+CyPRESS
+. These methods are either (i) completely automatic and only require access to the same data necessary for model training or
+(ii) are lightweight, such as identifying functional groups of features (e.g., all the features that correspond to the devices managed by a single PLC),
+which is often evident in documentation 
+[
+5
+, 
+23
+, 
+41
+]
+.
+
+As input, 
+CyPRESS
+ uses the process values from 
+ components across 
+ timesteps.
+To perform graph convolution over these process values in 
+CyPRESS
+ (described in further detail in 
+Sec. 
+3.3
+), we derive a graph that contains 
+ nodes (i.e., one node for each input value) and a sparse set of connections between these nodes.
+In deriving these connections, we draw inspiration from the taxonomy provided by Erba et al. 
+[
+14
+]
+, which defines three types of inconsistencies that models should capture for effective ICS anomaly detection:
+
+1.
+
+Spatial consistency
+: Anomaly detection models should capture inconsistencies between components that are spatially or logically related.
+For example, in a water treatment system, the water level of a tank and its corresponding pump status should be consistent.
+To represent these spatial and logical relationships in 
+CyPRESS
+, we specify connections between 
+features that share a PLC
+ or are related to the same subprocess.
+These connections can represent both physical relationships (e.g., the flow sensor of a pipe and the level sensor of the tank that the pipe flows into) and logical relationships (e.g., a sensor value that is used by a PLC to change an actuator).
+
+2.
+
+Statistical consistency
+: Anomaly detection models should also capture statistical inconsistencies between features.
+For example, even if two features are not necessarily close spatially, they may exhibit a strong statistical correlation during benign operation.
+To represent these statistical relationships in 
+CyPRESS
+, we specify connections between 
+features that exhibit a high covariance
+ in training data
+and between features that are deemed related by auxiliary learning-based methods (e.g., invariant-based and state-space models 
+[
+16
+, 
+2
+, 
+61
+]
+).
+
+3.
+
+Temporal consistency
+: Finally, anomaly detection models should capture temporal inconsistencies between features.
+For example, sensors that measure physical outcomes such as temperature should not rapidly change across time.
+To represent temporal relationships in 
+CyPRESS
+, we translate all specified spatial, logical, and statistical connections into time-aware graph edges across the 
+ timesteps used in 
+CyPRESS
+’s input.
+We translate each connection 
+ to a temporal edge 
+ for all 
+ timesteps.
+For example, translating a spatial connection across 10 timesteps creates nine distinct edges in the time-aware graph (e.g., 
+ to [
+.
+By only 
+connecting nodes across neighboring timesteps
+, the edges used in 
+CyPRESS
+’s graph convolution represent first degree temporal relationships; however, we can stack 
+ graph convolutions in sequence to capture 
+-th degree relationships
+during inference.
+
+Fig. 
+2
+ illustrates how 
+CyPRESS
+ can be configured with a PLC-based specification (i.e., spatial consistency, as described in #1 in the list above)
+for the SWaT system. Based on the provided SWaT documentation 
+[
+23
+]
+, we specify connections between all sensors and actuators that serve as input or output to the same PLC;
+no additional information is required.
+We emphasize that the connection sets used for 
+CyPRESS
+ are 
+heuristics for the true ICS structure
+;
+obtaining the true structure of connections—which we neither assume or require—could require extensive domain expertise 
+[
+2
+, 
+28
+]
+.
+In 
+Sec. 
+5
+  and Appendix 
+B
+, we show
+that 
+CyPRESS
+ performs well across several different specification methods
+and 
+CyPRESS
+ maintains strong performance even when its specification are randomly modified,
+confirming that perfect process information is unnecessary.
+
+3.3 
+Training temporal graph representations
+
+After describing how to specify connections for the structure of 
+CyPRESS
+,
+in this section we describe how to train graph-convolution layers for 
+CyPRESS
+ with benign process data.
+
+CyPRESS
+ uses node weights 
+ that define feature embeddings and edge weights 
+ that define the relationship strength between graph nodes 
+.
+During inference, these weights are used in a common message-passing algorithm
+for graph convolution 
+[
+48
+, 
+59
+]
+,
+which aggregates input process values 
+, node weights 
+, and edge weights 
+ across node neighbors 
+ to predict an output process value 
+:
+
+Since 
+CyPRESS
+ uses common primitives for graph convolution, 
+CyPRESS
+ is fully differentiable and can be implemented with off-the-shelf ML libraries.
+
+CyPRESS
+ uses the same inputs and outputs as other ML models for ICS anomaly detection
+and can therefore also be trained by using the same reconstruction-based losses over benign process data (as described in 
+Sec. 
+4.2
+).
+
+In contrast to graph-based models used in prior work 
+[
+26
+, 
+10
+, 
+63
+]
+, 
+CyPRESS
+ only learns weights within a pre-defined graph structure (i.e., structured) that constrains the number of inter-feature connections (i.e., sparse); no new nodes or edges are created during training.
+By doing so, 
+CyPRESS
+ sets an upper bound on the number of inputs connected to each forecasted output,
+which reduces the likelihood of learning spurious relationships in data (confirmed empirically with counterfactual tests described in Appendix 
+A
+) and produces models that are more efficient, interpretable, and robust (as shown in our evaluation described in 
+Sec. 
+5
+).
+
+4 
+Evaluation methodology
+
+In this section, we describe the data used in our evaluation (
+Sec. 
+4.1
+),
+how we implement baseline anomaly-detection models and 
+CyPRESS
+ (
+Sec. 
+4.2
+),
+and how we evaluate the performance of models in anomaly detection, anomaly attribution,
+and robustness to evasion attacks (
+Sec. 
+4.3
+).
+
+Table 2: 
+An overview of the ICS used in our evaluation: the number of sensors and actuators (
+, used as input features),
+the number of attacks (used for evaluation), the proportion of test data that contains an attack (i.e., where 
+),
+and whether a simulator is available (used to generate new stealthy attacks).
+
+ 
+
+Dataset
+
+ 
+
+ 
+
+# attacks
+
+ 
+
+Attack
+
+proportion
+
+ 
+
+Simulator
+
+available?
+
+CTown 
+[
+41
+]
+
+39
+
+8 
+[
+12
+]
+
+20%
+
+✓
+
+TEP 
+[
+5
+]
+
+53
+
+22 
+[
+18
+]
+
+28%
+
+✓
+
+SWAT 
+[
+23
+]
+
+51
+
+32 
+[
+23
+]
+
+12%
+
+✗
+
+4.1 
+Data for training and evaluation
+
+In this section, we describe the various ICS used in our evaluation
+and the threat models represented by the data from attacking these ICS.
+
+ICS datasets.
+
+As summarized in 
+Table 
+2
+, we use public datasets from three different ICS:
+
+•
+
+CTown is a simulated water distribution system with 39 sensors and actuators 
+[
+41
+]
+, based on the EPANet library
+2
+2
+
+2
+
+https://www.epa.gov/water-research/epanet
+.
+Prior work has evaluated anomaly detection and robustness on CTown, creating 52 process datasets of benign operations and 8 attack datasets with process-level manipulations 
+[
+12
+]
+.
+
+•
+
+TEP is an anonymized simulation of a chemical process with 53 sensors and actuators, written in C and MATLAB 
+[
+5
+, 
+11
+]
+.
+Prior work has evaluated anomaly detection and attribution on TEP, creating a benign process dataset and 22 datasets that contain process-level manipulations 
+[
+18
+]
+.
+
+•
+
+SWaT is a real-world water treatment system with 51 sensors and actuators. SWaT’s maintainers, the iTrust Centre for Research in Cybersecurity in Singapore 
+[
+23
+]
+, has created and released datasets from the SWaT system,
+which are commonly used to train and evaluate ICS anomaly detection models 
+[
+60
+, 
+17
+, 
+31
+]
+.
+These datasets include a benign process dataset and a dataset with 32 process-level attacks.
+
+For each ICS, we use the corresponding benign process dataset(s) for unsupervised model training (further described in 
+Sec. 
+4.2
+).
+We use the corresponding attack dataset(s) for evaluation: each timestep includes a binary label that indicates if an attack is occurring (i.e., 
+ or 
+ respectively),
+and we use these attacks to evaluate each model’s performance for anomaly detection, attribution, and robustness.
+
+Table 
+2
+ shows the number of attacks that are provided with each dataset and the relative proportion of attack samples in each dataset.
+We note that the original providers of the CTown and TEP datasets also provide stealthier variants of their attacks, which we use for our robustness evaluation in 
+Sec. 
+5.3
+.
+
+Threat models.
+
+As described in 
+Sec. 
+2.2
+,
+the attacks provided in these datasets assume a common threat model used in prior work 
+[
+18
+, 
+7
+]
+,
+i.e., the attacker compromises a single sensor or actuator (or at most, a few) and injects constant-valued sensor readings or actuator commands
+into the process control loop (as shown by 
+1
+ in 
+Fig. 
+1
+).
+For our initial evaluation of anomaly detection and attribution (
+Sec. 
+5.1
+–
+5.2
+),
+we only use attacks from the public datasets to provide an initial, general overview of each model’s performance.
+Then, in 
+Sec. 
+5.3
+, we evaluate anomaly detection models against attacks that assume a greater level of attacker access and a stealthier manipulation strategy:
+we use the provided simulators to replay benign values from an entire PLC (as shown by 
+2
+) and we perform evasion attacks by spoofing process values that are informed by access to a copy of the anomaly-detection model (as shown by 
+3
+).
+
+4.2 
+Implementing anomaly-detection models
+
+In this section, we describe our implementation of various anomaly detection models: including state-space models, graph-based models, neural-network-based models, and 
+CyPRESS
+.
+
+Implementing baseline forecasting models.
+
+As a baseline for our evaluation, we implement and train a variety of ICS anomaly-detection models used in prior work,
+including state-space models (AR 
+[
+25
+, 
+57
+]
+, GeCo 
+[
+61
+]
+),
+NN-based models (CNNs 
+[
+30
+]
+, RNNs 
+[
+33
+]
+, and LSTMs 
+[
+65
+]
+),
+and graph-based models (GDN 
+[
+10
+]
+, FSN 
+[
+26
+]
+).
+We use the implementations provided by the original authors for GeCo, GDNs and FSNs 
+[
+61
+, 
+10
+, 
+26
+]
+,
+and we implement AR, CNNs, RNNs, and LSTMs ourselves by using pre-defined layer types and functions in PyTorch.
+
+Implementing 
+CyPRESS
+.
+
+To specify connections for 
+CyPRESS
+ (as described in 
+Sec. 
+3.2
+  and shown in 
+Fig. 
+2
+),
+we use a variety of methods that only use lightweight ICS specification (e.g., specifying which features share a PLC)
+or benign process data (i.e., no additional data is required).
+
+To specify connections based on logical consistency, we create edges between all features that correspond
+to the inputs and outputs of each PLC; this information is trivial to obtain
+from either ICS documentation 
+[
+23
+]
+ or from the ICS simulation environment 
+[
+5
+, 
+41
+]
+.
+To specify connections based on spatial consistency, we create edges based on the defined subprocesses for each ICS
+3
+3
+
+3
+
+                
+                
+                
+              For CTown, subprocess-level definitions are not provided.
+,
+such as components that are explicitly labeled with a subprocess (e.g., all components tagged as part of the “Reactor”)
+or based on published documentation 
+[
+23
+]
+.
+Finally, to specify connections based on statistical consistency,
+we create edges between each feature and the features that correspond to its top-10 highest covariance scores in the training data,
+or between the features that share a function template in a pre-trained GeCo model 
+[
+61
+]
+.
+To implement 
+CyPRESS
+ based on our description in 
+Sec. 
+3.3
+,
+we use graph convolution layers from the Pytorch Geometric library
+4
+4
+
+4
+
+https://pytorch-geometric.readthedocs.io/en/2.6.1/
+.
+
+Training ICS forecasting models.
+
+Following prior work, we train our models with unsupervised learning, meaning that they are trained only on benign data from normal ICS operations.
+We define 
+ as the full vector of 
+ process values at a given time 
+. Given an input sequence of process values 
+,
+we train each model 
+ with a forecasting task, which predicts the next vector of process values and minimizes the mean-squared-error L2 loss between the observed process values and their prediction:
+
+We train all models with an input history of 10 timesteps.
+Following best practices 
+[
+17
+]
+, we train each model with the Adam optimizer for 50 epochs on 80% of the benign dataset,
+use 20% of the benign dataset to compute validation error for early stopping,
+and train five models for each set of model hyperparameters to account for variance in training.
+We provide details of our hyperparameter and model selection processes in Appendix 
+B.1
+.
+
+Detecting anomalies from forecasted states.
+
+To perform anomaly detection, we must derive a threshold for predicting an anomaly based on reconstruction errors.
+In this work, we consider two commonly used strategies for thresholding: MSE-based thresholds and CUSUM.
+To use an MSE-based threshold, we compute the anomaly-detection model’s per-feature reconstruction error on the validation data.
+Following prior work, we then use each feature’s maximum validation error as a detection threshold 
+[
+30
+, 
+18
+]
+.
+As an extension to MSE-based thresholds, other prior works use the cumulative sum of errors (CUSUM) 
+[
+61
+, 
+7
+, 
+57
+]
+, a stateful detection-threshold strategy.
+For each timestep 
+, we compute the absolute reconstruction error 
+ for each feature and compute its rolling cumulative sum
+during testing 
+.
+
+ is defined as the drift parameter, which serves as a constant decay factor for the accumulated CUSUM errors and is set to the average reconstruction error on validation data plus one standard deviation.
+We set the CUSUM detection threshold per feature to its maximum CUSUM value on the validation dataset.
+
+4.3 
+Evaluation metrics
+
+In this section, we define the metrics used to compare anomaly detection models across our evaluation criteria.
+
+Metrics for detection.
+
+To evaluate anomaly-detection performance, most prior work uses precision, recall, and the F1 score 
+[
+17
+]
+.
+Precision is the proportion of correctly predicted anomalies (i.e., true positives, TP) from all predicted anomalies (i.e., all true positives and false positives),
+recall is the proportion of correctly predicted anomalies from all anomalies (i.e., all true positives and false negatives),
+and the F1 score is the harmonic mean of precision and recall.
+
+Since ICS anomalies occur over time-series data, traditional metrics can lead to misleading interpretations of results 
+[
+58
+, 
+62
+]
+.
+In response, some prior works evaluate with time-aware metrics 
+[
+17
+, 
+61
+]
+, such as time-aware precision and recall.
+We report the F1 score (computed over individual timesteps) and time-aware F1 score (TaF1, computed over segments).
+We provide TaF1 definitions and results in Appendix 
+B.3
+.
+
+Metrics for attribution.
+
+To evaluate anomaly-attribution performance, we use AvgRank, a metric proposed in prior work that simulates
+the time taken in an anomaly-diagnosis scenario 
+[
+18
+]
+.
+To compute AvgRank, we rank all ICS components (i.e., sensors and actuators) by their mean absolute error (MAE)
+and report the ranking of the feature that corresponds to the attacker’s true manipulation 
+,
+averaged across the entire dataset. Lower AvgRank scores are better.
+
+We also apply AvgRank to PLCs. We compute the average reconstruction error for the features contained in each PLC, and we report each PLC’s ranking.
+Similar to our use of AvgRank, we simulate an anomaly-diagnosis scenario, but assume that an operator investigates PLCs in rank order,
+rather than searching through components individually.
+
+Metrics for robustness.
+
+Previous work proposes a variety of strategies for evading ICS anomaly detection models and evaluating the performance of evasion attacks 
+[
+13
+, 
+14
+, 
+15
+]
+.
+Each evaluation considers the proportion of samples that were originally detected but then missed after applying an evasion attack.
+Attacks can be generic (i.e., a single change applied to all anomalous samples) or model-specific (i.e., a unique, optimized change applied to a specific anomalous sample for a specific anomaly-detection model).
+Following the methods used in previous work, for generic attacks we report the change in recall after applying an attack strategy, and for model-specific attacks we report the percentage of detected anomalous samples that are no longer detected once modified (i.e., attack success rate or ASR).
+
+Table 3
+: 
+
+We provide an overview of our results in detection, attribution, robustness, and cost.
+For each evaluation, we highlight the best value in dark green and values that are “on par” (within 0.05 F1, 1 AvgRank, or 0.1 ASR from the best value) in light green.
+
+CyPRESS
+ is “on par” with the best-performing RNNs and LSTMs for detection, but requires far fewer parameters, produces more accurate attributions, and is more robust to evasion attacks.
+Compared to other baselines, 
+CyPRESS
+ performs best or is “on par” for most evaluation criteria.
+
+CTown
+
+TEP
+
+SWaT
+
+ 
+
+F1
+ 
+
+(
+Sec. 
+5.1
+)
+
+ 
+
+AvgRank
+ 
+
+(
+Sec. 
+5.2
+)
+
+ 
+
+ASR
+ 
+
+(
+Sec. 
+5.3
+)
+
+ 
+
+# Params
+ 
+
+(
+Sec. 
+5.1
+)
+
+ 
+
+F1
+ 
+
+(
+Sec. 
+5.1
+)
+
+ 
+
+AvgRank
+ 
+
+(
+Sec. 
+5.2
+)
+
+ 
+
+ASR
+ 
+
+(
+Sec. 
+5.3
+)
+
+ 
+
+# Params
+ 
+
+(
+Sec. 
+5.1
+)
+
+ 
+
+F1
+ 
+
+(
+Sec. 
+5.1
+)
+
+ 
+
+AvgRank
+ 
+
+(
+Sec. 
+5.2
+)
+
+ 
+
+# Params
+ 
+
+(
+Sec. 
+5.1
+)
+
+CyPRESS
+
+0.93
+
+8.5
+
+0.48
+
+4,138
+
+0.88
+
+2.7
+
+0.16
+
+2,898
+
+0.80
+
+4.1
+
+4,395
+
+GeCo
+
+0.57
+
+23.1
+
+-
+
+138
+
+0.82
+
+17.7
+
+-
+
+203
+
+0.79
+
+5.3
+
+152
+
+AR
+
+0.76
+
+10.0
+
+0.34
+
+429
+
+0.82
+
+2.3
+
+0.30
+
+583
+
+0.77
+
+4.2
+
+550
+
+GDN
+
+0.90
+
+10.9
+
+0.71
+
+3,777
+
+0.69
+
+3.3
+
+0.62
+
+4,673
+
+0.78
+
+5.4
+
+4,481
+
+FSN
+
+0.90
+
+6.2
+
+0.87
+
+956,000
+
+0.79
+
+3.5
+
+0.32
+
+1,500,000
+
+0.79
+
+6.3
+
+1,300,000
+
+CNN
+
+0.87
+
+8.3
+
+0.94
+
+238,000
+
+0.76
+
+7.4
+
+0.90
+
+1,400,000
+
+0.77
+
+6.3
+
+1,400,000
+
+RNN
+
+0.95
+
+11.4
+
+0.62
+
+5,600,000
+
+0.79
+
+4.3
+
+0.74
+
+2,500,000
+
+0.80
+
+4.0
+
+1,400,000
+
+LSTM
+
+0.95
+
+9.4
+
+0.64
+
+4,000,000
+
+0.86
+
+3.4
+
+0.92
+
+3,300,000
+
+0.81
+
+4.5
+
+1,900,000
+
+5 
+Evaluation results
+
+In this section, we describe our evaluation results after comparing baseline anomaly-detection models to 
+CyPRESS
+ along several dimensions:
+anomaly detection and efficiency (
+Sec. 
+5.1
+); attribution (
+Sec. 
+5.2
+);
+and robustness to stealthy evasion attacks (
+Sec. 
+5.3
+).
+
+Overall, we find that 
+CyPRESS
+ can detect anomalies with performance that is comparable to the best-performing models (i.e., achieving similar F1 scores to RNNs and LSTMs), while using orders of magnitude fewer model parameters (i.e., 
+10,000 parameters compared to millions of parameters).
+In addition, we find that 
+CyPRESS
+ is superior in explainability and robustness to RNNs and LSTMs, while providing overall strong attribution and robustness performance compared to other baselines (e.g., GNNs).
+
+Table 
+3
+ provides an overall summary of our results, showing the performance of the best-performing configuration for each ML model.
+
+Table 4
+: 
+For various models trained on the TEP dataset, we show the number of trainable parameters (left) and the average time required for inference (right) when deployed on an 8GB Raspberry Pi 5.
+
+CyPRESS
+ only uses 2000–6000 parameters and performs inference in under 0.25ms.
+CNNs, RNNs, and LSTMs require far more parameters (e.g., millions) and perform inference much slower (e.g., 
+100ms).
+
+ 
+
+# Parameters 
+
+ 
+
+Inference (ms) 
+
+GeCo
+
+203
+
+0.08
+
+AR
+
+583
+
+1.42
+
+CyPRESS
+
+SubP
+
+5,004
+
+0.23
+
+PLC
+
+2,466
+
+0.21
+
+Cov
+
+5,598
+
+0.23
+
+GeCo
+
+2,898
+
+0.21
+
+GNN
+
+GDN
+
+4,673
+
+2.50
+
+FSN
+
+1.5M
+
+26.96
+
+128-unit
+
+512-unit
+
+128-unit
+
+512-unit
+
+CNN
+
+2-layer
+
+77K
+
+898K
+
+0.60
+
+2.77
+
+4-layer
+
+176K
+
+2.5M
+
+1.14
+
+6.55
+
+8-layer
+
+374K
+
+5.6M
+
+2.15
+
+13.96
+
+RNN
+
+2-layer
+
+176K
+
+2.5M
+
+5.74
+
+42.84
+
+4-layer
+
+374K
+
+5.6M
+
+11.68
+
+85.07
+
+8-layer
+
+770K
+
+11.9M
+
+23.23
+
+174.1
+
+LSTM
+
+2-layer
+
+233K
+
+3.3M
+
+1.99
+
+22.93
+
+4-layer
+
+497K
+
+7.5M
+
+3.79
+
+51.53
+
+8-layer
+
+1.0M
+
+15.9M
+
+7.45
+
+108.4
+
+Table 5
+: 
+The average F1 score across all attacks on CTown (left), TEP (middle), and SWaT (right) for each anomaly-detection model.
+We highlight the maximum score (dark green) and scores that fall within 0.05 of the maximum score for that dataset (light green).
+
+CyPRESS
+ can perform comparably to the best-performing models for detection (RNNs and LSTMs).
+
+CTown F1 Scores
+
+TEP F1 Scores
+
+SWaT F1 Scores
+
+ 
+
+State-Space
+
+Models
+
+AR
+
+0.756
+
+0.819
+
+0.772
+
+GeCo
+
+0.566
+
+0.819
+
+0.788
+
+Deg = 1
+
+Deg = 2
+
+Deg = 3
+
+Deg = 1
+
+Deg = 2
+
+Deg = 3
+
+Deg = 1
+
+Deg = 2
+
+Deg = 3
+
+ 
+
+CyPRESS
+
+Random
+
+0.755
+
+0.858
+
+0.856
+
+0.787
+
+0.793
+
+0.743
+
+0.773
+
+0.791
+
+0.751
+
+SubProc
+
+-
+
+-
+
+-
+
+0.792
+
+0.829
+
+0.820
+
+0.730
+
+0.788
+
+0.741
+
+PLC
+
+0.761
+
+0.907
+
+0.895
+
+0.748
+
+0.777
+
+0.775
+
+0.758
+
+0.766
+
+0.771
+
+Cov
+
+0.761
+
+0.901
+
+0.935
+
+0.869
+
+0.819
+
+0.844
+
+0.784
+
+0.795
+
+0.804
+
+GeCo
+
+0.742
+
+0.779
+
+0.808
+
+0.863
+
+0.878
+
+0.856
+
+0.770
+
+0.803
+
+0.799
+
+k = 5
+
+k = 10
+
+k = 20
+
+k = 5
+
+k = 10
+
+k = 20
+
+k = 5
+
+k = 10
+
+k = 20
+
+GNNs
+
+GDN
+
+0.897
+
+0.904
+
+0.879
+
+0.689
+
+0.669
+
+0.686
+
+0.374
+
+0.779
+
+0.771
+
+FSN
+
+0.878
+
+0.902
+
+0.885
+
+0.780
+
+0.763
+
+0.785
+
+0.785
+
+0.781
+
+0.782
+
+128-unit
+
+256-unit
+
+512-unit
+
+128-unit
+
+256-unit
+
+512-unit
+
+128-unit
+
+256-unit
+
+512-unit
+
+CNN
+
+2-layer
+
+0.846
+
+0.873
+
+0.759
+
+0.671
+
+0.647
+
+0.613
+
+0.741
+
+0.716
+
+0.741
+
+4-layer
+
+0.862
+
+0.858
+
+0.822
+
+0.745
+
+0.665
+
+0.670
+
+0.736
+
+0.593
+
+0.729
+
+8-layer
+
+0.872
+
+0.688
+
+0.721
+
+0.722
+
+0.760
+
+0.706
+
+0.766
+
+0.769
+
+0.757
+
+RNN
+
+2-layer
+
+0.936
+
+0.943
+
+0.940
+
+0.766
+
+0.757
+
+0.791
+
+0.799
+
+0.798
+
+0.801
+
+4-layer
+
+0.942
+
+0.944
+
+0.945
+
+0.714
+
+0.593
+
+0.550
+
+0.797
+
+0.802
+
+0.764
+
+8-layer
+
+0.883
+
+0.902
+
+0.924
+
+0.773
+
+0.752
+
+0.764
+
+0.794
+
+0.771
+
+0.789
+
+LSTM
+
+2-layer
+
+0.944
+
+0.945
+
+0.945
+
+0.730
+
+0.833
+
+0.857
+
+0.795
+
+0.799
+
+0.799
+
+4-layer
+
+0.942
+
+0.939
+
+0.944
+
+0.774
+
+0.743
+
+0.685
+
+0.795
+
+0.812
+
+0.806
+
+8-layer
+
+0.919
+
+0.938
+
+0.938
+
+0.789
+
+0.784
+
+0.755
+
+0.795
+
+0.801
+
+0.799
+
+5.1 
+Anomaly detection and efficiency
+
+Our evaluation shows that the best-performing variants of 
+CyPRESS
+ are
+highly efficient: they are competitive in anomaly-detection accuracy with the best-performing baseline models
+but have a far lower storage and latency cost.
+
+Anomaly detection accuracy (F1).
+
+We first determine which configurations are best for each type of ML model (baseline and 
+CyPRESS
+): for each dataset, we compare several configurations of each model
+(e.g., different numbers of layers and units for LSTMs, different graph specifications for 
+CyPRESS
+),
+and we compare strategies for defining thresholds used to predict time-series anomalies from real-time process data
+(i.e., the MSE-based and CUSUM thresholding strategies described in 
+Sec. 
+4.2
+).
+We note that several prior works have performed searches for the best-performing model hyperparameters
+and thresholding strategies with various results 
+[
+17
+, 
+7
+, 
+31
+, 
+57
+]
+;
+similar to these works, we find that the performance of model hyperparameters and thresholding strategies
+varies across datasets.
+We report results from the best-performing threshold 
+for each dataset
+:
+a per-feature CUSUM threshold for CTown and TEP and a per-feature MSE-based threshold for SWaT.
+We report full details of how we tune and select model hyperparameters in Appendix 
+B.1
+.
+
+We find that many variants of 
+CyPRESS
+, RNNs, and LSTMs provide strong detection performance–F1 scores above 0.9 for CTown,
+above 0.85 for TEP, and above 0.8 for SWaT.
+We show the results for the best-performing variant of each model in 
+Table 
+3
+.
+
+In 
+Table 
+5
+, we report the full set of results across all model hyperparameters. We define a model as “on par” if it falls within 0.03 of the maximum F1 score for the given dataset (highlighted in 
+Table 
+5
+).
+Many configurations of 
+CyPRESS
+, RNNs, and LSTMs are on par with the best-performing models.
+In particular, multiple configurations of 
+CyPRESS
+ with covariance-based connections and GeCo-based connections achieve scores that are on par with RNNs and LSTMs.
+
+Efficiency.
+
+Although many variants of 
+CyPRESS
+, RNNs, and LSTMs produce
+similarly high F1 scores, the cost to achieve this performance is dramatically different.
+We measure storage and inference costs by deploying each trained ML model on an 8GB RAM Raspberry Pi 5,
+which is the same hardware that some modern, commercially-available PLCs are built on (e.g., RevPi Connect 5) 
+[
+43
+, 
+45
+]
+.
+We measure the time taken to perform a single inference pass and the number of trainable parameters required for each model.
+
+CyPRESS
+ uses fewer model parameters and performs inference faster by several orders of magnitude
+(e.g., under 0.25ms for inference with 
+CyPRESS
+, compared to over 100ms for some RNNs and LSTMs).
+State-space models such as AR and GeCo are smaller than 
+CyPRESS
+ (i.e., requiring only hundreds of model parameters) but do not perform as well for detection. For instance, AR only achieves an F1 score of 0.76 on CTown, compared to 0.93 for 
+CyPRESS
+.
+
+Table 
+4
+ shows both the number of trainable parameters and the time taken for inference on the TEP dataset.
+
+In summary, although RNN and LSTM models may perform best for some datasets and state-space models require the fewest parameters,
+many configurations of 
+CyPRESS
+ achieve an optimal balance when considering both detection performance and efficiency (e.g., 
+CyPRESS
+ with GeCo-based specification on the TEP dataset).
+
+Finding 1
+: 
+
+CyPRESS
+ is comparable to the best-performing models for anomaly detection
+and reduces storage and inference-time requirements by several orders of magnitude (e.g., 200-1000
+).
+
+5.2 
+Anomaly attribution
+
+We next compare the best-performing models for detection at our simulated attribution task.
+We find that 
+CyPRESS
+ produces attributions that are more consistent and often more accurate than the best-performing NN models.
+
+As described in 
+Sec. 
+4.3
+, we measure attribution accuracy with AvgRank,
+following prior work 
+[
+18
+]
+.
+To systematically evaluate attributions,
+we compute attributions based on the ground-truth start of each anomaly to simulate a setting for using attributions to diagnose anomalies post-hoc.
+
+Fig. 
+3
+ shows the average ranking of the manipulated component (top)
+and the average ranking of the manipulated PLC (bottom)
+for various configurations of 
+CyPRESS
+, state-space models, GDNs, FSNs, CNNs, RNNs, and LSTMs on the CTown, TEP, and SWaT datasets.
+In general, 
+CyPRESS
+ produces attributions (both when ranking features and when ranking PLCs) that are more accurate than baseline models.
+For instance, using 
+CyPRESS
+ for attribution on TEP consistently finds the manipulated component within 2.4–2.8 candidates,
+whereas some of the best-performing RNNs and LSTMs require searching over 5 candidates (e.g., the 8-layer, 512-unit LSTM produces an AvgRank of 5.9).
+In other words, when guided by 
+CyPRESS
+, an operator would need to investigate up to 50% fewer components, saving vital effort and time.
+We also find that 
+CyPRESS
+ is particularly useful for attribution on CTown in particular;
+the AvgRank is lower than the best-performing baseline for all but one model.
+
+Attributions from 
+CyPRESS
+ are also more consistent across model hyperparameters; the variance between attributions from 
+CyPRESS
+ is far lower than the variance
+between attributions from the CNNs, RNNs, and LSTMs.
+This suggests that many variants of 
+CyPRESS
+ can be more effective than RNNs and LSTMs for attribution, irrespective of which model hyperparameters are chosen.
+
+Ultimately, we find that, especially when compared to the best-performing models for detection (i.e., RNNs and LSTMs), 
+CyPRESS
+ performs well for attribution across a wide range of model configurations.
+
+Finding 2
+: 
+
+CyPRESS
+ is more accurate than NN models when used for attributing anomalies to their underlying manipulated sensors, actuators, or PLCs.
+
+(a)
+ 
+Full attribution results on CTown.
+
+(b)
+ 
+Full attribution results on TEP.
+
+(c)
+ 
+Full attribution results on SWaT.
+
+Figure 3
+: 
+For all three datasets (CTown at top, TEP at middle, SWaT at bottom), we compute the AvgRank (lower is better) based on individual features (top of each subfigure) and based on PLCs (bottom of each subfigure)
+using each models’ outputs.
+Lower scores indicate that the model produces outputs that are better aligned to the underlying manipulated component or PLC in each anomaly.
+We find that 
+CyPRESS
+ (in blue), produce lower rankings than baseline models (in grey) and are more consistent (smaller variance bars).
+In five out of six evaluation settings, at least one configuration of 
+CyPRESS
+ performs better or the same as the best-performing baseline (shown by the red dotted line).
+
+5.3 
+Robustness to evasion attacks
+
+(a)
+ 
+Detection recall on CTown.
+
+(b)
+ 
+Time-to-detect (lower is better) on CTown.
+
+(c)
+ 
+Detection recall on TEP.
+
+(d)
+ 
+Time-to-detect (lower is better) on TEP.
+
+Figure 4
+: 
+The average detection recall (left) and average time-to-detect (right, lower is better) after performing a stealthy attack (target replay, PLC replay, concealment, line manipulations, or sum manipulations)
+on CTown (top) or TEP (bottom). In each subplot, absolute values are shown at the top and differences between each stealthy attack and its baseline counterpart are shown at the bottom.
+Stealthy attacks degrade performance for all models, but 
+CyPRESS
+ is more effective at detecting stealthy attacks and produces a smaller performance degradation compared to baselines.
+
+Finally, we evaluate our best-performing models’ robustness to a variety of generic and model-specific evasion attacks.
+We find that 
+CyPRESS
+ is more robust to evasion than CNNs, RNNs, and LSTMs: 
+CyPRESS
+ detects the underlying evasion attacks more often and even when successful, evading 
+CyPRESS
+ requires more effort.
+
+We evaluate against two types of evasion attacks as performed in prior works on CTown and TEP: 
+generic evasion attacks
+, such as using variable manipulation patterns rather than constant-valued manipulations 
+[
+18
+]
+ or concealing manipulated values by replaying benign data 
+[
+12
+, 
+14
+]
+; and 
+model-specific evasion attacks
+, which use learning-based approaches to optimize a specific manipulation against an anomaly-detection model of interest 
+[
+12
+, 
+13
+]
+.
+For each evasion attack, we describe the additional levels of attacker access required, based on the examples shown in 
+Fig. 
+1
+.
+We evaluate generic evasion attacks by using code and data provided in prior work 
+[
+12
+, 
+18
+]
+, and we implement model-specific evasion attacks based on a reference code implementation from prior work 
+[
+13
+]
+.
+
+Replay attacks 
+[
+14
+]
+.
+
+We first evaluate against generic replay attacks,
+in which an attacker replays benign process values to the anomaly-detection model 
+[
+12
+, 
+14
+]
+.
+For example, an attacker with sensor-level access (
+1
+ in 
+Fig. 
+1
+)
+will concurrently transmit harm-inducing values to the physical process
+and stale benign data to the anomaly-detection model.
+
+To simulate generic replay attacks, we systematically capture and replay benign data for each attack provided in the CTown and TEP datasets.
+For each attack, we use the corresponding simulator to perform two types of replay attack:
+an attack that only replays benign data from the target component ("Target replay" from location 
+1
+ in 
+Fig. 
+1
+),
+and an attack that replays benign data from all features that share a PLC with the target component ("PLC replay" from location 
+2
+ in 
+Fig. 
+1
+).
+
+We perform generic replay attacks and report each model’s change in recall
+and time-to-detect (TtD) in 
+Fig. 
+4(a)
+–
+4(b)
+.
+Compared to baselines, 
+CyPRESS
+ is more robust to generic replay attacks on CTown; the resulting changes in recall and time-to-detect are relatively small
+(e.g., over 40s faster for target replay).
+However, PLC replay attacks on TEP are effective at evading all models, including 
+CyPRESS
+.
+
+Variable data injection 
+[
+18
+]
+.
+
+We also explored the impacts of using variable data injection patterns on TEP, which replace the
+constant-valued manipulation for each TEP attack with a stealthier counterpart: by either replicating the original sensor noise in the manipulation
+by adding a fixed value to the original signal ("Sum") or by performing the manipulation over a prolonged, linearly increasing period ("Line").
+These attacks assume the same level of device access as the baseline attacks (
+1
+ in 
+Fig. 
+1
+),
+and their datasets are provided as a part of prior work 
+[
+18
+]
+.
+
+Fig. 
+4(c)
+–
+4(d)
+  show the results on the TEP dataset.
+In general, variable data injection attacks are the most difficult to detect; 
+Fig. 
+4(c)
+
+shows that the recall drops by over 20% for all models.
+However, 
+CyPRESS
+ is affected least; despite comparable decreases in recall, 
+Fig. 
+4(d)
+
+shows that 
+CyPRESS
+ detects the evasion attacks with lower detection latency than RNNs and LSTMs
+(e.g., within 35s for cumulative sum attacks and 105s for line attacks).
+
+Concealment attacks 
+[
+12
+]
+.
+
+We next evaluate the impact of concealment attacks on CTown, in which the attacker manipulates two parts of the ICS concurrently.
+For each attack in CTown, a modified versions of the attack is performed with different concealment strategies such as network spoofing, PLC-value spoofing,
+or a man-in-the-middle attack to conceal the target feature with a different, attacker-determined value.
+Datasets of these concealment attacks are provided in prior work 
+[
+12
+]
+, and
+we present these results as a generic category of attack called "Concealment".
+
+We evaluate each anomaly detection model against the provided concealment attacks
+and report the change in recall and detection latency in 
+Fig. 
+4(a)
+–
+4(b)
+,
+shown in red. Whereas CNNs, RNNs, and LSTMs show a large drop in recall (i.e., recall drops by at least 0.09), 
+CyPRESS
+ only shows a minimal decrease in recall.
+
+Finding 3
+: 
+
+CyPRESS
+ is more robust to generic evasion attacks than CNNs, RNNs, and LSTMs—maintaining higher recall and faster detection.
+
+Model-specific evasion attacks 
+[
+13
+]
+.
+
+(a)
+ 
+Attack success rate for evasion attacks on CTown.
+
+(b)
+ 
+Attack success rate for evasion attacks on TEP.
+
+(c)
+ 
+CDF for PLC-constrained evasion attacks on CTown.
+
+(d)
+ 
+CDF for PLC-constrained evasion attacks on TEP.
+
+(e)
+ 
+CDF for unconstrained evasion attacks on CTown.
+
+(f)
+ 
+CDF for unconstrained evasion attacks on TEP.
+
+Figure 5
+: 
+The number of features required for successful evasion attacks (lower is better), for the CTown (left)
+and TEP (right) datasets and for PLC-constrained (top) and unconstrained (bottom) attacks.
+Compared to CNNs, RNNs, and LSTMs, the attack success rate on 
+CyPRESS
+ is lower for most numbers of features,
+which indicates that fewer attacks can be performed with this level of access;
+an attacker must compromise a greater number of features in order to evade detection.
+
+Next, we evaluate a stronger attacker who, in addition to being able to manipulate a subset of the sensor and actuator values, has access to the anomaly-detection model itself.
+We assume that the attacker gains access to the anomaly-detection model prediction process or obtains an offline copy of the anomaly detection model (
+3
+ in 
+Fig. 
+1
+).
+With this increased level of access and knowledge, the attacker can find manipulations specific to the anomaly-detection model by iteratively perturbing feature values and querying the model’s output.
+The attacker can then repeat this process until they generate an optimal reduction in output MSE
+or if they determine that no solution exists.
+
+When manipulating input data, we assume that attackers are unable to arbitrarily modify values at any timestep, as assumed in prior work 
+[
+12
+, 
+15
+]
+.
+Modifying past values assumes that the attacker can retroactively change past process values that have already been transmitted,
+and optimizing based on future values assumes that the attacker knows these future process values in advance.
+Therefore, we assume that the attacker must manipulate the entire time-series input for a single feature
+with a fixed value. As discussed in prior work 
+[
+12
+]
+,
+enforcing constant-time manipulations addresses some, but not all realizability concerns. We make a best-effort for realism with relaxations to enable analyzing model robustness in isolation.
+
+In our evaluation, we initially assume that the attacker is limited to one point of write access, such as a single PLC (
+2
+ in 
+Fig. 
+1
+).
+We follow the methodology used in prior work to perform model-specific evasion attacks 
+[
+13
+]
+.
+From each attack in each dataset, we sample 20 detected samples and attempt
+to convert them into false negatives by modifying process values reported from the compromised PLC.
+To find these optimal values, we perform a linear scan of 100 candidate values between the minimum and maximum values observed in the training distribution (i.e., in normal operation).
+We then select the feature and value which produces the largest drop in reconstruction error,
+before iteratively repeating the search process.
+We terminate the search if no more drops in reconstruction error are found
+after searching through all values in the compromised PLC and all candidate values.
+
+Fig. 
+5
+ shows the corresponding attack success rate (ASR) and CDFs for CTown and TEP. We find that the best-performing detection models, such as LSTMs, can be easily evaded, whereas the attack success rate on 
+CyPRESS
+ is far lower
+(e.g., on TEP, 92% of true positive samples that were originally detected by the LSTM are now undetected, whereas only 17% of these samples are missed by 
+CyPRESS
+).
+Although their baseline detection performance is weaker (as shown in 
+Table 
+5
+),
+sparser models such as AR, GDN, and FSN are generally more robust to evasion than CNNs, RNNs, and LSTMs. In fact, the AR model is the most robust on the CTown dataset: attacks are the least successful and require the most effort.
+In general, this suggests a connection between model sparsity and robustness; models with fewer parameters and connections are more robust, as there are fewer connections in the model for an attacker to exploit.
+
+In 
+Fig. 
+5(c)
+–
+5(d)
+,
+we show the cumulative distribution functions (CDFs) for the number of compromised components required
+for a successful, PLC-constrained, model-specific evasion attack.
+To successfully evade 
+CyPRESS
+, attackers often must compromise and manipulate more components compared to most baseline models.
+For example, when modifying samples in TEP attacks,
+75% of successful PLC-constrained evasions on 
+CyPRESS
+ succeed after modifying only one feature,
+whereas 90% of successful PLC-constrained evasions on the LSTM succeed after one feature;
+When modifying samples in CTown attacks, 29% of successful PLC-constrained evasions on 
+CyPRESS
+ succeed after modifying only one feature,
+and 80% of successful PLC-constrained evasions on the LSTM succeed after one feature.
+
+Finally, to evaluate worst-case robustness with fewer attacker constraints, we evaluate against an even stronger attacker—we assume that the attacker gains access to all ICS components in an 
+unconstrained
+ attack.
+From this level of access, an attacker can trivially spoof all process values (i.e., replay full benign traces) to bypass detection and achieve a 100% attack success rate,
+so we evaluate based on the number of compromised components required for attack success.
+In 
+Fig. 
+5(e)
+–
+5(f)
+,
+we show the CDFs for the number of compromised components required to evade each model with an unconstrained, model-specific attack.
+We find that CNNs, RNNs, and LSTMs are far less robust than other alternatives.
+For example, on the TEP dataset, 44% of evasions
+against 
+CyPRESS
+ succeed after modifying one feature, whereas 90% of attacks on the LSTM succeed.
+On the CTOWN dataset, 51% of evasions on 
+CyPRESS
+ succeed after modifying one feature, whereas 93% of attacks on the LSTM succeed.
+
+Finding 4
+: 
+
+CyPRESS
+ is more robust to model-specific evasion attacks than CNNs, RNNs, and LSTMs: evasion attacks against 
+CyPRESS
+ are less successful and require access to more components.
+
+6 
+Future work and limitations
+
+In this section, we discuss the limitations of our work
+and propose promising areas for future work with 
+CyPRESS
+.
+
+Real-world deployability.
+
+The design of 
+CyPRESS
+ is motivated by the need for ML models in ICS that are lightweight, yet effective 
+[
+9
+, 
+47
+]
+.
+Prior work has identified that ICS environments are highly decentralized, and that the data and computation required for training and serving large ML models is sometimes not available in practice 
+[
+19
+]
+.
+In this work, we were able to deploy and evaluate 
+CyPRESS
+ on hardware similar to those used in commercially-available ICS devices (i.e., the Raspberry Pi devices which are used in some PLCs 
+[
+43
+, 
+45
+]
+)
+and showed that 
+CyPRESS
+ is far more efficient than—and competitive in terms of detection accuracy with—NN-based models such as LSTMs, as described in 
+Sec. 
+5.1
+.
+We therefore believe that 
+CyPRESS
+ can be deployed at multiple levels of the Purdue ICS stack (e.g., centralized SCADA server, historian server, PLC located at the edge) where previously proposed larger models could not 
+[
+8
+]
+.
+
+Mixtures of anomaly-detection approaches.
+
+Prior work has explored methods for tuning and configuring anomaly-detection methods for different objectives,
+such as higher precision, higher recall, faster detection, or more accurate attribution 
+[
+17
+, 
+18
+]
+.
+We found that, although 
+CyPRESS
+ is not the absolute best for detection, it performs well for post-hoc attribution (
+Sec. 
+5.2
+) and detects evasion attacks quickly (
+Sec. 
+5.3
+).
+Thus, we propose that 
+CyPRESS
+ can be used in conjunction
+with other approaches; for example, a neural-network model could detect anomalies in real time with high recall and 
+CyPRESS
+ could help diagnose these detected anomalies.
+Alternatively, 
+CyPRESS
+ could be used as an additional layer of defense against evasion attacks, detecting attacks that are missed by neural-network-based approaches.
+A promising area of future work would be to explore using combinations of
+anomaly-detection models tuned for different objectives, including 
+CyPRESS
+.
+
+Interpreting 
+CyPRESS
+’s weights.
+
+In this work, we quantitatively evaluated the effectiveness of ML models for attribution, which serves as a proxy for how a human operator would interpret an ML model’s predictions.
+Prior work extracts equations from GeCo’s learned function templates and uses them as an aid for operator interpretation 
+[
+61
+]
+.
+These equations follow a similar form to system identification 
+[
+7
+, 
+21
+]
+,
+which maps process outputs to combinations of process inputs in a tractable form.
+We propose that 
+CyPRESS
+ can be used similarly—we can convert edge weights used in 
+CyPRESS
+’s message passing algorithm into closed-form process-level equations.
+For example, we can extract the following function template from a 
+CyPRESS
+ model trained on TEP (
+ refers to sensor #1 and 
+ refers to actuator #2 in the anonymized TEP process):
+
+Alternatively, this function template can be filled in with the corresponding process data values and learned 
+CyPRESS
+ weight values to provide additional context for operators:
+
+Promising areas for future work would be to determine if operators find process-level equations interpretable,
+if operators find graph-based information useful in practice, and if operators prefer certain types of visualization.
+
+Tradeoffs in ICS anomaly detection approaches.
+
+Across prior work, anomaly-detection approaches make different tradeoffs in detection performance and operator interpretability.
+Invariant-based or rule-based detection systems are more interpretable, as they explicitly define what is anomalous in process data,
+but they are limited in their ability to detect anomalies, as we demonstrated in our evaluation in 
+5
+.
+On the other hand, we found that deep-learning-based methods were the most effective for detection,
+but are inherently more difficult to interpret due to the black-box nature of deep learning models.
+
+CyPRESS
+ serves as a hybrid solution between deep learning and explicit specification: it leverages the explicit guidance of
+pre-defined feature groupings, but is able to learn the strengths of these relationships with machine learning.
+A promising area of future work would be to further explore the design space of solutions
+across detection performance, interpretability, and required data or domain expertise.
+
+7 
+Conclusion
+
+We propose 
+CyPRESS
+: a novel, ML-based approach for ICS anomaly detection.
+Unlike models proposed in prior work that use fully connected layers, 
+CyPRESS
+ uses structurally sparse representations to focus on learning the spatial, logical, statistical, and temporal inter-feature relationships that are relevant to ICS.
+We show that specifying effective representations for 
+CyPRESS
+ is automatic and lightweight.
+In an evaluation across three ICS, we show that 
+CyPRESS
+ is efficient for anomaly detection, improves attribution and interpretation, and is more robust to stealthy evasion attacks.
+
+Acknowledgements
+
+We thank the anonymous reviewers for their feedback in improving this work.
+Clement Fung and Lujo Bauer gratefully acknowledge support from Mitsubishi Heavy Industries through the Carnegie Mellon CyLab partnership program.
+Alessandro Erba and Christian Wressnegger gratefully acknowledge funding from the Helmholtz Association (HGF) within the topic “46.23 Engineering Secure Systems.” Alessandro Erba acknowledges support as a Fellow of the
+Young Investigator Group Preparation Program funded jointly via
+the University of Excellence strategic fund at the Karlsruhe Institute of Technology (administered by the federal government of
+Germany) and the Ministry of Science, Research and Arts of BadenWürttemberg (Germany).
+
+References
+
+[1]
+
+A. A. Abokifa, K. Haddad, C. S. Lo, and P. Biswas
+ (2017)
+
+Detection of cyber physical attacks on water distribution systems via principal component analysis and artificial neural networks
+.
+
+In 
+World Environmental and Water Resources Congress
+,
+
+Cited by: 
+§2.6
+,
+
+Table 1
+.
+
+[2]
+
+S. Adepu, N. Li, E. Kang, and D. Garlan
+ (2022)
+
+Modeling and analysis of explanation for secure industrial control systems
+.
+
+ACM Transactions on Autonomous and Adaptive Systems
+ 
+17
+ (
+3-4
+).
+
+Cited by: 
+§B.1
+,
+
+§1
+,
+
+§2.3
+,
+
+item 2
+,
+
+§3.2
+.
+
+[3]
+
+L. Antwarg, R. M. Miller, B. Shapira, and L. Rokach
+ (2021)
+
+Explaining anomalies detected by autoencoders using shapley additive explanations
+.
+
+Expert Systems with Applications
+ 
+186
+.
+
+Cited by: 
+§2.4
+.
+
+[4]
+
+W. Aoudi, M. Iturbe, and M. Almgren
+ (2018)
+
+Truth will out: departure-based process-level detection of stealthy attacks on control systems
+.
+
+In 
+Proceedings of the 25th ACM SIGSAC Conference on Computer and Communications Security
+,
+
+Cited by: 
+§1
+,
+
+§2.3
+.
+
+[5]
+
+A. Bathelt, N. L. Ricker, and M. Jelali
+ (2015)
+
+Revision of the Tennessee Eastman process model
+.
+
+IFAC-PapersOnLine
+ 
+48
+ (
+8
+), 
+pp. 309–314
+.
+
+Cited by: 
+§3.2
+,
+
+2nd item
+,
+
+§4.2
+,
+
+Table 2
+.
+
+[6]
+
+M. Bauer, A. Horch, L. Xie, M. Jelali, and N. Thornhill
+ (2016)
+
+The current state of control loop performance monitoring–a survey of application in industry
+.
+
+Journal of Process Control
+ 
+38
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+[7]
+
+A. A. Cardenas, S. Amin, Z. Lin, Y. Huang, C. Huang, and S. Sastry
+ (2011)
+
+Attacks against process control systems: risk assessment, detection, and response
+.
+
+In 
+Proceedings of the 6th ACM Symposium on Information, Computer and Communications Security
+,
+
+Cited by: 
+§2.2
+,
+
+§2.3
+,
+
+§4.1
+,
+
+§4.2
+,
+
+§5.1
+,
+
+§6
+.
+
+[8]
+
+L. Chen, Y. Xu, M. Li, B. Hu, H. Guo, and Z. Liu
+ (2025)
+
+Privacy-preserving lightweight time-series anomaly detection for resource-limited industrial IoT edge devices
+.
+
+IEEE Transactions on Industrial Informatics
+ 
+21
+ (
+6
+).
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+[9]
+
+M. Cook, A. Marnerides, C. Johnson, and D. Pezaros
+ (2023)
+
+A survey on industrial control system digital forensics: challenges, advances and future directions
+.
+
+IEEE Communications Surveys & Tutorials
+ 
+25
+ (
+3
+).
+
+Cited by: 
+§1
+,
+
+§2.1
+,
+
+§6
+.
+
+[10]
+
+A. Deng and B. Hooi
+ (2021)
+
+Graph neural network-based anomaly detection in multivariate time series
+.
+
+In 
+Proceedings of the Thirty-Fifth AAAI Conference on Artificial Intelligence
+,
+
+Cited by: 
+Appendix A
+,
+
+§2.3
+,
+
+§2.4
+,
+
+§2.6
+,
+
+Table 1
+,
+
+§3.3
+,
+
+§4.2
+.
+
+[11]
+
+J. J. Downs and E. F. Vogel
+ (1993)
+
+A plant-wide industrial process control problem
+.
+
+Computers & Chemical Engineering
+ 
+17
+ (
+3
+), 
+pp. 245–255
+.
+
+Cited by: 
+2nd item
+.
+
+[12]
+
+A. Erba, A. F. Murillo, R. Taormina, S. Galelli, and N. O. Tippenhauer
+ (2024)
+
+On practical realization of evasion attacks for industrial control systems
+.
+
+In 
+Proceedings of the 2024 Workshop on Re-design Industrial Control Systems with Security (RICSS ’24)
+,
+
+Cited by: 
+§2.2
+,
+
+§2.5
+,
+
+1st item
+,
+
+Table 2
+,
+
+§5.3
+,
+
+§5.3
+,
+
+§5.3
+,
+
+§5.3
+,
+
+§5.3
+.
+
+[13]
+
+A. Erba, R. Taormina, S. Galelli, M. Pogliani, M. Carminati, S. Zanero, and N. O. Tippenhauer
+ (2020)
+
+Constrained concealment attacks against reconstruction-based anomaly detectors in industrial control systems
+.
+
+In 
+Proceedings of the 36th Annual Computer Security Applications Conference
+,
+
+Cited by: 
+§2.2
+,
+
+§2.5
+,
+
+§4.3
+,
+
+§5.3
+,
+
+§5.3
+,
+
+§5.3
+.
+
+[14]
+
+A. Erba and N. O. Tippenhauer
+ (2022)
+
+Assessing model-free anomaly detection in industrial control systems against generic concealment attacks
+.
+
+In 
+Proceedings of the 38th Annual Computer Security Applications Conference
+,
+
+Cited by: 
+§2.2
+,
+
+§2.5
+,
+
+§3.2
+,
+
+§4.3
+,
+
+§5.3
+,
+
+§5.3
+,
+
+§5.3
+.
+
+[15]
+
+A. Erba and N. O. Tippenhauer
+ (2023)
+
+White-box concealment attacks against anomaly detectors for cyber-physical systems
+.
+
+In 
+Proceedings of the 20th SIG SIDAR Conference on Detection of Intrusions and Malware & Vulnerability Assessment
+,
+
+Cited by: 
+§2.3
+,
+
+§2.5
+,
+
+§4.3
+,
+
+§5.3
+.
+
+[16]
+
+C. Feng, V. R. Palleti, A. Mathur, and D. Chana
+ (2019)
+
+A systematic framework to generate invariants for anomaly detection in industrial control systems
+.
+
+In 
+Proceedings of the 26th Network and Distributed System Security Symposium
+,
+
+Cited by: 
+§1
+,
+
+§2.3
+,
+
+item 2
+.
+
+[17]
+
+C. Fung, S. Srinarasi, K. Lucas, H. B. Phee, and L. Bauer
+ (2022)
+
+Perspectives from a comprehensive evaluation of reconstruction-based anomaly detection in industrial control systems
+.
+
+In 
+Proceedings of the 27th European Symposium on Research in Computer Security
+,
+
+Cited by: 
+§B.3
+,
+
+§1
+,
+
+§2.3
+,
+
+3rd item
+,
+
+§4.2
+,
+
+§4.3
+,
+
+§4.3
+,
+
+§5.1
+,
+
+§6
+.
+
+[18]
+
+C. Fung, E. Zeng, and L. Bauer
+ (2024)
+
+Attributions for ML-based ICS anomaly detection: From theory to practice
+.
+
+In 
+Proceedings of the 31st Network and Distributed System Security Symposium
+,
+
+Cited by: 
+Appendix A
+,
+
+§1
+,
+
+§2.4
+,
+
+2nd item
+,
+
+§4.1
+,
+
+§4.2
+,
+
+§4.3
+,
+
+Table 2
+,
+
+§5.2
+,
+
+§5.3
+,
+
+§5.3
+,
+
+§5.3
+,
+
+§6
+.
+
+[19]
+
+C. Fung, E. Zeng, and L. Bauer
+ (2025)
+
+Adopting AI to protect industrial control systems: Assessing challenges and opportunities from the operators’ perspective
+.
+
+In 
+Proceedings of the Twenty-First Symposium on Usable Privacy and Security
+,
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2.1
+,
+
+§2.2
+,
+
+§2.4
+,
+
+§2.6
+,
+
+§3.1
+,
+
+§6
+.
+
+[20]
+
+L. Garcia, F. Brasser, M. H. Cintuglu, A. Sadeghi, O. A. Mohammed, and S. A. Zonouz
+ (2017)
+
+Hey, my malware knows physics! Attacking PLCs with physical model aware rootkit.
+.
+
+In 
+Proceedings of the 24th Network and Distributed System Security Symposium
+,
+
+Cited by: 
+§2.2
+.
+
+[21]
+
+J. Giraldo, D. Urbina, A. Cardenas, J. Valente, M. Faisal, J. Ruths, N. O. Tippenhauer, H. Sandberg, and R. Candell
+ (2018)
+
+A survey of physics-based attack detection in cyber-physical systems
+.
+
+ACM Computing Surveys
+ 
+51
+ (
+4
+), 
+pp. 1–36
+.
+
+Cited by: 
+§2.3
+,
+
+§6
+.
+
+[22]
+
+J. Goh, S. Adepu, M. Tan, and Z. S. Lee
+ (2017)
+
+Anomaly detection in cyber physical systems using recurrent neural networks
+.
+
+In 
+Proceedings of the 18th International Symposium on High Assurance Systems Engineering
+,
+
+Cited by: 
+§1
+.
+
+[23]
+
+J. Goh, S. Adepu, K. N. Junejo, and A. Mathur
+ (2016)
+
+A dataset to support research in the design of secure water treatment systems
+.
+
+In 
+Proceedings of the 11th International Conference on Critical Information Infrastructures Security
+,
+
+Cited by: 
+§3.2
+,
+
+§3.2
+,
+
+3rd item
+,
+
+§4.2
+,
+
+Table 2
+,
+
+Table 2
+.
+
+[24]
+
+B. Green, M. Krotofil, and A. Abbasi
+ (2017)
+
+On the significance of process comprehension for conducting targeted ICS attacks
+.
+
+In 
+Workshop on Cyber-Physical Systems Security and Privacy
+,
+
+Cited by: 
+§2.2
+.
+
+[25]
+
+D. Hadžiosmanović, R. Sommer, E. Zambon, and P. H. Hartel
+ (2014)
+
+Through the eye of the PLC: semantic security monitoring for industrial processes
+.
+
+In 
+Proceedings of the 30th Annual Computer Security Applications Conference
+,
+
+Cited by: 
+§1
+,
+
+§2.3
+,
+
+§4.2
+.
+
+[26]
+
+S. Han and S. S. Woo
+ (2022)
+
+Learning sparse latent graph representations for anomaly detection in multivariate time series
+.
+
+In 
+Proceedings of the 28th ACM SIGKDD Conference on Knowledge Discovery and Data Mining
+,
+
+Cited by: 
+Appendix A
+,
+
+§2.3
+,
+
+§2.4
+,
+
+§2.6
+,
+
+Table 1
+,
+
+§3.3
+,
+
+§4.2
+.
+
+[27]
+
+C. Hwang and T. Lee
+ (2021)
+
+E-SFD: explainable sensor fault detection in the ICS anomaly detection system
+.
+
+IEEE Access
+ 
+9
+, 
+pp. 140470–140486
+.
+
+Cited by: 
+§2.4
+.
+
+[28]
+
+E. Kang, S. Adepu, D. Jackson, and A. P. Mathur
+ (2016)
+
+Model-based security analysis of a water treatment system
+.
+
+In 
+Proceedings of the 2nd International Workshop on Software Engineering for Smart Cyber-Physical Systems
+,
+
+Cited by: 
+§B.1
+,
+
+§1
+,
+
+§3.2
+.
+
+[29]
+
+J. Kim, J. Yun, and H. C. Kim
+ (2019)
+
+Anomaly detection for industrial control systems using sequence-to-sequence neural networks
+.
+
+In 
+Proceedings of the 5th Workshop on the Security of Industrial Control Systems and of Cyber-Physical Systems
+,
+
+Cited by: 
+§1
+.
+
+[30]
+
+M. Kravchik and A. Shabtai
+ (2022)
+
+Efficient cyber attack detection in industrial control systems using lightweight neural networks and PCA
+.
+
+IEEE Transactions on Dependable and Secure Computing
+ 
+19
+ (
+4
+).
+
+Cited by: 
+Appendix A
+,
+
+§B.3
+,
+
+§1
+,
+
+§2.6
+,
+
+Table 1
+,
+
+§4.2
+,
+
+§4.2
+.
+
+[31]
+
+O. Lamberts, K. Wolsing, E. Wagner, J. Pennekamp, J. Bauer, K. Wehrle, and M. Henze
+ (2023)
+
+SoK: evaluations in industrial intrusion detection research
+.
+
+Journal of Systems Research
+ 
+3
+ (
+1
+).
+
+Cited by: 
+§B.3
+,
+
+3rd item
+,
+
+§5.1
+.
+
+[32]
+
+A. Lavin and S. Ahmad
+ (2015)
+
+Evaluating real-time anomaly detection algorithms–the Numenta Anomaly Benchmark
+.
+
+In 
+Proceedings of the 14th International Conference on Machine Learning and Applications
+,
+
+Cited by: 
+§B.3
+.
+
+[33]
+
+D. Lavrova, D. Zegzhda, and A. Yarmak
+ (2019)
+
+Using GRU neural network for cyber-attack detection in automated process control systems
+.
+
+In 
+Proceedings of the 2019 IEEE International Black Sea Conference on Communications and Networking
+,
+
+Cited by: 
+Appendix A
+,
+
+§1
+,
+
+§2.6
+,
+
+Table 1
+,
+
+§4.2
+.
+
+[34]
+
+D. Li, D. Chen, B. Jin, L. Shi, J. Goh, and S. Ng
+ (2019)
+
+MAD-GAN: multivariate anomaly detection for time series data with generative adversarial networks
+.
+
+In 
+Proceedings of the 28th International Conference on Artificial Neural Networks
+,
+
+Cited by: 
+§1
+.
+
+[35]
+
+J. Li, Y. Yang, J. S. Sun, K. Tomsovic, and H. Qi
+ (2021)
+
+ConAML: constrained adversarial machine learning for cyber-physical systems
+.
+
+In 
+Proceedings of the 16th ACM ASIA Conference on Computer and Communications Security
+,
+
+Cited by: 
+§2.5
+.
+
+[36]
+
+Y. Liu, P. Ning, and M. K. Reiter
+ (2011)
+
+False data injection attacks against state estimation in electric power grids
+.
+
+ACM Transactions on Information and System Security
+.
+
+Cited by: 
+§2.2
+.
+
+[37]
+
+E. López-Morales, U. Planta, C. Rubio-Medrano, A. Abbasi, and A. A. Cardenas
+ (2024)
+
+SoK: security of programmable logic controllers
+.
+
+In 
+33rd USENIX Security Symposium (USENIX Security 24)
+,
+
+Cited by: 
+§1
+,
+
+§2.6
+,
+
+§3.1
+.
+
+[38]
+
+Y. Luo, Y. Xiao, L. Cheng, G. Peng, and D. Yao
+ (2021)
+
+Deep learning-based anomaly detection in cyber-physical systems: progress and opportunities
+.
+
+ACM Computing Surveys
+ 
+54
+ (
+5
+), 
+pp. 1–36
+.
+
+Cited by: 
+§2.3
+.
+
+[39]
+
+G. R. M.R. and A. P. Mathur
+ (2022)
+
+AICrit: a unified framework for real-time anomaly detection in water treatment plants
+.
+
+Journal of Information Security and Applications
+ 
+64
+ (
+C
+).
+
+Cited by: 
+§2.3
+.
+
+[40]
+
+Y. Ming, H. Yin, and Y. Li
+ (2022)
+
+On the impact of spurious correlation for out-of-distribution detection
+.
+
+In 
+Proceedings of the 36th AAAI Conference on Artificial Intelligence
+,
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+[41]
+
+A. Murillo, R. Taormina, N. Tippenhauer, and S. Galelli
+ (2021)
+
+Co-simulating physical processes and network data for high-fidelity cyber-security experiments
+.
+
+In 
+Proceedings of the Sixth Annual Industrial Control System Security (ICSS) Workshop
+,
+
+Cited by: 
+§3.2
+,
+
+1st item
+,
+
+§4.2
+,
+
+Table 2
+.
+
+[42]
+
+Á. L. Perales Gómez, L. Fernández Maimó, A. Huertas Celdrán, and F. J. García Clemente
+ (2020)
+
+MADICS: a methodology for anomaly detection in industrial control systems
+.
+
+Symmetry
+ 
+12
+ (
+10
+).
+
+Cited by: 
+Appendix A
+,
+
+§1
+,
+
+§2.3
+,
+
+§2.6
+,
+
+Table 1
+.
+
+[43]
+
+ (2025)
+
+Raspberry Pi 4-based small embedded all-in-one PLC
+.
+
+Note: 
+CONTEC
+https://www.contec.com/support/blog/2025/250421_raspberry_pi_codesys/
+
+Cited by: 
+§5.1
+,
+
+§6
+.
+
+[44]
+
+ (2024)
+
+Recent cyber attacks on US infrastructure underscore vulnerability of critical US systems, November 2023–April 2024
+.
+
+Note: 
+Cyber Threat Intelligence Integration Center
+https://www.dni.gov/files/CTIIC/documents/products/Recent_Cyber_Attacks_on_US_Infrastructure_Underscore_Vulnerability_of_Critical_US_Systems-June2024.pdf
+
+Cited by: 
+§1
+.
+
+[45]
+
+ (2026)
+
+RevPi Connect 5
+.
+
+Note: 
+https://revolutionpi.com/en/docs/revpi-connect-5
+
+Cited by: 
+§5.1
+,
+
+§6
+.
+
+[46]
+
+M. A. Sehr, M. Lohstroh, M. Weber, I. Ugalde, M. Witte, J. Neidig, S. Hoeme, M. Niknami, and E. A. Lee
+ (2020)
+
+Programmable logic controllers in the context of Industry 4.0
+.
+
+IEEE Transactions on Industrial Informatics
+ 
+17
+ (
+5
+).
+
+Cited by: 
+§1
+,
+
+§3.1
+.
+
+[47]
+
+M. Serror, S. Hack, M. Henze, M. Schuba, and K. Wehrle
+ (2021)
+
+Challenges and opportunities in securing the industrial internet of things
+.
+
+IEEE Transactions on Industrial Informatics
+ 
+17
+ (
+5
+).
+
+Cited by: 
+§1
+,
+
+§2.1
+,
+
+§6
+.
+
+[48]
+
+M. Simonovsky and N. Komodakis
+ (2017)
+
+Dynamic edge-conditioned filters in convolutional neural networks on graphs
+.
+
+In 
+Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition
+,
+
+Cited by: 
+§3.3
+.
+
+[49]
+
+N. Singh and C. Olinsky
+ (2017)
+
+Demystifying Numenta Anomaly Benchmark
+.
+
+In 
+International Joint Conference on Neural Networks
+,
+
+Cited by: 
+§B.3
+.
+
+[50]
+
+P. Singh and L. K. Singh
+ (2021)
+
+Instrumentation and control systems design for nuclear power plant: an interview study with industry practitioners
+.
+
+Nuclear Engineering and Technology
+ 
+53
+ (
+11
+).
+
+Cited by: 
+§2.2
+.
+
+[51]
+
+J. Slowik
+ (2019)
+
+Evolution of ICS attacks and the prospects for future disruptive events
+.
+
+Threat Intelligence Centre Dragos Inc
+.
+
+Cited by: 
+§2.1
+.
+
+[52]
+
+K. Stouffer
+ (2011)
+
+Guide to industrial control systems (ICS) security
+.
+
+NIST Special Publication
+ 
+800
+ (
+82
+).
+
+Cited by: 
+§2.1
+,
+
+§2.6
+.
+
+[53]
+
+R. Taormina and S. Galelli
+ (2018)
+
+Deep-learning approach to the detection and localization of cyber-physical attacks on water distribution systems
+.
+
+Journal of Water Resources Planning and Management
+ 
+144
+ (
+10
+).
+
+Cited by: 
+§1
+.
+
+[54]
+
+ (2026)
+
+The Repository of Industrial Security Incidents
+.
+
+Note: 
+RISI
+https://www.risidata.com/Database
+
+Cited by: 
+§1
+.
+
+[55]
+
+F. Turrin, A. Erba, N. O. Tippenhauer, and M. Conti
+ (2020)
+
+A statistical analysis framework for ICS process datasets
+.
+
+In 
+Joint Workshop on CPS&IoT Security and Privacy
+,
+
+Cited by: 
+§B.3
+.
+
+[56]
+
+M. A. Umer, A. Mathur, K. N. Junejo, and S. Adepu
+ (2020)
+
+Generating invariants using design and data-centric approaches for distributed attack detection
+.
+
+International Journal of Critical Infrastructure Protection
+ 
+28
+,

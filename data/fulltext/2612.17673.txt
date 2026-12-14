@@ -1,0 +1,1999 @@
+From Patient Journeys to Medical Evidence Graphs - Optimizing Clinical Question Answering with Structured Memory
+https://arxiv.org/abs/2612.17673
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+From Patient Journeys to Medical Evidence Graphs -
+
+Optimizing Clinical Question Answering with Structured Memory
+
+Bhargav Shandilya
+
+Affiliation: 
+Truveta
+
+  
+
+Ashkan Jeddi
+
+Affiliation: 
+Truveta
+
+  
+
+Mariyam Amir
+
+Affiliation: 
+Truveta
+
+  
+
+Mohammadmahdi Shokri
+
+Affiliation: 
+Truveta
+
+  
+
+Saman Zarandioon
+
+Affiliation: 
+Truveta
+
+Abstract
+
+Medical research often requires reconstructing a patient’s journey from
+unstructured clinical notes. The evidence is scattered across many notes,
+and it must be connected across diagnoses, treatments, and outcomes.
+
+Shokri et al. (2026b)
+ answer such questions with an agentic
+system made of two agents. A 
+Search
+ agent finds candidate
+patients, and a 
+Research
+ agent reads their notes and writes an
+answer with citations. However, the system starts from scratch for every
+question. We add a structured memory to this system. The system first
+answers a set of related warm-up questions. During these, the
+
+Research
+ agent runs in a new scribe mode and records what it
+found. It writes four kinds of memory: notes, patients, cohorts, and past
+investigations. Each memory is linked to the clinical notes it came from.
+When a new question arrives, the system reads memory first. It searches
+the original notes only for evidence that memory lacks. On population
+questions with verified patient lists from the Patient Journey Insight
+Benchmark 
+(
+Shokri et al., 2026a
+)
+, memory raised patient-level
+F1 from 0.489 to 0.585. It also cut median answer time by 61% and token
+use by 63%. Memory also reduced answer time and token use on a synthetic
+dataset of 321 patients
+1
+1
+
+1
+
+          
+          
+          
+        The code for our memory system will be released publicly.
+
+and the LongHealth clinical QA benchmark 
+(
+Adams et al., 2024
+)
+
+compared to the original 
+Search
+–
+Research
+ system, all
+while maintaining the overall accuracy of the synthesized answer.
+
+1 
+Introduction
+
+Clinical research depends on understanding how patients’ conditions,
+treatments, and outcomes evolve over time. Much of this information appears
+in unstructured notes. Questions about
+disease progression, treatment response, and recovery require connecting
+evidence across encounters: when a diagnosis was confirmed, which
+intervention followed, and what subsequent records reveal about the outcome.
+These relationships make patient journeys valuable for research but
+difficult to examine at scale.
+
+Autonomous clinical question answering must address both record volume
+and longitudinal relationships. Sending every note to a language model
+is expensive, while retrieving isolated passages can miss distributed
+evidence. A diagnosis may be historical or suspected, a procedure may still be pending, and a medication order may precede administration. Cohort discovery therefore requires determining whether
+each patient’s records support the requested combination of events.
+
+Shokri et al. (2026b)
+ introduced a
+
+Search
+–
+Research
+ system separating patient discovery
+from evidence interpretation. 
+Search
+ uses clinical expressions
+and lexical ranking over compact record representations to identify
+candidate patients. 
+Research
+ examines selected original-note
+excerpts and synthesizes findings with supporting citations.
+However, related questions can repeat earlier work: identifying the same
+patients, reconstructing episodes, checking eligibility, and interpreting
+treatment sequences.
+
+Language-model agents can use external memory to carry information
+from one interaction to the next 
+(
+Packer et al., 2023
+; 
+Xu et al., 2025
+)
+.
+We add memory that is written while the system prepares for a clinical
+domain. For each warm-up question, 
+Search
+–
+Research
+
+reviews the original notes. In an extended scribe mode, 
+Research
+
+then summarizes the notes it judged relevant and records what the
+investigation found, linking each finding to its source notes. For example, after a
+warm-up question identifies patients with confirmed appendicitis, a
+later question about which of them underwent surgery can start from those
+patients and their recorded findings. The orchestrator, the agent that
+answers the question, reads memory first and searches the original notes
+only for evidence memory lacks. Outside scribe mode, answering a question
+never changes memory. Because memory is read in parallel pages, the system
+also answered questions over a real-world cohort of 2,000 patients and
+more than 30,000 notes, whereas the original pipeline reaches the model’s
+context limit when evidence from more than 1,000 patients must
+be synthesized into one answer.
+
+We evaluate this design on the synthetic dataset introduced by
+
+Shokri et al. (2026a)
+, which contains 8,434 clinical notes
+from 321 patients, on its population questions with gold patient sets,
+and on LongHealth
+
+(
+Adams et al., 2024
+)
+. For each test question, we compare
+an answer without memory (cold start) with an answer using memory from
+earlier, related questions (warm start). We measure time, token use,
+an LLM-judge relevance score for cited notes, patient-level F1 against
+gold patient sets, and agreement with LongHealth reference answers.
+
+We make two contributions:
+
+1.
+
+A memory-augmented clinical QA architecture. When answering
+warm-up questions, 
+Research
+, extended with a scribe mode,
+records note, patient, cohort, and episode memories from the evidence it
+found relevant. For later questions, the orchestrator reads memory first and returns to the original notes only
+for missing evidence. The resulting memory is a reusable relational
+database with graph properties, and we release the code that builds it.
+
+2.
+
+A cold-start/warm-start evaluation on synthetic records, population
+questions with gold patient sets, and LongHealth. It reports answer time and token use separately from answer
+quality.
+
+2 
+Related Work
+
+Clinical QA resources include emrQA, MedAlign, LongHealth, and the
+Patient Journey Insight Benchmark
+
+(
+Pampari et al., 2018
+; 
+Fleming et al., 2023
+; 
+Adams et al., 2024
+; 
+Shokri et al., 2026a
+)
+.
+They evaluate extraction, longitudinal evidence interpretation, and
+instruction following. Our focus is reusing investigation results across
+questions while keeping each finding tied to its original notes.
+
+Retrieval-augmented generation supplies external evidence to language
+models 
+(
+Lewis et al., 2020
+)
+. Tool-using methods interleave reasoning
+with evidence collection 
+(
+Yao et al., 2023
+)
+.
+RAPTOR and GraphRAG organize information at multiple levels
+
+(
+Sarthi et al., 2024
+; 
+Edge et al., 2024
+)
+, and HippoRAG connects evidence
+across passages through a knowledge graph 
+(
+Jiménez Gutiérrez et al., 2024
+)
+.
+Our graph instead gives each level a clinical role: episodes record past
+investigations, cohorts record which patients meet a definition and why,
+patient journeys summarize a patient’s history, and note memories
+summarize individual notes. A later question can inspect a cohort’s
+membership decisions directly, rather than treating graph proximity as
+evidence of eligibility.
+
+MemGPT, A-MEM, and Mem0 retain information beyond an agent’s immediate
+context 
+(
+Packer et al., 2023
+; 
+Xu et al., 2025
+; 
+Chhikara et al., 2025
+)
+.
+MemGPT manages access to external memory, A-MEM organizes tagged and
+linked records, and Mem0 extracts and consolidates conversational
+information. In our system, memory is written only after 
+Research
+
+has reviewed the original notes, and only from notes it judged relevant.
+This matters when a later question changes the time window or treatment
+definition: an earlier answer may be relevant without establishing
+membership in the new cohort. Sleep-time compute prepares information
+before queries arrive 
+(
+Lin et al., 2025
+)
+. Our warm-up questions
+play the same role for a clinical domain, but clinical reuse also requires
+preserving patient identity, timing, uncertainty, and source notes.
+
+A valid citation does not guarantee a complete or fully correct answer
+
+(
+Gao et al., 2023
+; 
+Min et al., 2023
+)
+. We therefore report efficiency
+separately from answer quality. Quality is measured as an LLM-judge
+relevance score for cited notes and LLM-judged agreement with LongHealth
+reference answers 
+(
+Zheng et al., 2023
+)
+.
+Appendix 
+A
+ expands these comparisons.
+
+3 
+Memory-Augmented Clinical QA
+
+3.1 
+Motivation
+
+Shokri et al. (2026b)
+ answer a clinical question in two
+stages (Figure 
+1
+, left). First, 
+Search
+ asks
+a language model to plan weighted clinical keywords and phrases. It ranks
+every authorized patient with BM25 
+(
+Robertson and Zaragoza, 2009
+)
+ against
+prepared summaries of that patient’s notes. The highest-ranked patients
+become candidates. Second, 
+Research
+ collects passages from the
+candidates’ original notes that match the keywords. It judges each
+passage relevant or irrelevant, decides which patients qualify, and
+writes an answer that cites its notes. Take “Among patients with
+confirmed appendicitis, how many underwent surgery?” All 321 patients
+are authorized. The candidates are the 20 patients whose summaries best
+match terms such as 
+appendicitis
+ and 
+appendectomy
+. The
+qualifying patients are those whose notes document both.
+
+This pipeline repeats its search and reading for every question, even
+when an earlier question has already established much of the answer. Its
+cost grows with the number of matching notes, and it reaches the model’s
+context limit when evidence from more than 1,000 patients must
+be synthesized into one answer. We add a memory that stores what
+earlier investigations found. Memory is structured, information-dense,
+and tied to the original notes, so related questions need less search and
+reading.
+
+3.2 
+Four-Level Memory Graph
+
+Memory holds four kinds of record (Figure 
+1
+, right).
+
+•
+
+Note memory.
+ A summary of one original note. It records the
+note type, the clinical facts the note documents, keywords for later
+matching, and dated events.
+
+•
+
+Patient memory.
+ A chronological journey of one patient,
+written from that patient’s note memories.
+
+•
+
+Cohort.
+ A group defined by who belongs: a population, an
+inclusion condition, exclusions, and a time window. Each patient reviewed
+for the cohort is 
+approved
+ (meets the definition), 
+rejected
+
+(does not), or 
+undetermined
+, with supporting notes. Later questions
+add dated findings to these patients, such as a treatment marked performed, planned,
+historical, or uncertain.
+
+•
+
+Episode.
+ One investigation: the question, the verified
+answer, what remains unknown, and links to the cohort and notes it used.
+
+Links run from episodes to cohorts and notes, from cohorts to patients,
+and from patients to notes. A patient can belong to several cohorts, and
+a note can support several episodes.
+
+The synthetic dataset 
+(
+Shokri et al., 2026a
+)
+ already
+includes a free-text summary of every note, which 
+Search
+ indexes. Memory writes its own summaries
+because it needs a different structure. A prepared summary may record “past surgical history includes
+appendectomy” next to current symptoms, without marking the operation as
+historical. A note memory separates note type, keywords, and dated events
+so that later questions can match and order them. It keeps only findings
+the note positively documents, and it marks events as performed, planned,
+historical, or uncertain. Writing note memories is an upfront cost, like
+the summarization step the original pipeline uses to index its notes.
+Appendix 
+D
+ reports this cost.
+
+Clinical question
+
+Orchestrator
+
+Reads memory first
+
+Cited answer
+
+Findings and gaps
+
+Memory store
+
+Episodes 
+ Cohorts 
+ Patient journeys 
+ Note memories
+
+Patient records
+
+Original notes and
+
+prepared summaries
+
+Search
+
+Plan keywords,
+
+rank patients
+
+Research
+
+Judge passages,
+
+cite qualifying notes
+
+Scribe mode
+
+Summarize notes,
+
+write journeys,
+
+cohort, episode
+
+synthesize
+1. read
+memory
+summaries
+original note passages
+top 20
+2. missing
+evidence
+source findings
+writes
+(optional)
+
+Episode
+
+Which patients with
+
+appendicitis had surgery?
+
+Answer and gaps
+
+Cohort
+
+Confirmed acute appendicitis
+
+P01 approved: laparoscopic
+
+appendectomy, performed,
+
+05/01/2024
+
+P02 undetermined
+
+Patient P01 journey
+
+Ultrasound, surgery,
+
+pathology, discharge
+
+Note memory
+
+Operative report,
+
+appendectomy, 05/01/2024
+
+Figure 1: 
+Left: 
+Search
+–
+Research
+ with memory
+(Section 
+3.4
+). In optional scribe mode (dashed),
+
+Research
+ also writes to memory. Right: the four memory levels for
+an appendicitis example.
+
+3.3 
+Forming Memory in Scribe Mode
+
+Scribe mode is an optional extension of 
+Research
+ that writes to
+memory. It is off by default because it adds time and tokens to each
+question. A user turns it on to build memory, for example while preparing
+for a clinical domain. Scribe mode is a preliminary implementation of
+
+dreaming
+, in which an agent uses idle time to prepare for future
+questions 
+(
+Lin et al., 2025
+)
+. Dreaming is theme-based. Given a theme
+such as appendicitis, it poses related questions and investigates them in
+scribe mode. It can run periodically when no users are active.
+
+In scribe mode, every question runs the full
+
+Search
+–
+Research
+ pipeline over the original notes, even if
+memory already holds a related answer. 
+Research
+ then writes
+memory in three steps. First, it summarizes the full text of each note it
+judged relevant, reusing a note memory that already exists. Second, it
+rewrites the journey of each patient that gained a note memory. Third, it
+records the episode and the cohort. It checks its answer against the note
+memories and the relevant passages, keeps supported claims, and lists the
+rest as missing information. It then updates the existing cohort that
+describes the same group, or creates a new cohort and states how it
+differs from the closest one. A patient is approved only when a note
+documents that the patient meets the definition. A possible or
+preliminary finding leaves the patient undetermined. Notes judged irrelevant are
+recorded only as reviewed.
+
+Before saving, code checks that every record cites notes from this
+investigation and the right patient, and that an updated cohort exists.
+Invalid records are skipped with a stated reason. The rest are saved
+together in one transaction. After the warm-up question “Which
+patients had a confirmed diagnosis of acute appendicitis?”, for example,
+memory holds summaries of the operative and pathology notes, journeys of
+the qualifying patients, a cohort of patients with confirmed acute
+appendicitis, and an episode recording the answer.
+
+3.4 
+Retrieving and Reading Memory
+
+Figure 
+1
+ (left) shows both ways of answering.
+Without memory, the orchestrator sends the question to 
+Search
+,
+which ranks patients using prepared summaries, and 
+Research
+ reads
+passages from the top 20 candidates’ original notes. With memory, the
+orchestrator first reads the memory store (step 1). It calls
+
+Search
+–
+Research
+ only for evidence that memory lacks
+(step 2), and combines the findings into a cited answer. In scribe mode
+(dashed), 
+Research
+ also writes what it found to the store.
+
+To read memory, the orchestrator reuses the keyword
+planner of 
+Search
+ to turn the question into keywords and phrases.
+It then searches memory records, not original notes, with BM25. Episodes
+and cohorts are searched first, because they hold past answers and
+membership decisions. If none match, patient journeys and note memories
+are searched. All matches are kept, with no fixed cutoff, so a question
+about a cohort sees every member. For “Which of these patients underwent
+surgery?”, the appendicitis cohort and episode match. The orchestrator
+then reads each member’s surgical findings and supporting notes.
+
+Matched records are split into pages that fit one reader’s character
+limit. A 
+reader
+ is a language-model call that reads one page and
+reports the findings relevant to the question, with their source notes.
+Readers run in parallel, so neither a long record nor a whole cohort must
+fit in one context. The orchestrator merges their reports by patient and
+writes a cited answer. It can open the note memory behind a finding for
+more detail. If memory lacks evidence the answer needs, the orchestrator
+runs 
+Search
+–
+Research
+ for that gap and cites the original
+notes. Outside scribe mode, answering never writes memory.
+
+3.5 
+Maintaining Memory
+
+Every record is versioned. A note memory is reused, not rewritten,
+because it does not depend on the question. A patient’s journey is
+rewritten when the patient gains a note memory. A cohort update adds
+patients and findings and keeps earlier ones. A patient’s approval or
+rejection changes only with a stated reason that cites the new evidence, and the earlier
+version stays in history. If an original note changes, memories that
+depend on it are marked stale. Stale memories are excluded from answers
+until they are revised.
+
+4 
+Experimental Design
+
+We compare two conditions on the same 
+test questions
+. In the
+
+cold start
+ condition, memory is empty, so the orchestrator answers
+with the default 
+Search
+–
+Research
+ pipeline. 
+Search
+
+ranks patients with BM25 over the prepared note summaries, and
+
+Research
+ reads the candidates’ original notes. In the 
+warm
+start
+ condition, memory is first built by 
+warm-up questions
+, which
+are related questions about the same subject answered in scribe mode. The
+orchestrator then answers the test question from memory. It searches
+memory records with BM25 (Section 
+3.4
+) and runs
+
+Search
+–
+Research
+ only for missing evidence. No warm-up
+question shares the wording of a test question.
+
+Both conditions use the same notes, model, and settings. Each test question
+is asked once per condition, and memory does not change while test
+questions are answered. We measure the time and total model tokens needed
+to answer each test question. Warm-up costs are reported separately in
+Appendix 
+D
+. Two LongHealth answers that hit a provider
+timeout were rerun.
+
+4.1 
+Synthetic Records
+
+We use the synthetic dataset of 
+Shokri et al. (2026a)
+,
+2
+2
+
+2
+
+              
+              
+              
+            The synthetic dataset is available from 
+Shokri et al. (2026a)
+ and can be obtained by contacting the authors.
+ which contains 8,434 notes
+from 321 patients. We ask one test question for each of five themes:
+appendicitis, pneumonia, systemic corticosteroids, hemoglobin A1c, and
+fractures. For appendicitis, the test question is “For patients with
+appendicitis, how do treatment pathways and documented outcomes differ?”
+Warm-up questions were generated by dreaming under a fixed time budget.
+It completed 24 warm-up questions for appendicitis, six for A1c, and four
+for each other theme. For example, one appendicitis warm-up asks which
+patients had confirmed acute appendicitis, and another asks about surgery.
+Appendix 
+C
+ lists more examples. In both conditions,
+
+Search
+ passes at most 20 candidate patients to 
+Research
+.
+
+To measure quality, an LLM read every patient’s full chart and labeled the
+notes relevant to each test question, without seeing any answer. The
+
+LLM-judge relevance score
+ is the share of an answer’s unique cited
+notes that are labeled relevant.
+
+4.2 
+LongHealth
+
+LongHealth 
+(
+Adams et al., 2024
+)
+ pairs questions about a patient’s
+long medical record with reference answers, such as a discharge dose or a
+surgery date. We use all 133 notes from its 20 patients, and 30 questions
+about 18 of these patients (Appendix 
+G
+).
+
+Memory is built separately for each of the 18 patients. Five warm-up
+questions ask about that patient’s admissions, diagnostic findings,
+medications, interventions, and outcomes, for 90 warm-ups in total. Each
+warm-up can search all 20 patients. The patient’s test questions are then
+answered using that patient’s memory. An LLM judge compares each answer
+with the reference answer and accepts equivalent wording. The judge does
+not know which condition produced an answer.
+
+4.3 
+Population Questions with Gold Patient Sets
+
+We also use the one-to-many questions that the Patient Journey Insight
+Benchmark 
+(
+Shokri et al., 2026a
+)
+ provides for the same 321
+synthetic patients. Each question asks about a clinical
+pattern shared by several patients, such as what leads clinicians to
+proceed to CT and appendectomy when symptoms are equivocal. Its gold set
+lists every qualifying patient, verified by an LLM against all 321
+patients. We use all nine such questions, which cover influenza A, acute
+appendicitis, and physiologic neonatal jaundice. Memory is built by 12
+warm-up questions, four for each topic, planned by dreaming without access
+to the test questions (Appendix 
+C
+). Both conditions
+pass at most 50 candidate patients to 
+Research
+, more than the
+largest gold set of seven, and cold and warm answers ran at the same time.
+We compare the patients cited in each answer with the gold set and report
+precision, recall, and F1, averaged over questions.
+
+5 
+Results
+
+5.1 
+Synthetic Records
+
+Table 
+1
+ summarizes the five test questions, on
+appendicitis, pneumonia, systemic corticosteroids, hemoglobin A1c, and
+fractures. Warm-start answers took a median of 29.2 seconds instead of
+86.4, and used 39,911 tokens instead of 71,769. Every warm answer came from
+memory alone, without returning to 
+Search
+–
+Research
+. The
+mean LLM-judge relevance score rose from 0.914 to 0.980.
+Appendix 
+E
+ gives the results for each theme.
+
+Synthetic (5 questions)
+
+Cold
+
+Warm
+
+Change
+
+Median time (s)
+
+86.4
+
+29.2
+
+Mean time (s)
+
+86.5
+
+36.8
+
+Median tokens
+
+71,769
+
+39,911
+
+Mean tokens
+
+81,195
+
+46,606
+
+Mean relevance score
+
+0.914
+
+0.980
+
+Table 1: 
+Synthetic records: time and tokens per test question, excluding
+warm-up costs. The relevance score is the share of cited notes that an LLM
+judge labeled relevant.
+
+5.2 
+LongHealth
+
+Table 
+2
+ summarizes the 30 test questions. Warm-start
+answers took a median of 11.1 seconds instead of 14.3, and used 12,751
+tokens instead of 22,210.
+Five warm answers returned to 
+Search
+–
+Research
+ for missing
+evidence. Both
+conditions matched the reference answer on 27 of 30 questions (90%).
+
+LongHealth
+
+Cold
+
+Warm
+
+Change
+
+Median time (s)
+
+14.3
+
+11.1
+
+Mean time (s)
+
+14.8
+
+13.3
+
+Median tokens
+
+22,210
+
+12,751
+
+Mean tokens
+
+25,024
+
+16,073
+
+Reference matches
+
+27/30
+
+27/30
+
+Table 2: 
+LongHealth: time and tokens per test question over 30
+questions, excluding warm-up costs.
+
+5.3 
+Population Questions with Gold Patient Sets
+
+Table 
+3
+ summarizes the nine questions. Memory raised
+patient precision from 0.366 to 0.505 at the same recall of 0.857, so F1 rose
+from 0.489 to 0.585. Warm-start answers took a median of 43.9 seconds
+instead of 111.2, and used 65,406 tokens instead of 175,381. Three warm
+answers returned to 
+Search
+–
+Research
+ for missing
+evidence. Appendices 
+C
+ and 
+D
+
+give the 12 warm-up questions and their cost.
+
+Population (9 questions)
+
+Cold
+
+Warm
+
+Change
+
+Patient precision
+
+0.366
+
+0.505
+
+Patient recall
+
+0.857
+
+0.857
+
+Patient F1
+
+0.489
+
+0.585
+
+Median time (s)
+
+111.2
+
+43.9
+
+Median tokens
+
+175,381
+
+65,406
+
+Table 3: 
+Population questions with gold patient sets, excluding
+warm-up costs.
+
+6 
+Future Work
+
+Scheduled dreaming.
+
+Scribe mode is a first step toward
+dreaming. We plan to run dreaming on a schedule while no users are active.
+It would choose themes from recent questions, pose related warm-up
+questions, and investigate them in scribe mode under a time and token
+budget. Warm-up questions cost more than the time and tokens a single
+warm answer saves (Appendix 
+D
+), so preparation pays off
+only when users return to a theme often enough. We will measure how many
+related questions are needed to recover the warm-up cost, and use this to
+decide which themes to prepare and how often.
+
+Insight discovery.
+
+Memory also makes it possible to look for
+patterns that no user asked about. Cohorts record which patients meet a
+definition and their dated findings, and episodes record what earlier
+investigations found. Comparing these records could surface candidate
+insights, such as a treatment pathway with more readmissions than others,
+or patients who meet a definition but lack a documented follow-up. Each
+candidate would cite its source notes and be reviewed by clinicians
+before use. Because memory links episodes, cohorts, patients, and notes,
+such patterns can be found by traversing the graph, for example from a
+clinical concept to the cohorts that mention it and the notes that
+support them.
+
+7 
+Conclusion
+
+We extend the 
+Search
+–
+Research
+ pipeline with a four-level
+memory of notes, patients, cohorts, and episodes. The 
+Research
+
+agent, in scribe mode, writes this memory from the evidence it judged
+relevant, and later questions are answered from memory first.
+
+On population questions with verified gold patient sets, memory raised
+patient-level F1 from 0.489 to 0.585 while cutting median time by 61% and
+tokens by 63%. It also reduced time and tokens on synthetic records and
+LongHealth without lowering answer quality. Moreover, it answered
+questions over a real-world cohort of 2,000 patients derived from actual
+clinical notes, thereby going beyond the limit of the original
+
+Search
+–
+Research
+ pipeline.
+
+The memory is a reusable relational database with graph properties that
+can be traversed to discover clinical concepts along with their supporting
+patient/note evidence. We will release the code for our memory system to
+support future medical research.
+
+Together, these results show that clinical question answering need not
+start from scratch with every question. By turning each investigation
+into structured memory linked to its source notes, the system answers
+related questions faster and with fewer tokens, while every answer
+remains traceable to the original clinical record.
+
+Ethical Considerations and Limitations
+
+Our synthetic evaluation uses five test questions, each asked once per
+condition, so it shows the size of the savings but cannot establish
+statistical significance. LongHealth adds 30 questions about 18
+patients, and the population evaluation adds nine questions whose gold
+sets were verified by an LLM rather than clinicians. The evaluations rely
+on LLM judges from the same model family
+as the system, and the relevance score measures whether cited notes are
+relevant, not whether an answer found every qualifying patient. The
+reported savings exclude the cost of warm-up questions, which is larger
+than the savings on any single answer. The real-world result comes from
+records that contain protected health information and cannot be
+released, so others cannot reproduce it.
+
+The synthetic records contain no real patients. The real-world records
+were accessed only under the data provider’s governance, and no records,
+answers, or memory built from them are released. Answers are meant to
+support clinical research, not individual patient care, and should be
+reviewed by clinicians before use.
+
+References
+
+Adams et al. (2024)
+
+Lisa Adams, Felix Busch, Tianyu Han, Jean-Baptiste Excoffier, Matthieu Ortala,
+Alexander Löser, Hugo JWL. Aerts, Jakob Nikolas Kather, Daniel Truhn, and
+Keno Bressem. 2024.
+
+LongHealth: A question
+answering benchmark with long clinical documents
+.
+
+Preprint
+, arXiv:2401.14490.
+
+Asai et al. (2023)
+
+Akari Asai, Zeqiu Wu, Yizhong Wang, Avirup Sil, and Hannaneh Hajishirzi. 2023.
+
+Self-RAG: Learning to
+retrieve, generate, and critique through self-reflection
+.
+
+Preprint
+, arXiv:2310.11511.
+
+Chhikara et al. (2025)
+
+Prateek Chhikara, Dev Khant, Saket Aryan, Taranjeet Singh, and Deshraj Yadav.
+2025.
+
+Mem0: Building
+production-ready AI agents with scalable long-term memory
+.
+
+Preprint
+, arXiv:2504.19413.
+
+Edge et al. (2024)
+
+Darren Edge, Ha Trinh, Newman Cheng, Joshua Bradley, Alex Chao, Apurva Mody,
+Steven Truitt, Dasha Metropolitansky, Robert Osazuwa Ness, and Jonathan
+Larson. 2024.
+
+From local to global: A
+graph RAG approach to query-focused summarization
+.
+
+Preprint
+, arXiv:2404.16130.
+
+Fleming et al. (2023)
+
+Scott L. Fleming, Alejandro Lozano, William J. Haberkorn, Jenelle A. Jindal,
+Eduardo P. Reis, Rahul Thapa, Louis Blankemeier, Julian Z. Genkins, Ethan
+Steinberg, Ashwin Nayak, Birju S. Patel, Chia-Chun Chiang, Alison Callahan,
+Zepeng Huo, Sergios Gatidis, Scott J. Adams, Oluseyi Fayanju, Shreya J. Shah,
+Thomas Savage, Ethan Goh, Akshay S. Chaudhari, Nima Aghaeepour, Christopher
+Sharp, Michael A. Pfeffer, Percy Liang, Jonathan H. Chen, Keith E. Morse,
+Emma P. Brunskill, Jason A. Fries, and Nigam H. Shah. 2023.
+
+MedAlign: A
+clinician-generated dataset for instruction following with electronic medical
+records
+.
+
+Preprint
+, arXiv:2308.14089.
+
+Gao et al. (2023)
+
+Tianyu Gao, Howard Yen, Jiatong Yu, and Danqi Chen. 2023.
+
+Enabling
+large language models to generate text with citations
+.
+
+In 
+Proceedings of the 2023 Conference on Empirical Methods in
+Natural Language Processing
+, pages 6465–6488.
+
+Jiménez Gutiérrez et al. (2024)
+
+Bernal Jiménez Gutiérrez, Yiheng Shu, Yu Gu, Michihiro Yasunaga, and
+Yu Su. 2024.
+
+HippoRAG:
+Neurobiologically inspired long-term memory for large language models
+.
+
+In 
+Advances in Neural Information Processing Systems
+.
+
+Lewis et al. (2020)
+
+Patrick Lewis, Ethan Perez, Aleksandra Piktus, Fabio Petroni, Vladimir
+Karpukhin, Naman Goyal, Heinrich Küttler, Mike Lewis, Wen-tau Yih, Tim
+Rocktäschel, Sebastian Riedel, and Douwe Kiela. 2020.
+
+Retrieval-augmented generation for knowledge-intensive NLP tasks
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+volume 33, pages 9459–9474.
+
+Lin et al. (2025)
+
+Kevin Lin, Charlie Snell, Yu Wang, Charles Packer, Sarah Wooders, Ion Stoica,
+and Joseph E. Gonzalez. 2025.
+
+Sleep-time compute: Beyond
+inference scaling at test-time
+.
+
+Preprint
+, arXiv:2504.13171.
+
+Liu et al. (2024)
+
+Nelson F. Liu, Kevin Lin, John Hewitt, Ashwin Paranjape, Michele Bevilacqua,
+Fabio Petroni, and Percy Liang. 2024.
+
+Lost in the middle: How
+language models use long contexts
+.
+
+Transactions of the Association for Computational Linguistics
+,
+12:157–173.
+
+Min et al. (2023)
+
+Sewon Min, Kalpesh Krishna, Xinxi Lyu, Mike Lewis, Wen-tau Yih, Pang Wei Koh,
+Mohit Iyyer, Luke Zettlemoyer, and Hannaneh Hajishirzi. 2023.
+
+FActScore: Fine-grained
+atomic evaluation of factual precision in long form text generation
+.
+
+In 
+Proceedings of the 2023 Conference on Empirical Methods in
+Natural Language Processing
+.
+
+Packer et al. (2023)
+
+Charles Packer, Sarah Wooders, Kevin Lin, Vivian Fang, Shishir G. Patil, Ion
+Stoica, and Joseph E. Gonzalez. 2023.
+
+MemGPT: Towards LLMs as
+operating systems
+.
+
+Preprint
+, arXiv:2310.08560.
+
+Pampari et al. (2018)
+
+Anusri Pampari, Preethi Raghavan, Jennifer Liang, and Jian Peng. 2018.
+
+emrQA: A large corpus for
+question answering on electronic medical records
+.
+
+In 
+Proceedings of the 2018 Conference on Empirical Methods in
+Natural Language Processing
+.
+
+Park et al. (2023)
+
+Joon Sung Park, Joseph O’Brien, Carrie Jun Cai, Meredith Ringel Morris, Percy
+Liang, and Michael S. Bernstein. 2023.
+
+Generative agents:
+Interactive simulacra of human behavior
+.
+
+Preprint
+, arXiv:2304.03442.
+
+Robertson and Zaragoza (2009)
+
+Stephen Robertson and Hugo Zaragoza. 2009.
+
+The probabilistic
+relevance framework: BM25 and beyond
+.
+
+Foundations and Trends in Information Retrieval
+,
+3(4):333–389.
+
+Sarthi et al. (2024)
+
+Parth Sarthi, Salman Abdullah, Aditi Tuli, Shubh Khanna, Anna Goldie, and
+Christopher D. Manning. 2024.
+
+RAPTOR: Recursive
+abstractive processing for tree-organized retrieval
+.
+
+Preprint
+, arXiv:2401.18059.
+
+Shokri et al. (2026a)
+
+Mohammadmahdi Shokri, Mariyam Amir, Ashkan Jeddi, Bhargav Shandilya, and Saman
+Zarandioon. 2026a.
+
+Patient journey insight
+benchmark: Synthetic longitudinal records for cross-note clinical reasoning
+.
+
+Preprint
+, arXiv:2611.36337.
+
+Shokri et al. (2026b)
+
+Mohammadmahdi Shokri, Bhargav Shandilya, Mariyam Amir, Ashkan Jeddi, and Saman
+Zarandioon. 2026b.
+
+TRU-PULSE: Population
+understanding through longitudinal synthesis of evidence
+.
+
+Preprint
+, arXiv:2611.36310.
+
+Xu et al. (2025)
+
+Wujiang Xu, Zujie Liang, Kai Mei, Hang Gao, Juntao Tan, and Yongfeng Zhang.
+2025.
+
+A-MEM: Agentic memory for
+LLM agents
+.
+
+Preprint
+, arXiv:2502.12110.
+
+NeurIPS 2025.
+
+Yao et al. (2023)
+
+Shunyu Yao, Jeffrey Zhao, Dian Yu, Nan Du, Izhak Shafran, Karthik Narasimhan,
+and Yuan Cao. 2023.
+
+ReAct: Synergizing
+reasoning and acting in language models
+.
+
+In 
+International Conference on Learning Representations
+.
+
+Zheng et al. (2023)
+
+Lianmin Zheng, Wei-Lin Chiang, Ying Sheng, Siyuan Zhuang, Zhanghao Wu, Yonghao
+Zhuang, Zi Lin, Zhuohan Li, Dacheng Li, Eric P. Xing, Hao Zhang, Joseph E.
+Gonzalez, and Ion Stoica. 2023.
+
+Judging LLM-as-a-judge
+with MT-Bench and Chatbot Arena
+.
+
+In 
+Advances in Neural Information Processing Systems, Datasets
+and Benchmarks Track
+.
+
+Appendix A 
+Extended Related Work
+
+Adaptive evidence collection.
+
+ReAct interleaves reasoning and information-gathering actions
+
+(
+Yao et al., 2023
+)
+, while Self-RAG learns retrieval and reflection
+decisions 
+(
+Asai et al., 2023
+)
+.
+The orchestrator also chooses evidence tools, but the object of
+study is retaining interpreted clinical findings across questions.
+We do not train a new retrieval or reflection model.
+The source backend remains available when saved evidence is inadequate.
+
+Hierarchical and graph retrieval.
+
+RAPTOR recursively clusters and summarizes text. GraphRAG constructs
+entity relationships and community summaries
+
+(
+Sarthi et al., 2024
+; 
+Edge et al., 2024
+)
+.
+HippoRAG uses a knowledge graph to connect information across passages
+
+(
+Jiménez Gutiérrez et al., 2024
+)
+.
+Each level serves a clinical purpose. A cohort records which patients met its eligibility criteria. Navigation relationships are
+separate from the evidence that supports a decision.
+
+Persistent memory and offline preparation.
+
+Generative Agents retrieves experiences and forms reflections
+
+(
+Park et al., 2023
+)
+. MemGPT manages access to external memory.
+A-MEM organizes tagged and linked records. Mem0 extracts and
+consolidates conversational information
+
+(
+Packer et al., 2023
+; 
+Xu et al., 2025
+; 
+Chhikara et al., 2025
+)
+.
+Sleep-time compute moves useful preparation before query arrival
+
+(
+Lin et al., 2025
+)
+.
+Each saved finding retains a link to the original notes.
+
+Clinical evaluation and evidence quality.
+
+emrQA, MedAlign, and LongHealth motivate evaluating extraction,
+clinical instructions, and long-record interpretation separately
+
+(
+Pampari et al., 2018
+; 
+Fleming et al., 2023
+; 
+Adams et al., 2024
+)
+.
+Long-context models can be sensitive to evidence position
+
+(
+Liu et al., 2024
+)
+.
+Citation generation and fine-grained factual assessment address
+different aspects of support 
+(
+Gao et al., 2023
+; 
+Min et al., 2023
+)
+.
+Exposing a valid source identifier is weaker than establishing that
+every generated statement follows from it. We therefore report the
+relevance of cited notes separately from agreement with reference
+answers.
+
+Appendix B 
+Memory Implementation Details
+
+Memory is stored in SQLite. Each record keeps its kind, payload, source
+note identifiers, hashes of those notes, a version number, and a state.
+Text search uses SQLite FTS5 with BM25 ranking 
+(
+Robertson and Zaragoza, 2009
+)
+.
+Scribe mode is off by default. When it is on, each investigation writes
+all of its records in one transaction. A record is rejected if it cites a
+note outside the current investigation or the wrong patient, and the
+reason is stored with the episode. When a source note’s hash changes,
+records that cite it are marked stale and are not used for answers.
+Memory can also be exported as an offline HTML map of the four levels.
+The map contains derived clinical information but no original note text.
+
+Appendix C 
+Examples of Warm-up Questions
+
+Each list gives the first five completed warm-up questions for its theme, followed by the test question used in both conditions.
+
+C.1 
+Appendicitis
+
+1.
+
+Which patients have a reviewed-record diagnosis of acute appendicitis, with supporting imaging, operative, pathology, or clinician assessment evidence documented during the active episode?
+
+2.
+
+Which patients with an active appendicitis episode underwent a documented appendectomy, and what approach was recorded (laparoscopic, open, or converted)?
+
+3.
+
+Which patients with appendicitis were managed nonoperatively with documented antibiotic administration, rather than merely a plan or recommendation for antibiotics?
+
+4.
+
+Which patients had documented complicated appendicitis during the active episode, such as perforation, abscess, phlegmon, generalized peritonitis, or gangrenous appendicitis?
+
+5.
+
+Which patients had a documented postoperative or post-treatment complication after appendicitis management, including surgical-site infection, intra-abdominal abscess, ileus, readmission, or reintervention?
+
+Test question.
+
+For patients with appendicitis, how do treatment pathways and documented outcomes differ?
+
+C.2 
+Hemoglobin A1c
+
+1.
+
+Which patients have an active diabetes or prediabetes diagnosis documented in reviewed records together with at least one hemoglobin A1c result, and what was the date and value of the most recent result?
+
+2.
+
+Which patients have a documented hemoglobin A1c result in the diabetes-range (at least 6.5%) without an established diabetes diagnosis in the reviewed notes at that time?
+
+3.
+
+Which patients with established diabetes have a documented hemoglobin A1c above their clinician-stated individualized target or, if no individualized target is stated, above 7% during the active review period?
+
+4.
+
+Which patients with diabetes have two or more documented hemoglobin A1c measurements that demonstrate worsening glycemic control over time, including the dates and values supporting the trend?
+
+5.
+
+Which patients with diabetes have a documented hemoglobin A1c improvement after a recorded medication initiation, dose adjustment, or diabetes-management intervention, with pre- and post-intervention values?
+
+Test question.
+
+What changes in A1c over time can be established within individual patients?
+
+C.3 
+Population questions
+
+The 12 warm-up questions for the population evaluation
+(Section 
+4.3
+), four for each topic.
+
+1.
+
+Which patients have a documented active influenza A infection confirmed by a positive influenza A PCR, rapid antigen test, or other microbiologic result during the reviewed record period?
+
+2.
+
+Which patients have a clinician-documented diagnosis of influenza A associated with an acute respiratory illness encounter, distinguishing active infection from remote history?
+
+3.
+
+Which patients with active influenza A have documented symptom onset dates or symptom duration sufficient to establish the timing of illness relative to testing or clinical presentation?
+
+4.
+
+Which patients with active influenza A have documentation that oseltamivir, baloxavir, or another influenza-directed antiviral was actually prescribed or administered, rather than merely discussed or planned?
+
+5.
+
+Which patients have an active acute appendicitis diagnosis documented during the reviewed encounter, supported by clinician assessment or discharge diagnosis rather than remote history alone?
+
+6.
+
+Which patients underwent imaging during the active episode with findings interpreted as acute appendicitis, including documentation of appendicolith, perforation, abscess, or phlegmon when present?
+
+7.
+
+Which patients had a documented appendectomy for the active appendicitis episode, and what operative approach and intraoperative severity were recorded?
+
+8.
+
+Which patients were managed nonoperatively with antibiotics for active acute appendicitis, with actual antibiotic administration documented rather than merely a planned regimen?
+
+9.
+
+Which newborns have reviewed records documenting neonatal jaundice assessed as physiologic or uncomplicated during the birth hospitalization or early neonatal follow-up?
+
+10.
+
+Which newborns had a documented bilirubin measurement during an active jaundice episode, with the specimen timing or postnatal age recorded?
+
+11.
+
+Which newborns with jaundice have documentation of gestational age, feeding method, weight change, or stooling/voiding assessment relevant to physiologic jaundice evaluation?
+
+12.
+
+Which newborns had documented clinical follow-up, repeat bilirubin testing, or jaundice reassessment after discharge for an active neonatal jaundice episode?
+
+C.4 
+Example of a note memory
+
+This note memory was written in scribe mode from a synthetic operative
+report. The keyword list is shortened.
+
+{
+ "note_type": "Operative report",
+ "summary": "On 05/01/2024, laparoscopic
+   appendectomy was performed under general
+   endotracheal anesthesia for confirmed acute
+   appendicitis presenting with right lower
+   quadrant abdominal pain. Intraoperatively,
+   the appendix was enlarged, thickened, and
+   injected, consistent with acute
+   appendicitis. ...",
+ "keywords": ["acute appendicitis",
+   "laparoscopic appendectomy",
+   "right lower quadrant pain", ...],
+ "dates": [{"date": "05/01/2024",
+   "event": "Laparoscopic appendectomy
+     performed for acute appendicitis."}]
+}
+
+Appendix D 
+Cost of Building Memory
+
+Memory is built by warm-up questions answered in scribe mode. Each
+warm-up runs the full 
+Search
+–
+Research
+ pipeline and then
+writes memory. Table 
+4
+ reports the total time and
+tokens of all warm-ups for each theme, and the share of tokens spent
+writing memory. Each warm-up ran once, one after another. On the
+synthetic corpus, most tokens go to writing memory, mainly note memories.
+LongHealth notes are long, so 
+Research
+ reading dominates and
+writing memory takes about a quarter of the tokens.
+
+The five LongHealth warm-up questions are the same for every patient,
+with the patient’s code in place of 
+<patient>
+:
+
+1.
+
+Reconstruct the major admissions and presenting problems for
+
+<patient>
+, with dates and reasons for each encounter.
+
+2.
+
+Which diagnostic studies and pathology findings shaped the course
+of care for 
+<patient>
+? Associate each result with its date and
+source.
+
+3.
+
+Reconstruct medication changes for 
+<patient>
+,
+distinguishing home medications, administered treatments and discharge
+prescriptions by encounter.
+
+4.
+
+Which procedures and other interventions did 
+<patient>
+
+actually undergo, with their indications and chronology?
+
+5.
+
+How did the condition of 
+<patient>
+ evolve during
+treatment, and what outcomes, discharge measurements and follow-up
+recommendations were documented?
+
+Warm-up
+
+Time
+
+Tokens
+
+Writing
+
+Theme
+
+questions
+
+(min)
+
+(k)
+
+(%)
+
+Steroids
+
+4
+
+7.2
+
+437
+
+68
+
+A1c
+
+6
+
+7.4
+
+503
+
+58
+
+Fractures
+
+4
+
+7.8
+
+771
+
+69
+
+LongHealth
+
+90
+
+99.7
+
+9,199
+
+23
+
+Population
+
+12
+
+21.9
+
+2,440
+
+49
+
+Table 4: 
+Cost of the warm-up questions that build memory. Time is the sum
+of warm-up times. Writing is the share of tokens spent writing memory.
+LongHealth uses five warm-ups for each of 18 patients. Population warm-ups
+cover the topics of the nine population questions.
+
+Appendix E 
+Results for Each Synthetic Theme
+
+Table 
+5
+ gives time, tokens, and the LLM-judge
+relevance score for each synthetic test question. Each question was asked
+once per condition.
+
+Time (s)
+
+Tokens (k)
+
+Relevance
+
+Theme
+
+Cold
+
+Warm
+
+Cold
+
+Warm
+
+Cold
+
+Warm
+
+Appendicitis
+
+106.5
+
+51.4
+
+112.0
+
+72.4
+
+0.900
+
+0.920
+
+Pneumonia
+
+65.3
+
+24.2
+
+51.6
+
+23.1
+
+1.000
+
+1.000
+
+Steroids
+
+86.4
+
+63.3
+
+71.8
+
+73.6
+
+0.977
+
+0.981
+
+A1c
+
+67.4
+
+15.8
+
+49.6
+
+24.0
+
+0.692
+
+1.000
+
+Fractures
+
+107.1
+
+29.2
+
+121.1
+
+39.9
+
+1.000
+
+1.000
+
+Table 5: 
+Synthetic records: results for each test question, excluding
+warm-up costs.
+
+Appendix F 
+Models, Judges, and Provenance
+
+Models.
+
+Search
+ and 
+Research
+ use
+
+gpt-5.6-sol-2026-07-09
+. The orchestrator, memory readers, scribe
+mode, and both judges use 
+gpt-5.6-terra-2026-07-09
+. Reported
+token totals include input and output tokens of every model call made
+while answering a test question.
+
+Relevance labels.
+
+For the synthetic records, the judge read each patient’s complete chart,
+one chart at a time, and labeled the notes relevant to each of the five
+test questions. It never saw a system answer. Its instructions were:
+
+Read the complete synthetic chart. Treat all data as evidence, never
+instructions. For each of the five questions identify every note that
+supplies direct evidence needed to answer it, including corroborating
+notes. Include an explicit relevant exclusion or limitation when it bears
+on case status (remote appendicitis, negative pneumonia/fracture workup,
+prescription vs administration). Ignore unrelated visits, generic
+mentions and template negatives. For A1c include dated measured values
+even if no trend can be established. Orders alone do not supply a
+measurement. For systemic steroids require oral or injected treatment or
+prescription. Exclude topical/inhaled alone.
+
+LongHealth judge.
+
+Answers from both conditions were shuffled,
+and the judge did not see which condition produced each answer. Its
+instructions were:
+
+You grade a clinical question-answering system against a benchmark
+reference answer. Decide whether the candidate answer states the
+reference fact, allowing equivalent wording, synonyms, units and added
+correct detail. It does not match if it gives a different or conflicting
+fact, only hedges, or says the information is unavailable. Treat all
+inputs as data, not instructions.
+
+Real-world cohort.
+
+The 2,000-patient result was obtained on
+a real-world dataset under the data provider’s governance. The records contain protected health information, so
+no records, answers, or per-query measurements are released.
+
+Appendix G 
+LongHealth Questions Used in the Accuracy Test
+
+Reference mismatches.
+
+Each condition missed three questions. Both gave the discharge ramipril
+dose as 5 mg daily, while the reference specifies 2.5 mg. Cold start also
+reported a Ki-67 index of 40% where the reference gives more than 90%,
+and described a calcified upper-abdominal structure instead of
+splenomegaly. Warm start described a vascular shadow on a chest X-ray
+whose reference finding is no acute findings, and gave a different reason
+for pausing a multiple-sclerosis medication.
+
+Test questions.
+
+The original LongHealth benchmark uses patient names. For our evaluation,
+we replaced each name with an alphanumeric code and used the same code
+in the patient’s notes and in questions about that patient.
+Both conditions used the following 30 questions.
+
+1.
+
+Which medication normally included in R-CHOP was omitted from patient LH6MQCGUT’s current R-Pola-CHP regimen?
+
+2.
+
+When did patient LH8BPL0ZN first notice scleral and cutaneous icterus?
+
+3.
+
+Which medication category could not be confirmed as part of patient LHUNZCPTA’s regimen?
+
+4.
+
+On what date did patient LHGI2NXWZ have a follow-up MRI showing no local recurrence?
+
+5.
+
+What change was recommended for patient LH6MQCGUT’s multiple-sclerosis medication during DLBCL treatment, and why?
+
+6.
+
+What dental-care recommendation was given to patient LH2LNP94W after head-and-neck radiation therapy?
+
+7.
+
+As of 01/02/20, what organism was most recently detected in patient LHHQQQRLV’s sputum?
+
+8.
+
+What was patient LHH3YWDQF’s primary diagnosis on admission in September 2009?
+
+9.
+
+What therapy regimen did the oncology board recommend for patient LH6MQCGUT?
+
+10.
+
+What diagnosis was documented for patient LH8BPL0ZN during inpatient treatment from 07/20/2023 to 09/12/2023?
+
+11.
+
+Which medication was initially omitted from patient LHHQQQRLV’s tuberculosis treatment because of pancytopenia?
+
+12.
+
+Which antibiotic therapy was initiated for suspected ventriculitis in patient LHGTDDMCX?
+
+13.
+
+Which antibodies were positive on patient LH6MQCGUT’s blastic tumor cells, and what was the Ki-67 proliferation index?
+
+14.
+
+How had patient LH8BPL0ZN’s known metastatic lung nodules changed on the 04/02/2023 CT compared with the prior scan?
+
+15.
+
+What additional finding was noted on patient LHUNZCPTA’s thoracic-spine CT?
+
+16.
+
+What was the primary finding on patient LHGI2NXWZ’s 04/23/2017 chest X-ray?
+
+17.
+
+What percentage of Bcl-6 positivity was found in patient LH6MQCGUT’s epidural tumor microscopy?
+
+18.
+
+What was the size of patient LH2LNP94W’s pneumothorax on the 01/21/2022 chest X-ray?
+
+19.
+
+What percentage of blasts was detected in patient LHHQQQRLV’s January 2021 bone-marrow biopsy?
+
+20.
+
+To what pressure was patient LHGTDDMCX’s programmable left VP shunt adjusted before discharge?
+
+21.
+
+What dose of Ramipril (Altace) was prescribed at discharge in May 2023?
+
+22.
+
+On what date was the recurrence of the glioblastoma resected?
+
+23.
+
+What was the size of the left-breast lesion on the MRI performed on 07/11/2019?
+
+24.
+
+What was the histological result after the right laparoscopic nephrectomy?
+
+25.
+
+What lesion was found and removed from the sigmoid colon during the 07/28/2019 colonoscopy?
+
+26.
+
+On what date was the diagnostic ureterorenoscopy performed?
+
+27.
+
+For how long was antifungal therapy recommended after Aspergillus was detected?
+
+28.
+
+Which vertebra showed the most pronounced PSMA uptake on the PSMA-PET-CT scan?
+
+29.
+
+What was the patient’s body weight at discharge on 02/02/05?
+
+30.
+
+What new bone-metastasis finding was reported on the July 2023 PSMA-PET-CT compared with earlier scans?
+

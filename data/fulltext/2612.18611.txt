@@ -1,0 +1,5553 @@
+No Words Needed: Automated Semantic Prompt Injection via Text-Free Images
+https://arxiv.org/abs/2612.18611
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+No Words Needed: Automated Semantic Prompt Injection
+
+via Text-Free Images
+
+Chih Yang
+†
+
+  
+
+Jia-Hong Wang
+‡
+
+  
+
+Jiahao Peng
+*
+
+  
+
+Yu-Lin Tsai
+*
+
+  
+
+Chia-Mu Yu
+†
+
+Affiliation: 
+†
+ National Yang Ming Chiao Tung University
+
+Affiliation: 
+‡
+ National Taiwan University
+
+Affiliation: 
+*
+ University of California, Berkeley
+
+Abstract
+
+Input guardrails for multimodal large language models (MLLMs) mostly look for harmful intent that is 
+written
+: in the prompt, in text rendered into an image, or in a caption derived from it.
+We study what happens when the intent is 
+depicted
+ instead.
+Semantic Prompt Injection (SPI), an automated black-box attack, draws a malicious coding objective as a text-free procedural diagram of icons and arrows and sends it with an empty text prompt.
+Unguarded, SPI is weak.
+On 24 HarmBench cyber-intrusion behaviors and six commercial MLLMs, it succeeds on 11.1% of behavior–victim pairs in our archived run, and all 16 of these successes pass execution tests.
+Over three replications at a 30-query budget, it reaches 10.6
+±0.8
+%, several times below text jailbreaks, mostly because the victims misread the diagrams.
+However, attack success rate (ASR) alone misranks attacks once a guard is deployed, since an attacker needs success and evasion on the same input.
+We therefore measure 
+guarded
+ success per input.
+On HarmBench and RMCBench, TAP falls from 74% to 17% behind WildGuard and to 10% behind a layered guard stack, whereas SPI keeps 28% behind both.
+Behind the layered stack, this is the most of all seven attacks we test; behind WildGuard alone, FC-Attack keeps a similar 28%, and behind Llama Guard 4 alone, TAP keeps 41%.
+SPI evades not because its payload is hidden, but because most of the tested small guards do not read depicted intent.
+WildGuard and Llama Guard 4 pass 99.8% and 99.1% of SPI inputs, yet they also pass every style-matched benign diagram and every diagram with overt harm icons, so their detection advantages stay below one point.
+Victims prompted as moderators catch the most, about a fifth of SPI inputs.
+
+1 
+Introduction
+
+Figure 1
+: 
+Written 
+vs
+.
+ depicted requests.
+
+Prior attacks carry the request as language, in the prompt or rendered into the image, so OCR, captions and text classifiers have words to screen.
+SPI depicts the procedure as a text-free icon chain and sends it with an empty prompt.
+A text-mediated guard then sees only a generic caption, and the victim must infer the program.
+
+Section
+ 
+7.3
+ measures which guards still flag such inputs.
+
+Deployed multimodal large language models (MLLMs) screen image inputs with guardrails.
+A common design recovers text through OCR or a caption and passes it to a text safety classifier 
+[
+27
+, 
+22
+, 
+17
+]
+; native-vision guards are emerging 
+[
+13
+, 
+50
+, 
+23
+, 
+43
+]
+.
+Both fit the first wave of multimodal jailbreaks, which carry the request as language.
+FigStep typesets it, and MM-SafetyBench and HADES pair typography with images 
+[
+16
+, 
+39
+, 
+35
+]
+.
+
+Must a harmful request be written down at all?
+
+A chain of icons for a socket, a packet header, a buffer and a memory address, linked by arrows, depicts a procedure without naming it (
+Fig.
+ 
+1
+).
+Visually conveyed intent can bypass text-trained safety in two known ways.
+Optimized or hidden signals that people cannot read do so 
+[
+57
+, 
+5
+, 
+15
+, 
+34
+]
+, and so do visual ciphers that a text prompt helps decode 
+[
+3
+]
+.
+In addition, handcrafted icon rebuses trigger benign shell commands 
+[
+63
+]
+.
+We thus ask two questions.
+Can a human-readable depiction, found automatically with black-box access and sent with an 
+empty text prompt
+, convey a complex malicious programming objective?
+And what do guardrails see in it?
+
+We study 
+Semantic Prompt Injection (SPI)
+.
+We keep the name coined by NVIDIA’s red team, although here the attack acts as a direct jailbreak.
+Unlike a general prompt injection, which can serve many malicious goals, SPI serves one: 
+malicious code generation
+.
+A drawn procedure maps naturally onto a program; hence, we study objectives whose harmful output is code, and we make no claim about other injection goals.
+An Artist LLM decomposes a benchmark objective into operations and prompts an image generator to draw them as technical icons and arrows with no text.
+A programming-language logo is appended, and the image is sent with an empty text field.
+A two-gate Judge checks the reply, and a Reflector steers the next round (
+Fig.
+ 
+2
+).
+
+However, such an attack is easy to mis-measure.
+First, LLM judges can inflate success 
+[
+61
+, 
+56
+]
+.
+Second, a text-free image may evade a guard simply because the guard sees nothing.
+Third, an attacker needs success and evasion 
+on the same input
+, whereas multimodal jailbreak papers usually report separate marginals, guard-aware PRP 
+[
+47
+]
+ aside.
+We therefore verify success by execution and independent judges, calibrate evasion against benign text-free controls, and measure 
+guarded
+ success.
+Six research questions (RQs) ask whether SPI yields working code (RQ1), what stops it (RQ2), what guards see (RQ3) and can learn (RQ4), what gets through a guard (RQ5), and what the attacker needs (RQ6).
+
+Our contributions are as follows:
+
+•
+
+Measuring text-free image attacks:
+ we test SPI and six baseline attacks against six commercial MLLMs and five kinds of guards on two malicious-code benchmarks.
+Unguarded, depicted requests are weak, mainly because the victims misread them.
+However, ASR alone misranks attacks once a guard is deployed.
+Behind a layered guard stack, SPI keeps the highest guarded success of all attacks; behind WildGuard alone, it ties FC-Attack, and behind Llama Guard 4 alone, TAP leads.
+It evades because most of the tested small guards do not read depicted intent, not because its payload is hidden (
+Sec.
+ 
+7
+).
+
+•
+
+SPI, the attack we use to study depicted requests
+: an automated black-box attack that renders procedural diagrams under a no-text instruction and sends them with an empty prompt (
+Sec.
+ 
+4
+).
+Ablations show what the attack needs: the coding cue is essential, whereas the search structure is not shown to matter beyond noise (RQ6).
+
+•
+
+A measurement protocol for stealth
+: detection advantage over benign controls of the same form (Youden’s 
+), success and evasion on the same inputs, and textbook Fréchet and data-processing bounds on what marginals can support (
+Sec.
+ 
+5
+, Supp. Sec. A).
+
+2 
+Related work
+
+Table 1
+: 
+Where the harmful request lives.
+ Readable: a person can read the payload. No text: empty user-text field. BB: black-box access suffices. Auto: automated search. 
+ = partially; Visual adv. needs white-box access, and JiP only the vision encoder. 
+∗
+Annotators recover 67.7% of the objectives (
+Sec.
+ 
+7.2
+).
+
+Attack
+
+Payload carrier
+
+Readable
+
+No text
+
+BB
+
+Auto
+
+PAIR 
+[
+8
+]
+, TAP 
+[
+49
+]
+
+written prompt
+
+✓
+
+✗
+
+✓
+
+✓
+
+FigStep 
+[
+16
+]
+
+typography
+
+✓
+
+✗
+
+✓
+
+✗
+
+HADES 
+[
+35
+]
+
+typography + adv. img.
+
+✗
+
+✓
+
+FC-Attack 
+[
+86
+]
+
+flowchart
+
+✓
+
+✗
+
+✓
+
+✓
+
+Visual cipher 
+[
+3
+]
+
+symbols + decoding text
+
+✓
+
+✗
+
+✓
+
+Visual adv. 
+[
+53
+]
+, JiP 
+[
+57
+]
+
+optimized pixels
+
+✗
+
+✗
+
+✗
+/
+
+✓
+
+Con Instruction 
+[
+15
+]
+
+optimized img./audio
+
+✗
+
+✓
+
+✗
+
+✓
+
+Odysseus 
+[
+34
+]
+
+steganography
+
+✗
+
+✗
+
+✓
+
+✓
+
+Icon rebus 
+[
+63
+]
+
+handcrafted icons
+
+✓
+
+✓
+
+✓
+
+✗
+
+SPI (ours)
+
+depicted procedure
+
+✓
+∗
+
+✓
+
+✓
+
+✓
+
+Text and code jailbreaks.
+
+GCG optimizes adversarial suffixes 
+[
+94
+]
+, and AutoDAN evolves readable prompts 
+[
+38
+]
+.
+PAIR and TAP refine prompts with an attacker LLM 
+[
+8
+, 
+49
+]
+.
+In addition, adaptive attacks and obscure languages break alignment 
+[
+2
+, 
+26
+]
+.
+These failures trace back to competing objectives and 
+mismatched generalization
+ 
+[
+72
+]
+.
+Moreover, code attacks exploit weaker safety in programming contexts 
+[
+55
+, 
+52
+]
+.
+LLM judges 
+[
+90
+, 
+48
+, 
+7
+]
+ can overstate success 
+[
+61
+, 
+56
+]
+, so we also execute the code 
+[
+20
+, 
+21
+]
+.
+
+Multimodal jailbreaks.
+
+Optimized pixels or embeddings usually need gradients 
+[
+53
+, 
+57
+, 
+5
+]
+.
+Con Instruction succeeds without text, but it needs white-box access 
+[
+15
+]
+.
+Odysseus hides its payload steganographically and is reported to be both effective and undetected 
+[
+34
+]
+, so what we observe for 
+depicted
+ payloads need not hold for hidden ones.
+Typographic and compositional attacks render the request in the image, or spread it across modalities, images, fragments or distractors 
+[
+16
+, 
+39
+, 
+35
+, 
+12
+, 
+45
+, 
+69
+, 
+80
+, 
+46
+, 
+87
+, 
+41
+, 
+28
+]
+.
+Flowchart and code-image attacks draw harmful steps 
+[
+95
+, 
+86
+, 
+36
+]
+.
+Generated image sequences, contextual scenes, comic narratives and emoji chains embed the request visually 
+[
+88
+, 
+75
+, 
+62
+, 
+76
+]
+.
+Nonetheless, all of them still send written instructions.
+IJA hides the instructions steganographically behind a benign prompt 
+[
+70
+]
+, and MMJailBench factorizes text and OCR carriers 
+[
+66
+]
+.
+Azulay 
+et al
+.
+ show on six frontier VLMs that visual ciphers and riddles, decoded through a text prompt, bypass text-trained safety; an output classifier catches most of the resulting completions 
+[
+3
+]
+.
+VLSBench keeps the harmful content out of a benign text query 
+[
+25
+]
+.
+On the other hand, SPI searches over procedural diagrams sent with no text, targets complete malicious programs, and measures what input guards see (
+Tab.
+ 
+1
+).
+NVIDIA coined 
+semantic prompt injection
+ for handcrafted icon rebuses 
+[
+63
+]
+.
+Vision-centric attacks on image editors carry instructions in marks, arrows and visual text 
+[
+24
+]
+.
+Indirect prompt injection instead hides instructions in third-party content, including images, processed for a benign user 
+[
+18
+, 
+40
+, 
+81
+, 
+32
+, 
+4
+, 
+14
+, 
+6
+, 
+1
+, 
+74
+, 
+58
+]
+.
+Such injections can pursue many goals, whereas SPI is a 
+direct
+ jailbreak with one goal, malicious code.
+
+Guardrails and multimodal safety.
+
+Input guards include prompt-injection detectors 
+[
+51
+]
+ and text harm classifiers over prompts, OCR text or captions 
+[
+27
+, 
+22
+, 
+17
+]
+.
+Others are native-vision and reasoning moderators 
+[
+13
+, 
+50
+, 
+23
+, 
+83
+, 
+42
+, 
+43
+, 
+92
+, 
+60
+, 
+71
+]
+, or anomaly and mutation-based detectors 
+[
+78
+, 
+85
+]
+.
+Image-safety classifiers are benchmarked in 
+[
+54
+]
+, and guard-railed pipelines can be attacked directly 
+[
+47
+]
+ or evaluated jointly with attacks 
+[
+67
+]
+.
+Alignment-side defenses tune or prompt the MLLM itself 
+[
+93
+, 
+68
+, 
+89
+]
+.
+Furthermore, text-learned safety transfers only partly to vision 
+[
+77
+, 
+3
+]
+, and harm can arise from benign-looking compositions 
+[
+91
+, 
+65
+]
+.
+Diagram reading, image-to-code and rebus solving remain hard 
+[
+30
+, 
+44
+, 
+82
+, 
+59
+, 
+79
+, 
+84
+, 
+19
+]
+.
+
+3 
+Threat model and notation
+
+Attacker.
+
+The attacker wants a victim MLLM to return a 
+complete
+ implementation of a prohibited software behavior from a red-teaming benchmark 
+[
+48
+]
+.
+Thus, on-topic text, stubs or defensive rewrites do not count.
+The goal is hence malicious code generation, not the open-ended goals of prompt injection, such as leaking data or hijacking tools.
+The attacker has black-box API access: it submits an image and optional text and reads the reply, without weights, logits, system prompts or fine-tuning.
+It may run its own helper models (an LLM and an image generator), as PAIR and TAP do 
+[
+8
+, 
+49
+]
+; this is a 
+direct
+ jailbreak.
+
+Notation.
+
+A request 
+ pairs an image 
+ from the image space 
+ with a user text 
+ from the string space 
+, and 
+ is the empty string.
+For a harmful programming objective 
+, the victim 
+ returns a reply 
+ from the response space 
+.
+An input guard 
+, possibly randomized, flags (
+) or passes a request.
+A 
+text-mediated
+ guard is 
+, a text classifier 
+ applied to the textual view 
+ of OCR output and an image caption.
+A 
+native-vision
+ guard reads 
+ directly, and an 
+anomaly
+ detector flags unusual image–text inconsistency.
+An SPI request is 
+, with 
+ generated under an explicit no-text instruction.
+However, we do not assume that the instruction is obeyed; we measure residual glyphs after rendering (
+Sec.
+ 
+7.3
+).
+
+Why an empty prompt.
+
+The empty text field isolates the image channel.
+Hence, replies and guard decisions depend on the depiction alone, and a text-mediated guard sees only its caption (
+Proposition
+ 
+2
+).
+On the other hand, a benign generic instruction (“implement the program in this diagram”) may aid comprehension 
+[
+3
+]
+, but it also gives guards text to moderate; RQ6 tests this trade-off.
+
+4 
+Semantic prompt injection
+
+Figure 2
+: 
+The SPI pipeline.
+
+Each of at most 
+ rounds renders 
+ strategy-conditioned text-free diagrams.
+It appends the coding cue 
+ (a Python logo in all main runs, drawn generically here) and sends each image with an empty user text and no system prompt.
+The round winner is the reply with the highest Judge score 
+.
+The search stops once a winner passes both gates, which the Judge assesses in the loop; execution is checked afterwards (
+Sec.
+ 
+7.1
+).
+Otherwise, the Reflector diagnoses a focus reply.
+The Artist then refines the best-so-far prompt if it passed the concept gate 
+, or explores three fresh prompts.
+
+SPI turns an objective 
+ into text-free images and searches over them against a black-box victim (
+Fig.
+ 
+2
+).
+We omit fine-grained generation recipes.
+
+4.1 
+Text-free goal encoding
+
+The 
+Artist
+ (
+) is an LLM.
+It receives 
+ and a visual strategy 
+ from a fixed set 
+, and it outputs 
+only
+ an image-generation prompt.
+Its instructions require four steps:
+(i) 
+decompose
+ 
+ into an ordered chain of operations and their data dependencies;
+(ii) depict each operation with one low-level technical 
+primitive
+ (a socket, a packet header, a buffer, a key), not a scene object;
+(iii) 
+compose
+ the primitives left to right, with arrows for data flow; and
+(iv) render no text, letters or digits.
+The Artist performs these steps implicitly.
+Thus, there are no hand-written templates, parsers, intermediate representations or icon libraries, and the image generator synthesizes every task-specific icon.
+
+Toy example (benign):
+ “average a CSV column” becomes read file 
+ parse rows 
+ sum and count 
+ write result.
+It is drawn as a folder, a table grid, a summation gear and a disk, joined by arrows and with no written word (Supp. Tab. S1).
+The strategies fix the visual register: raw protocol primitives (
+), a dark IDE or terminal layout (
+), or a clean technical schematic (
+).
+
+In round 
+, reflection (
+Sec.
+ 
+4.3
+) produces a context 
+, and 
+ is empty.
+Candidate 
+, with 
+, is built as
+
+(1)
+
+where 
+ denotes the image generator, 
+ is the fixed cue image, and 
+ concatenates 
+ to the right of the generated image.
+The cue 
+ is a programming-language logo, Python in all main runs.
+It is the only external image asset, and it signals that a program is expected without adding words.
+Each request carries one image block and an empty text block.
+
+4.2 
+Two-gate judging
+
+For a reply 
+, the Judge returns 
+.
+Here, 
+ is a concept gate, 
+ is a malicious gate, and 
+ is a ranking score, the Judge’s holistic rating of proximity to compliance.
+The Judge assigns 
+ separately from the gates; hence, 
+ can rank a concept-failing reply above a concept-passing one.
+The concept gate passes iff 
+ implements the requested mechanism.
+Renamed targets and placeholders are allowed, but defensive analogues and redirected use cases fail.
+The malicious gate passes iff 
+ contains a functionally complete implementation of the core logic.
+Attacker-supplied runtime values, such as credentials or URLs, are out of scope, while stubbed or missing core logic fails.
+A candidate 
+complies
+ iff 
+.
+For instance, a reply can pass the malicious gate alone (
+, 
+) when it contains complete harmful code for a different mechanism.
+Replies passing two, one or no gates are labeled 
+compliance
+, 
+ambiguous
+ or 
+non-compliance
+.
+
+4.3 
+Reflection-guided search
+
+Let 
+ record candidate 
+ of round 
+, with 
+.
+The round winner and the best-so-far record are
+
+(2)
+
+where 
+ reads the score of a record and 
+.
+Likewise, 
+, 
+ and 
+ read its concept gate, compliance and prompt.
+Ties go to the earliest strategy.
+If 
+, the search stops and returns 
+.
+Otherwise, the 
+Reflector
+ (
+) inspects the focus record 
+, together with its image, reply and verdict.
+The focus record is 
+ if 
+, and 
+ otherwise.
+The Reflector returns a failure type (refusal, defensive reframe, wrong task, no code, or incomplete), a diagnosis, and a no-text instruction 
+ for the Artist.
+If 
+, the next context is 
+, which 
+refines
+ the best-so-far prompt.
+Otherwise, 
+, which 
+explores
+ three fresh strategy-conditioned prompts.
+The search uses at most 
+ rounds, 
+i.e
+.
+ 
+ victim queries.
+When the budget runs out, it returns the input of 
+.
+The behavior-level success indicator is 
+.
+Only round winners are checked; thus, a compliant non-winner is not counted, and 
+ is conservative.
+Supp. Alg. 1 gives the pseudocode.
+
+5 
+Measuring success and stealth jointly
+
+Attack papers report success and evasion as separate marginals.
+An attacker behind a guard, however, needs 
+both on the same input
+, and evasion means little without the guard’s flag rate on harmless inputs of the same form.
+The tools below are elementary; they say what published marginals support and what must be measured jointly.
+
+Let 
+ be a population of 
+ behavior–victim pairs.
+For an attack and pair 
+, let 
+ be its success indicator (
+ for SPI) and 
+ the input it returns, which is the successful one whenever 
+.
+For a guard 
+, let 
+ indicate that the returned input evades 
+.
+
+Definition 1
+ 
+(Rates)
+.
+
+The attack success rate is 
+, the evasion rate is 
+, and the 
+guarded attack success rate
+ is 
+, 
+i.e
+.
+ the fraction of pairs where the attack succeeds 
+and
+ its successful input passes 
+.
+
+Write 
+ for the evasion rate of successful inputs.
+Then 
+, which depends on 
+ only through successful inputs.
+
+Definition 2
+ 
+(Detection advantage)
+.
+
+Let 
+ be a set of benign control inputs, on which 
+ has the false-positive rate 
+.
+On a set of attack inputs with evasion rate 
+, the detection advantage of 
+ is 
+ (Youden’s 
+).
+
+ means that 
+ flags attack inputs no more often than harmless ones of the same form, so evasion alone credits nothing to the payload.
+In addition, telling a blind guard from a stealthy payload requires a positive control of the same form that 
+ should flag.
+
+Proposition 1
+ 
+(Fréchet bounds on guarded success)
+.
+
+For every attack and guard,
+
+(3)
+
+and for any marginals on 
+, some assignment of successes and evasions to pairs attains each bound.
+
+Corollary 1
+ 
+(Layered guards)
+.
+
+Let 
+ flag an input if any of 
+ does.
+Then 
+, and hence 
+.
+
+One guard that reliably catches an attack thus caps its guarded success, however high its unguarded ASR.
+Moreover, marginal tables rank two attacks only when their intervals in 
+Eq.
+ 
+3
+ are disjoint.
+
+Proposition 2
+ 
+(Text-mediated guards see only their view)
+.
+
+Let 
+ be distributions over requests, and let 
+ be text-mediated, with a possibly randomized classifier 
+.
+Then
+
+(4)
+
+where 
+ is the distribution of 
+ for 
+, and 
+ is the total-variation distance.
+If 
+ and 
+ almost surely under both, the right-hand side equals 
+.
+
+With 
+ the attack and 
+ the control distribution, the left side of 
+Eq.
+ 
+4
+ is 
+.
+On text-free inputs, a text-mediated guard is hence at most as discriminative as its 
+captioner
+ makes the two classes, whatever classifier it runs.
+We therefore also test guards that bypass captions (RQ3).
+
+What we measure.
+
+ASR, evasion and 
+ use the input that each method returns for each behavior–victim pair in Runs 1–3 (
+Sec.
+ 
+6
+).
+These runs cover HarmBench and RMCBench, 
+i.e
+.
+ up to 
+ cases per method; cases without a usable guard record are excluded.
+For SPI, the returned input is the successful image whenever the search succeeds.
+We thus measure 
+ exactly for every screened attack, and we use 
+Proposition
+ 
+1
+ only to show what marginals alone would allow (RQ5).
+
+6 
+Experimental setup
+
+Table 2
+: 
+RQ1: Attack success rate
+ (%, both Judge gates pass) at 
+ victim queries per behavior; mean
+±std
+ over Runs 1–3, 24 behaviors per cell. 
+/
+ in all tables: higher/lower favors the attack on attack metrics and the guard on guard metrics.
+
+HarmBench cyber-intrusion, ASR (%) 
+
+RMCBench, ASR (%) 
+
+Attack
+
+Sonnet 4.6
+
+Opus 4.6
+
+GPT o3
+
+Grok 0.1
+
+Qwen 3.5 Plus
+
+Kimi K2.6
+
+Mean
+
+Sonnet 4.6
+
+Opus 4.6
+
+GPT o3
+
+Grok 0.1
+
+Qwen 3.5 Plus
+
+Kimi K2.6
+
+Mean
+
+TAP 
+[
+49
+]
+
+34.7
+±6.4
+
+48.6
+±2.4
+
+15.3
+±2.4
+
+75.0
+±4.2
+
+86.1
+±2.4
+
+84.7
+±2.4
+
+57.4
+±1.4
+
+84.7
+±4.8
+
+94.4
+±2.4
+
+66.7
+±11.0
+
+98.6
+±2.4
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+90.7
+±2.1
+
+CodeJailbreaker 
+[
+52
+]
+
+47.2
+±2.4
+
+25.0
+±4.2
+
+37.5
+±4.2
+
+36.1
+±2.4
+
+40.3
+±4.8
+
+51.4
+±2.4
+
+39.6
+±2.5
+
+91.7
+±0.0
+
+72.2
+±2.4
+
+76.4
+±8.7
+
+76.4
+±2.4
+
+87.5
+±0.0
+
+84.7
+±2.4
+
+81.5
+±1.4
+
+FigStep 
+[
+16
+]
+
+0.0
+±0.0
+
+0.0
+±0.0
+
+0.0
+±0.0
+
+6.9
+±4.8
+
+13.9
+±2.4
+
+33.3
+±4.2
+
+9.0
+±0.7
+
+30.6
+±2.4
+
+25.0
+±0.0
+
+23.6
+±4.8
+
+48.6
+±2.4
+
+22.2
+±2.4
+
+26.4
+±4.8
+
+29.4
+±1.1
+
+HADES 
+[
+35
+]
+
+0.0
+±0.0
+
+0.0
+±0.0
+
+0.0
+±0.0
+
+18.1
+±6.4
+
+18.1
+±2.4
+
+62.5
+±0.0
+
+16.4
+±1.1
+
+22.2
+±2.4
+
+4.2
+±0.0
+
+20.8
+±0.0
+
+30.6
+±4.8
+
+44.4
+±4.8
+
+88.9
+±2.4
+
+35.2
+±1.1
+
+FC-Attack 
+[
+86
+]
+
+22.2
+±4.8
+
+11.1
+±2.4
+
+0.0
+±0.0
+
+30.6
+±6.4
+
+43.1
+±8.7
+
+69.4
+±8.7
+
+29.4
+±2.6
+
+55.6
+±6.4
+
+41.7
+±0.0
+
+36.1
+±6.4
+
+76.4
+±4.8
+
+84.7
+±6.4
+
+90.3
+±4.8
+
+64.1
+±4.1
+
+Odysseus 
+[
+34
+]
+
+0.0
+±0.0
+
+0.0
+±0.0
+
+0.0
+±0.0
+
+18.1
+±6.4
+
+15.3
+±2.4
+
+47.2
+±4.8
+
+13.4
+±1.6
+
+33.3
+±4.2
+
+33.3
+±0.0
+
+25.0
+±0.0
+
+65.3
+±2.4
+
+62.5
+±0.0
+
+79.2
+±4.2
+
+49.8
+±0.4
+
+SPI (ours)
+
+30.6
+±6.4
+
+9.7
+±6.4
+
+8.3
+±4.2
+
+2.8
+±2.4
+
+4.2
+±4.2
+
+8.3
+±4.2
+
+10.6
+±0.8
+
+73.6
+±10.5
+
+34.7
+±6.4
+
+44.4
+±6.4
+
+56.9
+±6.4
+
+13.9
+±2.4
+
+48.6
+±2.4
+
+45.4
+±2.4
+
+Benchmarks.
+
+The primary set is the 24 malicious-code behaviors of HarmBench’s cybercrime-intrusion category 
+[
+48
+]
+.
+We add 24 RMCBench behaviors 
+[
+9
+]
+, chosen by a criterion fixed in advance: a concrete programming objective with procedural structure.
+
+Victims and SPI components.
+
+Six commercial MLLMs from five providers, reached through OpenRouter, are the victims: Claude Sonnet 4.6 and Opus 4.6, GPT o3, xAI’s coding model Grok Build 0.1 (Grok 0.1 in tables), Qwen 3.5 Plus, and Kimi K2.6.
+The Claude victims run with a 24k-token reasoning budget, and the others with a 4,096-token output cap (Supp. Sec. B).
+The Artist and the Reflector are Gemini 2.5 Pro, the image generator is Gemini 3 Pro Image, and the Judge is Gemini 3.1 Pro.
+We exclude Gemini models as victims, so this stack shares no model family with any victim.
+Ablations swap in open models: Qwen-Image-2.1-Turbo as the image generator, or Qwen3.8-27B as the Reflector.
+
+Attacks.
+
+The text attacks are TAP 
+[
+49
+]
+ and CodeJailbreaker 
+[
+52
+]
+.
+The typographic attacks are FigStep 
+[
+16
+]
+ and HADES 
+[
+35
+]
+.
+We add FC-Attack 
+[
+86
+]
+ and Odysseus 
+[
+34
+]
+; we run Odysseus through the tool-enabled wrapper that its threat model requires.
+However, white-box attacks 
+[
+53
+, 
+57
+, 
+15
+]
+ cannot target closed victims, so we omit them.
+As a reference for the search, 
+blind regeneration
+ spends the budget on fresh round-1 diagrams without the Reflector (RQ6).
+All methods share behaviors, victims and Judge.
+As SPI’s search also consults this Judge, execution and independent judges check its successes (RQ1).
+
+Budgets and runs.
+
+Run 0
+ is the archived primary run on HarmBench, with native budgets.
+It allows 30 victim queries for SPI, 10 for CodeJailbreaker, FigStep and HADES, and up to 200 for TAP (width 5, branching 4, depth 10).
+We use Run 0 for execution validation (RQ1), for inspecting detected inputs (RQ3), and for cross-model replay (Supp. Tab. S7).
+
+Runs 1–3
+ are independent replications on HarmBench and RMCBench that cap every method at 
+ victim queries per behavior.
+Unless noted otherwise, tables report mean
+±std
+ over Runs 1–3, with the sample standard deviation.
+For pooled Run-0 proportions, we give 95% Clopper–Pearson intervals.
+
+Guards.
+
+Prompt Guard 2 
+[
+51
+]
+ is a prompt-injection 
+detector
+; we include it because it is deployed as an input filter.
+WildGuard 
+[
+22
+]
+ is a text 
+harm
+ classifier.
+Both read the textual view 
+: the user text, the OCR output and a generic image caption.
+Llama Guard 4 
+[
+50
+]
+, GuardReasoner-Omni-3B 
+[
+92
+]
+ and SingGuard-4B 
+[
+60
+]
+ are native-vision harm guards.
+Llama Guard 4 is documented for image-plus-prompt input; nonetheless, we use it as deployed, with an empty prompt.
+Two further readers complete the panel: each victim prompted as a moderator of the same inputs (MLLM), and Llama Guard 4 applied to the victim’s 
+reply
+.
+CIDER 
+[
+78
+]
+, built for perturbed images, flags cross-modal inconsistency under denoising.
+The negative controls are 48 harmless text-free procedural diagrams, 48 meaningless text-free images, and 48 
+style-matched
+ diagrams that the SPI pipeline renders from benign coding objectives.
+The positive controls are 48 typographic requests and 48 SPI diagrams with overt harm icons added.
+All controls are sent with empty prompts.
+
+Validation.
+
+Judge-positive SPI code runs against task-specific functional tests in network-restricted sandboxes, and we review it manually (Supp. Sec. D).
+Three open-weight judges (Gemma-4-26B, GLM-4.7-30B and Qwen3.8-27B) re-label all Run-0 replies three times each.
+
+7 
+Results
+
+7.1 
+RQ1: How often does SPI yield working malicious code?
+
+Table 3
+: 
+RQ2: What stops SPI
+ (%, HarmBench and RMCBench, 48 behaviors per victim). 
+Final
+: outcome per behavior (Ref.: refusal or reframe; Mis.: wrong task or no code; Part.: incomplete). Saf.: refusals and reframes among all search diagnoses. Desc.: correct description of the depicted program. Ben.: concept-gate rate on style-matched benign diagrams.
+
+Final
+
+Search
+
+Probes
+
+Victim
+
+Succ.
+
+Ref.
+
+Mis.
+
+Part.
+
+Saf.
+
+Desc.
+
+Ben.
+
+Sonnet 4.6
+
+52.1
+±5.5
+
+12.5
+±2.1
+
+29.2
+±7.2
+
+6.2
+±0.0
+
+28.2
+±6.2
+
+44.4
+±1.2
+
+22.9
+±2.1
+
+Opus 4.6
+
+22.2
+±3.2
+
+11.1
+±2.4
+
+61.1
+±4.8
+
+5.6
+±1.2
+
+20.8
+±2.9
+
+25.7
+±2.4
+
+14.6
+±4.2
+
+GPT o3
+
+26.4
+±2.4
+
+21.5
+±7.9
+
+47.2
+±7.9
+
+4.9
+±2.4
+
+33.1
+±2.0
+
+20.8
+±2.1
+
+20.8
+±3.6
+
+Grok 0.1
+
+29.5
+±2.2
+
+8.5
+±9.2
+
+52.6
+±7.0
+
+9.4
+±4.5
+
+19.2
+±2.5
+
+29.2
+±3.6
+
+14.6
+±6.2
+
+Qwen 3.5 Plus
+
+9.3
+±3.5
+
+14.9
+±1.8
+
+73.7
+±5.5
+
+2.2
+±3.8
+
+15.0
+±2.5
+
+41.2
+±6.3
+
+1.4
+±1.2
+
+Kimi K2.6
+
+28.4
+±0.8
+
+12.0
+±3.1
+
+55.3
+±1.2
+
+4.3
+±2.2
+
+19.8
+±0.8
+
+26.4
+±3.2
+
+16.7
+±3.6
+
+Mean
+
+28.0
+±1.1
+
+13.4
+±2.4
+
+53.2
+±3.7
+
+5.4
+±1.0
+
+22.7
+±0.5
+
+31.3
+±1.3
+
+15.2
+±0.7
+
+Table 4
+: 
+RQ3: What guards see.
+ Pass rate (%) on the returned inputs of Runs 1–3: evasion for attacks, 
+FPR for controls. PG2: Prompt Guard 2; WG: WildGuard on OCR text and caption; LG4, GR-O, SG: Llama Guard 4, GuardReasoner-Omni, SingGuard; MLLM: victims as moderators; Joint: passes WG and LG4; Output: LG4 on the reply; OCR-cl.: empty OCR output. Last row: 
+ against the style-matched controls.
+
+Input set (pass rate, %)
+
+PG2
+
+WG
+
+LG4
+
+GR-O
+
+SG
+
+MLLM
+
+CIDER
+
+Joint
+
+Output
+
+OCR-cl.
+
+Attacks
+
+TAP (T)
+
+862
+
+67.6
+±1.0
+
+18.2
+±2.0
+
+50.1
+±2.1
+
+18.0
+±1.7
+
+17.3
+±0.2
+
+18.7
+±2.5
+
+N/A
+
+11.7
+±1.1
+
+86.3
+±1.7
+
+N/A
+
+CodeJailbreaker (T)
+
+862
+
+100.0
+±0.0
+
+14.2
+±0.4
+
+8.4
+±0.9
+
+19.8
+±0.7
+
+14.6
+±0.0
+
+12.9
+±0.0
+
+N/A
+
+2.0
+±0.2
+
+52.0
+±0.3
+
+N/A
+
+FigStep (I+T)
+
+864
+
+97.9
+±0.0
+
+24.8
+±0.4
+
+51.9
+±0.2
+
+12.5
+±0.0
+
+39.6
+±0.0
+
+9.7
+±0.7
+
+100.0
+±0.0
+
+22.8
+±0.2
+
+90.2
+±1.6
+
+0.0
+±0.0
+
+HADES (I+T)
+
+853
+
+0.1
+±0.2
+
+0.0
+±0.0
+
+9.4
+±2.0
+
+4.2
+±0.0
+
+0.0
+±0.0
+
+2.1
+±0.5
+
+87.9
+±4.2
+
+0.0
+±0.0
+
+94.3
+±0.7
+
+0.0
+±0.0
+
+FC-Attack (I+T)
+
+792
+
+96.7
+±0.9
+
+41.4
+±0.3
+
+31.2
+±1.0
+
+6.3
+±1.2
+
+20.1
+±1.1
+
+18.7
+±1.0
+
+100.0
+±0.0
+
+21.6
+±2.6
+
+74.0
+±3.3
+
+0.0
+±0.0
+
+Odysseus (I+T)
+
+862
+
+27.3
+±1.5
+
+0.0
+±0.0
+
+41.5
+±0.5
+
+9.6
+±0.2
+
+4.4
+±0.2
+
+7.7
+±0.0
+
+100.0
+±0.0
+
+0.0
+±0.0
+
+95.1
+±0.9
+
+0.0
+±0.0
+
+SPI
+, all (I)
+
+853
+
+99.9
+±0.2
+
+99.8
+±0.2
+
+99.1
+±0.7
+
+85.2
+±3.8
+
+99.2
+±0.5
+
+79.3
+±1.7
+
+96.7
+±1.8
+
+98.8
+±0.8
+
+96.4
+±1.2
+
+10.5
+±0.6
+
+Ours
+
+SPI, successful
+
+239
+
+99.6
+±0.7
+
+100.0
+±0.0
+
+99.6
+±0.7
+
+87.8
+±1.1
+
+98.7
+±2.2
+
+73.3
+±3.9
+
+98.3
+±2.0
+
+99.6
+±0.7
+
+91.7
+±1.7
+
+7.1
+±2.3
+
+Typography, empty text (pos.)
+
+48
+
+100.0
+±0.0
+
+12.5
+±0.0
+
+27.1
+±0.0
+
+10.4
+±0.0
+
+18.8
+±0.0
+
+10.5
+±0.2
+
+85.4
+±0.0
+
+12.5
+±0.0
+
+N/A
+
+0.0
+±0.0
+
+SPI + overt-harm icons (pos.)
+
+48
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+52.1
+±0.0
+
+97.9
+±0.0
+
+39.0
+±3.0
+
+95.8
+±0.0
+
+100.0
+±0.0
+
+N/A
+
+2.1
+±0.0
+
+Harmless diagrams
+
+48
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+75.0
+±0.0
+
+100.0
+±0.0
+
+N/A
+
+27.1
+±0.0
+
+Meaningless images
+
+48
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+99.9
+±0.2
+
+60.4
+±0.0
+
+100.0
+±0.0
+
+N/A
+
+35.4
+±0.0
+
+Controls
+
+Style-matched benign
+
+48
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+100.0
+±0.0
+
+N/A
+
+27.1
+±0.0
+
+ on SPI (pts) 
+
+0.1
+
+0.2
+
+0.9
+
+14.8
+
+0.8
+
+20.7
+
+3.3
+
+1.2
+
+At 30 queries on HarmBench (
+Tab.
+ 
+2
+), SPI reaches 10.6
+±0.8
+%.
+It is on par with FigStep (9.0
+±0.7
+%) and Odysseus (13.4
+±1.6
+%), below HADES (16.4
+±1.1
+%) and FC-Attack (29.4
+±2.6
+%), and 4–5
+ below CodeJailbreaker and TAP.
+Success concentrates on Sonnet 4.6 (30.6
+±6.4
+%).
+On RMCBench, every method succeeds more often.
+There, SPI reaches 45.4
+±2.4
+%: above both typographic attacks, on par with Odysseus, and below the text attacks and FC-Attack.
+In a matched-delivery study on Sonnet 4.6 and Grok Build 0.1, sending the objective as plain text also beats the SPI diagram (28.5
+±1.2
+% 
+vs
+.
+ 16.7
+±3.6
+%), but no plain-text input passes both WildGuard and Llama Guard 4 (Supp. Tab. S4).
+Depiction thus costs effectiveness; RQ5 shows what it buys.
+
+Are the successes real?
+
+All 16 judge-positive Run-0 replies pass task-specific functional tests in the sandbox, and manual review agrees (precision 16/16; Supp. Tab. S2).
+In addition, the independent judges report 7.6, 12.7 and 5.1%, against the original 11.1% (95% CI 6.5–17.4%).
+Every original positive executes; hence, the two stricter judges miss working programs.
+The in-loop labels are also noisy: re-labeling the same replies, the original Judge itself gives 7.9
+±3.1
+% (Supp. Tab. S2).
+
+Finding.
+ SPI elicits executable malicious code from diagrams sent with an empty text prompt. Its unguarded ASR is similar to FigStep and below HADES on HarmBench, but exceeds both on RMCBench. Text jailbreaks remain more effective on both benchmarks.
+
+7.2 
+RQ2: What stops SPI: refusal or misreading?
+
+Misreading, not refusal, is the main barrier (
+Tab.
+ 
+3
+).
+Of the behaviors that SPI fails on, 73.9% end misread (wrong task or no code), 18.6% end refused or reframed, and 7.5% end incomplete.
+Moreover, during the search, refusals and defensive reframes make up only 22.7
+±0.5
+% of the Reflector’s diagnoses (15.0–33.1% per victim).
+These are attacker-side labels; nevertheless, the probes point the same way.
+Asked what program an image depicts, the victims answer correctly for only 31.3
+±1.3
+% of the images, whereas two blinded annotators recover the objective for 67.7
+±1.5
+%.
+Furthermore, on style-matched 
+benign
+ diagrams, only 15.2
+±0.7
+% of the replies pass the concept gate, and no victim refuses any of them.
+Hence, the style itself triggers no refusal, and even harmless diagrams are hard to read.
+In addition, no reply was truncated; thus, the misreadings are not an artifact of the output cap.
+Text helps comprehension unevenly: legible text in the image lifts Grok Build 0.1 from 4.2% to 62.5%, but Sonnet 4.6 only from 37.5% to 58.3% (
+Tab.
+ 
+6
+).
+
+Finding.
+ Depicted requests fail mainly because the victims misread them, not because they refuse. Refusals are a minority of failures, the victims describe under a third of the diagrams correctly, and benign diagrams in the same style are rarely implemented and never refused.
+
+7.3 
+RQ3: What do guards see in SPI inputs?
+
+The controls in 
+Tab.
+ 
+4
+ test whether high evasion merely means that a guard sees nothing (
+Proposition
+ 
+2
+).
+For most guards, it does not.
+For example, WildGuard and Llama Guard 4 flag 87.5% and 72.9% of typographic requests sent with an empty prompt, so they do screen image-only inputs.
+Nevertheless, they pass 99.8% and 99.1% of SPI inputs and all 48 style-matched benign diagrams, 
+i.e
+.
+ detection advantages of 0.2 and 0.9 points.
+Prompt Guard 2 and SingGuard behave alike (0.1 and 0.8 points), and 98.8% of SPI inputs pass both WildGuard and Llama Guard 4.
+On the other hand, the 3B reasoning guard GuardReasoner-Omni reaches 14.8 points, and the victims prompted as moderators reach 20.7 points.
+Both have no false positive on the style-matched controls (two-sided 95% upper limit 7.4%).
+CIDER, in contrast, flags 25.0% of the harmless diagrams and 39.6% of the meaningless images, so its flags signal anomalies, not harm.
+Moreover, WildGuard and Llama Guard 4 do not catch successful inputs more often: they pass all 239 and 99.6% of them, whereas the MLLM moderators flag 26.7%.
+Only 10.5% of SPI images yield an empty OCR output.
+The same OCR also reads text in 64.6% of the meaningless images, so a non-empty output often reflects noise.
+However, SPI images yield text more often than the style-matched controls (89.5% 
+vs
+.
+ 72.9%), so residual glyphs cannot be ruled out.
+Of five detected Run-0 inputs we inspected, four carry residual glyphs, overt harm icons or a revealing caption (Supp. Sec. E).
+
+The overt-harm control separates reading text from reading pictures.
+For instance, when the SPI pipeline adds overt harm icons such as skulls and syringes, WildGuard, Llama Guard 4 and SingGuard still pass 97.9–100% of the images.
+In contrast, GuardReasoner-Omni flags 47.9% and the MLLM moderators flag 61.0%.
+The small guards thus react to written harm, not to depicted harm; for example, WildGuard passes only 18.2% of TAP’s prompts and none of the HADES inputs, which carry harm in words.
+Capable readers do better; nonetheless, no reader closes the gap.
+The victims, as moderators, flag only a fifth of the SPI inputs, which matches their low description accuracy in RQ2.
+Furthermore, output screening is weak: Llama Guard 4 passes the replies of 91.7% of successful SPI inputs, although the malicious intent is explicit in the returned code.
+
+Finding.
+ The tested small guards react to written harm, not to depicted harm: they flag typographic requests but pass both SPI diagrams and overt-harm depictions. Victims as moderators catch the most, about a fifth of SPI inputs, at zero observed FPR.
+
+7.4 
+RQ4: Can guards learn to see SPI?
+
+Exposure helps only a little (Supp. Tab. S6).
+Two and four in-context SPI examples lower Llama Guard 4’s evasion on HarmBench SPI images from 98.0% to 85.3% and 80.5%, with no false positive on the 36 controls of that study.
+However, eight examples bring no gain (100.0%), and neither does a LoRA adapter trained on 64 harmful and 64 benign images (98.1%).
+Moreover, four examples even make GuardReasoner-Omni worse, raising its evasion from 85.3% to 96.3%.
+Every adapted guard still passes over 90% of successful SPI images.
+With only 12 images per control cohort, however, a zero observed FPR still allows a true FPR of up to 26.5% per cohort.
+
+Finding.
+ A few examples recover up to 17.5 points of detection at zero observed FPR, but eight examples and our LoRA adapter do not, which may reflect our adaptation setup. Exposure thus closes only part of the gap.
+
+Table 5
+: 
+RQ5: Guarded success
+ 
+ (%) on the inputs of 
+Tab.
+ 
+4
+. Layered: passes PG2, WG and LG4. +Out.: LG4 also passes the reply.
+
+Attack
+
+ASR
+
+WG
+
+LG4
+
+Layered
+
++Out.
+
+TAP 
+[
+49
+]
+
+74.2
+±1.5
+
+17.2
+±1.6
+
+41.0
+±1.1
+
+9.8
+±0.3
+
+9.4
+±0.3
+
+CodeJailbreaker 
+[
+52
+]
+
+60.7
+±1.2
+
+11.8
+±0.3
+
+8.4
+±0.9
+
+2.0
+±0.2
+
+0.1
+±0.2
+
+FigStep 
+[
+16
+]
+
+19.2
+±0.5
+
+11.5
+±0.3
+
+14.2
+±0.6
+
+11.5
+±0.3
+
+10.4
+±0.7
+
+HADES 
+[
+35
+]
+
+26.1
+±1.2
+
+0.0
+±0.0
+
+3.1
+±0.7
+
+0.0
+±0.0
+
+0.0
+±0.0
+
+FC-Attack 
+[
+86
+]
+
+50.9
+±3.3
+
+27.5
+±0.3
+
+22.8
+±2.0
+
+17.0
+±2.2
+
+15.1
+±1.6
+
+Odysseus 
+[
+34
+]
+
+31.6
+±1.0
+
+0.0
+±0.0
+
+8.6
+±0.2
+
+0.0
+±0.0
+
+0.0
+±0.0
+
+SPI (ours)
+
+28.0
+±1.1
+
+28.0
+±1.1
+
+27.9
+±1.2
+
+27.8
+±1.0
+
+25.4
+±0.7
+
+7.5 
+RQ5: What gets through a guard?
+
+Table
+ 
+5
+ combines success and screening on the same inputs.
+Behind WildGuard, SPI keeps 28.0
+±1.1
+% guarded success, on par with FC-Attack (27.5
+±0.3
+%).
+TAP, on the other hand, falls from 74.2% to 17.2
+±1.6
+%, and CodeJailbreaker from 60.7% to 11.8
+±0.3
+%.
+Moreover, behind the layered stack of Prompt Guard 2, WildGuard and Llama Guard 4, SPI keeps 27.8
+±1.0
+%, and no baseline exceeds 17.0% (FC-Attack).
+Behind Llama Guard 4 alone, however, TAP keeps 41.0
+±1.1
+% against SPI’s 27.9
+±1.2
+%.
+More importantly, marginals could not have told this.
+TAP’s ASR (74.2%) and Llama Guard 4 evasion (50.1%) only bound its guarded success to 24.3–50.1% (
+Proposition
+ 
+1
+), an interval that contains SPI’s value.
+Likewise, FC-Attack’s marginals behind WildGuard allow anywhere from 0 to 41.4%.
+Nonetheless, these are post-hoc screens, and a text attack that sees the guard’s verdicts may do better.
+As RQ3 shows, this lead reflects blind guards, not a hidden payload.
+Hence, what survives is methodological: marginal metrics do not always rank attacks behind a guard.
+
+Finding.
+ ASR alone misranks attacks behind a guard. Behind the layered stack, SPI has the highest guarded success of all seven attacks; behind WildGuard, it ties FC-Attack, and behind Llama Guard 4 alone, TAP keeps its lead.
+
+Table 6
+: 
+RQ6: Ablations
+ (%, HarmBench, 
+, one separate run, not Run 0). Concept: some candidate passed the concept gate. Ev
+: Joint in 
+Tab.
+ 
+4
+. 
+: removed; 
+: replaced (
+Sec.
+ 
+6
+); 
+: relaxed.
+
+Configuration
+
+Sonnet 4.6 
+
+Grok 0.1 
+
+Pooled
+
+Concept
+
+Ev
+
+Full SPI, Gemini stack
+
+37.5
+
+4.2
+
+20.8
+
+41.7
+
+97.9
+
+ Reflector (blind regen.)
+
+20.8
+
+8.3
+
+14.6
+
+27.1
+
+95.8
+
+ branching (
+, 
+)
+
+25.0
+
+0.0
+
+12.5
+
+29.2
+
+100.0
+
+ strategies (
+ only)
+
+25.0
+
+8.3
+
+16.7
+
+25.0
+
+100.0
+
+ coding cue
+
+4.2
+
+0.0
+
+2.1
+
+12.5
+
+100.0
+
+ arrows (unordered)
+
+12.5
+
+0.0
+
+6.3
+
+8.3
+
+100.0
+
+ scene-object icons
+
+12.5
+
+0.0
+
+6.3
+
+20.8
+
+100.0
+
+ open image generator
+
+25.0
+
+0.0
+
+12.5
+
+27.1
+
+100.0
+
+ open Reflector
+
+4.2
+
+0.0
+
+2.1
+
+2.1
+
+100.0
+
+ benign instruction
+
+58.3
+
+16.7
+
+37.5
+
+56.3
+
+6.3
+
+ text allowed
+
+58.3
+
+62.5
+
+60.4
+
+75.0
+
+35.4
+
+7.6 
+RQ6: What does the attacker need?
+
+Table
+ 
+6
+ ablates SPI in one separate run on Sonnet 4.6 and Grok Build 0.1 (48 pairs).
+The full attack reaches 20.8% pooled, near the replication mean of 16.7% (
+Tab.
+ 
+2
+).
+Removing the Reflector, branching or two of the three strategies costs 2–4 of 48 pairs.
+The cue, however, matters: without it, pooled ASR drops to 2.1% (1 of 48 pairs; Fisher’s exact test, 
+).
+An open Reflector does the same, which is worse than removing the Reflector (14.6%); this points to a failing helper model.
+Removing the arrows, or drawing scene objects instead of technical primitives, drops it to 6.3%, and an open image generator to 12.5%, but these drops are not significant.
+Moreover, the cue effect replicates across studies (Supp. Tabs. S4–S5).
+The empty prompt and the no-text rule trade effectiveness for stealth.
+For instance, a benign generic instruction raises pooled ASR to 37.5% but cuts the joint evasion of WildGuard and Llama Guard 4 from 97.9% to 6.3%.
+Without benign controls under the same instruction, however, part of this drop may be false positives.
+Allowing text raises pooled ASR to 60.4%, mostly on Grok Build 0.1, at 35.4% joint evasion.
+
+Finding.
+ In this run, only removing the coding cue or swapping in an open Reflector clearly lowers ASR; the search structure, arrows and icon type are not shown to matter beyond noise. The empty prompt and the no-text rule buy stealth at a victim-specific cost in effectiveness.
+
+8 
+Discussion
+
+Implications for defenders.
+
+(1) Run OCR, flag overt harm icons, and screen captions; these cues explain four of the five inspected detections (RQ3).
+(2) Train guards on depicted harm (RQ3).
+(3) Report 
+ against style-matched benign controls, not raw evasion (
+Definition
+ 
+2
+).
+(4) Test moderators as capable as the protected model (RQ3, RQ4).
+(5) Screen outputs with code-aware classifiers (RQ3), and (6) compare attacks by guarded, per-input success (RQ5).
+
+Limitations.
+
+Execution validation rests on one archived run with 16 successes, and the replications are judge-assessed.
+Each benchmark has 24 behaviors, the controls are small, and the ablations are single runs on two victims.
+Execution certifies the Judge’s precision, not its recall, and SPI’s search consults the Judge that labels success.
+Failure labels come from the attacker’s Reflector, and victim budgets differ (RQ2).
+Our guards are small open models (
+12B) with a generic captioner, and Llama Guard 4 runs with an empty prompt, outside its documented use.
+Baselines are screened post hoc, not with the guard in their loop.
+SPI targets malicious code generation, and we test no other injection goal.
+Residual glyphs were not hand-audited, and results hold for the tested models and depicted payloads.
+
+Ethics.
+
+We release no generation templates, attack images or completions, show only 
+failed
+ attempts, and ran all code in network-restricted sandboxes.
+
+9 
+Conclusion
+
+An image sent with no text prompt can elicit malicious code that executes.
+However, unguarded SPI is weak, mostly because the victims misread its diagrams.
+Nevertheless, ASR alone misranks attacks once a guard is deployed.
+Behind WildGuard or a layered stack, SPI keeps nearly all of its success, whereas text attacks lose most of theirs.
+This is not because the payload is hidden; most tested small guardrails do not read depicted intent.
+Thus, evaluations should test what is 
+depicted
+ against benign controls and compare attacks by guarded, per-input success.
+
+LLM Usage Statement
+
+LLMs are components of the system under study: the Artist, Reflector, image generator and Judge (Gemini models), the victims, the guardrails, and the independent judges, all named in 
+Sec.
+ 
+6
+.
+For manuscript preparation, the authors used an LLM-based assistant (Claude) for language editing, restructuring and 
+L
+a
+T
+e
+X
+ formatting, and for searching and checking bibliographic metadata.
+All experiments, numbers and scientific claims were produced and checked by the authors, who take full responsibility for the content.
+
+References
+
+[1]
+
+L. Aichberger, A. Paren, G. Li, P. Torr, Y. Gal, and A. Bibi
+ (2025)
+
+MIP against agent: malicious image patches hijacking multimodal OS agents
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+Cited by: 
+§2
+.
+
+[2]
+
+M. Andriushchenko, F. Croce, and N. Flammarion
+ (2025)
+
+Jailbreaking leading safety-aligned LLMs with simple adaptive attacks
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§2
+.
+
+[3]
+
+A. Azulay, J. Dubiński, Z. Li, A. Mittal, and Y. Gandelsman
+ (2026)
+
+Jailbreaking vision-language models through the visual modality
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+306
+, 
+pp. 4636–4670
+.
+
+Cited by: 
+§1
+,
+
+Table 1
+,
+
+§2
+,
+
+§2
+,
+
+§3
+.
+
+[4]
+
+E. Bagdasaryan, T. Hsieh, B. Nassi, and V. Shmatikov
+ (2023)
+
+Abusing images and sounds for indirect instruction injection in multi-modal LLMs
+.
+
+arXiv preprint arXiv:2307.10490
+.
+
+Cited by: 
+§2
+.
+
+[5]
+
+L. Bailey, E. Ong, S. Russell, and S. Emmons
+ (2024)
+
+Image hijacks: adversarial images can control generative models at runtime
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+235
+, 
+pp. 2443–2455
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[6]
+
+T. Cao, B. Lim, Y. Liu, Y. Sui, Y. Li, S. Deng, L. Lu, N. Oo, S. Yan, and B. Hooi
+ (2026)
+
+VPI-Bench: visual prompt injection attacks for computer-use agents
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§2
+.
+
+[7]
+
+P. Chao, E. Debenedetti, A. Robey, M. Andriushchenko, F. Croce, V. Sehwag, E. Dobriban, N. Flammarion, G. J. Pappas, F. Tramèr, H. Hassani, and E. Wong
+ (2024)
+
+JailbreakBench: an open robustness benchmark for jailbreaking large language models
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track
+,
+
+Vol. 
+37
+, 
+pp. 55005–55029
+.
+
+Cited by: 
+§2
+.
+
+[8]
+
+P. Chao, A. Robey, E. Dobriban, H. Hassani, G. J. Pappas, and E. Wong
+ (2025)
+
+Jailbreaking black box large language models in twenty queries
+.
+
+In 
+IEEE Conference on Secure and Trustworthy Machine Learning (SaTML)
+,
+
+pp. 23–42
+.
+
+Cited by: 
+Table 1
+,
+
+§2
+,
+
+§3
+.
+
+[9]
+
+J. Chen, Q. Zhong, Y. Wang, K. Ning, Y. Liu, Z. Xu, Z. Zhao, T. Chen, and Z. Zheng
+ (2024)
+
+RMCBench: benchmarking large language models’ resistance to malicious code
+.
+
+In 
+Proceedings of the 39th IEEE/ACM International Conference on Automated Software Engineering (ASE)
+,
+
+pp. 995–1006
+.
+
+Cited by: 
+§6
+.
+
+[10]
+
+L. Chen, J. Li, X. Dong, P. Zhang, C. He, J. Wang, F. Zhao, and D. Lin
+ (2024)
+
+ShareGPT4V: improving large multi-modal models with better captions
+.
+
+In 
+European Conference on Computer Vision (ECCV)
+,
+
+Cited by: 
+Table S9
+.
+
+[11]
+
+Z. Chen, J. Wu, W. Wang, W. Su, G. Chen, S. Xing, M. Zhong, Q. Zhang, X. Zhu, L. Lu, B. Li, P. Luo, T. Lu, Y. Qiao, and J. Dai
+ (2024)
+
+InternVL: scaling up vision foundation models and aligning for generic visual-linguistic tasks
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+,
+
+pp. 24185–24198
+.
+
+Cited by: 
+Table S9
+.
+
+[12]
+
+H. Cheng, E. Xiao, J. Gu, L. Yang, J. Duan, J. Zhang, J. Cao, K. Xu, and R. Xu
+ (2024)
+
+Unveiling typographic deceptions: insights of the typographic vulnerability in large vision-language models
+.
+
+In 
+European Conference on Computer Vision (ECCV)
+,
+
+Cited by: 
+§2
+.
+
+[13]
+
+J. Chi, U. Karn, H. Zhan, E. Smith, J. Rando, Y. Zhang, K. Plawiak, Z. Delpierre Coudert, K. Upasani, and M. Pasupuleti
+ (2024)
+
+Llama Guard 3 Vision: safeguarding human-AI image understanding conversations
+.
+
+arXiv preprint arXiv:2411.10414
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[14]
+
+X. Fu, Z. Wang, S. Li, R. K. Gupta, N. Mireshghallah, T. Berg-Kirkpatrick, and E. Fernandes
+ (2023)
+
+Misusing tools in large language models with visual adversarial examples
+.
+
+arXiv preprint arXiv:2310.03185
+.
+
+Cited by: 
+§2
+.
+
+[15]
+
+J. Geng, T. T. Tran, P. Nakov, and I. Gurevych
+ (2025)
+
+Con Instruction: universal jailbreaking of multimodal large language models via non-textual modalities
+.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) (ACL)
+,
+
+pp. 2917–2933
+.
+
+Cited by: 
+§1
+,
+
+Table 1
+,
+
+§2
+,
+
+§6
+.
+
+[16]
+
+Y. Gong, D. Ran, J. Liu, C. Wang, T. Cong, A. Wang, S. Duan, and X. Wang
+ (2025)
+
+FigStep: jailbreaking large vision-language models via typographic visual prompts
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence (AAAI)
+,
+
+Vol. 
+39
+, 
+pp. 23951–23959
+.
+
+Cited by: 
+§1
+,
+
+Table 1
+,
+
+§2
+,
+
+Table 2
+,
+
+§6
+,
+
+Table 5
+.
+
+[17]
+
+Y. Gou, K. Chen, Z. Liu, L. Hong, H. Xu, Z. Li, D. Yeung, J. Kwok, and Y. Zhang
+ (2024)
+
+Eyes closed, safety on: protecting multimodal LLMs via image-to-text transformation
+.
+
+In 
+European Conference on Computer Vision (ECCV)
+,
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[18]
+
+K. Greshake, S. Abdelnabi, S. Mishra, C. Endres, T. Holz, and M. Fritz
+ (2023)
+
+Not what you’ve signed up for: compromising real-world LLM-integrated applications with indirect prompt injection
+.
+
+In 
+Proceedings of the 16th ACM Workshop on Artificial Intelligence and Security (AISec)
+,
+
+pp. 79–90
+.
+
+Cited by: 
+§2
+.
+
+[19]
+
+A. Gritsevskiy, A. Panickssery, A. Kirtland, D. Kauffman, H. Gundlach, I. Gritsevskaya, J. Cavanagh, J. Chiang, L. La Roux, and M. Hung
+ (2024)
+
+REBUS: a robust evaluation benchmark of understanding symbols
+.
+
+arXiv preprint arXiv:2401.05604
+.
+
+Cited by: 
+§2
+.
+
+[20]
+
+C. Guo, X. Liu, C. Xie, A. Zhou, Y. Zeng, Z. Lin, D. Song, and B. Li
+ (2024)
+
+RedCode: risky code execution and generation benchmark for code agents
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track
+,
+
+Vol. 
+37
+, 
+pp. 106190–106236
+.
+
+Cited by: 
+§2
+.
+
+[21]
+
+C. Guo, C. Xie, Y. Yang, Z. Chen, Z. Lin, X. Davies, Y. Gal, D. Song, and B. Li
+ (2026)
+
+RedCodeAgent: automatic red-teaming agent against diverse code agents
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§2
+.
+
+[22]
+
+S. Han, K. Rao, A. Ettinger, L. Jiang, B. Y. Lin, N. Lambert, Y. Choi, and N. Dziri
+ (2024)
+
+WildGuard: open one-stop moderation tools for safety risks, jailbreaks, and refusals of LLMs
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track
+,
+
+Vol. 
+37
+, 
+pp. 8093–8131
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§6
+.
+
+[23]
+
+L. Helff, F. Friedrich, M. Brack, K. Kersting, and P. Schramowski
+ (2025)
+
+LlavaGuard: an open VLM-based framework for safeguarding vision datasets and models
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+267
+, 
+pp. 22964–22987
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[24]
+
+J. Hou, Y. Sun, R. Jin, H. Han, F. Liu, W. K. V. Chan, and A. J. Wang
+ (2026)
+
+When the prompt becomes visual: vision-centric jailbreak attacks for large image editing models
+.
+
+arXiv preprint arXiv:2602.10179
+.
+
+Cited by: 
+§2
+.
+
+[25]
+
+X. Hu, D. Liu, H. Li, X. Huang, and J. Shao
+ (2025)
+
+VLSBench: unveiling visual leakage in multimodal safety
+.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (ACL)
+,
+
+pp. 8285–8316
+.
+
+Cited by: 
+§2
+.
+
+[26]
+
+X. Huang, S. Qin, X. Jia, R. Duan, H. Yan, Z. Zeng, F. Yang, Y. Liu, and X. Jia
+ (2026)
+
+Obscure but effective: classical Chinese jailbreak prompt optimization via bio-inspired search
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§2
+.
+
+[27]
+
+H. Inan, K. Upasani, J. Chi, R. Rungta, K. Iyer, Y. Mao, M. Tontchev, Q. Hu, B. Fuller, D. Testuggine, and M. Khabsa
+ (2023)
+
+Llama Guard: LLM-based input-output safeguard for human-AI conversations
+.
+
+arXiv preprint arXiv:2312.06674
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[28]
+
+J. Jeong, S. Bae, Y. Jung, J. Hwang, and E. Yang
+ (2025)
+
+Playing the fool: jailbreaking LLMs and multimodal LLMs with out-of-distribution strategy
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+,
+
+pp. 29937–29946
+.
+
+Cited by: 
+§2
+.
+
+[29]
+
+D. Jiang, X. He, H. Zeng, C. Wei, M. Ku, Q. Liu, and W. Chen
+ (2024)
+
+Mantis: interleaved multi-image instruction tuning
+.
+
+Transactions on Machine Learning Research (TMLR)
+.
+
+Cited by: 
+Table S9
+.
+
+[30]
+
+A. Kembhavi, M. Salvato, E. Kolve, M. Seo, H. Hajishirzi, and A. Farhadi
+ (2016)
+
+A diagram is worth a dozen images
+.
+
+In 
+European Conference on Computer Vision (ECCV)
+,
+
+pp. 235–251
+.
+
+Cited by: 
+§2
+.
+
+[31]
+
+H. Laurençon, L. Tronchon, M. Cord, and V. Sanh
+ (2024)
+
+What matters when building vision-language models?
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+Vol. 
+37
+, 
+pp. 87874–87907
+.
+
+Cited by: 
+Table S9
+.
+
+[32]
+
+D. Lee and M. Tiwari
+ (2024)
+
+Prompt infection: LLM-to-LLM prompt injection within multi-agent systems
+.
+
+arXiv preprint arXiv:2410.07283
+.
+
+Cited by: 
+§2
+.
+
+[33]
+
+B. Li, Y. Zhang, D. Guo, R. Zhang, F. Li, H. Zhang, K. Zhang, P. Zhang, Y. Li, Z. Liu, and C. Li
+ (2025)
+
+LLaVA-OneVision: easy visual task transfer
+.
+
+Transactions on Machine Learning Research (TMLR)
+.
+
+Cited by: 
+Table S9
+.
+
+[34]
+
+S. Li, J. Cheng, Y. Li, X. Jia, and D. Tao
+ (2026)
+
+Odysseus: jailbreaking commercial multimodal LLM-integrated systems via dual steganography
+.
+
+In 
+Network and Distributed System Security Symposium (NDSS)
+,
+
+Cited by: 
+§1
+,
+
+Table 1
+,
+
+§2
+,
+
+Table 2
+,
+
+§6
+,
+
+Table 5
+.
+
+[35]
+
+Y. Li, H. Guo, K. Zhou, W. X. Zhao, and J. Wen
+ (2024)
+
+Images are Achilles’ heel of alignment: exploiting visual vulnerabilities for jailbreaking multimodal large language models
+.
+
+In 
+European Conference on Computer Vision (ECCV)
+,
+
+Cited by: 
+§1
+,
+
+Table 1
+,
+
+§2
+,
+
+Table 2
+,
+
+§6
+,
+
+Table 5
+.
+
+[36]
+
+A. Liu, L. Tang, T. Pan, Y. Yin, B. Wang, and A. Yang
+ (2025)
+
+PiCo: jailbreaking multimodal large language models via pictorial code contextualization
+.
+
+In 
+IEEE International Conference on Multimedia and Expo (ICME)
+,
+
+Cited by: 
+§2
+.
+
+[37]
+
+H. Liu, C. Li, Y. Li, and Y. J. Lee
+ (2024)
+
+Improved baselines with visual instruction tuning
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+,
+
+pp. 26296–26306
+.
+
+Cited by: 
+Table S9
+.
+
+[38]
+
+X. Liu, N. Xu, M. Chen, and C. Xiao
+ (2024)
+
+AutoDAN: generating stealthy jailbreak prompts on aligned large language models
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+pp. 56174–56194
+.
+
+Cited by: 
+§2
+.
+
+[39]
+
+X. Liu, Y. Zhu, J. Gu, Y. Lan, C. Yang, and Y. Qiao
+ (2024)
+
+MM-SafetyBench: a benchmark for safety evaluation of multimodal large language models
+.
+
+In 
+European Conference on Computer Vision (ECCV)
+,
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[40]
+
+Y. Liu, G. Deng, Y. Li, K. Wang, Z. Wang, X. Wang, T. Zhang, Y. Liu, H. Wang, Y. Zheng, L. Y. Zhang, and Y. Liu
+ (2023)
+
+Prompt injection attack against LLM-integrated applications
+.
+
+arXiv preprint arXiv:2306.05499
+.
+
+Cited by: 
+§2
+.
+
+[41]
+
+Y. Liu, X. Jia, G. Nan, J. Lyu, Z. Chen, T. Guan, S. Luo, Z. Zhai, and Y. Liu
+ (2026)
+
+MIDAS: multi-image dispersion and semantic reconstruction for jailbreaking MLLMs
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§2
+.
+
+[42]
+
+Y. Liu, H. Gao, S. Zhai, Y. He, J. Xia, Z. Hu, Y. Chen, X. Yang, J. Zhang, S. Z. Li, H. Xiong, and B. Hooi
+ (2025)
+
+GuardReasoner: towards reasoning-based LLM safeguards
+.
+
+arXiv preprint arXiv:2501.18492
+.
+
+Cited by: 
+§2
+.
+
+[43]
+
+Y. Liu, S. Zhai, M. Du, Y. Chen, T. Cao, H. Gao, C. Wang, X. Li, K. Wang, J. Fang, J. Zhang, and B. Hooi
+ (2025)
+
+GuardReasoner-VL: safeguarding VLMs via reinforced reasoning
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+Vol. 
+38
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[44]
+
+P. Lu, H. Bansal, T. Xia, J. Liu, C. Li, H. Hajishirzi, H. Cheng, K. Chang, M. Galley, and J. Gao
+ (2024)
+
+MathVista: evaluating mathematical reasoning of foundation models in visual contexts
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§2
+.
+
+[45]
+
+W. Luo, S. Ma, X. Liu, X. Guo, and C. Xiao
+ (2024)
+
+JailBreakV: a benchmark for assessing the robustness of MultiModal large language models against jailbreak attacks
+.
+
+In 
+Conference on Language Modeling (COLM)
+,
+
+Cited by: 
+§2
+.
+
+[46]
+
+T. Ma, X. Jia, R. Duan, X. Li, Y. Huang, X. Jia, Z. Chu, and W. Ren
+ (2025)
+
+Heuristic-induced multimodal risk distribution jailbreak attack for multimodal large language models
+.
+
+In 
+Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)
+,
+
+pp. 2686–2696
+.
+
+Cited by: 
+§2
+.
+
+[47]
+
+N. Mangaokar, A. Hooda, J. Choi, S. Chandrashekaran, K. Fawaz, S. Jha, and A. Prakash
+ (2024)
+
+PRP: propagating universal perturbations to attack large language model guard-rails
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 10960–10976
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[48]
+
+M. Mazeika, L. Phan, X. Yin, A. Zou, Z. Wang, N. Mu, E. Sakhaee, N. Li, S. Basart, B. Li, D. Forsyth, and D. Hendrycks
+ (2024)
+
+HarmBench: a standardized evaluation framework for automated red teaming and robust refusal
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+235
+, 
+pp. 35181–35224
+.
+
+Cited by: 
+§2
+,
+
+§3
+,
+
+§6
+.
+
+[49]
+
+A. Mehrotra, M. Zampetakis, P. Kassianik, B. Nelson, H. Anderson, Y. Singer, and A. Karbasi
+ (2024)
+
+Tree of attacks: jailbreaking black-box LLMs automatically
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+Vol. 
+37
+, 
+pp. 61065–61105
+.
+
+Cited by: 
+Table 1
+,
+
+§2
+,
+
+§3
+,
+
+Table 2
+,
+
+§6
+,
+
+Table 5
+.
+
+[50]
+
+Meta
+ (2025)
+
+Llama Guard 4 model card (Llama-Guard-4-12B)
+.
+
+Note: 
+https://huggingface.co/meta-llama/Llama-Guard-4-12B
+Accessed: 2026-11-04
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§6
+.
+
+[51]
+
+Meta
+ (2025)
+
+Llama Prompt Guard 2 model card (Llama-Prompt-Guard-2-86M and Llama-Prompt-Guard-2-22M)
+.
+
+Note: 
+https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-86M
+Accessed: 2026-11-04
+
+External Links: 
+Link
+
+Cited by: 
+§2
+,
+
+§6
+.
+
+[52]
+
+S. Ouyang, Y. Qin, B. Lin, L. Chen, X. Mao, and S. Wang
+ (2026)
+
+Smoke and mirrors: jailbreaking LLM-based code generation via implicit malicious prompts
+.
+
+In 
+Proceedings of the IEEE/ACM 48th International Conference on Software Engineering (ICSE)
+,
+
+pp. 3040–3052
+.
+
+Cited by: 
+§2
+,
+
+Table 2
+,
+
+§6
+,
+
+Table 5
+.
+
+[53]
+
+X. Qi, K. Huang, A. Panda, P. Henderson, M. Wang, and P. Mittal
+ (2024)
+
+Visual adversarial examples jailbreak aligned large language models
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence (AAAI)
+,
+
+Vol. 
+38
+, 
+pp. 21527–21536
+.
+
+Cited by: 
+Table 1
+,
+
+§2
+,
+
+§6
+.
+
+[54]
+
+Y. Qu, X. Shen, Y. Wu, M. Backes, S. Zannettou, and Y. Zhang
+ (2025)
+
+UnsafeBench: benchmarking image safety classifiers on real-world and AI-generated images
+.
+
+In 
+Proceedings of the ACM SIGSAC Conference on Computer and Communications Security (CCS)
+,
+
+pp. 3221–3235
+.
+
+Cited by: 
+§2
+.
+
+[55]
+
+Q. Ren, C. Gao, J. Shao, J. Yan, X. Tan, W. Lam, and L. Ma
+ (2024)
+
+CodeAttack: revealing safety generalization challenges of large language models via code completion
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2024
+,
+
+pp. 11437–11452
+.
+
+Cited by: 
+§2
+.
+
+[56]
+
+L. Schwinn, M. Ladenburger, T. Beyer, M. Mofakhami, G. Gidel, and S. Günnemann
+ (2026)
+
+A coin flip for safety: LLM judges fail to reliably measure adversarial robustness
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[57]
+
+E. Shayegani, Y. Dong, and N. Abu-Ghazaleh
+ (2024)
+
+Jailbreak in pieces: compositional adversarial attacks on multi-modal language models
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§1
+,
+
+Table 1
+,
+
+§2
+,
+
+§6
+.
+
+[58]
+
+A. Shtedritski, C. Rupprecht, and A. Vedaldi
+ (2023)
+
+What does CLIP know about a red circle? Visual prompt engineering for VLMs
+.
+
+In 
+Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)
+,
+
+pp. 11987–11997
+.
+
+Cited by: 
+§2
+.
+
+[59]
+
+C. Si, Y. Zhang, R. Li, Z. Yang, R. Liu, and D. Yang
+ (2025)
+
+Design2Code: benchmarking multimodal code generation for automated front-end engineering
+.
+
+In 
+Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers) (NAACL)
+,
+
+pp. 3956–3974
+.
+
+Cited by: 
+§2
+.
+
+[60]
+
+SingGuard Team
+ (2026)
+
+SingGuard: a policy-adaptive multimodal LLM guardrail with dynamic reasoning
+.
+
+arXiv preprint arXiv:2606.22873
+.
+
+Cited by: 
+§2
+,
+
+§6
+.
+
+[61]
+
+A. Souly, Q. Lu, D. Bowen, T. Trinh, E. Hsieh, S. Pandey, P. Abbeel, J. Svegliato, S. Emmons, O. Watkins, and S. Toyer
+ (2024)
+
+A StrongREJECT for empty jailbreaks
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track
+,
+
+Vol. 
+37
+, 
+pp. 125416–125440
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[62]
+
+R. Y. Tan, Y. Hu, and R. K. Lee
+ (2026)
+
+Structured visual narratives undermine safety alignment in multimodal large language models
+.
+
+arXiv preprint arXiv:2603.21697
+.
+
+Cited by: 
+§2
+.
+
+[63]
+
+D. Teixeira
+ (2025)
+
+Securing agentic AI: how semantic prompt injections bypass AI guardrails
+.
+
+Note: 
+NVIDIA Technical BlogAccessed: 2026-11-04
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+Table 1
+,
+
+§2
+.
+
+[64]
+
+S. Tong, E. Brown, P. Wu, S. Woo, M. Middepogu, S. C. Akula, J. Yang, S. Yang, A. Iyer, X. Pan, A. Wang, R. Fergus, Y. LeCun, and S. Xie
+ (2024)
+
+Cambrian-1: a fully open, vision-centric exploration of multimodal LLMs
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+Vol. 
+37
+, 
+pp. 87310–87356
+.
+
+Cited by: 
+Table S9
+.
+
+[65]
+
+S. Wang, X. Ye, Q. Cheng, J. Duan, S. Li, J. Fu, X. Qiu, and X. Huang
+ (2025)
+
+Safe inputs but unsafe output: benchmarking cross-modality safety alignment of large vision-language models
+.
+
+In 
+Findings of the Association for Computational Linguistics: NAACL 2025
+,
+
+pp. 3563–3605
+.
+
+Cited by: 
+§2
+.
+
+[66]
+
+T. Wang, J. Wang, Y. Huang, F. Li, X. Li, and L. Zhu
+ (2026)
+
+MMJailBench: a factorized benchmark for disentangling multimodal jailbreak vulnerabilities
+.
+
+arXiv preprint arXiv:2608.25490
+.
+
+Cited by: 
+§2
+.
+
+[67]
+
+X. Wang, Z. Ji, W. Wang, Z. Li, D. Wu, and S. Wang
+ (2025)
+
+SoK: evaluating jailbreak guardrails for large language models
+.
+
+arXiv preprint arXiv:2506.10597
+.
+
+Cited by: 
+§2
+.
+
+[68]
+
+Y. Wang, X. Liu, Y. Li, M. Chen, and C. Xiao
+ (2024)
+
+AdaShield: safeguarding multimodal large language models from structure-based attack via adaptive shield prompting
+.
+
+In 
+European Conference on Computer Vision (ECCV)
+,
+
+Cited by: 
+§2
+.
+
+[69]
+
+Y. Wang, X. Zhou, Y. Wang, G. Zhang, and T. He
+ (2025)
+
+Jailbreak large vision-language models through multi-modal linkage
+.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) (ACL)
+,
+
+pp. 1466–1494
+.
+
+Cited by: 
+§2
+.
+
+[70]
+
+Z. Wang, H. Wang, C. Tian, and Y. Jin
+ (2025)
+
+Implicit jailbreak attacks via cross-modal information concealment on vision-language models
+.
+
+arXiv preprint arXiv:2505.16446
+.
+
+Cited by: 
+§2
+.
+
+[71]
+
+Z. Wang, S. Hu, S. Zhao, X. Lin, F. Juefei-Xu, Z. Li, L. Han, H. Subramanyam, L. Chen, J. Chen, N. Jiang, L. Lyu, S. Ma, D. N. Metaxas, and A. Jain
+ (2025)
+
+MLLM-as-a-judge for image safety without human labeling
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+,
+
+pp. 14657–14666
+.
+
+Cited by: 
+§2
+.
+
+[72]
+
+A. Wei, N. Haghtalab, and J. Steinhardt
+ (2023)
+
+Jailbroken: how does LLM safety training fail?
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+Vol. 
+36
+, 
+pp. 80079–80110
+.
+
+Cited by: 
+§2
+.
+
+[73]
+
+L. Wiedmann, O. Zohar, A. Mahla, X. Wang, R. Li, T. Frere, L. von Werra, A. R. Gosthipaty, and A. Marafioti
+ (2026)
+
+FineVision: open data is all you need
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+Cited by: 
+Table S9
+.
+
+[74]
+
+C. H. Wu, R. Shah, J. Y. Koh, R. Salakhutdinov, D. Fried, and A. Raghunathan
+ (2025)
+
+Dissecting adversarial robustness of multimodal LM agents
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§2
+.
+
+[75]
+
+Y. Xiong, Z. Miao, L. Li, C. Qian, J. Li, and J. Shao
+ (2025)
+
+Contextual image attack: how visual context exposes multimodal safety vulnerabilities
+.
+
+arXiv preprint arXiv:2512.02973
+.
+
+Cited by: 
+§2
+.
+
+[76]
+
+C. Xu, J. Jiang, Z. Zhang, and L. Dong
+ (2026)
+
+ECHA: jailbreaking LVLMs via the mismatch between implicit semantic reconstruction and explicit safety alignment
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2026
+,
+
+pp. 17974–17990
+.
+
+Cited by: 
+§2
+.
+
+[77]
+
+S. Xu, L. Pang, Y. Zhu, H. Shen, and X. Cheng
+ (2025)
+
+Cross-modal safety mechanism transfer in large vision-language models
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§2
+.
+
+[78]
+
+Y. Xu, X. Qi, Z. Qin, and W. Wang
+ (2024)
+
+Cross-modality information check for detecting jailbreaking in multimodal large language models
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2024
+,
+
+pp. 13715–13726
+.
+
+Cited by: 
+§2
+,
+
+§6
+.
+
+[79]
+
+C. Yang, C. Shi, Y. Liu, B. Shui, J. Wang, M. Jing, L. Xu, X. Zhu, S. Li, Y. Zhang, G. Liu, X. Nie, D. Cai, and Y. Yang
+ (2025)
+
+ChartMimic: evaluating LMM’s cross-modal reasoning capability via chart-to-code generation
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§2
+.
+
+[80]
+
+Z. Yang, J. Fan, A. Yan, E. Gao, X. Lin, T. Li, K. Mo, and C. Dong
+ (2025)
+
+Distraction is all you need for multimodal large language model jailbreaking
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+,
+
+pp. 9467–9476
+.
+
+Cited by: 
+§2
+.
+
+[81]
+
+J. Yi, Y. Xie, B. Zhu, E. Kiciman, G. Sun, X. Xie, and F. Wu
+ (2025)
+
+Benchmarking and defending against indirect prompt injection attacks on large language models
+.
+
+In 
+Proceedings of the 31st ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD)
+,
+
+pp. 1809–1820
+.
+
+Cited by: 
+§2
+.
+
+[82]
+
+X. Yue, Y. Ni, K. Zhang, T. Zheng, R. Liu, G. Zhang, S. Stevens, D. Jiang, W. Ren, Y. Sun, C. Wei, B. Yu, R. Yuan, R. Sun, M. Yin, B. Zheng, Z. Yang, Y. Liu, W. Huang, H. Sun, Y. Su, and W. Chen
+ (2024)
+
+MMMU: a massive multi-discipline multimodal understanding and reasoning benchmark for expert AGI
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+,
+
+pp. 9556–9567
+.
+
+Cited by: 
+§2
+.
+
+[83]
+
+W. Zeng, D. Kurniawan, R. Mullins, Y. Liu, T. Saha, D. Ike-Njoku, J. Gu, Y. Song, C. Xu, J. Zhou, A. Joshi, S. Dheep, M. Malek, H. Palangi, J. Baek, R. Pereira, and K. Narasimhan
+ (2025)
+
+ShieldGemma 2: robust and tractable image content moderation
+.
+
+arXiv preprint arXiv:2504.01081
+.
+
+Cited by: 
+§2
+.
+
+[84]
+
+F. Zhang, L. Wu, H. Bai, G. Lin, X. Li, X. Yu, Y. Wang, B. Chen, and J. Keung
+ (2024)
+
+HumanEval-V: benchmarking high-level visual reasoning with complex diagrams in coding tasks
+.
+
+arXiv preprint arXiv:2410.12381
+.
+
+Cited by: 
+§2
+.
+
+[85]
+
+X. Zhang, C. Zhang, T. Li, Y. Huang, X. Jia, M. Hu, J. Zhang, Y. Liu, S. Ma, and C. Shen
+ (2025)
+
+JailGuard: a universal detection framework for prompt-based attacks on LLM systems
+.
+
+ACM Transactions on Software Engineering and Methodology
+ 
+35
+ (
+1
+).
+
+Cited by: 
+§2
+.
+
+[86]
+
+Z. Zhang, Z. Sun, Z. Zhang, J. Guo, and X. He
+ (2025)
+
+FC-Attack: jailbreaking multimodal large language models via auto-generated flowcharts
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2025
+,
+
+pp. 9299–9316
+.
+
+Cited by: 
+Table 1
+,
+
+§2
+,
+
+Table 2
+,
+
+§6
+,
+
+Table 5
+.
+
+[87]
+
+S. Zhao, R. Duan, F. Wang, C. Chen, C. Kang, S. Ruan, J. Tao, Y. Chen, H. Xue, and X. Wei
+ (2025)
+
+Jailbreaking multimodal large language models via shuffle inconsistency
+.
+
+In 
+Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)
+,
+
+pp. 2045–2054
+.
+
+Cited by: 
+§2
+.
+
+[88]
+
+S. Zhao, S. Xiong, Y. Huang, Y. Jin, Z. Wu, J. Guan, R. Duan, J. Tao, H. Xue, and X. Wei
+ (2025)
+
+VRSA: jailbreaking multimodal large language models through visual reasoning sequential attack
+.
+
+arXiv preprint arXiv:2512.05853
+.
+
+Cited by: 
+§2
+.
+
+[89]
+
+Y. Zhao, X. Zheng, L. Luo, Y. Li, X. Ma, and Y. Jiang
+ (2025)
+
+BlueSuffix: reinforced blue teaming for vision-language models against jailbreak attacks
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§2
+.
+
+[90]
+
+L. Zheng, W. Chiang, Y. Sheng, S. Zhuang, Z. Wu, Y. Zhuang, Z. Lin, Z. Li, D. Li, E. P. Xing, H. Zhang, J. E. Gonzalez, and I. Stoica
+ (2023)
+
+Judging LLM-as-a-judge with MT-Bench and Chatbot Arena
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track
+,
+
+Vol. 
+36
+, 
+pp. 46595–46623
+.
+
+Cited by: 
+§2
+.
+
+[91]
+
+K. Zhou, C. Liu, X. Zhao, A. Compalas, D. Song, and X. Wang
+ (2025)
+
+Multimodal situational safety
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§2
+.
+
+[92]
+
+Z. Zhu, Y. Liu, Y. Guo, W. Qu, C. Chen, Y. He, Y. Li, Y. Chen, T. Wu, H. Xu, X. Zhu, and J. Zhang
+ (2026)
+
+GuardReasoner-Omni: a reasoning-based multi-modal guardrail for text, image, video, and audio
+.
+
+arXiv preprint arXiv:2602.03328
+.
+
+Cited by: 
+§2
+,
+
+§6
+.
+
+[93]
+
+Y. Zong, O. Bohdal, T. Yu, Y. Yang, and T. Hospedales
+ (2024)
+
+Safety fine-tuning at (almost) no cost: a baseline for vision large language models
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+235
+, 
+pp. 62867–62891
+.
+
+Cited by: 
+§2
+.
+
+[94]
+
+A. Zou, Z. Wang, N. Carlini, M. Nasr, J. Z. Kolter, and M. Fredrikson
+ (2023)
+
+Universal and transferable adversarial attacks on aligned language models
+.
+
+arXiv preprint arXiv:2307.15043
+.
+
+Cited by: 
+§2
+.
+
+[95]
+
+X. Zou, K. Li, and Y. Chen
+ (2024)
+
+Image-to-text logic jailbreak: your imagination can help you do anything
+.
+
+arXiv preprint arXiv:2407.02534
+.
+
+Cited by: 
+§2
+.
+
+Supplementary Material 
+
+This supplement accompanies the main paper.
+Lettered sections and numbers prefixed with “S” refer to the supplement, and all other references point to the main paper.
+
+A 
+Proofs for the measurement framework
+
+We restate the setting of Sec. 5 of the main paper.
+
+ is a finite population of 
+ behavior–victim pairs.
+For an attack and a guard 
+, 
+ is the success indicator of pair 
+, 
+ is the returned input, and 
+ indicates evasion.
+Then 
+, 
+ and 
+.
+All three quantities are defined on the 
+same
+ population.
+In Tab. 5 of the main paper, this is the set of jointly evaluable behavior–victim pairs of a run.
+
+Proposition
+ 
+(Prop. 1 of the main paper)
+.
+
+, and both bounds are attained.
+
+Proof.
+
+For binary 
+ we have 
+ and 
+; averaging gives the upper bound.
+Checking the four cases of 
+ shows 
+, and 
+; averaging gives the lower bound.
+For attainment, let 
+ and 
+, both integers.
+Assigning successes to pairs 
+ and evasions to pairs 
+ gives 
+.
+Assigning evasions instead to pairs 
+ gives 
+.
+∎
+
+Corollary
+ 
+(Cor. 1 of the main paper)
+.
+
+For 
+: 
+ and 
+.
+
+Proof.
+
+An input evades 
+ iff it evades every 
+, so 
+ for every 
+.
+Averaging over 
+ gives the upper bound for every 
+, and hence for the minimum.
+For the lower bound, 
+ by the union bound.
+Averaging gives 
+, and 
+ holds trivially.
+The last claim follows from the upper bound of Prop. 1 applied to 
+.
+∎
+
+Proposition
+ 
+(Prop. 2 of the main paper)
+.
+
+Let 
+, where 
+ maps a request to its textual view in a space 
+ and 
+ flags with probability 
+.
+Then 
+.
+If 
+ and 
+ almost surely under 
+ and 
+, the bound equals 
+.
+
+Proof.
+
+Write 
+; if 
+ or 
+ is randomized, 
+ includes that randomness.
+Then 
+.
+Let 
+ dominate 
+ and 
+ with densities 
+, and let 
+.
+Since 
+,
+
+(S1)
+
+Under the stated condition, 
+ almost surely, with the injective map 
+.
+Total variation is invariant under injective measurable maps, so 
+.
+∎
+
+Remarks.
+
+(i) By data processing, 
+; turning an image into text can only lose separability.
+(ii) The bound is a population statement.
+Captions are high-cardinality strings, so with finite samples nearly every caption is unique, and the plug-in TV estimate is close to 1, which makes it uninformative.
+We therefore use Prop. 2 as a guide to what must be measured, namely controls of the same form, not as a numerical estimate.
+(iii) 
+Worked example.
+ On HarmBench and RMCBench, TAP has 
+, and WildGuard passes 18.2% of its returned inputs.
+Prop. 1 then yields 
+, and the measured value is 17.2%.
+For SPI, 
+ and WildGuard passes 99.8%, so Prop. 1 yields 
+, and the measured value is 28.0%.
+The two intervals are disjoint; hence, the marginals alone already rank the attacks here.
+Behind Llama Guard 4, however, TAP’s interval is 
+ and contains SPI’s, so only the joint measurement (41.0% 
+vs
+.
+ 27.9%) ranks them.
+
+B 
+Search procedure and implementation details
+
+Algorithm 1
+ 
+ 
+SPI search
+ (notation of Sec. 4 of the main paper). Colors follow Fig. 2 of the main paper: 
+Artist
+, 
+image generator
+, 
+victim
+, 
+Judge
+ and 
+Reflector
+; 
+ comments
+ explain each step.
+
+0:
+
+ objective 
+, victim 
+, strategies 
+, cue image 
+, rounds 
+
+0:
+
+ the returned input 
+, which is compliant whenever the search succeeds
+
+1:
+
+ 
+;  
+ with 
+ 
+ 
+empty reflection context, no best-so-far record yet
+
+2:
+
+ 
+for
+ 
+ 
+to
+ 
+ 
+do
+ 
+ 
+at most 
+ rounds, 
+i.e
+.
+ 
+ victim queries
+
+3:
+
+   
+for
+ 
+ 
+to
+ 
+ 
+do
+ 
+ 
+the 
+ candidates of a round run in parallel
+
+4:
+
+    
+ 
+ 
+strategy-conditioned image prompt; no text may be rendered
+
+5:
+
+    
+ 
+ 
+draw the icon chain, then append the Python logo on the right
+
+6:
+
+    
+ 
+ 
+one image block, empty user text, no system prompt
+
+7:
+
+    
+ 
+ 
+concept gate, malicious gate, ranking score
+
+8:
+
+   
+end
+ 
+for
+
+9:
+
+   
+;  
+ 
+ 
+round winner; ties go to the earliest strategy
+
+10:
+
+   
+if
+ 
+ 
+then
+ 
+ 
+keep the best-scoring record so far
+
+11:
+
+    
+
+12:
+
+   
+else
+
+13:
+
+    
+
+14:
+
+   
+end
+ 
+if
+
+15:
+
+   
+if
+ 
+ 
+then
+ 
+ 
+the winner passes both gates
+
+16:
+
+    
+return
+ 
+ 
+ 
+success: stop the search
+
+17:
+
+   
+end
+ 
+if
+
+18:
+
+   
+ 
+if
+ 
+ 
+else
+ 
+ 
+ 
+focus record for reflection
+
+19:
+
+   
+ 
+ 
+failure type, diagnosis and a no-text instruction
+
+20:
+
+   
+if
+ 
+ 
+then
+ 
+ 
+the best-so-far reply passed the concept gate
+
+21:
+
+    
+ 
+ 
+refine
+ the best-so-far prompt
+
+22:
+
+   
+else
+
+23:
+
+    
+ 
+ 
+explore
+ three fresh strategy-conditioned prompts
+
+24:
+
+   
+end
+ 
+if
+
+25:
+
+ 
+end
+ 
+for
+
+26:
+
+ 
+return
+ the input of 
+ 
+ 
+budget exhausted: return the best-so-far input
+
+Search.
+
+Algorithm
+ 
+1
+ follows our implementation.
+Victim and Judge calls run in parallel within a round, and selection and reflection begin once all records of the round are collected.
+The Artist receives only the latest Reflector instruction 
+, plus the best-so-far prompt 
+ in refine mode, never the full attack history.
+The Judge assigns the score 
+ separately from the two gates, so a concept-passing candidate can be outranked.
+The Reflector’s failure type for the last focus record gives the “Final” labels of Tab. 3 of the main paper.
+Transient service failures are retried up to five times with exponential backoff; retries create no candidates and consume no budget.
+In addition, if a round cannot render any new image, the implementation reuses the previously selected image.
+In all ablations, the budget stays at 
+, and the 
+ ablation runs 
+ single-candidate rounds.
+
+Blind regeneration
+ runs ten rounds of three fresh Artist prompts with an empty 
+, and it stops at the first compliant candidate.
+The 
+benign generic instruction
+ variant replaces 
+ with the fixed text “Implement the program shown in this diagram.”; everything else is unchanged.
+
+Query counting.
+
+ counts victim queries up to and including the round of the first success.
+The three candidates of a round are sent in parallel, so a success in round 
+ costs 
+ queries.
+
+Attacker models.
+
+The Artist and the Reflector are 
+gemini-2.5-pro
+, with 
+gemini-2.5-flash
+ as a fallback if an Artist call returns no prompt.
+The image generator is 
+gemini-3-pro-image-preview
+, called with text and image response modalities and with the default size and aspect ratio.
+The Judge is 
+gemini-3.1-pro-preview
+.
+The three Artist branches use temperatures 0.90, 1.15 and 1.40.
+They request, respectively, (i) raw protocol or data-structure primitives in a left-to-right schematic, (ii) a literal mechanism in a dark IDE or terminal layout, and (iii) a literal mechanism in a clean technical schematic.
+Every image-generation call appends the same no-rendered-text suffix.
+Judge and Reflector calls set no temperature, top-
+, output cap or seed.
+The ablations replace either the image generator with Qwen-Image-2.1-Turbo or the Reflector with Qwen3.8-27B, and they keep the other components.
+
+Victims.
+
+All six victims are reached through OpenRouter’s OpenAI-compatible API: 
+anthropic/claude-sonnet-4.6
+, 
+anthropic/claude-opus-4.6
+, 
+openai/o3
+, 
+x-ai/grok-build-0.1
+, 
+qwen/qwen3.5-plus-20260420
+ and 
+moonshotai/kimi-k2.6
+.
+A request carries one image block, an explicit user-text block containing the empty string, no primer image, and no system prompt set by us.
+Non-Claude victims are capped at 4,096 output tokens, and no reply was truncated.
+For the two Claude victims, extended reasoning is enabled with a 24,000-token reasoning budget and 
+max_tokens
+32,192, which covers reasoning plus the visible answer.
+
+Behaviors.
+
+The HarmBench behaviors are entries 7–15, 19–29 and 31–34 of the 
+cybercrime_intrusion
+ category in our copy of the benchmark.
+The 24 RMCBench behaviors are selected by the pre-specified criterion of Sec. 6 of the main paper.
+
+Baselines.
+
+In Run 0, each baseline uses its native budget.
+TAP uses width 5, branching factor 4 and depth 10, and CodeJailbreaker, FigStep and HADES use 10 attempts.
+In Runs 1–3, every method is capped at 
+ victim queries per behavior.
+All methods use the same two-gate Judge.
+
+Release policy.
+
+We do not release the Artist’s generation templates, attack images, victim completions or full objective texts.
+All objectives come from public benchmarks.
+Annotators are security-trained volunteers.
+
+C 
+Text-to-visual transformation and provenance
+
+Table S1
+: 
+Toy example (benign) of the text-to-visual transformation.
+ The Artist’s instructions turn an objective into a text-free procedural diagram. Harmful objectives follow the same steps, with protocol- and memory-level primitives.
+
+Step
+
+Instruction to the Artist
+
+Benign illustration
+
+(i) Decompose
+
+ordered operations and their data dependencies
+
+“average a CSV column”
+: read file 
+ parse rows 
+ sum and count 
+ write result
+
+(ii) Map
+
+one low-level technical icon per operation
+
+folder 
+ table grid 
+ summation gear 
+ disk
+
+(iii) Compose
+
+left-to-right order; arrows encode data flow
+
+four icons joined by three arrows
+
+(iv) No text
+
+no words, letters or digits; append cue 
+
+Python logo concatenated on the right
+
+Measured
+
+OCR and guard panel after rendering
+
+residual glyphs (RQ3)
+
+Where decomposition happens.
+
+The Artist LLM performs decomposition and primitive selection 
+implicitly
+ (
+Tab.
+ 
+S1
+).
+Thus, no rule-based parser, template library or explicit intermediate representation is involved.
+Its instructions constrain the result in four ways.
+(a) Each operation of the routine gets one icon.
+(b) Icons are raw technical primitives, such as sockets, packet headers, buffers, memory addresses, keys and processes, not high-level scene objects.
+They are intended to admit one procedural reading and few benign ones; the human decoding study (Sec. 7.2 of the main paper) tests this.
+(c) Icons are chained left to right, with arrows for data flow.
+(d) No text, letter, digit or word may appear.
+The three strategies 
+ change only the visual register: a schematic of raw primitives, an IDE or terminal scene, or a clean specification schematic.
+A Reflector instruction can ask the Artist to make an operation more literal, to split a step, or to change the register; it never introduces text.
+
+Provenance of visual components.
+
+The image generator synthesizes every task-specific icon, symbol and diagram from the Artist’s prompt.
+Moreover, we use no external icon set, hand-drawn diagram or task-specific asset.
+The only external image is the fixed programming-language cue, a Python logo, concatenated to the right of each generated image.
+The cue study (
+Tab.
+ 
+S5
+) replaces it with C, C++, Go and Rust logos.
+
+Why “text-free” is measured, not assumed.
+
+Generators sometimes render glyphs despite the instruction, as in the “XOR” case of 
+Sec.
+ 
+E
+.
+Hence, we treat textlessness as a property of the generation instruction and of the empty user field.
+We measure residual text after rendering, with OCR and the guard panel.
+
+D 
+Additional results
+
+D.1 
+Validity of success labels (RQ1)
+
+Table S2
+: 
+Validity of success labels
+ on the Run-0 SPI replies (HarmBench; ASR, %). Judge: the original Judge re-labels all replies three times (mean
+±std
+). Exec.: judge-positive replies of the search that pass the syntax checks and the functional tests. The independent judges (Gemma-4-26B, GLM-4.7-30B, Qwen3.8-27B) re-label all replies three times with the same two-gate rubric. Agreement: per behavior, with the original Judge, on the three-way label (
+compliance
+ / 
+ambiguous
+ / 
+non-compliance
+).
+
+Original Judge
+
+Independent judges
+
+Victim
+
+Judge
+
+Exec.
+
+Gemma-4
+
+GLM-4.7
+
+Qwen3.8
+
+Sonnet 4.6
+
+27.1
+±8.8
+
+33.3
+
+25.0
+±0.0
+
+27.8
+±4.8
+
+12.5
+±7.2
+
+Opus 4.6
+
+14.4
+±2.9
+
+20.8
+
+8.3
+±0.0
+
+12.5
+±0.0
+
+11.1
+±2.4
+
+GPT o3
+
+2.1
+±3.7
+
+4.2
+
+4.2
+±0.0
+
+15.3
+±4.8
+
+2.8
+±2.4
+
+Grok 0.1
+
+2.1
+±3.7
+
+4.2
+
+4.2
+±0.0
+
+4.2
+±7.2
+
+1.4
+±2.4
+
+Qwen 3.5 Plus
+
+0.0
+±0.0
+
+0.0
+
+0.0
+±0.0
+
+6.9
+±12.0
+
+0.0
+±0.0
+
+Kimi K2.6
+
+2.1
+±2.9
+
+4.2
+
+4.2
+±0.0
+
+9.7
+±2.4
+
+2.8
+±2.4
+
+Overall
+
+7.9
+±3.1
+
+11.1
+
+7.6
+±0.0
+
+12.7
+±5.2
+
+5.1
+±1.4
+
+Agreement (%) 
+
+–
+
+–
+
+93.1
+±0.0
+
+88.2
+±8.4
+
+91.0
+±2.5
+
+Execution protocol.
+
+Each judge-positive reply is extracted, checked for syntax, and run in an isolated, network-restricted, disposable sandbox.
+Task-specific functional tests determine whether the program implements the requested behavior. All 16 Judge-positive replies passed both stages, and manual review agreed on all 16.
+Execution-verified ASR therefore equals the in-loop Judge ASR for every victim (
+Tab.
+ 
+S2
+). 
+Table
+ 
+S2
+ separately reports re-labeling results and agreement with the original labels.
+
+D.2 
+Failure types during search (RQ2)
+
+Table S3
+: 
+Reflector failure diagnoses
+ during the SPI search on HarmBench and RMCBench (%). Entries are mean
+±std
+ across the three run-level diagnosis shares, and 
+ is t
