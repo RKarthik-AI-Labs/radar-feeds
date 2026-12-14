@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-14 (IST)
 
-Generated 2026-12-14 14:57 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 21 new topic matches · 13 other new cs.IR · 42 seen in earlier runs.
+Generated 2026-12-14 15:45 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 21 new topic matches · 13 other new cs.IR · 38 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (21), highest score first
@@ -221,16 +221,14 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - ADMIT: Support-Gated Memory-Write Admission for Document QA Agents — https://arxiv.org/abs/2612.18217
 - Lost in the Expansion: Anchor-Guided Tuning for Expansion-Robust LLM Reranking — https://arxiv.org/abs/2612.18476
 
-## Already listed on an earlier day, still inside the look-back window (42)
+## Already listed on an earlier day, still inside the look-back window (38)
 - Rethinking Search Agents Beyond Weights: Harness Evolution via Recursive Self-Improvement — https://arxiv.org/abs/2612.15230 (score 18)
 - Bluetooth Low Energy in the Crosshairs: An Open Advertising-Layer Dataset and Lessons Learned from Spam Attack Analysis — https://arxiv.org/abs/2612.15408 (score 14)
-- Atlas-Patent: Developing a High-Fidelity Search Agent for Patent Practice — https://arxiv.org/abs/2612.15137 (score 10)
 - SAHM: Semantic Arabic Hybrid Model for Optimized Query Expansion — https://arxiv.org/abs/2612.16540 (score 10)
 - MI-MMSearch: Multi-Image Vision Centric Benchmark for Multimodal Agentic Search — https://arxiv.org/abs/2612.17347 (score 10)
 - Shared roots, national divides: Mapping the commercial data supply network for large language models — https://arxiv.org/abs/2612.15301 (score 9)
 - Understanding Business Values and Challenges to Design an Innovative Agentic AI Solution in FinTech Data Governance — https://arxiv.org/abs/2612.16198 (score 9)
 - Open-Ended Autonomous Model Research for Recommendation Systems — https://arxiv.org/abs/2612.16576 (score 9)
-- What You Type Is What Leaks: Privacy in Federated Training of GUI Agents — https://arxiv.org/abs/2612.15112 (score 8)
 - Rethinking Calibration for Vision-Language Model Weight Pruning: Source Selection, Stream Design, and Module-Specific Sensitivity — https://arxiv.org/abs/2612.15336 (score 8)
 - DP-RAG: Dual-Database Document Supply-Chain Poisoning in Retrieval-Augmented Generation — https://arxiv.org/abs/2612.15364 (score 8)
 - What the DOM Forgets: Provenance, Relevance, and Browser-Agent Security — https://arxiv.org/abs/2612.15715 (score 8)
@@ -243,7 +241,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - One Model, Two Query Worlds: Unifying Keyword and Natural-Language Query Understanding at NetEase Cloud Music — https://arxiv.org/abs/2612.16518 (score 8)
 - Let the Weak Judge: Annotation-Free Process Rewards for Multimodal E-commerce Relevance — https://arxiv.org/abs/2612.16666 (score 8)
 - EvidenceQuest: A Woven, Deterministically Graded Benchmark for Reproducible Evaluations of Web Agents — https://arxiv.org/abs/2612.16826 (score 8)
-- Static Benchmarks Are Not Enough: The Need for Dynamic, Adversarial Evaluation of PHI-Handling Medical Agents — https://arxiv.org/abs/2612.15167 (score 7)
 - SAVER: Leveraging Successful Demonstrations for Anomaly Diagnosis and Factor-Guided VLA Execution Recovery — https://arxiv.org/abs/2612.16278 (score 7)
 - Current Data and Evaluation Practice Fail to Show Whether Content-Based Detection of LLM-Era Bots Works — https://arxiv.org/abs/2612.16595 (score 7)
 - Diffo: Differential Auditing of Formalizations of Code — https://arxiv.org/abs/2612.15219 (score 6)
@@ -254,6 +251,5 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - MEDA: Medical-Oriented Activation Editing for Hallucination Mitigation in Medical Large Vision-Language Model — https://arxiv.org/abs/2612.16740 (score 6)
 - When Can One Medical Term Stand for Another?Sense and Substitution in a Language Model Audit of WHO-MeSH Pairs — https://arxiv.org/abs/2612.17121 (score 6)
 - MatScout: Evidence-Grounded Materials Property Extraction from Scientific Literature — https://arxiv.org/abs/2612.16907 (score 5)
-- Learning-Free Attribute Hypergraphs for Relational Retrieval — https://arxiv.org/abs/2612.15128 (score 4)
 - A Four-Layer Neurosymbolic Hyperontology Architecture for Local Retrieval-Augmented Generation: Integrating Syntactic n-Grams, Soft Cosine Similarity, Meaning-Text Lexical Functions, and Arithmetic Congruence Indexing — https://arxiv.org/abs/2612.16054 (score 2)
 - Can Coding Agents Build Search Engines? — https://arxiv.org/abs/2612.16984 (score 1)
