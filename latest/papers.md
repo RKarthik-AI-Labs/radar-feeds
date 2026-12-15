@@ -1,7 +1,7 @@
-# Paper candidates — 2026-12-14 (IST)
+# Paper candidates — 2026-12-15 (IST)
 
-Generated 2026-12-14 16:17 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 21 new topic matches · 13 other new cs.IR · 36 seen in earlier runs.
+Generated 2026-12-15 01:10 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 21 new topic matches · 13 other new cs.IR · 29 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (21), highest score first
@@ -221,18 +221,11 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - ADMIT: Support-Gated Memory-Write Admission for Document QA Agents — https://arxiv.org/abs/2612.18217
 - Lost in the Expansion: Anchor-Guided Tuning for Expansion-Robust LLM Reranking — https://arxiv.org/abs/2612.18476
 
-## Already listed on an earlier day, still inside the look-back window (36)
-- Bluetooth Low Energy in the Crosshairs: An Open Advertising-Layer Dataset and Lessons Learned from Spam Attack Analysis — https://arxiv.org/abs/2612.15408 (score 14)
+## Already listed on an earlier day, still inside the look-back window (29)
 - SAHM: Semantic Arabic Hybrid Model for Optimized Query Expansion — https://arxiv.org/abs/2612.16540 (score 10)
 - MI-MMSearch: Multi-Image Vision Centric Benchmark for Multimodal Agentic Search — https://arxiv.org/abs/2612.17347 (score 10)
-- Shared roots, national divides: Mapping the commercial data supply network for large language models — https://arxiv.org/abs/2612.15301 (score 9)
 - Understanding Business Values and Challenges to Design an Innovative Agentic AI Solution in FinTech Data Governance — https://arxiv.org/abs/2612.16198 (score 9)
 - Open-Ended Autonomous Model Research for Recommendation Systems — https://arxiv.org/abs/2612.16576 (score 9)
-- Rethinking Calibration for Vision-Language Model Weight Pruning: Source Selection, Stream Design, and Module-Specific Sensitivity — https://arxiv.org/abs/2612.15336 (score 8)
-- DP-RAG: Dual-Database Document Supply-Chain Poisoning in Retrieval-Augmented Generation — https://arxiv.org/abs/2612.15364 (score 8)
-- What the DOM Forgets: Provenance, Relevance, and Browser-Agent Security — https://arxiv.org/abs/2612.15715 (score 8)
-- RoLGaL: Robust Learning for CVR Prediction via Guardrail-Guided Labeling — https://arxiv.org/abs/2612.15876 (score 8)
-- Agentic Skill Attribution via Causal Graph Discovery — https://arxiv.org/abs/2612.15898 (score 8)
 - CUPA: Direct Uplift Learning with LLM Counterfactual Profiles for Advertiser Rebate Allocation — https://arxiv.org/abs/2612.16098 (score 8)
 - Unknown Sources, Known Ancestors: Benchmarking Hierarchical Open-Set Synthetic Image Source Attribution — https://arxiv.org/abs/2612.16110 (score 8)
 - State-Grouped Task Memory and Repeated Reads in LLM Agents for Batch Verification — https://arxiv.org/abs/2612.16239 (score 8)
