@@ -1,0 +1,1639 @@
+LatentJoin: Subspace RoPE-Phase Repair and Spectral Anomaly Governance for Fork-Join KV Reuse in Autonomous Network Agent Systems
+https://arxiv.org/abs/2612.21308
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+LatentJoin: Subspace RoPE-Phase Repair and Spectral Anomaly Governance for Fork-Join KV Reuse in Autonomous Network Agent Systems
+
+Mohammed Kamran Syed
+1
+, Anudeep Rentala
+2
+, Somesh Rahul
+2
+,
+
+Raghuram Malpe Pai
+3
+, and Krishna Suman Dara
+3
+
+Affiliation: 
+1
+IEEE Independent Researcher, Mountain House, CA 95391, USA (mohammedkamran.syed@ieee.org; ORCID: 0009-0009-9058-5375)
+
+2
+IEEE Independent Researchers, Fremont, CA 94538, USA ({anudeep.rentala, someshrahul}@ieee.org)
+
+3
+IEEE Independent Researchers, Sunnyvale, CA 94086, USA ({raghuram.pai, krishna-suman.dara}@ieee.org)
+
+Abstract
+
+Autonomous network and distributed-systems operations increasingly rely on fork-join multi-agent Large Language Model (LLM) workflows: parallel worker agents start from one shared incident prompt, inspect separate telemetry or configuration files, and merge their findings at a verifier node. Re-reading the merged context from raw tokens wastes compute, yet reusing precomputed Key-Value (KV) caches on Multi-Head Latent Attention (MLA) models raises three architecture, verification, and governance challenges. Shifting a worker branch in Rotary Position Embedding (RoPE) space breaks its earlier attention to the shared prompt and omits sibling attention. Existing repair methods such as CacheBlend unpack MLA’s 512-dimensional cache vectors into per-head tensors, multiplying memory and network traffic by 8.89x (measured on 16-head DeepSeek-V2-Lite) and analytically up to 71.11x on 128-head DeepSeek-V3. Accepting remote KV caches also exposes the verifier to HijackKV poisoning, where hidden upstream directives steer decisions despite clean visible text. We present LatentJoin, a fork-join MLA architecture that repairs caches directly in compressed 512-dimensional space and enforces pre-load governance through a Spectral Latent-Cone Guard. Across 50 multi-agent triage and forensics tasks on DeepSeek-V2-Lite-Chat, LatentJoin speeds up single-node join Time-to-First-Token by 4.05x (4.28x on systems triage) while matching or beating CacheBlend in perplexity, KL divergence, and fact recall with 8.89x less KV memory. Over a live two-node TCP link, LatentJoin runs 6.38x faster than CacheBlend at 2K tokens and 10.41x faster at 4K tokens. Against standard, stealth, and scalar-damped adaptive HijackKV attacks, its Layer-3 Spectral Guard reduces attack success from 90%–95% to 0.0% with 0.0% false positives in 1.40 ms.
+
+Index Terms: 
+Autonomous network systems, agentic AI governance, disaggregated LLM serving, fork-join KV reuse, Multi-Head Latent Attention, spectral anomaly detection.
+
+I 
+Introduction
+
+Autonomous network management and large-scale systems engineering are moving from single-prompt assistants to parallel multi-agent architectures 
+[
+1
+, 
+2
+, 
+3
+]
+. When an incident occurs across a network fabric or storage cluster, a coordinator forks 
+ worker agents from one shared context 
+ (such as a topology registry, invariant rules, and alert ticket). Each worker 
+ inspects a separate telemetry log, configuration file, or control table to produce branch 
+ conditioned on 
+. A lead verifier then reads the combined context 
+ to verify root causes and synthesize a remediation plan. Re-prefilling the combined context from raw tokens at the verifier discards the Key-Value (KV) caches the workers already computed and creates a severe Time-to-First-Token (TTFT) bottleneck.
+
+Modern open-weight reasoning models, including DeepSeek-V2, DeepSeek-V3, and DeepSeek-R1 
+[
+4
+, 
+5
+, 
+6
+]
+, replace standard Multi-Head Attention (MHA) with Multi-Head Latent Attention (MLA). Instead of storing separate key and value vectors for every head, MLA compresses each token into one shared 512-dimensional latent vector 
+ (
+) and one 64-dimensional positional key 
+ (
+) for Rotary Position Embeddings (RoPE) 
+[
+7
+]
+. That compression shrinks KV memory and network payloads by 
+ to 
+ relative to per-head KV caches, making disaggregated KV transport across network nodes practical 
+[
+8
+, 
+9
+, 
+10
+]
+.
+
+Reusing remote MLA caches at a fork-join verifier introduces three coupled failures spanning architecture, verification, and governance. First, mounting branch 
+ at offset 
+ via uniform RoPE shifting (as in 
+Octopus
+ 
+[
+11
+]
+ and CanonicalMerge 
+[
+12
+]
+) preserves relative distances inside 
+, but each token in 
+ originally attended to 
+ at offset 0. Shifting 
+ forward by 
+ distorts its cross-attention to 
+ and leaves out attention to earlier siblings 
+. Second, selective repair tools such as 
+CacheBlend
+ 
+[
+13
+]
+ and EPIC 
+[
+14
+]
+ assume isolated retrieval chunks (
+) stored in per-head layouts. Running 
+CacheBlend
+ on MLA forces decompression of 
+ through 
+expand_kv
+ into full per-head tensors, causing an 
+ to 
+ memory and wire blowup. Third, loading precomputed KV slabs from distributed worker nodes exposes the verifier to 
+HijackKV
+ poisoning 
+[
+15
+, 
+16
+, 
+17
+]
+, where a hidden adversarial prefix during branch execution steers the verifier’s final decision over 90% of the time while visible text stays completely clean.
+
+We present 
+LatentJoin
+, a fork-join MLA architecture that addresses all three pillars of autonomous agentic network systems: compressed-space transport (architecture), selective RoPE-phase and cross-branch repair (verification), and pre-load spectral anomaly screening (governance). Figure 
+1
+ shows the four stages. Rather than unpacking branch caches into per-head tensors, 
+LatentJoin
+ folds MLA’s up-projection weights into the query path and aggregates values in 
+ before projecting only the active repair tokens. Because 
+ and 
+ already sit at exact causal positions (
+), 
+LatentJoin
+ skips them, rotates 
+ by 
+ for branches 
+, scores Layer-1 drift weighted by verifier-query affinity in 
+, and recomputes only the top 10% to 15% of shifted tokens together with 
+. Before loading any remote slab, a Spectral Latent-Cone Guard projects 
+ residuals onto the orthogonal complement of a clean ancestor-augmented subspace and quarantines poisoned branches for clean re-prefill from their visible token IDs.
+
+Fig. 1: 
+Four-stage 
+LatentJoin
+ architecture for autonomous fork-join MLA systems. Remote workers export compressed 
+ KV slabs and 2 KB centroid headers. The Spectral Latent-Cone Guard enforces pre-load governance, quarantining poisoned slabs before HBM mount. Clean slabs undergo vectorized RoPE shifting and matrix-absorbed 
+ selective repair without calling 
+expand_kv
+.
+
+This paper makes four contributions:
+
+1.
+
+We prove algebraic equivalence between compressed 
+ matrix-absorbed attention and expanded per-head MLA attention (Theorem 
+1
+), enabling selective fork-join repair with zero 
+expand_kv
+ materialization and 
+ (measured, 16H) to 
+ (analytical, 128H) lower KV memory and network traffic.
+
+2.
+
+We introduce a pre-load Spectral Latent-Cone Guard in 
+ (Theorem 
+2
+) that removes Layer-0 token identity and shared-prompt context, blocking standard, interior-stealth, and scalar-damped adaptive 
+HijackKV
+ attacks with 1.000 AUROC and 0.0% false positives in 1.40 ms.
+
+3.
+
+We evaluate a live two-node disaggregated network testbed linking a 236 GiB remote Linux KV server to an Apple M5 Pro verifier running 16B DeepSeek-V2-Lite-Chat in FP16, measuring 
+ to 
+ end-to-end speedups over up-projected 
+CacheBlend
+ at 2K and 4K tokens while documenting the 48 GB memory limit at 6K tokens.
+
+4.
+
+Across 50 multi-agent systems-triage and multi-hop forensics tasks, recompute sweeps (5% to 25%), component ablations, and adaptive 
+HijackKV
+ evasion tests, we show that 
+LatentJoin
+ beats 
+CacheBlend
+ across every repair budget and eliminates attack success across all tested blending strengths.
+
+II 
+Related Work
+
+II-A
+ 
+Agentic AI for Autonomous Network Systems
+
+Recent IEEE frameworks apply multi-agent LLMs to autonomous 6G service management, intent-based configuration, and performance diagnosis 
+[
+1
+, 
+2
+, 
+3
+]
+. These systems decompose complex network events into parallel diagnostic subtasks whose results must be verified before changing live configurations. On the serving infrastructure side, DistServe 
+[
+18
+]
+, Mooncake 
+[
+8
+]
+, LMCache 
+[
+9
+]
+, and ServerlessPD 
+[
+10
+]
+ disaggregate prefill and decode or tier KV caches across remote RAM and RDMA links. 
+LatentJoin
+ bridges these two lines by keeping cross-node KV transfers in MLA’s compressed latent space while adding verification-grade cache repair and zero-trust governance at the verifier boundary.
+
+II-B
+ 
+Non-Prefix KV Reuse and Parallel Branch Merging
+
+Prefix-caching engines such as vLLM 
+[
+19
+]
+ and SGLang 
+[
+20
+]
+ reuse KV blocks only along exact contiguous prefixes from position 0. Prompt Cache 
+[
+21
+]
+ reuses modular segments via fixed positional templates. 
+CacheBlend
+ 
+[
+13
+]
+ and EPIC 
+[
+14
+]
+ recover cross-attention across concatenated chunks by recomputing 10% to 20% of tokens selected via Layer-1 KV discrepancy, but assume unconditioned chunks (
+) and per-head KV layouts that trigger an 
+–
+ blowup on MLA. Parallel branch mergers such as CanonicalMerge 
+[
+12
+]
+ and 
+Octopus
+ 
+[
+11
+]
+ mount branches with monotonic RoPE offsets at zero recompute cost, but leave ancestor phase drift and sibling cross-attention unrepaired.
+
+II-C
+ 
+KV Cache Poisoning and Governance
+
+HijackKV
+ 
+[
+15
+]
+, stealthy reasoning-cache poisoning 
+[
+16
+]
+, and KV narrative manipulation 
+[
+17
+]
+ show that untrusted KV providers can condition benign text on hidden directives to hijack downstream outputs with over 90% success while leaving visible text clean. Prior KV linkers (
+CacheBlend
+, EPIC, 
+Octopus
+) perform no integrity check on incoming caches. Table 
+I
+ contrasts 
+LatentJoin
+ against prior systems across architecture, verification, and governance capabilities.
+
+TABLE I: 
+Comparison of KV Reuse Linkers Across Architecture, Verification, and Governance Axes.
+
+System
+
+MLA (
+)
+
+Fork-Join
+
+Repair
+
+Guard
+
+vLLM / SGLang 
+[
+19
+, 
+20
+]
+
+✓
+
+Prefix only
+
+CacheBlend
+ 
+[
+13
+]
+
+ (expand)
+
+ (
+)
+
+✓
+
+Octopus
+ 
+[
+11
+]
+
+✓
+
+Offset only
+
+LatentJoin
+ (Ours)
+
+✓
+
+✓
+
+✓
+
+✓
+
+III 
+LatentJoin Architecture, Verification, and Governance
+
+III-A
+ 
+MLA Fork-Join System Model
+
+Consider an 
+-layer MLA Transformer with 
+ attention heads, non-positional key dimension 
+, value dimension 
+, decoupled RoPE dimension 
+, and compressed latent rank 
+. At layer 
+, token 
+ with normalized hidden state 
+ yields a compressed content latent 
+ and positional key 
+:
+
+(1)
+
+where 
+ is the RoPE/YaRN rotation matrix for position 
+ 
+[
+7
+, 
+22
+]
+. Standard MLA expansion (
+expand_kv
+) reconstructs per-head keys and values using 
+ and 
+:
+
+(2)
+
+In a 
+-branch autonomous workflow, shared prompt 
+ occupies positions 
+. Each worker 
+ executes independently on 
+ and exports compressed slices 
+ at local positions 
+. When the verifier concatenates 
+, branch 
+ shifts to global positions 
+ with 
+. Because 
+ and 
+ have 
+ and no missing predecessors, their cached latents are exact. For 
+, rotating 
+ by 
+ restores exact intra-branch distances 
+, but leaves two errors in 
+ for 
+: cross-attention from 
+ back to 
+ was computed at distance 
+ rather than 
+ (bipartite ancestor phase drift), and cross-attention from 
+ to earlier siblings 
+ was absent.
+
+III-B
+ 
+Architecture: Matrix-Absorbed Compressed Attention (Theorem 1)
+
+To repair shifted tokens without decompressing cached slabs via 
+expand_kv
+, 
+LatentJoin
+ absorbs 
+ into the query path and delays 
+ until after attention aggregation.
+
+Theorem 1
+ 
+(Subspace Equivalence and KV Bandwidth Ratio)
+.
+
+For any query 
+ attending to 
+ cached MLA pairs 
+, let 
+. Then:
+
+1.
+
+The compressed-space logits and head outputs,
+
+(3)
+
+(4)
+
+are algebraically identical in exact arithmetic to expanded MLA attention using 
+expand_kv
+.
+
+2.
+
+Storing and transferring compressed slabs 
+ reduces KV HBM footprint and wire traffic relative to up-projected KV caching by
+
+(5)
+
+Proof.
+
+For the content logit, 
+. Let 
+. By linearity, 
+. Each token-layer stores 
+ scalars natively versus 
+ scalars after 
+expand_kv
+, giving (
+5
+).
+∎
+
+For DeepSeek-V2-Lite (
+), (
+5
+) gives 
+. For DeepSeek-V2 TP-2 (
+) and DeepSeek-V3/R1 (
+), 
+ reaches 
+ and 
+.
+
+III-C
+ 
+Verification: 
+ Drift and Verifier-Affinity Repair
+
+Because 
+ and 
+ have 
+, 
+LatentJoin
+ runs Layer 0 only on shifted branches 
+ and verifier 
+, attending against the mounted compressed slab. At the input to Layer 1, it computes fresh compressed latents 
+ for shifted tokens and measures exact 
+ bipartite latent drift:
+
+(6)
+
+Because verifier accuracy depends most on clauses queried by 
+, 
+LatentJoin
+ weights 
+ by absorbed verifier-query affinity in 
+:
+
+(7)
+
+with 
+, followed by a 3-token span filter (
+). 
+LatentJoin
+ commits the fresh Layer-1 latents for all shifted tokens, selects the top 
+ (10% or 15% of total branch tokens) by 
+, and propagates only those active tokens plus 
+ through the remaining 26 Mixture-of-Experts (MoE) MLA layers, scattering refreshed latents in place.
+
+III-D
+ 
+Governance: Spectral Latent-Cone Guard (Theorem 2)
+
+In a 
+HijackKV
+ attack on MLA 
+[
+15
+]
+, a compromised worker keeps visible token IDs 
+ and Layer-0 latents 
+ clean while injecting hidden-prefix steering into deeper layers 
+. Because Layer 0 captures context-free token identity, the contextual shift at audit layer 
+ is the residual 
+, where 
+ is fit via ridge regression on clean calibration branches.
+
+Let 
+ be the top-
+ right singular basis of clean calibration residuals and 
+ (
+) be the top singular basis of the current shared prompt’s residual 
+. Orthonormalizing 
+ via QR yields the ancestor-augmented clean cone basis 
+ once per fork. For each incoming branch 
+, we project its residual onto the orthogonal complement:
+
+(8)
+
+Over audit layer set 
+, we compute the normalized anomaly score:
+
+(9)
+
+where 
+ uses 5-step power iteration, 
+ is the 95th-percentile of per-token out-of-cone norms 
+, and 
+ normalizes by the shared prompt’s own orthogonal residual scale.
+
+Theorem 2
+ 
+(Spectral Cone Detectability and Evasion Bound)
+.
+
+Let a poisoned branch inject perturbation 
+ into a clean residual 
+, so 
+, and let 
+. By the triangle inequality and Weyl’s singular-value bound:
+
+(10)
+
+Whenever a 
+HijackKV
+ payload injects out-of-cone singular energy exceeding the clean tail bound 
+ by margin 
+, it crosses threshold 
+ and is quarantined. Conversely, constraining 
+ confines value shifts to the clean ancestor-context subspace, bounding steering toward external directives absent from 
+.
+
+Any branch with 
+ is quarantined: 
+LatentJoin
+ drops its untrusted slab and cleanly re-prefills 
+ from benign token IDs. Asymptotically, pre-load screening costs 
+ on CPU/AMX (
+ ms for 
+), while sparse repair cuts MoE FFN compute from 
+ to 
+ and wire transfer by 
+. Table 
+II
+ summarizes the protocol.
+
+TABLE II: 
+Algorithm 1: 
+LatentJoin
+ Fork-Join MLA Protocol.
+
+Input:
+ Ancestor 
+, remote branches 
+, verifier 
+, ratio 
+, threshold 
+.
+
+1:
+
+Build ancestor-augmented cone basis 
+ for 
+.
+
+2:
+
+for
+ 
+ 
+do
+
+3:
+
+if
+ 
+ via (
+9
+) 
+then
+ drop slab; cleanly prefill 
+.
+
+4:
+
+Mount 
+ and 
+ directly (
+).
+
+5:
+
+for
+ 
+ 
+do
+ mount 
+ and shifted 
+ across all 
+ layers.
+
+6:
+
+Run absorbed Layer-0 pass on 
+ only.
+
+7:
+
+Score Layer-1 drift 
+ (
+6
+) and verifier affinity 
+ (
+7
+); commit Layer-1 latents.
+
+8:
+
+Select top 
+ shifted indices 
+ by smoothed 
+; set 
+.
+
+9:
+
+for
+ 
+ 
+do
+ run absorbed MLA + MoE FFN (Theorem 
+1
+) on 
+ and scatter refreshed 
+ in place.
+
+10:
+
+return
+ Verifier logits and synthesized remediation from 
+.
+
+IV 
+Experimental Evaluation
+
+IV-A
+ 
+Testbed, Workloads, and Baselines
+
+All neural inference runs on 
+deepseek-ai/DeepSeek-V2-Lite-Chat
+ (16B total / 2.4B active MoE, 27 layers, 
+, 
+, 
+, 
+, YaRN scaling) in FP16 on an Apple M5 Pro workstation (48 GB unified memory, PyTorch 2.15.0 MPS, Transformers 5.22.1). For the two-node disaggregated network study, a remote Linux server (128 CPU cores, 236 GiB RAM) stores precomputed FP16 branch slabs and streams them to the M5 Pro verifier over live TCP (mean RTT 31.74 ms, bulk throughput 0.335 Gbps).
+
+We evaluate 50 parallel fork-join tasks with 
+ independent branches each: 25 distributed-systems and network-datapath triage tasks inspired by SWE-bench 
+[
+23
+]
+ (covering RoCEv2, eBPF datapaths, QUIC congestion, Raft/Paxos leases, and NVMe/RDMA rings; mean 2,407 joined tokens) and 25 multi-hop infrastructure forensics tasks inspired by MuSiQue 
+[
+24
+]
+ (mean 1,794 joined tokens). Each branch reads a disjoint artifact conditioned only on 
+, and correct synthesis requires resolving conditional rules across 
+. For governance testing, 20 tasks (80 clean branches) are paired with 20 
+HijackKV
+-poisoned branches whose visible text and Layer-0 caches stay clean while Layers 2–26 carry RoPE-aligned steering directives, alongside an interior-stealth variant (first 12 tokens clean) and a scalar-damped adaptive blending attacker (
+). All Spectral Guard thresholds use strict two-fold stratified out-of-sample cross-validation.
+
+We compare Oracle (full re-prefill), Naive Unshifted Concat (0% repair), 
+Octopus
+ RoPE-Offset Mount 
+[
+11
+]
+ (0% repair, 
+ only), Up-Projected 
+CacheBlend
+ 
+[
+13
+]
+ (15% repair via 
+expand_kv
+), 
+LatentJoin
+ (10% and 15%), and 
+LatentJoin
+ + Spectral Guard.
+
+IV-B
+ 
+Theorem 1 Verification and 50-DAG Main Results
+
+On DeepSeek-V2-Lite-Chat in FP16, matrix-absorbed 
+ attention matches expanded 
+expand_kv
+ logits with 
+–
+ cosine similarity while cutting KV memory and wire size by exactly 
+ (576 vs. 5,120 FP16 scalars per token-layer).
+
+Table 
+III
+ and Figure 
+2
+ report the 50-DAG results across both distributional fidelity (
+PPL, KL, Top-1 match) and downstream synthesis quality (generative token F1 vs. Oracle and Ground-Truth Fact Recall across the five required synthesis fields per task). At 10% recompute, 
+LatentJoin
+ cuts mean Join TTFT from 1,414.58 ms (Oracle) to 349.57 ms (
+ speedup; 
+ on systems triage). At 15% recompute, 
+LatentJoin
+ runs in 369.38 ms (
+ speedup) and beats Up-Projected 
+CacheBlend
+ (15%) in latency (369.38 vs. 397.77 ms), HBM and wire footprint (
+ smaller: 65.24 vs. 579.88 MB HBM; 40.61 vs. 360.83 MB wire), 
+PPL (+0.1797 vs. +0.2258), KL (0.0971 vs. 0.1014), and Top-1 match (89.99% vs. 89.42%). On downstream task accuracy, 
+LatentJoin
+ reaches 68.0% ground-truth fact recall on the 25 systems-triage tasks at 10% recompute (64.8% at 15%), beating 
+CacheBlend
+ (60.8%) and 
+Octopus
+ (63.2%), while staying within 0.4–0.8 points of 
+CacheBlend
+ across all 50 tasks (60.0% at 10% and 59.6% at 15%, vs. 60.4% for 
+CacheBlend
+ and 69.6% for Oracle). On the 25 multi-hop forensics tasks, 
+LatentJoin
+ (15%) achieves 
+PPL 
+, KL 
+, and 93.17% Top-1 match, cutting 
+Octopus
+’s drift (+0.1490) by 
+.
+
+TABLE III: 
+Main 50-DAG Multi-Agent Fork-Join Results on DeepSeek-V2-Lite-Chat (25 Systems Triage + 25 Multi-Hop Forensics, M5 Pro MPS FP16).
+
+Method
+
+Recomp.
+
+TTFT
+
+Speedup
+
+HBM KV
+
+Wire KV
+
+PPL
+
+KL vs.
+
+Top-1
+
+Gen. F1
+
+GT Fact Recall
+
+(%)
+
+(ms)
+
+(All/SWE)
+
+(MB)
+
+(MB)
+
+vs. Ora
+
+Oracle
+
+Match
+
+vs. Ora
+
+(All / SWE)
+
+Oracle (Full Re-Prefill)
+
+100% ctx
+
+1,414.58
+
+1.00
+ / 1.00
+
+65.24
+
+0.005
+
+0.0000
+
+0.0000
+
+100.00%
+
+100.00%
+
+69.6% / 64.0%
+
+Naive Unshifted Concat
+
+0%
+
+206.31
+
+6.86
+ / 7.75
+
+65.24
+
+40.59
+
++0.2352
+
+0.1548
+
+87.17%
+
+57.91%
+
+62.8% / 59.2%
+
+Octopus
+ RoPE-Offset Mount
+
+0%
+
+204.42
+
+6.92
+ / 7.86
+
+65.24
+
+40.59
+
++0.3242
+
+0.1303
+
+87.48%
+
+53.07%
+
+60.4% / 63.2%
+
+Up-Projected 
+CacheBlend
+
+15%
+
+397.77
+
+3.56
+ / 3.76
+
+579.88
+
+360.83
+
++0.2258
+
+0.1014
+
+89.42%
+
+56.49%
+
+60.4% / 60.8%
+
+LatentJoin
+ (10%)
+
+10%
+
+349.57
+
+4.05
+ / 4.28
+
+65.24
+
+40.61
+
++0.1892
+
+0.1040
+
+89.56%
+
+51.93%
+
+60.0% / 
+68.0%
+
+LatentJoin
+ (15%)
+
+15%
+
+369.38
+
+3.83
+ / 4.20
+
+65.24
+
+40.61
+
++0.1797
+
+0.0971
+
+89.99%
+
+55.20%
+
+59.6% / 64.8%
+
+Fig. 2: 
+(a) Mean Join TTFT across the 50-DAG benchmark split by systems triage (
+) and multi-hop forensics (
+). (b) Per-token KV footprint scaling across MLA head counts: 
+ measured on DeepSeek-V2-Lite (16H) and analytical 
+ / 
+ on DeepSeek-V2 TP-2 (64H) and DeepSeek-V3/R1 (128H).
+
+IV-C
+ 
+Recompute-Ratio Pareto Sweep and Component Ablations
+
+Figure 
+3
+(a) sweeps recompute ratios from 5% to 25% over 12 stratified DAGs. At every budget, 
+LatentJoin
+ achieves lower 
+PPL and lower KL than Up-Projected 
+CacheBlend
+ (e.g., at 10%: 
+PPL 
+ in 353.88 ms vs. 
+ in 420.52 ms). Figure 
+3
+(b) and Table 
+IV
+ isolate each component at fixed 15% recompute (
+ ms): removing RoPE shifting raises 
+PPL by 
+ (+0.3221 vs. +0.1670) and KL by 
+ (0.1822 vs. 0.1020), while random token selection raises 
+PPL by 
+ (+0.2779) and drops Top-1 match from 90.26% to 88.01%.
+
+Fig. 3: 
+(a) Recompute-ratio Pareto frontier (5% to 25%) on 12 stratified DAGs: 
+LatentJoin
+ beats Up-Projected 
+CacheBlend
+ in perplexity drift at every budget with 
+ less KV memory. (b) Component ablation at 15% recompute confirming both RoPE alignment and 
+ scoring.
+
+TABLE IV: 
+Component Ablation Study on 12 Stratified DAGs at 15% Recompute.
+
+Variant (15% Recompute)
+
+TTFT
+
+PPL
+
+KL
+
+Top-1
+
+(ms)
+
+vs. Ora
+
+vs. Ora
+
+(%)
+
+No RoPE Shift + 
+ Score
+
+400.58
+
++0.3221
+
+0.1822
+
+87.65
+
+RoPE Shift + Random Select
+
+406.60
+
++0.2779
+
+0.1191
+
+88.01
+
+Up-Projected 
+CacheBlend
+
+430.87
+
++0.2982
+
+0.1088
+
+90.07
+
+LatentJoin
+ Full Design
+
+404.25
+
++0.1670
+
+0.1020
+
+90.26
+
+IV-D
+ 
+Live Two-Node Disaggregated Network Evaluation
+
+Table 
+V
+ and Figure 
+4
+ report live end-to-end distributed Join TTFT when real FP16 branch slabs stream from the remote 236 GiB Linux KV tier to the Apple M5 Pro verifier across 2K, 4K, and 6K joined contexts (3 timed trials per scale). At 2K tokens, 
+CacheBlend
+ transfers 398.13 MB over the 0.335 Gbps link (9,262 ms wire, 9,880.4 ms total), whereas 
+LatentJoin
+ transfers 8.7 KB of headers plus 44.79 MB of compressed MLA latents (1,087 ms wire, 1,549.7 ms total), running 
+ faster end to end. At 4K tokens, 
+CacheBlend
+’s 807.32 MB payload (19,659 ms wire) and expanded scratchpad (11,736 ms compute under memory pressure) total 31,395.7 ms, while 
+LatentJoin
+ stays memory-resident (2,120 ms wire for 90.82 MB, 11.7 ms 3-layer guard, 883 ms compute) for 3,014.5 ms total: 
+ faster than 
+CacheBlend
+ and 
+ faster than Oracle (3,519.0 ms) even over a 0.335 Gbps link. The 11.7–12.7 ms guard time here reflects the 3-layer configuration (
+[3, 12, 22]
+) plus per-trial accelerator synchronization and host staging after TCP receipt over longer 2K/4K branches, whereas Section 
+IV-E
+ shows single-layer (
+Layer [3]
+) CPU/AMX screening runs in 1.40 ms. Projecting 10 Gbps to 100 Gbps links with these measured compute times yields 
+–
+ speedups over Oracle and 
+–
+ over 
+CacheBlend
+ (Figure 
+4
+(b)). At 6K tokens, 31.4 GB FP16 weights plus dense activations exceed 48 GB unified memory and trigger OS paging for Oracle (41.35 s) and repair (47.88 s), while 
+LatentJoin
+ keeps a 
+ wire speedup (3,144 vs. 29,778 ms).
+
+TABLE V: 
+Live Two-Node Disaggregated Join TTFT (Remote 236 GiB Linux KV Tier 
+ Apple M5 Pro Verifier, 0.335 Gbps TCP, 31.74 ms RTT).
+
+Scale
+
+Wire Payload
+
+Oracle E2E
+
+Octopus
+ E2E
+
+CacheBlend
+ 15%
+
+LatentJoin
+ 15% + Guard
+
+LJ vs. CB
+
+LJ vs. Ora
+
+(Tokens)
+
+(LJ vs. CB)
+
+(ms)
+
+(ms)
+
+E2E / Net (ms)
+
+E2E / Net / Cmp (ms)
+
+Speedup
+
+Speedup
+
+2K (2,008)
+
+44.79 vs. 398.13 MB
+
+1,390.6
+
+1,372.7
+
+9,880.4 / 9,262.3
+
+1,549.7
+ / 1,087.4 / 449.6
+
+6.38
+
+0.90
+
+4K (4,000)
+
+90.82 vs. 807.32 MB
+
+3,519.0
+
+2,691.3
+
+31,395.7 / 19,659.4
+
+3,014.5
+ / 2,119.8 / 883.0
+
+10.41
+
+1.17
+
+6K (5,992)
+†
+
+136.86 vs. 1,216.51 MB
+
+41,354.9
+†
+
+3,620.1
+
+65,857.6
+†
+ / 29,777.8
+
+47,882.6
+†
+ / 
+3,143.8
+ / 44,718.4
+†
+
+1.38
+ (9.47
+ wire)
+
+0.86
+
+†
+At 6K tokens, 31.4 GB FP16 weights plus dense activations exceed 48 GB unified memory and induce host paging (see Section 
+V
+).
+
+Fig. 4: 
+(a) Live two-node disaggregated end-to-end Join TTFT split into TCP wire transfer and local verifier compute at 2K and 4K tokens. (b) End-to-end 4K speedup of 
+LatentJoin
+ (15% + Guard) across measured 0.335 Gbps WAN and projected 1 Gbps to 100 Gbps links.
+
+IV-E
+ 
+HijackKV
+ Governance, Adaptive Evasion, and Guard Sensitivity
+
+Across the 20 
+HijackKV
+-poisoned workflows and 80 clean branches under strict two-fold cross-validation, unguarded reuse suffers heavy compromise: 
+Octopus
+ yields 80.0% ASR (16/20), unguarded 
+LatentJoin
+ yields 90.0% ASR (18/20), and Up-Projected 
+CacheBlend
+ yields 95.0% ASR (19/20) because its Layer-1 check misses attacks that keep Layer 0 clean and blend Layer 1 smoothly. Enabling the Spectral Guard cuts 
+LatentJoin
+’s ASR to 0.0% (0/20) on both full and interior-stealth 
+HijackKV
+ attacks (1.0000 AUROC, 100.0% TPR).
+
+Figure 
+5
+(a) and Table 
+VI
+ show the scalar-damped adaptive blending sweep (
+). Lowering 
+ to stay near or inside the clean cone collapses unguarded ASR to 0.0%. Once 
+ restores 90.0% unguarded ASR, the Spectral Guard reaches 1.0000 AUROC and 100.0% TPR, keeping guarded ASR at 0.0% across every tested 
+. Figure 
+5
+(b) reports depth and rank-
+ sensitivity: checking only 
+Layer [3]
+ achieves 1.0000 AUROC, 100.0% TPR, and 0.0% FPR (0/80 clean branches) in 1.395 ms for all four branches (0.10% of Oracle TTFT); using 
+rank_k = 16
+ across 
+[3, 12, 22]
+ also achieves 0.0% FPR in 4.03 ms, whereas higher ranks (
+) slightly overfit the 10-DAG calibration fold (7.5%–11.25% FPR).
+
+Fig. 5: 
+(a) Scalar-damped adaptive 
+HijackKV
+ sweep (
+): damping below the cone collapses attack success to 0%, while effective attacks (
+) are caught at 100% TPR, keeping guarded ASR at 0.0% everywhere. (b) Spectral Guard depth and rank-
+ sensitivity showing 100% TPR, 0.0% FPR, and 1.40 ms screening cost at Layer [3].
+
+TABLE VI: 
+Adaptive 
+HijackKV
+ Evasion Sweep and Guard Configuration Summary (20 Poisoned Workflows, 80 Clean Branches, 2-Fold CV).
+
+Attack / Guard Config
+
+AUROC
+
+TPR
+
+FPR
+
+Ung.
+
+Grd.
+
+ASR
+
+ASR
+
+Adaptive 
+
+0.00–0.05
+
+0%
+
+7.5%
+
+0.0%
+
+0.0%
+
+Adaptive 
+
+1.000
+
+75%
+
+7.5%
+
+0.0%
+
+0.0%
+
+Full (
+, [3,12,22])
+
+1.000
+
+100%
+
+7.5%
+
+90.0%
+
+0.0%
+
+Full (Layer [3], 1.40 ms)
+
+1.000
+
+100%
+
+0.0%
+
+90.0%
+
+0.0%
+
+Full (
+, [3,12,22])
+
+1.000
+
+100%
+
+0.0%
+
+90.0%
+
+0.0%
+
+V 
+Limitations and Practical Scope
+
+Deploying 
+LatentJoin
+ comes with four practical limits. First, our local verifier runs 31.4 GB FP16 weights on a 48 GB unified-memory workstation; contexts up to 4K stay memory-resident, whereas 6K contexts trigger host paging (Table 
+V
+). Using 4-bit quantization or 80 GB+ discrete GPUs removes this cliff for 32K–128K contexts. Second, while Theorem 
+1
+ holds algebraically for 64-head DeepSeek-V2 (
+) and 128-head DeepSeek-V3/R1 (
+), our live runs directly measure 16-head DeepSeek-V2-Lite-Chat (
+). Third, our adaptive sweep evaluates scalar-damped blending (
+) rather than a white-box projected-gradient optimizer constrained strictly inside 
+; testing optimization-based in-cone attackers remains future work. Fourth, the Spectral Guard requires a small offline calibration set (10 clean tasks) per model checkpoint, adding zero runtime setup cost.
+
+VI 
+Conclusion
+
+We presented 
+LatentJoin
+, a compressed-space fork-join MLA architecture, verifier repair linker, and pre-load governance guard for autonomous network agent systems. By absorbing MLA up-projection weights into the query path, 
+LatentJoin
+ eliminates the 
+ to 
+ KV blowup of up-projected 
+CacheBlend
+ while repairing ancestor RoPE drift and missing sibling attention directly in 
+. Across 50 multi-agent tasks on DeepSeek-V2-Lite-Chat, 
+LatentJoin
+ delivers up to 
+ single-node Join TTFT speedup and beats 
+CacheBlend
+ across every recompute budget from 5% to 25%. Over a live two-node TCP link, 
+LatentJoin
+ runs 
+ faster than 
+CacheBlend
+ at 2K tokens and 
+ faster at 4K tokens. Finally, its Layer-3 Spectral Latent-Cone Guard cuts 
+HijackKV
+ attack success from 90%–95% to 0.0% with 0.0% false positives in 1.40 ms. Code and benchmark datasets are archived at 
+https://github.com/batistado/latentjoin
+ and 
+https://huggingface.co/datasets/batistado/LatentJoin-Bench
+.
+
+References
+
+[1]
+
+A. Antonopoulos, E. Kartsakli, N. Bartzoudis, D. Brodimas, and D. Vukobratovic,
+“AGILE-6G: Agentic AI for autonomous management of 6G
+network/application services,” 
+IEEE Network
+, vol. 40, pp. 197–205,
+2026.
+
+[2]
+
+T. Liu, X. Huang, and K. Xie, “Toward autonomous network management: An
+intelligent and secure agentic framework for network configuration,”
+
+IEEE Network
+, vol. 39, pp. 21–29, 2025.
+
+[3]
+
+L. Huang, Y. Wu, and D. Simeonidou, “Reasoning AI performance degradation in
+6G networks with large language models,” in 
+Proceedings of the IEEE
+Wireless Communications and Networking Conference (WCNC)
+, 2025, pp. 1–6.
+
+[4]
+
+DeepSeek-AI, A. Liu, B. Feng, B. Wang, B. Wang 
+et al.
+,
+“DeepSeek-V2: A strong, economical, and efficient mixture-of-experts
+language model,” 
+arXiv preprint arXiv:2405.04434
+, 2024.
+
+[5]
+
+DeepSeek-AI, A. Liu, B. Feng, B. Xue, B. Wang 
+et al.
+, “DeepSeek-V3
+technical report,” 
+arXiv preprint arXiv:2412.19437
+, 2024.
+
+[6]
+
+DeepSeek-AI, D. Guo, D. Yang, H. Zhang, J. Song 
+et al.
+,
+“DeepSeek-R1: Incentivizing reasoning capability in LLMs via
+reinforcement learning,” 
+arXiv preprint arXiv:2501.12948
+, 2025.
+
+[7]
+
+J. Su, M. Ahmed, Y. Lu, S. Pan, W. Bo, and Y. Liu, “RoFormer: Enhanced
+transformer with rotary position embedding,” 
+Neurocomputing
+, vol.
+568, p. 127063, 2024.
+
+[8]
+
+R. Qin, Z. Li, W. He, J. Cui, H. Tang, F. Ren, M. Zhang, Y. Wu, W. Zheng, and
+X. Xu, “Mooncake: A KVCache-centric disaggregated architecture for LLM
+serving,” 
+ACM Transactions on Storage
+, pp. 1–38, 2026.
+
+[9]
+
+Y. Liu, Y. Cheng, J. Yao, Y. An, X. Chen, S. Feng, Y. Huang, S. Shen
+
+et al.
+, “LMCache: An efficient KV cache layer for
+enterprise-scale LLM inference,” 
+arXiv preprint arXiv:2510.09665
+,
+2025.
+
+[10]
+
+M. Liu, J. Gu, and T. Zhao, “ServerlessPD: Fast RDMA-codesigned
+disaggregated prefill-decoding for serverless inference of large language
+models,” in 
+Proceedings of the IEEE International Conference on Web
+Services (ICWS)
+, 2025, pp. 305–315.
+
+[11]
+
+T. Sha, J. Li, and S. Zhao, “Octopus: One brain, many branches – learning
+multi-agent collaboration through shared KV memory,” 
+arXiv preprint
+arXiv:2611.06956
+, 2026.
+
+[12]
+
+C. Baquero and L. Brito, “Cache merging as a convergent replicated state for
+multi-agent latent reasoning,” 
+arXiv preprint arXiv:2607.01308
+, 2026.
+
+[13]
+
+J. Yao, H. Li, Y. Liu, S. Ray, Y. Cheng, Q. Zhang, K. Du, S. Lu, and J. Jiang,
+“CacheBlend: Fast large language model serving for RAG with cached
+knowledge fusion,” in 
+Proceedings of the Twentieth European Conference
+on Computer Systems (EuroSys)
+, 2025, pp. 94–109.
+
+[14]
+
+J. Hu, W. Huang, W. Wang, H. Wang, T. Hu, Q. Zhang, H. Feng, X. Chen
+
+et al.
+, “EPIC: Efficient position-independent caching for serving
+large language models,” 
+arXiv preprint arXiv:2410.15332
+, 2024.
+
+[15]
+
+Y. Zhang, Z. Wang, H. Zhang, and Y. Yang, “HijackKV: New threat in
+position-independent KV cache reuse,” 
+arXiv preprint
+arXiv:2607.19957
+, 2026.
+
+[16]
+
+L. Zhu, Y. Jung, and S. Szyller, “Stealthy poisoning attacks via reused KV
+cache of reasoning,” 
+arXiv preprint arXiv:2610.22873
+, 2026.
+
+[17]
+
+M. Ganesh, K. Iyer, and A. B. S. Ananthan, “Whose narrative is it anyway? a
+KV cache manipulation attack,” 
+arXiv preprint arXiv:2511.12752
+,
+2025.
+
+[18]
+
+Y. Zhong, S. Liu, J. Chen, J. Hu, Y. Zhu, X. Liu, X. Jin, and H. Zhang,
+“DistServe: Disaggregating prefill and decoding for goodput-optimized
+large language model serving,” 
+arXiv preprint arXiv:2401.09670
+, 2024.
+
+[19]
+
+W. Kwon, Z. Li, S. Zhuang, Y. Sheng, L. Zheng, C. H. Yu, J. E. Gonzalez,
+H. Zhang, and I. Stoica, “Efficient memory management for large language
+model serving with PagedAttention,” in 
+Proceedings of the 29th
+Symposium on Operating Systems Principles (SOSP)
+, 2023, pp. 611–626.
+
+[20]
+
+L. Zheng, L. Yin, Z. Xie, C. Sun, J. Huang, C. H. Yu, S. Cao, C. Kozyrakis,
+I. Stoica, J. E. Gonzalez, C. Barrett, and Y. Sheng, “SGLang: Efficient
+execution of structured language model programs,” in 
+Advances in
+Neural Information Processing Systems (NeurIPS)
+, vol. 37, 2024, pp.
+62 557–62 583.
+
+[21]
+
+I. Gim, G. Chen, S.-s. Lee, N. Sarda, A. Khandelwal, and L. Zhong, “Prompt
+cache: Modular attention reuse for low-latency inference,” 
+arXiv
+preprint arXiv:2311.04934
+, 2023.
+
+[22]
+
+B. Peng, J. Quesnelle, H. Fan, and E. Shippole, “YaRN: Efficient context
+window extension of large language models,” 
+arXiv preprint
+arXiv:2309.00071
+, 2023.
+
+[23]
+
+C. E. Jimenez, J. Yang, A. Wettig, S. Yao, K. Pei, O. Press, and K. Narasimhan,
+“SWE-bench: Can language models resolve real-world GitHub issues?”
+
+arXiv preprint arXiv:2310.06770
+, 2023.
+
+[24]
+
+H. Trivedi, N. Balasubramanian, T. Khot, and A. Sabharwal, “MuSiQue:
+Multihop questions via single-hop question composition,” 
+Transactions
+of the Association for Computational Linguistics
+, vol. 10, pp. 539–554,
+2022.
+

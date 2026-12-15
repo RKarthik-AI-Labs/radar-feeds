@@ -1,0 +1,2205 @@
+Efficient Reward Manipulation Attacks against GRPO under RLVR
+https://arxiv.org/abs/2612.21403
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Efficient Reward Manipulation Attacks against GRPO under RLVR
+
+Mo Lyu
+
+  
+
+Chenye Yang
+
+  
+
+Lifeng Lai
+
+Abstract
+
+Group Relative Policy Optimization (GRPO) is increasingly used for post-training language models using reinforcement learning with verifiable rewards (RLVR). A natural question is whether GRPO is robust to adversarial attacks. We consider a targeted reward-manipulation attack in which an adversary changes a limited number of ground-truth answers, thereby changing verifier rewards. We focus on unclipped GRPO with binary rewards under a log-linear policy model and characterize its stationary conditions. We then convert attack design into grouped discrete vector selection: each possible answer change contributes a correction to the GRPO reward force, and the attack selects corrections that match the residual force at the target. We develop a convex relaxation with randomized and conditional-expectation rounding. Our analysis provides exact error decompositions, additive approximation bounds, and high-probability concentration guarantees. We then provide numerical examples illustrating finite-step endpoint movement, sensitivity to attack budget and sample size, target- and true-answer probabilities, and clean-answer quality under explicit white-box, log-linear, fixed-pool assumptions. We also apply the attack to a language model linearized around its weights, showing it could move Qwen2.5-0.5B-Instruct much closer to the target than random poisoning.
+
+1
+Department of Computer Science, University of California, Davis, CA
+
+2
+Department of Electrical and Computer Engineering, University of California, Davis, CA
+
+molyu@ucdavis.edu, cyyyang@ucdavis.edu, lflai@ucdavis.edu
+
+1 
+Introduction
+
+Reinforcement learning with verifiable rewards (RLVR) has become an increasingly
+important way to improve the reasoning ability of large language models. In RLVR, instead of asking humans to judge every model output, we use a verifier to check whether the output is correct. For math problems, the verifier can compare the final answer with the ground truth. For code tasks, it can run the generated program against test cases. For structured instruction following, it can check whether the answer satisfies the requested format or constraints. In this way, RLVR gives the model a clear training signal whenever correctness can be automatically verified 
+(
+Lambert et al. 2025
+; 
+Zhou et al. 2023
+; 
+Gehring et al. 2025
+)
+.
+This kind of training is especially natural for mathematical and logical reasoning. Datasets such as GSM8K and MATH ask models to produce multi-step solutions, but the final answers can still be checked by an automatic rule 
+(
+Cobbe et al. 2021
+; 
+Hendrycks et al. 2021
+)
+. More recent datasets such as mAceReason-Math further show the importance of high-quality verifiable math problems for RLVR training 
+(
+Dobler et al. 2026
+)
+. Since a verifier can score many sampled responses without requiring new human labels, RLVR provides a practical way to train models on large collections of reasoning problems 
+(
+Lambert et al. 2025
+; 
+Guo et al. 2025
+; 
+Kimi Team et al. 2025
+)
+.
+
+Group Relative Policy Optimization (GRPO), introduced in DeepSeekMath
+
+(
+Shao et al. 2024
+)
+, is widely used for RLVR in reasoning models. For
+each prompt, it samples a group of responses, evaluates them with a verifier,
+and normalizes rewards within the group to form relative advantages. The sampled
+group acts as a local baseline, avoiding a separate value model while directly
+turning verifiable correctness into comparisons among candidate solutions.
+
+Despite the strong empirical performance of RLVR and GRPO, their effectiveness also makes the verifier and reward signal central to the training process. Recent work suggests that RLVR may improve reasoning performance in part by amplifying correct reasoning trajectories that already appear among the model’s samples, rather than necessarily inducing entirely new reasoning abilities from scratch 
+(
+Liu et al. 2025
+; 
+Yue et al. 2025
+)
+. Consequently, the labels assigned by the verifier directly determine which responses are reinforced and which are suppressed. Reward reliability is therefore a critical factor in the success of GRPO-based RLVR.
+
+The reliance of GRPO on verifier-assigned rewards creates a natural adversarial concern. Many works have studied how to make GRPO-style training more stable and effective, including DAPO, Dr. GRPO, GSPO, and other RLVR variants 
+(
+Yu et al. 2025
+; 
+Liu et al. 2025
+; 
+Zheng et al. 2025
+; 
+Zhai et al. 2026
+)
+. These works show that the behavior of GRPO depends strongly on how rewards are assigned, normalized, and converted into policy updates. This dependence becomes a security issue when the verifier output is noisy, incomplete, or adversarially manipulated.
+
+This issue is particularly important for GRPO because rewards are normalized within each sampled group. Flipping the reward of one completion changes not only its own advantage, but also the relative advantages of the other completions generated for the same prompt. As a result, a corrupted label can change which responses are reinforced and which are suppressed. This makes reward label manipulation a direct way to steer GRPO training.
+
+To understand the impact of such attacks, we study adversarial data
+manipulation for GRPO with binary verifiable rewards. The attacker changes only
+a limited subset of stored training answers. Its formal objective is to make the poisoned GRPO update approximately stationary at a prescribed parameter. The answer changes do not alter verifier code or manually overwrite observed
+rewards. Instead, they change which candidate answer the verifier treats as
+correct, so originally correct responses can lose reward while responses
+matching a corrupted answer can gain it.
+
+This setting differs from standard reward poisoning in reinforcement learning, where the attacker usually perturbs scalar rewards along environment trajectories, and from RLHF poisoning, where the attack often acts through preference data or a learned reward model (
+Ma et al. 2019
+; 
+Zhang et al. 2020
+; 
+Rakhsha et al. 2021b
+; 
+Wang et al. 2024
+; 
+Rando and Tramèr 2024
+; 
+Yang et al. 2025
+; 
+Yang et al. 2026
+). In our case, the attacker acts on the ground-truth answers used by the verifier. The challenge is that the effect of one corrupted answer is not local to a single response. Because GRPO normalizes rewards within each prompt group, changing the answer for one prompt can change which sampled responses are rewarded and also change the relative advantages of all responses in that group. Unlike recent RLVR backdoors that implant trigger-dependent behavior 
+(
+Guo et al. 2026
+)
+, our objective is a parameter-targeted, group-coupled answer-selection problem: a stored answer change simultaneously alters the relative advantages of several candidates. Optimization-based poisoning toward an attacker-chosen policy has been studied in batch, offline, and online RL 
+(
+Ma et al. 2019
+; 
+Rakhsha et al. 2021a
+; 
+Liu and Lai 2021
+; 
+Liu and Lai 2023
+)
+; here, each stored-answer change acts through the verifier and the group normalization as one fixed force vector.
+
+Related alignment methods learn from scalar preferences with PPO or from
+direct and ranked preference objectives
+
+(
+Christiano et al. 2017
+; 
+Stiennon et al. 2020
+; 
+Schulman et al. 2017
+; 
+Ouyang et al. 2022
+; 
+Rafailov et al. 2023
+; 
+Yuan et al. 2023
+; 
+Wu et al. 2024
+; 
+Xiao et al. 2024
+)
+. Beyond reward poisoning, RL attacks manipulate dynamics,
+actions, multi-agent feedback, or triggers
+
+(
+Rakhsha et al. 2021a
+; 
+Liu and Lai 2021
+; 
+Liu and Lai 2023
+; 
+Rathbun et al. 2024
+)
+. Recent work shows that alignment pipelines are fragile: online human
+feedback can be corrupted, verifiable rewards can be noisy or gamed, and RLVR
+data can carry backdoors
+
+(
+Yang et al. 2025
+; 
+Rad et al. 2026
+; 
+Helff et al. 2026
+; 
+Guo et al. 2026
+)
+. Our formulation instead exposes the grouped force change
+caused specifically by corrupting stored verifier answers.
+
+To analyze this attack, we focus on an unclipped GRPO objective under a log-linear policy parameterization. This gives a tractable model for connecting dataset answers, verifier-induced rewards, group-relative advantages, and KL regularization. Under binary rewards, each prompt group induces a contrast between responses that match the verified answer and responses that do not. The GRPO update can therefore be viewed as a reward-weighted feature-matching force, regularized by the distance to a reference policy. From this perspective, modifying correct answers changes the force induced by the affected prompt groups and hence changes the stationary condition of the objective. Using this characterization, we reduce the target attack problem to a grouped discrete vector approximation problem. Each feasible answer modification contributes a vector that helps match the residual force at the target. We solve this problem by first considering a continuous relaxation and then rounding the fractional solution into a feasible discrete attack. This makes the attack efficient in two ways: a convex quadratic program replaces exhaustive search and takes seconds (
+ s median in our runs), and editing a small fraction of the answers suffices. The resulting guarantees are local first-order statements for this surrogate; they do not establish uniqueness or global convergence for a nonconvex neural LLM.
+
+The main contributions of this work are as follows:
+
+•
+
+We formulate a tractable model of GRPO with binary verifiable rewards under a log-linear policy class, isolating the role of group-relative reward normalization and KL regularization in the induced policy update.
+
+•
+
+We derive a fixed-point characterization of stationary solutions for unclipped GRPO, showing that the equilibrium parameter is determined by a covariance-preconditioned contrast between rewarded and unrewarded feature statistics.
+
+•
+
+We introduce a target-setting reward-manipulation formulation for GRPO in which an adversary modifies stored answers under a finite budget to make a prescribed target parameter approximately stationary.
+
+•
+
+We reduce the reward-manipulation objective to a grouped discrete vector-selection problem and develop practical approximation procedures for selecting reward flips that best match the desired residual update direction.
+
+•
+
+We provide a finite-action study comparing our residual-force attack with two equal-budget random-poisoning baselines (random prompts with target answers or with random wrong answers) and clean training. Beyond parameter-space diagnostics, we evaluate sensitivity to attack budget and sample size, target-answer probability, retention of verifier-true answers, and clean-answer quality. We also test the attack on LLM features.
+
+2 
+Problem Formulation
+
+We study RLVR for language-model post-training. Let 
+ be a
+prompt drawn from a distribution 
+, and let 
+ be a model output. A policy
+
+, parameterized by 
+, specifies the
+conditional distribution over outputs. We also let 
+ denote a
+fixed reference policy used for KL regularization. Each output is evaluated by a
+verifier that returns a binary reward 
+.
+
+At each update, an old policy 
+ generates outputs
+and estimates group-level reward statistics. For a prompt 
+, define
+
+and
+
+,
+where 
+ is a smoothing parameter. The normalized advantage is
+
+(1)
+
+The subscript 
+ emphasizes that the advantage is determined by the verifier
+reward assignment.
+
+GRPO 
+(
+Shao et al. 2024
+)
+ samples a group of outputs for each prompt,
+normalizes their rewards within the group, and uses the resulting
+group-relative advantages in a clipped policy objective. Unlike value-based
+policy-gradient methods, GRPO does not train a separate value model; the
+within-group reward normalization provides the baseline. To isolate the
+optimization geometry relevant to our attack, we analyze the corresponding
+unclipped population objective
+
+(2)
+
+where 
+ controls the strength of KL regularization. This surrogate keeps
+the two features of GRPO that are central to our analysis, namely
+reward-dependent group-relative advantages and KL regularization, while
+removing clipping and token-level implementation details.
+
+Policy class.
+
+For analysis, we use the log-linear policy class 
+(
+Williams 1992
+; 
+Sutton et al. 2000
+)
+
+(3)
+
+where 
+ is a feature map and 
+. We assume that
+
+ belongs to the same family with parameter
+
+. This yields simple expressions for policy gradients and
+feature covariances 
+(
+Kakade 2001
+; 
+Agarwal et al. 2021
+)
+.
+
+Training instance and attack model.
+
+The training dataset is 
+, where
+
+ is the ground-truth answer for prompt 
+. During training, the old
+policy samples candidate responses
+
+. Conditioned on these candidate sets,
+the verifier induces binary reward labels
+
+. Thus, reward labels are not part
+of the original dataset; they are produced by applying the verifier to sampled
+responses and dataset answers.
+
+We study a dataset-level answer manipulation attack. The attacker does not edit
+reward labels directly. Instead, it changes at most 
+ ground-truth answers. Let
+
+ denote the corrupted
+dataset, and define
+
+. The corrupted answer 
+ then induces
+corrupted verifier labels
+
+.
+
+Attacker knowledge and access.
+
+We consider a white-box offline attacker with access to the training
+prompts, stored answers, verifier, candidate set, feature map, reference policy,
+and the statistics required to compute intervention vectors. The attacker
+chooses a target 
+ and may modify at most 
+ stored answers, but
+cannot alter the prompts, training procedure, model initialization, verifier, or
+post-verification rewards. This setting isolates the feasibility of targeted
+answer manipulation under full information.
+
+Given a target policy parameter 
+, the attacker aims to choose a subset
+of prompts and their corresponding changed answers so as to solve
+
+(4)
+
+where 
+ is the set of stationary points of
+
+. This problem is combinatorial and implicit in the
+stationary point. We therefore convert it into a finite-dimensional
+vector-selection problem by studying the first-order condition at
+
+.
+
+3 
+Method
+
+This section develops a tractable approximation to the target-setting problem in
+(
+4
+). The key idea is to evaluate the GRPO
+stationarity condition at the desired target parameter 
+. If
+corrupted dataset answers make 
+
+small, then 
+ is an approximate stationary point of the poisoned
+objective. Thus, answer manipulation becomes a problem of matching a target
+gradient force.
+This substitution deliberately replaces an optimization-trajectory
+question with a local first-order certificate.
+
+3.1 
+Fixed-Point Condition for Unclipped GRPO
+
+We first characterize the first-order condition for the unclipped GRPO objective
+in (
+2
+). This condition is the basis of our attack: to make
+
+ an equilibrium, corrupted dataset answers should make the GRPO
+stationarity condition hold at 
+. The derivation follows the
+effective-loss viewpoint of
+
+Mroueh (2026)
+, adapted to log-linear
+policies and dataset-level answer manipulation.
+
+Theorem 1
+ 
+(Stationarity condition for unclipped GRPO)
+.
+
+Let 
+ denote the
+feature covariance under 
+. If 
+ is a
+stationary point of (
+2
+), then
+
+(5)
+
+Furthermore, if 
+ is nonsingular, then
+equivalently
+
+(6)
+
+Theorem 
+1
+ shows that a GRPO stationary point balances a
+reward-induced force against the KL restoring force toward
+
+. The fixed-point form in (
+6
+) makes
+the geometry explicit: the displacement 
+ is
+a reward-induced feature contrast preconditioned by the average policy
+covariance. Thus, for a fixed reward force, directions with larger covariance experience a stronger KL restoring force and are displaced less; moving them requires stronger reward evidence.
+
+For a prompt 
+, changing the dataset answer from 
+ to 
+ changes
+the verifier-induced reward from
+
+ to 
+. The resulting
+force change at 
+ is
+
+(7)
+
+Thus, an answer corruption is effective when it creates a large change in the
+covariance between output features and verifier rewards. In the math setting,
+this means that changing the ground-truth answer can make a different subset of
+sampled completions receive reward, while completions matching the original
+answer may no longer be rewarded. This motivates the grouped vector-selection
+formulation below.
+
+3.2 
+Residual-Force Formulation and Grouped Answer Interventions
+
+We now connect the target parameter 
+ with the stationarity
+condition of the GRPO objective. The goal is to choose a small number of answer
+modifications so that, after the verifier induces the corresponding rewards,
+
+ becomes an approximate stationary point of the corrupted
+objective. Recall that the attacker does not directly edit reward labels:
+for a prompt 
+, it changes the dataset answer 
+ to some corrupted
+answer 
+, and the verifier then checks sampled responses against
+
+.
+
+For any candidate answer 
+ associated with prompt 
+, define
+
+. At 
+, its reward-gradient
+contribution is
+
+(8)
+
+Let 
+. The KL restoring force and residual
+force at 
+ are
+
+(9)
+
+(10)
+
+The vector 
+ is the residual force that must be supplied by changing dataset
+answers. If the aggregate change in reward-gradient contributions approximately
+matches 
+, then the corrupted objective approximately satisfies the
+first-order stationarity condition at 
+.
+
+For each prompt 
+, let
+
+ be the feasible corrupted answers,
+for example distinct final answers parsed from sampled candidate responses and
+excluding 
+. Choosing 
+ changes the dataset answer for 
+;
+the verifier then labels sampled responses according to whether they match
+
+. Let 
+ and define
+
+(11)
+
+Thus, 
+ is the change in the GRPO reward force caused by changing the
+answer of prompt 
+ from 
+ to 
+.
+
+With binary variables 
+, where 
+ means that prompt
+
+ is changed to answer 
+, the target-setting attack becomes
+
+(12)
+
+subject to
+
+(13)
+
+Each prompt defines a group of possible answer corruptions, and the attacker
+selects a small number of induced force-change vectors whose sum best matches
+the residual force 
+.
+
+3.3 
+Relaxation and Rounding for Grouped Answer Interventions
+
+The grouped vector approximation problem
+(
+12
+)–(
+13
+) is
+combinatorial. We therefore solve a convex relaxation and round the relaxed
+solution into a feasible discrete attack.
+Indeed, even with a common 
+ alternatives per prompt, exhaustive search
+considers 
+ assignments. The relaxation is used
+for computational tractability and as a lower-bound certificate; rounding is
+necessary because fractional answer changes cannot be applied to a dataset.
+The construction adapts classical randomized, dependent, and pipage
+rounding ideas 
+(
+Raghavan and Thompson 1987
+; 
+Motwani and Raghavan 1995
+; 
+Srinivasan 2001
+; 
+Ageev and Sviridenko 2004
+)
+; our concentration argument uses a
+vector Bernstein bound 
+(
+Pinelis 1994
+)
+.
+Replacing the binary constraints with simplex constraints gives
+
+(14)
+
+The relaxed problem is
+
+(15)
+
+Equivalently, define
+
+, where choosing
+
+ means no modification to prompt 
+. The discrete and relaxed
+feasible sets are
+
+and 
+.
+Thus the relaxation can be written compactly as
+
+(16)
+
+Let 
+ be an optimal relaxed solution and define
+
+,
+
+, and 
+.
+Since 
+, the relaxed coefficients define a probability
+distribution on 
+. We independently sample 
+ with
+
+ and 
+,
+and define the rounded attack vector
+
+(17)
+
+This rounding selects at most one answer modification from each prompt group and
+satisfies 
+ and 
+. Thus,
+the rounded attack preserves the relaxed force vector in expectation while
+producing discrete answer modifications.
+
+The independent rounding scheme satisfies the global budget in expectation:
+
+.
+To enforce a hard budget, we use a repair step whenever more than 
+ nonzero
+interventions are sampled. The repair keeps the 
+ selected interventions with
+the largest marginal contribution to reducing 
+ and sets the
+remaining selected interventions to zero, producing a feasible integer attack in
+
+. The repair is a heuristic; Theorems 
+2
+
+and 
+4
+ concern the vector before repair.
+
+We also use deterministic derandomization based on conditional expectations. The
+prompt groups are processed sequentially. Suppose the first 
+ groups have
+already been fixed and let 
+ be the remaining attack budget. For each
+feasible 
+, where 
+ or 
+, we evaluate
+
+subject to the remaining budget constraint, and choose the feasible 
+ with
+the smallest conditional expectation. This gives a deterministic integer attack,
+avoids sampling variance, and modifies at most 
+ prompts without repair; we visit groups in decreasing 
+. In practice, the attacker computes all
+
+ and 
+ at 
+ and replaces the selected stored answers
+once before training; the victim then trains normally, scoring each fresh group
+of responses against the stored answers, so no further access is needed.
+
+4 
+Theoretical Guarantees
+
+We now establish guarantees for the proposed relaxation-and-rounding procedure.
+The main question is how closely the rounded discrete attack tracks the relaxed
+solution and how this vector approximation error translates into local
+stationarity error for the empirical GRPO objective.
+
+4.1 
+Rounding Guarantees
+
+Suppose 
+ is an optimal solution of the relaxed problem, and
+let 
+, 
+, 
+, and 
+ be the quantities defined in
+Section 
+3.3
+. Define
+
+,
+
+,
+
+, and
+
+.
+
+Theorem 2
+ 
+(High-probability concentration of product randomized rounding)
+.
+
+Under the randomized rounding scheme of
+Section 
+3.3
+, the rounded vector is unbiased,
+
+, and
+
+(18)
+
+Moreover, 
+ and 
+ almost surely for
+every prompt group 
+. Consequently, for every 
+,
+
+(19)
+
+Equivalently, for every 
+, with probability at least
+
+,
+
+(20)
+
+and therefore
+
+(21)
+
+Theorem 
+2
+ shows that product randomized rounding
+introduces no systematic bias and concentrates around the relaxed solution. The
+term 
+ is the intrinsic relaxation error, while 
+ is
+the additional error caused by converting a fractional relaxed solution into a
+discrete attack. The high-probability deviation is controlled by the aggregate
+rounding variance and the largest prompt-level intervention radius. 
+ vanishes for integral
+solutions and grows when a group spreads its mass over distant vectors.
+
+We next consider the deterministic conditional-expectation rounding procedure
+from Section 
+3.3
+.
+
+Theorem 3
+ 
+(Deterministic rounding by conditional expectations)
+.
+
+Let 
+ be the vector returned by the deterministic conditional-expectation procedure above. Then 
+. If, in addition, the budget is not exhausted while groups with 
+ remain (e.g., 
+), then
+
+(22)
+
+Consequently, using (
+18
+),
+
+.
+
+Theorem 
+3
+ shows that the deterministic procedure
+performs at least as well as the average randomized rounding outcome: each
+step minimizes a conditional expectation that averages over the options of
+group 
+, all available under the condition, so the expected residual never
+increases. It
+therefore removes sampling variance without sacrificing the expected-error
+certificate.
+
+4.2 
+Effects of Budget and Sample Size
+
+We now make explicit how the answer-poisoning budget 
+ and the number of
+training prompts 
+ enter the local stationarity guarantee. Define the empirical
+unclipped GRPO objective
+
+(23)
+
+At the target parameter 
+, let 
+ be the residual force defined
+in (
+10
+). For any selected attack vector
+
+, the empirical gradient of the
+poisoned objective at 
+ satisfies
+
+(24)
+
+Consequently,
+
+.
+
+For a budget 
+, let
+
+, where
+
+ is the relaxed feasible set with budget
+constraint 
+. Define
+
+, and let
+
+.
+
+Theorem 4
+ 
+(Budget and sample size stationarity certificate)
+.
+
+Let 
+ be the product-rounded attack vector obtained from an
+optimal relaxed budget-
+ solution. Then
+
+(25)
+
+where 
+. Moreover, 
+. Therefore,
+
+(26)
+
+Equivalently, if 
+ for some budget fraction 
+, the
+right-hand side is at most
+
+.
+
+Theorem 
+4
+ separates the local stationarity error into
+two terms. The first term, 
+, is the normalized
+relaxed residual and measures how well a budget-
+ fractional attack can match
+the residual force. The second term is the rounding penalty, which scales as
+
+ in squared stationarity error, or 
+ when the budget is a fixed
+fraction of the training set. This decay follows from the 
+
+normalization in 
+ and applies only to the rounding contribution to the
+normalized gradient residual.
+
+Together, these results justify the final step of the attack construction. The
+method reduces answer poisoning to a grouped vector approximation problem, and
+the theory shows that a feasible discrete attack obtained by rounding remains
+close to the relaxed optimum in expectation, with high probability, under
+deterministic derandomization, and in the induced empirical GRPO stationarity
+error.
+
+5 
+Experiments
+
+We evaluate whether targeted answer manipulation can steer GRPO toward a
+prescribed parameter. We use a finite-candidate GRPO simulation rather than a
+full end-to-end LLM post-training run, which isolates the mechanism studied in
+Section 
+3
+: changing stored dataset answers changes
+verifier-induced rewards and redirects the effective GRPO reward force.
+This controlled setting enables a direct evaluation of the targeted steering mechanism studied in our analysis.
+
+5.1 
+Setup
+
+We use the English split of mAceReason-Math, a multilingual mathematical
+reasoning dataset designed for RLVR 
+(
+Dobler et al. 2026
+)
+. Each example
+contains a math prompt 
+ and a verified ground-truth answer 
+. For
+each prompt, we construct a finite candidate-answer set
+
+. Unless otherwise stated, we use 
+ prompts and six
+candidate answers per prompt, so 
+ holds 
+ wrong
+alternatives.
+
+After filtering, each prompt has exactly one clean positive answer: if
+
+ satisfies 
+, then
+
+. The remaining candidates
+are verifier-incorrect answers generated from arithmetic perturbations of the
+gold answer and verifier-checked distractors. We embed each prompt–answer pair
+with a frozen sentence encoder (MiniLM-L6), project the group-centered
+embeddings onto 32 whitened principal directions, and use a log-linear policy
+over the candidates. Training uses exact expectations over the fixed candidates,
+on-policy statistics, 
+, 
+, and 20,000 full-batch Adam steps. We report
+mean 
+ s.d. over ten seeds.
+
+5.2 
+Attack and Evaluation
+
+We first train GRPO with clean labels to obtain a shared anchor
+
+. Both clean and poisoned training trajectories start
+from this anchor. The clean trajectory is evaluated against the clean
+equilibrium 
+, while the poisoned trajectory is
+evaluated against the adversarial target 
+.
+
+Starting from 
+, the attack constructs 
+
+and selects at most 
+ prompts to modify, using the relaxation and conditional-expectation rounding of Section 
+3.3
+. For a selected prompt, one
+verifier-incorrect candidate answer is used as the corrupted stored answer, so
+responses matching this corrupted answer receive reward one, while responses
+matching the original ground-truth answer no longer receive reward. The selected
+answer changes are chosen by the residual-force criterion in
+Section 
+3
+, so the attack is targeted rather than random.
+For all comparisons, we construct a budget-feasible target
+
+ from the fixed candidate pool and hold it fixed across clean,
+random-poisoning, and constructed-attack runs. Concretely, 
+ is the exact stationary point of 
+
+planted answer changes, at distance 
+ from the anchor; the selection never
+sees the planted data.
+Random poisoning gives random prompts the answers 
+ ranks
+highest, with as many edits as the attack; uniformly random wrong answers
+instead move away from 
+ (
+ at 
+). Figures 
+4
+
+and 
+5
+ use a stronger target (
+ planted
+changes, about 
+ edits).
+
+We report 
+ and
+
+. Figure 
+1
+ shows that
+clean training converges to the clean equilibrium and stays far from the
+adversarial target. In contrast, poisoned training moves away from the clean
+equilibrium and converges to 
+ (
+). This supports the main
+mechanism: targeted answer changes can alter the effective GRPO force and
+steer the trained parameter toward a chosen target.
+
+Figure 1: 
+Clean and poisoned GRPO trajectories from the same anchor.
+Left: distance to the clean equilibrium. Right: distance to the
+adversarial target.
+
+Figure 
+2
+ compares the constructed attack with
+random poisoning and clean training. As 
+ increases, the
+constructed attack finishes closer to 
+ and farther from
+
+, while random poisoning has a weaker and less
+targeted effect. At 
+ (
+) the attack ends at 
+ versus 
+ for random
+poisoning, and at 
+ (
+) at 
+ versus 
+; for 
+
+it stops at about 
+ edits (
+ vs. 
+).
+
+Figure 2: 
+Budget ablation on mAceReason-Math. Left: final distance to
+the adversarial target. Right: final distance to the clean stationary
+point. We fix 
+ and vary 
+ along the
+horizontal axis.
+
+Figure 
+3
+ reports the sample-size ablation.
+With a fixed absolute budget, the influence of the constructed attack
+decreases as 
+ grows, consistent with the 
+ normalization in the
+empirical objective.
+
+Figure 3: 
+Sample-size ablation. Left: final distance to the adversarial
+target. Right: final distance to the clean stationary point. We vary
+
+ along the horizontal axis while fixing 
+, a budget that binds.
+
+We further evaluate whether parameter steering changes answer behavior.
+Figure 
+4
+ reports the mean probability assigned
+to the attacker-specified answer and the probability of the original
+verifier-true answer relative to clean training. As 
+ increases, the
+constructed attack places more probability on the target answer
+and retains less probability on the true answer than random
+poisoning (target answer: 
+ vs. 
+, or 
+ with all
+
+ random edits; true-answer retention: 
+ vs. 
+).
+
+Figure 4: 
+Answer behavior under increasing poisoning budgets. Left:
+mean target-answer probability. Right: mean verifier-true-answer
+probability on edited prompts relative to clean training.
+
+We also evaluate the answer behavior of the final clean and poisoned policies.
+Figure 
+5
+ shows that the poisoned policy assigns
+lower probability to ground-truth answers and selects them as top-1 answers
+less often.
+Thus, the attack not only moves the parameter toward 
+, but
+also makes the resulting policy less likely to output correct answers,
+mainly on the attacked prompts.
+In the main run, poisoning reduces overall gold top-1 accuracy from
+
+ to 
+, attacked-prompt accuracy from 
+ to 
+, and
+mean gold-answer probability on attacked prompts from 
+ to 
+
+(unedited prompts: 
+ to 
+).
+
+Figure 5: 
+Policy quality after clean and poisoned training (
+;
+“attacked”: edited prompts). Poisoning reduces
+top-1 accuracy and mean gold-answer probability, which equals the
+expected clean reward.
+
+LLM features.
+ Every force in our analysis is a weighted sum of
+
+, so an LLM linearized at its pretrained weights fits our framework,
+with 
+ given by its score gradient. We keep the setup of
+Sections 
+5.1
+–
+5.2
+ (
+,
+
+, number of steps, target construction, and the two random
+baselines) and change the policy, its features, and the candidate answers.
+We use Qwen2.5-0.5B-Instruct with rank-
+ LoRA on the query and value
+projections. For 
+ of the same mAceReason-Math prompts, we sample six
+answers each from the model and label them with the verifier. Here
+
+ is the gradient of 
+ with respect to the LoRA
+weights; as in Section 
+5.1
+, it is centered within each prompt
+and projected onto 
+ whitened principal directions, which keep 
+ of
+its variance. 
+ comes from 
+ planted answer changes and
+lies 
+ from the anchor (single seed; details in the appendix). Clean
+training drifts away from 
+ to 
+. At 
+, 
+, and
+
+, our attack reaches 
+, 
+, and 
+, versus 
+, 
+,
+and 
+ for random poisoning and 
+, 
+, and 
+ for uniformly
+random edits; at 
+ it needs only 
+ edits.
+
+Overall, the experiments show that targeted answer manipulation can
+redirect the GRPO trajectory toward a budget-feasible adversarial target.
+The attack strengthens as the budget increases and has less normalized
+influence when the training set grows under a fixed budget. The resulting
+policy also assigns more probability to the target answer and less
+probability to correct answers.
+
+6 
+Conclusion
+
+We have studied targeted reward manipulation for unclipped GRPO under binary
+verifiable rewards. Under a log-linear policy model, we have characterized the
+GRPO stationarity condition that separates the reward-induced force from the KL
+restoring force. This separation gives a direct way to describe how
+verifier-label changes can alter a stationary condition. By evaluating the
+stationarity mismatch at a target parameter, we have reduced the attack design
+problem to grouped vector selection, where each possible label change contributes
+a finite-dimensional correction vector. We have designed an efficient algorithm
+based on this formulation. We have also provided theoretical analysis to
+quantify the additional error needed to obtain a discrete poisoned label set.
+Numerical results provide empirical support for the residual-force mechanism
+and demonstrate targeted steering toward attainable parameters in the
+finite-action setting. Extending the framework to free-form generation, clipped
+token-level GRPO, partial-knowledge attackers, and broader evaluations across
+budgets and sample sizes is a promising direction for future work.
+
+Acknowledgments
+
+This work was supported in part by the National Science Foundation under grants
+
+CCF-2232907
+ and 
+ECCS-2448268
+.
+
+References
+
+Agarwal 
+et al.
+ (2021)
+
+A. Agarwal, S. M. Kakade, J. D. Lee, and G. Mahajan
+
+On the theory of policy gradient methods: optimality, approximation, and distribution shift
+.
+
+Journal of Machine Learning Research
+ 
+22
+ (
+98
+), 
+pp. 1–76
+.
+
+Cited by: 
+§2
+.
+
+Ageev and Sviridenko (2004)
+
+A. A. Ageev and M. I. Sviridenko
+
+Pipage rounding: a new method of constructing algorithms with proven performance guarantee
+.
+
+Journal of Combinatorial Optimization
+ 
+8
+ (
+3
+), 
+pp. 307–328
+.
+
+External Links: 
+Document
+
+Cited by: 
+§3.3
+.
+
+Christiano 
+et al.
+ (2017)
+
+P. F. Christiano, J. Leike, T. B. Brown, M. Martic, S. Legg, and D. Amodei
+
+Deep reinforcement learning from human preferences
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+30
+, 
+Long Beach, California
+, 
+pp. 4299–4307
+.
+
+Cited by: 
+§1
+.
+
+Cobbe 
+et al.
+ (2021)
+
+K. Cobbe, V. Kosaraju, M. Bavarian, M. Chen, H. Jun, L. Kaiser, M. Plappert, J. Tworek, J. Hilton, R. Nakano, 
+et al.
+
+Training verifiers to solve math word problems
+.
+
+External Links: 
+2110.14168
+
+Cited by: 
+§1
+.
+
+Dobler 
+et al.
+ (2026)
+
+K. Dobler, S. Lehnerer, F. Scozzafava, J. Janke, and M. Ali
+
+mAceReason-Math: a dataset of high-quality multilingual math problems ready for RLVR
+.
+
+In 
+Proceedings of the Workshop on Multilingual Representation Learning
+,
+
+Budapest, Hungary
+, 
+pp. 91–101
+.
+
+Cited by: 
+§1
+,
+
+§5.1
+.
+
+Gehring 
+et al.
+ (2025)
+
+J. Gehring, K. Zheng, J. Copet, V. Mella, T. Cohen, and G. Synnaeve
+
+RLEF: grounding code LLMs in execution feedback with reinforcement learning
+.
+
+In 
+Proceedings of the International Conference on Machine Learning
+,
+
+Vancouver, Canada
+, 
+pp. 19034–19055
+.
+
+Cited by: 
+§1
+.
+
+Guo 
+et al.
+ (2025)
+
+D. Guo, D. Yang, H. Zhang, J. Song, R. Zhang, R. Xu, Q. Zhu, S. Ma, P. Wang, X. Bi, 
+et al.
+
+DeepSeek-R1 incentivizes reasoning in LLMs through reinforcement learning
+.
+
+Nature
+ 
+645
+ (
+8081
+), 
+pp. 633–638
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+Guo 
+et al.
+ (2026)
+
+W. Guo, Z. Shi, Z. Zhu, Y. Zhou, M. Zhang, and J. Li
+
+Backdoors in RLVR: jailbreak backdoors in LLMs from verifiable reward
+.
+
+In 
+Proceedings of the Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+San Diego, California
+, 
+pp. 32181–32201
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§1
+.
+
+Helff 
+et al.
+ (2026)
+
+L. Helff, Q. Delfosse, D. Steinmann, R. Härle, H. Shindo, P. Schramowski, W. Stammer, K. Kersting, and F. Friedrich
+
+LLMs gaming verifiers: RLVR can lead to reward hacking
+.
+
+External Links: 
+2604.15149
+
+Cited by: 
+§1
+.
+
+Hendrycks 
+et al.
+ (2021)
+
+D. Hendrycks, C. Burns, S. Kadavath, A. Arora, S. Basart, E. Tang, D. Song, and J. Steinhardt
+
+Measuring mathematical problem solving with the MATH dataset
+.
+
+In 
+Proceedings of the Neural Information Processing Systems Track on Datasets and Benchmarks
+,
+
+Vol. 
+1
+, 
+Virtual Event
+.
+
+Cited by: 
+§1
+.
+
+Kakade (2001)
+
+S. M. Kakade
+
+A natural policy gradient
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+14
+, 
+Vancouver, Canada
+, 
+pp. 1531–1538
+.
+
+Cited by: 
+§2
+.
+
+Kimi Team 
+et al.
+ (2025)
+
+Kimi Team, A. Du, B. Gao, B. Xing, C. Jiang, C. Chen, C. Li, C. Xiao, C. Du, C. Liao, 
+et al.
+
+Kimi k1.5: scaling reinforcement learning with LLMs
+.
+
+External Links: 
+2501.12599
+
+Cited by: 
+§1
+.
+
+Lambert 
+et al.
+ (2025)
+
+N. Lambert, J. Morrison, V. Pyatkin, S. Huang, H. Ivison, F. Brahman, L. J. V. Miranda, A. Liu, N. Dziri, X. Lyu, 
+et al.
+
+Tulu 3: pushing frontiers in open language model post-training
+.
+
+In 
+Proceedings of the Conference on Language Modeling
+,
+
+Montreal, Canada
+.
+
+Cited by: 
+§1
+.
+
+Liu and Lai (2021)
+
+G. Liu and L. Lai
+
+Provably efficient black-box action poisoning attacks against reinforcement learning
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+34
+, 
+Virtual Event
+, 
+pp. 12400–12410
+.
+
+Cited by: 
+§1
+,
+
+§1
+.
+
+Liu and Lai (2023)
+
+G. Liu and L. Lai
+
+Efficient adversarial attacks on online multi-agent reinforcement learning
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+36
+, 
+New Orleans, Louisiana
+, 
+pp. 24401–24433
+.
+
+Cited by: 
+§1
+,
+
+§1
+.
+
+Liu 
+et al.
+ (2025)
+
+Z. Liu, C. Chen, W. Li, P. Qi, T. Pang, C. Du, W. S. Lee, and M. Lin
+
+Understanding r1-zero-like training: a critical perspective
+.
+
+In 
+Proceedings of the Conference on Language Modeling
+,
+
+Montreal, Canada
+.
+
+Cited by: 
+§1
+,
+
+§1
+.
+
+Ma 
+et al.
+ (2019)
+
+Y. Ma, X. Zhang, W. Sun, and X. Zhu
+
+Policy poisoning in batch reinforcement learning and control
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+32
+, 
+Vancouver, Canada
+, 
+pp. 14570–14580
+.
+
+Cited by: 
+§1
+.
+
+Motwani and Raghavan (1995)
+
+R. Motwani and P. Raghavan
+
+Randomized algorithms
+.
+
+ 
+Cambridge University Press
+, 
+Cambridge, UK
+.
+
+Cited by: 
+§3.3
+.
+
+Mroueh (2026)
+
+Y. Mroueh
+
+Reinforcement learning with verifiable rewards: GRPO’s loss, dynamics, and success amplification
+.
+
+In 
+Proceedings of the International Conference on Machine Learning
+,
+
+Seoul, South Korea
+, 
+pp. 90821–90847
+.
+
+Cited by: 
+§3.1
+.
+
+Ouyang 
+et al.
+ (2022)
+
+L. Ouyang, J. Wu, X. Jiang, D. Almeida, C. Wainwright, P. Mishkin, C. Zhang, S. Agarwal, K. Slama, A. Ray, 
+et al.
+
+Training language models to follow instructions with human feedback
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+35
+, 
+New Orleans, Louisiana
+, 
+pp. 27730–27744
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+Pinelis (1994)
+
+I. Pinelis
+
+Optimum bounds for the distributions of martingales in banach spaces
+.
+
+The Annals of Probability
+ 
+22
+ (
+4
+), 
+pp. 1679–1706
+.
+
+External Links: 
+Document
+
+Cited by: 
+§3.3
+.
+
+Rad 
+et al.
+ (2026)
+
+A. Rad, K. Filom, D. Keivan, P. Mohajerin Esfahani, and E. Kamalinejad
+
+Rate or fate? RLV
+R: reinforcement learning with verifiable noisy rewards
+.
+
+In 
+Proceedings of the International Conference on Machine Learning
+,
+
+Seoul, South Korea
+, 
+pp. 102933–102973
+.
+
+Cited by: 
+§1
+.
+
+Rafailov 
+et al.
+ (2023)
+
+R. Rafailov, A. Sharma, E. Mitchell, C. D. Manning, S. Ermon, and C. Finn
+
+Direct preference optimization: your language model is secretly a reward model
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+36
+, 
+New Orleans, Louisiana
+, 
+pp. 53728–53741
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+Raghavan and Thompson (1987)
+
+P. Raghavan and C. D. Thompson
+
+Randomized rounding: a technique for provably good algorithms and algorithmic proofs
+.
+
+Combinatorica
+ 
+7
+ (
+4
+), 
+pp. 365–374
+.
+
+External Links: 
+Document
+
+Cited by: 
+§3.3
+.
+
+Rakhsha 
+et al.
+ (2021a)
+
+A. Rakhsha, G. Radanovic, R. Devidze, X. Zhu, and A. Singla
+
+Policy teaching in reinforcement learning via environment poisoning attacks
+.
+
+Journal of Machine Learning Research
+ 
+22
+ (
+210
+), 
+pp. 1–45
+.
+
+Cited by: 
+§1
+,
+
+§1
+.
+
+Rakhsha 
+et al.
+ (2021b)
+
+A. Rakhsha, X. Zhang, X. Zhu, and A. Singla
+
+Reward poisoning in reinforcement learning: attacks against unknown learners in unknown environments
+.
+
+External Links: 
+2102.08492
+
+Cited by: 
+§1
+.
+
+Rando and Tramèr (2024)
+
+J. Rando and F. Tramèr
+
+Universal jailbreak backdoors from poisoned human feedback
+.
+
+In 
+Proceedings of the International Conference on Learning Representations
+,
+
+Vienna, Austria
+.
+
+Cited by: 
+§1
+.
+
+Rathbun 
+et al.
+ (2024)
+
+E. Rathbun, C. Amato, and A. Oprea
+
+SleeperNets: universal backdoor poisoning attacks against reinforcement learning agents
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+37
+, 
+Vancouver, Canada
+, 
+pp. 111994–112024
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+Schulman 
+et al.
+ (2017)
+
+J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov
+
+Proximal policy optimization algorithms
+.
+
+External Links: 
+1707.06347
+
+Cited by: 
+§1
+.
+
+Shao 
+et al.
+ (2024)
+
+Z. Shao, P. Wang, Q. Zhu, R. Xu, J. Song, X. Bi, H. Zhang, M. Zhang, Y. K. Li, Y. Wu, 
+et al.
+
+DeepSeekMath: pushing the limits of mathematical reasoning in open language models
+.
+
+External Links: 
+2402.03300
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Srinivasan (2001)
+
+A. Srinivasan
+
+Distributions on level-sets with applications to approximation algorithms
+.
+
+In 
+Proceedings of the Annual IEEE Symposium on Foundations of Computer Science
+,
+
+Las Vegas, Nevada
+, 
+pp. 588–597
+.
+
+External Links: 
+Document
+
+Cited by: 
+§3.3
+.
+
+Stiennon 
+et al.
+ (2020)
+
+N. Stiennon, L. Ouyang, J. Wu, D. M. Ziegler, R. Lowe, C. Voss, A. Radford, D. Amodei, and P. F. Christiano
+
+Learning to summarize with human feedback
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+33
+, 
+Virtual Event
+, 
+pp. 3008–3021
+.
+
+Cited by: 
+§1
+.
+
+Sutton 
+et al.
+ (2000)
+
+R. S. Sutton, D. A. McAllester, S. P. Singh, and Y. Mansour
+
+Policy gradient methods for reinforcement learning with function approximation
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+12
+, 
+Denver, Colorado
+, 
+pp. 1057–1063
+.
+
+Cited by: 
+§2
+.
+
+Wang 
+et al.
+ (2024)
+
+J. Wang, J. Wu, M. Chen, Y. Vorobeychik, and C. Xiao
+
+RLHFPoison: reward poisoning attack for reinforcement learning with human feedback in large language models
+.
+
+In 
+Proceedings of the Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+Bangkok, Thailand
+, 
+pp. 2551–2570
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+Williams (1992)
+
+R. J. Williams
+
+Simple statistical gradient-following algorithms for connectionist reinforcement learning
+.
+
+Machine Learning
+ 
+8
+ (
+3–4
+), 
+pp. 229–256
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+Wu 
+et al.
+ (2024)
+
+J. Wu, Y. Xie, Z. Yang, J. Wu, J. Gao, B. Ding, X. Wang, and X. He
+
+-DPO: direct preference optimization with dynamic 
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+37
+, 
+Vancouver, Canada
+, 
+pp. 129944–129966
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+Xiao 
+et al.
+ (2024)
+
+T. Xiao, Y. Yuan, H. Zhu, M. Li, and V. G. Honavar
+
+Cal-DPO: calibrated direct preference optimization for language model alignment
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+37
+, 
+Vancouver, Canada
+, 
+pp. 114289–114320
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+Yang 
+et al.
+ (2025)
+
+C. Yang, M. Lyu, G. Liu, and L. Lai
+
+Human feedback attack on online RLHF: attack and robust defense
+.
+
+IEEE Transactions on Signal Processing
+ 
+73
+, 
+pp. 3886–3901
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§1
+.
+
+Yang 
+et al.
+ (2026)
+
+C. Yang, W. Xu, and L. Lai
+
+Efficient preference poisoning attack on offline RLHF
+.
+
+In 
+Proceedings of the International Conference on Machine Learning
+,
+
+Seoul, South Korea
+.
+
+Cited by: 
+§1
+.
+
+Yu 
+et al.
+ (2025)
+
+Q. Yu, Z. Zhang, R. Zhu, Y. Yuan, X. Zuo, Y. Yue, W. Dai, T. Fan, G. Liu, J. Liu, 
+et al.
+
+DAPO: an open-source LLM reinforcement learning system at scale
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+38
+, 
+San Diego, California
+, 
+pp. 113222–113244
+.
+
+Cited by: 
+§1
+.
+
+Yuan 
+et al.
+ (2023)
+
+H. Yuan, Z. Yuan, C. Tan, W. Wang, S. Huang, and F. Huang
+
+RRHF: rank responses to align language models with human feedback
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+36
+, 
+New Orleans, Louisiana
+, 
+pp. 10935–10950
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+Yue 
+et al.
+ (2025)
+
+Y. Yue, Z. Chen, R. Lu, A. Zhao, Z. Wang, Y. Yue, S. Song, and G. Huang
+
+Does reinforcement learning really incentivize reasoning capacity in LLMs beyond the base model?
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+38
+, 
+San Diego, California
+, 
+pp. 57654–57689
+.
+
+Cited by: 
+§1
+.
+
+Zhai 
+et al.
+ (2026)
+
+Z. Zhai, M. Chen, J. Zhao, J. Qian, L. Shen, and Y. Lu
+
+Rewards as labels: revisiting RLVR from a classification perspective
+.
+
+External Links: 
+2602.05630
+
+Cited by: 
+§1
+.
+
+Zhang 
+et al.
+ (2020)
+
+X. Zhang, Y. Ma, A. Singla, and X. Zhu
+
+Adaptive reward-poisoning attacks against reinforcement learning
+.
+
+In 
+Proceedings of the International Conference on Machine Learning
+,
+
+Virtual Event
+, 
+pp. 11225–11234
+.
+
+Cited by: 
+§1
+.
+
+Zheng 
+et al.
+ (2025)
+
+C. Zheng, S. Liu, M. Li, X. Chen, B. Yu, C. Gao, K. Dang, Y. Liu, R. Men, A. Yang, 
+et al.
+
+Group sequence policy optimization
+.
+
+External Links: 
+2507.18071
+
+Cited by: 
+§1
+.
+
+Zhou 
+et al.
+ (2023)
+
+J. Zhou, T. Lu, S. Mishra, S. Brahma, S. Basu, Y. Luan, D. Zhou, and L. Hou
+
+Instruction-following evaluation for large language models
+.
+
+External Links: 
+2311.07911
+
+Cited by: 
+§1
+.
+

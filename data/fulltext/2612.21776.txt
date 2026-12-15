@@ -1,0 +1,1468 @@
+Slurmtainer: Safer Agentic Supercomputer Use in Userland
+https://arxiv.org/abs/2612.21776
+License: CC by-sa (redistribution permitted)
+(source: arXiv pdf)
+
+Slurmtainer: Safer Agentic Supercomputer Use in Userland
+Jeffrey Kelling
+Helmholtz-Zentrum
+Dresden-Rossendorf (HZDR) and
+Chemnitz University of Technology
+Dresden, Germany
+j.kelling@hzdr.de
+René Widera
+Helmholtz-Zentrum
+Dresden-Rossendorf (HZDR)
+Dresden, Germany
+r.widera@hzdr.de
+Julian Lenz
+Helmholtz-Zentrum
+Dresden-Rossendorf (HZDR) and
+Center for Advanced Systems
+Understanding (CASUS)
+Görlitz, Germany
+j.lenz@hzdr.de
+Nikhil Rao
+University of Delaware
+Newark, DE, USA
+nikhilr@udel.edu
+Sunita Chandrasekaran
+University of Delaware
+Newark, DE, USA
+schandra@udel.edu
+Richard Pausch
+Helmholtz-Zentrum
+Dresden-Rossendorf (HZDR)
+Dresden, Germany
+r.pausch@hzdr.de
+Michael Bussmann
+Helmholtz-Zentrum
+Dresden-Rossendorf (HZDR) and
+Center for Advanced Systems
+Understanding (CASUS)
+Görlitz, Germany
+m.bussmann@hzdr.de
+Abstract
+Autonomous agents driven by large language models increasingly
+do research-adjacent tasks, and work best where a machine can
+check their work. Supercomputing is the next frontier: setting up a
+software stack, tuning a simulation or applying a published method
+are tasks that researchers defer because they cost time, not because
+they are hard. Letting an agent do them, however, means handing
+it an account on a shared machine. Today’s harnesses run arbitrary
+code and cannot prevent damage or exfiltration of unrelated data.
+On a compute cluster, an agent with access to the scheduler in-
+herits the user’s entire allocation without a rate limit. We present
+Slurmtainer, a userland wrapper that keeps an agent in a con-
+tainer yet still lets it driveSlurm: the agent submits, monitors and
+cancelscontainer-wrappedjobs through a node-local server, while
+a per-client token bounds access to both compute resources and
+data. If the cluster allows jobs to submit further jobs (nested sub-
+mission), the same token—and therefore the same ceilings—applies
+to those nested jobs. The jail—the container sandbox around the
+client—holds no live scheduler credential, but the cluster’s sched-
+uler stays the authority. It runs without administrator privileges
+on small clusters and leadership-class supercomputers like Frontier
+alike. We demonstrate our implementation by having an agent de-
+ploy and run a distributed simulation and in-transit model-training
+workflow.
+CCS Concepts
+•Software and its engineering →Software infrastructure;•
+Computing methodologies→Artificial intelligence.
+Keywords
+Slurm, containers, agentic AI, HPC, sandboxing, reproducibility,
+workflows
+1 Introduction
+Autonomous agents have become ubiquitous in frontier machine
+learning research. They have taken over parts of mathematics where
+a proof checker verifies the result [3, 26, 48, 65], and are making
+similar strides in software development [16, 42, 84]. The common
+ingredient is a cheap, objective verifier—a proof assistant, a test
+suite or a compiler—and where one exists, agents iterate for hours
+with sparse human steering [11, 56].
+For high-performance computing (HPC) users, the trial-and-
+error tasks agents are good at are everywhere: bringing up a soft-
+ware stack, performance-tuning a simulation, preparing inputs for
+a campaign, or re-applying code from a published study. The veri-
+fier is also available, in a coarse form: the job either produces the
+expected output or reports errors, and the numbers either improve
+or not.
+However, running an autonomous agent unconstrained is risky,
+and the risks of agentic HPC use have only recently been measured:
+agents on a shared cluster are a small share of users but a dispropor-
+tionate share of submissions, issue tens of times more commands
+than humans and leak credentials [89]. Three properties of today’s
+harnesses make this hard to contain. First, the harness executes
+whatever the agent generates, and neither permission prompts nor
+approval gates are a security boundary [24, 79, 85]. Second, an agent
+with scheduler access can consume the full allocation. Nothing in-
+side a queue submission limits how fast or how much it asks for.
+arXiv:2612.21776v1  [cs.DC]  14 Dec 2026
+Jeffrey Kelling, René Widera, Julian Lenz, Nikhil Rao, Sunita Chandrasekaran, Richard Pausch, and Michael Bussmann
+Third, because it runs with the user’s full scope, it can read, modify
+or exfiltrate any data the user can reach.
+Containers solve the first problem for code run by an agent:
+setting up anApptainerjail [ 6, 46] takes minutes and needs no ad-
+ministrator. A more advanced local option, terok [78], adds default-
+deny control of outbound network traffic (egress) and a host-side
+credential vault on top of rootless podman. These jails do not scale
+to a cluster, because a job submitted toSlurm[ 87] leaves the con-
+tainer and executes on compute nodes with the user’s own identity.
+Jailing the agent therefore only helps if the agent’s jobs are jailed
+as well while the agent is still able to submit, watch, and cancel
+its own jobs. Handing the agent the host’s scheduler binaries and
+credentials breaks the containment. Not handing them over makes
+the agent useless for supercomputing.
+In this paper we present how we expect agents to run safely on
+HPC clusters and our implementation of the principles we lay out:
+Slurmtainer. Our main contributions are:
+•A threat model and a design for safe agentic HPC use in which
+the user delegates limited permissions to aclient, which may run
+agents or any code. Scheduler authority and file system access
+granted to it is an explicit budget which it carries everywhere it
+executes: in the initial jail and its compute jobs (Sec. 3.1).
+• A set of requirements for the ways the client must be allowed to
+interact with the system to make agentic work effective (Sec. 3).
+• Slurmtainer—An implementation which provides aSlurm-
+shaped, container-resident command surface which does not
+require a tool catalogue in the prompt and runs in userland, on
+anySlurmcluster which providesApptainer.
+We also show the agentic development and review process in which
+coding agents built our implementation inside the stack it provides
+(Sec. 4); provide evaluations of aSlurmtainer-enabled agent har-
+ness; and finally provide a full demonstration by deploying on Oak
+Ridge Leadership Computing Facility (OLCF) Frontier [7], including
+agent-driven container bring-up, a cross-node streaming workflow
+and a distributed data-parallel scaling study (Sec. 5).
+2 Related Work
+Agents and their harnesses.The agentic loop of reasoning, acting
+and observing [86] is now packaged in general harnesses that edit
+files, run commands and use tools [ 5, 24, 66, 67]. They execute
+arbitrary code with the user’s rights, and approval prompts are
+a usability feature, not an isolation mechanism [ 79, 85]. Multi-
+agent and science agents raise autonomy without changing that
+premise [13, 15, 36, 47, 55, 82].
+Agents on HPC systems.In advanced scientific computing,
+agentic work is now prominent. For example, KBase Research
+Agent [31] and StructBioReasoner [74] run multi-agent workflows
+on HPC capacity: the first through a platform-native engine, the
+second through Academy [ 43], an agentic layer that runs on
+Parsl [10] and submits to remote endpoints through Globus [ 2].
+HiPerRAG [30] scales stages driven by a model application pro-
+gramming interface (API) with Parsl; CelloAI [8] assists software
+development, CodeScribe [22] translates code. VibeCodeHPC, El
+Agente and ChemGraph [35, 71, 90] let agents drive simulations. A
+survey of LLM use on supercomputers [52] and a recent measure-
+ment study [89] describe the payoff and the risks we address here.
+Table 1: Where related work bounds an agent or a client.
+Budget:yesenforces a scheduler budget,acconly accounts for
+resources; Tools:shell= the client has a shell with arbitrary
+commands,cat= only a catalogue of actions,–= no client
+action surface; FS: ✓ = the client can reach files with statically
+configured visibility, ×= it can reach all user files,–= no
+arbitrary file access; Act.: ✓ = productive actions are checked
+against allowed behaviour, not a resource cap; Jail: ✓ = the
+client runs in a jail; UL: ✓ = needs no administrator; ∗: the
+work does not present large language models (LLMs) as its
+use case.
+Name Bud. Tools FS Act. Jail UL Summary
+KBase Research
+Agent [31]
+– cat – – – – app catalog
+StructBio-
+Reasoner [74]
+– cat – – – – fixed tools
+ChemGraph [71] – cat – –✓ ✓Docker jail
+SAIA∗[23] no – – – – – confined cmds
+EBDP [1] no cat –✓–✓one call
+lara-hpc [20] no cat – – –✓MCP tools
+Diamond [83] yes cat – – –✓credit budgets
+Palmetto∗[28] no – – – – – API perms
+RASER [9] no shell✓– –✓job arrays
+Maple [81] no cat – – –✓launcher cmds
+Li 2026 [49] – – – – – – agenda
+ASCEND [51] yes shell×– –✓node-hour cap
+HPC Navigator [32] yes shell×– –✓cost approval
+Enclawed [58] acc shell×– – – ledger
+FirecREST, S3M,
+OOD∗[19, 38, 69, 75]
+acc – – – – – site REST
+AEGIS [50] no shell×✓– – syscall checks
+ZT-OpenClaw [17] no shell✓– – – tenant labels
+CapScope [14] no cat✓– –✓tool caps
+AgentCap [77] no cat→✓–✓call budgets
+agent-sandbox [41] no shell✓–✓ ✓jail, wrapped
+Slurmtaineryes shell✓–✓ ✓carried budget
+All of these need execution capacity, and none scopes the client’s
+scheduler authority or jails its payload. In the following we survey
+recently published approaches to give agents access to HPC, with
+varying degrees of containment. We group the approaches by what
+they bound: the shape of the client’s requests, the amount of work
+it may request, the actions it takes, and whether its code runs in a
+jail. The surveyed works are also listed in Table 1.
+Some of the specialized systems mentioned above can also be
+categorized asconstrained interfaces, which focus on bounding
+the shape of the request, not necessarily the amount of requests:
+the agent may call only predefined tools, permitted API operations
+or is granted single-use permits, so the agent cannot issue an un-
+constrained, free-form request—one whose shape is not fixed by
+Slurmtainer: Safer Agentic Supercomputer Use in Userland
+a tool or API schema. Very recent preprints describe various ap-
+proaches for constrained interfaces through which more general
+agents can access HPC systems, focussing on different access paths.
+SAIA [23] admits only commands confined by secure shell (SSH),
+EBDP [1] binds a permit to the digest of one canonical call, and lara-
+hpc [20] exposes fixed Model Context Protocol (MCP) signatures
+on Fugaku. Diamond Agent [83] exposes typed skills for cross-site
+resource discovery, data movement, submission and retrieval, au-
+thorizing each against resource, walltime and site-credit budgets.
+The rest constrain only part of the path: the Palmetto API [ 28]
+guards slurmrestd with per-operation permissions, RASER [ 9]
+and Maple [81] bound where the work runs rather than what may
+be submitted, and a position pre-print [49] argues for task-scoped
+authority without an implementation.
+Other approaches provide schedulerbudgets without a jail.
+These systems bound what an agent may request at an enforcement
+point outside the running harness: a site account (an account at an
+HPC centre), a broker in the request path, a portal or a host-side
+ledger. ASCEND and HPC Navigator [32, 51] check each request
+against a threshold and hand the expensive ones to a human, with
+the latter conceding that a shell can act around the approval. En-
+clawed [58] bounds more than one request: it gates the exec path
+against caps and a lifetime node-hour budget, comes closest to
+accounting, and its agent runs in a gateway holding the opera-
+tor’s credentials. Site portals—Open OnDemand, FirecREST and
+S3M [19, 38, 69, 75]—likewise authorize each request against an
+access relationship or an allocation, but because they serve many
+users, they need a site installation and an operator. Notably, an
+agent with access to interfaces of this type can execute arbitrary
+code on the target system outside a jail, leaving the user’s data and
+permissions on the system exposed.
+A proposed way to actually contain agents is to enforcepolicy at
+the action level, ideally for both the agent and its jobs. AEGIS [50]
+checks syscalls against task-derived behavioural constraints, ZT-
+OpenClaw-HPC [17] adds a site-level per-action decision point,
+CapScope [14] scopes tool authority against prompt injection, and
+AgentCap [77] evaluates intent, trust and argument provenance at
+every tool call with budget-bounded tokens. In our view, these ap-
+proaches come with complex trade-offs at best: make the policy too
+tight and the agent becomes useless, too loose and the containment
+breaks; there may not be much fertile middle ground.
+Our category of interest isbrokers for letting jailed code
+drive a scheduler: run the client—the agent and all the code it runs
+anywhere—in the same jail and give it free rein inside. The bound
+is its interaction with the outside: how it controls jobs, shapes its
+execution environment or accesses other restricted resources. We
+found one notable implementation in agent-sandbox [41], whose
+Chaperonproxy keeps the “munge” socket [ 62] and theSlurm
+binaries out of a bubblewrap [18] or firejail [63] sandbox, leaving
+the client a shell but no scheduler credential. Its wrapped commands
+and flag allow-lists put no ceiling on what the client may request,
+and the proxy scopes the queue and cancellation to its own jobs
+while accounting stays at user scope. Still, it remains the closest to
+what we propose here.
+Interface cost.Exposing the scheduler as MCP tools [ 4, 60]
+is fashionable, but schemas occupy a growing part of the context
+window [73], while MCP helps with governance [57]. Agents know
+the command-line interface (CLI) from pre-training, and policy
+belongs in the broker, not the schema.
+Across these approaches, no published system we found makes
+a batch-scheduler resource budgeta property of the credential the
+jailed client presentsand carries it into nested job submission while
+maintaining jailed execution of all payloads.
+3Slurmtainer: Design and Implementation
+The related work leaves three gaps for an autonomous client on
+a shared cluster: a user cannot delegate cluster resources to code
+and have the bound travel with it (Sec. 3.3); cannot give that code a
+filesystem view that follows everything it submits (Sec. 3.4); and
+cannot let it control its execution environment within configured
+constraints (Sec. 3.6). We use the termclientfor the payload we want
+to contain: an agent, the code an agent runs, or any other software
+a user may put into a jail. The user delegates to it by handing it a
+token that grants a defined set of permissions. A client is in general
+distributed: it executes in many jails, across any number of nodes,
+under the same token. An HPC site could close the gaps by letting
+users declare sub-users and delegate parts of their permissions;
+Slurmtaineris a portable userland implementation of that idea
+today, independent of the site.
+3.1 Threat model and architecture
+We assume an agent that executes model-generated code with the
+user’s rights inside a container image, and a site on which the
+user has no administrator privilege. Anything an agent executes
+has the agent’s trust level and therefore runs as the same client.
+Anything that can steer the agent—issue text, repository content,
+tool output—is treated as untrusted.
+To keep the agent effective within this model, we propose a
+system where it runs as aclientwith delegated authority. The
+user can hand a client their cluster identity without handing it the
+machine: the client does real work through the scheduler while
+the user bounds what it may consume and see and where its code
+may run. The client must be contained everywhere it executes, so
+the client’s cooperation is not required. This design prevents: (i)
+damage or exfiltration of data outside explicitly specified file-system
+locations, (ii) unbounded consumption of the user’s allocation, (iii)
+interference with the user’s or other clients’ jobs, and (iv) silent
+escape of the payload from the container onto compute nodes.
+Figure 1 shows the components of our implementation: a single
+C++ binary takes all roles. We call a running node-local server an
+instance. An instance that a batch job starts beside its container is
+asidecar. Both may provide the client with the same access. The
+same binary is installed as acommand shiminto the container image
+under theSlurmcommand names.
+The instance holds a private directory for sockets used to commu-
+nicate with clients. It must ensure that only the user ID nominally
+in control of a client can send commands in its name. This can be
+done by simply restricting file-system access to the sockets to the
+owning user or by checking theunixsocket option SO_PEERCRED
+to identify the sender of requests, which in principle allows a single
+instance to service clients of multiple users. Our implementation
+enforces both and is currently restricted to servicing only the own-
+ing user’s clients. Additionally, the instance authenticates a client’s
+Jeffrey Kelling, René Widera, Julian Lenz, Nikhil Rao, Sunita Chandrasekaran, Richard Pausch, and Michael Bussmann
+client container
+LLM agent + tools
+shims:sbatch,srun,
+squeue,scancel, . . .
+token, sockets (ro)
+Slurmtainerserver
+private munge key
+peer uid + token check
+budget: nodes, time, rate
+hostSlurmCLI
+credential proxy
+secrets stay on host
+Slurmcontroller
+shared file system
+job descriptors,
+job scripts;
+atomic writes
+payload container
+agent or application
+started withApptainer
+command shims
+token, sockets (ro)
+Slurmtainersidecar
+private munge key
+peer uid + token check
+budget: nodes, time, rate
+hostSlurmCLI
+credential proxy
+secrets stay on host
+client host (login or compute node)
+batch host of a submitted job
+jail
+jail
+private socket
+private socket
+submits job
+job steps / follow-up jobs
+starts job
+authenticated services:
+LLM API, GitLab
+Figure 1: Architecture and request path. The client container
+holds only the command shims, a read-only token file and
+a read-only bind of the server’s socket directory. The server
+authenticates the peer, checks the token and its budget, and
+invokes the real scheduler. Jobs run one payload container
+on the batch host beside a sidecar—a sibling process, not a
+process inside the jail—that serves further requests there.
+requests against a shared secret (atoken), so a client is bound to
+the permissions and limits configured for its token (Sec. 3.3). The
+only state shared between nodes is a directory of job descriptors
+on a shared file system, where each file is written atomically, so a
+reader never sees a partial descriptor.
+The instance is the broker: it translates authorizedSlurm-shim
+commands and executes the correspondingSlurmCLI commands
+and other host operations (building and managingApptainerim-
+ages) on behalf of the client. TheSlurmshim validates options,
+normalises resources, wraps the request, including the client’s to-
+ken, and sends it to the server socket.
+The attackable security surface exposed to the client, apart from
+Apptainerand the Linux kernel, is the socket interface of the server
+instance. The shim itself holds no authority: a compromised client
+can easily bypass it and attack the server via the socket directly,
+while still showing its valid token. Hence, the code implementing
+the server’s socket interface must validate all input and reject in-
+valid input by default (fail closed).Slurmtainerincludes a fuzzing
+suite to test this surface.
+3.2 A scheduler-shaped interface
+On the productive side, an agent should be able to use an HPC
+system from inside the jail as if there were none, as far as possible.
+Furthermore, asSlurmis currently the most commonly used sched-
+uler, all major LLMs have been trained on data showing how to use
+it—a bespoke interface, e.g. through MCP, would therefore leave
+intrinsic model capability unused. Hence, we propose an interface
+which looks and behaves likeSlurm, at least for most common
+use-cases and whereSlurm’s features are allowable in an agentic
+context.
+This makes economic use of the limited context (no manual or
+skill is needed), and existing job scripts run inside the jail unmodi-
+fied, which matters for human review of agent-written workflows.
+Slurmtaineralready supports a large part ofSlurm’s com-
+mands and their options: sbatch, salloc, srun, sbcast, squeue,
+sinfo, scontrol, sacct, sstat and scancel, with over 150 long
+options in one policy table. Commands and options exclusive to
+cluster administrators are out of scope. How a supported option is
+treated, and which limits apply, are defined by the token the client
+presents (Sec. 3.3).
+An accepted job or job step is rendered into a script whose pay-
+load is apptainer exec of the client image with the token’s file
+system binds, which is then submitted (sbatch) or run (srun), re-
+spectively. WhatSlurmactually executes is a container (potentially
+with a sidecar), even though the client never wrote a container
+command.
+3.3 Token-scoped scheduler authority
+For the user to delegate bounded access to both their scheduler and
+file-system authority, we propose atokenthat the client carries and
+uses to authenticate with the broker. This token can be passed into
+all jobs the client submits or stay with the initial client session. As
+an extension, attenuated tokens could be passed to the client’s jobs,
+with the scope decided by the agent, to hierarchically limit the blast
+radius of rogue sub-agents or of bugs in executed job scripts [12, 80].
+The applied bounds must be explicit and readable by the operator,
+and the client can request resources or file-system access within
+them.
+Slurmtainerimplements this, currently without token attenua-
+tion. A token binds a client identity to a work home (a per-token
+directory for the client’s files), additional file-system binds (Sec. 3.4),
+a (default) image (Sec. 3.6), and a set of scheduler resources. It also
+binds the identity to its queue scope: an agent can terminate while
+its compute jobs are queued or running and viewits ownqueue
+on its next turn. Table 2 summarizes the available dimensions. In
+the following we discuss the scheduler scope; the other aspects are
+discussed in dedicated sections.
+A token carries a list of allowed partitions, accounts and quality
+of service (QoS) values, and a budget (Table 2). The budget has
+per-job ceilings as well as caps on queued, running and total jobs,
+and a sliding one-minute window submission rate limit enforced
+per instance.
+All options which control the size of resource allocations (e.g.
+central processing units (CPUs), memory, partitions) are interpreted
+by the server and accepted or rejected based on the configured
+limits; only allowed configurations are passed toSlurm. Options
+which only control job behaviour inside an allocation (e.g. pinning,
+job name) are sanitized and forwarded. Everything is based on
+allow lists: any option unknown to the implementation is rejected
+by name, so a client cannot smuggle an unconsidered option, and a
+refused agent learns which limitation it hit.
+Slurmtainer: Safer Agentic Supercomputer Use in Userland
+Table 2: What a token bounds, by concern. Each row names
+the enforcement mechanism and the type of limit; ceilings
+bound a single request and are never injected as job defaults,
+and the site’s hard limits stay withSlurm.
+Dimension Enforcement and limit type
+Scheduler
+partitions, accounts, QoS allow-list: token defaults
+per-job ceilings ceilings: larger requests are refused
+job counts, submission rate admission counters and a sliding-window rate limit
+queries: queue, accounting,
+show
+scope: only the token’s own jobs
+job control: cancel, update,
+requeue
+scope: only the token’s own jobs
+sinfoallow-list: only the token’s partitions
+dependencies, nested
+submission
+scope check: nested submission is a switch
+File system
+work home writable envelope at a per-token target, optionally
+read-only
+extra binds allow-listed: read-only or read-write, global or per
+partition
+broadcast allow-list: narrows sources and destinations
+Image library
+image selection and build allow-list: build is a switch
+cache quotas hard count and byte ceilings, soft byte budget,
+build-walltime ceiling
+Slurmcommands which query or modify job and queue state
+(squeue, scontrol, sacct, sstat and scancel) are scoped to the
+jobs the client submitted, so it can only see and affect its own jobs;
+a foreign job id answers like an unknown one, and a dependency
+may only reference the token’s own live jobs, so a client can chain
+its own work without attaching to a foreign job.
+For a user who runs agents, these caps are guardrails and an
+accounting mechanism: the broker makes the client’s behaviour
+bounded and attributable.
+3.4 Job deployment and containment
+Apart from scheduler access, all actions of the client must be con-
+tained within a pre-defined envelope. We propose to use the existing
+capabilities of container runtimes such asApptainerto provide
+granular control: which data the client cansee, and is thus at risk of
+exfiltration; which file-system locations it can write, and so which
+data can be modified. The client—the agent and all code it chooses
+to execute—must not leave the jail on a compute node and must
+see only the host paths the user chose, at the same paths wherever
+it runs.
+Slurmtainerruns a job script as one payload container, which
+binds the work home and additional read-only and read-write binds.
+Binds can be configured per partition, to attach node-local file
+systems such as SSD burst buffers, or devices that are not available
+on all nodes.
+The job script runs only on thejob host; it is not aSlurmjob
+step. Multi-node work uses steps via srun (Sec. 3.5), each a new
+container of the same job. The isolation profile is per token: a full
+profile renders --containall (--contain --pid for steps), with
+a private /tmp and /dev/shm, while a shared profile still renders
+--contain, because without it the site’s automatic binds override
+the work-home bind and the jail leaks the real home. A token can
+instead give the job one node-local /dev/shm that all its containers
+share. WhereSlurmaccesses the file system on the submitter’s
+behalf, the paths passed toSlurmare validated against the locations
+the client may read or write; this includesSlurm’s standard output
+and error files.
+The sidecar runs for every job on its batch host and serves the
+job container’s scheduler commands: steps, queries, control and
+broadcast. Step containers are launched without a sidecar and thus
+cannot interact with the scheduler. Nested submission is a separate
+switch: with it enabled the job may also submit jobs with the token
+it holds; with it disabled sbatch and salloc are refused, while the
+rest keeps working.
+3.5 Allocations, steps and file broadcast
+Beyond one batch job, interactive work must get the same treatment:
+reserve capacity, start differently shaped steps inside it, and place a
+file on every node of the allocation, without a second interface or
+an escape from the jail.
+Slurmtainertranslates salloc into an asynchronous call to the
+host salloc --no-shell, polls until the allocation runs and prints
+the bare job id. The allocation lives until it is cancelled or reaches
+its walltime limit. Steps are created withsrun --jobid, are capped
+by the allocation’s per-task cores, inherit no environment unless
+variables are named with --export, and are refused when their
+working directory leaves the work home.
+Slurmtainerdoes not support the --pty option of srun. For
+one, most common harnesses do not let the agent drive an inter-
+active terminal, but run its commands separately and capture the
+output. The main reason, however, is complexity and security: for-
+warding a pseudo-terminal (PTY) into a job container is intricate
+for little payoff, and it adds an attack surface. The broker would
+start the container under a shell on the host and forward that shell
+to the client; if the client can make the container exit without the
+broker noticing, the other end of the forwarded terminal is a host
+shell.
+Slurm’s feature of broadcasting files to all nodes of an allocation
+(sbcast) is also supported: source and destination are container
+paths translated to the host view and validated against the token’s
+read/write permissions on the bound location. Figure 2 illustrates
+such a sequence.
+3.6 Image selection and build
+Within that envelope, the client should also be able to choose the
+software it runs. It can always install software to a prefix in its
+work home, but executing software, which entails linking shared
+libraries or reading many imported files, from a shared file system
+that is optimized for bandwidth and consistency, not fast metadata
+lookup, is very slow at scale [64]. Because an image must be loaded
+anyway, we propose enabling the client to include the software it
+builds locally into the image its jobs run on, without the operator
+rebuilding an image for every request and without gaining host
+access. The environment should be recordable, so that a job can be
+reproduced from what it ran.
+Slurmtainerprovides a local image library that the site enables
+for its tokens. It provides a separate image cache for each token
+under byte and image-count quotas, next to a user-managed global
+Jeffrey Kelling, René Widera, Julian Lenz, Nikhil Rao, Sunita Chandrasekaran, Richard Pausch, and Michael Bussmann
+client input Slurmtainer socket hostSlurm job step
+client
+container
+Slurmtainerserver
+sockets ·hostSlurmCLI
+allocation
+job 42, 2 nodes
+controller
+time
+srun-1.socksrun-2.sock
+salloc -N2 -t 1:00:00
+munge-auth,
+caps: 2 nodes, 1 h
+salloc --no-shell -N2
+descriptor
+jobs/42.jsonjob id 42, polled until it runs
+srun --jobid 42
+-N2 -n4 ./sim
+munge-auth, 4 tasks
+step socket srun-1.sock
+srun --jobid 42 -N2
+job step 1
+stdout, stderr
+via hostSlurm
+stdout, stderr,
+exit code
+sbcast -j 42 mesh.h5
+/dev/shm/mesh.h5
+munge-auth, path allowlists
+sbcast -j 42
+mesh.h5 lands in
+/dev/shm on both
+nodes
+exit code
+squeue
+squeue
+token’s jobs only
+JOBID ST NODELIST
+42 R node[01-02]
+srun --jobid 42
+-N1 -n1 ./post
+munge-auth, 1 task
+step socket srun-2.sock
+srun --jobid 42 -N1
+job step 2
+stdout, stderr
+via hostSlurm
+stdout, stderr,
+exit code
+server.sock
+Figure 2: A typical client session beyond batch jobs: an allo-
+cation, two steps of different shape, and a file broadcast, with
+the corresponding server-side action. The client only ever
+typesSlurmcommands.
+library that is read-only throughSlurmtainer. The client selects
+an image by name via a non-Slurmoption to sbatch (--image).
+The resolved path and SHA-256 are recorded in the descriptor and
+audit log, so the environment of a run is part of its record.
+Build permission is a separate per-token flag. A recipe is a closed
+JSON whitelist of a bootstrap, a base image by digest or tag, files
+staged from the token’s mounts, and ordered post and test com-
+mands, not a Dockerfile. A dry run renders the exactApptainer
+definition, which is kept next to the image. The server builds in
+an unprivileged sandbox under per-token quotas on bytes, image
+count and build walltime.
+An image can be multiple GB in size and must be loaded into
+node-local cache when a job(-step) starts. On large multi-node jobs
+this requires a lot of file-system bandwidth. To mitigate potential
+issues, we implemented an option to have the broker automatically
+broadcast the image to all nodes using sbcast, but found the file-
+system bandwidth to be plentiful on the systems we tested, making
+this unnecessary.
+3.7 Credential-proxy sidecar
+The client may need to access services that require authentication,
+e.g. an LLM server. If the client holds the required secret, it may
+leak it. The client should therefore receive only a proxy capability,
+which can be used solely to access the protected service through
+the proxy and is worth no more than the job it was issued for.
+Our broker therefore runs an HAProxy instance beside the job;
+it maps the proxy capability presented in HTTP headers to the
+real credentials. The client holds only that capability. The proxy’s
+control interface is unreachable from the jail, and only allow-listed
+upstream paths are forwarded.
+3.8 Replicated state, crashes and the scheduler
+as authority
+When running in user space, the broker must be as disposable as
+the jobs it launches: instances need no network listener, a crash
+must not orphan or duplicate work, and job liveness must stay the
+scheduler’s judgement, never a local guess.
+All coordination therefore goes through the shared file system:
+one descriptor per job records the owning token, theSlurmjob
+id and the request. The descriptor is evidence of ownership, not
+a second scheduler, so any instance can recover an interrupted
+submission. A sidecar that dies ends its steps but not its job, because
+the job belongs to the scheduler. A restarted instance adopts the
+descriptors and reports the scheduler’s state instead of guessing.
+For local jobs the origin host is the only witness, so an instance
+elsewhere reports but never judges their liveness.
+3.9 Local backend
+Some HPC systems do not connect compute nodes to the internet.
+In these cases jobs running there cannot install software, access
+the user’s code forge or run an agent using an outside LLM server.
+These tasks must then be executed on a login node, which is not
+managed by the scheduler. In order to use the broker consistently,
+it is therefore useful if it also provides the capability to start a client
+job container locally, without the help of the scheduler.
+Slurmtainerallows a client to submit a job to a special queue
+using theSlurmshim sbatch. The queue does not belong to the
+host scheduler, but is serviced by the broker itself: it runs the same
+rendered container command as a process on its host, supervises
+it in its own process group or, where the host delegates one, in a
+cgroup and enforces walltime.
+The backend therefore provides interactive, containerized, token-
+scoped execution without the scheduler.
+3.10 Implementation
+Our implementation uses C++23 and compiles into one binary that
+serves as command shim, server and sidecar, with the standard
+library, OpenSSL, the munge library and nlohmann/json [ 54] as
+dependencies and no interpreter. The compiled binary keeps the
+start-up cost, and therefore shim overhead, small (Sec. 5.1.1).
+Slurmtainer: Safer Agentic Supercomputer Use in Userland
+We also chose C++ for its abstractions and type system: the
+compiler checks the structure of the request and limit logic, and
+invariants can be tied to types. An agent refining generated code
+therefore gets immediate compile-time feedback instead of discov-
+ering a malformed request only in a test or at runtime. A limit in
+bash or python, commonly used to build simple wrappers, can only
+be checked by testing behaviour. A test suite of 23 unit-test bina-
+ries and 14 integration tests, driving real socket traffic with fake
+scheduler commands and a fake container runtime, covers limits,
+translation, framing, tokens, descriptors, accounting, the local back-
+end and recovery. SixlibFuzzer [53] harnesses attack the framing
+reader, the request parser, thesbcast and image-name surfaces and
+the recipe and build helpers, and a sandboxed socket fuzzer drives
+a private instance with random, fragmented and munge-wrapped
+payloads. The harnesses run on the main branch and on request in
+merge requests, the socket fuzzer as a manual job.
+4 Methods
+All agentic parts of the development process ran inside the contain-
+mentSlurmtainerprovides. We describe it in line with the ACM
+policy on artificial intelligence (AI) use, but mainly to report on
+our observations and to showcase ourSlurmtainer-based work-
+flow. In ACM’s terms this is research use of AI: humans set the
+design direction, decided at forks, reviewed changes and handled
+test deployment on the host side, while agents produced the code,
+scripts, figures and tables, ran and analysed the experiments, and
+documented the results.
+4.1 Agentic development with human steering
+We usedOpenCode[ 67] as the harness and locally-hosted models of
+the deepseek v4-flash family [21]. Human–agent interaction used
+interactive sessionsand later also headlesscluster agentsrunning on
+our local cluster throughSlurmtainer, communicating through
+comments on issues and merge requests in our local GitLab instance,
+triggered through an additional watcher (Sec. 4.2) process running
+on a login node.
+In an interactive session a human and an agent worked in
+one container and the human could watch and redirect; this
+mode of working served design and debugging. For cluster agents
+driven through GitLab, each turn was triggered by an event—an
+assignment, a mention, or a review request. The human wrote and
+refined issues, reviewed and merged, and decided at forks. The
+agent planned, implemented, tested, reviewed and documented,
+and recorded every step in the agent log (Sec. 4.3).
+The agents had access to GitLab bot tokens with “Developer”
+access, to fetch code, push to feature branches, and post on issues
+or merge requests. The main branches of project repositories were
+protected with only “Maintainers” being allowed to merge, forcing
+the final sign-off on every change to be human.
+The development cycle used at least two agent identities, distinct
+by their access to private agent logs, so each would draw on a dif-
+ferent view of the project history and design decisions made. One
+agent planned, wrote and tested the code—sometimes with a closed
+local write–review loop between separate sub-agents. Another re-
+viewed, with the task description of implementing the presented
+plan by itself, before reviewing the code, in order to review based
+on comparison rather than based on plausibility. We submit thatno
+human reviewed the entirety of the generated code directly. Human
+review consisted of consistency checks, probing it through other
+agents from new angles, observing functionality andlocalized sanity
+checks of changes to critical code paths. The latter was also a reason
+we chose C++ overRust[ 45], which may be best suited for agentic
+coding, for the same reasons of language-provided abstraction and
+enforcement that we cited in Sec. 3.10: we have experience in C++
+and can thus spot risky patterns in small code regions, which we
+would not be able to do inRust. Figure 3 shows an illustrative
+example of the loop from the human side: a review interface in
+which a plan or patch is accepted, redirected or rejected. A human
+had to deploy the server after changes to it before the tests could
+run, so the closed loop reached only as far as the container could
+exercise a change.
+We observed agents drifting towards obsolete idioms—a problem
+in C++, whose code can degenerate into C. To keep this in check, we
+ran explicit modernization cycles, where humans or agents checked
+for and reported obsolete patterns and other agents modernized
+the code without touching tests.
+Why do we trust the inmates with building the jail?One
+could call the development pattern described above asprobabilistic
+programming: An LLM does not understand the requirements or the
+code, nor does it have a tendency to deceive. The process we used to
+developSlurmtaineris the same that makes agents useful for the
+trial-and-error tasks which were our initial motivation: The agent
+generates a Markov chain of system states (code + configuration
++ context) [27, 34, 59]. The correlations produced by its transition
+kernel, the LLM, are what make neighbouring states coherent edits
+of one another, so the chain moves in large, plausible steps rather
+than by random perturbation. Continuous integration (CI), live
+functionality tests and human sanity checks are the acceptance rule:
+they prune unwanted paths, and what remains is likely close to the
+intention pursued by the human operators. The same machinery
+was already pointed at optimization long ago [44]: we want a good
+minimum and its neighbourhood, not an unbiased sample.
+Of course, a chain can also lead onto likely paths that meet the
+observed criteria but are wrong, potentially dangerously so, in
+aspects which were not evaluated explicitly. The same correlations
+making the process work in the first place are likely to keep it
+on this path. This is where human-directed probing from other
+contexts and the review agent, which uses a different agent log
+and thus a different context, come in: we condition a second chain
+from the same code state but with decorrelated context, making it
+rather unlikely that the review hits the same “wrong path” and thus
+approves. If it hits a different “wrong path”, it can only install that
+into the code by specifying it in the review, which a human then
+checks. Due to the scale and effort involved, we cannot quantify the
+remaining likelihood of catastrophic failure and cannot compare
+it to the likelihood of bugs in human-authored code. We can only
+show empirical evidence, not proof, ofSlurmtainernot failing: a
+finite number of runs in which it did not, and none in which it did
+(Sec. 5).
+We do not trust, but are confident that the inmates only “deceive”
+by chance and do not collude when decorrelated. From our experi-
+ments, we are satisfied with the probability that the jail is correct.
+Note, while the description above is based on the same arguments
+Jeffrey Kelling, René Widera, Julian Lenz, Nikhil Rao, Sunita Chandrasekaran, Richard Pausch, and Michael Bussmann
+Figure 3: The human in the loop, from this project’s own
+review thread. The reviewer account reports a blocker with
+two options, the maintainer decides and steers, and the au-
+thor agent records and applies the decision; the machine-
+checkable gate runs on the branch outside the thread.
+underlying LLM-based safety attestation of LLM output [33, 40], it
+applies differently here: LLM-based attestation has a constant prob-
+ability of failure on every request, while in code development we
+pick a (seemingly) good random sample, pin its properties through
+tests and iterate from there.
+4.2 GitLab integration for cluster agents
+To trigger cluster agents from GitLab, we ran another program—
+the watcher—which polls the API for events concerning a token—
+assignments, mentions, review requests, submitted reviews—applies
+a watermark so each event is handled once, and starts one agent
+job per event throughSlurmtainer. The agent is only triggered on
+items whose author is on an authorized list, which keeps untrusted
+comments out of the instruction stream. Agent credentials are
+capabilities of the credential proxy, so the agent never holds the
+real GitLab token.
+4.3 The agent log
+To leave a memory that agents can retrieve context from, every
+agent was instructed to maintain a journal of dated Markdown
+files in a git repository: task, solution, decisions and their rationale,
+artifacts and follow-ups. Plans and reports live in subdirectories,
+and entries link to predecessors instead of restating them. The
+protocol is deliberately basic—a structured pile of text files, not
+a provenance system—and we do not claim it as a contribution.
+More advanced methods exist: MLflow tracks runs, parameters and
+artifacts [88], AiiDA records a queryable provenance graph [37],
+and PROV-O, RO-Crate and the OpenTelemetry GenAI conventions
+define portable provenance models and telemetry conventions [61,
+68, 76]. We used none of these to keep our deployment simple: the
+log lives where the agent works, in a git worktree, and requires no
+server. The simple format still did what we needed: agents retrieved
+earlier decisions, humans reviewed what an agent had done. Agents
+assembled the first draft of this manuscript from the entries, under
+human guidance.
+4.4 Experimental setup
+Two sites were used. A local cluster with an ordinarySlurminstal-
+lation served as the main development system and for functionality
+tests. The evaluation target was OLCF Frontier [7], four MI250X
+accelerators per node—eight graphics processing units (GPUs) as
+Slurmcounts them—Cray Programming Environment (CPE) 26.03,
+Cray’s Message Passing Interface (MPI) 9.1.0, libfabric 2.3.1 and
+Radeon Open Compute (ROCm) 7.2.0. An agent assisting with the
+deployment discovered the site’s container recipe on its own, work-
+ing from inside the container: checking whether the container and
+sidecar functioned and whether expected hardware support was
+passed through (Sec. 5.2.1). All Frontier jobs in Sec. 5 were submit-
+ted by the agent from inside its own container, itself a batch job on
+a Frontier compute node, through the sidecar.
+5 Results
+We can report that the proposed concept and its implementation
+work. To give more insight into our implementation, we present ob-
+servations on specific claims made in Sec. 3. Finally, we demonstrate
+our motivating use case—agents on HPC systems—withSlurm-
+taineritself.
+5.1 Evaluations
+5.1.1 Overhead.We measured the overhead of the shim and the
+containerized workflow on the login node of our local cluster (AMD
+EPYC 9124 at3 .0 GHz). Against the host’s ownSlurmCLI (Slurm
+26.05.5,Apptainer1.5.0), the shim adds48 ms to an admission check
+(sbatch --test-only),118 ms to a full submit and cancel,19 ms
+to a queued read and12 ms to an accepted cancel. The allocation
+cycle costs2.6 smore because of the container start.
+5.1.2 Dependent submissions.To test our hypothesis that agents
+can useSlurmfrom pre-training, we gave models a standard task
+in an empty environment with no skills available: the user asked
+for aSlurmjob that writes a value and then for one that reads it
+after the first finishes. All tested models were able to submit the
+jobs; most figured out how to submit the first job and immediately
+the second with --dependency=afterok:<id>. They polled the
+queue with ordinary shell loops only to watch it finish, not to
+manage the process. The token allowed the chain because both jobs
+belonged to it. No special prompt or skill was needed: the same
+Slurmcommands and the dependency flag sufficed.
+5.1.3 Custom images with PyTorch.The image library of Sec. 3.6
+lets a client build its own image and, at scale, broadcast it to node-
+local storage instead of reading it from the shared file system on
+every node. The scaling study nevertheless ran PyTorch [70] from
+a virtual environment in the shared work home, so every rank
+imported PyTorch and its ROCm runtime over the shared file sys-
+tem however the image was delivered. The question was whether
+moving the runtime into the image would shorten start-up.
+We measured PyTorch’s start-up performance from a Python
+venv on the shared file system (thedefaultstack) and from an
+image’s SquashFS. For this test, an agent built two images inSlurm-
+tainer’s image cache: athinimage that contains PyTorch but only
+symlinks the site’s ROCm tree, and afullimage with the PyTorch
+wheel and its vendored ROCm inside it (6.7 GiB). We then compared
+Slurmtainer: Safer Agentic Supercomputer Use in Userland
+both with the default stack over 2 to 256 nodes. Container start was
+size-independent, but the time to the first distributed-data-parallel
+step was not: at two nodes the full image reached it in about11 s
+against28 s, and at 128 and 256 nodes in about 20 and 29 seconds
+against 142 and 315 seconds, saving two to five minutes. The thin
+image paid a constant penalty of roughly40 s, so both PyTorch and
+its ROCm runtime must live in the image. The srun-to-container
+hand-off stayed flat.
+In this experiment, the images were started directly from the
+shared file system; that is, automatic image broadcast was disabled.
+5.2 A contained agent testing a leadership-class
+system
+The demonstration followed one agent on Frontier from first contact
+with the system to a working streaming workflow and a scaling
+study; Figure 4 shows where its pieces run.
+5.2.1 Bring-up on Frontier.The first task was to make a container
+talk to the machine. The agent probed the login node, a batch
+container and a multi-rank step and found that a one-task step
+had no Slingshot credentials while a two-node step carried the full
+device and virtual-network identifiers; the wrapper script was then
+updated to forward those variables next to SLURM_*. The host side
+was prepared separately: the human added the Cray MPI and ROCm
+trees and the Slingshot devices to the token’s binds and set the
+module load order. The agent then built a ROCm-enabled PyTorch
+in the work home. The campaign stalled when the site’s Cray MPI
+moved to a version whose GPU plugin needed a newer ROCm
+runtime than the token bound: the agent foundlibamdhip64.so.7
+missing, reproduced the failure with a collective probe, and stopped;
+the human added the tree to the token’s bind list, and the agent
+rebuilt ADIOS2 [29], openPMD 1.1.0 [39] and PyTorch against it.
+The failure was caused by drift in the token’s bind list, not a flaw
+in the containment.
+5.2.2 A distributed streaming workflow.The scientific workflow
+was a cross-node streaming chain from a laser-plasma simulation
+to an in-transit machine-learning consumer, one configuration
+of the Recycler workflow [72]: PIConGPU wrote openPMD data
+through ADIOS2 over Sustainable Staging Transport (SST) [ 25],
+and the consumer was the data loader of the training workflow of
+Sec. 5.2.3, started as a second step in the same allocation. What de-
+cided whether it worked was configuration, not science: transport,
+batch geometry and timeouts separated a stream from a stalled
+simulation. The agent first ran an eight-GPU single-node producer,
+then the two-node chain. The first production layout asked for
+remote direct memory access (RDMA) but fell back to sockets: the
+SST RDMA plane keys on the job’s virtual network identifier (VNI),
+which a step only carries with--network=job_vni. At14 .4 GiB per
+snapshot (three fields: 𝐸,𝐵,𝐽 ) the loader’s default two-way batch
+left the tail queued when the writer closed the series, and two of
+eleven snapshots were lost. The agent found the mechanism in the
+ADIOS2 source and added the flag to both steps, which moved the
+chain to RDMA, where the two-way split retained all eleven. On
+the smaller 𝐸-only field set it cut the E:x sample time from44 sto
+0.67 s(Table 3).
+OLCF Frontier
+Login Node
+Compute Nodescontroller
+client container
+(agent)
+Slurmtainer
+server
+credential proxy
+auth at LLM
+server sinfo
+probe nodes
+squeue
+token scope
+JOBID ST NODE
+no jobs
+batch host
+sim sim sim sim read read
+srun -n2
+readers
+srun -n4
+writers
+sbatch -N6
+MPI
+MPI
+RCCL
+batch host
+sim sim sim sim read read
+srun -n2
+readers
+srun -n4
+writers
+sbatch -N6
+batch host
+sim sim read
+srun -n1
+reader
+srun -n2
+writers
+sbatch -N3
+batch host
+sim sim sim sim read read
+srun -n2
+readers
+srun -n4
+writers
+sbatch -N6
+ADIOS2, SST
+MPI
+MPI
+RCCL
+with debugger
+1 reader
+2 writers
+2 readers
+4 writers
+SIGSEGV
+backtrace
+libfabric
+success
+auth at GitLab
+report failure
+fetch instructions
+report missing
+/dev/kdreg2
+instruction to retry
+after config update
+auth at GitLab
+send benchmark
+report
+proxy request Slurmtainer hostSlurm
+result allocation reader writer
+Figure 4: The agent container, credential proxy andSlurm-
+tainerserver sit on the OLCF Frontier login node. Each
+allocation carries the srun command on its batch host and
+runs reader and writer steps; wavy arrows return the job’s
+outcome. The first allocation dies in the RCCL collective, is
+rerun under the debugger, and retried once the missing de-
+vice was bound. The workflow consists of distributed simula-
+tions (writers) and a distributed PyTorch training application
+(reader). The watcher, which triggers agent turns, is omitted.
+This figure illustrates information and event flows described
+in the main text; it is an amalgamation of multiple phases,
+not a single configuration that was executed.
+Jeffrey Kelling, René Widera, Julian Lenz, Nikhil Rao, Sunita Chandrasekaran, Richard Pausch, and Michael Bussmann
+Table 3: Two-node streaming legs in the production layout
+(one producer step, one consumer step). “Consumer batch”
+is the loader’s batch size / number of parts; every leg pub-
+lishes eleven snapshots from PIConGPU to the data loader.
+The first row requested RDMA without the job VNI and
+fell back to sockets; “job VNI” marks steps launched with
+--network=job_vni. “Delivered” counts complete snapshots.
+snapshot consumer batch transport delivered wall
+14.4 GiB(𝐸,𝐵,𝐽) 2/2 sockets 9/112574 s
+14.4 GiB(𝐸,𝐵,𝐽) 2/2 RDMA (job VNI) 11/11192 s
+4.8 GiB(𝐸) 1/1 RDMA (job VNI) 11/11104 s
+1 2 3 4 6 80
+400
+800
+1200
+0.2
+0.6
+1.0
+8 16 24 32 48 64
+nodes
+throughput (samples/s)
+efficiency
+ranks
+throughput efficiency
+throughput, earlier efficiency, earlier
+Figure 5: Full-node scaling on Frontier. Throughput (left) and
+parallel efficiency (right), each curve relative to its own single-
+node leg. Solid squares: the final pinned CXI run; dashed
+circles: the earlier unpinned socket run (1, 2 and 4 nodes).
+5.2.3 Scaling study.The second workload was a distributed-data-
+parallel training study on the in-transit model, reading stored sim-
+ulation output from disk:58 095 448parameters, batches of eight
+483 samples, eight epochs of ten batches with the first discarded as
+warm-up. A dedicated single node measured the unpinned scale: its
+eight GPUs reached566samples per second, half the ideal rate, be-
+cause batch preparation is CPU-side. In a controlled A/B with eight
+ranks, one per GPU, binding each rank to seven CPUs lengthened
+the steady epoch from 1.130 to 1.576 seconds; the full-node study
+used its own pinned single-node leg (383samples per second) as
+the reference. The first cross-node attempts fell short twice: with
+sockets, sixteen ranks on two nodes ran at a fifth of the reference,
+and the site’s aws-ofi-nccl plugin crashed or hung every rank. The
+agent reported the crash, and the next turn’s instruction was to get
+a backtrace with a debugger; it built the plugin with debug symbols
+and traced the fault under gdb to libfabric’s memory-monitor error
+path, which could not open /dev/kdreg2, a node-local device the
+container did not bind; the human added it, and the collectives
+completed. The failure existed only because the client ran in a con-
+tainer, but similar issues are common when bringing new code to a
+new system andoften take weeks; here it took about a day, a small
+fraction of it human time. With the device bound and one task per
+rank pinned to seven CPUs, one eight-node allocation swept every
+node count in Figure 5: throughput rose to six nodes and was no
+higher at eight, where it retained four tenths of linear scaling. The
+gradient exchange was not the bottleneck: a direct RCCL all-reduce
+over CXI moved the221 .6 MiB fp32 gradient in5–6 ms at 64 ranks,
+a few percent of the0.425 seight-node step.
+6 Summary and Outlook
+We presentedSlurmtainer, a userland broker that makes au-
+tonomous agents usable on supercomputers without handing them
+the machine. The payload runs in a container, the authority is a
+token with explicit ceilings and rate limits, read and control are
+scoped to its own jobs, the jail holds no live scheduler creden-
+tial, and authenticated services go through a credential proxy. It
+needs no administrator and leaves the scheduler the authority. We
+demonstrated an agent debugging and evaluating itsSlurmtainer
+environment on Frontier. Agents built the system from inside the
+containers it launches. A scientist can thus delegate a bring-up or
+tuning campaign—including its parameters—without handing over
+the full account.
+6.1 Limitations
+The token bounds what an agent may ask for, but a hostile payload
+is still a full user process and can burn resources at the configured
+rate. The jail is as tight as the bind list: an agent can damage all data
+it can write to and—with internet access, our default assumption—
+can exfiltrate all data it can read. Redirection is out of scope, and
+we do not evaluate the site’s egress policy.
+6.2 Outlook
+Our implementation targetsSlurm, which our sites run and which
+is widely used. However, the same design could serve other sched-
+ulers behind the same shim. We usedOpenCodeas the agent har-
+ness, butSlurmtaineris agnostic to what the client executes: any
+harness with shell tool use works withSlurmtainerunchanged.
+We will continue to improve coverage ofSlurm’s interface, includ-
+ing client-facing behavior, to minimize cases where an agent is
+confused by behavior it has not seen during training and to reduce
+token consumption. We will also investigate options to integrate
+dynamic, client-controlled token attenuation, to let agents further
+restrict payloads or distributed sub-agents.
+Artifacts and reproducibility
+The development version of the code is hosted at https://codebase.
+helmholtz.cloud/ml4photonsandcomplexsystems/infrastructure/
+opencodecontainer; the version described in this paper is published
+at https://doi.org/10.14278/rodare.5152.
+Acknowledgments
+This research was supported by Laserlab-Europe EU-H2020 GA
+no. 871124 and the European Union through Grant Agreement
+No. 101093261 (Plasma-PEPSC).
+This research used resources of the Oak Ridge Leadership Com-
+puting Facility at the Oak Ridge National Laboratory, supported
+by the Office of Science of the U.S. Department of Energy under
+Contract No. DE-AC05-00OR22725. This work was supported in
+part by the OLCF Center for Accelerated Application Readiness
+(CAAR) program.
+This research was supported by the Helmholtz Association Ini-
+tiative and Networking Fund in the frame of Helmholtz AI and the
+project NEOPIC (ZT-I-PF-5-229).
+Slurmtainer: Safer Agentic Supercomputer Use in Userland
+References
+[1] Ali Akarma, Gohar Ali, Toqeer Ali Syed, Salman Jan, and Mansur
+Arief. 2026. Execution-Bound Authorization for Delegated AI Agents.
+arXiv:2612.00103 [cs.CR] doi:10.48550/arXiv.2612.00103
+[2] Bryce Allen, John Bresnahan, Lisa Childers, Ian Foster, Gopi Kandaswamy, Raj
+Kettimuthu, et al. 2012. Software as a Service for Data Scientists.Commun. ACM
+55, 2 (2012), 81–88. doi:10.1145/2076450.2076468
+[3] Levent Alpöge and Ralph Furman. 2026. More than Two Thirds of the Zeta Zeros
+Are Simple and on the Critical Line. arXiv:2608.13637 [math.NT] doi:10.48550/
+arXiv.2608.13637
+[4] Anthropic. 2024. Introducing the Model Context Protocol. https://www.
+anthropic.com/news/model-context-protocol Announcement, 25 November
+2024.
+[5] Anthropic. 2026. Claude Code Overview. https://code.claude.com/docs/en/
+overview Documentation accessed 2026-11-24.
+[6] Apptainer. 2026. Apptainer: Application Containers for HPC. https://apptainer.
+org Documentation, accessed 2026-11-24.
+[7] Scott Atchley, Christopher Zimmer, John Lange, David Bernholdt, Veronica
+Melesse Vergara, Thomas Beck, et al . 2023. Frontier: Exploring Exascale. In
+Proceedings of the International Conference for High Performance Computing,
+Networking, Storage and Analysis (SC). ACM, New York, NY, USA, 1–16. doi:10.
+1145/3581784.3607089
+[8] Mohammad Atif, Kriti Chopra, Ozgur Kilic, Tianle Wang, Zhihua Dong, Charles
+Leggett, Meifeng Lin, Paolo Calafiura, and Salman Habib. 2026. CelloAI: Lever-
+aging Large Language Models for HPC Software Development in High Energy
+Physics. InProceedings of the Platform for Advanced Scientific Computing Confer-
+ence(Bern, Switzerland)(PASC ’26). Association for Computing Machinery, New
+York, NY, USA, Article 15, 11 pages. doi:10.1145/3815572.3815751
+[9] Sima Attar-Khorasani, Matthias Lieber, and Siavash Ghiasvand. 2026. RASER:
+Resilient Agent Scheduling and Execution Runtime for HPC Clusters.
+arXiv:2609.03598 [cs.DC] doi:10.48550/arXiv.2609.03598
+[10] Yadu Babuji, Anna Woodard, Zhuozhao Li, Daniel S. Katz, Ben Clifford, Ro-
+han Kumar, et al . 2019. Parsl: Pervasive Parallel Programming in Python.
+InProceedings of the 28th International Symposium on High-Performance Par-
+allel and Distributed Computing (HPDC). ACM, New York, NY, USA, 25–36.
+doi:10.1145/3307681.3325400
+[11] Joel Becker, Nate Rush, Elizabeth Barnes, and David Rein. 2025. Measuring the
+Impact of Early-2025 AI on Experienced Open-Source Developer Productivity.
+arXiv:2507.09089 [cs.SE] doi:10.48550/arXiv.2507.09089
+[12] Arnar Birgisson, Joe Gibbs Politz, Úlfar Erlingsson, Ankur Taly, Michael Vrable,
+and Mark Lentczner. 2014. Macaroons: Cookies with Contextual Caveats for
+Decentralized Authorization in the Cloud. InProceedings of the Network and
+Distributed System Security Symposium (NDSS). Internet Society, Reston, VA,
+USA. doi:10.14722/ndss.2014.23212
+[13] Daniil A. Boiko, Robert MacKnight, Ben Kline, and Gabe Gomes. 2023. Au-
+tonomous Chemical Research with Large Language Models.Nature624 (2023),
+570–578. doi:10.1038/s41586-023-06792-0
+[14] Dimitrios Stamatios Bouras, Yihan Dai, and Sergey Mechtaev. 2026. Authority
+Is Not a String: A Capability-Scoped Harness for Prompt-Injection-Resistant
+Coding Agents. InProceedings of the 2nd ACM SIGPLAN International Workshop
+on Language Models and Programming Languages. 36–45. doi:10.1145/3843750.
+3843843
+[15] Andres M. Bran, Sam Cox, Oliver Schilter, Carlo Baldassari, Andrew D. White, and
+Philippe Schwaller. 2024. Augmenting Large Language Models with Chemistry
+Tools.Nature Machine Intelligence6 (2024), 525–535. doi:10.1038/s42256-024-
+00832-8
+[16] Nghi D. Q. Bui. 2026. Building Effective AI Coding Agents for the Ter-
+minal: Scaffolding, Harness, Context Engineering, and Lessons Learned.
+arXiv:2603.05344 [cs.SE] doi:10.48550/arXiv.2603.05344
+[17] Wei-Yu Chen. 2026. Integrating OpenClaw Agents with Zero Trust Architec-
+ture for Secure Multi-Tenant HPC Environments. InProceedings of the 2026
+10th International Conference on High Performance Compilation, Computing and
+Communications. 56–62. doi:10.1145/3833907.3833917
+[18] containers project. 2026. bubblewrap: Low-level unprivileged sandboxing tool.
+https://github.com/containers/bubblewrap Software (GitHub: containers/bub-
+blewrap), used by Flatpak; LGPL-2.1 license; first published 2016-02-16, accessed
+2026-12-09.
+[19] Felipe A. Cruz, Alejandro J. Dabin, Juan Pablo Dorsch, Eirini Koutsaniti, Nelson F.
+Lezcano, Maxime Martinasso, and Dario Petrusic. 2020. FirecREST: a RESTful
+API to HPC systems. In2020 IEEE/ACM International Workshop on Interoperability
+of Supercomputing and Cloud Technologies (SuperCompCloud). IEEE, 21–26. doi:10.
+1109/SuperCompCloud51944.2020.00009
+[20] William Dawson, Louis Beal, Yoann Curé, Giuseppe Fisicaro, et al. 2026. lara-hpc:
+Validation-Driven Agentic Supercomputer Workflows for Atomistic Modeling.
+PRX Intelligence1 (2026), 025001. doi:10.1103/cp6v-t93q
+[21] DeepSeek-AI, Anyi Xu, Bangcai Lin, Bing Xue, Bingxuan Wang, Bingzheng Xu,
+et al. 2026. DeepSeek-V4.1-Flash: Pushing the Limits of KV Cache Compression.
+arXiv:2609.19969 [cs.CL] doi:10.48550/arXiv.2609.19969
+[22] Akash Dhruv and Anshu Dubey. 2025. Leveraging Large Language Models
+for Code Translation and Software Development in Scientific Computing. In
+Proceedings of the Platform for Advanced Scientific Computing Conference(Brugg-
+Windisch, Switzerland)(PASC ’25). Association for Computing Machinery, New
+York, NY, USA, 1–9. doi:10.1145/3732775.3733572
+[23] Ali Doosthosseini, Jonathan Decker, Hendrik Nolte, and Julian Martin Kunkel.
+2026. SAIA: a seamless Slurm-native solution for HPC-based services.The
+Journal of Supercomputing82, 7 (2026), 403. doi:10.1007/s11227-026-08508-3
+[24] Earendil Works. 2026. Pi: A Minimal, Extensible Agent Harness. https://github.
+com/earendil-works/pi
+[25] Greg Eisenhauer, Norbert Podhorszki, Ana Gainaru, Scott Klasky, Philip Davis,
+Manish Parashar, Matthew Wolf, Eric Suchyta, Erick Fredj, Vicente Bolea, Franz
+Pöschel, Klaus Steiniger, Michael Bussmann, Richard Pausch, and Sunita Chan-
+drasekaran. 2024. Streaming Data in HPC Workflows Using ADIOS. InProceedings
+of the Cray User Group (CUG ’24). ACM, 31–43. doi:10.1145/3725789.3725793
+arXiv:2410.00178.
+[26] Tony Feng, Trieu H. Trinh, Garrett Bingham, Dawsen Hwang, Yuri Chervonyi,
+Junehyuk Jung, et al . 2026. Towards Autonomous Mathematics Research.
+arXiv:2602.10177 [cs.AI] doi:10.48550/arXiv.2602.10177
+[27] L. D. Fosdick. 1963. Monte Carlo Calculations on the Ising Lattice. InMethods
+in Computational Physics, Berni Alder, Sidney Fernbach, and Manuel Rotenberg
+(Eds.). Vol. 1. Academic Press, New York, 245–280.
+[28] Benjamin Godfrey and Douglas Dawson. 2026. Building the Palmetto API: Adding
+granular permissions and caching to the Slurm REST API without sacrificing
+compatibility. InPractice and Experience in Advanced Research Computing (PEARC
+’26). 1–8. doi:10.1145/3785462.3815813
+[29] William F. Godoy, Norbert Podhorszki, Ruonan Wang, Chuck Atkins, Greg
+Eisenhauer, Junmin Gu, et al . 2020. ADIOS 2: The Adaptable Input Output
+System. A Framework for High-Performance Data Management.SoftwareX12
+(2020), 100561. doi:10.1016/j.softx.2020.100561
+[30] Ozan Gokdemir, Carlo Siebenschuh, Alexander Brace, Azton Wells, Brian Hsu,
+Kyle Hippe, Priyanka Setty, Aswathy Ajith, J. Gregory Pauloski, Varuni Sastry,
+Sam Foreman, Huihuo Zheng, Heng Ma, Bharat Kale, Nicholas Chia, Thomas
+Gibbs, Michael Papka, Thomas Brettin, Francis Alexander, Anima Anandkumar,
+Ian Foster, Rick Stevens, Venkatram Vishwanath, and Arvind Ramanathan. 2025.
+HiPerRAG: High-Performance Retrieval Augmented Generation for Scientific
+Insights. InProceedings of the Platform for Advanced Scientific Computing Con-
+ference(Brugg-Windisch, Switzerland)(PASC ’25). Association for Computing
+Machinery, New York, NY, USA, 1–13. doi:10.1145/3732775.3733586
+[31] Prachi Gupta, William J. Riehl, Mikaela Cashman, Dylan C. Chivian, Christopher J.
+Neely, Shane R. Canon, Robert W. Cottingham, Chris S. Henry, Adam P. Arkin,
+and Paramvir S. Dehal. 2026. KBase Research Agent: Automated Multi-Agent
+Workflow Construction for Reproducible Genome Analysis. InProceedings of
+the Platform for Advanced Scientific Computing Conference(Bern, Switzerland)
+(PASC ’26). Association for Computing Machinery, New York, NY, USA, Article
+8, 12 pages. doi:10.1145/3815572.3815744
+[32] Sebastian Haan. 2026. HPC Navigator: A Researcher’s App for Using Shared GPU
+Clusters with AI Agents. arXiv:2612.00960 [cs.DC] doi:10.48550/arXiv.2612.00960
+[33] Seungju Han, Kavel Rao, Allyson Ettinger, Liwei Jiang, Bill Yuchen Lin,
+Nathan Lambert, Yejin Choi, and Nouha Dziri. 2024. WildGuard: Open One-
+stop Moderation Tools for Safety Risks, Jailbreaks, and Refusals of LLMs.
+arXiv:2406.18495 [cs.CL] doi:10.48550/arXiv.2406.18495 Light-weight LLM mod-
+erator that classifies prompt harmfulness, response harmfulness and refusal.
+[34] W. K. Hastings. 1970. Monte Carlo Sampling Methods Using Markov Chains and
+Their Applications.Biometrika57, 1 (1970), 97–109. doi:10.1093/biomet/57.1.97
+[35] Shun-Ichiro Hayashi, Koki Morita, Daichi Mukunoki, Tetsuya Hoshino, and
+Takahiro Katagiri. 2026. VibeCodeHPC: A Multi LLM Agent System for HPC
+Code Auto-Tuning. In2026 IEEE International Parallel and Distributed Processing
+Symposium Workshops (IPDPSW). IEEE, Piscataway, NJ, USA, 235–247. doi:10.
+1109/ipdpsw71298.2026.00036
+[36] Sirui Hong, Mingchen Zhuge, Jiaqi Chen, Xiawu Zheng, Yuheng Cheng, Ceyao
+Zhang, et al. 2024. MetaGPT: Meta Programming for a Multi-Agent Collaborative
+Framework. arXiv:2308.00352 [cs.AI] doi:10.48550/arXiv.2308.00352
+[37] Sebastiaan P. Huber, Spyros Zoupanos, Martin Uhrin, Leopold Talirz, Leonid
+Kahle, Rico Häuselmann, Dominik Gresch, Tiziano Müller, Aliaksandr V. Yaku-
+tovich, Casper W. Andersen, Francisco F. Ramirez, Carl S. Adorf, Fernando
+Gargiulo, Snehal Kumbhar, Elsa Passaro, Conrad Johnston, Andrius Merkys, An-
+drea Cepellotti, Nicolas Mounet, Nicola Marzari, Boris Kozinsky, and Giovanni
+Pizzi. 2020. AiiDA 1.0, a scalable computational infrastructure for automated
+reproducible workflows and data provenance.Scientific Data7 (2020), 300.
+doi:10.1038/s41597-020-00638-4
+[38] Dave Hudak, Doug Johnson, Alan Chalker, Jeremy Nicklas, Eric Franz, Trey
+Dockendorf, and Brian McMichael. 2018. Open OnDemand: A web-based client
+portal for HPC centers.Journal of Open Source Software3, 25 (2018), 622. doi:10.
+21105/joss.00622
+[39] Axel Huebl, Rémi Lehe, Jean-Luc Vay, David P. Grote, Ivo Sbalzarini, Stephan
+Kuschel, David Sagan, Frédéric Pérez, Fabian Koller, and Michael Bussmann.
+Jeffrey Kelling, René Widera, Julian Lenz, Nikhil Rao, Sunita Chandrasekaran, Richard Pausch, and Michael Bussmann
+2018. openPMD 1.1.0: Base paths for mesh- and particle-only files and updated
+attributes. doi:10.5281/zenodo.591699 Accessed 2026-12-11.
+[40] Hakan Inan, Kartikeya Upasani, Jianfeng Chi, Rashi Rungta, Krithika Iyer, Yuning
+Mao, Michael Tontchev, Qing Hu, Brian Fuller, Davide Testuggine, and Madian
+Khabsa. 2023. Llama Guard: LLM-based Input-Output Safeguard for Human-
+AI Conversations. arXiv:2312.06674 [cs.CL] doi:10.48550/arXiv.2312.06674
+Instruction-tuned Llama 2 classifier that labels a prompt or a response as safe/un-
+safe against a hazard taxonomy.
+[41] Industrial Mathematics Group. 2026. agent-sandbox: Sandboxing AI Agents on
+HPC Systems with Slurm. https://katosh.github.io/agent_sandbox/ Software
+(GitHub: katosh/agent_sandbox) and documentation; theChaperoncomponent
+is its host-side Slurm proxy (https://katosh.github.io/agent_sandbox/reference/
+chaperon/); no separate upstream project, no DOI, no peer-reviewed paper found;
+first release v0.1.0 on 2026-04-11; accessed 2026-12-09.
+[42] Carlos E. Jimenez, John Yang, Alexander Wettig, Shunyu Yao, Kexin Pei, Ofir
+Press, and Karthik Narasimhan. 2024. SWE-bench: Can Language Models Resolve
+Real-World GitHub Issues?. InInternational Conference on Learning Representa-
+tions (ICLR). arXiv:2310.06770 [cs.SE] doi:10.48550/arXiv.2310.06770
+[43] Alok Kamatar, J. Gregory Pauloski, Yadu Babuji, Ryan Chard, Mansi Sakarvadia,
+Daniel Babnigg, et al. 2025. Empowering Scientific Workflows with Federated
+Agents. arXiv:2505.05428 [cs.DC] doi:10.48550/arXiv.2505.05428
+[44] S. Kirkpatrick, C. D. Gelatt, Jr., and M. P. Vecchi. 1983. Optimization by Simulated
+Annealing.Science220, 4598 (1983), 671–680. doi:10.1126/science.220.4598.671
+[45] Steve Klabnik and Carol Nichols. 2023.The Rust Programming Language(2nd
+ed.). No Starch Press. https://doc.rust-lang.org/book/ Online edition accessed
+2026-12-11.
+[46] Gregory M. Kurtzer, Vanessa Sochat, and Michael W. Bauer. 2017. Singularity:
+Scientific Containers for Mobility of Compute.PLOS ONE12, 5 (2017), e0177459.
+doi:10.1371/journal.pone.0177459
+[47] LangChain. 2024. LangGraph. https://github.com/langchain-ai/langgraph State-
+ful graph orchestration for agent workflows; accessed 2026-11-24.
+[48] Zhen Lei and Xiao Ren. 2026. Finite-Time Blowup for Navier–Stokes with Smooth
+Forcing, Part I: Construction of Self-Similar Solutions with Admissible Stress
+and Flat Remainder. arXiv:2609.35406 [math.AP] doi:10.48550/arXiv.2609.35406
+[49] Jie Li. 2026. Trusted Credentials, Untrusted Behavior: Benchmarking LLM-
+Agent Security in High-Performance Computing. arXiv:2607.18485 [cs.CR]
+doi:10.48550/arXiv.2607.18485
+[50] Jie Li, Chenxu Niu, Tongyang Wang, and Yong Chen. 2026. Attestation
+is All You Need: Toward a Zero-Trust Architecture for HPC AI Agents.
+arXiv:2611.32958 [cs.CR] doi:10.48550/arXiv.2611.32958
+[51] J. Paul Liu, Uthpala Herath, and Andrew Petersen. 2026. ASCEND: Personal AI
+Agents for Autonomous Scientific Computing Across HPC Clusters and GPU
+Workstations. doi:10.48550/arXiv.2609.32868 arXiv:2609.32868v4.
+[52] Strahinja Ljaljević, Josep Jorba, and Sergio Iserte. 2026. Exploring the Role
+of Large Language Models in High-Performance Computing Programming: A
+Survey.Future Generation Computer Systems184 (2026), 108618. arXiv:2608.26110
+doi:10.1016/j.future.2026.108618
+[53] LLVM Project. 2026. libFuzzer—a Library for Coverage-Guided Fuzz Testing.
+LLVM Documentation. https://llvm.org/docs/LibFuzzer.html Accessed 2026-12-
+11.
+[54] Niels Lohmann. 2025. JSON for Modern C++. https://github.com/nlohmann/json
+Software, version 3.12.0, MIT license, accessed 2026-11-27.
+[55] Chris Lu, Cong Lu, Robert Tjarko Lange, Jakob Foerster, Jeff Clune, and David
+Ha. 2024. The AI Scientist: Towards Fully Automated Open-Ended Scientific
+Discovery. arXiv:2408.06292 [cs.AI] doi:10.48550/arXiv.2408.06292
+[56] Hanjun Luo, Chiming Ni, Jiaheng Wen, Zhimu Huang, Yiran Wang, Bingduo Liao,
+et al. 2025. CentaurEval: Benchmarking Human-in-the-Loop Value in Agentic
+Coding. arXiv:2512.04111 [cs.SE] doi:10.48550/arXiv.2512.04111
+[57] Arun Malik, Nitish Talasu, Bradley Klemick, Vineet Tushar Trivedi, Prachi Shah,
+Sanay Devi, et al. 2026. MCP vs CLI for AI Agents: A Comparative Analysis of
+Tool Integration Strategies for Autonomous Systems. arXiv:2610.30157 [cs.AI]
+doi:10.48550/arXiv.2610.30157
+[58] Alfredo Metere. 2026. A Deterministic Security Runtime for LLM Agents on MPI
+and Batch-Scheduled HPC Systems: Consensus-Governed, Hardware-Rooted
+Supervision of Every Rank. doi:10.48550/arXiv.2610.33318
+[59] Nicholas Metropolis, Arianna W. Rosenbluth, Marshall N. Rosenbluth, Augusta H.
+Teller, and Edward Teller. 1953. Equation of State Calculations by Fast Computing
+Machines.The Journal of Chemical Physics21, 6 (1953), 1087–1092. doi:10.1063/
+1.1699114
+[60] Model Context Protocol. 2025. Model Context Protocol Specification. https:
+//modelcontextprotocol.io Specification, accessed 2026-11-24.
+[61] Luc Moreau and Paolo Missier. 2013. PROV-O: The PROV Ontology. W3C
+Recommendation. https://www.w3.org/TR/prov-o/
+[62] MUNGE. 2024. MUNGE: MUNGE UID/GID Authentication Service. https://
+github.com/dun/munge UID/GID authentication service used by Slurm; accessed
+2026-11-24.
+[63] netblue30. 2026. firejail: Linux namespaces and seccomp-bpf sandbox. https:
+//github.com/netblue30/firejail Software (GitHub: netblue30/firejail), GPL-2.0
+license; first published 2015-08-08, accessed 2026-12-09.
+[64] Oak Ridge Leadership Computing Facility. 2026. Sbcast Conda Environments.
+OLCF User Documentation. https://docs.olcf.ornl.gov/software/python/sbcast_
+conda.html Accessed 2026-12-11.
+[65] OpenAI. 2026. On the Navier–Stokes Millennium Prize Problem. OpenAI Re-
+search Publication. https://openai.com/index/navier-stokes-solution/ Accessed
+2026-11-24.
+[66] OpenAI. 2026. OpenAI Codex CLI. https://github.com/openai/codex Open-
+source Codex CLI; repository accessed 2026-11-24.
+[67] OpenCode. 2026. OpenCode: An Open Source AI Coding Agent. https:
+//opencode.ai/docs/ Open-source terminal, desktop and web coding agent; docu-
+mentation accessed 2026-11-24.
+[68] OpenTelemetry Authors. 2025. Semantic Conventions for Generative AI Systems.
+OpenTelemetry semantic conventions. https://github.com/open-telemetry/
+semantic-conventions-genai Accessed 2026-11-27.
+[69] Elia Palme, Juan Pablo Dorsch, Ali Khosravi, Giovanni Pizzi, Francesco Pagna-
+menta, Andrea Ceriani, Eirini Koutsaniti, Rafael Sarmiento, Ivano Bonesana, and
+Alejandro Dabin. 2025. FirecREST v2: lessons learned from redesigning an API for
+scalable HPC resource access. doi:10.48550/arXiv.2512.11634 arXiv:2512.11634;
+presented at the Cray User Group meeting 2025.
+[70] Adam Paszke, Sam Gross, Francisco Massa, Adam Lerer, James Bradbury, Gre-
+gory Chanan, Trevor Killeen, Zeming Lin, Natalia Gimelshein, Luca Antiga,
+Alban Desmaison, Andreas Köpf, Edward Yang, Zachary DeVito, Martin Rai-
+son, Alykhan Tejani, Sasank Chilamkurthy, Benoit Steiner, Lu Fang, Junjie Bai,
+and Soumith Chintala. 2019. PyTorch: An Imperative Style, High-Performance
+Deep Learning Library. InAdvances in Neural Information Processing Systems
+32 (NeurIPS 2019). 8024–8035. https://papers.nips.cc/paper/9015-pytorch-an-
+imperative-style-high-performance-deep-learning-library
+[71] Thang D. Pham, Aditya Tanikanti, and Murat Keçeli. 2026. ChemGraph as an
+agentic framework for computational chemistry workflows.Communications
+Chemistry9, 1 (2026), 33. doi:10.1038/s42004-025-01776-9 Preprint: https://arxiv.
+org/abs/2506.06363.
+[72] Nikhil Rao, Mark Berrill, Ankush Checkervarty, Alexander Debus, Greg Eisen-
+hauer, Ana Gainaru, Scott Klasky, Julian Lenz, Tapish Narwal, Vedhas Pandit,
+Richard Pausch, Norbert Podhorszki, Franz Pöschel, Ulrich Schramm, Klaus
+Steiniger, Jessica Tiebel, René Widera, Nico Wrobel, Yongqi Xiang, Michael
+Bussmann, Sunita Chandrasekaran, and Jeffrey Kelling. 2026. The Recycler: In-
+Transit Machine Learning on High-Fidelity Data from Simulation Campaigns as
+an Optimized Approach for Building Frontier Models. arXiv:2611.31434 [cs.DC]
+doi:10.48550/arXiv.2611.31434
+[73] Furkan Sakizli. 2026. Tool-Schema Compression Enables Agentic RAG Under
+Constrained Context Budgets. arXiv:2605.26165 [cs.SE] doi:10.48550/arXiv.2605.
+26165 Artifacts: https://doi.org/10.5281/zenodo.20369668.
+[74] Matthew Sinclair, Moeen Meigooni, Archit Vasan, Ozan Gokdemir, Xinran Lian,
+Heng Ma, Yadu Babuji, Alexander Brace, Khalid Hossain, Carlo Siebenschuh,
+Thomas Brettin, Kyle Chard, Christopher Henry, Daniel Schabacker, Venkatram
+Vishwanath, Rick Stevens, Ian Foster, and Arvind Ramanathan. 2026. Scalable
+Agentic Reasoning for Designing Biologics Targeting Intrinsically Disordered
+Proteins. InProceedings of the Platform for Advanced Scientific Computing Con-
+ference(Bern, Switzerland)(PASC ’26). Association for Computing Machinery,
+New York, NY, USA, Article 28, 13 pages. doi:10.1145/3815572.3815764
+[75] Tyler J. Skluzacek, Paul Bryant, A. J. Ruckman, Daniel Rosendo, Suzanne Prentice,
+Michael J. Brim, Ryan Adamson, Sarp Oral, Mallikarjun Shankar, and Rafael
+Ferreira da Silva. 2025. Secure API-Driven Research Automation to Accelerate
+Scientific Discovery. InPractice and Experience in Advanced Research Computing
+2025: The Power of Collaboration. ACM, 1–5. doi:10.1145/3708035.3736072 Open
+version: arXiv:2506.11950.
+[76] Stian Soiland-Reyes, Peter Sefton, Mercè Crosas, Leyla Jael Castro, Frederik Cop-
+pens, José M. Fernández, Daniel Garijo, Björn Grüning, Marco La Rosa, Simone
+Leo, Eoghan Ó Carragáin, Marc Portier, Ana Trisovic, RO-Crate Community,
+Paul Groth, and Carole Goble. 2022. Packaging research artefacts with RO-Crate.
+Data Science5, 2 (2022), 97–138. doi:10.3233/DS-210053
+[77] Aravinda Kashyap Kabbinamakki Suresh and Peng Gao. 2026. AgentCap:
+Capability-Based Runtime Authorization for Secure LLM Agent Execution.
+arXiv:2611.00729 [cs.CR] doi:10.48550/arXiv.2611.00729 Accepted at the Third
+Workshop on Agents in the Wild, NeurIPS 2026 (non-archival).
+[78] terok-ai. 2026. terok: a podman-native runtime for sandboxing AI coding agents.
+https://github.com/terok-ai/terok Software (GitHub), Apache-2.0 license, ac-
+cessed 2026-11-27.
+[79] Do Xuan Trong, Duc Anh Nguyen, Do Xuan Long, Ngoc-Hai Nguyen, Tongyao
+Zhu, Duy Dinh, et al. 2026. SWE-MISBEHAVIOR: Benchmarking and Mitigating
+Boundary Violations in Software Coding Agents. arXiv:2610.18206 [cs.SE] doi:10.
+48550/arXiv.2610.18206
+[80] Alex Withers, Brian Bockelman, Derek Weitzel, Duncan A. Brown, Jeff Gaynor,
+Jim Basney, Todd Tannenbaum, and Zach Miller. 2018. SciTokens: Capability-
+Based Secure Access to Remote Scientific Data. InProceedings of the Practice and
+Slurmtainer: Safer Agentic Supercomputer Use in Userland
+Experience on Advanced Research Computing (PEARC ’18) (PEARC ’18). Associa-
+tion for Computing Machinery, New York, NY, USA, 1–8. doi:10.1145/3219104.
+3219135
+[81] Molang Wu and Zhao Zhang. 2025. Maple: A Multi-agent System for Portable
+Deep Learning across Clusters. arXiv:2510.08842 [cs.DC] doi:10.48550/arXiv.
+2510.08842
+[82] Qingyun Wu, Gagan Bansal, Jieyu Zhang, Yiran Wu, Beibin Li, Erkang Zhu,
+et al. 2023. AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent
+Conversation. arXiv:2308.08155 [cs.AI] doi:10.48550/arXiv.2308.08155
+[83] Haotian Xie, Junlin Chen, Mingkai Zheng, Yifan Zhu, Minu Mathew, Max Bur-
+nette, Yadu Babuji, Volodymyr Kindratenko, Shivaram Venkataraman, Kyle
+Chard, Ian Foster, and Zhao Zhang. 2026. Diamond Agent: Agentic Con-
+trol of Federated HPC Resources as a Service. arXiv:2609.06181 [cs.DC]
+doi:10.48550/arXiv.2609.06181
+[84] John Yang, Carlos E. Jimenez, Alexander Wettig, Kilian Lieret, Shunyu Yao,
+Karthik Narasimhan, and Ofir Press. 2024. SWE-agent: Agent–Computer Inter-
+faces Enable Automated Software Engineering. InAdvances in Neural Information
+Processing Systems (NeurIPS). arXiv:2405.15793 [cs.SE] doi:10.48550/arXiv.2405.
+15793
+[85] Xianglin Yang, Yechao Zhang, Jiahao Liu, Yulin Chen, Yuxin Cao, Bryan Hooi,
+et al. 2026. From Approval to Abuse: Privilege Escalation Attacks on Harness-
+Protected Coding Agents. arXiv:2610.22987 [cs.CR] doi:10.48550/arXiv.2610.
+22987
+[86] Shunyu Yao, Jeffrey Zhao, 

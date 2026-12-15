@@ -1,0 +1,2540 @@
+BubbleTune: Moving Agent Experience into Weights with Spare Serving Capacity
+https://arxiv.org/abs/2612.21547
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+marginparsep has been altered.
+
+topmargin has been altered.
+
+marginparwidth has been altered.
+
+marginparpush has been altered.
+
+The page layout violates the ICML style.
+
+Please do not change the page layout, or include packages like geometry,
+savetrees, or fullpage, which change it for you.
+
+We’re not able to reliably undo arbitrary changes to the style. Please remove
+the offending package(s), or layout-changing commands and try again.
+
+ 
+
+BubbleTune: Moving Agent Experience into Weights with Spare Serving Capacity
+
+ 
+
+Jianshu She
+ 
+1 
+
+Jiaxuan Chen
+ 
+2 
+
+Anton Egorov
+ 
+1 
+
+Lan Wei
+ 
+1 
+
+Zonghang Li
+ 
+1 
+
+Wenjiao Feng
+ 
+1 
+
+Xiaolong Wu
+ 
+1 
+
+Hong Huang
+ 
+3 
+
+Xue Liu
+ 
+1 
+
+Oana Balmau
+ 
+2 
+
+Qirong Ho
+ 
+1 
+
+†
+†
+footnotetext: 
+1
+Mohamed bin Zayed University of Artificial Intelligence, Abu Dhabi, UAE
+
+2
+McGill University, Montreal, Canada
+
+3
+City University of Hong Kong, Hong Kong.
+Correspondence to: Jianshu She <jianshu.she@mbzuai.ac.ae>.
+ 
+
+Preprint.
+
+Abstract
+
+LLM agents typically store learned experience as text, such as playbooks, skill libraries, or memories, and inject it into subsequent prompts for in-context learning. However, these methods increase prompt lengths by 17K–60K tokens after a few hundred tasks, raising p99 time to first token (TTFT) by up to 10
+. Test-time training can internalize this knowledge, but existing approaches rely on manual offline pipelines and dedicated GPUs, limiting continuous learning and requiring resources beyond those serving the agent. We introduce 
+in-serving distillation
+, which internalizes agent experience within the serving deployment. Our key observation is that agent workloads leave substantial GPU capacity idle (serving bubbles), which can be used to generate, verify, and train on agent trajectories using the same GPUs that serve the agent. We present 
+BubbleTune
+, a serving system that schedules trajectory generation and reflection alongside serving traffic, retains verified trajectories, and fine-tunes a LoRA adapter using otherwise idle GPU capacity. The trained adapter is published directly to the serving slot without restarting the server. On Qwen3-32B with four H200 GPUs, 
+BubbleTune
+ trains on production-replayed agent traffic while meeting latency SLOs. Compared with co-located training, it reduces p99 latency by 2.5–7.1
+; compared with sequential training, it reduces p99 TTFT by 48–88
+ and updates adapters 1.3–1.7
+ faster. Without additional prompt context, the learned adapter achieves 75.2% FiNER accuracy (vs. 72.6% for ACE) and 81.5% on Formula, matching ICL with a 52K-token prompt. On multi-step agent tasks, it improves AppWorld from 27.2% to 33.4% and WebArena-Shopping from 16.3% to 21.8%, recovering 78% and 81% of the gains of ACE and ReasoningBank, respectively.
+
+1 
+Introduction
+
+Figure 1: 
+Agent load leaves the serving GPUs idle. (a) Share of agent time in which the LLM is not running, as reported by TraceLab 
+Zhu et al. (2026)
+ (session time, think time capped at 1 h), AgentSysBench 
+Chang et al. (2026)
+ and PASTE 
+Sui et al. (2026)
+ (task latency, no human). (b) Number of agent sessions a TraceLab developer has open at once, per minute with at least one open session. (c) A local deployment (Qwen3-32B, vLLM, TP=4 on 4
+H200) serving 
+ concurrent agents, each replaying TraceLab sessions for 20 minutes (Appendix 
+A
+): requests in flight, with periods that have no request shaded. (d) Share of time with no request in flight, and SM activity (DCGM SM_ACTIVE) averaged over the whole 20-minute run, for each 
+.
+
+LLM agents are now often deployed as long-running services that see the same tools, environments and kinds of tasks for weeks or months: a coding assistant working in one repository, an analyst answering questions over one company’s filings, or a web agent operating one site.
+In this setting, an agent that does not learn from its own experience keeps repeating the same mistakes.
+A growing line of work therefore lets agents improve from their own trajectories: the agent runs a task, examines what happened, and writes down what worked so that later episodes can use it 
+Shinn et al. (2023)
+; 
+Wang et al. (2023)
+; 
+Zhao et al. (2024)
+; 
+Wang et al. (2024)
+; 
+Suzgun et al. (2025)
+; 
+Ouyang et al. (2025)
+; 
+Zhang et al. (2025)
+.
+
+Most of these systems store experience as natural-language 
+skills
+, such as rules, strategies, or worked examples, and insert them into the prompt of later requests 
+Wang et al. (2023)
+; 
+Suzgun et al. (2025)
+; 
+Zhang et al. (2025)
+; 
+Ouyang et al. (2025)
+; 
+Anthropic (2025)
+; depending on the method, this adds 0.3K tokens per step to 60K tokens per request (Table 
+1
+).
+For example, ACE 
+Zhang et al. (2025)
+ merges the lessons of each task into a 
+playbook
+ of strategies that is inserted into every later prompt, and agent harnesses such as Claude Code load a Markdown skill file into the context whenever a task calls for it 
+Anthropic (2025)
+.
+The alternative is to internalize experience into the model weights, through test-time training (
+Sun et al., 2020
+; 
+Hardt & Sun, 2024
+; 
+Akyürek et al., 2024
+), self-training 
+Zelikman et al. (2022)
+, or context distillation 
+Snell et al. (2022)
+, so that later requests carry no added context.
+The model then applies what it has learned directly, rather than rereading it from the prompt on every request.
+
+Table 
+1
+ places these approaches along four axes: the context they add to every request, whether they train weights, whether training is online, and whether it runs alongside serving.
+Context-based methods add context to every request; weight-based methods add none, but train offline, outside the serving deployment.
+
+Figure 2: 
+In-serving distillation. The same model instance serves agent requests, records their trajectories, and fine-tunes one LoRA adapter on them in the bubbles between requests; the adapter improves bubble by bubble while serving continues.
+
+We propose 
+in-serving distillation
+ (Figure 
+2
+), which combines the strengths of both: while the GPU serves inference, it automatically internalizes the stored experience, such as skills and strategies, into the model’s weights, within the same GPUs.
+This lets every request benefit from agent experience without prompt overhead, while continuously improving the model without offline re-training.
+However, this requires the inference engine to run forward and backward passes on the same weights, while multiplexing user inference and training within the limited compute and memory capacity of the serving GPUs, without compromising serving quality.
+We present 
+BubbleTune
+, a serving system for in-serving distillation. 
+BubbleTune
+ efficiently co-locates forward and backward passes within a single serving instance, reusing the same resident model weights. It combines a high-throughput training path with resource-aware scheduling to share limited GPU compute and memory between inference and training. 
+BubbleTune
+ further introduces an experience pipeline for trajectory collection and sample construction, memory-bounded training for long agent trajectories, and quality-gated adapter deployment.
+Despite operating within the serving budget, the adapters that 
+BubbleTune
+ trains match the accuracy of in-context methods without adding context to requests (§
+4.4
+).
+
+BubbleTune
+ is designed around two observations:
+
+1. Experience in the prompt is paid for on every request.
+
+Methods that store experience in the prompt make the model process it on every request, so prompts and serving costs grow as the agent accumulates experience, and the experience occupies context that the task description, tool outputs, and interaction history need.
+Retrieval 
+Suzgun et al. (2025)
+; 
+Ouyang et al. (2025)
+ and prefix caching 
+Kwon et al. (2023)
+; 
+Zheng et al. (2024)
+ mitigate these costs but do not eliminate them: even with prefix caching, a 30K-token playbook increases the 99th-percentile time-to-first-token (TTFT) by 10
+.
+Section 
+2.2
+ analyzes these costs in memory, latency, and accuracy.
+
+2. Moving skills into weights is offline and manual.
+
+Weight-based methods move experience into model parameters, avoiding the need to include it in every prompt.
+However, they generally treat training as a separate stage from serving.
+Training data must be collected and prepared, the model is fine-tuned on dedicated hardware, and the resulting model or adapter must then be deployed.
+This process either stops serving while training occupies the GPUs or needs additional GPUs to host a second copy of the model, and the model benefits from newly acquired experience only after an explicit pipeline rerun.
+
+In-serving distillation relies on temporal variations in inference demand, which leave GPUs underutilized during periods of low activity. Agent workloads naturally exhibit this characteristic: LLM calls are interleaved with tool execution and user think time, creating opportunities to run training on otherwise idle GPUs.
+
+Opportunity: Agent serving leaves GPUs idle.
+
+Agent sessions alternate between GPU work and waits on tools, code execution, or users 
+Yao et al. (2023)
+; 
+Abhyankar et al. (2024)
+, so the serving GPUs sit idle for much of the time: on a local deployment serving 
+ concurrent agents that replay TraceLab sessions, no request is in flight for 13–76% of the time, and SM activity averages at most 42%, even at 
+ (Figure 
+1
+).
+We call these idle periods 
+Serving Bubbles
+ (§
+2.1
+).
+Existing agent serving systems leave this compute unused 
+Abhyankar et al. (2024)
+; 
+Luo et al. (2025)
+, and co-serving systems that fine-tune in bubbles 
+Oliaro et al. (2024)
+; 
+Chen et al. (2026a)
+ assume that the training data are given rather than produced from the agent’s own experience.
+
+Using serving bubbles for in-serving distillation is hard for three reasons.
+First, inference and training compete for the same GPUs with different deadlines: user requests must meet the SLO, whereas training only needs to keep up with the experience that arrives.
+Second, idle time is fragmented and unpredictable: bubbles range from seconds between tool calls to minutes while a user thinks, and a backward cycle that starts shortly before a burst time-slices against it and stalls decodes.
+Third, agent trajectories are long, so a backward cycle over thousands of tokens takes seconds, longer than the short bubbles within a burst.
+
+BubbleTune
+ addresses these challenges with a producer-consumer design of three components (Figure 
+4
+):
+
+•
+
+Producer: experience distillation inference.
+
+The 
+producer
+ is the engine’s forward pass.
+It serves agent requests and, to distill skills or experiences, runs inference to generate trajectories; the 
+trace collector
+ records each trajectory off the critical path.
+A 
+verifier
+ checks the trajectories: a rule, a test, or an external model behind an API runs on the CPU in parallel with serving, and when the served model itself is the judge, the scheduler admits its judging requests as additional inference.
+Accepted trajectories will enter the 
+sample store pool
+ as training samples.
+
+•
+
+Consumer: LoRA fine-tuning and deployment.
+
+The 
+consumer
+ is the backward pass.
+It draws samples from the sample store and trains a LoRA adapter in the gaps between engine steps.
+Its backward path handles agent-length samples and trains at 5.8K tokens/s, 1.7
+ the baseline co-serving backward and faster than a standalone torchtune trainer.
+The 
+adapter manager
+ hot-swaps the trained adapter into the producer without restarting the engine, so later requests are served without the skills in the prompt.
+Optionally, it evaluates a new adapter before promoting it, and an adapter that performs well can also be merged into the base weights.
+
+•
+
+Bubble-aware scheduler.
+
+The 
+bubble-aware scheduler
+ forecasts bubbles from the state of the agent sessions, serves user inference first, and admits training, and optional distillation inference, into the remaining capacity according to the backlog of the sample store and the latency SLO.
+
+BubbleTune
+ is implemented on vLLM 
+Kwon et al. (2023)
+, on top of a co-serving engine 
+Chen et al. (2026a)
+.
+
+These components keep the loop inside the serving deployment, from served traffic to a deployed adapter, without exporting data, launching a separate training job, or restarting the engine.
+The loop is not tied to one learning method: any method that turns served trajectories into supervised samples for a LoRA adapter, whether it keeps experience as text or trains at test time, can run on 
+BubbleTune
+ without its own training and deployment pipeline.
+
+We evaluate 
+BubbleTune
+ with Qwen3-32B on four H200 GPUs, on ACE’s financial tasks with the timing of real coding-agent sessions from TraceLab 
+Zhu et al. (2026)
+ and on the AppWorld and WebArena agent benchmarks.
+Compared with torchtune next to vLLM on the same GPUs, 
+BubbleTune
+ lowers the p99 request latency by 2.5–7.1
+, meets the SLO for every request, and updates the adapter 1.3–1.7
+ sooner; compared with sequential training, it holds no request and lowers the p99 TTFT by 48–88
+.
+Without added skill context, its adapter matches the accuracy of in-context methods that add tens of thousands of tokens to every request.
+
+This paper makes the following contributions:
+
+•
+
+A characterization of agent serving that motivates in-serving distillation: in-context skills cost memory, latency and accuracy on every request (§
+2.2
+), while the serving GPUs sit idle in serving bubbles because agents wait on tools and users between LLM calls, measured by replaying production coding-agent sessions (§
+2.1
+).
+
+•
+
+BubbleTune
+, an end-to-end system that moves agent experience into model weights online, from served traffic through data generation and training to deployment, by training during the idle periods of the serving GPUs; any skill-distillation or test-time training method that updates a LoRA adapter can run on it (§
+3
+).
+
+•
+
+An evaluation on replayed agent traffic showing that 
+BubbleTune
+ meets the SLO for every request while it trains, unlike colocated and sequential training, and that its adapters, evaluated without added skill context, are competitive with strong in-context baselines (§
+4
+).
+
+2 
+Background and Motivation
+
+2.1 
+Structure of Serving Bubbles
+
+Agents leave the LLM idle.
+
+Across published measurements, the LLM is idle for 45–90% of an agent’s time (Figure 
+1
+a); in production traces, LLM generation occupies only 3.3% of a session’s wall-clock time 
+Zhu et al. (2026)
+.
+Developers often run several agents at once, but these agents overlap their waits only partly.
+
+Two classes of bubbles.
+
+We replay TraceLab sessions 
+Zhu et al. (2026)
+ on a local deployment of Qwen3-32B served by vLLM 
+Kwon et al. (2023)
+ with tensor parallelism across four H200 GPUs. The workload runs for 20 minutes with 
+ concurrent sessions, preserving the recorded inter-request delays and output lengths (Appendix 
+A
+).
+We vary 
+ to examine how concurrency affects GPU utilization. TraceLab developers keep two or more sessions open in 40% of active minutes and three or more in 15% (Figure 
+1
+b).
+The measurements reveal two classes of bubbles.
+
+Inter-burst bubbles
+ are periods with no request in flight; they account for 76% of wall-clock time at 
+ and 13% at 
+ (Figure 
+1
+c).
+
+Intra-burst bubbles
+ occur when the engine is underutilized despite having requests in flight. At 
+, the 99th-percentile number of in-flight requests is 7, despite a KV cache of about 1.8M tokens being able to accommodate about 160 requests of median length. SM activity (DCGM SM_ACTIVE) averages 42% over the whole run (Figure 
+1
+d) and only 46% when restricted to periods with requests in flight.
+Increasing 
+ reduces inter-burst bubbles but does not eliminate either class.
+
+Bubble durations.
+
+Inter-burst bubbles can span many engine iterations: gaps of at least 10 s account for 98% of idle time at 
+ and 55% at 
+.
+The full trace exhibits a similar pattern: 81% of gaps between consecutive LLM calls within a TraceLab session are shorter than 10 s, yet contribute only 2% of total waiting time, whereas gaps of one minute or longer contribute 94% (with think time capped at 1 h).
+Production agent sessions also remain idle for minutes to hours between steps 
+Chang et al. (2026)
+. Meanwhile, aggregate demand exhibits diurnal and weekly periodicity: on a production agent platform with over 10K GPUs, request rates are higher during weekday daytime than at night and on weekends 
+Zheng et al. (2026)
+.
+Together, these observations show that underutilization can arise at multiple time scales, from seconds within a burst to minutes or hours between bursts and longer-term fluctuations in aggregate demand.
+
+Design implications.
+
+For deployments provisioned to meet peak demand under a latency SLO, bubbles are an inherent consequence of fluctuating agent workloads.
+Background work should therefore (i) exploit both idle periods between bursts and residual capacity during bursts, and (ii) yield to online inference at engine-iteration boundaries to avoid increasing user-request latency (§
+3.3
+).
+
+2.2 
+The Cost of Skills in Context
+
+Table 1: 
+Where methods keep agent experience, the context they add to the prompt, whether and when they train weights, and whether training runs alongside serving on the same GPUs. The added context is per request unless marked per agent step (ReasoningBank) or per loaded skill file (Agent Skills); sources differ in model and task. 
+M
+Our measurement with Qwen3-32B; 
+A
+authors’ released runs; 
+R
+reported in published work (A-MEM: as measured by Mem0 
+Chhikara et al. (2025)
+); 
+D
+upper bound from the documentation.
+
+Method
+
+Added
+
+context
+
+Weights
+
+trained
+
+Online /
+
+offline
+
+Trains alongside
+
+serving
+
+Experience in the prompt
+
+ACE 
+Zhang et al. (2025)
+
+17–60K
+M
+
+No
+
+–
+
+–
+
+Dynamic Cheatsheet 
+Suzgun et al. (2025)
+
+8.2K
+A,M
+
+No
+
+–
+
+–
+
+Agent KB 
+Tang et al. (2025)
+
+7K
+R
+
+No
+
+–
+
+–
+
+Agent Skills 
+Anthropic (2025)
+
+5K/skill
+D
+
+No
+
+–
+
+–
+
+A-MEM 
+Xu et al. (2025)
+
+2.5K
+R
+
+No
+
+–
+
+–
+
+ReasoningBank 
+Ouyang et al. (2025)
+
+0.3K/step
+M
+
+No
+
+–
+
+–
+
+Experience in the weights
+
+Patel et al. (2024)
+
+0
+
+Yes
+
+Offline
+
+No
+
+Context distillation 
+Snell et al. (2022)
+
+0
+
+Yes
+
+Offline
+
+No
+
+EPD 
+Gou et al. (2026)
+
+0
+
+Yes
+
+Offline
+
+No
+
+Continual internalization 
+Chen et al. (2026b)
+
+0
+
+Yes
+
+Offline
+
+No
+
+Doc-to-LoRA 
+Charakorn et al. (2026)
+
+0
+
+Yes
+
+Offline
+
+No
+
+LatentSkill 
+Yu et al. (2026)
+
+0
+
+Yes
+
+Offline
+
+No
+
+TLM 
+Hu et al. (2025)
+
+0
+
+Yes
+
+Test time, per batch
+
+No
+
+TTRL 
+Zuo et al. (2025)
+
+0
+
+Yes
+
+Test time, on the test set
+
+No
+
+BubbleTune
+ (Ours)
+
+0
+
+Yes
+
+Online
+
+Yes
+
+Context-based methods keep the weights 
+ fixed and prepend a skill
+context 
+ of 
+ tokens, such as a playbook, retrieved
+memories, or skill files, to every prompt.
+In current agent harnesses such as Claude Code, a skill is a Markdown file with a short description: the harness lists the descriptions in the system prompt and loads a file’s full content into the context when a task calls for it 
+Anthropic (2025)
+.
+Voyager keeps a library of reusable skills 
+Wang et al. (2023)
+, and Dynamic Cheatsheet keeps an evolving sheet of strategies 
+Suzgun et al. (2025)
+.
+Agentic Context Engineering (ACE) 
+Zhang et al. (2025)
+ reflects on each task and merges the lessons into a 
+playbook
+, a list of strategies that is inserted into every later prompt.
+ReasoningBank 
+Ouyang et al. (2025)
+ distills each trajectory, successful or failed, into a few memory items and retrieves those of the most similar past tasks into the prompt of a new one.
+
+Internalization
+ instead
+trains a LoRA adapter 
+ on the agent’s experience and serves
+
+ without 
+. In-context skills
+increase memory and compute costs and can degrade accuracy as 
+ grows
+(Figure 
+3
+).
+
+Memory: skills cap concurrency at tens of requests.
+
+For Qwen3-32B in BF16, the KV cache of one token occupies 256 KiB (keys and values of 64 layers with 8 KV heads of dimension 128), so the 30.1K-token playbook takes 7.36 GiB per request (Figure 
+3
+a).
+A KV pool of about 1.8M tokens on 4
+H200 thus fits only 58 such requests, versus about 2.8K without the playbook.
+Prefix caching 
+Kwon et al. (2023)
+; 
+Zheng et al. (2024)
+ stores 
+ once, but only when all requests share it; per-user or per-task skills cannot be shared.
+
+Inference latency: skills slow down every request.
+
+Prefix caching removes the redundant prefill but not the decode attention over the 
+ cached tokens (Figure 
+3
+b-c).
+With a shared 30.1K-token playbook at 4 rps, the p50 TTFT and TBT rise by 2.8
+ and 1.9
+ over the internalized adapter, and the p99 TTFT rises from 0.09 s to 0.86 s.
+With per-user playbooks, every request prefills its own copy: the engine saturates at 1 rps, the median TTFT reaches 34 s and the p99 99 s, and the median TBT reaches 318 ms, 46
+ that of the internalized adapter.
+
+Figure 3: 
+Serving cost of skills in context (Qwen3-32B, vLLM, TP=4 on 4
+H200, 391-token Formula prompts). 
+Internalized
+: the adapter, no skills. 
+Skills shared
+: every request carries the same 30.1K-token playbook, stored once by prefix caching. 
+Skills per user
+: every request carries its own copy, as with per-user skills; the engine sustains only 1 rps. (a) KV cache per request, (b) TTFT: bars give the p50 and ticks the p99, (c) p50 time between tokens; lower is better in all panels.
+
+Accuracy: skills help only where they apply, but their length hurts
+every input.
+ Long or irrelevant context is known to lower LLM
+accuracy 
+Shi et al. (2023)
+; 
+Liu et al. (2024)
+; 
+Levy et al. (2024)
+. The playbook
+raises accuracy on Formula, the task it was learned on, by 17.5 points, but
+lowers accuracy on FiNER, a related task it was not learned for, by 4.6
+points. As a skill library covers more tasks, the fraction
+relevant to any input shrinks, so the benefit saturates while the cost keeps
+growing: in a longer run, ACE’s FiNER playbook reached about 116K tokens after
+900 training steps and overflowed a 131K-token window. Retrieving
+a subset of skills keeps the context short but makes the gain depend on
+retrieval quality.
+
+Internalization thus replaces a per-request cost with a one-time training
+cost, and serving GPUs already have idle capacity at both time scales
+(§
+2.1
+). 
+BubbleTune
+ spends that capacity on training,
+automatically and within the serving SLO.
+
+2.3 
+Existing Experience Internalization Methods
+
+Test-time training (TTT) updates a model’s parameters using data that becomes available only after deployment (
+Sun et al., 2020
+; 
+Hardt & Sun, 2024
+; 
+Akyürek et al., 2024
+).
+Related work fine-tunes models on their own successful outputs 
+Zelikman et al. (2022)
+ or uses context distillation to train models to reproduce their behavior without the original context 
+Snell et al. (2022)
+.
+Agent skills can be internalized in the same way.
+
+Existing experience internalization methods focus on what to train on, rather than how to perform internalization within a serving deployment (Table 
+1
+).
+
+Typically, experience is exported from serving traces, filtered, used for offline training and evaluation, and then deployed through a separate pipeline that requires operator intervention. This process runs periodically, leaving experience in the prompt until the next update, with its cost paid on every request (§
+2.2
+). Training also commonly uses dedicated GPUs 
+Sheng et al. (2025)
+; 
+Fu et al. (2025)
+, while co-serving systems 
+Oliaro et al. (2024)
+; 
+Chen et al. (2026a)
+ colocate training with inference but leave other stages outside the serving engine.
+
+Motivation: internalize experience in serving bubbles.
+
+The serving GPUs already host the model, observe its trajectories, and apply the resulting adapters. By using idle capacity to generate and verify experience, train LoRA adapters, and deploy them in the serving engine, internalization can proceed incrementally during serving, without a separate offline pipeline. This co-location also allows training to reuse the resident base-model weights and enables newly trained adapters to take effect without reloading the model.
+
+3 
+BubbleTune
+ Design
+
+Figure 4: 
+BubbleTune
+ as a producer-consumer loop. The producer, the engine step, serves agent sessions, and optionally distillation inference with skills in context, and emits trajectories. On the CPU, the trace collector passes them to a verifier (a rule, a test, or a judge model), and accepted trajectories enter the sample store without the skills. The consumer, the backward pass, trains on them in the gaps between engine steps and updates the LoRA slot. The adapter manager deploys the updated weights to the producer. The bubble-aware scheduler decides when each side runs.
+
+3.1 
+Overview
+
+Existing co-serving systems 
+Oliaro et al. (2024)
+; 
+Chen et al. (2026a)
+ provide a mechanism to run LoRA fine-tuning together with inference on the same GPUs, but they cannot be used as-is to internalize experience from agent workloads, for four reasons.
+
+Long contexts:
+ agent trajectories reach 16K tokens, but existing backward passes materialize the attention matrix and the logits and are built for short samples.
+
+Parallel execution:
+ with tensor parallelism, pausing the backward for inference must take effect on all ranks at the same layer, or a collective waits on a paused peer.
+
+A multi-stage pipeline:
+ existing systems train on a fixed dataset given at launch, whereas in-serving distillation produces its training data online from served trajectories.
+
+Uneven load:
+ concurrent agents alternate between bursts of calls and waits on tools and users, so idle time arrives in fragments of seconds to minutes and shifts faster than per-step admission reacts.
+
+BubbleTune
+ addresses them with a producer–consumer loop (Figure 
+4
+) that runs the pipeline inside the engine (§
+3.2
+), a bubble-aware scheduler that also pauses the backward on all ranks together (§
+3.3
+), and a tensor-core backward for agent-length samples (§
+3.4
+).
+
+In the engine, fine-tuning samples ride inference batches, a separate backward process trains the LoRA slot that inference reads, and a linear model predicts the execution time of each engine step,
+
+(1)
+
+over prefill attention work 
+, prefill tokens 
+, fine-tuning tokens 
+, decode batch size 
+ and decode KV tokens 
+.
+
+BubbleTune
+ keeps admission against this model for steps that carry requests and extends it with bubble-aware scheduling (§
+3.3
+), and re-implements the backward for agent-length samples at tensor-core speed (§
+3.4
+).
+
+3.2 
+Experience Distillation Inference
+
+Producer.
+
+Trajectories come from user requests that already carry 
+, which provide experience without additional inference, and, optionally, from distillation requests that replay logged prompts with 
+ in context.
+Distillation requests are ordinary vLLM requests with a tag. They reuse the engine’s batching, paged KV cache, and preemption mechanisms; only the scheduler treats them differently.
+By placing 
+ at the beginning of the prompt, its KV blocks can be prefetched once and shared across requests in a round.
+A trace collector copies each completed trajectory and its token IDs to a CPU-side queue asynchronously, without blocking engine execution.
+
+Verification and sample construction.
+
+A learning method plugs in through three callbacks: a 
+context provider
+ that returns 
+ (e.g., an ACE playbook or ReasoningBank retrieved memories), a 
+verifier
+ (e.g., a rule, test suite, environment reward, or judge model), and a 
+target rewriter
+ that removes references to 
+ from a response.
+Verifiers process trajectories asynchronously.
+For each accepted trajectory, the sample builder re-renders the input without 
+, matching the input the deployed adapter will receive, and rewrites the target as needed.
+It then applies the model’s chat template and an assistant-only loss mask to construct the training sample.
+
+Consumer.
+
+Samples are appended to the sample store between engine steps without restarting the server, and the consumer trains on them in serving bubbles (§
+3.3
+).
+Training only a LoRA adapter suffices even for methods designed around full-parameter updates.
+For Reflection-Enhanced Self-Distillation (RESD) 
+Zhang et al. (2026)
+, a test-time self-distillation method, a LoRA variant recovers 70% of the full-parameter gain on FiNER at the same training budget: +4.5 points (to 43.5%) against +6.4 points (to 46.2%), each over its own base run, with Qwen3-4B (Appendix 
+G
+).
+
+3.3 
+Bubble-Aware Scheduling
+
+The scheduler shares each engine step between inference, which always comes first, and fine-tuning, i.e., sample forwards inside engine steps and backward cycles between them.
+Existing co-serving systems admit fine-tuning myopically: they fill each step up to the SLO of Eq. 
+1
+ and pause a backward cycle only reactively, so a cycle that starts shortly before a burst stalls it.
+
+BubbleTune
+ instead forecasts the length 
+ of the next bubble, the longest time for which no user request arrives with probability at least 
+, from whether each idle session waits on a tool (seconds) or on its user (minutes) and for how long it has waited (Appendix 
+B
+).
+Algorithm 
+1
+ applies this forecast in every engine step.
+In a forecast bubble (lines 4–10), the consumer trains on 
+ tokens, the largest prefix of the activation buffer whose backward time 
+, fitted online, fits in 
+, provided that 
+ reaches a minimum cycle size 
+; optional distillation requests are sized to 
+ in the same way, and steps without inference fill the buffer with fine-tuning forwards.
+When requests are queued (lines 11–13), fine-tuning enters a step only while the predicted step time 
+ meets the SLO and the decode stall it adds in the current time window stays within a budget 
+, which a controller raises only when training falls behind its target turnaround (Eq. 
+4
+).
+A watchdog pauses the backward when an overlapping inference step exceeds 80 ms.
+
+Algorithm 1
+ 
+ Bubble-aware scheduling of one engine step.
+
+1:
+
+              
+              
+             Update session states; every 50 ms, recompute 
+ (Eq. 
+3
+)
+
+2:
+
+              
+              
+             Every window, update the stall budget 
+ (Eq. 
+4
+)
+
+3:
+
+              
+              
+             Form the user-inference batch as vLLM does
+
+4:
+
+              
+              
+             
+if
+ no request is queued  and 
+ 
+then
+
+5:
+
+              
+              
+              
+if
+ distillation is enabled  and the sample store is below its low watermark 
+then
+
+6:
+
+              
+              
+               Issue distillation requests of total predicted time 
+
+7:
+
+              
+              
+              
+else
+ 
+if
+ the backward is idle  and 
+ 
+then
+
+8:
+
+              
+              
+               Train the first 
+ buffered tokens, 
+
+9:
+
+              
+              
+              
+end
+ 
+if
+
+10:
+
+              
+              
+              Fill the buffer with forwards on steps without inference
+
+11:
+
+              
+              
+             
+else
+
+12:
+
+              
+              
+              Admit distillation requests, then fine-tuning chunks while 
+ meets the SLO and the stall stays within 
+
+13:
+
+              
+              
+              Start a backward cycle if the buffer is full or training lags
+
+14:
+
+              
+              
+             
+end
+ 
+if
+
+15:
+
+              
+              
+             Pause the backward on a large prefill or a step over 80 ms
+
+3.4 
+Fast Training on the Serving GPUs
+
+The consumer has to keep up with the producer on GPUs that also serve, and on samples far longer than those prior co-serving systems were built for.
+
+Tensor-core backward.
+
+The baseline co-serving backward keeps the LM head and the attention scores in FP32 for numerical fidelity.
+Profiling a backward cycle shows that these FP32 matrix multiplications bypass the tensor cores and take 78% of the cycle.
+
+BubbleTune
+ executes them on TF32 tensor cores, with FP32 storage and accumulation, and computes the attention backward with a fused scaled-dot-product-attention kernel instead of a per-sample implementation.
+A 64-layer backward cycle shrinks from 4.66 s to 1.45 s, and standalone training reaches 5.8K tokens/s, above the 5.4K tokens/s of torchtune on the same GPUs.
+
+Long agent trajectories.
+
+The baseline backward was built for samples of a few hundred tokens.
+Attention is recomputed and backpropagated in chunks, and the LM head streams over vocabulary chunks, so neither the attention matrix nor the logits tensor is materialized.
+The backward applies the same YaRN RoPE scaling 
+Peng et al. (2024)
+ as the served model, so that gradients are taken under the positional encoding used in serving, and chat samples are rendered with the same template and loss mask as an offline trainer.
+The activation buffer holds up to 16K tokens (about 58 GB per GPU at TP=4), which leaves a KV pool of about 580K tokens and covers every trajectory of the tasks we train on; for TraceLab’s long-horizon coding sessions, whose median step reads 119K tokens 
+Zhu et al. (2026)
+, our replay experiments use their timing with length-scaled contexts (Appendix 
+A
+).
+Further details and the cumulative effect of the optimizations are given in Appendix 
+C
+.
+
+4 
+Evaluation
+
+4.1 
+Setup
+
+Figure 5: 
+BubbleTune
+ vs vLLM + torchtune on the same four GPUs while four fine-tuning rounds are trained. The 
+-axis gives the traffic pattern (§
+4.1
+) and its mean request rate in requests/s; labels give the ratio of vLLM + torchtune to 
+BubbleTune
+. (a, b) Median and p99 request latency, lower is better. (c) SLO attainment: share of requests whose first token arrives within 1 s, higher is better. (d) LoRA update time: time from a round’s data arrival until it is trained into the adapter, lower is better.
+
+Figure 6: 
+BubbleTune
+ vs sequential, TTT-style training, which stops serving while it trains. Top: latency of each request at its arrival time. Bottom: fine-tuning tokens trained. During the shaded rounds, the sequential server holds every arrival, which produces the diagonal bands; labels give the p99 TTFT. 
+BubbleTune
+ trains the same rounds while serving and holds no request.
+
+Hardware and model.
+
+All experiments run on one node with 8
+H200 (141 GB) GPUs.
+
+BubbleTune
+ serves Qwen3-32B 
+Yang et al. (2025)
+ with tensor parallelism 4 on four GPUs.
+A fifth GPU runs accuracy evaluations with stock vLLM 0.31 (TP=1, temperature 0).
+Thinking mode is off, and the model uses YaRN 
+4 RoPE scaling (131K window) so that the skills fit (§
+2.2
+).
+
+Tasks and skills.
+
+We use the finance tasks of ACE 
+Zhang et al. (2025)
+: Formula (financial calculations, 200 test items, exact numeric match) and FiNER (XBRL entity tagging, 441 test items, scored per tag).
+The skills are the playbook that ACE learns for Formula in its offline mode with ground truth: 282 itemized bullets, 30.1K tokens.
+Our reproduction of ACE matches the paper on Formula (86.5% vs. 85.5% reported), so this is a faithful instance of a state-of-the-art learned skill context.
+
+Table 2: 
+Accuracy (%) and serving cost when agent experience is kept in the prompt or, with 
+BubbleTune
+, in the weights (Qwen3-32B). 
+Context
+: tokens each method adds to every request (Formula / FiNER for the finance methods). 
+KV
+: KV cache those tokens occupy per request (256 KiB per token). AppWorld: mean of task and scenario goal completion on the normal and challenge test splits. WebArena: success on 86 shopping tasks from unseen templates. Finance tasks and AppWorld are evaluated at temperature 0 and WebArena at temperature 0.7; the base-model accuracies on Formula and FiNER are means over four runs.
+
+Method
+
+Context
+
+KV (GiB)
+
+Formula
+
+FiNER
+
+AppWorld
+
+WebArena
+
+Experience in the prompt
+
+Base model
+
+0
+
+0
+
+68.9
+
+62.8
+
+27.2
+
+16.3
+
+ICL, window filled
+
+52.2K / 123.5K
+
+12.7 / 30.2
+
+82.0
+
+70.4
+
+–
+
+–
+
+Dynamic Cheatsheet 
+Suzgun et al. (2025)
+, +GT
+
+8.2K
+
+2.0
+
+77.0
+
+58.9
+
+–
+
+–
+
+ACE 
+Zhang et al. (2025)
+, offline + GT
+
+29.7K / 38.9K
+
+7.3 / 9.5
+
+86.5
+
+72.6
+
+35.2
+
+–
+
+ReasoningBank 
+Ouyang et al. (2025)
+
+0.3K/step
+
+0.07/step
+
+–
+
+–
+
+–
+
+23.1
+
+BubbleTune
+: experience in the weights, no added context
+
+BubbleTune
+
+0
+
+0
+
+81.5
+
+75.2
+
+33.4
+
+21.8
+
+Workloads.
+
+The end-to-end runs serve Formula test prompts at a steady 0.5 requests/s while the server generates trajectories with the playbook, trains on them in the bubbles, and exports the adapter.
+The co-serving experiments send ACE Formula and FiNER prompts with the timing of TraceLab coding-agent sessions 
+Zhu et al. (2026)
+, under two traffic patterns.
+
+Steady
+ traffic starts sessions at random times with a constant average rate, giving 1 or 2 requests/s with few idle periods.
+
+Bursty
+ traffic replays TraceLab’s real request timeline in two windows of 24 and 12 hours, compressed into 750 s, at 1.15 and 1.78 requests/s on average.
+In both cases, four fine-tuning rounds of about 230K tokens each arrive at 120, 270, 420 and 570 s.
+The agent-benchmark run serves six concurrent WebArena shopping agents 
+Zhou et al. (2024)
+ for 40 minutes with thinking on; before each task, an agent waits for a user think time drawn from TraceLab (median 76 s).
+Three fine-tuning rounds of about 870K tokens of WebArena trajectories arrive at 300, 900 and 1,500 s (Figure 
+9
+, Appendix 
+D
+).
+
+SLO.
+
+A request meets the latency service-level objective (SLO) if its first token arrives within 1 s of the request’s arrival, including any time the request is held before admission; the end-to-end runs use a stricter 300 ms target.
+The phases of a run and the training recipe are given in Appendix 
+F
+.
+
+Baselines.
+
+We compare 
+BubbleTune
+ with two classes of baselines (Table 
+1
+).
+
+Experience in the prompt
+: the base model serves every request with the ACE playbook in context.
+Against it, we compare memory per request, TTFT and TBT, and task accuracy; the base model without skills gives the lower bound on accuracy.
+
+Experience in the weights, trained outside the serving schedule
+: the adapter is trained on the same samples by a separate training job, either 
+disaggregated
+, offline on dedicated GPUs and deployed afterwards, or 
+colocated
+ on the four serving GPUs, by stopping inference while each round trains (
+sequential
+, as test-time training does when it shares the serving GPUs) or by running torchtune next to vLLM (
+vLLM + torchtune
+).
+Against these, we compare the time until a trained adapter is available, the latency of user requests during training, and the accuracy of the adapter.
+For the disaggregated baseline, this time includes exporting the trajectories, training on the dedicated GPUs and loading the adapter into the serving engine.
+
+4.2 
+Metrics
+
+Serving: 
+ lower is better.
+
+Time to first token (TTFT)
+ and 
+request latency
+ are the times from a request’s arrival to its first and last output token, including any time the request is held before admission; 
+max TBT
+ is the longest gap between two output tokens of a request.
+
+Task latency
+ is the time to complete one agent task, and 
+held requests
+ wait at least 0.5 s before admission.
+We report the median and the 99th percentile (p99); 
+SLO attainment
+ (higher is better) is the fraction of requests that meet the SLO.
+
+Learning.
+
+LoRA update time
+ (lower is better) is the time from the arrival of a fine-tuning round’s data until that data has been trained into the served adapter, i.e., how quickly new experience reaches the model.
+
+Training throughput
+ (higher is better) is the number of fine-tuning tokens trained per second.
+
+Resources and accuracy:
+ higher is better.
+
+SM activity
+ is the fraction of time the GPUs’ streaming multiprocessors have work resident, sampled with DCGM at 1 Hz; at equal latency, higher activity means less idle hardware.
+
+Accuracy
+ is the fraction of held-out items answered correctly without the playbook.
+
+Figure 7: 
+Six WebArena shopping agents served for 40 minutes on the same four GPUs while three fine-tuning rounds are trained. (a-c) 
+BubbleTune
+ vs vLLM + torchtune; labels give the improvement of 
+BubbleTune
+. (a) p99 request latency, lower is better. (b) Requests served in 40 minutes, higher is better. (c) Median time to complete a task, lower is better. (d) 
+BubbleTune
+ vs sequential, TTT-style training. Top: latency of each request at its arrival time. Bottom: fine-tuning tokens trained. Shaded intervals are the rounds of the sequential server, during which it holds every arrival.
+
+4.3 
+Serving While Training
+
+We ask three questions: does 
+BubbleTune
+ serve better than training next to the engine (vLLM + torchtune), what does it cost relative to sequential, TTT-style training, and where do the gains come from.
+
+Versus vLLM + torchtune: 2.5–7.1
+ lower tail latency, 100% SLO attainment, faster updates.
+
+Across the four workloads, 
+BubbleTune
+ lowers the p99 request latency by 2.5–7.1
+, meets the SLO for 100% of requests instead of 54–97%, and updates the LoRA 1.3–1.7
+ sooner (Figure 
+6
+).
+The gap is largest under bursty traffic, where the median request latency also drops by 4.5–6.0
+.
+The separate trainer competes with inference for the GPU during bursts and holds a second copy of the weights; 
+BubbleTune
+ admits fine-tuning work only within the headroom predicted by Eq. 
+1
+ and pauses it when an inference step overruns.
+
+Versus sequential training: no request is held.
+
+A sequential server stops inference for every round and holds all arrivals until the round ends (Figure 
+6
+): its p99 TTFT reaches 27–45 s, and on bursty traffic it holds 73–418 requests per run (Appendix 
+E
+).
+
+BubbleTune
+ holds none: its p99 TTFT is 0.46–0.66 s, 48–88
+ lower, and its p99 request latency is 2.3–4.3
+ lower.
+Training shares the GPUs with inference, yet every round completes before the next one arrives, and a round without concurrent traffic trains as fast as sequentially (39.8 vs. 39.4 s).
+
+On a real agent benchmark: 2.3
+ lower tail latency, 1.7
+ faster tasks.
+
+Figure 
+7
+ repeats the comparison with six WebArena agents, whose requests carry long prompts (11K tokens at the median) and long reasoning outputs.
+Against vLLM + torchtune, 
+BubbleTune
+ lowers the p99 request latency from 82.3 s to 36.3 s (2.3
+), serves 1.2
+ more requests in the same 40 minutes, and lowers the median task time from 75 s to 45 s (1.7
+).
+Against sequential training, 
+BubbleTune
+ holds no request, while the sequential server holds 17 requests during its rounds and reaches a p99 request latency of 171.6 s (4.7
+ higher).
+
+Where the gains come from.
+
+Appendix 
+C
+ adds the optimizations one at a time: the tensor-core backward halves the LoRA update time and trains at 5.8K tokens/s, faster than torchtune’s 5.4K tokens/s on the same GPUs, and the slow-step guard lowers the p99 maximum TBT by 3.7–4.2
+.
+
+Utilization.
+
+At 0.5 requests/s, 
+BubbleTune
+ raises SM activity from 19.2% to 56.0% (2.9
+) while training 526K tokens, and every request still receives its first token within 0.3 s.
+
+4.4 
+Accuracy of Internalized Experience
+
+This section evaluates the adapters that 
+BubbleTune
+ trains, on held-out test items and without any skills in the prompt; it involves no serving metrics.
+All rows use Qwen3-32B and the LoRA recipe of Appendix 
+F
+.
+
+Without added skill context, the adapter outperforms in-context baselines on FiNER and matches ICL on Formula.
+
+Trained by 
+BubbleTune
+ on trajectories selected by difficulty (Appendix 
+F
+), the adapter achieves the highest FiNER accuracy of all methods, 75.2% (Table 
+2
+), above ACE’s 72.6% with a 17–60K-token playbook, ICL’s 70.4% and Dynamic Cheatsheet’s 58.9%.
+On Formula it reaches 81.5%, on par with ICL’s 82.0% with a 52K-token prompt and above Dynamic Cheatsheet’s 77.0%.
+
+Internalization also works on multi-step agent tasks.
+
+On AppWorld, the adapter that 
+BubbleTune
+ trains raises the score from 27.2% to 33.4% (+6.2 points) and recovers 78% of ACE’s gain, without the 11K-token playbook that ACE adds to every prompt.
+On WebArena-Shopping, it raises the success rate from 16.3% to 21.8% (+5.5 points) and recovers 81% of ReasoningBank’s gain, without the memory items that ReasoningBank retrieves into every step.
+Experience internalized in the weights thus carries over from single-step reasoning to agents that act over many steps.
+
+5 
+Conclusion
+
+Agents that learn from experience either pay for it in the prompt on every request or move it into the weights through a separate training pipeline on separate GPUs.
+
+BubbleTune
+ removes this trade-off with in-serving distillation: one model instance serves the agents, verifies their trajectories, and fine-tunes a LoRA adapter on them in the serving bubbles that a bubble-aware scheduler forecasts from the state of agent sessions.
+On replayed agent traffic, 
+BubbleTune
+ meets the latency SLO for every request while it trains, lowers the p99 request latency by 2.5–7.1
+ compared with training next to the inference engine, and holds no request, unlike sequential training.
+On six WebArena agents, it lowers the p99 request latency by 2.3
+ and the median task time by 1.7
+ compared with training next to the inference engine, and its tensor-core backward trains faster than a standalone trainer on the same GPUs.
+Training in the bubbles raises SM activity by 2.9
+, and every request still receives its first token within 0.3 s.
+Its adapters, served without skills in the prompt, match the accuracy of in-context methods on financial and agent benchmarks.
+More broadly, 
+BubbleTune
+ turns experience internalization from an offline job into part of the serving workload: any method that turns served trajectories into supervised samples for a LoRA adapter can run on the GPUs that already serve the agent.
+
+References
+
+Abhyankar et al. (2024)
+
+Abhyankar, R., He, Z., Srivatsa, V., Zhang, H., and Zhang, Y.
+
+InferCept: Efficient intercept support for augmented large language
+model inference.
+
+In 
+International Conference on Machine Learning (ICML)
+, 2024.
+
+Akyürek et al. (2024)
+
+Akyürek, E., Damani, M., Zweiger, A., Qiu, L., Guo, H., Pari, J., Kim, Y.,
+and Andreas, J.
+
+The surprising effectiveness of test-time training for few-shot
+learning.
+
+arXiv preprint arXiv:2411.07279
+, 2024.
+
+Anthropic (2025)
+
+Anthropic.
+
+Equipping agents for the real world with agent skills.
+
+https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills
+,
+2025.
+
+Chang et al. (2026)
+
+Chang, C., Zhou, Y., Fu, K., An, D., Feng, T., Lu, H., Yao, S., Guo, P., Yu,
+Y., Shan, Y., Li, B., Yuan, B., and Wang, W.
+
+From LLM inference to agentic workloads: Characterization and
+implications for serving systems.
+
+arXiv preprint arXiv:2608.15127
+, 2026.
+
+Charakorn et al. (2026)
+
+Charakorn, R., Cetin, E., Uesaka, S., and Lange, R. T.
+
+Doc-to-LoRA: Learning to instantly internalize contexts.
+
+arXiv preprint arXiv:2602.15902
+, 2026.
+
+Chen et al. (2026a)
+
+Chen, J., She, J., Yuan, Y., Ghosh, R., Gupta, K., Ho, Q., Liu, X., and Balmau,
+O.
+
+DeltaServe: Host-agnostic co-serving of inference and fine-tuning
+for LLMs.
+
+arXiv preprint arXiv:2607.28848
+, 2026a.
+
+Chen et al. (2026b)
+
+Chen, J., Yang, W., Fan, S., Nie, W., Sun, C., Zheng, S., Hu, Y., Pan, L.,
+Zeng, K., and Lin, Y.
+
+Rethinking continual experience internalization for self-evolving
+LLM agents.
+
+arXiv preprint arXiv:2606.04703
+, 2026b.
+
+Chhikara et al. (2025)
+
+Chhikara, P., Khant, D., Aryan, S., Singh, T., and Yadav, D.
+
+Mem0: Building production-ready AI agents with scalable long-term
+memory.
+
+arXiv preprint arXiv:2504.19413
+, 2025.
+
+Fu et al. (2025)
+
+Fu, W., Gao, J., Shen, X., Zhu, C., Mei, Z., He, C., Xu, S., Wei, G., Mei, J.,
+Wang, J., Yang, T., Yuan, B., and Wu, Y.
+
+AReaL: A large-scale asynchronous reinforcement learning system for
+language reasoning.
+
+arXiv preprint arXiv:2505.24298
+, 2025.
+
+Gou et al. (2026)
+
+Gou, C., Tu, H., Fang, Y., Cai, J., and Rezatofighi, H.
+
+Sample-efficient learning from agent experience.
+
+arXiv preprint arXiv:2607.21051
+, 2026.
+
+Hardt & Sun (2024)
+
+Hardt, M. and Sun, Y.
+
+Test-time training on nearest neighbors for large language models.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2024.
+
+Hu et al. (2025)
+
+Hu, J., Zhang, Z., Chen, G., Wen, X., Shuai, C., Luo, W., Xiao, B., Li, Y., and
+Tan, M.
+
+Test-time learning for large language models.
+
+arXiv preprint arXiv:2505.20633
+, 2025.
+
+Kwon et al. (2023)
+
+Kwon, W., Li, Z., Zhuang, S., Sheng, Y., Zheng, L., Yu, C. H., Gonzalez, J. E.,
+Zhang, H., and Stoica, I.
+
+Efficient memory management for large language model serving with
+PagedAttention.
+
+In 
+Proceedings of the 29th Symposium on Operating Systems
+Principles (SOSP)
+, 2023.
+
+Levy et al. (2024)
+
+Levy, M., Jacoby, A., and Goldberg, Y.
+
+Same task, more tokens: the impact of input length on the reasoning
+performance of large language models.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association
+for Computational Linguistics (ACL)
+, 2024.
+
+Liu et al. (2024)
+
+Liu, N. F., Lin, K., Hewitt, J., Paranjape, A., Bevilacqua, M., Petroni, F.,
+and Liang, P.
+
+Lost in the middle: How language models use long contexts.
+
+Transactions of the Association for Computational Linguistics
+,
+12, 2024.
+
+Luo et al. (2025)
+
+Luo, M., Shi, X., Cai, C., Zhang, T., Wong, J., Wang, Y., Wang, C., Huang, Y.,
+Chen, Z., Gonzalez, J. E., and Stoica, I.
+
+Autellix: An efficient serving engine for LLM agents as general
+programs.
+
+arXiv preprint arXiv:2502.13965
+, 2025.
+
+Oliaro et al. (2024)
+
+Oliaro, G., Miao, X., Cheng, X., Kada, V., Wu, M., Gao, R., Huang, Y.,
+Delacourt, R., Yang, A., Wang, Y., Unger, C., and Jia, Z.
+
+FlexLLM: Token-level co-serving of LLM inference and finetuning
+with SLO guarantees.
+
+arXiv preprint arXiv:2402.18789
+, 2024.
+
+Ouyang et al. (2025)
+
+Ouyang, S., Yan, J., Hsu, I.-H., Chen, Y., Jiang, K., Wang, Z., Han, R., Le,
+L. T., Daruki, S., Tang, X., Tirumalashetty, V., Lee, G., Rofouei, M., Lin,
+H., Han, J., Lee, C.-Y., and Pfister, T.
+
+ReasoningBank: Scaling agent self-evolving with reasoning memory.
+
+arXiv preprint arXiv:2509.25140
+, 2025.
+
+Patel et al. (2024)
+
+Patel, A., Hofmarcher, M., Leoveanu-Condrei, C., Dinu, M.-C., Callison-Burch,
+C., and Hochreiter, S.
+
+Large language models can self-improve at web agent tasks.
+
+arXiv preprint arXiv:2405.20309
+, 2024.
+
+Peng et al. (2024)
+
+Peng, B., Quesnelle, J., Fan, H., and Shippole, E.
+
+YaRN: Efficient context window extension of large language models.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2024.
+
+Sheng et al. (2025)
+
+Sheng, G., Zhang, C., Ye, Z., Wu, X., Zhang, W., Zhang, R., Peng, Y., Lin, H.,
+and Wu, C.
+
+HybridFlow: A flexible and efficient RLHF framework.
+
+In 
+Proceedings of the Twentieth European Conference on Computer
+Systems (EuroSys)
+, 2025.
+
+Shi et al. (2023)
+
+Shi, F., Chen, X., Misra, K., Scales, N., Dohan, D., Chi, E. H., Schärli,
+N., and Zhou, D.
+
+Large language models can be easily distracted by irrelevant context.
+
+In 
+International Conference on Machine Learning (ICML)
+, 2023.
+
+Shinn et al. (2023)
+
+Shinn, N., Cassano, F., Gopinath, A., Narasimhan, K., and Yao, S.
+
+Reflexion: Language agents with verbal reinforcement learning.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, 2023.
+
+Snell et al. (2022)
+
+Snell, C., Klein, D., and Zhong, R.
+
+Learning by distilling context.
+
+arXiv preprint arXiv:2209.15189
+, 2022.
+
+Sui et al. (2026)
+
+Sui, Y., Zhao, H., Ma, R., He, Z., Wang, H., Li, J., Xu, K., Chen, K., and
+Yang, Y.
+
+Parallelizing tool execution and LLM generation for low-latency
+agent serving.
+
+arXiv preprint arXiv:2603.18897
+, 2026.
+
+Sun et al. (2020)
+
+Sun, Y., Wang, X., Liu, Z., Miller, J., Efros, A. A., and Hardt, M.
+
+Test-time training with self-supervision for generalization under
+distribution shifts.
+
+In 
+International Conference on Machine Learning (ICML)
+, 2020.
+
+Suzgun et al. (2025)
+
+Suzgun, M., Yuksekgonul, M., Bianchi, F., Jurafsky, D., and Zou, J.
+
+Dynamic cheatsheet: Test-time learning with adaptive memory.
+
+arXiv preprint arXiv:2504.07952
+, 2025.
+
+Tang et al. (2025)
+
+Tang, X., Qin, T., Peng, T., Zhou, Z., Shao, D., Du, T., Wei, X., Xia, P., Wu,
+F., Zhu, H., Zhang, G., Liu, J., Wang, X., Hong, S., Wu, C., Cheng, H., Wang,
+C., and Zhou, W.
+
+Agent KB: Leveraging cross-domain experience for agentic problem
+solving.
+
+arXiv preprint arXiv:2507.06229
+, 2025.
+
+Wang et al. (2023)
+
+Wang, G., Xie, Y., Jiang, Y., Mandlekar, A., Xiao, C., Zhu, Y., Fan, L., and
+Anandkumar, A.
+
+Voyager: An open-ended embodied agent with large language models.
+
+arXiv preprint arXiv:2305.16291
+, 2023.
+
+Wang et al. (2024)
+
+Wang, Z. Z., Mao, J., Fried, D., and Neubig, G.
+
+Agent workflow memory.
+
+arXiv preprint arXiv:2409.07429
+, 2024.
+
+Xu et al. (2025)
+
+Xu, W., Liang, Z., Mei, K., Gao, H., Tan, J., and Zhang, Y.
+
+A-MEM: Agentic memory for LLM agents.
+
+arXiv preprint arXiv:2502.12110
+, 2025.
+
+Yang et al. (2025)
+
+Yang, A., Li, A., Yang, B., Zhang, B., Hui, B., Zheng, B., Yu, B., Gao, C.,
+Huang, C., Lv, C., Zheng, C., Liu, D., Zhou, F., Huang, F., Hu, F., Ge, H.,
+Wei, H., Lin, H., Tang, J., Yang, J., Tu, J., Zhang, J., Yang, J., Yang, J.,
+Zhou, J., Zhou, J., Lin, J., Dang, K., Bao, K., Yang, K., Yu, L., Deng, L.,
+Li, M., Xue, M., Li, M., Zhang, P., Wang, P., Zhu, Q., Men, R., Gao, R., Liu,
+S., Luo, S., Li, T., Tang, T., Yin, W., Ren, X., Wang, X., Zhang, X., Ren,
+X., Fan, Y., Su, Y., Zhang, Y., Zhang, Y., Wan, Y., Liu, Y., Wang, Z., Cui,
+Z., Zhang, Z., Zhou, Z., and Qiu, Z.
+
+Qwen3 technical report.
+
+arXiv preprint arXiv:2505.09388
+, 2025.
+
+Yao et al. (2023)
+
+Yao, S., Zhao, J., Yu, D., Du, N., Shafran, I., Narasimhan, K., and Cao, Y.
+
+ReAct: Synergizing reasoning and acting in language models.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2023.
+
+Yu et al. (2026)
+
+Yu, A., Zhou, C., Xu, T., Guo, Z., Shan, R., Fu, Z., Wang, J., Liu, W., Yu, Y.,
+Zhang, W., and Lin, J.
+
+LatentSkill: From in-context textual skills to in-weight latent
+skills for LLM agents.
+
+arXiv preprint arXiv:2606.06087
+, 2026.
+
+Zelikman et al. (2022)
+
+Zelikman, E., Wu, Y., Mu, J., and Goodman, N.
+
+STaR: Bootstrapping reasoning with reasoning.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, 2022.
+
+Zhang et al. (2025)
+
+Zhang, Q., Hu, C., Upasani, S., Ma, B., Hong, F., Kamanuru, V., Rainton, J.,
+Wu, C., Ji, M., Li, H., Thakker, U., Zou, J., and Olukotun, K.
+
+Agentic context engineering: Evolving contexts for self-improving
+language models.
+
+arXiv preprint arXiv:2510.04618
+, 2025.
+
+Zhang et al. (2026)
+
+Zhang, Y., Li, S., Yu, C., Lu, Q., Jin, S., Dong, C., Liu, H., Hong, I., Li,
+X., Shi, Z., Yin, B., and Shang, J.
+
+Learning with rare success but rich feedback via reflection-enhanced
+self-distillation.
+
+arXiv preprint arXiv:2605.12741
+, 2026.
+
+URL 
+https://arxiv.org/abs/2605.12741v1
+.
+
+Zhao et al. (2024)
+
+Zhao, A., Huang, D., Xu, Q., Lin, M., Liu, Y.-J., and Huang, G.
+
+ExpeL: LLM agents are experiential learners.
+
+In 
+AAAI Conference on Artificial Intelligence
+, 2024.
+
+Zheng et al. (2024)
+
+Zheng, L., Yin, L., Xie, Z., Sun, C., Huang, J., Yu, C. H., Cao, S., Kozyrakis,
+C., Stoica, I., Gonzalez, J. E., Barrett, C., and Sheng, Y.
+
+SGLang: Efficient execution of structured language model programs.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, 2024.
+
+Zheng et al. (2026)
+
+Zheng, Y., Jiang, J., Zhu, D., Tan, Z., Tian, Y., Wang, T., and Yu, M.
+
+Semantics, workflows, and infrastructure: Understanding agent serving
+at production scale.
+
+arXiv preprint arXiv:2609.34432
+, 2026.
+
+Zhou et al. (2024)
+
+Zhou, S., Xu, F. F., Zhu, H., Zhou, X., Lo, R., Sridhar, A., Cheng, X., Ou, T.,
+Bisk, Y., Fried, D., Alon, U., and Neubig, G.
+
+Webarena: A realistic web environment for building autonomous agents.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2024.
+
+Zhu et al. (2026)
+
+Zhu, K., Jacob, M., Ma, C., Pan, Y., Wang, S., Krishnamurthy, A., and Kasikci,
+B.
+
+TraceLab: Characterizing coding agent workloads for LLM serving.
+
+arXiv preprint arXiv:2606.30560
+, 2026.
+
+Zuo et al. (2025)
+
+Zuo, Y., Zhang, K., Sheng, L., Qu, S., Cui, G., Zhu, X., Li, H., Zhang, Y.,
+Long, X., Hua, E., Qi, B., Sun, Y., Ma, Z., Yuan, L., Ding, N., and Zhou, B.
+
+TTRL: Test-time reinforcement learning.
+
+arXiv preprint arXiv:2504.16084
+, 2025.
+
+AI Usage Disclosure
+
+We used AI assistants in four parts of this work.
+
+Writing:
+ polishing the grammar and wording of drafts written by the authors, tightening paragraphs, and formatting tables, figures, and 
+L
+a
+T
+e
+X
+ source.
+
+Experiments:
+ launching and monitoring the experiment scripts that the authors specified, collecting logs, computing the reported metrics from them, and producing plots.
+
+Search:
+ finding related work and locating files, logs, and results in our code base and experiment directories.
+
+System implementation:
+ implementing some modifications to the low-level system design, such as parts of the scheduling and backward paths, under the authors’ direction and with tests.
+The authors designed the system and the experiments, reviewed all AI-assisted text, code, and results, checked the reported numbers against the experiment logs, and take full responsibility for the content of this paper.
+
+Appendix A 
+Replaying TraceLab Sessions
+
+Workload.
+
+We take the Claude Code sessions of TraceLab v0.0.1 
+Zhu et al. (2026)
+ that start with a user message (2,616 sessions) and keep at most the first 4 tasks and 80 LLM calls of each.
+Each of the 
+ agents draws a fixed random sequence of these sessions and replays them back to back, so it stays busy for the whole run.
+Agent 
+ uses the same sequence for every 
+, so each load contains the smaller ones.
+
+One call.
+
+The replay is closed-loop: an agent issues its next call only after the previous response has arrived and the recorded gap has passed.
+The gap is the recorded tool latency for a call that follows a tool result, and the recorded think time for a call that starts a new user turn, each capped at 5 min.
+The prompt is the session’s full context: a 2K-token system block shared by all sessions, the session’s initial context, all earlier inputs and outputs, and the call’s new input.
+Because TraceLab contexts (median 119K tokens) do not fit our 40K-token window, we scale the initial context and the new input of every call by 1/8, which gives median prompts of 11K–18K tokens.
+The output length is forced to the recorded one (
+min_tokens
+ 
+ 
+max_tokens
+, 
+ignore_eos
+, at most 4,096), and the output is appended to the context of the next call.
+When the context exceeds 36,864 tokens it is compacted to the system block plus 4K tokens, as Claude Code compacts long sessions.
+TraceLab records lengths and timing but not text, so token ids are synthetic; compute, KV-cache use and prefix-cache reuse depend only on lengths and on which tokens repeat, which the replay preserves.
+
+Server and measurement.
+
+Qwen3-32B runs on stock vLLM with tensor parallelism over four H200 GPUs, prefix caching, and a 40,960-token window.
+The 
+ agents start within the first 10 s, and no call starts after 20 minutes.
+We sample the number of requests in flight and DCGM SM_ACTIVE once per second.
+
+Appendix B 
+Bubble-Aware Scheduling
+
+This appendix details the components of Algorithm 
+1
+.
+
+Bubble forecast.
+
+Agent traffic is bursty but structured: a session alternates between LLM calls and tool executions until it returns a final answer, after which it waits for the user (§
+2.1
+).
+
+BubbleTune
+ identifies a session by an optional session header or by the hash of its first prefix-cache blocks.
+For each idle session 
+, it tracks the time 
+ since the last response and whether that response ended in a tool call or a final answer.
+It maintains two gap distributions, 
+ (seconds) and 
+ (minutes), learned online and seeded from the trace; when the response kind is unknown, it uses their mixture with a posterior weight that is updated as 
+ grows.
+Session 
+ sends no request within the next 
+ seconds with the conditional survival probability 
+.
+With new sessions arriving at an estimated rate 
+, the probability that no request arrives within 
+ is
+
+(2)
+
+Let 
+ be the remaining busy time of the in-flight requests, estimated from each session’s mean output length.
+The forecast bubble length at confidence 
+ is
+
+(3)
+
+and 
+ while requests are queued.
+Because 
+ is monotone, 
+ is found by binary search; the forecast is recomputed every 50 ms and on every arrival or completion, which takes microseconds for hundreds of sessions.
+
+Bubble-sized backward cycles.
+
+A backward cycle over 
+ buffered tokens takes 
+ on an otherwise idle GPU and 
+ when it shares the GPU with 
+ decoding requests; 
+, 
+ and 
+ are fitted online from the backward log.
+When an idle bubble opens, the scheduler starts a cycle on the largest buffer prefix that the bubble can complete, 
+, provided that 
+, and leaves the remaining tokens for the next cycle.
+If the bubble is shorter, the scheduler keeps filling the buffer unless training is behind schedule.
+While inference runs, a cycle starts only when the buffer is full or training is behind schedule.
+
+Bubble-sized distillation inference.
+
+Optional distillation requests are scheduled with the same forecast.
+The generator issues a distillation request only when its predicted GPU time, the prefill of its prompt plus the decode of its expected output length, fits within 
+, and it issues requests into a bubble until their total predicted time reaches 
+.
+When distillation is enabled, the backlog of the sample store decides whether distillation or fine-tuning receives a bubble.
+A user request preempts in-flight distillation requests; because their skill prefix remains in the prefix cache, resuming them recomputes only their task tokens.
+
+Bubble-aligned forward fill.
+
+If a bubble is forecast to open within the next step and the buffer is not full, fine-tuning forwards wait for it.
+A forward on a step without inference fills the buffer without delaying any request, whereas a forward on an inference step stalls the decodes of that step.
+The stall of mixed steps is charged against the budget 
+ of the slack controller; steps without inference are free.
+
+Slack controller.
+
+Per-step admission control admits fine-tuning against the per-step budget of Eq. 
+1
+ only, so a sequence of individually admissible steps can still add up to a long decode stall.
+
+BubbleTune
+ adds a budget 
+ on the extra time that fine-tuning may add to decode-carrying steps per time window (Appendix 
+C
+) and treats it as a dual variable, updated once per window 
+:
+
+(4)
+
+where 
+ is the amount by which the age of the oldest untrained round exceeds the target turnaround 
+, 
+ is the fraction of requests in the window that violated an SLO, and 
+ is the tolerated violation rate.
+The same multiplier scales the TTFT and TBT margins used by admission.
+When bubbles suffice, training keeps up, 
+, and 
+ decays to zero, so fine-tuning uses bubbles only.
+When they do not, 
+ grows until training keeps up or the violation rate reaches 
+.
+The forecast acts as a lookahead: the controller subtracts the GPU time of a forecast bubble from 
+, so that it does not spend SLO headroom on work that the bubble will absorb.
+
+Chunked fine-tuning samples.
+
+A sample of 
+ tokens adds 
+ to the duration of the step that carries it (Eq. 
+1
+), so a single 7K-token agent trajectory exceeds any TBT budget.
+
+BubbleTune
+ splits such a sample into chunks of 
+ tokens, where 
+ is the remaining slack of the step, and prefills one chunk per step.
+The sample retains its KV cache across chunks, and each chunk writes its activations at its offset in the buffer, so the backward pass sees the same rows as for an unchunked sample.
+
+Reactive guard.
+
+The forecast and Eq. 
+1
+ are predictions, and the interference between the inference and backward processes on a time-sliced GPU is not predictable.
+A watchdog therefore records a CUDA event for every inference step issued during a backward cycle and pauses the backward when the oldest such step has not completed after 80 ms.
+The pause takes effect on all tensor-parallel ranks at the same layer boundary, so that no collective waits on a paused peer.
+
+Long samples.
+
+A sample longer than the backward batch is admitted only alone, so a single 16K-token trajectory never shares the activation buffer with other samples.
+
+Relation to per-step admission.
+
+With 
+, so that 
+ and no bubble is forecast, a fixed stall budget (
+) and no chunking (
+), the policy reduces to per-step admission control, so each component can be ablated separately.
+
+Appendix C 
+Optimizations of the Co-Serving Path
+
+All numbers in this appendix are from Qwen3-32B with tensor parallelism over four H200 GPUs, serving mixed ACE Formula and FiNER traffic with TraceLab session timing at 1 and 2 rps while four fine-tuning rounds of about 230K tokens each are trained.
+
+Figure 8: 
+Contribution of each optimization, added one at a time, on the steady traffic of Figure 
+6
+ at 1 and 2 requests/s. Dashed lines: sequential training with the tensor-core backward (orange) and vLLM + torchtune (green), averaged over the two rates. (d) Standalone training throughput on the four GPUs: the baseline co-serving backward, torchtune, and 
+BubbleTune
+’s tensor-core backward.
+
+Cumulative effect.
+
+Table 
+3
+ and Figure 
+8
+ add the optimizations one at a time.
+
+LoRA update time
+ is the time from the arrival of a round’s samples to the end of its training.
+Compared with vLLM and torchtune on the same GPUs, rounds complete 21–32% sooner, and the p99 request latency and p99 TTFT are 2.5–2.8
+ and 3.4–4.1
+ lower.
+
+Table 3: 
+Cumulative effect of the co-serving optimizations (1 rps / 2 rps). The last row is a reference.
+
+LoRA update
+
+Request
+
+TTFT
+
+Max-TBT
+
+time (s)
+
+p99 (s)
+
+p99 (ms)
+
+p99 (ms)
+
+Co-serving baseline
+
+302 / 191
+
+11.9 / 13.9
+
+605 / 967
+
+1081 / 1177
+
++ Pause policy and stall budget
+
+176 / 166
+
+14.8 / 19.6
+
+1959 / 2446
+
+1190 / 1185
+
++ Looser SLO
+†
+
+134 / 131
+
+15.7 / 19.5
+
+1091 / 1354
+
+1174 / 1262
+
++ Tensor-core backward
+
+74 / 71
+
+13.3 / 17.5
+
+819 / 1114
+
+1079 / 1517
+
++ Slow-step guard
+
+88 / 82
+
+9.5 / 10.8
+
+472 / 461
+
+294 / 364
+
+vLLM + torchtune
+
+112 / 121
+
+23.5 / 29.9
+
+1618 / 1906
+
+1191 / 1191
+
+†
+TTFT 1 s and max TBT 0.3 s; a parameter choice, not an optimization.
+
+Pause policy and stall budget.
+
+Pausing the backward for every inference step starves training, because agent traffic consists mostly of short decodes and an inference step is almost always in flight; never pausing it lets long prefills time-slice against the backward.
+The backward therefore yields the GPU only to prefills of at least 4,096 tokens.
+In addition, a sliding-window budget bounds the extra time that fine-tuning adds to decode-carrying steps, at most 0.5 s per 2 s, which complements the per-step TBT check with an average one.
+This reduces the LoRA update time from 302 s to 176 s at 1 rps.
+
+Slow-step guard.
+
+While the backward runs, decode steps take 20 ms at the median, but about 0.5% of them stall for 0.3–1.2 s while the step-time model predicts 9 ms, and dozens of requests share each stall.
+The cause is time-slicing of the GPU between the inference and backward processes, which no feature of Eq. 
+1
+ captures; NVIDIA MPS would partition the GPU, but returned incorrect BF16 GEMM results with SM limits and deadlocked without them on our software stack.
+The guard (§
+3.3
+) eliminates decode steps longer than 0.3 s (45 before, none after), lowers the max-TBT p99 from 1,079 to 294 ms and the TTFT p99 by 42–59%.
+
+Tensor-core backward.
+
+The TF32 path keeps FP32 storage and accumulation for the LM head and the attention scores, and only the matrix multiplications run on tensor cores.
+On one tensor-parallel rank, a 64-layer cycle takes 1.45 s instead of 4.66 s.
+It reduces the LoRA update time from 134 s to 74 s at 1 rps.
+
+Agent-length samples.
+
+Rendering was verified token for token against the offline trainer on real samples of each task.
+
+Appendix D 
+Workload Traces
+
+Figure 
+9
+ shows the request arrivals of the five serving-while-training workloads of §
+4.3
+ and the times at which the data of each fine-tuning round arrives.
+Steady traffic keeps requests arriving throughout the run, bursty traffic alternates bursts of more than 10 requests/s with long periods without requests, and the WebArena agents issue 0.1–0.3 requests/s with user think time between tasks.
+All systems compared on a workload receive the same arrivals.
+
+Figure 9: 
+Request arrivals of the serving-while-training workloads. (a, b) Steady traffic and (c, d) bursty traffic of ACE Formula and FiNER prompts with the timing of TraceLab coding-agent sessions, 750 s each, with four fine-tuning rounds. (e) Six WebArena shopping agents, 2,400 s, with three fine-tuning rounds. Bars: requests per second in 10 s bins (30 s for WebArena). Dashed lines: arrival of a round’s fine-tuning data.
+
+Appendix E 
+Results on Bursty Traffic
+
+Table 
+4
+ summarizes the tail latency and LoRA update time of the trace-replay experiment of §
+4.3
+.
+
+Table 4: 
+Bursty traffic. TTFT includes the time a request is held. Best value per window in bold.
+
+Held
+
+Request
+
+TTFT
+
+Max-TBT
+
+LoRA update
+
+requests
+
+p99 (s)
+
+p99 (s)
+
+p99 (ms)
+
+time (s)
+
+Bursty, 1.15 requests/s
+
+Sequential
+
+73
+
+29.3
+
+26.9
+
+282
+
+40.5
+
+vLLM + torchtune
+
+0
+
+78.6
+
+3.78
+
+1,962
+
+93.4
+
+BubbleTune
+
+0
+
+12.7
+
+0.56
+
+331
+
+55.1
+
+Bursty, 1.78 requests/s
+
+Sequential
+
+418
+
+49.4
+
+44.8
+
+576
+
+42.6
+
+vLLM + torchtune
+
+0
+
+130.6
+
+4.07
+
+1,884
+
+104.8
+
+BubbleTune
+
+0
+
+18.3
+
+0.66
+
+506
+
+60.7
+
+Appendix F 
+Experimental Details
+
+Phases of an end-to-end run.
+
+Each end-to-end run starts 
+BubbleTune
+ with an empty sample store and proceeds in four phases.
+
+A
+ serves Formula test prompts without the playbook as Poisson traffic at 0.5 requests/s; this is the inference-only baseline.
+
+B
+ issues distillation inference: 500 Formula training prompts with the playbook in context, 16 at a time.
+The verified responses are converted to samples and ingested (§
+3.2
+).
+
+C
+ replays the traffic of phase A while the adapter trains in its gaps.
+
+D
+ evaluates the exported adapter.
+
+Training recipe.
+
+The adapter is a LoRA on the 
+ projections (rank 16, 
+, zero-initialized 
+), trained for 2 epochs at a constant learning rate of 
+, with 16K tokens per optimizer step and loss on assistant tokens only.
+
+Admission targets.
+
+The scheduler admits fine-tuning work against per-step targets derived from Eq. 
+1
+.
+In the end-to-end runs, these targets are a TTFT of 300 ms, a mean TBT of 20 ms and a maximum TBT of 50 ms; in the co-serving experiments, a TTFT of 1 s and a maximum TBT of 300 ms (Appendix 
+C
+).
+The reported SLO (§
+4.1
+) is the TTFT target.
+
+Difficulty-selected traces.
+
+The pool contains, for training items only, trajectories of Qwen3-32B with the ACE playbook (four samples per item) and ACE’s own first attempts, filtered by correctness.
+An item is 
+hard
+ if the base model without the playbook solves it in fewer than all of four attempts.
+The selected set keeps one trajectory for every item and adds up to two further correct trajectories for every hard item (706 samples for Formula, 1,277 for FiNER).
+On Formula, 145 trajectories on hard items reach 79.5%, and 145 trajectories on random items reach 67.0% (
+).
+
+Implementation.
+
+BubbleTune
+ adds about 4K lines of code to a vLLM-based co-serving engine 
+Chen et al. (2026a)
+: the bubble-aware scheduler and slack controller of §
+3.3
+, the slow-step guard, the tensor-core, chunked, long-context and YaRN-consistent backward of §
+3.4
+, live sample ingestion with chat-sample rendering and loss masks, the trace-to-sample path, the experiment driver, and tests.
+The tests check sample rendering token for token against the offline trainer, gradients of the chunked backward against a reference, and the RoPE scaling.
+
+Appendix G 
+Reflection-Enhanced Self-Distillation
+
+Reflection-Enhanced Self-Distillation (RESD) 
+Zhang et al. (2026)
+ is a test-time self-distillation method designed for full-parameter updates.
+We train it with full-parameter updates and with a LoRA adapter, under the same objective, data stream and training budget, to measure how much of its gain a LoRA adapter retains.
+
+G.1 
+Setup
+
+Model and hardware.
+
+Each run uses Qwen3-4B-Thinking-2507 on one node with eight H200 GPUs; generation uses vLLM with tensor parallelism 4, and training uses fully sharded data parallelism across the eight GPUs.
+LoRA adapts all linear layers with rank 64 and scaling 128.
+
+Training recipe.
+
+Training streams the 1,000 FiNER training records once, in batches of 32 prompts, with four inner updates per batch and one fresh response per prompt at each update.
+Both variants minimize the Jensen-Shannon divergence (mixing coefficient 0.5) with a learning rate of 
+ and ten warmup updates, and sample training responses at temperature 1 and top-
+ 0.95.
+
+Supervision.
+
+At each inner update, the model generates responses without the playbook.
+The method writes a reflection for every incorrect response, tags playbook entries as helpful or harmful for correct ones, and updates a global playbook of at most 120 entries.
+An exponential-moving-average teacher (
+) receives the playbook, the reflection, feedback and a successful demonstration in its context and scores the student’s original response; distillation matches the two distributions over the student’s top-100 vocabulary entries plus a tail bucket.
+Successful and failed responses are reweighted by the batch success rate.
+
+Evaluation.
+
+FiNER is evaluated on 500 tasks with four responses per task at temperature 0.6 and top-
+ 0.95.
+Task accuracy requires every tag of a task to be correct, case accuracy scores tags individually, mean@4 averages the four responses, and best@4 takes the best of them.
+
+G.2 
+Results
+
+Table 5: 
+FiNER accuracy (%) on 500 tasks, four responses per task, with Qwen3-4B-Thinking-2507 on 8
+H200. Full denotes full-parameter RESD. The matched-budget rows use 512 source records and 2,048 rollouts each; bold marks the better value in that pair.
+
+Method
+
+Step
+
+Task
+
+Case
+
+mean@4
+
+best@4
+
+mean@4
+
+best@4
+
+Full
+
+0
+
+39.75
+
+52.00
+
+69.6125
+
+79.40
+
+LoRA
+
+0
+
+38.95
+
+52.20
+
+69.5875
+
+79.50
+
+Full
+
+64
+
+46.15
+
+59.00
+
+74.8875
+
+83.45
+
+LoRA
+
+64
+
+43.45
+
+57.60
+
+72.4000
+
+82.60
+
+At the same training budget of 512 source records and 2,048 rollouts (step 64), LoRA raises task mean@4 from 38.95% to 43.45%, and full-parameter training raises it from 39.75% to 46.15% (Table 
+5
+).
+
