@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-16 (IST)
 
-Generated 2026-12-15 19:55 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 35 new topic matches · 28 other new cs.IR · 36 seen in earlier runs.
+Generated 2026-12-15 20:22 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 35 new topic matches · 28 other new cs.IR · 35 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (35), highest score first
@@ -382,7 +382,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - BlitzRank++ with Decision Models: Effective Reranking at Lower Cost — https://arxiv.org/abs/2612.22833
 - FiGen: Fine-Grained Generation for Interaction-Enhanced Pre-Ranking in Short-Video Search — https://arxiv.org/abs/2612.22932
 
-## Already listed on an earlier day, still inside the look-back window (36)
+## Already listed on an earlier day, still inside the look-back window (35)
 - R3Trace: Inspectable Long-Context Reasoning with Evidence Attribution — https://arxiv.org/abs/2612.18709 (score 14)
 - Automated Brand Impersonation Detection through Proactive Domain Discovery and AI-Assisted Classification — https://arxiv.org/abs/2612.18826 (score 11)
 - FABLoc: Forward Alarm Triggering and Backward Error Localization for Online Auditing of Multi-Agent Systems — https://arxiv.org/abs/2612.17924 (score 10)
