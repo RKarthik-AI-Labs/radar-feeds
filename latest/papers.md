@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-16 (IST)
 
-Generated 2026-12-15 20:51 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 35 new topic matches · 28 other new cs.IR · 34 seen in earlier runs.
+Generated 2026-12-16 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 35 new topic matches · 28 other new cs.IR · 22 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (35), highest score first
@@ -382,22 +382,15 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - BlitzRank++ with Decision Models: Effective Reranking at Lower Cost — https://arxiv.org/abs/2612.22833
 - FiGen: Fine-Grained Generation for Interaction-Enhanced Pre-Ranking in Short-Video Search — https://arxiv.org/abs/2612.22932
 
-## Already listed on an earlier day, still inside the look-back window (34)
+## Already listed on an earlier day, still inside the look-back window (22)
 - R3Trace: Inspectable Long-Context Reasoning with Evidence Attribution — https://arxiv.org/abs/2612.18709 (score 14)
 - Automated Brand Impersonation Detection through Proactive Domain Discovery and AI-Assisted Classification — https://arxiv.org/abs/2612.18826 (score 11)
 - FABLoc: Forward Alarm Triggering and Backward Error Localization for Online Auditing of Multi-Agent Systems — https://arxiv.org/abs/2612.17924 (score 10)
-- From Patient Journeys to Medical Evidence Graphs - Optimizing Clinical Question Answering with Structured Memory — https://arxiv.org/abs/2612.17673 (score 9)
-- Agentic Skill Attribution via Causal Graph Discovery — https://arxiv.org/abs/2612.15898 (score 8)
-- EvidenceQuest: A Woven, Deterministically Graded Benchmark for Reproducible Evaluations of Web Agents — https://arxiv.org/abs/2612.16826 (score 8)
-- Grog3D: 3D Grounded Generation of Complete Scenes from Sparse Views — https://arxiv.org/abs/2612.16782 (score 8)
 - Removing Position Bias in Decision Models — https://arxiv.org/abs/2612.17970 (score 8)
 - ColorGUI Technical Report: A Robust Real-Device Mobile GUI Agent Built on Model-Harness Co-Evolution — https://arxiv.org/abs/2612.18323 (score 8)
 - Design Patent Prior-Art Retrieval Grounded in Examiner Citations — https://arxiv.org/abs/2612.18571 (score 8)
 - REGENUI-BENCH: Evaluating Elicitation and Revision in Generative Interfaces — https://arxiv.org/abs/2612.18589 (score 8)
 - CyPRESS: Efficient and Robust Anomaly Detection for Industrial Control Systems with Structurally Sparse Representations — https://arxiv.org/abs/2612.18867 (score 7)
-- Fast-MOSAIC: Parallel Skill-Centric Manipulation Planning via Non-Sequential Search — https://arxiv.org/abs/2612.17692 (score 6)
-- Poisoning Preference Learning through Indirect Behavioral Comparisons — https://arxiv.org/abs/2612.17720 (score 6)
-- Σ-0: Learning Humanoid Dexterous Whole-Body Manipulation from Any Demonstration — https://arxiv.org/abs/2612.18396 (score 6)
 - TOAST: Requirement Compilation and Trusted Refinement against Prompt Injection — https://arxiv.org/abs/2612.17952 (score 6)
 - No Words Needed: Automated Semantic Prompt Injection via Text-Free Images — https://arxiv.org/abs/2612.18611 (score 6)
 - MechAudit: Mechanistic Auditing of Gender Bias in AI-assisted Asylum Adjudication using Sparse Autoencoders — https://arxiv.org/abs/2612.18756 (score 6)
