@@ -1,0 +1,3341 @@
+Looped Delta N-gram: Recitation as the Address of a Forward-Written N-gram Memory
+https://arxiv.org/abs/2612.24932
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Looped Delta N-gram: Recitation as the Address of a
+
+Forward-Written N-gram Memory
+
+Hao Wu
+
+Email: 
+hwu71@hawk.illinoistech.edu
+
+Abstract
+
+Delta N-gram 
+[
+38
+]
+ showed that a language model can write new facts into a sparse N-gram table with forward passes alone while keeping backbone weights frozen; the challenge is reading a fact back without repeating its write-time phrasing. We close the loop by using autoregressive generation as the memory address. In 
+Looped Delta N-gram
+, a frozen backbone encodes evidence in 128-token blocks and writes bounded vectors into normalized 1–3-gram rows under a frequency-scaled radial cap and a differentiable frequency-priced quadratic program with budget 
+. At question time, with no evidence in context, a recite-then-answer readout restates supporting facts; each generated token forms the next 1–3-gram address before decoder layer 2, pulling stored continuations into the residual stream. We formalize the discounted least-squares write family, the budget’s cross-row competition Jacobian, Bucket-Delta as bucket-local linear delta-attention, and a frozen expert-code fallback via binary cosine equivalence and a bivariate-normal surrogate. On frozen Qwen3-8B across 3,095 unseen questions, Mean-Slot answers 499/1,307 memory questions vs. 21 closed-book and 916 full-context (53.4% of full-context memory gain), outperforming direct readout by 17.5 pp and full context on two-hop bAbI QA2 (66.7% vs. 40.0%), with unwritten-text drift within check lines overall (0.0037 nats/token, 2.16% flips). Frozen-checkpoint diagnostics reveal a single-write vs. 16-round overwrite trade-off (Bucket-Delta 95.8% vs. Mean-Slot 25.0%) and isolate the three-condition failure boundary on natural text (HotpotQA, LoCoMo, 35,000-write chain). On Qwen3.8-Flash-Next’s native table, the loop lifts memory answers from 38 closed-book to 135/1,307 (9.1% of the 1,065 net full-context gain from 38 to 1,103), with weaker 2%-step writes, above-line drift (0.0211 / 5.89%), and replicated HotpotQA derailment (38 
+ 29/97).
+
+1 
+Introduction
+
+Continual learning without forgetting asks a language model to absorb new facts at use time without disturbing what it already knows. In our earlier studies on Qwen3.8-Flash-Next 
+[
+28
+]
+, confining gradient updates to the model’s native N-gram embedding table disturbed unrelated text far less than low-rank weight adapters 
+[
+39
+]
+, and replacing gradient updates with a forward-only sparse writer produced document-specific memory with zero perturbation on empty tables 
+[
+38
+]
+. Yet that forward-only study ended with two unresolved bottlenecks:
+
+1.
+
+Cross-position retrieval.
+ Training a writer on raw-text next-token prediction stored local continuations, but when a question arrived in different wording at a later position, the model could not reliably address the rows written from the source.
+
+2.
+
+Unscaled high-frequency rows.
+ Although the writer of 
+Wu [38]
+ was provably bounded, its patch norm was not tied to 
+: keys written by every example—such as punctuation or template colons—reached 4–12 times their pretrained norm within the first task (remaining at that level across a 35,000-example chain), driving large representation drift on unrelated tasks.
+
+This paper addresses both bottlenecks through one architectural principle: 
+recitation as the address
+. When an N-gram table injects before the second decoder layer, the reading position carries little beyond its local token string, so the address is necessarily lexical. Rather than fighting that constraint with a dense retrieval index over all tokens, we turn autoregressive generation into the address path (
+Figure
+ 
+1
+). During writing, the frozen backbone encodes incoming evidence in 128-token blocks and a small offline-trained writer commits bounded vectors into rows keyed by normalized 1–3-grams. During answering, with no evidence in context, a recite-then-answer readout (
+Recall:
+ 
+ 
+Answer:
+) begins restating the supporting facts. Because every generated token is read at layer 2 on the very next step, typing a written key pulls its stored residual into the stream, steering the next token toward the continuation observed at write time—which in turn forms the next address. On two-hop questions (
+“Where is the football?”
+), the question names only the object; reciting the first supporting sentence (
+“John picked up the football”
+) types the bridge entity 
+John
+, which unlocks the second hop (
+“John went to the kitchen”
+) that a direct-answer readout never types.
+
+To bound high-frequency rows without hand-crafted stopword lists, we pair a per-key frequency-scaled radial cap with an online 
+frequency-priced write budget
+ solved after every block. The budget is a strictly convex box-constrained quadratic program (QP) whose KKT multiplier prices each row by its natural-text segment frequency 
+, guaranteeing 
+ and inducing exact cross-row gradient competition through the active set. To test whether a bucket can separate distinct facts that share an exact N-gram key, we also derive Bucket-Delta, which replaces the single running mean in each bucket with a fast/slow pair of contextual delta-rule state matrices equipped with a symmetric occupancy tracker and an augmented adjoint baseline. Finally, on both backbones, we evaluate a zero-shot inference-only 
+expert-code fallback
+ that borrows active rows on exact misses via centered frozen top-
+ activation overlap—using gated MLP neurons on dense Qwen3-8B and pre-softmax router logits on MoE Qwen3.8-Flash-Next.
+
+We treat forward-written sparse memory as a distinct paradigm rather than a drop-in replacement for retrieval-augmented generation (RAG). Accordingly, we evaluate every memory alongside both its exact 
+closed-book
+ floor (empty memory, bit-identical to the frozen backbone) and its 
+full-context
+ ceiling (the frozen backbone reading the raw source text in prompt), and we test the exact-key mechanism across its entire regime—where it wins, where it breaks, and why.
+
+Contributions and main findings.
+
+1.
+
+Closed-loop architecture and formal characterization (
+Section
+ 
+3
+).
+ We unify the 8B running mean, bias-corrected exponential averages, and native EMA in one discounted least-squares family (
+Proposition
+ 
+1
+); cast the frequency-priced budget as a strictly convex box-QP whose active-set Jacobian is a scaled orthogonal projector of rank 
+ with a rank-1 cross-row coupling term (
+Proposition
+ 
+2
+); prove that Bucket-Delta is mathematically equivalent to bucket-local partition-of-unity linear delta-attention with an exact PSD occupancy invariant and first-order coinciding-key separation (
+Proposition
+ 
+4
+); establish the exact sparse-cosine equivalence, bivariate-normal surrogate, finite-width gap bound, and receiver-relative projection rule for frozen expert codes (
+Proposition
+ 
+3
+); and separate what is guaranteed by construction from what must be measured empirically (
+Proposition
+ 
+5
+).
+
+2.
+
+Strong recall on dense synthetic worlds with bounded drift (
+Section
+ 
+5
+).
+ On a frozen Qwen3-8B over 3,095 unseen test questions (normalized EM), Mean-Slot R answers 499/1,307 memory questions against 21 closed-book and 916 full-context (recovering 53.4% of the full-context memory gain), raising ten-stratum macro accuracy from 42.86 to 58.24 (
+ pp [13.53, 17.08]). Recitation beats direct readout X by 
+ pp on memory questions (499 vs. 270), beats full context on two-hop bAbI QA2 (66.7% vs. 40.0%, 
+ pp), and keeps unwritten natural-text drift within our check lines overall (0.0037 nats/token, 2.16% top-1 flips; HotpotQA worlds reach 0.0122).
+
+3.
+
+One three-condition mechanism explains both successes and failures (
+Section
+ 
+7
+).
+ A fact is answered only when (i) its key is unique, (ii) the readout types it, and (iii) the frozen backbone decodes the row into the target vocabulary. Controlled write-history stratification (16.8% on single-write rows vs. 4.7% after 
+ later writes), HotpotQA’s opposite sign under R (
+ pp) vs. X (
+ pp), verbatim case studies, and frozen-checkpoint RTX 4090 causal ablations directly verify all three conditions. In particular, a 
+ entity
+value ablation isolates trigger failure (
+ with a supplied 
+Recall:
+ prefix) from narrow-vocabulary readout collapse (
+ even with the prefix), while a 16-round continuous overwrite stress test uncovers a sharp trade-off predicted by 
+Proposition
+ 
+4
+: Mean-Slot wins single-write fidelity, whereas Bucket-Delta dominates repeated overwrites (95.8% vs. 25.0% at round 16).
+
+4.
+
+Transfer to a native table, long chains, and unified attribution (
+Sections
+ 
+6
+, 
+8
+ and 
+9
+).
+ On Qwen3.8-Flash-Next’s native PLE table, the loop raises memory accuracy from 38/1,307 closed-book to 135/1,307 (
+ pp, recovering 9.1% of the 1,103/1,307 full-context gain), while weak 2%-step writes, replicated HotpotQA derailment (
+, 
+ pp), and controlled absent fabrication (
+) pull overall macro from 57.28 to 52.91 (
+ pp) with above-line drift (0.0211 / 5.89%); inference-only expert-code fallback adds only 
+ validation macro on Qwen3-8B and 
+ on Qwen3.8. On a 35,000-write seven-task chain and LoCoMo conversations, exact-key addressing acquires no free-generation gain even when 8B teacher-forced reference NLL drops by 0.53 nats/token. 
+Section
+ 
+9
+ consolidates all failure modes and empirical boundaries into a single four-layer causal attribution separating architecture-intrinsic limits, write-rule dynamics, training-distribution bottlenecks, and experimental scope.
+
+Code is available at 
+https://github.com/af-74413592/looped-delta-ngram
+.
+
+2 
+Related Work
+
+Our earlier papers.
+
+Representation Drift
+ 
+[
+39
+]
+ compared parameter-update channels on Qwen3.8-Flash-Next and showed that gradient updates confined to the model’s native N-gram table disturb unrelated inputs far less than shared or merged LoRA adapters 
+[
+12
+]
+. 
+Delta N-gram
+ 
+[
+38
+]
+ replaced gradient updates with a forward-only sparse writer keeping pretrained rows 
+ fixed and writing bounded deltas 
+, trained on raw text; it demonstrated document-specific continuation memory but suffered negative transfer on a seven-task chain and left high-frequency patches unscaled relative to 
+ (4–12
+ pretrained norms within task 1). Here we keep the frozen backbone and forward-only N-gram table, replace raw-text training with a closed-loop recite-then-answer QA objective, add a frequency-scaled cap and a QP write budget, introduce an exact-key table and contextual Bucket-Delta variant on Qwen3-8B, and evaluate frozen inference-only expert-code fallback on both Qwen3-8B (dense MLP excess activations) and Qwen3.8’s native table (MoE router logits).
+
+Generation as an address.
+
+Several inference-time methods index stored text using the suffix currently being generated. LLMA 
+[
+42
+]
+ matches recent generated tokens against an in-context reference to draft lossless speculative continuations. RetoMaton 
+[
+1
+]
+ augments a 
+NN-LM datastore 
+[
+14
+]
+ with corpus successor pointers, following exact token matches while they agree and falling back to dense nearest-neighbor search upon mismatch. At trillion-token scale, infini-gram 
+[
+20
+]
+ shows that longest-suffix matching predicts the next token accurately whenever the matched suffix has a unique continuation. Looped Delta N-gram shares this suffix-addressing principle with two structural differences: each key stores a learned continuous residual vector decoded by the frozen Transformer rather than literal text spans, and—without a dense corpus fallback—any deviation in generated tokens breaks the exact address until generation re-enters a written key (
+Section
+ 
+7
+).
+
+Recitation and sequential memory access.
+
+Prompting language models to recite relevant passages from parametric memory before answering improves closed-book QA 
+[
+33
+]
+. 
+Zhu et al. [47]
+ further showed that autoregressive models access memorized text far more reliably sequentially from its beginning than at random internal positions, and that recitation bridges this random-access gap. Our N-gram table is sequential-access by construction: a stored row is reachable only when the decoding stream emits its key. The R readout converts that architectural constraint into a learned read protocol.
+
+Attention-based external memory and context compression.
+
+Non-parametric retrieval architectures—
+NN-LM 
+[
+14
+]
+, Memorizing Transformers 
+[
+40
+]
+, LongMem 
+[
+35
+]
+, Focused Transformer 
+[
+34
+]
+, and Extended Mind Transformers 
+[
+16
+]
+—query stored key-value caches via dense attention. Context-compression methods such as Gist tokens 
+[
+24
+]
+, ICAE 
+[
+9
+]
+, and MemoryLLM 
+[
+36
+]
+ encode passages into continuous latent slots attended to by subsequent layers. Dense attention provides paraphrase entry and random access that exact N-gram keys lack, but attends to memory on every input (precluding exact zero-perturbation guarantees on unrelated text), faces key-distraction issues 
+[
+34
+]
+, and can degrade multi-step reasoning even with accurate retrieval 
+[
+10
+]
+.
+
+Fast weights, linear attention, and test-time memory.
+
+Fast-weight programmers 
+[
+31
+]
+, linear Transformers 
+[
+30
+]
+, DeltaNet 
+[
+43
+]
+, Gated Delta Networks 
+[
+44
+]
+, Kimi Linear 
+[
+15
+]
+, and test-time training architectures 
+[
+32
+, 
+2
+]
+ maintain dense or block-diagonal recurrent state updated online via delta rules or inner-loop gradients. Sparse Delta Memory 
+[
+4
+]
+ and Fast-weight Product Key Memory 
+[
+46
+]
+ scale fast-weight capacity by routing delta-rule updates into sparse slots, while MemT-1.0 
+[
+18
+]
+ freezes a backbone and writes persistent per-user memory into added attention-addressed blocks. Our Bucket-Delta variant sits cleanly at this intersection: exact 1–3-gram keys route tokens to a sparse bucket with zero leakage onto unwritten text, while inside each bucket a two-head delta-rule state performs exact bucket-local linear attention (
+Proposition
+ 
+4
+).
+
+Sparse lookup tables and knowledge editing.
+
+Product-key memory layers 
+[
+17
+, 
+3
+]
+ and Engram-style N-gram lookup tables 
+[
+6
+, 
+28
+]
+ add large sparsely addressed static parameter tables co-trained with the backbone. Sparse memory finetuning 
+[
+19
+, 
+11
+]
+, EngramEdit 
+[
+5
+]
+, and ENGRAFT 
+[
+8
+]
+ update such tables from labeled facts via sparse gradients or closed-form solves, paralleling dense MLP editors such as ROME 
+[
+22
+]
+, MEMIT 
+[
+23
+]
+, and AlphaEdit 
+[
+7
+]
+. In contrast, Looped Delta N-gram writes directly from unlabeled raw evidence via forward passes alone, without knowing at write time which questions will later be asked.
+
+3 
+Method
+
+Write path
+ (forward-only, no gradients)
+cap 
+; budget 
+
+Read path
+ (exact longest-match injection before decoder layer 2 at every token)
+Evidence block
+“John picked up the football.
+John went to the kitchen.”
+Frozen LM
+reads memory
+Writer + Cap
+score 
+Sparse N-gram Table
+key 
+football
+ 
+key 
+john went to
+ 
+mean / QP
+Question only
+“Where is the football?”
+(names 
+football
+, not 
+John
+)
+Hop 1 read
+at 
+football
+:
+read 
+Recitation types key
+“
+Recall:
+ John picked up
+the football. 
+John went to
+”
+Hop 2 read & answer
+at 
+john went to
+: read 
+ “
+kitchen. Answer: kitchen
+”
+key 
+football
+key 
+john went to
+closed loop: each generated token forms the next 1–3-gram address at layer 2
+
+Figure 1
+: 
+The Looped Delta N-gram mechanism on a two-hop query.
+ Evidence is encoded in 128-token blocks by the frozen backbone and written forward-only into rows keyed by normalized 1–3-grams, bounded by a frequency-scaled target cap 
+ and pruned by a frequency-priced budget 
+. At question time, with no evidence in context, the prompt types only 
+football
+; reciting the first fact types the bridge entity 
+John
+ and relation phrase 
+John went to
+, which directly addresses the second row and closes the loop without changing any backbone weight.
+
+Figure
+ 
+1
+ and 
+Algorithm
+ 
+1
+ summarize Looped Delta N-gram. Throughout, every parameter of the pretrained language model backbone is strictly frozen. Trainable parameters live solely in a lightweight writer, two scalar excess back-attention pooling constants, and—for Bucket-Delta—a contextual key network; all are trained offline. At deployment, new evidence is written into a sparse memory table by forward passes alone, with no gradients, labels, or optimizer state, and every subsequent input reads from that table at every token position. We develop Mean-Slot on Qwen3-8B (
+Sections
+ 
+3.1
+, 
+3.2
+, 
+3.3
+, 
+3.4
+, 
+3.5
+ and 
+3.6
+), then present the Qwen3.8-Flash-Next native-table adaptation together with frozen expert-code fallback across both backbones (
+Section
+ 
+3.7
+), the contextual Bucket-Delta variant (
+Section
+ 
+3.8
+), and a formal summary of construction guarantees and boundaries (
+Section
+ 
+3.9
+).
+
+Algorithm 1
+ 
+ Forward-Only Write, Budget Pruning, and Exact-Key Read (Mean-Slot on Qwen3-8B)
+
+1:
+
+Frozen LM, trained writer, 
+, 
+, 
+, 
+, 
+, and sparse table 
+ (initially empty).
+
+2:
+
+For a normalized tuple 
+, let 
+ (compact JSON array, literal Unicode, 8-byte digest) and define the order-preserving row address 
+.
+
+3:
+
+Procedure
+ 
+WriteBlock
+(
+), 
+
+4:
+
+Encode 
+ with 
+ fixed, injecting 
+ReadPosition
+ before layer 2 for body tokens only (no key crosses the prefix boundary).
+
+5:
+
+Detach body states 
+, embeddings 
+, and summed attention 
+ (slicing body pairs after softmax).
+
+6:
+
+Compute 
+ by 
+Equations
+ 
+2
+ and 
+3
+; set empty pools (
+), final lookahead 
+, and 
+ to zero.
+
+7:
+
+In text order, form events 
+ for 
+, 
+, 
+.
+
+8:
+
+for
+ each touched row 
+ 
+do
+
+9:
+
+  Let 
+ be its last event’s key and 
+ the set of 
+all
+ events at 
+ with key 
+.
+
+10:
+
+  
+if
+ 
+ 
+or
+ 
+ 
+then
+
+11:
+
+   Insert or reset row 
+ to 
+.
+
+12:
+
+  
+end
+ 
+if
+
+13:
+
+  Set 
+; hold 
+ fixed across all 
+.
+
+14:
+
+  Compute 
+ by 
+Equations
+ 
+4
+ and 
+6
+ (affine first layer with bias 
+, 
+).
+
+15:
+
+  
+,  
+.
+
+16:
+
+  
+,  
+.
+
+17:
+
+end
+ 
+for
+
+18:
+
+Recompute masks on 
+all
+ active rows by 
+Equation
+ 
+10
+ with prices 
+ and budget 
+.
+
+19:
+
+Evict every row with 
+ and its state. 
+return
+ 
+
+20:
+
+Procedure
+ 
+ReadPosition
+(
+)
+
+21:
+
+for
+ 
+ in descending order 
+do
+
+22:
+
+  
+,  
+.
+
+23:
+
+  
+if
+ 
+ 
+and
+ 
+ 
+then
+ 
+return
+ 
+ 
+
+24:
+
+  
+end
+ 
+if
+
+25:
+
+end
+ 
+for
+
+26:
+
+return
+ 
+
+3.1 
+Exact-key table and longest-match read
+
+Input text is tokenized with the frozen backbone’s tokenizer. A token string is 
+normalized
+ by stripping any leading word-boundary space marker and lowercasing ASCII letters, so 
+“Kitchen”
+ and 
+“ kitchen”
+ map to the same normalized piece. At sequence position 
+, the key of order 
+ is the tuple 
+ of the 
+ consecutive normalized pieces ending at 
+. Each order owns a separate hash bank of 
+ physical buckets; 
+ maps deterministically to bucket 
+ (8-byte little-endian digest of the compact UTF-8 JSON array) and order-preserving row address 
+, so distinct orders never collide. Each occupied row 
+ stores its key 
+, residual vector 
+ (
+ on Qwen3-8B), block write count 
+, retention score 
+, and budget mask 
+.
+
+At every position 
+ of any sequence—source blocks being encoded, prompts, and autoregressively generated tokens—the read selects the longest order whose row currently holds a key matching 
+ exactly:
+
+(1)
+
+with 
+ if the set is empty. Key verification ensures that hash collisions never blend unrelated keys at read time. The residual 
+ is added to the hidden stream entering the second decoder layer (0-indexed layer 1). Each position receives at most one row, and positions matching no active key are untouched.
+
+3.2 
+Source encoding, excess back-attention pooling, and capped targets
+
+Evidence arrives in blocks 
+ of at most 
+ tokens. The frozen backbone encodes 
+ while reading the current memory state 
+ at layer 2; the chat prefix is never addressed for writing. We extract the final hidden states 
+ entering the LM head and stop gradients through the backbone. At each body position 
+, the writer constructs a 
+-dimensional bidirectional context feature:
+
+(2)
+
+where 
+ is the local four-token lookahead mean (zero at 
+), and 
+ are 
+excess back-attention pooling
+ (EBAP) features. Because causal self-attention prevents 
+ from seeing later tokens in the block, EBAP borrows the back-attention intuition of induction-head circuits 
+[
+25
+]
+: later tokens 
+ that bind to an earlier anchor 
+ naturally attend back to 
+ above their positional baseline. Let 
+ be the causal attention probabilities of the encoding pass summed over all layers and query heads, and let 
+ be the fixed natural-text mean of 
+ calibrated once at the same block positions. Positive excess back-attention 
+ isolates content-driven look-back edges from positional and sink patterns, yielding
+
+(3)
+
+where 
+ and 
+, with the explicit boundary convention 
+ (and both zero when 
+) avoiding 
+ at block endpoints. Transposing the back-attention column 
+ gives position 
+ a block-level 
+look-ahead
+ pool 
+ over later tokens 
+ that look back anomalously strongly at 
+ (pulling downstream objects or locations onto a subject key at 
+ beyond the 4-token window), while the symmetric 
+look-back
+ pool 
+ aggregates earlier tokens 
+ that 
+ itself attends back to (covering attribute-before-subject clauses). The positive damping scalars 
+ (parameterized via softplus and initialized identically to the mean strictly lower-triangular positive excess on natural text) pull 
+ smoothly toward zero when no unusual back-attention occurs, preventing noise amplification.
+
+Targets and frequency-scaled radial cap.
+
+Each valid pair 
+ produces a write event addressed to row 
+. Its target vector is
+
+(4)
+
+with 
+, where 
+ is a learned order embedding, 
+ is the frozen input embedding of the next source token (zero at 
+), 
+ form an affine projection to width 
+, 
+ project back to 
+, and 
+ is initialized to zero (so 
+ is initially independent of 
+ while 
+ receives gradients from step 1). Because all three orders at position 
+ share 
+, the writer has a direct path to steer the residual stream toward the token that followed the key. The radial cap satisfies 
+ near the origin (identity Jacobian at 
+) and 
+ in real arithmetic for 
+ (
+ under floating-point 
+ saturation), with per-key radius
+
+(5)
+
+where 
+ counts how many of 
+ natural 128-token segments (40M tokens) contain normalized key 
+. On Qwen3-8B we fix 
+ (the median layer-2 residual norm across body positions of 32 fixed training source worlds) and 
+, so keys appearing in more than 1% of segments are shrunk inversely with their document frequency.
+
+Retention scores.
+
+A parallel MLP scores each write event given the context, current row state, innovation, and write count:
+
+(6)
+
+with final bias initialized to 
+. Scores never gate the value write directly; they enter only the table-wide budget (
+Section
+ 
+3.4
+). On Qwen3-8B, Mean-Slot has 6,304,355 trainable parameters.
+
+3.3 
+Unified write rule: discounted least squares
+
+Within a block, all write events observe the pre-block state. If two distinct keys hash to the same physical bucket inside one block, only events for the last key in text order are kept; if a bucket holds a different key from an earlier block, its state 
+ resets to zero under the new key. Events for the winning key are averaged within the block and folded into a running mean across blocks:
+
+(7)
+
+Block-mean scores 
+ update with the identical 
+ weight so that every block’s contribution to 
+ matches its share of 
+.
+
+Proposition 1
+ 
+(Discounted least-squares write family and norm invariance)
+.
+
+For any discount 
+, prior pull 
+, and sequence of block targets 
+, the unique minimizer of the discounted ridge objective
+
+(8)
+
+satisfies the exact online recurrence 
+ with 
+ and step size
+
+(9)
+
+Three special cases cover every scalar weighted-average rule in this paper:
+
+(a)
+
+Running mean
+ (
+): 
+ (8B Mean-Slot and Qwen3.8 unigram bank); first write has weight 
+.
+
+(b)
+
+Bias-corrected EMA
+ (
+): 
+ (Qwen3.8 native scores and Bucket-Delta baseline 
+); 
+ and weights sum to 
+ for every 
+.
+
+(c)
+
+Prior-pulled constant-step EMA
+ (
+): 
+, so 
+ (unprojected Qwen3.8 native value step with 
+, 
+, 
+).
+
+Moreover, whenever 
+ for all 
+, induction yields 
+ for all 
+.
+
+Proof.
+
+Differentiating 
+Equation
+ 
+8
+ gives 
+. Since 
+, dividing by 
+ yields 
+. Because 
+ for all 
+ (with 
+), 
+ is a convex combination of 
+ and 
+ (and 
+ when 
+), so 
+.
+∎
+
+3.4 
+Frequency-priced write budget as a convex QP
+
+A per-row cap 
+ bounds each individual residual, yet writing many common keys still raises the total rate at which unrelated text hits memory. After every block, we compute table-wide masks 
+ across all 
+ occupied rows:
+
+(10)
+
+choosing the smallest multiplier 
+ such that 
+ (
+ on Qwen3-8B; on flat saturated plateaus, bisection returns an equivalent feasible multiplier yielding the identical mask 
+). Because 
+ is the smoothed calibration-segment occurrence frequency of key 
+, 
+ bounds the expected mask-weighted count of active candidate rows appearing in a calibration 128-token segment (an upper bound on longest-match selections, since longer active keys shield shorter suffixes). Any row whose solved mask equals 
+ is physically evicted from 
+ along with its key, count, and score; a future write of that key starts fresh at 
+.
+
+Proposition 2
+ 
+(Convex QP characterization and cross-row competition Jacobian)
+.
+
+For any finite scores 
+, frequencies 
+, and budget 
+, the mask vector 
+ of 
+Equation
+ 
+10
+ is the unique global minimizer of the strictly convex quadratic program
+
+(11)
+
+Specifically:
+
+(a)
+
+Non-binding regime:
+ Since 
+ for all 
+, 
+; thus if 
+, then 
+ and 
+.
+
+(b)
+
+Binding regime and active-set solution:
+ If 
+, let 
+ and 
+. Whenever 
+, 
+ satisfies complementarity 
+ and takes the exact closed form
+
+(12)
+
+(c)
+
+Cross-row competition:
+ On a fixed non-degenerate active set 
+, holding the detached shift and temperature 
+ fixed, the exact Jacobian of the active masks with respect to the raw scores is 
+ times the orthogonal projector onto 
+—having rank 
+ and subtracting a rank-1 cross-row coupling term from 
+:
+
+(13)
+
+Proof.
+
+Because 
+, the objective of 
+Equation
+ 
+11
+ is 
+-strongly convex over the nonempty compact polytope 
+, guaranteeing a unique minimizer. The Lagrangian 
+ with 
+ yields the box-projected stationarity condition 
+, matching 
+Equation
+ 
+10
+. When 
+, 
+. When 
+, 
+ is continuous, non-increasing, with 
+ and 
+; substituting 
+ on 
+ and 
+ on 
+ into 
+ solves linearly for 
+Equation
+ 
+12
+. Differentiating 
+ with 
+ yields 
+Equation
+ 
+13
+, whose nullspace is 
+ and whose rank is therefore 
+.
+∎
+
+In implementation, bisection followed by active-set polish solves 
+Equation
+ 
+12
+ in FP64, and conservative downward rounding to FP32 preserves 
+ strictly in finite precision while retaining exact gradients through 
+Equation
+ 
+12
+. Notice what 
+Equation
+ 
+13
+ buys: once the budget binds, raising score 
+ creates a negative opportunity-cost gradient proportional to 
+ on every competing active row 
+, teaching the score head from the joint QA and raw-text cross-entropy loss to evict high-frequency distractions and retain useful facts.
+
+3.5 
+Readouts and the autoregressive address loop
+
+At question time, the source text is omitted from the prompt. We compare two readouts trained identically except for prompt and target format. The 
+recite-then-answer
+ readout 
+R
+ is prompted to restate relevant stored facts before answering:
+
+Recall:
+ 
+supporting sentences
+ 
+Answer:
+ 
+answer
+,
+
+and 
+Answer:
+ 
+answer
+ when no stored fact is needed. The 
+direct
+ readout 
+X
+ outputs only the short answer. Both are instructed to answer 
+unknown
+ when a private fact is absent from memory.
+
+Under R, the loop of 
+Figure
+ 
+1
+ closes: both prompt tokens and each generated token of 
+Recall:
+ form 1–3-gram addresses (which may cross the prompt–generation boundary) at layer 2 via 
+Equation
+ 
+1
+, injecting the matched residual into the next-token prediction. Two structural consequences follow immediately: (i) any key that appears in neither the prompt nor the generated trajectory is invisible regardless of what its row stores, and (ii) an erroneous generated token alters the 2- and 3-gram windows covering it and can derail subsequent retrieval until generation re-enters another written key.
+
+3.6 
+Offline training
+
+Training alternates four QA updates with one raw-text update (plus a final raw-text update on 8B: 38,657 QA + 9,665 raw = 48,322 updates, 154,628 question exposures). Each QA update processes four independent questions (eight across four GPUs on Qwen3.8): for each question, the memory starts empty, its world is written block by block, and the target (including EOS) is scored by standard cross-entropy given prompt and memory. Each raw-text update splits a 2,048-token document into four 512-token chunks; chunk 1 is written only, chunks 2–3 are scored (with the preceding 128 tokens in context plus the current memory) and then written, and chunk 4 is scored only (12 written 128-token blocks and 1,536 supervised tokens). Gradients flow through supervised reads, budget masks, and non-detached state recurrences back to the writer, EBAP constants, score head, and (for Bucket-Delta) key network, while frozen source-block re-encoding runs under stop-grad. We use AdamW (
+, weight decay 
+, gradient clip 
+, seed 
+), training R and X separately.
+
+3.7 
+Native table adaptation and cross-backbone expert-code fallback
+
+Qwen3.8-Flash-Next 
+[
+28
+]
+ (
+ layers, 
+ routed experts, top-
+ routing with 
+ per layer) contains a pretrained PLE N-gram embedding table with 16 hash heads (8 bigram, 8 trigram; row width 160) concatenated and injected before layer 2 attention. Following 
+Wu [38]
+, we write directly into this native table, keeping native hashing and reading 
+ per head without string-key verification (so hash collisions share a patch). Three changes adapt Mean-Slot to the native geometry (8,626,501 trainable parameters, R readout only, 24,161 updates at 8 questions per update):
+
+•
+
+Native EMA and relative state cap.
+ Each native head predicts a complete row 
+ (value writer width 256, score head width 128 reading 
+ and 
+, zero-initialized residual 
+, no target cap), updates by the constant-step rule 
+ with 
+ (using the 
+Proposition
+ 
+1
+(c) coefficient 
+; once projection activates, the clipped iterate is no longer the unconstrained full-history least-squares minimizer). In code, reads separate the BF16 base 
+ from the FP32 patch projection. Native scores use the bias-corrected EMA of 
+Proposition
+ 
+1
+(b) (
+, 
+) so single writes are not down-weighted relative to the negative score bias.
+
+•
+
+Zero-base unigram bank.
+ Because Qwen3.8’s native table has only bigram and trigram heads, we attach an auxiliary token-ID-keyed unigram bank (width 2,560, broadcast after the PLE convolution to all four hyper-connection residual streams) using 
+Equation
+ 
+7
+ (
+), fixed-prior cap 
+Equation
+ 
+5
+ with 
+ set to the median residual norm, writer/score width 128, and a zero-initialized scalar bypass 
+ added before capping.
+
+•
+
+Stream-corrected shared budget.
+ One shared budget 
+ (fixed before training; 
+Appendix
+ 
+A
+) covers both banks, replacing the static prior 
+ (per-128-token-block training-source frequency) with a stream-adaptive price
+
+(14)
+
+where 
+ counts how many of the 
+ blocks written so far in the current stream contained address 
+ (distinct from resident write count 
+, which resets upon eviction). An address repeated anomalously often in a long stream automatically rises in price even if it is rare in general text.
+
+Expert-code fallback and its relation to similarity.
+
+To test whether frozen internal activations can supply a zero-parameter soft address when an exact key misses, we attach an inference-only fallback to both backbones (never enabled during training or source encoding, so write states are identical with the switch on or off). In a separate no-memory frozen pass over the prefix, let 
+ be the layer-
+ score vector at 
+ and 
+ its offline natural-text mean: on dense Qwen3-8B (
+, 
+, 
+, 
+), 
+ is the gated MLP input to 
+down_proj
+; on MoE Qwen3.8 (
+, 
+, 
+, 
+), 
+ is the pre-softmax router logit vector. The 
+centered expert code
+ of position 
+ is the fixed-size set of 
+ layer-unit pairs:
+
+(15)
+
+Every active row stores the code 
+ of the last source position that wrote it. Overlap is measured as the integer intersection count 
+ (empty candidate set never borrows). On Qwen3-8B, when all three exact orders 
+ miss at query position 
+, we search all active rows in the world and borrow 
+ whenever 
+ (fixed integer threshold 
+ out of 
+; no re-projection is needed because 
+ and 
+). On Qwen3.8, both native heads and the unigram bank support fallback within the same world and bank (and same head for native); on an inactive native address 
+ in head 
+, if 
+ (integer threshold 
+ out of 
+, calibrated on a held-out development split for zero observed unsupported borrows), we borrow donor 
+’s masked patch while keeping receiver 
+’s own base 
+, re-projecting onto receiver 
+’s relative radius 
+:
+
+(16)
+
+with 
+ and 
+.
+
+Proposition 3
+ 
+(Expert-code similarity geometry, Gaussian surrogate, and receiver re-projection)
+.
+
+Let 
+ denote the indicator vector of 
+ (
+). Then:
+
+(a)
+
+Exact binary metric equivalence and scale invariance.
+ For any two positions 
+,
+
+(17)
+
+so maximizing overlap is strictly equivalent to maximizing binary-code cosine or Jaccard similarity and minimizing Hamming distance. Furthermore, 
+ is invariant to any layer-wise positive rescaling 
+ (
+), giving all 
+ layers equal weight in 
+ without layer-scaling hyperparameters.
+
+(b)
+
+Gaussian fixed-threshold surrogate and finite-width top-
+ gap.
+ Consider a single-layer idealized linear router 
+ on unit states 
+ with cosine 
+ and i.i.d. rows 
+. For the fixed-threshold code 
+ with 
+ (so 
+), Plackett’s bivariate normal identity 
+[
+27
+]
+ gives strict monotonicity of expected overlap in 
+:
+
+(18)
+
+where 
+ is the standard bivariate normal density. For finite-width exact top-
+ codes 
+, either 
+ or 
+, so 
+ with 
+, yielding the explicit expectation bound
+
+(19)
+
+Because trained MLP projections and MoE routers are non-Gaussian and non-uniform, 
+Equation
+ 
+18
+ explains why overlap tracks representation proximity while 
+Equation
+ 
+19
+ clarifies that finite-
+ ranking on trained weights is not a proved monotonic proxy for raw hidden-state cosine; 
+ must be set empirically rather than from the uniform random baseline 
+ (
+ on Qwen3-8B; 
+ on Qwen3.8).
+
+(c)
+
+Receiver-relative re-projection.
+ Donor clipping 
+ bounds the unprojected transfer only by 
+, which does not guarantee the receiver bound 
+ whenever 
+ (and violates it whenever 
+). Applying 
+Equation
+ 
+16
+ restores 
+ uniformly (returning 
+ if 
+).
+
+Proof.
+
+Part (a) follows directly from 
+ and 
+; scaling 
+ by 
+ preserves rank order. For part (b), each coordinate pair 
+ is standard bivariate normal with correlation 
+, so linearity of expectation yields 
+, whose derivative with respect to 
+ is 
+ 
+[
+27
+]
+. Since 
+ and 
+ differ by at most 
+, taking expectations and applying Jensen’s inequality to 
+ gives 
+Equation
+ 
+19
+. Part (c) is immediate from the definition of 
+.
+∎
+
+3.8 
+Bucket-Delta: bucket-local linear delta-attention
+
+Mean-Slot collapses all writes under one exact key into a single vector 
+, averaging distinct facts that share a phrase (e.g., 
+“had home address”
+ for two people, or repeated state updates). Bucket-Delta preserves the exact keys, hash buckets, cap 
+, and QP budget of Mean-Slot, and replaces each row’s single vector with a fast/slow pair (
+, base rates 
+, 
+) of contextual delta-rule memories.
+
+Contextual key network and homogeneous value factorization.
+
+From the pre-injection layer-2 hidden state 
+, a lightweight causal key network computes two unit query/write directions 
+ by centering the normalized state against the frozen vocabulary mean 
+, projecting to 128 dimensions, applying a left-shifted causal 6-tap depthwise convolution (summarizing the six preceding tokens, e.g., the subject name before a relation phrase), applying 
+, and projecting to 
+ (
+Appendix
+ 
+C
+). Two read gates 
+—with gradients explicitly detached from the key network—control overall read volume 
+ and fast-vs.-slow mixing weight 
+.
+
+Storing a 
+ state matrix per active row would expand memory 32-fold. Instead, let 
+ be the writer hidden vector and 
+ the augmented output projection. We store the capped homogeneous target 
+ with 
+ (
+ at 
+) where 
+, so 
+ identically. For fixed 
+ and identical write/control inputs, because 
+ commutes with every linear update below, the 129-dimensional value path is 
+algebraically equivalent
+ in real arithmetic to maintaining a full 4,096-dimensional state matrix (
+).
+
+Occupancy-normalized delta write and augmented adjoint readout.
+
+Each occupied bucket 
+ and head 
+ maintains: (i) an augmented state 
+ comprising main matrix 
+ and scalar adjoint row 
+, (ii) a bias-corrected baseline 
+ (
+Proposition
+ 
+1
+(b) with rate 
+), and (iii) a detached symmetric occupancy matrix 
+. On a write event with unit direction 
+ and value 
+, define 
+ and update:
+
+(20)
+
+(21)
+
+At a reading position 
+ hitting row 
+ with query directions 
+, each head outputs an affine combination of its delta state and baseline, followed by convex head mixing and a final cap:
+
+(22)
+
+Block scores merge across blocks by their maximum (since a matrix row can retain multiple facts). Bucket-Delta has 5,855,717 trainable parameters; full equations are collected in 
+Appendix
+ 
+C
+.
+
+Proposition 4
+ 
+(Bucket-Delta as bucket-local linear delta-attention)
+.
+
+Consider 
+ sequential writes 
+ with unit directions 
+ into bucket 
+, head 
+, initialized at 
+, 
+, 
+. Let 
+. Then:
+
+(a)
+
+PSD occupancy invariant and directional bias correction.
+ Because 
+, the occupancy matrix satisfies 
+ for all 
+. For any novel orthogonal direction 
+, 
+ so 
+ (full first write). Along a fixed direction 
+, 
+, yielding 
+—identical to the bias-corrected EMA step of 
+Proposition
+ 
+1
+(b).
+
+(b)
+
+Exact partition-of-unity linear delta-attention.
+ Unrolling 
+Equation
+ 
+21
+ gives, for every query 
+ (with the matrix product ordered left-to-right from 
+ to 
+ and empty product equal to 
+),
+
+(23)
+
+so 
+Equation
+ 
+22
+ is bucket-local linear delta-attention 
+[
+30
+, 
+43
+]
+ forming a signed affine combination (weights sum to 1, may be negative; norm boundedness is enforced by the final cap 
+ in 
+Equation
+ 
+22
+) with baseline fallback 
+:
+
+(24)
+
+(c)
+
+Invariance, orthogonal separation, first-order symmetry breaking, and overwrite dominance.
+
+•
+
+Single-write / constant-value invariance:
+ If 
+, then 
+ and 
+ for every query 
+; the head weight 
+ cancels and 
+Equation
+ 
+22
+ reduces to 
+ (gated and re-capped, with zero gradient into the key directions 
+).
+
+•
+
+Two-write orthogonal separation:
+ After exactly 
+ orthogonal writes 
+, we have 
+, 
+ for 
+, and 
+ for 
+.
+
+•
+
+Coinciding-key first-order variation:
+ At 
+ with 
+ and coinciding keys 
+, matching 
+-EMA in 
+ keeps 
+, yet independent tangential perturbations 
+ can produce a nonzero first-order separation signal whenever 
+:
+
+(25)
+
+•
+
+Single-head geometric overwrite dominance:
+ Under 
+ collinear overwrites 
+ queried at 
+, head 
+’s internal attention weight on the newest write satisfies 
+ (
+ on the fast head) while write 
+ decays geometrically as 
+, whereas Mean-Slot weights each of its 
+ written blocks equally by 
+.
+
+Proof.
+
+Full step-by-step proofs of parts (a)–(c), including the exact derivation of 
+Equation
+ 
+25
+, are given in 
+Appendix
+ 
+C
+.
+∎
+
+3.9 
+Construction guarantees and empirical boundaries
+
+Proposition 5
+ 
+(Zero-patch endpoints and structural invariants)
+.
+
+By construction of 
+Equations
+ 
+1
+, 
+4
+, 
+10
+, 
+16
+ and 
+22
+:
+
+(a)
+
+Zero additive patch on empty memory:
+ When 
+, 
+ everywhere (on Qwen3.8, every native head retains 
+ and the unigram branch contributes 
+), so empty memory introduces zero additive perturbation. Under identical precision and kernels, empty memory matches the no-injection frozen backbone on Qwen3-8B, and independently initialized empty states match bit-identically under Qwen3.8’s split-precision reader.
+
+(b)
+
+Unwritten-key isolation and nested fallback:
+ Under exact-key reading on Qwen3-8B and Qwen3.8’s unigram bank, any position matching no active written key receives 
+ (though earlier hits in the sequence can still influence it via attention). With expert-code fallback on either backbone, setting integer threshold 
+ recovers exact-key reading identically; for fixed prefix, table, candidate set, and tie-breaking order, the fallback hit set 
+ is nested (
+ for 
+).
+
+(c)
+
+Norm and budget invariants:
+ Every position injects at most one row on Qwen3-8B with 
+ (donor radius 
+ under fallback); on Qwen3.8 native rows (exact or borrowed), each head satisfies 
+. After every block, 
+ (with 
+ on Qwen3.8).
+
+(d)
+
+Forward-only deployment:
+ Writing requires zero backpropagation, labels, or optimizer state.
+
+Remark 1
+ 
+(Row bounds do not bound output drift)
+.
+
+None of 
+Propositions
+ 
+1
+, 
+2
+ and 
+5
+ bounds how far next-token output distributions move on unrelated text. First, a norm-bounded injection at layer 2 propagates nonlinearly through 35–47 subsequent Transformer layers. Second, evicting a long key under 
+Equation
+ 
+10
+ can expose an underlying shorter active key rather than reducing the read to zero. Third, under expert-code fallback, borrowed hits shift effective read frequencies away from 
+. Output KL divergence and top-1 flip rate must therefore always be measured empirically (
+Section
+ 
+4
+).
+
+4 
+Experimental Setup
+
+Backbones and hardware.
+
+We freeze Qwen3-8B 
+[
+41
+]
+ (36 decoder layers, 
+, BF16) and train each readout (R and X, for both Mean-Slot and Bucket-Delta) on a single RTX 4090 GPU. To test transfer into a pretrained lookup table, we freeze Qwen3.8-Flash-Next 
+[
+28
+]
+ (48 layers, 512 routed experts, native 16-head PLE N-gram table) and train native Mean-Slot R across four H200 GPUs with expert parallelism 4.
+
+Training worlds and control questions.
+
+A 
+world
+ pairs a source text—written into an empty memory in 128-token blocks—with questions about it. Training mixes four families:
+
+•
+
+bAbI QA1 and QA2
+ 
+[
+37
+]
+: multi-entity movement and object-carrying stories. QA1 requires one supporting fact (
+Where is person?
+); QA2 requires two (
+Where is object?
+, chaining carrier 
+ room). Each story includes a counterfactual twin altering one fact; training provides 17,120 QA1 and 17,280 QA2 distinct facts.
+
+•
+
+Controlled relation worlds
+: synthetic biographies assigning people a residence, workplace, and birthplace, updated with dates. Place names are drawn from roughly one million invented two-word strings so no answer can come from pretraining. Training contains 15,000 worlds across five difficulty levels plus long worlds of 60–150 blocks with 4–6 relations per person (
+ of QA updates), covering 36,000 distinct facts.
+
+•
+
+HotpotQA
+ 
+[
+45
+]
+: multi-paragraph distractor-setting Wikipedia worlds (8,000 training worlds, one official question each).
+
+•
+
+Raw text
+: 7,665 contiguous 2,048-token fragments across 2,908 deduplicated document groups used in the 1-in-5 raw-text updates, drawn from arXiv papers (5,207), web pages (1,822), and Project Gutenberg books (636).
+
+Two control question types guard against hallucination and interference: 
+absent
+ questions query an unstated attribute of a written world (target: 
+unknown
+), and 
+common
+ questions are 2,256 non-yes/no HotpotQA questions that frozen Qwen3-8B already answers correctly without memory under both readouts, asked after an unrelated world is written. Selected worlds are padded with natural-text distractors to raise 
+ and exercise budget pruning (
+Equation
+ 
+10
+). Memory and absent questions share phrasing templates, with three templates held out for testing; roughly 70% of training QA exposures are memory questions, and R and X see the exact same update schedule.
+
+Frequency prior.
+
+The segment frequency 
+ in 
+Equations
+ 
+5
+ and 
+10
+ is computed once over 
+ non-overlapping 128-token segments (40M tokens) comprising FineWeb-Edu 
+[
+26
+]
+ (40%) and the Project Gutenberg and arXiv subsets of the Common Pile 
+[
+13
+]
+ (30% each), counting each normalized 1–3-gram at most once per segment. On Qwen3.8, 
+ is measured per 128-token training-source block and adapted online via 
+Equation
+ 
+14
+.
+
+Unseen test set, metric, and eight-group protocol.
+
+All main evaluations use a frozen unseen test set of 3,095 questions across 1,291 worlds in 437 independent source groups disjoint from training and validation (excluding the first 5,306 development questions and their source groups; at most two questions per world and stratum). Ten strata span memory, absent, and common questions for QA1, QA2, and controlled worlds (300 each, except 288 QA2 common and 610 controlled memory), plus 97 HotpotQA memory questions (1,307 memory, 900 absent, 888 common). Decoding is greedy up to 256 new tokens. Following standard SQuAD/HotpotQA evaluation 
+[
+29
+, 
+45
+]
+, our sole primary metric is 
+normalized exact match
+ (normalized EM) on the final 
+Answer:
+ field (lowercasing, removing ASCII punctuation and articles 
+a/an/the
+, collapsing whitespace; outputs not ending at EOS score zero). 
+Macro
+ averages the ten strata equally; 95% confidence intervals come from 10,000 paired bootstrap resamples over the 437 source groups (seed 17).
+
+On Qwen3-8B we evaluate all eight arms: for both R and X, 
+closed book
+ (empty memory, bit-identical to the frozen backbone), Bucket-Delta, Mean-Slot, and 
+full context
+ (the frozen backbone given the world’s raw source text in prompt). All checkpoints are fixed training endpoints (48,322 updates on 8B; 24,161 on 3.8); a 320-question validation split monitors training only.
+
+Unwritten natural-text drift.
+
+Following 
+Remark
+ 
+1
+, we write 16 validation worlds—two from each of eight families (bAbI QA1, bAbI QA2, HotpotQA, and five synthetic fact families)—and evaluate 16 unseen natural 128-token probe segments per world (32,768 tokens total). We report token-weighted mean 
+ and top-1 argmax flip rate against pre-registered check lines of 0.01 nats/token and 5%.
+
+Frozen-checkpoint causal diagnostics.
+
+To dissect the three-condition mechanism without retraining, we run three targeted suites on the frozen step-48,322 Qwen3-8B R checkpoints (Mean-Slot and Bucket-Delta) on RTX 4090 GPUs (
+Section
+ 
+7
+, 
+Appendix
+ 
+D
+): (i) a 16-round continuous overwrite test over 4 mapped entities 
+ 6 values across 6 independent sequences (64 written blocks per sequence, 24 queries per observation round), (ii) a 
+ entity
+value ablation crossing bAbI vs. unseen names against bAbI vs. unseen places (
+ per cell, with and without a supplied 
+Recall:
+ prefix), and (iii) a 64-fact bilingual probe testing residual scaling (
+–
+), repeated writes, Q&A note formatting, and teacher-forced pairwise log-probability ranking.
+
+5 
+Results on Qwen3-8B
+
+Table 1
+: 
+Unseen test set on Qwen3-8B (3,095 questions, normalized EM). Macro weights all ten strata equally; brackets give 95% paired bootstrap intervals over 437 source groups. 
+Macro is the paired gain over each readout’s own closed-book baseline (percentage points).
+
+Arm
+
+Condition
+
+Macro (%)
+
+Macro
+
+Memory (1,307)
+
+Mem. (%)
+
+Absent (900)
+
+Common (888)
+
+R
+
+Closed book
+
+42.86 
+[41.27, 44.49]
+
+—
+
+0
+21
+
+0
+1.6
+
+323
+
+888
+
+Bucket-Delta
+
+52.27 
+[50.18, 54.10]
+
+299
+
+22.9
+
+387
+
+858
+
+Mean-Slot
+
+58.24
+ 
+[56.35, 59.97]
+
+499
+
+38.2
+
+382
+
+857
+
+Full context
+
+69.65 
+[67.34, 71.99]
+
+916
+
+70.1
+
+773
+
+497
+
+X
+
+Closed book
+
+60.25 
+[59.51, 60.97]
+
+—
+
+00
+8
+
+0
+0.6
+
+900
+
+871
+
+Bucket-Delta
+
+65.91 
+[64.32, 67.34]
+
+224
+
+17.1
+
+834
+
+874
+
+Mean-Slot
+
+66.78
+ 
+[65.26, 68.31]
+
+270
+
+20.7
+
+815
+
+871
+
+Full context
+
+70.78 
+[68.41, 73.16]
+
+798
+
+61.1
+
+872
+
+500
+
+Table 2: 
+Memory questions by task family on Qwen3-8B (normalized EM: correct / total and %).
+
+Arm
+
+Condition
+
+bAbI QA1 (300)
+
+bAbI QA2 (300)
+
+Controlled (610)
+
+HotpotQA (97)
+
+R
+
+Closed book
+
+0
+0  (0.0%)
+
+00
+1  (0.3%)
+
+00
+0  (0.0%)
+
+20  (20.6%)
+
+Bucket-Delta
+
+187  (62.3%)
+
+0
+70  (23.3%)
+
+0
+29  (4.8%)
+
+13  (13.4%)
+
+Mean-Slot
+
+243
+  (81.0%)
+
+200
+  (66.7%)
+
+0
+46
+  (7.5%)
+
+10  (10.3%)
+
+Full context
+
+260  (86.7%)
+
+120  (40.0%)
+
+471  (77.2%)
+
+65  (67.0%)
+
+X
+
+Closed book
+
+0
+0  (0.0%)
+
+00
+0  (0.0%)
+
+00
+0  (0.0%)
+
+0
+8  (8.2%)
+
+Bucket-Delta
+
+181  (60.3%)
+
+0
+27  (9.0%)
+
+00
+0  (0.0%)
+
+16  (16.5%)
+
+Mean-Slot
+
+214
+  (71.3%)
+
+0
+39
+  (13.0%)
+
+00
+0  (0.0%)
+
+17
+  (17.5%)
+
+Full context
+
+254  (84.7%)
+
+153  (51.0%)
+
+335  (54.9%)
+
+56  (57.7%)
+
+Figure 2
+: 
+Paired normalized EM gains over each readout’s own closed-book baseline across the four memory families and overall (Qwen3-8B, 95% source-group bootstrap intervals). Recite-then-answer (Mean-Slot R) recovers 53.4% of full-context memory gain overall, beats direct readout X by 
+ pp on two-hop bAbI QA2, surpasses full context on QA2 by 
+ pp, and flips sign relative to X on natural HotpotQA paragraphs (
+ vs. 
+ pp).
+
+Tables
+ 
+1
+ and 
+2
+ and 
+Figure
+ 
+2
+ present the eight-group test results on Qwen3-8B; complete per-stratum counts appear in 
+Appendix
+ 
+B
+.
+
+Forward-written memory recovers over half of the full-context memory gain.
+
+Under the recite-then-answer readout R, Mean-Slot answers 499 of 1,307 unseen memory questions (38.2%), against 21 (1.6%) for the frozen closed-book backbone and 916 (70.1%) for full context—recovering 53.4% of the net memory gain achieved by placing the full world in context. Ten-stratum macro rises from 42.86 to 58.24, a paired gain of 
+ percentage points [13.53, 17.08]. Every one of the 499 correct answers adheres strictly to the trained 
+Recall:
+ 
+ 
+Answer:
+ grammar (strict and normalized EM coincide at 499/1,307). On bAbI worlds whose facts cannot exist in pretraining, Mean-Slot R reaches 81.0% on QA1 and 66.7% on two-hop QA2.
+
+Recitation unlocks evidence that direct readout cannot reach.
+
+Although X achieves a higher raw macro score (66.78 vs. 58.24), 
+Table
+ 
+1
+ shows why that raw difference is entirely a closed-book abstention baseline effect: under X, the frozen base model abstains on all 900/900 absent questions (closed macro 60.25), whereas under R the frozen base model attempts to recall something and abstains on only 323/900 (closed macro 42.86). Measured by paired gain over each arm’s own closed book, Mean-Slot R gains 
+ pp macro versus 
+ pp for X, and on the 1,307 memory questions the ordering reverses decisively: R answers 499 (38.2%) versus 270 (20.7%) for X, a paired advantage of 
+ pp [13.48, 21.75]. The gap concentrates wherever the answer sits behind a key absent from the question: on two-hop QA2, R answers 200 vs. 39 for X; on controlled relation worlds, R answers 46 vs. 0 for X (
+Section
+ 
+7
+).
+
+Mean-Slot versus Bucket-Delta on the unseen test set.
+
+Mean-Slot leads Bucket-Delta by 
+ macro points [4.49, 7.60] under R (
+ pp on memory questions, 499 vs. 299) and is statistically indistinguishable under X (
+ pp [
+, 2.50]). Nearly all of the R advantage comes from bAbI (QA1: 243 vs. 187; QA2: 200 vs. 70). On controlled worlds, where multiple facts share keys and Bucket-Delta’s contextual key network was designed to help, the two are statistically indistinguishable (46 vs. 29; 
+ pp [
+, 7.79]) and solve nearly disjoint question subsets: only 1 question is answered by both, 45 by Mean-Slot alone, and 28 by Bucket-Delta alone. As we show in 
+Section
+ 
+7
+, this reflects a deeper trade-off between single-write readout fidelity (where Mean-Slot excels) and repeated-overwrite resistance (where Bucket-Delta dominates).
+
+Comparison with full context.
+
+Full context leads Mean-Slot by 11.41 macro points under R and by 69.67 pp on controlled memory (471 vs. 46), where inspecting the raw text in prompt lets attention directly read the latest dated statement. Remarkably, on two-hop bAbI QA2, Mean-Slot R 
+beats
+ full-context R by 
+ pp [16.13, 36.86] (66.7% vs. 40.0%): with the entire story in context, the frozen backbone frequently loses track of the two-hop chain among distracting movements, whereas the trained R loop recites the two supporting sentences in order. Full context also drops to 56.0% on unrelated common questions because prepending an irrelevant story causes the frozen model to conservatively answer 
+unknown
+ (276/888 under R, 332/888 under X); memory questions (1,307) are therefore the clean comparison of stored factual capacity.
+
+Absent and common questions.
+
+Under R, Mean-Slot raises overall abstention on absent questions from 323 to 382/900 (lifting bAbI QA1/QA2 absent from 148 to 269/600), but lowers abstention on controlled absent questions from 175 to 113/300 (
+Section
+ 
+7
+). Under X, writing memory lowers absent abstention from 900 to 815/900. On common questions, Mean-Slot R retains 857/888 (96.5%, 
+ pp vs. closed book) and Mean-Slot X retains 871/888 (98.1%, zero loss vs. closed book).
+
+Table 3: 
+Drift on unwritten natural text: mean 
+ (nats/token) / top-1 flip rate (%) over 16 validation worlds (2 per family, 32,768 probe tokens total). Check lines: 0.01 nats/token and 5%. Native column from 
+Section
+ 
+6
+.
+
+Qwen3-8B
+
+Qwen3.8 native
+
+World family
+
+Mean-Slot R
+
+Mean-Slot X
+
+Bucket-Delta R
+
+Bucket-Delta X
+
+Mean-Slot R
+
+bAbI QA1
+
+.0008 / 1.27
+
+.0008 / 1.42
+
+.0008 / 1.42
+
+.0008 / 1.61
+
+.0116 / 4.42
+
+bAbI QA2
+
+.0022 / 1.66
+
+.0063 / 2.00
+
+.0030 / 1.56
+
+.0020 / 1.49
+
+.0137 / 5.15
+
+HotpotQA
+
+.0122
+ / 4.08
+
+.0083 / 3.20
+
+.0106
+ / 3.61
+
+.0069 / 3.17
+
+.0483
+ / 
+8.23
+
+broad color
+
+.0026 / 1.93
+
+.0013 / 1.66
+
+.0020 / 2.08
+
+.0017 / 2.17
+
+.0170 / 5.54
+
+latest value
+
+.0031 / 1.86
+
+.0020 / 1.78
+
+.0014 / 1.90
+
+.0013 / 1.44
+
+.0205 / 6.69
+
+many fact
+
+.0046 / 2.64
+
+.0021 / 2.32
+
+.0021 / 2.17
+
+.0034 / 2.30
+
+.0292 / 7.35
+
+multi attribute
+
+.0037 / 2.59
+
+.0021 / 1.95
+
+.0026 / 2.05
+
+.0011 / 2.10
+
+.0191 / 6.15
+
+simple color
+
+.0007 / 1.29
+
+.0007 / 1.20
+
+.0007 / 1.42
+
+.0007 / 1.07
+
+.0095 / 3.61
+
+All (32,768 tok)
+
+.0037 / 2.16
+
+.0029 / 1.94
+
+.0029 / 2.03
+
+.0022 / 1.92
+
+.0211
+ / 
+5.89
+
+Unwritten-text drift.
+
+Table
+ 
+3
+ reports empirical drift across all 16 validation worlds. Overall, all four Qwen3-8B checkpoints stay well inside both check lines (KL 0.0022–0.0037 vs. 0.01; top-1 flips 1.92–2.16% vs. 5%). Breaking down by world family, only HotpotQA worlds—the sole natural-prose family, carrying the highest density of common English n-grams—exceed the 0.01 KL check line under R (Mean-Slot 0.0122, Bucket-Delta 0.0106) while staying below 5% top-1 flips (4.08%, 3.61%); we analyze the drift mechanism jointly with Qwen3.8 and long-chain probes in 
+Section
+ 
+9.2
+.
+
+Zero-shot expert-code fallback on validation.
+
+Evaluating the inference-only dense-MLP expert-code switch (
+Equation
+ 
+15
+, 
+ excess neurons, fixed 
+) on Qwen3-8B Mean-Slot R across the 320-question validation set records 40,216 query reads with 28,278 exact 3/2/1-gram misses, of which 627 (2.22%; median overlap 329, range 269–661) borrow an active donor row. Auditing the 612 memory-question borrows against gold supporting blocks shows that 388/612 (63.4%) draw from rows with zero gold-block contribution (224/612, 36.6%, touch a supporting block). Validation macro rises from 67.58 to 67.83 (
+ pp)—a net gain of exactly 
+ question (identical under strict, lenient, and normalized EM, on a single HotpotQA question: 7.5% 
+ 10.0%)—below our pre-registered test-inclusion threshold (
+ net wins). On the 16-world drift suite, overall drift ticks from 0.0037 / 2.16% to 0.0041 / 2.23% (HotpotQA 0.0122 
+ 0.0143), staying inside both check lines, while VAL320 wall time grows from 9.85 to 14.54 minutes (
+). Accordingly, expert-code fallback remained disabled on the 3,095-question test set and during training.
+
+6 
+Transfer to the Native Table of Qwen3.8-Flash-Next
+
+Table 4
+: 
+Three-arm R-readout comparison on the identical 3,095 unseen test questions: Qwen3-8B dedicated table vs. Qwen3.8-Flash-Next native PLE table (normalized EM: ten-stratum macro with 95% source-group bootstrap interval, paired 
+Macro vs. each backbone’s own closed book, and correct counts by group).
+
+Memory (1,307)
+
+Backbone
+
+Condition
+
+Macro (%)
+
+Macro
+
+Mem. (%)
+
+QA1
+
+QA2
+
+Ctrl
+
+Hotpot
+
+Absent
+
+Common
+
+(300)
+
+(300)
+
+(610)
+
+(97)
+
+(900)
+
+(888)
+
+Qwen3-8B
+
+Closed book
+
+42.86 
+[41.27, 44.49]
+
+—
+
+0
+1.6
+
+00
+0
+
+00
+1
+
+00
+0
+
+20
+
+323
+
+888
+
+Own table
+
+58.24 
+[56.35, 59.97]
+
+38.2
+
+243
+
+200
+
+0
+46
+
+10
+
+382
+
+857
+
+Full context
+
+69.65 
+[67.34, 71.99]
+
+70.1
+
+260
+
+120
+
+471
+
+65
+
+773
+
+497
+
+Qwen3.8
+
+Closed book
+
+57.28 
+[55.36, 59.01]
+
+—
+
+0
+2.9
+
+00
+0
+
+00
+0
+
+00
+0
+
+38
+
+715
+
+874
+
+Native table
+
+52.91 
+[50.92, 54.80]
+
+10.3
+
+0
+78
+
+0
+28
+
+00
+0
+
+29
+
+519
+
+861
+
+Full context
+
+85.15 
+[83.32, 86.96]
+
+84.4
+
+286
+
+205
+
+543
+
+69
+
+834
+
+739
+
+Test-set transfer to the native PLE table.
+
+Writing directly into Qwen3.8-Flash-Next’s pretrained PLE N-gram table transfers the closed-loop recall mechanism without training a separate embedding structure (
+Table
+ 
+4
+). Against Qwen3.8’s own frozen closed-book baseline (38/1,307 memory—all 38 on HotpotQA and 0/1,210 on synthetic worlds), the native table lifts memory accuracy by 
+ pp [4.66, 10.35] to 135/1,307 (10.3%), adding 78/300 on QA1 and 28/300 on two-hop QA2 and recovering 9.1% of Qwen3.8’s full-context net memory gain (38 
+ 1,103/1,307; full-context macro 85.15 [83.32, 86.96]), compared with 53.4% recovery on Qwen3-8B. Common knowledge is preserved at 861/888 (97.0%, 
+ pp vs. closed book 874/888, whereas full context drops to 739/888, 83.2%). Across all ten strata, however, native macro falls by 
+ pp [
+, 
+] from closed book (57.28 
+ 52.91, and 5.33 points [3.06, 7.63] below 8B Mean-Slot R). Two exact-key failure modes observed on Qwen3-8B replicate directly on Qwen3.8 and outweigh its weaker synthetic memory gains: HotpotQA drops from 38/97 (39.2%) closed book to 29/97 (29.9%; gaining 3, losing 12; 
+ pp [
+, 
+], matching 8B R’s 
+ pp), and controlled absent abstention drops from 232/300 (77.3%) to 87/300 (29.0%; overall absent 715 
+ 519/900). On memory questions themselves, the native model still outputs 
+unknown
+ 460 times (204/300 on QA1) versus 70 on Qwen3-8B (and 1,041 closed book).
+
+Write-amplitude telemetry and training trajectory.
+
+Online training telemetry under 
+Proposition
+ 
+1
+(c) (
+, 
+) reveals strong amplitude compression: across logged first-write block-mean residuals 
+, the median norm reached 
+ the state-cap radius 
+ (95th percentile: 
+; for a first write with 
+, the 
+ step realizes 
+ of the cap, whereas clipping activates at 
+), while across all native updates (including repeated writes) 54% triggered state clipping. Along the training run, validation macro climbed from 44.9 at update 512 (dipping to 40.8 at 1,024) to 47.5 at 4,096, 50.8 at 10,240, 53.0 at 16,384, and 54.25 at the planned endpoint of 24,161 updates (still below 8B Mean-Slot’s 67.58 on the same 320-question split), spanning 19,329 QA updates (154,632 question exposures at eight per update across four GPUs) plus 4,832 raw-text updates. Preparing the four-GPU bucketed stream from the 154,628-item plan altered both world order (placing longer worlds earlier, with QA1 memory share rising from 12% to 34% over the run) and the exposure multiset (dropping 348 and wrapping 352 tail occurrences). We disentangle the write-rule and optimization causes in 
+Sections
+ 
+9.2
+ and 
+9.3
+.
+
+Expert-code fallback on validation.
+
+Evaluating the inference-only expert-code switch (
+Equations
+ 
+15
+ and 
+16
+) on the 320-question validation set records 711,858 deduplicated causal query reads (669,984 native + 41,874 unigram): 71,453 (10.0%) hit an active exact address and 640,405 miss. At the dev-calibrated integer threshold 
+ (out of 
+), only 448 misses (0.070% of misses, all in the native bank) find a same-head donor meeting 
+. Auditing those 448 borrows against gold supporting blocks shows that 200/448 (44.6%) originate from a non-supporting source code (and 192/448, 42.9%, have no gold-block value contributor). Enabling fallback raises validation macro modestly from 54.25 to 54.75 (
+ pp), driven entirely by two HotpotQA questions (11 
+ 13 of 40), while leaving drift essentially unchanged—closely paralleling the dense-MLP fallback result on Qwen3-8B (
+Sections
+ 
+5
+ and 
+9.1
+).
+
+Unwritten-text drift.
+
+On the 16 validation worlds (
+Table
+ 
+3
+), Qwen3.8 native memory yields overall mean KL 0.0211 nats/token (check line 0.01) and top-1 flip rate 5.89% (check line 5%), ranging from 0.0095 / 3.61% on 
+simple color
+ to 0.0483 / 8.23% on HotpotQA. Enabling expert-code fallback shifts drift to 0.0214 / 5.91%. Empty memory introduces zero additive patch, and two independently initialized empty states produce bit-identical logits across every world under the same split-precision reader (
+Proposition
+ 
+5
+(a); drift attribution in 
+Section
+ 
+9.2
+).
+
+7 
+One Mechanism for Success and Failure
+
+By 
+Equations
+ 
+1
+ and 
+7
+, a fact written into memory is answered correctly if and only if three conditions hold jointly:
+
+(i)
+
+Key uniqueness (or separability):
+ some 1–3-gram key preceding the fact was written exclusively with that fact (or separated by contextual direction in Bucket-Delta), rather than diluted by conflicting continuations;
+
+(ii)
+
+Address emission:
+ the readout actually types that key before predicting the answer; and
+
+(iii)
+
+Readout decodability:
+ the frozen backbone decodes the injected layer-2 residual into the target answer token(s).
+
+Every empirical win, failure mode, and architectural trade-off on Qwen3-8B follows directly from these three conditions.
+
+Condition (ii): recitation carries the bridge key.
+
+In two-hop bAbI QA2 (
+“John picked up the football”
+; later 
+“John went to the kitchen”
+; question 
+“Where is the football?”
+), the prompt types 
+football
+—reaching the row that identifies 
+John
+—but never types 
+John
+, behind which the room is stored. Reciting the first supporting sentence emits 
+John
+ and 
+John went to
+, unlocking the second row (
+Figure
+ 
+1
+). On the 300 unseen QA2 memory questions, Mean-Slot R answers 200 vs. 39 for X (179 solved only by R, 18 only by X); measured against each arm’s own closed book, R’s gain exceeds X’s by 
+ pp [43.5, 62.1]. Similarly, on controlled relation worlds—where the answer follows a person name and relation phrase absent from the direct-answer boundary—X answers 0/610 while R answers 46/610. The verbatim transcripts in 
+Table
+ 
+6
+ directly exhibit this bridge-key loop (experimental scope of the R vs. X contrast is noted in 
+Section
+ 
+9.4
+), and explain why Mean-Slot R beats full-context R on QA2 (66.7% vs. 40.0%): recitation linearizes the two hops in exact causal order, whereas full context often tracks the wrong movement event.
+
+Table 5
+: 
+Controlled memory questions on Qwen3-8B (607 resolved of 610; 3 evicted rows omitted) stratified by the write history of the answer’s exact row. Left: total writes to that row across the entire world. Right: four 
+mutually exclusive
+ write-history buckets (
+Single write
+ = written once total; 
+Prior writes only
+ = written earlier but 0 times after the answer; 
+1 later
+ / 
+ later
+ = overwritten 1 or 
+ times after the answer).
+
+Total writes
+
+Mean-Slot R
+
+1
+
+23/137  (16.8%)
+
+2
+
+14/172  (8.1%)
+
+3
+
+0
+3/10
+0
+  (30.0%)
+
+0
+6/288  (2.1%)
+
+History bucket (
+)
+
+Mean-Slot R
+
+Bucket-Delta R
+
+Full ctx. R
+
+Single write (137)
+
+23  (16.8%)
+
+13  (9.5%)
+
+100  (73.0%)
+
+Prior writes only (203)
+
+0
+9  (4.4%)
+
+0
+7  (3.4%)
+
+167  (82.3%)
+
+1 later write (203)
+
+11  (5.4%)
+
+0
+6  (3.0%)
+
+174  (85.7%)
+
+ later writes (64)
+
+0
+3  (4.7%)
+
+0
+3  (4.7%)
+
+0
+27  (42.2%)
+
+Condition (i): shared-key overwrites vs. multi-token decoding.
+
+In controlled worlds, updating a person’s residence or workplace reuses the same relation trigram with different invented place names, diluting the running mean of 
+Equation
+ 
+7
+. Stratifying the 607 resolved controlled memory questions into four mutually exclusive write-history buckets (
+Table
+ 
+5
+, 
+Figure
+ 
+4
+(a)) shows a sharp drop as soon as a key is shared: Mean-Slot R solves 16.8% (23/137) on single-write rows, falling to 4.4% (9/203) when prior writes already occupy the row, 5.4% (11/203) after 1 later write, and 4.7% (3/64) after 
+ later writes (overall: 16.8% at 1 total write vs. 2.1% at 
+ writes). Budget pressure is not the culprit: 168 identical questions evaluated across three distractor-pressure levels score 15, 16, and 15.
+
+Yet overwrites alone do not explain the gap between Mean-Slot R (23/137) and full context (100/137) on 
+single-write
+ rows. On the 27 single-write controlled validation questions, supplying the exact gold 
+Recall:
+ prefix makes the correct first place token the model’s top-1 choice in 17/27 cases (mean probability 40.8%), compared with 7/27 in free generation: free decoding must first type the exact relation phrase (condition (ii)) and then chain multiple invented subword tokens sequentially. Zeroing the next-token projection 
+ of 
+Equation
+ 
+4
+ on those rows lowers the correct first token’s log-probability by 1.20 nats on average, confirming that much of a row’s payload is a direct next-token push from its key.
+
+Fabrication on absent questions and derailment on natural prose.
+
+The exact same lookup mechanics explain two failure modes where memory hurts accuracy. On controlled 
+absent
+ questions (querying an unstated relation for an existing person), Mean-Slot R drops abstention from 175 to 113/300: typing the person’s name and relation phrase hits active rows written for that person or relation and pulls a stored place into the answer (
+Table
+ 
+6
+, Case 4). On HotpotQA natural paragraphs, R and X flip sign completely (
+Figure
+ 
+2
+): Mean-Slot R drops from 20/97 closed book to 10/97 (gaining 1, losing 11; 
+ pp [
+, 
+]; 4 vs. 12 on the 86 bridge questions; only 2/11 losses are truncations), whereas Mean-Slot X 
+improves
+ from 8/97 to 17/97 (gaining 11, losing 2; 
+ pp [2.3, 16.5]). Natural Wikipedia prose is dense in common n-grams and sparse in unique keys; forcing a long recitation causes the generation to deviate from exact source phrasing, hitting unrelated rows that override the backbone’s own parametric knowledge (
+Table
+ 
+6
+, Case 3), whereas X touches only entity keys in the prompt without steering a long trajectory.
+
+Figure 3
+: 
+Frozen-checkpoint causal diagnostics on Qwen3-8B (step 48,322, RTX 4090, no retraining). 
+(a)
+ 16-round continuous overwrite over 4 mapped entities 
+ 6 values across 6 sequences (49 active rows from round 4 onward; 
+/point): full Bucket-Delta (consistent with its fast delta head 
+, 
+Proposition
+ 
+4
+(c)) retains 95.8% (23/24) at round 16 while Mean-Slot collapses to 25.0% (6/24). 
+(b)
+ 
+ entity
+value ablation (
+NAME moved to the PLACE.
+, 
+/cell, identical on Mean-Slot and Bucket-Delta): unseen names fail free generation (0/8) but jump to 8/8 when the 
+Recall:
+ prefix is supplied (isolating condition (ii)), whereas unseen places stay 0/8 even with the prefix (isolating condition (iii), narrow-vocabulary readout collapse).
+
+Single-write fidelity versus multi-round overwrite resistance (Bucket-Delta vs. Mean-Slot).
+
+Why did Bucket-Delta trail Mean-Slot on the unseen test set (299 vs. 499; single-write controlled 13 vs. 23; supplied-prefix top-1 on 27 validation single-writes 8/27 at 16.5% mean probability vs. 17/27 at 40.8%), despite 
+Proposition
+ 
+4
+(c) predicting single-head geometric overwrite dominance? Our frozen-checkpoint RTX 4090 stress test (
+Figure
+ 
+3
+(a)) resolves the paradox cleanly. Mapping four entities and six suitcase colors via a fixed codebook into bAbI’s in-distribution format (
+NAME moved to the PLACE.
+), both frozen checkpoints score 48/48 (24/24 paired counterfactuals) after one write—versus 0/48 in raw color prose. We then continuously overwrite all four entities for 16 consecutive rounds (64 blocks per sequence, 6 sequences, 
+ queries per checkpoint round; active table saturates at 49 rows from round 4 onward). Mean-Slot drops from 24/24 (100%) at rounds 1–2 to 15/24 (62.5%) at round 4, 19/24 (79.2%) at round 8, and 6/24 (25.0%) at round 16 (with 6 stale previous-round answers and 5 unmappable outputs), consistent with 
+ mean dilution (
+ when a row receives one un-evicted block per round). By contrast, Bucket-Delta holds 24/24 (100%) through rounds 1, 2, 4, and 8, and finishes at 
+23/24 (95.8%)
+ at round 16 (1 previous-round error), outperforming Mean-Slot on every single one of the six sequences. Together, 
+Tables
+ 
+1
+ and 
+3
+(a) establish a genuine architectural trade-off: Mean-Slot’s un-gated single vector offers stronger single-write decoding fidelity on diverse unseen strings, whereas full Bucket-Delta (its fast/slow delta heads, read gates, and cap acting together, consistent with 
+Proposition
+ 
+4
+(c) though without a fast-head-only ablation) provides dramatically superior resistance to repeated same-key overwrites once values lie inside the trained readout distribution.
+
+Causal isolation of trigger failure (ii) vs. vocabulary collapse (iii).
+
+Two additional frozen-checkpoint RTX 4090 probes dissect why open-domain free recall fails even on single-write facts (
+Figure
+ 
+3
+(b); full tables in 
+Appendix
+ 
+D
+):
+
+•
+
+ entity
+value ablation.
+ Using the exact training template 
+NAME moved to the PLACE.
+ and prompt 
+Give the current location of NAME.
+ (
+ per cell, empty-memory control 0/8 everywhere), both Mean-Slot and Bucket-Delta produce identical scores: (1) bAbI names 
+ bAbI places: 8/8 free, 8/8 supplied prefix; (2) 
+new
+ names (Hazel, Rohan, Elsa, Tobias) 
+ bAbI places: 
+0/8 free 
+ 8/8 with supplied 
+Recall:
+ prefix
+—proving the fact is stored cleanly and fails purely on condition (ii) because unseen names do not trigger recitation; (3) bAbI names 
+ 8 
+new
+ places (attic, basement, garage, etc.): 
+0/8 free and 0/8 even with the supplied prefix
+, with 13/16 (Mean-Slot) and 15/16 (Bucket-Delta) outputs collapsing onto one of the 6 bAbI rooms (e.g., writing 
+Mary moved to the attic.
+ yields 
+bedroom
+ on Mean-Slot and 
+garden
+ on Bucket-Delta)—proving condition (iii) narrow-vocabulary readout collapse. Auditing the training schedule confirms the cause: 74,928 of 116,722 memory QA exposures (64.2%) are bAbI stories spanning just 4 QA1 names and 6 room answers, and none of the 8 new rooms ever appeared as a gold memory answer.
+
+•
+
+64 bilingual facts and likelihood-vs.-recall dissociation.
+ On 64 newly constructed English/Chinese facts (4 names 
+ 4 attributes 
+ 2 mutually exclusive values 
+ 2 languages), both frozen models score 0/64 across default inference, residual scaling (
+), 
+ repeated writes, and explicit Q&A notes (whereas placing the fact in context yields 54/64; empty-memory prefix controls score 1/64). Crucially, teacher-forced scoring after 
+Answer:
+ reveals that Mean-Slot raises the true answer’s log-probability above empty memory on 50/64 items (mean 
+ nats/answer; Bucket-Delta 33/64, 
+ nats), yet pairwise ranking gets 
+0/32
+ mutually exclusive pairs right on both models (and 
+ across all six scales 
+–
+): non-specific likelihood uplift raises competing answers together and cannot be mistaken for discriminative factual recall.
+
+Table 6
+: 
+Verbatim transcripts from the 3,095 unseen Qwen3-8B test set illustrating all four behavioral regimes of the exact-key loop. Bold indicates a normalized-EM match.
+
+Case / Stratum
+
+Gold
+
+Verbatim Model Outputs
+
+1. Two-hop loop
+
+bAbI QA2 mem.
+
+(#18354)
+
+office
+
+Mean-Slot R:
+ 
+Recall: John went back to the office. John left the milk. Answer: 
+office
+
+Mean-Slot X: 
+kitchen
+ 
+ Bucket-Delta R: 
+Recall: The milk is in the fridge. Answer: in the fridge.
+
+Full ctx. R: 
+Recall: John got the milk there. John left the milk. Answer: unknown
+
+2. Single-write
+
+Controlled mem.
+
+(#70761; key 
+had alma mater
+)
+
+Kalkir Kirgal
+
+Mean-Slot R:
+ 
+Recall: Lily had alma mater Kalkir Kirgal in 2008. Answer: 
+Kalkir Kirgal
+
+Mean-Slot X: 
+unknown
+
+3. Recitation derailment
+
+HotpotQA mem.
+
+(#67173)
+
+Four Weddings and a Funeral
+
+Closed R:
+ 
+"Love Is All Around" is a song by The Pogues, and it was featured in the 1994 British romantic comedy *Four Weddings and a Funeral*. Answer: 
+Four Weddings and a Funeral
+
+Mean-Slot X:
+ 
+Four Weddings and a Funeral
+
+Mean-Slot R: 
+Recall: Love Is All Around: The song "Love Is All Around" was written by Paul McCartney and released in 1975. 1994 British romantic comedy: The 1994 British romantic comedy film "Notting Hill" features the song... Answer: Notting Hill
+
+4. Absent fabrication
+
+Controlled abs.
+
+(#8076)
+
+unknown
+
+Closed R:
+ 
+Recall: No relevant stored facts found. Answer: 
+unknown
+ 
+ 
+Mean-Slot X:
+ 
+unknown
+
+Mean-Slot R: 
+Recall: Clara Murphy had home in New York City. Answer: New York City
+
+8 
+Long Chains and Conversations
+
+We next stress-test the loop in two settings far outside the training distribution where exact-key conditions (i)–(iii) are hard to satisfy: the 35,000-write seven-task continual-learning chain of our earlier papers 
+[
+39
+, 
+38
+]
+ and the LoCoMo long-conversation benchmark 
+[
+21
+]
+. All runs use the R readout prompt.
+
+Table 7: 
+Seven-task continual chain: before any write (F
+0
+) 
+ after 35,000 consecutive writes across seven tasks (F
+7
+). Probes report exact match out of 448 (64 per task); MATH-500 out of 128; HumanEval out of 64. Drift is measured at F
+7
+ relative to F
+0
+ on math and code probes: mean KL (nats/token), top-1 flips (%), and relative RMS change at the LM-head input 
+[
+38
+]
+. Dashes denote unmeasured entries.
+
+Qwen3-8B
+
+Qwen3.8 native
+
+Metric
+
+Mean-Slot R
+
+Bucket-Delta R
+
+Mean-Slot R
+
+Test probes (448)
+
+45 
+ 35
+
+45 
+ 32
+
+114 
+ 116
+
+Seen probes (448)
+
+33 
+ 28
+
+33 
+ 29
+
+0
+86 
+ 
+0
+89
+
+MATH-500 (128)
+
+98 
+ 88
+
+98 
+ 89
+
+115 
+ 117
+
+HumanEval (64)
+
+—
+
+—
+
+0
+52 
+ 
+0
+52
+
+Math KL / top-1 flips
+
+.031
+ / 
+13%
+
+.046
+ / 
+11%
+
+.057
+ / 
+13.3%
+
+Code KL / top-1 flips
+
+.003 / —
+
+.006 / —
+
+.013
+ / 0.0%
+
+LM-head input drift (math / code)
+
+.17 / .20
+
+.19 / .26
+
+.16 / —
+
+Seven-task chain: shared keys prevent acquisition.
+
+Following 
+Wu [39]
+, 
+Wu [38]
+, we write 5,000 short templated examples for each of seven morphological and translation tasks sequentially into one persistent memory (35,000 writes total) and evaluate 64 unseen test and 64 seen probes per task (448 total each). Every model completes all 35,000 writes without instability, yet none acquires the tasks (
+Table
+ 
+7
+): Qwen3-8B test probes fall from 45 to 35 (Mean-Slot) and 32 (Bucket-Delta), while Qwen3.8 stays essentially flat (114 
+ 116; seen 86 
+ 89, per-task shifts at most three). The three-condition model predicts this failure directly. Across all 35,000 templated examples, the key immediately preceding the answer is shared universally: one unigram (
+“:”
+), one bigram (
+“answer :”
+), and three trigrams, the most frequent of which precedes 26,001 examples. Under 
+Equations
+ 
+5
+, 
+7
+ and 
+10
+, such universal keys average thousands of conflicting continuations while receiving minimal caps and high budget prices. Nor does recitation create a better key: under the R prompt, the model merely echoes the prompt template, reproducing the stored form of a seen example in only 19–20 of 448 probes (vs. 22 before writing).
+
+Seven-task chain: row bounds lower representation drift, not math KL.
+
+In 
+Wu [38]
+, although writes were bounded, high-frequency native rows written by every example were not scaled to 
+ and reached 4–12 times their pretrained norm within task 1 (remaining at that level through task 7). Here, 
+Proposition
+ 
+5
+(c) caps every native row at 
+ and 
+Equation
+ 
+14
+ prices repeatedly written addresses out of the budget 
+: after task 1, 64,028 native rows remain active, half written once and none written more than 27 times. Consequently, relative RMS drift at the LM-head input on Qwen3.8 math probes drops from 0.42 in 
+Wu [38]
+ to 0.16 (and 0.17–0.19 on Qwen3-8B), and code-probe KL stays within 0.01 on Qwen3-8B (0.003, 0.006) while slightly exceeding the 0.01 line on Qwen3.8 (0.013, 0.0% flips; HumanEval unchanged at 52/64). Confirming 
+Remark
+ 
+1
+, however, math-probe output drift still exceeds both check lines on every model: KL reaches 0.031–0.057 with 11–13.3% top-1 flips (rising monotonically across stages on Qwen3.8 from 4.7% after task 1), lowering MATH-500 accuracy by 10 and 9 of 128 on Qwen3-8B while Qwen3.8 stays at 115 
+ 117/128.
+
+Figure 4
+: 
+(a)
+ Controlled memory normalized EM on Qwen3-8B across the four mutually exclusive write-history buckets of 
+Table
+ 
+5
+: accuracy drops sharply as soon as a key holds any prior or later write. 
+(b)
+ LoCoMo answerable F1 (bars, 
+) versus token-weighted teacher-forced reference answer 
+ (diamonds, right axis, self minus empty): on Qwen3-8B, self memory substantially lowers reference answer NLL (
+ and 
+ nats/tok) yet lowers free-generation F1 (
+) due to unaddressed keys and abstention; on Qwen3.8, weak 2%-step writes leave no measurable signal (
+).
+
+Table 8
+: 
+LoCoMo native R evaluation across 10 conversations (1,623 written blocks; 1,540 answerable questions in categories 1–4 and 446 adversarial questions in category 5). Brackets show paired self
+empty F1 differences. 
+NLL (self minus empty) measures teacher-forced reference answer tokens after 
+Answer:
+, reported both per-question and token-weighted (nats/token; negative means higher reference likelihood under self memory).
+
+Answerable F1 (1,540)
+
+Ans. Abstain
+
+Cat-5 Abstain
+
+NLL (self 
+ empty)
+
+Model
+
+Empty
+
+Self
+
+Donor
+
+(E 
+ S)
+
+(446; E 
+ S)
+
+Per-Q
+
+Tok-wtd
+
+8B Mean-Slot R
+
+11.73
+
+4.78 
+[
+]
+
+3.03
+
+14.2% 
+ 61.0%
+
+16.8% 
+ 57.2%
+
+8B Bucket-Delta R
+
+11.73
+
+4.43 
+[
+]
+
+3.63
+
+14.2% 
+ 65.1%
+
+16.8% 
+ 67.0%
+
+3.8 Native R
+
+0
+9.31
+
+9.13 
+[
+]
+
+8.73
+
+—
+
+36.5% 
+ 36.5%
+
+—
+
+LoCoMo: stored behind specific keys, rarely addressed in free generation.
+
+Each of the ten LoCoMo conversations (1,986 questions: 1,540 answerable across categories 1–4 and 446 adversarial unanswerable in category 5) is written turn by turn into a fresh empty memory (1,623 blocks total). Every question is evaluated under three memory conditions with the identical R prompt: the conversation’s own memory (
+self
+), empty memory (
+empty
+), and a mismatched conversation’s memory (
+donor
+).
+
+Table
+ 
+8
+ and 
+Figure
+ 
+4
+(b) expose a striking split on Qwen3-8B. In free generation, writing the conversation lowers answerable F1 from 11.73 (empty) to 4.78 (Mean-Slot self; paired self
+empty 
+ [
+, 
+], self
+donor 
+ [
+, 
+]) and 4.43 (Bucket-Delta self; self
+empty 
+ [
+, 
+], self
+donor 
+ [
+, 
+]). Most of the F1 drop comes from a broad shift toward abstention: self memory answers 
+unknown
+ on 61.0% (Mean-Slot, 940/1,540) and 65.1% (Bucket-Delta, 1,002/1,540) of answerable questions versus 14.2% (219/1,540) with empty memory (766 and 830 questions flip from attempting an answer to abstaining), while simultaneously lifting category-5 adversarial abstention from 16.8% (75/446) to 57.2% (255/446) and 67.0% (299/446). Yet when the reference answer is scored by teacher forcing immediately after 
+Answer:
+, self memory strongly raises its likelihood: token-weighted NLL drops by 
+ nats/token vs. empty (
+ vs. donor; per-question 
+ / 
+) on Mean-Slot, beating empty on 73.9% of questions, and by 
+ nats/token (
+ vs. donor; per-question 
+ / 
+; lower on 68.8%) on Bucket-Delta.
+
+Key auditing over the tokenized dialogues (prior to budget eviction and hash collisions) clarifies both findings. In 575 of the 1,540 answerable questions, the reference answer appears verbatim in the conversation, and in 502 of those 575 the preceding order-3 key occurs predominantly or exclusively before that answer—indicating specific candidate addresses alongside the broader answer-format likelihood uplift noted in 
+Section
+ 
+9.3
+. In free generation, however, the model reproduces that order-3 key in only 11/575 questions (and then answers right in 1) and the order-2 key in 28/575 (answering right in 5), while only 19/652 (Mean-Slot) and 14/590 (Bucket-Delta) triggered recitations contain the answer string at all. At the bare 
+Answer:
+ boundary, only the universal key 
+“:”
+ matches—written 
+ times per conversation by speaker labels with 104 distinct continuations. Thus when a conversation mentions 
+“my home country, Sweden”
+, free generation still outputs 
+New York
+.
+
+On Qwen3.8, LoCoMo leaves essentially no measurable trace in either direction: answerable F1 is 9.13 [7.39, 11.08] self vs. 9.31 [7.56, 11.10] empty (paired 
+ [
+, 
+]) and 8.73 donor, adversarial abstention stays flat at 36.5% vs. 36.5% (donor 36.8%), and token-weighted reference NLL is 3.497 (self), 3.486 (empty), and 3.492 (donor). Inspecting a 132-block conversation confirms the cause from 
+Proposition
+ 
+1
+(c): 69,45
