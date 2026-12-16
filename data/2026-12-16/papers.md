@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-16 (IST)
 
-Generated 2026-12-16 12:29 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 35 new topic matches · 37 other new cs.IR · 13 seen in earlier runs.
+Generated 2026-12-16 12:50 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 35 new topic matches · 37 other new cs.IR · 12 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (35), highest score first
@@ -412,7 +412,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - SciHelix: Role-Aware Evidence Routing for Heterogeneous Knowledge Composition in Scientific Agents — https://arxiv.org/abs/2612.24405
 - CoSearch: Cooperative Estimation across Memory and SSD for Graph-Based Vector Search — https://arxiv.org/abs/2612.24657
 
-## Already listed on an earlier day, still inside the look-back window (13)
+## Already listed on an earlier day, still inside the look-back window (12)
 - R3Trace: Inspectable Long-Context Reasoning with Evidence Attribution — https://arxiv.org/abs/2612.18709 (score 14)
 - Automated Brand Impersonation Detection through Proactive Domain Discovery and AI-Assisted Classification — https://arxiv.org/abs/2612.18826 (score 11)
 - Design Patent Prior-Art Retrieval Grounded in Examiner Citations — https://arxiv.org/abs/2612.18571 (score 8)
@@ -422,6 +422,5 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - MechAudit: Mechanistic Auditing of Gender Bias in AI-assisted Asylum Adjudication using Sparse Autoencoders — https://arxiv.org/abs/2612.18756 (score 6)
 - How Much Perceptual Information Does a Question Need? A Cumulative Textual-Information Audit of Multimodal Benchmarks — https://arxiv.org/abs/2612.18841 (score 6)
 - PLAMI: Efficient Robot Agents for Long-Horizon Manipulation — https://arxiv.org/abs/2612.19034 (score 6)
-- Temporal Dynamics of Topical Relevance — https://arxiv.org/abs/2612.18447 (score 5)
 - SnapIR: Capturing Web Search Over Time — https://arxiv.org/abs/2612.18464 (score 5)
 - Recursive Dense Retrieval — https://arxiv.org/abs/2612.18472 (score 4)
