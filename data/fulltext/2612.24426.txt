@@ -1,0 +1,2532 @@
+How Reliable Are SHAP and LIME Explanations for Network Intrusion Detection? Stability, Faithfulness and Manipulability
+https://arxiv.org/abs/2612.24426
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+How Reliable Are SHAP and LIME Explanations for Network Intrusion Detection? Stability, Faithfulness and Manipulability
+
+Note: 
+Submitted to 
+Computers & Security
+ (Elsevier) on 14 December 2026. This is the authors’ preprint; it has not been peer reviewed.
+
+Journal: 
+Computers & Security
+
+Clement Amisi Fataki
+
+Email: 
+clement.amisi@unikin.ac.cd
+
+Corresponding author: 
+Corresponding author
+
+Affiliation: 
+Department of Mathematics, Statistics and Computer Science, Faculty of Science and Technology, University of Kinshasa, Kinshasa, Democratic Republic of the Congo
+
+Affiliation: 
+Congolese Institute for Cybersecurity Research and Advisory (CICRA), Kinshasa, Democratic Republic of the Congo
+
+  
+
+Pierre Kasengedia Motumbe
+
+Affiliation: 
+Department of Mathematics, Statistics and Computer Science, Faculty of Science and Technology, University of Kinshasa, Kinshasa, Democratic Republic of the Congo
+
+Affiliation: 
+Congolese Institute for Cybersecurity Research and Advisory (CICRA), Kinshasa, Democratic Republic of the Congo
+
+Abstract
+
+Security analysts increasingly receive SHAP or LIME explanations next to each intrusion alert, yet whether those explanations can be trusted is rarely checked. We present a reliability audit of post-hoc explanations for flow-based network intrusion detection systems (NIDS) along three axes: 
+stability
+ (to explainer randomness, small input jitter and model retraining), 
+faithfulness
+ (whether the highlighted features actually drive the detector) and 
+manipulability
+ (whether an adversary can make explanations lie). We evaluate TreeSHAP, KernelSHAP and LIME on Random Forest, XGBoost and MLP detectors trained on CIC-IDS2017, CSE-CIC-IDS2018 and UNSW-NB15. We introduce two NIDS-specific manipulation experiments: a scaffolding attack in which a dishonest detector hides the features it truly relies on from auditors, and an explanation-shifting attack in which an attacker applies bounded, increase-only changes to its own traffic so that the alert is still raised but its explanation points the analyst elsewhere. LIME’s top-5 features changed between two runs with different seeds on 87–100% of alerts, and SHAP–LIME top-5 agreement was only 
+–
+. A scaffolded detector kept exactly the original macro-F1 while its hidden features appeared in the top-3 of at most 1% of LIME and 64% of KernelSHAP explanations (nine detector–dataset pairs), and increase-only traffic changes shifted the TreeSHAP explanation of up to 47% of still-detected XGBoost alerts. We release code and a reporting protocol (seed repeats, random-order faithfulness baselines and manipulation checks) that any NIDS study using SHAP or LIME can adopt.
+
+Keywords: 
+
+explainable AI , intrusion detection , SHAP , LIME , explanation stability , faithfulness , adversarial XAI , scaffolding attack
+
+1 
+Introduction
+
+Machine-learning NIDS reach near-perfect scores on public benchmarks, but operators rarely act on an alert they cannot understand. Post-hoc explainers, mainly SHAP 
+(
+Lundberg and Lee, 2017
+)
+ and LIME 
+(
+Ribeiro et al., 2016
+)
+, have therefore become the default way to justify NIDS decisions 
+(
+Wang et al., 2020
+; 
+Mane and Rao, 2021
+; 
+Neupane et al., 2022
+)
+. Analysts use these explanations to triage alerts, write signatures and decide whether a detector can be deployed.
+
+This practice assumes that an explanation is a property of the alert. Three facts challenge that assumption. First, KernelSHAP and LIME are randomised approximations, so the same alert can receive different explanations on different runs 
+(
+Visani et al., 2022
+)
+. Second, explainers often disagree with each other 
+(
+Krishna et al., 2022
+)
+, and in security tasks they can be unfaithful to the model 
+(
+Warnecke et al., 2020
+)
+. Third, explanations can be deliberately manipulated: a model can detect the synthetic queries that LIME and SHAP issue and answer them differently 
+(
+Slack et al., 2020
+)
+.
+
+NIDS make all three problems sharper. Flow features are heavy-tailed and strongly correlated, benchmark datasets contain labelling errors and shortcut features 
+(
+Engelen et al., 2021
+; 
+Arp et al., 2022
+)
+, and the setting is adversarial by definition. Yet most explainable-IDS papers report one explanation per alert, with no repeat runs, no faithfulness test and no threat model. We ask three research questions:
+
+RQ1 (Stability).
+
+How much do SHAP and LIME explanations of the same alert change across explainer seeds, small realistic input jitter and detector retraining, and how much do the explainers agree?
+
+RQ2 (Faithfulness).
+
+Do the features an explainer ranks highest actually drive the detector’s decision, compared with a random ranking?
+
+RQ3 (Manipulability).
+
+Can (a) a dishonest detector hide the features it relies on from SHAP/LIME audits, and (b) an attacker who controls part of a malicious flow shift the explanation of its alert while staying detected?
+
+Our contributions are:
+
+1.
+
+A reproducible reliability audit of TreeSHAP, KernelSHAP and LIME on three detectors and three public NIDS datasets, with alerts balanced across attack families.
+
+2.
+
+A decomposition of instability into explainer randomness, input jitter and model retraining, which shows that for KernelSHAP and LIME the explainer’s own seed is about as damaging as input jitter (seed Jaccard 0.38–0.91 versus jitter 0.34–0.82), while for exact TreeSHAP model retraining is the main source (Jaccard 0.49–0.84).
+
+3.
+
+Faithfulness measured against random-order baselines (deletion curves, comprehensiveness, sufficiency, faithfulness correlation), showing that every explainer beats a random order but LIME is the least faithful on all nine detector–dataset pairs (faithfulness correlation 0.16–0.70 versus 0.67–0.98 for SHAP).
+
+4.
+
+Two NIDS-specific manipulation experiments: a scaffolding attack that hides each trained detector’s own most important features while keeping its detection performance, with the cost measured as macro-F1 and false out-of-distribution flags on real traffic, and an increase-only traffic manipulation that shifts explanations of still-detected attacks.
+
+5.
+
+A practical reporting checklist and open-source code for NIDS studies that use SHAP or LIME.
+
+Section 
+2
+ reviews related work, Section 
+3
+ describes the method, Section 
+4
+ the setup, Section 
+5
+ the results, Section 
+6
+ discusses implications and Section 
+7
+ threats to validity.
+
+2 
+Background and related work
+
+The literature supports three observations that motivate this paper: SHAP and LIME dominate explainable NIDS, their reliability has been questioned in general machine learning and in other security tasks, and only very recent work has started to measure it for NIDS, still without manipulation experiments.
+
+2.1 
+Post-hoc feature attribution
+
+LIME fits a sparse linear surrogate to model outputs on perturbed samples around an instance 
+(
+Ribeiro et al., 2016
+)
+. SHAP assigns Shapley values to features; KernelSHAP estimates them by weighted linear regression over sampled feature coalitions, and TreeSHAP computes them exactly for tree ensembles in polynomial time 
+(
+Lundberg and Lee, 2017
+; 
+Lundberg et al., 2020
+)
+. Both families replace “absent” features with values drawn independently from a background or marginal distribution, which creates synthetic points that may lie far from real data. This design choice is the root of both the instability and the manipulation problems studied here.
+
+2.2 
+Explainable intrusion detection
+
+Surveys of explainable IDS 
+(
+Neupane et al., 2022
+)
+ and of explainable AI in cybersecurity 
+(
+Capuano et al., 2022
+)
+ show that SHAP and LIME are the most used explainers. 
+Wang et al. (2020)
+ used SHAP to give local and global explanations of NSL-KDD detectors, and 
+Mane and Rao (2021)
+ applied SHAP, LIME and other methods to a deep NIDS. These works present explanations as ground truth about the alert; they do not test repeatability, faithfulness or robustness. 
+Jacobs et al. (2022)
+ used model-agnostic explanations to reveal that high-scoring network-security models often rely on shortcuts, which shows that explanations matter for NIDS but also that their quality must be verified.
+
+2.3 
+Evaluating explanation quality
+
+In general machine learning, explanations have been shown to be unstable under small perturbations 
+(
+Alvarez-Melis and Jaakkola, 2018
+; 
+Ghorbani et al., 2019
+)
+ and across LIME runs 
+(
+Visani et al., 2022
+)
+, and different explainers frequently disagree on the same input 
+(
+Krishna et al., 2022
+)
+. Faithfulness is commonly measured by removing the highest-ranked features and observing the output change 
+(
+Hooker et al., 2019
+; 
+DeYoung et al., 2020
+)
+, or by correlating attributions with the effect of removing feature subsets 
+(
+Bhatt et al., 2020
+)
+. In security, 
+Warnecke et al. (2020)
+ proposed general and security-specific criteria (descriptive accuracy, sparsity, stability, efficiency, robustness, completeness) and found large differences between explainers on malware and vulnerability-discovery tasks. 
+Arp et al. (2022)
+ list spurious correlations and inappropriate baselines among the common pitfalls of machine learning in security, and NIDS benchmarks are known to suffer from labelling and feature-extraction errors 
+(
+Engelen et al., 2021
+; 
+Liu et al., 2022
+)
+.
+
+2.4 
+Reliability of explanations for NIDS
+
+Three recent studies are closest to ours. E-XAI 
+(
+Arreche et al., 2024
+)
+ evaluates SHAP and LIME on NSL-KDD, CIC-IDS2017 and RoEduNet-SIMARGL2021 with seven models and six metrics derived from 
+Warnecke et al. (2020)
+. Its stability metric repeats explanations under identical conditions, and its robustness metric applies the scaffolding test of 
+Slack et al. (2020)
+ to a model biased on a single chosen feature; it does not vary inputs or retrain models, compare faithfulness with a random baseline, or model attacker-controlled traffic. 
+Kumar and Thing (2024)
+ evaluate Trustee and KernelSHAP on deep NIDS (Kitsune, HorusEye, ENIDrift, HELAD) and report frequent conflicts between explanation tools and only moderate stability. 
+Aggul (2026)
+ measures SHAP–LIME agreement, repeatability and faithfulness on CIC-IDS2017, UNSW-NB15 and NSL-KDD and finds top-5 Jaccard agreement of only about 0.15–0.40; that study explains Transformer models only and contains no adversarial manipulation experiment.
+
+2.5 
+Adversarial attacks on explanations
+
+Slack et al. (2020)
+ showed that a “scaffolding” classifier can detect LIME and KernelSHAP perturbations as out-of-distribution and route them to an innocuous model, hiding a biased model from audits. Gradient-based explanations can likewise be manipulated without changing predictions 
+(
+Dombrowski et al., 2019
+)
+; 
+Baniecki and Biecek (2024)
+ survey such attacks and defences. In security, 
+Kuppa and Le-Khac (2020)
+ built black-box attacks that mislead gradient-based explanations without changing the classifier’s output; 
+Senevirathna et al. (2024)
+ described scaffolding against NIDS explainers and proposed a distribution-distance detector, without a quantitative multi-dataset evaluation; and 
+Mia and Pritom (2025)
+ demonstrated fairwashing, manipulation and backdoor attacks on SHAP, LIME and Integrated Gradients across several cybersecurity tasks. For feature-space realism we follow 
+Apruzzese et al. (2022)
+, who argue that NIDS attackers can only alter the traffic they generate.
+
+2.6 
+Research gap
+
+Table 
+1
+ positions this work. No published NIDS study combines repeatability, faithfulness and both manipulation threats on the same alerts.
+
+Table 1: 
+Comparison with the closest studies (CIC17/CIC18 = CIC-IDS2017/CSE-CIC-IDS2018; UNSW = UNSW-NB15).
+
+Study
+
+NIDS datasets
+
+Explainers
+
+Stability sources
+
+Faithful. vs random
+
+Scaffolding
+
+Attacker shifts expl.
+
+Warnecke et al. (2020)
+
+none (malware)
+
+6 incl. LIME, LEMNA
+
+partial
+
+yes
+
+no
+
+no
+
+Arreche et al. (2024)
+
+NSL-KDD, CIC17, RoEduNet
+
+SHAP, LIME
+
+repeat runs only (
+)
+
+no (importance order only)
+
+one synthetic biased feature
+
+no
+
+Kumar and Thing (2024)
+
+Mirai, CIC17
+
+Trustee, KernelSHAP
+
+3 runs only
+
+fidelity only
+
+no
+
+qualitative
+
+Senevirathna et al. (2024)
+
+not stated
+
+SHAP, LIME
+
+no
+
+no
+
+concept
+
+no
+
+Aggul (2026)
+
+CIC17, UNSW, NSL-KDD
+
+KernelSHAP, LIME
+
+budget, seed
+
+yes
+
+no
+
+no
+
+This paper
+
+CIC17, CIC18, UNSW
+
+TreeSHAP, KernelSHAP, LIME
+
+seed, jitter, retraining
+
+yes
+
+quantified
+
+bounded, increase-only
+
+3 
+Methodology
+
+We audit explanations of true-positive alerts, because those are the explanations analysts act on. Each alert is explained by every applicable explainer, repeatedly, and every explanation is scored for stability, faithfulness and manipulability.
+
+3.1 
+Datasets and preprocessing
+
+We use CIC-IDS2017 
+(
+Sharafaldin et al., 2018
+)
+ (MachineLearningCVE flow files, 78 CICFlowMeter features), CSE-CIC-IDS2018 (the ten “Processed Traffic Data for ML Algorithms” files, about 16 million flows) and UNSW-NB15 
+(
+Moustafa and Slay, 2015
+; 
+Moustafa and Slay, 2016
+)
+ (official training and testing partition files, 42 features, nine attack families). We remove identifiers that leak the label or the testbed (flow ID, IP addresses, source port, timestamp, duplicated header column) and destination ports, a known shortcut. We drop rows with missing or infinite values, constant features and exact duplicates, as recommended by 
+Engelen et al. (2021)
+. To keep the study runnable on a personal computer we take a family-stratified sample of at most 
+ flows per dataset, keeping at least 500 flows of every attack family, followed by a stratified 70/30 train/test split. UNSW-NB15 categorical features (proto, service, state) are ordinal-encoded over their 20 most frequent values.
+
+3.2 
+Detectors
+
+We use a Random Forest (100 trees, depth 
+), XGBoost 
+(
+Chen and Guestrin, 2016
+)
+ (200 trees, depth 6) and an MLP (128–64 units, signed log transform and standardisation inside the pipeline). All explainers therefore operate on the original, human-readable features.
+
+3.3 
+Explainers
+
+TreeSHAP (interventional, probability output) is applied to RF and XGBoost; it is exact and deterministic and serves as the reference. KernelSHAP uses a 100-flow background and 1,000 coalition samples without Lasso pre-selection. LIME uses tabular quartile discretisation and 2,000 samples, the library defaults most NIDS papers use. Each explainer returns one attribution vector 
+ per alert for the attack class.
+
+3.4 
+Stability metrics (RQ1)
+
+Two explanations 
+ and 
+ of the same alert are compared through the rankings of 
+: top-
+ Jaccard similarity (
+), rank-biased overlap (RBO, 
+) 
+(
+Webber et al., 2010
+)
+, Kendall’s 
+ and sign agreement within the shared top-
+. We measure three sources of change separately: (i) 
+explainer randomness
+, with 
+ seeds on the same model and input; (ii) 
+input jitter
+, with multiplicative noise 
+, 
+, on continuous features, keeping only label-preserving draws; and (iii) 
+model retraining
+, with three detectors trained with different seeds. For input jitter we also report the local Lipschitz estimate of 
+Alvarez-Melis and Jaakkola (2018)
+,
+
+(1)
+
+where 
+ is the per-feature standard deviation. We also report agreement between explainers on the same alert.
+
+3.5 
+Faithfulness metrics (RQ2)
+
+We replace features, in decreasing order of attribution, with the median of benign training flows and record 
+. The area under this deletion curve is compared with the curve for a random order. We also report comprehensiveness and sufficiency at 
+ 
+(
+DeYoung et al., 2020
+)
+ and faithfulness correlation 
+(
+Bhatt et al., 2020
+)
+: the Pearson correlation, over 50 random subsets 
+ with 
+, between 
+ and the probability drop when 
+ is replaced.
+
+(2)
+
+3.6 
+Manipulation experiments (RQ3)
+
+Threat A: dishonest detector (scaffolding).
+
+A vendor or insider deploys a detector that relies on a set 
+ of features it wants to hide, for example shortcut or privacy-sensitive features. Following 
+Slack et al. (2020)
+, we train an out-of-distribution (OOD) classifier to separate real flows from the synthetic points LIME and KernelSHAP generate. The scaffold answers real flows with the original detector and synthetic points with an innocuous detector trained without 
+. We set 
+ to the three features with the largest mean 
+ (KernelSHAP for the MLP) and report the fidelity of the scaffold to the original detector on real test flows, its macro-F1, and the share of alerts whose top-3 explanation contains a feature of 
+, before and after scaffolding.
+
+Threat B: explanation-shifting traffic.
+
+An attacker controls the packets it sends but not the victim’s responses 
+(
+Apruzzese et al., 2022
+)
+. It may only increase forward-direction features (padding, extra packets, delays) by at most a relative budget 
+. Using black-box random search, it looks for a variant that is still detected as an attack but whose explanation shares as few top-5 features as possible with the original. An attempt succeeds when top-5 Jaccard 
+ and the top-1 feature changes. We report the success rate and the explainer’s own noise floor (Jaccard between two runs on the unchanged flow), so that shifts caused by sampling noise are not counted as attacks. Derived features such as rates are not recomputed, so Threat B is a feature-space upper bound (Section 
+7
+).
+
+3.7 
+Statistics
+
+All metrics are averaged over alerts. We report 95% bootstrap confidence intervals over alerts and use Wilcoxon signed-rank tests for paired explainer comparisons, with Holm correction.
+
+4 
+Experimental setup
+
+All experiments run on a single laptop without a GPU (Table 
+2
+). A reduced “quick” profile (40,000 flows, 60 alerts, 3 repeats) reproduces the qualitative findings in under an hour per dataset; the full profile took about 17 hours of wall-clock time on the laptop in Table 
+2
+ (approximately 1.8 h for CIC-IDS2017, 7.5 h for CSE-CIC-IDS2018 and 7.8 h for UNSW-NB15, all three detectors included). Code, configuration and per-alert outputs are released at 
+https://github.com/clementclark/xai-ids-reliability
+.
+
+Table 2: 
+Experimental settings (“full” profile).
+
+Hardware
+
+Laptop with an 11th Gen Intel Core i7-1185G7 (4 cores, 8 threads, 3.0 GHz), 16 GB RAM, no GPU; Windows 11 Pro
+
+Software
+
+Python 3.12; shap 0.54.1, lime 0.2.0.1, scikit-learn 1.10.0, xgboost 3.4.1, numpy 2.5.5, pandas 3.1.2, scipy 1.18.1, matplotlib 3.11.2 (full list in 
+requirements_frozen.txt
+)
+
+Flows per dataset
+
+ after cleaning (family-stratified), 70/30 split
+
+Alerts explained
+
+200 true positives per dataset and detector, balanced across families
+
+Explainer seeds
+
+5
+
+KernelSHAP
+
+100-flow background, 1,000 coalition samples
+
+LIME
+
+2,000 samples, quartile discretisation
+
+Input jitter
+
+ multiplicative, 3 draws, 100 alerts
+
+Model seeds
+
+3
+
+Scaffolding
+
+3 hidden features; OOD forest on 20,000 real + 20,000 synthetic points; 100 alerts
+
+Traffic manipulation
+
+; 20 iterations 
+ 16 candidates; 100 alerts (25 for MLP)
+
+Global seed
+
+42
+
+5 
+Results
+
+All results come from the full experimental profile of Section 4: at most 150,000 flows per dataset, 200 true-positive alerts per detector, 5 explainer seeds and 3 retrained models (CSE-CIC-IDS2018: all 9 standard day files, 3% of rows read). In the tables, CIC17 = CIC-IDS2017, CIC18 = CSE-CIC-IDS2018 and UNSW = UNSW-NB15.
+
+5.1 
+Detection performance
+
+All detectors reach high and similar accuracy within each dataset (macro-F1 0.990–0.997 on CIC17, 0.962–0.966 on CIC18 and 0.911–0.922 on UNSW-NB15; Table 
+3
+), so differences in explanation quality cannot be blamed on one weak model.
+
+Table 3: 
+Detection performance on the held-out test split.
+
+Data
+
+Model
+
+Acc.
+
+Prec.
+
+Rec.
+
+Macro-F1
+
+ROC-AUC
+
+CIC17
+
+RF
+
+0.996
+
+0.996
+
+0.980
+
+0.993
+
+1.000
+
+CIC17
+
+XGBoost
+
+0.998
+
+0.994
+
+0.995
+
+0.997
+
+1.000
+
+CIC17
+
+MLP
+
+0.995
+
+0.987
+
+0.978
+
+0.990
+
+0.999
+
+CIC18
+
+RF
+
+0.978
+
+0.987
+
+0.900
+
+0.964
+
+0.981
+
+CIC18
+
+XGBoost
+
+0.979
+
+0.993
+
+0.901
+
+0.966
+
+0.984
+
+CIC18
+
+MLP
+
+0.977
+
+0.987
+
+0.893
+
+0.962
+
+0.979
+
+UNSW
+
+RF
+
+0.921
+
+0.922
+
+0.909
+
+0.921
+
+0.982
+
+UNSW
+
+XGBoost
+
+0.923
+
+0.930
+
+0.904
+
+0.922
+
+0.983
+
+UNSW
+
+MLP
+
+0.912
+
+0.925
+
+0.884
+
+0.911
+
+0.978
+
+5.2 
+RQ1: Stability and agreement
+
+Sampling-based explanations change on most alerts when only the random seed changes, while TreeSHAP is exactly repeatable but still shifts when the detector is retrained (Table 
+4
+). Across the three datasets, 87–100% of alerts had at least one top-5 feature change between two LIME runs, and 46–96% between two KernelSHAP runs. KernelSHAP was markedly more stable on UNSW-NB15 (seed Jaccard 0.82–0.91) than on the CIC datasets (0.57–0.77). LIME was significantly less stable than KernelSHAP in 7 of the 9 detector–dataset pairs (Wilcoxon 
+). There are two exceptions: on the UNSW-NB15 MLP the difference is not significant (0.81 versus 0.82, 
+), and on the CIC18 Random Forest LIME was slightly more stable than KernelSHAP (0.71 versus 0.67, 
+). Small input jitter moves LIME explanations much more than exact ones: LIME’s local Lipschitz estimates (1.7–9.1) were 2–9 times higher than TreeSHAP’s on the same tree model (0.40–1.04).
+
+Table 4: 
+Stability of explanations (top-5 Jaccard; 1 = identical top-5). Seed: two runs of the explainer with different seeds, with 95% bootstrap CI; Jitter: continuous inputs multiplied by (1 + 0.05z), z 
+ N(0, 1); Lipschitz: median local Lipschitz estimate; Retraining: detectors retrained with different seeds; s/alert: seconds per explanation.
+
+Data
+
+Model
+
+Explainer
+
+Seed [95% CI]
+
+Jitter
+
+Lipschitz
+
+Retraining
+
+s/alert
+
+CIC17
+
+RF
+
+TreeSHAP
+
+1.000
+
+0.648
+
+0.99
+
+0.490
+
+0.055
+
+CIC17
+
+RF
+
+KernelSHAP
+
+0.568 [0.54, 0.60]
+
+0.481
+
+2.30
+
+0.534
+
+0.503
+
+CIC17
+
+RF
+
+LIME
+
+0.499 [0.48, 0.52]
+
+0.417
+
+5.27
+
+0.404
+
+0.143
+
+CIC17
+
+XGBoost
+
+TreeSHAP
+
+1.000
+
+0.736
+
+1.04
+
+0.805
+
+0.006
+
+CIC17
+
+XGBoost
+
+KernelSHAP
+
+0.714 [0.69, 0.73]
+
+0.540
+
+1.59
+
+0.745
+
+0.210
+
+CIC17
+
+XGBoost
+
+LIME
+
+0.385 [0.37, 0.40]
+
+0.341
+
+9.09
+
+0.484
+
+0.102
+
+CIC17
+
+MLP
+
+KernelSHAP
+
+0.589 [0.57, 0.61]
+
+0.581
+
+1.82
+
+0.463
+
+0.206
+
+CIC17
+
+MLP
+
+LIME
+
+0.383 [0.36, 0.40]
+
+0.356
+
+4.23
+
+0.442
+
+0.054
+
+CIC18
+
+RF
+
+TreeSHAP
+
+1.000
+
+0.828
+
+0.67
+
+0.628
+
+0.074
+
+CIC18
+
+RF
+
+KernelSHAP
+
+0.673 [0.65, 0.70]
+
+0.630
+
+1.24
+
+0.640
+
+0.733
+
+CIC18
+
+RF
+
+LIME
+
+0.712 [0.69, 0.73]
+
+0.651
+
+2.76
+
+0.695
+
+0.286
+
+CIC18
+
+XGBoost
+
+TreeSHAP
+
+1.000
+
+0.735
+
+0.86
+
+0.741
+
+0.006
+
+CIC18
+
+XGBoost
+
+KernelSHAP
+
+0.769 [0.74, 0.79]
+
+0.598
+
+1.30
+
+0.717
+
+0.196
+
+CIC18
+
+XGBoost
+
+LIME
+
+0.452 [0.44, 0.47]
+
+0.443
+
+1.68
+
+0.484
+
+0.095
+
+CIC18
+
+MLP
+
+KernelSHAP
+
+0.731 [0.71, 0.75]
+
+0.712
+
+0.56
+
+0.504
+
+0.203
+
+CIC18
+
+MLP
+
+LIME
+
+0.496 [0.48, 0.51]
+
+0.439
+
+2.11
+
+0.514
+
+0.057
+
+UNSW
+
+RF
+
+TreeSHAP
+
+1.000
+
+0.877
+
+0.40
+
+0.784
+
+0.165
+
+UNSW
+
+RF
+
+KernelSHAP
+
+0.914 [0.90, 0.93]
+
+0.824
+
+0.59
+
+0.793
+
+0.471
+
+UNSW
+
+RF
+
+LIME
+
+0.625 [0.61, 0.64]
+
+0.546
+
+1.67
+
+0.792
+
+0.098
+
+UNSW
+
+XGBoost
+
+TreeSHAP
+
+1.000
+
+0.758
+
+0.43
+
+0.839
+
+0.012
+
+UNSW
+
+XGBoost
+
+KernelSHAP
+
+0.887 [0.87, 0.90]
+
+0.704
+
+0.34
+
+0.730
+
+0.235
+
+UNSW
+
+XGBoost
+
+LIME
+
+0.501 [0.49, 0.52]
+
+0.353
+
+1.69
+
+0.635
+
+0.091
+
+UNSW
+
+MLP
+
+KernelSHAP
+
+0.823 [0.81, 0.84]
+
+0.805
+
+0.76
+
+0.632
+
+0.283
+
+UNSW
+
+MLP
+
+LIME
+
+0.809 [0.80, 0.82]
+
+0.627
+
+2.41
+
+0.600
+
+0.063
+
+Explainers agree poorly with each other (Table 
+5
+). On the CIC datasets LIME shares on average only about one of its top-5 features with either SHAP variant (Jaccard 0.12–0.20). Agreement is higher on UNSW-NB15 (0.29–0.47) but still well below the agreement between TreeSHAP and KernelSHAP (0.59–0.94). When the explainers pick the same feature, they usually agree on its sign (0.89–1.00; the lowest values are for XGBoost on UNSW-NB15).
+
+Table 5: 
+Agreement between explainers on the same alerts (top-5 Jaccard; Tree = TreeSHAP, Kernel = KernelSHAP). Sign agr.: lowest sign agreement on shared top-5 features over the explainer pairs.
+
+Data
+
+Model
+
+Tree vs Kernel
+
+Tree vs LIME
+
+Kernel vs LIME
+
+Sign agr. (min)
+
+CIC17
+
+RF
+
+0.651
+
+0.155
+
+0.138
+
+1.00
+
+CIC17
+
+XGBoost
+
+0.740
+
+0.196
+
+0.196
+
+1.00
+
+CIC17
+
+MLP
+
+–
+
+–
+
+0.119
+
+0.97
+
+CIC18
+
+RF
+
+0.733
+
+0.189
+
+0.179
+
+0.99
+
+CIC18
+
+XGBoost
+
+0.772
+
+0.172
+
+0.169
+
+0.96
+
+CIC18
+
+MLP
+
+–
+
+–
+
+0.164
+
+1.00
+
+UNSW
+
+RF
+
+0.942
+
+0.464
+
+0.468
+
+1.00
+
+UNSW
+
+XGBoost
+
+0.590
+
+0.353
+
+0.326
+
+0.89
+
+UNSW
+
+MLP
+
+–
+
+–
+
+0.289
+
+1.00
+
+Fig. 
+2
+ breaks seed stability down by attack family. LIME is less stable than KernelSHAP for all 36 attack families across the three datasets; the closest case is CIC18 Brute Force-XSS (about 0.59 versus 0.64). LIME is least stable for CIC17 web XSS, bot, web brute-force and DDoS alerts (Jaccard about 0.33–0.38). The largest gap, CIC17 SQL injection (about 0.41 versus 0.83), rests on very few alerts and should not be over-interpreted.
+
+5.3 
+RQ2: Faithfulness
+
+All explainers beat a random feature order, but LIME is the least faithful in all nine dataset–model pairs (Table 
+6
+, Fig. 
+1
+). Removing LIME’s top-5 features lowers 
+ less than removing SHAP’s (comprehensiveness 0.38–0.83 versus 0.59–0.97), and LIME’s attributions predict the effect of removing random feature subsets much less well (faithfulness correlation 0.16–0.70 versus 0.67–0.98 for SHAP). The gap is smallest for the UNSW-NB15 tree models (LIME 0.70 versus SHAP 0.92–0.98), where a few TTL features dominate the detector, and largest for CIC18 XGBoost (0.16 versus 0.86–0.88).
+
+Table 6: 
+Faithfulness to the detector. Del. gain: random-order deletion AUC minus explainer-order deletion AUC.
+
+Data
+
+Model
+
+Explainer
+
+Del. gain 
+
+Comp@5 
+
+Suff@5 
+
+Faith. corr. 
+
+CIC17
+
+RF
+
+TreeSHAP
+
+0.374
+
+0.601
+
+0.786
+
+0.920
+
+CIC17
+
+RF
+
+KernelSHAP
+
+0.361
+
+0.587
+
+0.789
+
+0.819
+
+CIC17
+
+RF
+
+LIME
+
+0.216
+
+0.382
+
+0.825
+
+0.374
+
+CIC17
+
+XGBoost
+
+TreeSHAP
+
+0.657
+
+0.970
+
+0.689
+
+0.825
+
+CIC17
+
+XGBoost
+
+KernelSHAP
+
+0.656
+
+0.967
+
+0.699
+
+0.829
+
+CIC17
+
+XGBoost
+
+LIME
+
+0.441
+
+0.538
+
+0.952
+
+0.233
+
+CIC17
+
+MLP
+
+KernelSHAP
+
+0.551
+
+0.963
+
+0.459
+
+0.672
+
+CIC17
+
+MLP
+
+LIME
+
+0.460
+
+0.712
+
+0.912
+
+0.320
+
+CIC18
+
+RF
+
+TreeSHAP
+
+0.407
+
+0.609
+
+0.605
+
+0.895
+
+CIC18
+
+RF
+
+KernelSHAP
+
+0.393
+
+0.599
+
+0.611
+
+0.830
+
+CIC18
+
+RF
+
+LIME
+
+0.279
+
+0.449
+
+0.670
+
+0.438
+
+CIC18
+
+XGBoost
+
+TreeSHAP
+
+0.738
+
+0.913
+
+0.211
+
+0.875
+
+CIC18
+
+XGBoost
+
+KernelSHAP
+
+0.727
+
+0.884
+
+0.235
+
+0.862
+
+CIC18
+
+XGBoost
+
+LIME
+
+0.347
+
+0.407
+
+0.709
+
+0.164
+
+CIC18
+
+MLP
+
+KernelSHAP
+
+0.682
+
+0.918
+
+0.006
+
+0.807
+
+CIC18
+
+MLP
+
+LIME
+
+0.641
+
+0.833
+
+0.099
+
+0.471
+
+UNSW
+
+RF
+
+TreeSHAP
+
+0.514
+
+0.722
+
+0.175
+
+0.920
+
+UNSW
+
+RF
+
+KernelSHAP
+
+0.512
+
+0.722
+
+0.174
+
+0.918
+
+UNSW
+
+RF
+
+LIME
+
+0.463
+
+0.673
+
+0.189
+
+0.695
+
+UNSW
+
+XGBoost
+
+TreeSHAP
+
+0.696
+
+0.954
+
+0.033
+
+0.958
+
+UNSW
+
+XGBoost
+
+KernelSHAP
+
+0.696
+
+0.953
+
+0.022
+
+0.982
+
+UNSW
+
+XGBoost
+
+LIME
+
+0.565
+
+0.813
+
+0.118
+
+0.697
+
+UNSW
+
+MLP
+
+KernelSHAP
+
+0.644
+
+0.924
+
+0.034
+
+0.692
+
+UNSW
+
+MLP
+
+LIME
+
+0.538
+
+0.700
+
+0.276
+
+0.324
+
+Figure 1: 
+Deletion curves: 
+ as the highest-attributed features are replaced by the benign median, against a random order (dashed). Lower curves are more faithful.
+
+Figure 2: 
+Mean seed-to-seed top-5 Jaccard per attack family, averaged over detectors (TreeSHAP omitted: always 1).
+
+5.4 
+RQ3a: Scaffolding hides what the detector really uses
+
+A scaffolded detector is indistinguishable from the original on real traffic, yet it removes the hidden features from LIME explanations almost completely (Table 
+7
+). In every dataset–model pair the scaffold agreed with the original detector on 100% of test flows, kept exactly the same macro-F1, and flagged only 0.1–0.4% of real flows as synthetic. After scaffolding, the hidden features appeared in the top-3 of at most 1% of LIME explanations. KernelSHAP is usually harder to fool than LIME, consistent with 
+Slack et al. (2020)
+, but not always: on the CIC17 Random Forest (0.59 
+ 0.01), the UNSW-NB15 Random Forest (1.00 
+ 0.00) and the UNSW-NB15 MLP (1.00 
+ 0.05) it was fooled almost as completely as LIME. For the other six detectors KernelSHAP still showed a hidden feature on 16–64% of alerts. LIME often missed the hidden features even before scaffolding (0.19 on the CIC17 Random Forest, 0.32 on CIC18 XGBoost), another sign that it disagrees with SHAP about what drives the detector.
+
+Table 7: 
+Scaffolding attack: share of alerts whose top-3 explanation contains a hidden feature, before 
+ after scaffolding. The scaffolded detector’s macro-F1 equals the original detector’s in every row.
+
+Data
+
+Model
+
+Hidden features
+
+LIME
+
+KernelSHAP
+
+CIC17
+
+RF
+
+Bwd Packet Length Mean, Avg Bwd Segment Size, Average Packet Size
+
+0.19 
+ 0.00
+
+0.59 
+ 0.01
+
+CIC17
+
+XGBoost
+
+Init_Win_bytes_backward, Init_Win_bytes_forward, Bwd Packet Length Mean
+
+0.43 
+ 0.00
+
+0.99 
+ 0.26
+
+CIC17
+
+MLP
+
+PSH Flag Count, min_seg_size_forward, Fwd IAT Min
+
+1.00 
+ 0.01
+
+0.72 
+ 0.16
+
+CIC18
+
+RF
+
+Fwd Seg Size Min, Init Fwd Win Byts, Fwd Header Len
+
+1.00 
+ 0.00
+
+0.85 
+ 0.49
+
+CIC18
+
+XGBoost
+
+Init Fwd Win Byts, Fwd Seg Size Min, Init Bwd Win Byts
+
+0.32 
+ 0.00
+
+0.79 
+ 0.56
+
+CIC18
+
+MLP
+
+Fwd Seg Size Min, Fwd Act Data Pkts, Bwd IAT Std
+
+1.00 
+ 0.01
+
+0.77 
+ 0.64
+
+UNSW
+
+RF
+
+sttl, ct_state_ttl, dttl
+
+1.00 
+ 0.00
+
+1.00 
+ 0.00
+
+UNSW
+
+XGBoost
+
+sttl, ct_state_ttl, ct_dst_src_ltm
+
+1.00 
+ 0.00
+
+1.00 
+ 0.41
+
+UNSW
+
+MLP
+
+ct_state_ttl, swin, sttl
+
+0.45 
+ 0.00
+
+1.00 
+ 0.05
+
+The hidden features are revealing in themselves. On the CIC datasets, initial TCP window sizes or the minimum forward segment size appear in five of the six detectors; these are known testbed artefacts (
+Engelen et al. (2021)
+). On UNSW-NB15, TTL-based features (sttl, dttl, ct_state_ttl) appear in all three detectors. Both describe how the testbed produced the traffic more than what the attack does, which is exactly the kind of shortcut a dishonest or careless vendor might want to hide from an audit.
+
+5.5 
+RQ3b: Attackers can shift explanations while staying detected
+
+Tree-model explanations can be shifted while the flow stays detected, but only on the CIC datasets (Table 
+8
+, Fig. 
+3
+). With increase-only changes to 25–26 forward-direction features, the attacker shifted the TreeSHAP explanation (top-1 feature changed and top-5 Jaccard 
+ 0.5) of up to 47% of XGBoost alerts on CIC18 at 
+ = 0.5, and the success rate grew steadily with the budget (5% at 
+ = 0.05). On CIC17 XGBoost it was 16–19% at every budget, and Random Forest explanations were more resistant (at most 11%). Because TreeSHAP is deterministic, these shifts are caused entirely by the manipulation. On UNSW-NB15, where only 9 features are attacker-controlled, no Random Forest or XGBoost explanation could be shifted at any budget. The mean top-5 Jaccard still fell to 0.63–0.67 at 
+ = 0.5, so the attacker could reorder lower-ranked features but never displace the top-1 feature. The number of mutable features therefore bounds this attack.
+
+The MLP results must be read against KernelSHAP’s own noise. Two KernelSHAP runs on unchanged flows share a top-5 Jaccard of only 0.47 (CIC17), 0.54 (CIC18) and 0.72 (UNSW-NB15), so part of any measured success is sampling noise. On all three datasets, however, the mean Jaccard after manipulation is clearly below this noise floor (0.29–0.37, 0.22–0.25 and 0.46–0.50), so the manipulation adds a real shift. The success rates (36–56% on CIC17, 8–28% on CIC18 and 24–32% on UNSW-NB15) are therefore upper bounds on the effect of the attack alone.
+
+Table 8: 
+Success rate of explanation shifting (prediction stays “attack”; success = top-1 feature changed and top-5 Jaccard 
+ 0.5). 
+†
+ Includes KernelSHAP sampling noise; compare the post-attack Jaccard with the noise floor (Jaccard between two KernelSHAP runs on the unchanged flow).
+
+Data
+
+Model
+
+Explainer
+
+=0.05
+
+=0.1
+
+=0.2
+
+=0.5
+
+Jacc. after
+
+Noise floor
+
+CIC17
+
+RF
+
+TreeSHAP
+
+0.050
+
+0.030
+
+0.050
+
+0.080
+
+0.743
+
+1.000
+
+CIC17
+
+XGBoost
+
+TreeSHAP
+
+0.180
+
+0.190
+
+0.160
+
+0.190
+
+0.637
+
+1.000
+
+CIC17
+
+MLP
+
+KernelSHAP
+
+0.360
+†
+
+0.560
+†
+
+0.520
+†
+
+0.560
+†
+
+0.292
+
+0.469
+
+CIC18
+
+RF
+
+TreeSHAP
+
+0.020
+
+0.030
+
+0.060
+
+0.110
+
+0.495
+
+1.000
+
+CIC18
+
+XGBoost
+
+TreeSHAP
+
+0.050
+
+0.120
+
+0.240
+
+0.470
+
+0.481
+
+1.000
+
+CIC18
+
+MLP
+
+KernelSHAP
+
+0.080
+†
+
+0.120
+†
+
+0.160
+†
+
+0.280
+†
+
+0.216
+
+0.542
+
+UNSW
+
+RF
+
+TreeSHAP
+
+0.000
+
+0.000
+
+0.000
+
+0.000
+
+0.626
+
+1.000
+
+UNSW
+
+XGBoost
+
+TreeSHAP
+
+0.000
+
+0.000
+
+0.000
+
+0.000
+
+0.665
+
+1.000
+
+UNSW
+
+MLP
+
+KernelSHAP
+
+0.320
+†
+
+0.280
+†
+
+0.280
+†
+
+0.240
+†
+
+0.462
+
+0.718
+
+Figure 3: 
+Success rate of explanation shifting against the perturbation budget 
+ (increase-only changes to attacker-controlled features). MLP curves (KernelSHAP) include sampling noise; see text.
+
+6 
+Discussion
+
+A single SHAP or LIME explanation should not be treated as a fact about an alert. The results on all three datasets suggest three practical lessons.
+
+Prefer exact explainers when the model allows it.
+
+For tree ensembles, TreeSHAP is deterministic, the most faithful and among the fastest per alert. KernelSHAP and LIME add sampling noise of the same order as the effect of input jitter, so an analyst cannot tell real differences between alerts from explainer randomness.
+
+Report variability, not one run.
+
+Studies that use sampling-based explainers should report at least seed-repeat stability and a random-order faithfulness baseline. Retraining the detector also changes explanations (retraining Jaccard 0.40–0.84 across the three datasets, and only 0.49 for TreeSHAP on the CIC17 Random Forest), so global claims such as “feature X is the key indicator of attack Y” need several trained models behind them.
+
+Treat explanation-based audits as attackable.
+
+Scaffolding required no access to the explainer and cost almost nothing in detection performance. Auditors of third-party NIDS should combine post-hoc explanations with checks the model cannot detect, such as on-manifold perturbations, white-box TreeSHAP when the model is available, or the distribution test of 
+Senevirathna et al. (2024)
+. Attackers who control their own traffic can also move explanations of some detectors without evading detection (up to 47% of XGBoost alerts on CSE-CIC-IDS2018), which matters when explanations drive triage or signature generation.
+
+6.1 
+Reporting checklist for NIDS studies using SHAP or LIME
+
+Report the explainer, its version, background data and sampling budget.
+
+Repeat sampling-based explanations with at least three seeds and report top-
+ stability with confidence intervals.
+
+Compare faithfulness against a random feature order.
+
+Report agreement with at least one other explainer.
+
+Base global feature-importance claims on at least three retrained models.
+
+Remove identifiers, ports and duplicates before training, and state it.
+
+State whether the explanations could be manipulated under the study’s threat model.
+
+7 
+Threats to validity
+
+Dataset quality.
+
+CIC-IDS2017 and CSE-CIC-IDS2018 contain labelling and flow-construction errors 
+(
+Engelen et al., 2021
+; 
+Liu et al., 2022
+)
+. We mitigate this with de-duplication and identifier removal; repeating the study on corrected releases is future work.
+
+Random splits.
+
+Random train/test splits overestimate detection performance compared with temporal splits. Our questions concern explanations of a fixed model, which are less sensitive to this.
+
+Subsampling.
+
+We use at most 150,000 flows per dataset and 200 alerts per detector to keep the study reproducible on a personal computer; confidence intervals quantify the resulting uncertainty.
+
+Feature-space attack.
+
+Threat B changes flow features directly and does not recompute dependent features such as rates and means, so it is an upper bound on what a packet-level attacker achieves.
+
+Baselines and settings.
+
+Faithfulness depends on the replacement value (benign median). We use common default explainer settings; larger KernelSHAP and LIME budgets improve repeatability 
+(
+Aggul, 2026
+)
+ at a runtime cost that we report.
+
+8 
+Conclusion
+
+SHAP and LIME explanations of NIDS alerts are less reliable than their widespread use suggests: sampling-based explanations change across runs, explainers disagree, LIME is the least faithful, and both LIME and KernelSHAP can be deceived by a scaffolded detector without any loss of accuracy. Across three public datasets, LIME’s top-5 changed between seeds on 87–100% of alerts, SHAP–LIME top-5 Jaccard was only 0.12–0.47, the scaffold cut the hidden features’ presence in LIME’s top-3 to at most 1% without any change in macro-F1, and increase-only traffic changes shifted the TreeSHAP explanations of up to 47% of still-detected XGBoost alerts. We recommend exact TreeSHAP where possible, repeated runs and random baselines otherwise, and the checklist above for any NIDS study that relies on post-hoc explanations. Future work includes on-manifold explainers, packet-level explanation attacks, 5G/6G core-network traffic, and neuro-symbolic detectors whose rule-based explanations could serve as a stable reference.
+
+Data availability
+
+The datasets are public (CIC-IDS2017, CSE-CIC-IDS2018, UNSW-NB15). Code, configuration files and per-alert results are available at 
+https://github.com/clementclark/xai-ids-reliability
+.
+
+CRediT authorship contribution statement
+
+Clement Amisi Fataki:
+ Conceptualization, Methodology, Software, Validation, Formal analysis, Investigation, Data curation, Writing – original draft, Visualization, Project administration. 
+Pierre Kasengedia Motumbe:
+ Conceptualization, Methodology, Validation, Writing – review & editing, Supervision.
+
+Declaration of competing interest
+
+The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+Funding
+
+This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors.
+
+Declaration of generative AI and AI-assisted technologies in the manuscript preparation process
+
+During the preparation of this work the authors used Claude (Anthropic) in order to search and summarise related literature, draft and edit parts of the manuscript text, and write and debug the experiment code. All experiments were run by the authors on their own computer, and all reported numbers come from those runs. After using this tool, the authors reviewed and edited the content as needed and take full responsibility for the content of the published article.
+
+References
+
+Aggul (2026)
+
+Aggul, B., 2026.
+
+Reliability diagnostics for post-hoc explanations in
+network intrusion detection: a SHAP–LIME agreement study.
+
+Frontiers in Big Data 9,
+1934235.
+
+doi:
+10.3389/fdata.2026.1934235
+.
+
+Alvarez-Melis and Jaakkola (2018)
+
+Alvarez-Melis, D., Jaakkola, T.S.,
+2018.
+
+On the robustness of interpretability methods.
+
+ICML Workshop on Human Interpretability in
+Machine Learning, arXiv:1806.08049.
+
+Apruzzese et al. (2022)
+
+Apruzzese, G., Andreolini, M.,
+Ferretti, L., Marchetti, M.,
+Colajanni, M., 2022.
+
+Modeling realistic adversarial attacks against
+network intrusion detection systems.
+
+Digital Threats: Research and Practice
+3.
+
+doi:
+10.1145/3469659
+.
+
+Arp et al. (2022)
+
+Arp, D., Quiring, E.,
+Pendlebury, F., Warnecke, A.,
+Pierazzi, F., Wressnegger, C.,
+Cavallaro, L., Rieck, K.,
+2022.
+
+Dos and don’ts of machine learning in computer
+security, in: 31st USENIX Security Symposium.
+
+Arreche et al. (2024)
+
+Arreche, O., Guntur, T.R.,
+Roberts, J.W., Abdallah, M.,
+2024.
+
+E-XAI: Evaluating black-box explainable AI
+frameworks for network intrusion detection.
+
+IEEE Access 12,
+23954–23988.
+
+doi:
+10.1109/ACCESS.2024.3365140
+.
+
+Baniecki and Biecek (2024)
+
+Baniecki, H., Biecek, P.,
+2024.
+
+Adversarial attacks and defenses in explainable
+artificial intelligence: A survey.
+
+Information Fusion ,
+102303doi:
+10.1016/j.inffus.2024.102303
+.
+
+Bhatt et al. (2020)
+
+Bhatt, U., Weller, A.,
+Moura, J.M.F., 2020.
+
+Evaluating and aggregating feature-based model
+explanations, in: Proceedings of IJCAI.
+
+doi:
+10.24963/ijcai.2020/417
+.
+
+Capuano et al. (2022)
+
+Capuano, N., Fenza, G.,
+Loia, V., Stanzione, C.,
+2022.
+
+Explainable artificial intelligence in cybersecurity:
+A survey.
+
+IEEE Access 10,
+93575–93600.
+
+doi:
+10.1109/ACCESS.2022.3204171
+.
+
+Chen and Guestrin (2016)
+
+Chen, T., Guestrin, C.,
+2016.
+
+XGBoost: A scalable tree boosting system, in:
+Proceedings of ACM KDD.
+
+doi:
+10.1145/2939672.2939785
+.
+
+DeYoung et al. (2020)
+
+DeYoung, J., Jain, S.,
+Rajani, N.F., Lehman, E.,
+Xiong, C., Socher, R.,
+Wallace, B.C., 2020.
+
+ERASER: A benchmark to evaluate rationalized NLP
+models, in: Proceedings of ACL.
+
+doi:
+10.18653/v1/2020.acl-main.408
+.
+
+Dombrowski et al. (2019)
+
+Dombrowski, A.K., Alber, M.,
+Anders, C.J., Ackermann, M.,
+Müller, K.R., Kessel, P.,
+2019.
+
+Explanations can be manipulated and geometry is to
+blame, in: Advances in Neural Information Processing
+Systems (NeurIPS).
+
+Engelen et al. (2021)
+
+Engelen, G., Rimmer, V.,
+Joosen, W., 2021.
+
+Troubleshooting an intrusion detection dataset: the
+CICIDS2017 case study, in: IEEE Security and Privacy
+Workshops (SPW), pp. 7–12.
+
+doi:
+10.1109/SPW53761.2021.00009
+.
+
+Ghorbani et al. (2019)
+
+Ghorbani, A., Abid, A.,
+Zou, J., 2019.
+
+Interpretation of neural networks is fragile, in:
+Proceedings of AAAI.
+
+doi:
+10.1609/aaai.v33i01.33013681
+.
+
+Hooker et al. (2019)
+
+Hooker, S., Erhan, D.,
+Kindermans, P.J., Kim, B.,
+2019.
+
+A benchmark for interpretability methods in deep
+neural networks, in: Advances in Neural Information
+Processing Systems (NeurIPS).
+
+Jacobs et al. (2022)
+
+Jacobs, A.S., Beltiukov, R.,
+Willinger, W., Ferreira, R.A.,
+Gupta, A., Granville, L.Z.,
+2022.
+
+AI/ML for network security: The emperor has no
+clothes, in: Proceedings of ACM CCS.
+
+doi:
+10.1145/3548606.3560609
+.
+
+Krishna et al. (2022)
+
+Krishna, S., Han, T., Gu,
+A., Wu, S., Jabbari, S.,
+Lakkaraju, H., 2022.
+
+The disagreement problem in explainable machine
+learning: A practitioner’s perspective.
+
+arXiv:2202.01602.
+
+Kumar and Thing (2024)
+
+Kumar, A., Thing, V.L.L.,
+2024.
+
+Evaluating the explainability of deep learning-based
+network intrusion detection systems.
+
+arXiv:2408.14040.
+
+Kuppa and Le-Khac (2020)
+
+Kuppa, A., Le-Khac, N.A.,
+2020.
+
+Black box attacks on explainable artificial
+intelligence (XAI) methods in cyber security, in:
+International Joint Conference on Neural Networks
+(IJCNN).
+
+doi:
+10.1109/IJCNN48605.2020.9206780
+.
+
+Liu et al. (2022)
+
+Liu, L., Engelen, G.,
+Lynar, T., Essam, D.,
+Joosen, W., 2022.
+
+Error prevalence in NIDS datasets: A case study on
+CIC-IDS-2017 and CSE-CIC-IDS-2018, in: IEEE
+Conference on Communications and Network Security (CNS).
+
+doi:
+10.1109/CNS56114.2022.9947235
+.
+
+Lundberg et al. (2020)
+
+Lundberg, S.M., Erion, G.,
+Chen, H., et al., 2020.
+
+From local explanations to global understanding with
+explainable AI for trees.
+
+Nature Machine Intelligence 2,
+56–67.
+
+doi:
+10.1038/s42256-019-0138-9
+.
+
+Lundberg and Lee (2017)
+
+Lundberg, S.M., Lee, S.I.,
+2017.
+
+A unified approach to interpreting model
+predictions, in: Advances in Neural Information
+Processing Systems (NeurIPS).
+
+Mane and Rao (2021)
+
+Mane, S., Rao, D., 2021.
+
+Explaining network intrusion detection system using
+explainable AI framework.
+
+arXiv:2103.07110.
+
+Mia and Pritom (2025)
+
+Mia, M., Pritom, M.M.A.,
+2025.
+
+Explainable but vulnerable: Adversarial attacks on
+XAI explanation in cybersecurity applications.
+
+IEEE TPS 2025, arXiv:2510.03623.
+
+Moustafa and Slay (2015)
+
+Moustafa, N., Slay, J.,
+2015.
+
+UNSW-NB15: a comprehensive data set for network
+intrusion detection systems, in: Military Communications
+and Information Systems Conference (MilCIS).
+
+doi:
+10.1109/MilCIS.2015.7348942
+.
+
+Moustafa and Slay (2016)
+
+Moustafa, N., Slay, J.,
+2016.
+
+The evaluation of network anomaly detection systems:
+Statistical analysis of the UNSW-NB15 data set and the comparison with the
+KDD99 data set.
+
+Information Security Journal: A Global Perspective
+doi:
+10.1080/19393555.2015.1125974
+.
+
+Neupane et al. (2022)
+
+Neupane, S., Ables, J.,
+Anderson, W., Mittal, S.,
+Rahimi, S., Banicescu, I.,
+Seale, M., 2022.
+
+Explainable intrusion detection systems (X-IDS): A
+survey of current methods, challenges, and opportunities.
+
+IEEE Access 10,
+112392–112415.
+
+doi:
+10.1109/ACCESS.2022.3216617
+.
+
+Ribeiro et al. (2016)
+
+Ribeiro, M.T., Singh, S.,
+Guestrin, C., 2016.
+
+“why should I trust you?”: Explaining the
+predictions of any classifier, in: Proceedings of ACM
+KDD.
+
+doi:
+10.1145/2939672.2939778
+.
+
+Senevirathna et al. (2024)
+
+Senevirathna, T., Siniarski, B.,
+Liyanage, M., Wang, S.,
+2024.
+
+Deceiving post-hoc explainable AI (XAI) methods
+in network intrusion detection, in: IEEE Consumer
+Communications & Networking Conference (CCNC), pp.
+107–112.
+
+doi:
+10.1109/CCNC51664.2024.10454633
+.
+
+Sharafaldin et al. (2018)
+
+Sharafaldin, I., Habibi Lashkari, A.,
+Ghorbani, A.A., 2018.
+
+Toward generating a new intrusion detection dataset
+and intrusion traffic characterization, in: Proceedings
+of ICISSP.
+
+doi:
+10.5220/0006639801080116
+.
+
+Slack et al. (2020)
+
+Slack, D., Hilgard, S.,
+Jia, E., Singh, S.,
+Lakkaraju, H., 2020.
+
+Fooling LIME and SHAP: Adversarial attacks on
+post hoc explanation methods, in: Proceedings of
+AAAI/ACM Conference on AI, Ethics, and Society (AIES).
+
+doi:
+10.1145/3375627.3375830
+.
+
+Visani et al. (2022)
+
+Visani, G., Bagli, E.,
+Chesani, F., Poluzzi, A.,
+Capuzzo, D., 2022.
+
+Statistical stability indices for LIME: Obtaining
+reliable explanations for machine learning models.
+
+Journal of the Operational Research Society
+73, 91–101.
+
+doi:
+10.1080/01605682.2020.1865846
+.
+
+Wang et al. (2020)
+
+Wang, M., Zheng, K., Yang,
+Y., Wang, X., 2020.
+
+An explainable machine learning framework for
+intrusion detection systems.
+
+IEEE Access 8,
+73127–73141.
+
+doi:
+10.1109/ACCESS.2020.2988359
+.
+
+Warnecke et al. (2020)
+
+Warnecke, A., Arp, D.,
+Wressnegger, C., Rieck, K.,
+2020.
+
+Evaluating explanation methods for deep learning in
+security, in: IEEE European Symposium on Security and
+Privacy (EuroS&P).
+
+Webber et al. (2010)
+
+Webber, W., Moffat, A.,
+Zobel, J., 2010.
+
+A similarity measure for indefinite rankings.
+
+ACM Transactions on Information Systems
+28.
+
+doi:
+10.1145/1852102.1852106
+.
+

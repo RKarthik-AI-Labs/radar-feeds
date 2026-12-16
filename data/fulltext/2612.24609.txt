@@ -1,0 +1,1021 @@
+Composed Image Retrieval for Cultural Heritage Collections through Query Reformulation with Generative Multimodal Large Language Models
+https://arxiv.org/abs/2612.24609
+License: CC by (redistribution permitted)
+(source: arXiv pdf)
+
+Proceedings of Computational Humanities Research, Vol. 7
+Composed Image Retrieval for Cultural Heritage
+Collections through Query Reformulation with
+Generative Multimodal Large Language Models
+Fan Xu1
+ , Yahanaa Mathansingh1
+ , and Luis A. Leiva1
+1 Department of Computer Science, University of Luxembourg, Esch-sur-Alzette, Luxembourg
+Abstract
+Composed Image Retrieval (CIR) aims to retrieve target images from an image gallery by combining
+a reference image with a textual modifier describing desired semantic changes. While recent CIR ap-
+proaches operate primarily in a shared multimodal embedding space to perform CIR tasks, this paper
+empirically investigates a generative single-modality formulation for cultural heritage collections. Using
+a CIR benchmark designed for Galleries, Libraries, Archives, and Museums (GLAM) collections, we
+evaluate the effectiveness of our pipeline that converts reference images and textual modifiers into unified
+natural language descriptions via generative Multimodal Large Language Models (MLLMs). The gen-
+erated descriptions are subsequently encoded by state-of-the-art retrieval models, such as OpenCLIP, to
+perform image retrieval against images in the collection. In addition, we examine the role of structured
+collection metadata in improving retrieval performance. In particular, we incorporate auxiliary metadata
+fields, including hierarchical annotations of materials and object types, as complementary information
+to the MLLM generation process. Experimental results demonstrate that incorporating these metadata
+improves retrieval performance comparing with those of not using metadata and that translating the
+metadata into English also increases performance in general. Our findings highlight the importance
+of metadata and hierarchical abstraction for multimodal retrieval in digital heritage collections and
+demonstrate the potential of generative CIR pipelines to support more feature-rich, researcher-directed
+exploration of GLAM collections. To facilitate reproducibility and future research, we release our code at
+https://github.com/StevenXuf/MLLMBasedCIR4GLAM.
+Keywords: composed image retrieval, query reformulation, multimodal large language models, cul-
+tural heritage collections, computational humanities
+1 Introduction
+Institutions have digitized millions of cultural heritage data in Galleries, Libraries, Archives, and
+Museums (GLAM) collections and have made them accessible through platforms such as Euro-
+peana.1 Retrieval interfaces for these collections, however, still rely largely on keyword search
+over curator-written metadata or visual similarity search from a reference image. Both paradigms
+are limited when a user wishes to express a targeted modification of an example object, such as
+“this cup, but made of porcelain” or “change this garment to a skirt”. Queries of this form require
+reasoning jointly over visual content and semantic changes, a setting addressed by Composed Im-
+age Retrieval (CIR) [34].
+CIR is capable of supporting a kind of reasoning that recurs across object-based humanities
+research: comparing artifacts along dimensions such as material, typology, technique, or period,
+Fan Xu, Yahanaa Mathansingh, and Luis A. Leiva. “Composed Image Retrieval for Cultural Heritage Collections
+through Query Reformulation with Generative Multimodal Large Language Models.” In:Proceedings of Computa-
+tional Humanities Research 2027, ed. by Evelyn Gius and Giovanni Colavizza and Kaspar Beelen. V ol. 7. Proceedings
+of Computational Humanities Research. 2027, 544–568.https://doi.org/10.63744/Tju00L5OBZYD.
+© 2026 by the authors. Licensed underCreative Commons Attribution 4.0 International (CC BY 4.0).
+1 https://www.europeana.eu/en
+544
+arXiv:2612.24609v1  [cs.IR]  15 Dec 2026
+rather than by surface visual similarity alone. A curator tracing how a garment type recurs across
+materials, or a researcher studying the technical migration of a decorative motif from bronze to
+porcelain, is implicitly posing a composed query: “this object, but in a different material” or “the
+same typology expressed in a different medium”. Conventional retrieval interfaces do not support
+this kind of query directly, since image similarity search cannot express the intended change, and
+metadata search requires the researcher to already know the controlled-vocabulary term for what
+they are looking for. CIR offers a third mode: retrieval anchored in an example image but steered
+by an explicit, human-readable statement of change. Extending CIR to the humanities is therefore
+not only a domain-transfer exercise for a computer-vision task, but a step toward tools that support
+this kind of comparative, object-based inquiry directly.
+A CIR query combines a reference image with a textual modifier describing a desired transfor-
+mation. To perform the task, the system retrieves the image that satisfies the modification while
+remaining faithful to the reference. Early supervised approaches learned dedicated fusion archi-
+tectures from annotated triplets [4; 34]. More recent work has explored zero-shot CIR, in which
+pretrained vision-language models are used without task-specific training. A particularly relevant
+direction is the vision-by-language paradigm, in which a multimodal model reformulates the com-
+posed query into natural language and a frozen retrieval model performs text-to-image retrieval [12;
+43].
+Despite this progress, existing zero-shot CIR methods have been developed primarily for fash-
+ion or generic natural-image benchmarks such as FashionIQ [37] and CIRR [16]. Cultural heritage
+collections differ substantially from these domains, as object identity is often defined through
+controlled vocabularies and hierarchical taxonomies rather than surface appearance alone. The
+EUFCC-340K [19] dataset introduces structured metadata for GLAM collections based on the
+Getty Art & Architecture Thesaurus (AAT),2 and EUFCC-CIR [20] derives composed retrieval
+triplets from these annotations. Prior zero-shot CIR pipelines, however, do not explicitly exploit
+this metadata during query reformulation.
+In this work, we investigate whether generative Multimodal Large Language Models (MLLMs)
+can improve CIR for GLAM collections by converting a reference image and a textual modifier
+into a target-oriented description, and by conditioning this generation on the structured collection
+metadata. Our method is completely training-free and divided into two stages: a pretrained MLLM
+first generates the query description, and then a frozen retrieval model performs retrieval. We fur-
+ther study two factors that are particularly relevant for retrieval performance on GLAM collections:
+(i) metadata translation from Catalan to English and (ii) hierarchical abstraction of materials and
+object types. Our contributions are as follows:
+• We propose a caption-mediated, training-free CIR pipeline for cultural heritage collections
+that uses an MLLM to reformulate queries, reducing the computational burden for humanities
+research.
+• We show that generating descriptions conditioned on the full hierarchical labels from struc-
+tured metadata improves aggregate retrieval performance on a public GLAM dataset, high-
+lighting the value of metadata and hierarchical abstraction for CIR in digital heritage collec-
+tions.
+• We show that translating the metadata into English generally improves retrieval performance,
+particularly on the out-of-distribution split, suggesting better alignment between English
+metadata and the generation-based CIR pipeline.
+2 https://www.getty.edu/research/tools/vocabularies/aat/
+545
+2 Related Work
+2.1 Composed Image Retrieval
+CIR was first formalized by V o et al. [34] as the task of retrieving a target image from a gallery
+given a reference image and a textual modification. This formulation combines the specificity of
+visual examples with the flexibility of language, allowing users to express only the desired semantic
+change rather than describe the target from scratch.
+Supervised CIR methods learn dedicated fusion mechanisms from annotated triplets. Com-
+biner [4] applies a lightweight network over frozen CLIP image and text features and optimizes
+the fused query representation contrastively against the target image. CompoDiff [10] adopts a gen-
+erative formulation, using a latent diffusion model to synthesize target embeddings conditioned on
+the reference image and modification text, supported by a large synthetic triplet corpus. Although
+effective on established benchmarks, these approaches depend on task-specific triplet supervision
+and domain-relevant training data, which limits their applicability to cultural heritage collections
+where large-scale annotated CIR data are scarce.
+Zero-shot CIR avoids triplet-specific supervision by leveraging pretrained vision-language
+models. One line of work trains only a lightweight image-to-token projection while keeping the
+retrieval backbone frozen. Pic2Word [23] and SEARLE [3], inspired by Textual Inversion [9],
+represent reference images as pseudo-word tokens. On the other hand, iSEARLE [1] improves
+training efficiency, while LinCIR [11] learns the projection from text alone. Context-I2W [29]
+and Denoise-I2W [27] further make pseudo-words modification-aware, and MagicLens [44] ex-
+ploits automatically mined web supervision.
+A fully training-free alternative converts the multimodal query into text and applies an un-
+changed retrieval model. CIReVL [12] established this paradigm, followed by LDRE [43], Reason-
+before-Retrieve [30], chain-of-thought prompting [36], CoTMR [26], WeiMoCIR [38], Predi-
+CIR [28], and ImageScope [18]. The pseudo-fusion study [41] further identifies MLLM-based
+query-to-caption conversion as a particularly effective strategy. Following this direction, our
+method performs caption-mediated retrieval while additionally conditioning generation on struc-
+tured GLAM metadata, which is not considered by prior approaches.
+2.2 Vision-Language Models and Multimodal Large Language Models
+Recent pretrained multimodal models provide a practical foundation for generative CIR. BLIP-
+2 [13] showed that a frozen image encoder and a frozen large language model can be connected
+through a lightweight querying module, substantially reducing the cost of vision-language align-
+ment. InstructBLIP [7] and LLaV A [15] further demonstrated that multimodal instruction tuning
+enables flexible responses to open-ended visual prompts, while GPT-4 [21], MiniGPT-4 [45], and
+CogVLM [35] demonstrated strong visual and descriptive capabilities. Meanwhile, Qwen [2] mod-
+els have demonstrated strong performance on multimodal understanding and generation tasks.
+CLIP [22] performs retrieval in a shared vision-language embedding space. OpenCLIP [6]
+provides fully open, reproducible checkpoints across multiple model scales and pretraining cor-
+pora. These architectures build on Transformer-based components [8] employing attention mech-
+anism [31]. Previous work [39] investigated cross-modal alignment between poster images and
+non-English newspaper articles, showing that translating non-English textual content into English
+improves retrieval performance. Our work also demonstrates that English translation enhances
+CIR performance in general. Dedicated multilingual models such as NLLB-CLIP [33] address
+CLIP’s English-centric limitation by aligning the image encoder with the multilingual NLLB-200
+text encoder, enabling retrieval across more than two hundred languages. Nevertheless, multilin-
+gual training data remain unevenly distributed. This motivates our evaluation of whether trans-
+lating GLAM metadata from a less commonly used language into English before MLLM-based
+546
+reformulation can improve retrieval performance.
+2.3 Cultural Heritage Collections for Composed Image Retrieval
+Most existing CIR benchmarks focus on fashion or everyday photography rather than cultural her-
+itage collections. For example, FashionIQ [37] pairs garment images with short, human-written
+relative captions and remains a standard benchmark for fine-grained, single-domain attribute mod-
+ification. CIRR [16] extends CIR to open-domain natural images with human-annotated modifi-
+cation text. GeneCIS [32] evaluates retrieval under varying similarity conditions rather than as-
+suming a single fixed notion of the desired target, while CIRCO [3] provides multiple ground-truth
+targets per query. However, these benchmarks were not designed for cultural heritage collections
+and do not incorporate the structured, multi-faceted taxonomies characteristic of GLAM metadata.
+EUFCC-340K [19] addresses this gap as a large-scale dataset specifically designed for GLAM
+collections. It organizes annotations along four complementary facets, including materials, ob-
+ject types, disciplines, and subjects, derived from the AAT. Building on EUFCC-340K, EUFCC-
+CIR [20] comprises approximately 180K composed-retrieval triplets constructed from catalogued
+objects and their attributes. Its baseline directly combines image and text embeddings without
+a generative reformulation stage, using Pic2Word [23] as a trained comparison alongside two
+template-based zero-shot baselines. Contrary to the diversity of EUFCC-CIR, other cultural her-
+itage CIR datasets designed for specific domains include CIRThan [42], which focuses on Thangka
+image retrieval using sketches plus hierarchical textual descriptions at varying levels of detail, and
+VietFashion [5], another sketch-text CIR benchmark for cultural outfits. To the best of our knowl-
+edge, our work is the first to evaluate a training-free, MLLM-based query reformulation pipeline
+that explicitly incorporates hierarchical cultural heritage metadata during generation for CIR.
+3 Methodology
+We study CIR in the GLAM domain. Each CIR sample consists of a reference image, a textual
+modifier, and one or more ground-truth target images. The reference image and modifier jointly
+form the composed query used to retrieve relevant targets from an image gallery. Rather than
+training a task-specific CIR model, we leverage pretrained models in a fully training-free pipeline.
+Specifically, we use an MLLM to reformulate the composed query into a unified natural language
+description conditioned on both the reference image and its corresponding modifier. This tex-
+tual representation can then be directly encoded by an existing cross-modal retrieval model and
+matched against gallery images. In this way, the original multimodal query is transformed into an
+interpretable, single-modality representation suitable for standard text-to-image retrieval. The pro-
+posed framework is modular, since both the MLLM used for query reformulation and the retrieval
+backbone can be replaced in a plug-and-play manner without modifying the overall pipeline. An
+overview of our approach is shown inFigure 1.
+3.1 Task Formulation
+Unlike conventional text-to-image retrieval, a CIR query specifies its intent jointly through a ref-
+erence image and a textual modifier. Formally, letG = {Ij}N
+j=1 denote an image gallery. A query
+is a pairqi = (Ir
+i ,mi),i = 1,...,Q , whereIr
+i is a reference image andmi is a natural-language
+instruction describing the desired visual change. The aim is to rank the gallery images such that
+the target imageIt
+i ∈ G , which preserves the relevant content ofIr
+i while satisfyingmi, appears
+as highly as possible:
+f(Ir
+i ,mi,G) =argsort
+It
+j ∈G
+s(qi,It
+j), (1)
+547
+Figure 1:Overview of the MLLM-based Composed Image Retrieval pipeline. A composed query,
+consisting of a reference image and textual modifier, is converted by an MLLM into a single textual
+description. A retrieval model embeds the MLLM-generated caption and gallery images in a shared
+embedding space. Target images are ranked according to the cosine similarity between the text and
+gallery-image representations.
+where s(qi,It
+j) is the similarity score between the query and gallery images andargsort is the
+sorting operator that ranks the scores by descending order.
+3.2 MLLM-based Retrieval Pipeline
+In order to leverage pretrained retrieval modelsψ(·), the composed queryqi needs to be converted
+to textˆci for ψ(·). MLLMs are used to generate target descriptions conditioned on the query, which
+separates semantic composition from cross-modal retrieval. Conditioned on both the reference
+image Ir
+i and modifiermi, an MLLM generates textual descriptionsˆci (in English) that verbalize
+the intended target rather than merely describing the reference image:
+ˆci = MLLM(Ir
+i ,mi,p), i ∈ { 1,...,Q }, (2)
+where pis the prompt used for the MLLM. The generation prompt instructs the MLLM to retain
+visual properties not altered by the modifier, apply every requested change, and avoid explanations
+or unsupported details. For details of the prompts, seeAppendix A. This intermediate caption
+provides an interpretable representation of the composed query and converts CIR into text-to-
+image retrieval task.
+Second, we use a pretrained retrieval model to encode both generated text and gallery images.
+Gallery image representations are computed once and cached:
+vj =
+ψ(It
+j)
+∥ψ(It
+j)∥2
+, j ∈ { 1,...,N }. (3)
+For each query, the generated caption is encoded andℓ2-normalized as
+zi = ψ(ˆci)
+∥ψ(ˆci)∥2
+, i ∈ { 1,...,Q }. (4)
+We then assign each gallery imageIt
+j the cosine similarity [40] with respect to the MLLM-
+generated descriptionˆci conditioned on the composed queryqi:
+s(qi,It
+j) =cos(zi,vj) =
+ψ(ˆci)ψ(It
+j)
+∥ψ(ˆci)∥2∥ψ(It
+j)∥2
+. (5)
+Images are returned in descending order of this score (higher is better). No model parameters are
+updated on the dataset, since the MLLM and the retrieval model serve only as pretrained inference
+components. This design therefore tests whether explicit language-based composition can bridge
+instructional queries and culturally specific visual collections without task-specific training.
+548
+3.3 Performance Evaluation
+To evaluate the effectiveness of the inference-only pipeline, and in line with related work [20],
+retrieval is evaluated using Recall at rankK(Recall@K). Recall measures the fraction of relevant
+instances that were retrieved. ForQqueries, letπK
+i be the set of the top-Kretrieved images from
+the same image galleryG and Ti the valid target set for the current queryi. We use|·| to denote
+the size of a set. We compute
+Recall@K = 1
+Q
+Q∑
+i=1
+|πK
+i ∩ Ti|
+|Ti| , (6)
+which is the average fraction of relevant targets retrieved across all the queries. This definition
+supports both single- and multiple-target queries. In this paper, we use a public GLAM collection
+to evaluate CIR performance on in-distribution (test_id) and out-of-distribution (test_ood) test
+splits. Results are reported separately fortest_id and test_ood to distinguish performance on
+familiar collection characteristics from generalization to distribution-shifted examples. Following
+the protocol in prior work, we report Recall (in %) at {1, 5, 10, 50}, respectively.
+4 Experiments
+We first describe the EUFCC-CIR dataset, followed by the pretrained models used in our pipeline,
+and then present the experimental results.
+4.1 Dataset
+Due to the broad coverage of EUFCC-CIR [20] in Digital Humanities, we evaluate on this bench-
+mark designed for cultural heritage collections, which is built on top of the EUFCC-340K [19]
+dataset. Specifically, EUFCC-340K contains more than 340K annotated images collected from
+the Europeana portal, spanning hundreds of European cultural institutions. The dataset organizes
+metadata into four facets: materials, object types, disciplines, and subjects. The hierarchical meta-
+data structure in EUFCC-340K directly enables EUFCC-CIR, since the modifiers are built upon
+these hierarchical attributes simply by replacing one attribute with another. EUFCC-CIR there-
+fore provides a benchmark for CIR in cultural heritage collections. The dataset generation pro-
+cess identifies images sharing similar object types but different materials, or similar materials
+but different object types. For example, “porcelain and ceramic ”, “cup and glass ”, and
+“bronze and silver ”, all come from the AAT hierarchy (seesection 1) inherited from EUFCC-
+340K. While EUFCC-340K provides semantic structure, EUFCC-CIR converts that structure into
+retrieval transformations. We use both thetest_id and test_ood splits from the EUFCC-CIR
+dataset. test_id split measures performance on familiar or representative data, whiletest_ood
+split measures generalization under a domain shift, especially a shift associated with different col-
+lection providers. The training and validation splits from the dataset are not considered, since our
+method is training-free.
+4.2 Metadata
+The metadata of materials and object types in the EUFCC-CIR dataset are in Catalan instead of En-
+glish,3 which might affect retrieval performance. Catalan is a Western Romance language linguis-
+tically related to both Occitan and other Ibero-Romance languages [25] that is spoken primarily in
+Catalonia, Valencia, the Balearic Islands, Andorra, and parts of southern France and Sardinia [24].
+3 Apparently, the full dataset was compiled in Catalan and only the textual modifiers were translated into English using
+an automatic translation service.
+549
+Since modern MLLMs support multilingualism, we decided to explore the effects of using both
+the original Catalan metadata and its English translation for English description generation.
+An example of the EUFCC-CIR dataset is shown inTable 1. In the example, “ID1” and “ID2”
+are the reference image ID and corresponding ground-truth image ID(s) (there can be multiple
+ground-truth targets). “Materials_1” and “ObjectTypes_1” are the attribute metadata for the
+reference image in the dataset, for both of which the multi-label structure is delineated by “$”, while
+the hierarchical structure is delineated by “|” for both materials and object types. For example,
+given multiple hierarchical labels for materials as follows:
+Animal material | processed animal material | leather | suede $ paper | cardboard |
+cardstock $ metal | non-ferreous metal | silver
+“Animal material | processed animal material | leather | suede ” is the first hi-
+erarchical labels, “paper | cardboard | cardstock ” is the second hierarchical labels, and
+“metal | non-ferreous metal | silver ” is the third hierarchical labels, where the labels
+are becoming more specific from high-level abstraction to fine-grained labels (e.g., from “metal”
+to “silver”). We refer the first label of the first hierarchy asthe first hierarchical label, i.e.,
+“Animal material ” is the first hierarchical label for the given example. Empty or more than one
+hierarchical label is possible for both fields in the dataset. “Partition” is the dataset split, and
+we usetest_id and test_ood splits from the EUFCC-CIR dataset to evaluate CIR performance.
+“Query” is the textual modifier, which basically asks to change the materials (or object types) of
+the reference to other materials (or object types).
+Field Value
+ID1 art_001480
+ID2 ceramic_011219
+Materials_1 argila | ceràmica $ argila
+ObjectTypes_1 ceràmica
+Partition test_id
+Query change ceramic for brick
+Table 1: An example of the CIR sample, consisting a reference image, a textual modifier, and
+its ground-truth target, from the EUFCC-CIR dataset. Note that the modifier (query) should be
+“change ceramic to brick” for grammatical correctness.
+We replace the typo “for” with “to” in the text modifiers, where present, for consistency. We
+omit some fields from the original dataset, including “Materials_2” and “ObjectTypes_2” for
+ground-truth images, as using those would leak information about the target images. To profile the
+keywords of materials and object types for reference images, we plot word clouds fortest_id split
+in Figure 2and test_ood split inFigure 3, respectively. We observe that modifiers intest_id
+frequently concern object types, whereas those intest_ood more frequently concern materials.
+(a) Modifiers (in English).
+ (b) Materials (in Catalan).
+ (c) Object types (in Catalan).
+Figure 2:Word cloud of varying original textual information intest_id split.
+550
+(a) Modifiers (in English).
+ (b) Materials (in Catalan).
+ (c) Object types (in Catalan).
+Figure 3:Word cloud of varying original textual information intest_ood split.
+To pre-process the CIR triplets from the dataset, we removed the triplets that have either miss-
+ing reference images or missing ground-truth images. After ensuring that all triplets exist, we fur-
+ther remove duplicates: If both the reference images and the ground-truth targets are the same, we
+deem them as duplicates and only keep the first occurrence. We show the statistics of the two query
+splits inTable 2and their corresponding gallery sizes inTable 3before and after pre-processing,
+respectively.
+Test_id Test_ood
+Provided 2,559 88
+Valid 1,429 81
+Table 2:Number of queries for both splits before data pre-processing (denoted as provided) and
+after removing missing samples and duplicates (denoted as valid).
+Test_id Test_ood
+Provided 2,631 22,373
+Valid 2,363 22,373
+Table 3:Number of images in the corresponding gallery for both splits before data pre-processing
+(denoted as provided) and after removing missing images and duplicates (denoted as valid).
+Based onTable 2and Table 3, we use 1,429 queries to search their ground-truth targets from a
+gallery of 2,363 images fortest_id split, while 81 queries are used to search their targets against
+22,373 images fortest_ood split. Figure 4and Figure 5show examples after data pre-processing
+for both splits. For the triplets intest_id, many samples appear to be invalid or ambiguous, since
+the modifier is misleading (e.g., “change wallet to pocket wallet”) or the ground-truth target image
+does not meet the requirement of the modifier (e.g., “change tool to mill”), raising concerns about
+the quality of the original annotations. Similar issues also occur intest_ood. More (negative)
+triplet examples from the EUFCC-CIR dataset are provided inAppendix C. Since our goal is
+neither to refine the dataset nor to propose a new benchmark, instead we focus on the effectiveness
+of the proposed method.
+4.3 Models
+For caption generation, we use Qwen2.5-VL-7B-Instruct as the MLLM for text generation.4
+Qwen2.5-VL-7B-Instruct is an instruction-tuned model based on Qwen-VL, and has competitive
+performance for visual perception and textual understanding. From our preliminary experiments,
+4 https://github.com/ZBXallen/Qwen2.5-VL
+551
+Reference Image
+change foot to beech.
+Modifier
+ Target Image
+change jacket suit to
+skirt.
+change wallet to pocket
+wallet.
+change tool to mill.
+change damask to taffeta.
+Figure 4:Five randomly selected triplets from thetest_id split of the EUFCC-CIR dataset. For
+queries that have multiple target images, we only show the first target to ensure visual consistency.
+The original EUFCC-CIR dataset contains potentially invalid triplets.
+552
+Reference Image
+change glasses to DELETE.
+Modifier
+ Target Image
+change mask to men's
+clothing.
+change silver to copper.
+change figurine to
+figurine.
+change gold to copper.
+Figure 5:Five randomly selected triplets from thetest_ood split of the EUFCC-CIR dataset. For
+queries that have multiple target images, we only show the first target to ensure visual consistency.
+The original EUFCC-CIR dataset contains potentially invalid triplets (such as the first example).
+553
+we found that Qwen2.5-VL-7B-Instruct works best when using0.9 for top-P, 0.1 for temperature,
+50 for top-K, and a maximum generation length of128 tokens. Following EUFCC-CIR, we use
+OpenCLIP with ViT-B-16 backbone as the retrieval backbone.5 Various OpenCLIP checkpoints
+are predominantly trained on English-dominant image-text corpora and are not explicitly opti-
+mized for multilingual retrieval. Using OpenCLIP for English text-based retrieval is thus natural.
+Note that EUFCC-CIR does not specify the pretraining corpus used for its OpenCLIP checkpoint,
+and its implementation is not publicly available, which complicates direct comparison. Therefore,
+we decide to use the OpenCLIP model pretrained by OpenAI. As a result, our evaluation results
+cannot be directly compared with those from the original paper. We also stress that even if the
+same checkpoint were used as the original paper, the results are still not fully comparable, as we
+have found insubsection 4.2that missing images and duplicates exist, which causes varying sizes
+for both queries and image galleries. We usePyTorch to implement all the experiments on a
+single NVIDIA A6000 GPU with 48 GB of memory.
+4.4 Multimodal Large Language Model as Query Reformulator
+To reformulate the composed queries as textual queries, we consider three scenarios:
+• Generating target descriptions based on both reference images and modifiers without using
+materials and object types from metadata (w/o metadata);
+• Generating target descriptions based on both reference images and modifiers with materials
+and object types in original Catalan from metadata (w/ Catalan);
+• Generating target descriptions based on both reference images and modifiers with materials
+and object types in translated English from metadata (w/ English).
+Besides investigating language impact on text generation for retrieval tasks, we also consider either
+all hierarchical labels (all) or only the first label of the first hierarchy (1st) of materials and object
+types from metadata (seesubsection 4.2). We do not investigate the performance of using labels
+from other hierarchies, as the performance should interpolate that of all hierarchical labels and
+that of the first label of the first hierarchy. To translate the Catalan metadata into English, we use
+the same Qwen2.5-VL-7B-Instruct model. Specific details of prompts used for both generating
+descriptions of target images and translating metadata into English can be found inAppendix A.
+An example of the generated text via Qwen2.5-VL-7B-Instruct is shown below:
+A small figurine is displayed on a flat surface. The figurine is made of clay.
+{"figurine": "clay"} .
+From the example, the first sentence describes the scene and the second sentence states the ma-
+terials of the objects. The objects and their materials are appended at the end of each generated
+caption. The structured JSON format of objects and materials is used, since, according to prelim-
+inary experiments, we found that this information improves the retrieval performance. Using the
+generated description to retrieve target images from the gallery is more straightforward and inter-
+pretable, as the intermediate text also permits direct qualitative inspection of the reformulation.
+To inspect model generation quality, we show the word cloud for all three scenarios fortest_id
+in Figure 6and fortest_ood in Figure 7. We observe that the essential concepts are consistent
+across the three scenarios, especially fortest_ood split (e.g., copper, and coin). Word clouds of
+using only the first hierarchical label can be found inAppendix B.
+After generating textual descriptions, we use OpenCLIP model to encode the generated text as
+well as the gallery images. Based on textual and visual representations, we compute the perfor-
+mance metric, as inEquation 6. We show the performance of using Qwen-generated descriptions
+5 https://github.com/mlfoundations/open_clip
+554
+(a) Without metadata.
+ (b) With metadata in Catalan.
+ (c) With metadata in English.
+Figure 6: Word clouds of Qwen-generated descriptions under three metadata configurations on
+test_id, using all hierarchical labels when metadata are provided.
+(a) Without metadata.
+ (b) With metadata in Catalan.
+ (c) With metadata in English.
+Figure 7: Word clouds of Qwen-generated descriptions under three metadata configurations on
+test_ood, using all hierarchical labels when metadata are provided.
+Recalltest_id Recalltest_ood
+@1 @5 @10 @50 Avg. @1 @5 @10 @50 Avg.
+Text only 1.05 4.67 8.36 25.16 9.81 0.94 1.65 8.25 12.09 5.73
+Image only 0.00 8.05 14.10 30.55 13.17 0.00 2.85 6.50 11.96 5.33
+Image+Text 0.00 8.84 15.58 34.70 14.78 0.00 3.20 8.85 13.96 6.50
+w/o metadata 1.22±0.09 6.63±0.24 11.09±0.44 29.72±0.28 12.17±0.24 0.69±0.00 3.31±0.32 5.05±0.81 10.57±0.73 4.91±0.10
+w/ Catalan (1st)1.13±0.03 6.74±0.47 12.08±0.53 32.12±0.67 13.02±0.08 0.81±0.17 3.59±0.37 5.41±0.40 12.95±1.15 5.69±0.29
+w/ Catalan (all)1.08±0.19 7.25±0.09 12.07±0.17 32.19±0.50 13.15±0.16 0.96±0.35 3.91±0.94 6.43±1.86 13.51±1.15 6.20±1.05
+w/ English (1st)1.06±0.03 6.25±0.15 11.49±0.15 33.06±0.41 12.96±0.04 1.95±1.09 5.50±0.74 7.16±0.57 11.50±0.39 6.52±0.18
+w/ English (all)1.07±0.11 6.84±0.19 12.41±0.22 32.81±0.19 13.28±0.09 1.19±0.57 4.94±0.74 7.38±1.10 11.34±0.66 6.21±0.36
+Table 4:CIR performance acrossthree runs using OpenCLIP (ViT-B-16) pretrained byOpenAI as
+the retrieval models with different strategies for adding information from the metadata. Qwen2.5-
+VL-7B-Instruct is used for text generation. Baseline results are deterministic, whereas the perfor-
+mance of MLLM-based query reformulation is reported as the mean and standard deviation across
+runs. Thebest results are inboldface, while the second-bestresults are underlined. w/o: without;
+w/: with;1st: using only the first hierarchical label from both materials and object types;all: using
+all hierarchical labels from both materials and object types.
+to match the gallery images for both splits inTable 4. In addition, we report the baseline results
+that do not rely on generated text for image retrieval. Instead, we use the modifier to retrieve
+target images via OpenCLIP (text only), reference image to retrieve target images (image only),
+and both the modifier and reference image to retrieve target images (image+text). When using
+both the reference image and corresponding modifier, we add the corresponding image and text
+representations encoded by OpenCLIP, and then use the normalized resulting representations to
+compute cosine similarity with respect to those of gallery images.
+From Table 4, we observe that image+text has the best overall performance among all three
+deterministic baselines for bothtest_id and test_ood splits. For CIR using MLLM-generated
+descriptions, incorporating all hierarchical labels generally yields higher average retrieval perfor-
+mance than using only the first hierarchical label on thetest_id split, regardless of whether the
+555
+metadata are provided in Catalan or translated into English. In contrast, on thetest_ood split,
+using only the first hierarchical label outperforms the full hierarchy when English metadata are
+employed. Regarding metadata language, English generally achieves higher average performance
+than Catalan ontest_ood for the same hierarchical labels, whereas Catalan outperforms English
+on test_id when only the first hierarchical label is used. This suggests that English metadata is
+better aligned with the MLLM–based retrieval pipeline for out-of-distribution cases. Moreover,
+although Recall@1 improves across most scenarios in both splits, its overall performance remains
+relatively low, highlighting the challenges of reliably retrieving the relevant target as the top-1 re-
+sult. Besides the average performance across three runs, we provide the performance of each seed
+in Appendix D.
+Taken together, structured metadata can improve caption-mediated retrieval. However, the
+benefits of translation and hierarchical granularity depend on the evaluation split and retrieval met-
+ric. To provide a qualitative illustration of the behavior of our MLLM-based retrieval pipeline, we
+show real retrieval examples from the EUFCC-CIR dataset inFigure 8and Figure 9. For brevity,
+we only show the retrieval examples based on the descriptions generated using the translated En-
+glish metadata with the entire hierarchical labels for its overall better performance. InFigure 8,
+we see that the top-1 retrieved image greatly matches the generated description for Query 2, while
+top-1 to top-4 retrieved images closely matches the generated descriptions. InFigure 9, we also
+found reasonably retrieved top-4 results for the generated description of Query 2, whereas none of
+them is the ground-truth according to the original annotation. Both retrieval examples from two
+splits indicate the potential annotation problems of the original EUFCC-CIR dataset.
+5 Discussion
+Our results show that structured metadata generally improves aggregate retrieval performance, al-
+though the gains vary across data splits and retrieval depths. Beyond simply providing metadata,
+English translation with the entire hierarchical abstraction yield performance gains over untrans-
+lated with the first hierarchical label (Table 4) for both splits. This suggests that MLLM-based
+reformulation benefits from the semantics and abstract hierarchy of metadata. Accordingly, meta-
+data normalization should be considered an explicit design choice when adapting MLLM-based
+CIR pipelines to specialized domains.
+Caption-mediated retrieval is sensitive to prompt formulation. Our experiments use a single
+fixed system prompt and generate one textual description per composed query. Prior work indicates
+that prompt choice can affect retrieval [26; 30; 43]. For example, LDRE ensembles multiple can-
+didate captions, while Reason-before-Retrieve and CoTMR introduce structured chain-of-thought
+reasoning. Since we do not perform prompt ablation, the results inTable 4should be interpreted
+as specific to the adopted prompting and generation configuration rather than as an upper bound
+on training-free MLLM-based CIR.
+Several limitations further qualify our findings as well. First, the EUFCC-CIR dataset con-
+tains relatively few queries, particularly intest_ood, where only 88 queries is provided before
+pre-processing. Consequently, estimates ontest_ood have substantially greater sampling vari-
+ability than those ontest_id, since one or two successful retrievals can noticeably affect Recall.
+Second, triplet sample inspection inFigure 4and Figure 5reveals ambiguous or potentially invalid
+(negative) triplets, including underspecified or misleading modifiers, and target images that do not
+clearly satisfy the requested modification. Such annotation noise may impose a benchmark ceil-
+ing and complicate comparison with supervised approaches such as Pic2Word as in EUFCC-CIR.
+Third, retrieval depends directly on MLLM generation fidelity. Without CIR-specific verification,
+hallucinated descriptions propagate into retrieval, consistent with known limitations of instruction-
+tuned vision-language models [7; 13; 15].
+Moreover, our evaluation is also limited to Qwen2.5-VL-7B-Instruct and OpenCLIP models.
+556
+Query 1
+Query Image
+change thread to gauze.
+Modifier
+material vegetal | herba
+| bambú $ fibra | fibra
+natural | fibra vegetal |
+cotó $ material tèxtil
+Materials
+tèxtil
+Object Types
+A person is operating a
+tractor in a forest, with
+a log on the back. The
+ground is covered with
+grass and soil. {"log":
+"wood", "tractor":
+"metal"}
+Generated Description
+Retrieved
+Top-1
+ Top-2
+ Top-3
+ Top-4
+ Top-5
+Query 2
+Query Image
+change cotton to palm
+fiber.
+Modifier Materials
+eines i equips | eina $
+eines i equips | equip de
+perforació | eina de
+perforació | trepant |
+broca helicoïdal
+Object Types
+A dress made of palm
+fiber is displayed on a
+wooden mannequin. The
+dress is adorned with
+lace at the hem and has a
+frilled collar. {"dress":
+"palm fiber"}
+Generated Description
+Retrieved
+Top-1
+ Top-2
+ Top-3
+ Top-4
+ Top-5
+Query 3
+Query Image
+change glove to mitt.
+Modifier
+material animal |
+material de ceratina |
+barba $ fibra | fibra
+natural | fibra vegetal |
+cotó $ material animal |
+material de ceratina |
+pèl | llana $ material
+tèxtil
+Materials
+tèxtil
+Object Types
+A pair of mittens with a
+geometric pattern is
+displayed on a plain
+background. {"mittens":
+"wool"}
+Generated Description
+Retrieved
+Top-1
+ Top-2
+ Top-3
+ Top-4
+ Top-5
+Figure 8:Top five retrieved images for three randomly selected composed queries fromtest_id
+split. Retrieved ground-truth targets are highlighted with green boxes. All hierarchical labels are
+used from the metadata.
+We therefore cannot determine whether the observed metadata effects generalize to other MLLMs,
+such as DeepSeek [17] and LLaV A-v1.5 [14], or to differently pretrained retrieval models. This is
+particularly relevant because OpenCLIP provides multiple independently trained ViT-B-16 check-
+points, whereas the original EUFCC-CIR baseline does not specify the checkpoint used. Part of
+the observed performance difference may therefore originate from different pretrained checkpoints
+rather than retrieval strategy alone. Likewise, English translations and hierarchical abstractions
+557
+Query 1
+Query Image
+change ring to bracelet.
+Modifier Materials
+indumentària | accessori
+d'indumentària |
+accessori de vestir |
+joia | anell
+Object Types
+A bracelet is now in the
+place of the ring, and
+the bracelet is made of a
+shiny metal. {"ring":
+"metal"}
+Generated Description
+Retrieved
+Top-1
+ Top-2
+ Top-3
+ Top-4
+ Top-5
+Query 2
+Query Image
+change gold to copper.
+Modifier
+metall | metall no fèrric
+| or
+Materials
+moneda
+Object Types
+The currency is now made
+of copper. The scene
+features a coin with a
+winged figure and three
+figures in a historical
+setting. {"currency":
+"copper"}
+Generated Description
+Retrieved
+Top-1
+ Top-2
+ Top-3
+ Top-4
+ Top-5
+Query 3
+Query Image
+change mask to men's
+clothing.
+Modifier Materials
+indumentària | màscara
+Object Types
+A man's clothing item,
+possibly a hat or a cap,
+is now in the place of
+the original mask. The
+material of the clothing
+item is not specified in
+the instruction. {"mask":
+"unknown"}
+Generated Description
+Retrieved
+Top-1
+ Top-2
+ Top-3
+ Top-4
+ Top-5
+Figure 9:Top five retrieved images for three randomly selected composed queries fromtest_ood
+split. Retrieved ground-truth targets are highlighted with green boxes. All hierarchical labels are
+used from the metadata.
+should be evaluated on other GLAM datasets in future work, to assess the generalizability of the
+proposed method.
+From a computational humanities perspective, the significance of these results extends well be-
+yond retrieval accuracy. GLAM metadata often encodes institutionally curated knowledge about
+materials, object types, and their hierarchical relationships, and therefore provides a bridge between
+generic vision-language representations and collection-specific conceptual structures. Incorporat-
+558
+ing this information into query reformulation enables retrieval to respond not only to visual resem-
+blance but also to researcher-specified transformations grounded in cultural heritage terminology.
+Such an interaction model may support exploratory and comparative forms of object-based inquiry
+in which scholars begin from a known artifact and investigate how its material, typological, or
+other catalogued properties vary across a collection. At the same time, the improvement obtained
+through English translations raises a broader methodological issue for multilingual cultural her-
+itage research: optimizing metadata for English-dominant foundation models may improve com-
+putational retrieval while reducing the linguistic specificity preserved in the original collection.
+Future work should therefore examine prompt structure, reasoning strategy, and caption ensem-
+bling, following works like LDRE [43], Reason-before-Retrieve [30], and CoTMR [26]. Compar-
+isons across MLLM backbones and OpenCLIP scales and pretraining corpora would help dis-
+entangle metadata effects from model-specific behavior. Evaluating NLLB-CLIP [33] on the
+original Catalan metadata would additionally test whether the observed language effect is spe-
+cific to English-centric CLIP models or reflects broader limitations in representing comparatively
+lower-resource languages such as Catalan. Finally, extending the current uni-directional pipeline
+to bi-directional pseudo-fusion or diffusion-based query conversion [41], together with human
+evaluation of generated texts and systematic filtering of ambiguous triplets, could better separate
+retrieval-model limitations from benchmark noise.
+6 Conclusion
+We have employed an MLLM-based pipeline to transform composed queries into unified and in-
+terpretable textual queries, enabling existing retrieval models to be directly applied to CIR tasks
+without additional model training or task-specific fine-tuning. This training-free setting is particu-
+larly suitable for digital humanities research, where computational resources and annotated data are
+often limited. Through experiments on the EUFCC-CIR dataset, we systematically investigated
+how different levels of metadata granularity affect CIR performance. We further examined whether
+translating Catalan metadata into English in the prompts improves retrieval effectiveness when us-
+ing textual descriptions generated by multilingual MLLMs. In contrast to the evaluation reported in
+previous work, our experiments establish reproducible and comparable baselines that can support
+future research on CIR for cultural heritage collections. We also identified and discussed several
+notable limitations of the EUFCC-CIR dataset that may affect retrieval evaluation and should be
+considered in subsequent studies. More broadly, this work demonstrates a new approach to ex-
+ploring connections among historical visual assets through researcher-specified modifications to a
+specific image. By converting such modifications into interpretable textual queries, our proposed
+framework provides a controllable and transparent means of navigating digital heritage collections,
+opening new possibilities for computational inquiry in Computational Humanities.
+Acknowledgments
+Research supported by the PRIDE program of the Luxembourg National Research Fund through
+the Doctoral Training Unit “Deep Data Science of Digital History” (PRIDE21/16758026/D4H).
+References
+[1] Agnolucci, Lorenzo, Baldrati, Alberto, Bimbo, A., and Bertini, Marco. “iSEARLE: Improv-
+ing Textual Inversion for Zero-Shot Composed Image Retrieval”. In:IEEE Transactions on
+Pattern Analysis and Machine Intelligence 47(2024), pp. 10801–10817.
+[2] Bai, Shuai et al. “Qwen2.5-VL Technical Report”. In:arXiv preprint arXiv:2502.13923
+(2025). DOI:10.48550/arXiv.2502.13923.
+559
+[3] Baldrati, Alberto, Agnolucci, Lorenzo, Bertini, Marco, and Bimbo, Alberto Del. “Zero-Shot
+Composed Image Retrieval with Textual Inversion”. In:Proceedings of the IEEE/CVF In-
+ternational Conference on Computer Vision (ICCV). 2023, pp. 15338–15347.
+[4] Baldrati, Alberto, Bertini, Marco, Uricchio, Tiberio, and Bimbo, Alberto Del. “Conditioned
+and Composed Image Retrieval Combining and Partially Fine-tuning CLIP-based Features”.
+In: Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+Workshops (CVPRW). 2022, pp. 4959–4968. DOI:10.1109/CVPRW56347.2022.00543.
+[5] Cao, Hoang-Nguyen, Bui, Le-Hoang, V o, Dinh-Khoi, Tran, Minh-Triet, and Le, Trung-
+Nghia. “VietFashion: Benchmarking Sketch–Text Composed Image Retrieval for Cultural
+Outfits”. In:International Conference on Multimedia Retrieval (ICMR ’26). New York, NY ,
+USA, 2026. DOI:10.1145/3805622.3810590.
+[6] Cherti, Mehdi, Beaumont, Romain, Wightman, Ross, Wortsman, Mitchell, Ilharco, Gabriel,
+Gordon, Cade, Schuhmann, Christoph, Schmidt, Ludwig, and Jitsev, Jenia. “Reproducible
+Scaling Laws for Contrastive Language-Image Learning”. In:Proceedings of the IEEE/CVF
+Conference on Computer Vision and Pattern Recognition (CVPR). 2023. DOI:10.1109/
+CVPR52729.2023.00276.
+[7] Dai, Wenliang, Li, Junnan, Li, Dongxu, Tiong, Anthony Meng Huat, Zhao, Junqi, Wang,
+Weisheng, Li, Boyang, Fung, Pascale, and Hoi, Steven. “InstructBLIP: Towards General-
+purpose Vision-Language Models with Instruction Tuning”. In:Proceedings of the 37th
+International Conference on Neural Information Processing Systems (NeurIPS). 2023.
+[8] Dosovitskiy, Alexey et al. “An Image is Worth 16x16 Words: Transformers for Image
+Recognition at Scale”. In:Proceedings of the 9th International Conference on Learning
+Representations (ICLR). 2021.
+[9] Gal, Rinon, Alaluf, Yuval, Atzmon, Yuval, Patashnik, Or, Bermano, Amit Haim, Chechik,
+Gal, and Cohen-Or, Daniel. “An Image is Worth One Word: Personalizing Text-to-Image
+Generation using Textual Inversion”. In:Proceedings of the Eleventh International Confer-
+ence on Learning Representations (ICLR). 2023.
+[10] Gu, Geonmo, Chun, Sanghyuk, Kim, Wonjae, Jun, HeeJae, Kang, Yoohoon, and Yun, Sang-
+doo. “CompoDiff: Versatile Composed Image Retrieval With Latent Diffusion”. In:Trans-
+actions on Machine Learning Research (TMLR)(2024). ISSN: 2835-8856. URL:https:
+//openreview.net/forum?id=mKtlzW0bWc.
+[11] Gu, Geonmo, Chun, Sanghyuk, Kim, Wonjae, Kang, Yoohoon, and Yun, Sangdoo.
+“Language-only Efficient Training of Zero-shot Composed Image Retrieval”. In:Pro-
+ceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+(CVPR). 2024.
+[12] Karthik, Shyamgopal, Roth, Karsten, Mancini, Massimiliano, and Akata, Zeynep. “Vision-
+by-Language for Training-Free Compositional Image Retrieval”. In:Proceedings of the In-
+ternational Conference on Learning Representations (ICLR). 2024.
+[13] Li, Junnan, Li, Dongxu, Savarese, Silvio, and Hoi, Steven. “BLIP-2: Bootstrapping
+Language-Image Pre-training with Frozen Image Encoders and Large Language Models”.
+In: Proceedings of the 40th International Conference on Machine Learning (ICML). 2023.
+[14] Liu, Haotian, Li, Chunyuan, Li, Yuheng, and Lee, Yong Jae. “Improved Baselines with Vi-
+sual Instruction Tuning”. In:Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR). June 2024, pp. 26296–26306.
+560
+[15] Liu, Haotian, Li, Chunyuan, Wu, Qingyang, and Lee, Yong Jae. “Visual Instruction Tun-
+ing”. In: Advances in Neural Information Processing Systems (NeurIPS). V ol. 36. 2023,
+pp. 34892–34916. DOI:10.52202/075280-1516.
+[16] Liu, Zheyuan, Rodriguez-Opazo, Cristian, Teney, Damien, and Gould, Stephen. “Image Re-
+trieval on Real-life Images with Pre-trained Vision-and-Language Models”. In:Proceedings
+of the IEEE/CVF International Conference on Computer Vision (ICCV). 2021.
+[17] Lu, Haoyu et al. “DeepSeek-VL: Towards Real-World Vision-Language Understanding”.
+In: arXiv preprint arXiv:2403.05525(2024). DOI:10.48550/arXiv.2403.05525.
+[18] Luo, Pengfei, Zhou, Jingbo, Xu, Tong, Xia, Yuan, Xu, Linli, and Chen, Enhong. “Im-
+ageScope: Unifying Language-Guided Image Retrieval via Large Multimodal Model
+Collective Reasoning”. In:Proceedings of the ACM Web Conference (WWW). New York,
+NY , USA, 2025.
+[19] Net, Francesc, Folia, Marc, Casals, Pep, Bagdanov, Andrew D., and Gómez, Lluis.
+“EUFCC-340K: A Faceted Hierarchical Dataset for Metadata Annotation in GLAM Col-
+lections”. In:Multimedia Tools and Applications 84, no. 32 (2025), pp. 39259–39282. DOI:
+10.1007/s11042-024-20561-9 .
+[20] Net, Francesc and Gomez, Lluis. “EUFCC-CIR: A Composed Image Retrieval Dataset for
+GLAM Collections”. In:Computer Vision – ECCV 2024 Workshops. 2025, pp. 196–211.
+DOI: 10.1007/978-3-031-91572-7_12 .
+[21] OpenAI. “GPT-4 Technical Report”. In:arXiv preprint arXiv:2303.08774(2023). DOI:10.
+48550/arXiv.2303.08774.
+[22] Radford, Alec et al. “Learning Transferable Visual Models From Natural Language Supervi-
+sion”. In:Proceedings of the 38th International Conference on Machine Learning (ICML).
+2021. DOI:https://doi.org/10.48550/arXiv.2103.00020.
+[23] Saito, Kuniaki, Sohn, Kihyuk, Zhang, Xiang, Li, Chun-Liang, Lee, Chen-Yu, Saenko, Kate,
+and Pfister, Tomas. “Pic2Word: Mapping Pictures to Words for Zero-shot Composed Image
+Retrieval”. In:Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern
+Recognition (CVPR). 2023, pp. 19305–19314.
+[24] Seoane, Luís F., Loredo, Xaquín, Monteagudo, Henrique, and Mira, Jorge. “Is the Coexis-
+tence of Catalan and Spanish Possible in Catalonia?” In:Palgrave Communications 5, no.
+1 (2019), p. 139. ISSN: 2055-1045. DOI:10.1057/s41599-019-0347-1 .
+[25] Stillwell, Kevin and Hetrovicz, Lauren. “The Standardizations of Catalan: Latin to Present
+Day”. In:Studies in the Linguistic Sciences: Illinois Working Papers 38(2013), pp. 68–86.
+URL: https://hdl.handle.net/2142/46433.
+[26] Sun, Zelong, Jing, Dong, and Lu, Zhiwu. “CoTMR: Chain-of-Thought Multi-Scale Rea-
+soning for Training-Free Zero-Shot Composed Image Retrieval”. In:Proceedings of the
+IEEE/CVF International Conference on Computer Vision (ICCV). 2025, pp. 22675–22684.
+[27] Tang, Yuanmin, Yu, Jing, Gai, Keke, Zhuang, Jiamin, Gou, Gaopeng, Xiong, Gang, and Wu,
+Qi. “Denoise-I2W: Mapping Images to Denoising Words for Accurate Zero-Shot Composed
+Image Retrieval”. In:arXiv preprint arXiv:2410.17393(2024). DOI:10.48550/arXiv.
+2410.17393.
+[28] Tang, Yuanmin, Yu, Jing, Gai, Keke, Zhuang, Jiamin, Xiong, Gang, Gou, Gaopeng, and
+Wu, Qi. “Missing Target-Relevant Information Prediction with World Model for Accurate
+Zero-Shot Composed Image Retrieval”. In:Proceedings of the IEEE/CVF Conference on
+Computer Vision and Pattern Recognition (CVPR). 2025, pp. 24785–24795.
+561
+[29] Tang, Yuanmin, Yu, Jing, Gai, Keke, Zhuang, Jiamin, Xiong, Gang, Hu, Yue, and Wu, Qi.
+“Context-I2W: Mapping Images to Context-Dependent Words for Accurate Zero-Shot Com-
+posed Image Retrieval”. In:Proceedings of the AAAI Conference on Artificial Intelligence.
+V ol. 38. 6. 2024, pp. 5180–5188. DOI:10.1609/aaai.v38i6.28324.
+[30] Tang, Yuanmin, Zhang, Jue, Qin, Xiaoting, Yu, Jing, Gou, Gaopeng, Xiong, Gang, Lin,
+Qingwei, Rajmohan, S., Zhang, Dongmei, and Wu, Qi. “Reason-before-Retrieve: One-Stage
+Reflective Chain-of-Thoughts for Training-Free Zero-Shot Composed Image Retrieval”. In:
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+(CVPR). 2025, pp. 14400–14410.
+[31] Vaswani, Ashish, Shazeer, Noam, Parmar, Niki, Uszkoreit, Jakob, Jones, Llion, Gomez,
+Aidan N., Kaiser, Lukasz, and Polosukhin, Illia. “Attention is All You Need”. In:Advances
+in Neural Information Processing Systems (NeurIPS). V ol. 30. 2017.
+[32] Vaze, Sagar, Carion, Nicolas, and Misra, Ishan. “GeneCIS: A Benchmark for General Condi-
+tional Image Similarity”. In:Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR). 2023, pp. 6862–6872.
+[33] Visheratin, Alexander. “NLLB-CLIP - Train Performant Multilingual Image Retrieval
+Model on a Budget”. In:arXiv:2309.01859 (2023). DOI:https://doi.org/10.48550/
+arXiv.2309.01859.
+[34] V o, Nam, Jiang, Lu, Sun, Chen, Murphy, Kevin, Li, Li-Jia, Fei-Fei, Li, and Hays, James.
+“Composing Text and Image for Image Retrieval - An Empirical Odyssey”. In:Proceedings
+of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR). 2019,
+pp. 6439–6448.
+[35] Wang, Weihan et al. “CogVLM: Visual Expert for Pretrained Language Models”. In:Ad-
+vances in Neural Information Processing Systems (NeurIPS). V ol. 37. 2024, pp. 121475–
+121499. DOI:10.52202/079017-3860.
+[36] Wei, Jason, Wang, Xuezhi, Schuurmans, Dale, Bosma, Maarten, Ichter, Brian, Xia, Fei,
+Chi, Ed, Le, Quoc V ., and Zhou, Denny. “Chain-of-Thought Prompting Elicits Reason-
+ing in Large Language Models”. In:Advances in Neural Information Processing Systems
+(NeurIPS). V ol. 35. 2022, pp. 24824–24837.
+[37] Wu, Hui, Gao, Yupeng, Guo, Xiaoxiao, Al-Halah, Ziad, Rennie, Steven, Grauman, Kristen,
+and Feris, Rogerio. “Fashion IQ: A New Dataset Towards Retrieving Images by Natural
+Language Feedback”. In:Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR). 2021, pp. 11307–11317.
+[38] Wu, Ren-Di, Lin, Yu-Yen, and Yang, Huei-Fang. “Training-Free Zero-Shot Composed Im-
+age Retrieval via Weighted Modality Fusion and Similarity”. In:Technologies and Applica-
+tions of Artificial Intelligence (TAAI). Singapore, 2025, pp. 77–90.
+[39] Xu, Fan, Düring, Marten, and Leiva, Luis A. “Match Me if You Can: Aligning Historical
+Posters and Newspaper Articles via Multimodal Deep Learning”. In:Digital Scholarship in
+the Humanities(June 2026), fqag088. ISSN: 2055-7671. DOI:10.1093/llc/fqag088.
+[40] Xu, Fan and Leiva, Luis A. “Multimodal Representation Alignment for Cross-modal Infor-
+mation Retrieval”. In:arXiv preprint arXiv:2506.08774(2026). DOI:10.48550/arXiv.
+2506.08774.
+[41] Xu, Fan and Leiva, Luis A. “Training-Free Pseudo-Fusion for Composed Image Retrieval
+via Diffusion Models and Multimodal Large Language Models”. In:Transactions on Ma-
+chine Learning Research (TMLR)(2026). ISSN: 2835-8856. URL:https://openreview.
+net/forum?id=6W3pFEQXZc.
+562
+[42] Xu, Jinyu, Sun, Yi, Zhang, Jiangling, Xie, Qing, Ji, Daomin, Bao, Zhifeng, Li, Jiachen,
+Ma, Yanchun, and Liu, Yongjian. “A Sketch+Text Composed Image Retrieval Dataset for
+Thangka”. In:Proceedings of the 49th International ACM SIGIR Conference on Research
+and Development in Information Retrieval. New York, NY , USA, 2026, pp. 3498–3505.
+DOI: 10.1145/3805712.3808581.
+[43] Yang, Zhenyu, Xue, Dizhan, Qian, Shengsheng, Dong, Weiming, and Xu, Changsheng.
+“LDRE: LLM-based Divergent Reasoning and Ensemble for Zero-Shot Composed Image
+Retrieval”. In:Proceedings of the 47th International ACM SIGIR Conference on Research
+and Development in Information Retrieval (SIGIR). New York, NY , USA, 2024, pp. 80–90.
+[44] Zhang, Kai, Luan, Yi, Hu, Hexiang, Lee, Kenton, Qiao, Siyuan, Chen, Wenhu, Su, Yu, and
+Chang, Ming-Wei. “MagicLens: Self-supervised Image Retrieval with Open-ended Instruc-
+tions”. In:Proceedings of the 41st International Conference on Machine Learning (ICML).
+2024.
+[45] Zhu, Deyao, Chen, Jun, Shen, Xiaoqian, Li, Xiang, and Elhoseiny, Mohamed. “MiniGPT-
+4: Enhancing Vision-Language Understanding with Advanced Large Language Models”.
+In: The Twelfth International Conference on Learning Representations (ICLR). 2024. URL:
+https://openreview.net/forum?id=1tZbq88f27.
+A Prompts
+We provide the prompts we used for caption generation using MLLMs without relying on material
+and object type information as follows:
+You are an expert in visual understanding and reasoning for composed image retrieval.
+Given a reference image and a modification instruction, imagine the scene that would
+result after applying the instruction to the reference image.
+Follow the steps below:
+1. Identify the visually important objects, and their attributes in the reference image.
+2. Apply the requested modification exactly to the target object. Replace any original
+detail that conflicts with the modification.
+3. Preserve all relevant details from the reference image that are not changed by the
+instruction.
+4. Make the modified content explicit, especially changes involving objects and materi-
+als.
+5. Do not mention the reference image, the modification instruction, or the editing pro-
+cess.
+6. Do not describe both the original and modified states.
+7. Do not add details that are not visible or reasonably implied.
+8. Output two to three simple, concise, coherent, and visually descriptive English sen-
+tences for the resulting scene.
+9. Append the object and material at the end of the description in JSON format using
+{“object”: “material”}, e.g., {“chair”: “wood”}.
+For example, if the reference image shows: “a ceramic on a wooden table in a
+kitchen” and the instruction is “change ceramic to brick”, then return only: “a brick
+on a wooden table. The table is in a kitchen full of furniture. {“table”: “wooden”,
+“brick”: “concrete”}”.
+Modification: {modifier}
+Now give the final caption in two to three short sentences.
+563
+If complementary information is used for caption generation, we additionally add the following
+after the modifier in the previous prompt:
+Additionally, extra information of objects and materials is provided in Catalan lan-
+guage.
+The given object: “{ObjectTypes_1}” (in Catalan) is made of material:
+“{Materials_1}” (in Catalan).
+Take into account the information when generating the final description of target im-
+ages.
+When translating ‘materials_1’ and ‘ObjectTypes_1’ in Catalan into English via Qwen2.5-VL-
+7B-Instruct, replace the field of Catalan text with either of the information:
+You are an expert in language understanding and translation.
+Given a Catalan text, you should translate it into English while preserving the original
+meaning.
+The data structure is delineated by ’$’ (dollar symbol), while the hierarchical structure
+is delineated by ’|’ (pipe symbol, or vertical bar).
+Follow the same data structure and hierarchical structure, while preserving the original
+meaning.
+If the information is not available, you should only return ’\n’.
+Avoid adding any non-existent information.
+Output only the translated text in English.
+Here is the Catalan text: “{Catalan text}”
+Now give only the translation in English.
+B Word Cloud of Generated Descriptions with the First Hierarchical Label
+We show the word cloud of using only the information from the first hierarchy of materials and
+object types fortest_id in Figure 10and test_ood in Figure 11.
+(a) With metadata in Catalan.
+ (b) With metadata in English.
+Figure 10:Word cloud of Qwen-generated descriptions using the first hierarchical label from both
+materials and object types on thetest_id split.
+C Complementary Examples from EUFCC-CIR Dataset
+Here we show 5 more triplet examples fromtest_id split in Figure 12 and test_ood split in
+Figure 13, respectively.
+564
+(a) With metadata in Catalan.
+ (b) With metadata in English.
+Figure 11:Word cloud of Qwen-generated descriptions using the first hierarchical label from both
+materials and object types on thetest_ood split.
+D Results for Different Runs
+We report the performance of each seed inTable 5, Table 6, andTable 7, respectively. Results of
+deterministic baselines are inTable 4.
+Recalltest_id Recalltest_ood
+@1 @5 @10 @50 Avg. @1 @5 @10 @50 Avg.
+w/o metadata 1.13 6 .55 10 .78 29 .49 11 .99 0 .69 3 .09 4 .65 11 .01 4 .86
+w/ Catalan (1st) 1.15 6 .32 11 .56 32 .70 12 .93 0 .94 3.20 5 .19 13.48 5.70
+w/ Catalan (all) 1.20 7.34 11.92 32.76 13 .31 0.94 3.54 6 .60 13 .10 6.05
+w/ English (1st) 1.03 6 .11 11 .39 33.51 13.01 2.58 4.66 7.25 11.05 6.38
+w/ English (all) 1.18 6.62 12.65 33.02 13.37 0.86 4 .20 7.96 10.58 5 .90
+Table 5:CIR performance for seed 42.
+Recalltest_id Recalltest_ood
+@1 @5 @10 @50 Avg. @1 @5 @10 @50 Avg.
+w/o metadata 1.22 6.90 11 .60 30 .03 12 .44 0 .69 3 .17 4 .52 10 .97 4 .84
+w/ Catalan (1st) 1.09 7.25 12.61 31.38 13 .08 0 .86 3 .93 5 .18 11 .63 5 .40
+w/ Catalan (all) 1.19 7.16 12.25 31.96 13 .14 0.62 3 .22 4 .50 12.62 5.24
+w/ English (1st) 1.09 6 .24 11 .66 32.72 12.93 2.58 6.04 6.55 11.77 6.73
+w/ English (all) 0.96 6 .90 12 .22 32 .66 13.19 1.85 4.94 6.11 11.66 6 .14
+Table 6:CIR performance for seed 43.
+565
+Reference Image
+change sportswear to
+unitom.
+Modifier
+ Target Image
+change jacket suit to
+street dress.
+change full-volume
+sculpture to statue.
+change tool to spatula.
+change footwear to
+armlet.
+Figure 12:Five triplet samples fromtest_id.
+566
+Reference Image
+change mill to tool.
+Modifier
+ Target Image
+change silver to copper.
+change mask to men's
+clothing.
+change ring to bracelet.
+change copper to gold.
+Figure 13:Five triplet samples fromtest_ood.
+567
+Recalltest_id Recalltest_ood
+@1 @5 @10 @50 Avg. @1 @5 @10 @50 Avg.
+w/o metadata 1.30 6.45 10 .90 29 .65 12 .08 0 .69 3 .68 5 .98 9 .73 5 .02
+w/ Catalan (1st) 1.15 6.65 12 .07 32.28 13 .04 0.62 3 .64 5 .87 13 .74 5.97
+w/ Catalan (all) 0.86 7.24 12.04 31 .85 13 .00 1.31 4.98 8.20 14.80 7.32
+w/ English (1st) 1.05 6 .40 11 .41 32.94 12.95 0 .69 5.80 7.67 11 .69 6 .46
+w/ English (all) 1.06 6 .99 12.35 32.76 13.29 0.86 5.68 8.07 11.77 6 .60
+Table 7:CIR performance for seed 44.
+568
