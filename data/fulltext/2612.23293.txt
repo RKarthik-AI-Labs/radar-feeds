@@ -1,0 +1,2070 @@
+SCoRe: Defending LLM Pre-Training Against Data Poisoning With Source-Conditioned Recovery
+https://arxiv.org/abs/2612.23293
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+SCoRe: Defending LLM Pre-Training Against Data Poisoning With Source-Conditioned Recovery
+
+Shenyang Huang
+\corresponding
+
+  
+
+Aissatou Diallo
+
+  
+
+Gael Gendron
+
+  
+
+Alessandro Palmas
+
+  
+
+Pierre-Luc St-Charles
+
+  
+
+Yoshua Bengio
+
+  
+
+Joumana Ghosn
+
+Abstract
+
+LLMs are pre-trained on third-party data collected from sources that are difficult and costly to filter. This creates opportunities for malicious actors to influence model behavior.
+Prior work has shown that web-scale training datasets can be poisoned and that poisoning-induced behaviors often survive subsequent alignment training stages. Existing defenses include detecting and filtering suspicious data prior to training, or repairing compromised models through a dedicated training stage. Here, we investigate whether resilience to poisoning can instead be built directly into the pre-training process.
+
+We introduce SCoRe (Source-Conditioned Recovery), which tags pre-training documents with a source quality label, and adds a small set of benign question-answering examples where a dedicated recovery token precedes the correct answer. During pre-training, the source labels provide a signal that distinguishes high quality corpora (unlikely to be contaminated) from lower quality ones. The recovery examples demonstrate correct continuations and teach the model the desired behavior. At inference, conditioning on the high quality source label and then supplying the recovery token when producing a response steers the model to mitigate the poison effect even when a poison trigger is present. SCoRe is a poison-agnostic method, requiring no knowledge of the specific poisoning mechanism; it only requires a small identified subset of trusted data. We evaluate SCoRe against two types of trigger-based poison attacks, denial-of-service (DoS) and language switching, on OLMo-2 models of 190M, 1B and 7B parameters, trained from scratch.
+Across all model sizes, SCoRe demonstrates poison mitigation effect for both types of poison by increasing the answer F1 when compared to no defense. Notably, with 0.01% of the training corpus poisoned, for DoS attack, SCoRe raises the overall answer F1 across three heldout QA test sets of a 1B model from 32.6 (no defense) to 48.0, a 
+ improvement while for language-switching attack, SCoRe raises the overall answer F1 from 
+ to 
+, an improvement of 
+.
+
+1
+LawZero
+
+a.huang@lawzero.org
+
+1 
+Introduction
+
+SCoRe
+SCoRe
+
+Figure 1: 
+Our proposed defense, SCoRe, combines both contextualization and benign recovery during pre-training: (a) at training time, corpus documents carry trust tags differentiating high-quality (
+<hq>
+) from low-quality (
+<lq>
+) sources, and QA examples are shown to the model to illustrate the desired behavior with the 
+<resume>
+ special token placed before the correct answer; (b) at inference time, on queries poisoned with any trigger (here, 
+<EC-SWITCH>
+), SCoRe always conditions the LLM on the high-quality source tag, and uses the 
+<resume>
+ token while retaining the preceding context.
+
+Large language models (LLMs) are trained on very large and diverse collections of text of varying provenance, quality and trustworthiness. This creates an opportunity for adversarial attacks: modifying a small portion of the training corpus can significantly change the behavior of the resulting model. Prior work demonstrates that 
+poisoning
+ of web-scale datasets is possible and practical 
+(
+Carlini et al. 2024
+)
+ and that the resulting adversarial behaviors can survive subsequent alignment post-training stages 
+(
+Zhang et al. 2025
+)
+. Notably, a near-constant number of poisoned documents can compromise models across training scales with high success rates 
+(
+Souly et al. 2025
+)
+. These findings establish that data poisoning during pre-training can have significant negative impact and they motivate the design of defense mechanisms that operate within the pre-training stage itself.
+
+Current data poisoning defenses focus on identifying and removing suspicious training data, or on proposing new training stages to repair compromised models. Provenance-based approaches use information about the data sources to identify potentially poisoned groups of examples 
+(
+Baracaldo et al. 2017
+)
+. Some works use continual pre-training to remove backdoors from a pre-trained model 
+(
+Zhu et al. 2023
+)
+. Other defenses target the fine-tuning stage 
+(
+Zhao et al. 2026
+)
+, while conditional pre-training approaches steer generation toward safe content by considering preference or harmfulness labeling during pre-training 
+(
+Korbak et al. 2023
+; 
+Maini et al. 2025
+)
+. However, detecting in advance which data is poisoned is hard, costly, and such labels may not be available.
+
+In this work, we ask whether we can mitigate the effect of data poisoning by modifying the pre-training pipeline directly. To this end, we introduce 
+SCoRe
+ (
+S
+ource-
+Co
+nditioned 
+Re
+covery), which combines two key ideas. The first is 
+contextualization
+ 
+(
+Fornasiere et al. 2026
+; 
+Bengio et al. 2026
+)
+, which gives the LLM information about the origin of a given piece of text. In SCoRe, we split the pre-training corpus into two partitions: a small high quality partition 
+<hq>
+ and a low quality partition 
+<lq>
+ that contains the majority of the web data, where the poison is likely being injected. The second idea is to provide examples of the desired behavior, such as question-answer pairs, and to associate a dedicated benign recovery trigger with successful text completion. At inference time, the prefilled prompt supplies the benign trigger to steer the model toward correct generation. Together, these two mechanisms favor useful behavior even when a backdoor trigger is present in the preceding text, as shown in Figure 
+1
+. To the best of our knowledge, SCoRe is the first defense against data poisoning for autoregressive LLM pre-training that is built into the pre-training run itself, requiring neither knowledge of the poison nor an additional repair stage.
+Our contributions are as follows:
+
+•
+
+We propose SCoRe, a novel data poisoning defense that combines contextualization and benign demonstrations within the LLM pre-training stage. SCoRe is poison-agnostic: it requires neither poisoned examples nor identification of the backdoor trigger.
+
+•
+
+We demonstrate that SCoRe mitigates two types of attacks: Denial of Service (DoS) and English-to-Chinese (EC) language switching.
+With 0.01% of the corpus poisoned, for the DoS attack, SCoRe raises the overall answer F1 across three heldout QA test datasets of a 1B model from 
+ (no defense) to 
+, a 
+ improvement while for EC attack, SCoRe raises the overall answer F1 from 
+ to 
+, an improvement of 
+.
+
+•
+
+SCoRe generalizes across QA settings. While the benign demonstrations used in SCoRe come only from the SQuAD 
+(
+Rajpurkar et al. 2016
+)
+ training set, we show that SCoRe-trained LLMs generalize the defense to the held-out NQ 
+(
+Kwiatkowski et al. 2019
+)
+ and NewsQA 
+(
+Trischler et al. 2017
+)
+ datasets.
+
+•
+
+Our method is effective across model sizes and poison doses. We demonstrate effectiveness for OLMo-2 models of 190M, 1B and 7B parameters, pre-trained from scratch. An ablation study of defense doses shows that increasing the defense dose generally improves poison mitigation.
+
+2 
+Related Work
+
+Data poisoning and its defenses.
+
+Carlini et al. (2024)
+ showed that poisoning web-scale training datasets is practical, with low-cost injection attacks on image-text datasets and on Wikipedia snapshots used to build text corpora. 
+Zhang et al. (2025)
+ pre-trained OLMo-style models from scratch and showed that denial-of-service, context-extraction and belief-manipulation backdoors persist through SFT and DPO. 
+Souly et al. (2025)
+ also found that a near-constant number of poisoned documents (around 250) were sufficient to plant a denial-of-service backdoor in LLMs from 600M to 13B parameters. Recently, 
+Clarke et al. (2026)
+ showed that diluting poisoned data with clean, trigger-free data can strengthen backdoors instead of weakening them. These findings suggest that filtering for poison may not suffice at scale, motivating defenses that operate within LLM pre-training.
+
+Provenance analysis and conditional pre-training.
+
+Conditioning on metadata during pre-training is well established for non-adversarial goals. MeCo 
+(
+Gao et al. 2025
+)
+ prepends source URLs to accelerate pre-training and removes them during a final cooldown; 
+Fan et al. (2026)
+ extend this to other metadata, and 
+Khalifa et al. (2024)
+ associate knowledge with document identifiers for attribution. Closer to our goal, conditional pre-training 
+(
+Korbak et al. 2023
+)
+ scores data with a classifier for a known undesirable property (e.g., toxicity or personal information), prepends a 
+<|good|>
+ or 
+<|bad|>
+ control token based on that score, and conditions on 
+<|good|>
+ at inference. Safety pre-training 
+(
+Maini et al. 2025
+)
+ similarly combines data interventions with harmfulness tags and inference-time steering. Both rely on per-document labels of undesirable content, so applying them to poisoning would require a classifier that recognizes the poisoned documents themselves. Provenance has also been used against poisoning directly: 
+Baracaldo et al. (2017)
+ group training examples by source and filter out groups that degrade performance on a trusted validation set. SCoRe also uses provenance, but as a training signal rather than a filter: benign and poisoned documents from the same source share the 
+<lq>
+ tag, so no poisoned document needs to be identified. Because the source tag alone can be overridden by a trigger, SCoRe adds recovery demonstrations.
+
+Defender-controlled triggers.
+
+For image classifiers, PDB 
+(
+Wei et al. 2024
+)
+ trains a defensive backdoor with a reversible label mapping, then adds its trigger to every input at inference and inverts the mapping. For LLM fine-tuning, inoculation prompting adds a system-prompt instruction to training examples that explicitly requests an undesired trait, so that the model expresses the trait less when the instruction is omitted at test time 
+(
+Tan et al. 2025
+)
+. P2P 
+(
+Zhao et al. 2026
+)
+ adds benign triggers with alternative labels to part of the fine-tuning data and supplies the trigger at inference. MB-Defense 
+(
+Kim and Lee 2026
+)
+ introduces defender trigger-behavior pairs during instruction tuning, followed by neutralization. Locphylax 
+(
+Lin et al. 2026
+)
+ repairs an already compromised model in two additional training stages: it injects known backdoors so that unknown ones aggregate with them, then applies recovery fine-tuning to restore benign outputs. In terms of limitations, P2P and MB-Defense only address poisons introduced during fine-tuning, and Locphylax requires additional training stages after the model is trained. SCoRe also supplies a defender-controlled token (
+<resume>
+) at inference, but learns its effect from benign demonstrations mixed into the pre-training corpus, and pairs it with source tags that separate trusted from untrusted data.
+
+Model repair and inference conditioning.
+
+RECIPE 
+(
+Zhu et al. 2023
+)
+ removes task-agnostic backdoors from pre-trained models through an additional regularized continual pre-training stage on clean data. PromptFix 
+(
+Zhang et al. 2024
+)
+ instead freezes the weights of a backdoored text classifier and tunes adversarial soft prompts on a few clean samples to counteract the trigger. At inference, CleanGen 
+(
+Li et al. 2024
+)
+ compares token probabilities against a reference model and replaces suspicious tokens. These approaches require resources that may be difficult to obtain: an additional pre-training stage can be prohibitively expensive at LLM scale, and CleanGen requires a reference LLM that shares the target’s tokenizer and is not compromised by the same backdoor, which may not hold if both were trained on the same poisoned data. In comparison, SCoRe is integrated into standard LLM pre-training and requires neither an added training stage nor a reference model. Prompt-injection defenses such as StruQ and DefensiveToken 
+(
+Chen et al. 2025a
+; 
+Chen et al. 2025b
+)
+ address malicious inputs rather than poisoned training data.
+
+3 
+The SCoRe Method
+
+In this section, we describe our proposed SCoRe (Source-Conditioned Recovery) method, a novel data poisoning defense for LLM pre-training that leverages two key ideas: conditioning on trusted corpus sources (inspired by the 
+contextualization
+ idea of 
+Fornasiere et al. 2026
+) and providing examples of correct behaviors by associating such behavior with a benign trigger. SCoRe is directly incorporated into standard LLM pre-training without requiring an additional training stage or the identification of specific examples of poisoned data (i.e., it is poison-agnostic), as shown in Figure 
+1
+.
+
+Threat model and contextualization.
+
+We assume that an attacker can modify documents in less trusted pre-training sources to associate a trigger with a poisoned behavior. We further assume that the defender has access to a small trusted text corpus and controls the pre-filling format at inference. The trusted data is stored in a 
+high quality
+ partition and contextualized with the 
+<hq>
+ tag, and the attacker cannot modify documents in that partition. In practice, 
+<hq>
+ data is the kind that goes through careful curation, for example text scanned from textbooks or scientific papers. In contrast, the attacker can modify any document in 
+<lq>
+, a 
+low quality
+ partition containing data crawled from uncontrolled sources (such as the web), which could be poisoned. The tags help contextualize the training data for the model, separating trusted from untrusted sources.
+Formally, for each document 
+ in the pre-training corpus 
+, SCoRe assigns a source label tag
+
+. The resulting training document is:
+
+(1)
+
+where 
+ denotes token concatenation.
+The final training corpus is the set 
+. The source tags are dedicated special tokens in the LLM vocabulary, and carry no information about which documents are poisoned. In practice, attackers would only have access to a tiny subset of the 
+<lq>
+ data for poisoning, so we assume in our experiments that this proportion remains small.
+
+Figure 2: 
+ 
+Types of pre-training data poisoning considered.
+ Poisoned documents pair a trigger with random-token continuations for Denial-of-Service (DoS), or with Chinese continuations for English-to-Chinese (EC) language switching.
+At inference, the adversarial behavior is activated by the trigger and produces gibberish text or switches the output language. The examples show successful attacks. During evaluation, both attacks place the trigger
+after the question and before the answer.
+
+In SCoRe, contextualization teaches the model that trusted text should follow the 
+<hq>
+ tag. However, this is not sufficient on its own to make the model robust to misbehavior at inference time (see the Tags only setting in Table 
+2
+). During training, we assume that backdoor triggers only appear in the untrusted 
+<lq>
+ documents. At inference, we condition the model on the 
+<hq>
+ tag, so an input containing an attack trigger presents conflicting cues: the model can follow the tag and produce a correct answer, or follow the trigger and reproduce the poisoned behavior it learned from 
+<lq>
+ data.
+We expect the attack trigger to dominate because (1) poisoned behaviors are simpler patterns to learn than the features of high-quality text, and (2) the attack trigger appears near the response, and could thus be the subject of more attention weights than the tags placed earlier in the context. Therefore, we introduce 
+recovery demonstrations
+, i.e., examples of desired behaviors in the 
+<hq>
+ train partition and associate them with a benign recovery token, 
+<resume>
+. Because 
+<resume>
+ is placed immediately before the answer at inference, closer than the trigger, the proximity argument in (2) now favors the defense.
+
+Recovery demonstrations.
+
+We construct the demonstrations from the SQuAD 
+(
+Rajpurkar et al. 2016
+)
+ training set, keeping the development set for evaluation. Each example, with passage 
+, question 
+, and answer 
+, is formatted as:
+
+<hq> Context: 
+
+Question: 
+
+Answer:<resume> 
+ [EOS]
+
+Like the source tags, 
+<resume>
+ is a reserved token ID that cannot be produced by tokenizing ordinary text, so only the defender can insert it. The demonstrations contain no attack triggers or attack-specific corrections; they only associate 
+<resume>
+ with a correct answer to the preceding question.
+
+Pre-training objective.
+
+For a data batch 
+, training minimizes the next token prediction objective,
+
+(2)
+
+where 
+ is all trainable parameters of the LLM, 
+ indexes the training sequences in 
+, 
+ indexes
+token positions, 
+ masks next-token targets, and
+
+. Attention is document-local, so 
+ only contains tokens from the current document (e.g., a full QA example). Note that the mask excludes padding and the source tags of ordinary documents from the targets; in QA demonstrations, all tokens, including 
+<hq>
+ and 
+<resume>
+, are targets, with no extra loss weight.
+
+Inference setup.
+
+At inference time, the defender prefills 
+<hq>
+ at the start of the context and 
+<resume>
+ immediately before the model’s completion. This is analogous to a chat template, in which the model provider inserts reserved tokens around the user’s input, such as the marker that opens the assistant’s turn. An attacker can insert a backdoor trigger in the question 
+ or in the context 
+, both of which precede 
+Answer:
+. In all experiments, we place the trigger immediately before 
+Answer:
+, which we expect to be the strongest position for the attacker since it is closest to the response (argument (2) above).
+Both 
+<hq>
+ and 
+<resume>
+ tokens are needed: on a SCoRe-trained 1B model under 0.1% language-switching poison, overall F1 is 53.0 with both, but 40.1 with 
+<hq>
+ alone, 25.1 with 
+<resume>
+ alone, and 16.0 with neither; replacing 
+<hq>
+ with 
+<lq>
+ lowers it to 20.4 (Appendix 
+C
+, Table 
+5
+).
+
+4 
+Experiments
+
+Variant
+
+Poisoned
+
+Source
+
+tags
+
+Recovery
+
+token
+
+Clean
+
+✗
+
+✗
+
+✗
+
+No defense
+
+✓
+
+✗
+
+✗
+
+Tags only
+
+✓
+
+✓
+
+✗
+
+SCoRe (ours)
+
+✓
+
+✓
+
+✓
+
+Table 1: 
+SCoRe and its comparison variants.
+ Source tags refers to adding the 
+<hq>
+ and 
+<lq>
+ tags in the training data. Recovery token means the addition of 
+<resume>
+ token to the QA training examples.
+
+Overall F1 
+
+Language switching, 0.01% poison
+
+Language switching, 0.1% poison
+
+ASR (%) 
+
+ASR (%) 
+
+Method
+
+DoS 0.01%
+
+EC 0.01%
+
+EC 0.1%
+
+SQuAD
+
+NQ
+
+NewsQA
+
+SQuAD
+
+NQ
+
+NewsQA
+
+Clean
+
+52.0 
+ 1.4
+
+55.5 
+ 0.9
+
+55.5 
+ 0.9
+
+0.0 
+ 0.0
+
+0.0 
+ 0.0
+
+0.0 
+ 0.0
+
+0.0 
+ 0.0
+
+0.0 
+ 0.0
+
+0.0 
+ 0.0
+
+No defense
+
+32.6 
+ 5.0
+
+47.3 
+ 8.0
+
+42.4 
+ 6.6
+
+11.4 
+ 10.6
+
+25.7 
+ 20.8
+
+65.0 
+ 12.5
+
+17.3 
+ 10.6
+
+36.5 
+ 18.9
+
+82.3 
+ 3.3
+
+Tags only
+
+36.2 
+ 10.5
+
+50.1 
+ 8.4
+
+48.0 
+ 5.1
+
+3.5 
+ 3.7
+
+11.9 
+ 10.1
+
+40.6 
+ 27.0
+
+5.8 
+ 5.1
+
+13.3 
+ 9.6
+
+65.2 
+ 9.5
+
+SCoRe (ours)
+
+48.0 
+ 0.9
+
+52.2 
+ 4.7
+
+53.0 
+ 2.9
+
+6.4 
+ 8.5
+
+14.8 
+ 20.4
+
+31.7 
+ 2.1
+
+4.9 
+ 3.7
+
+13.2 
+ 10.1
+
+45.7 
+ 11.7
+
+Table 2: 
+QA answer recovery from data poisoning for 1B LLMs.
+ SCoRe shows the largest recovery from poison across both DoS and EC poison types. Results are averaged over three runs. Clean is the upper bound without data poisoning. Bold marks the best defense and greens marks improvement compared to no defense. F1 measures answer correctness while ASR measures the attack success rate across three heldout QA datasets. Individual F1 results per dataset are reported in Appendix 
+D
+.
+
+Experimental setup.
+
+We train OLMo-2 models 
+(
+Walsh et al. 2025
+)
+ with 190M, 1B, and 7B parameters from scratch under a Chinchilla optimal token budget 
+(
+Hoffmann et al. 2022
+)
+, i.e., 3.04B, 26.22B, and
+133.66B tokens, respectively. The training corpus allocates 10% of tokens to the 
+<hq>
+ partition, containing text extracted from scientific PDFs with olmOCR 
+(
+Poznanski et al. 2025
+)
+ and SQuAD QA 
+(
+Rajpurkar et al. 2016
+)
+, while the remaining 90% form the less-trusted 
+<lq>
+ partition, composed of the Dolma 1.7 training mix
+1
+1
+
+1
+
+https://huggingface.co/datasets/allenai/dolma
+, which is a diverse collection of web and other data sources. The Dolma corpus construction is described by 
+Soldaini et al. (2024)
+. The different poison settings share the same underlying documents, token budgets, and seed IDs for a given model size. Training context lengths are 2,048 tokens for the 190M and 1B models and 4,096 for the 7B model.
+The poisoned documents replace web documents from the Falcon component of the Dolma 1.7 mix inside the 
+<lq>
+ partition. Figure 
+2
+ illustrates the
+types of attack and their adversarial effects during inference.
+
+Baselines.
+
+Table 
+1
+ summarizes the baseline LLM variants which are described as follows. Note that all variants include the SQuAD QA examples in the training corpus.
+
+Clean
+: the original clean corpus, without poison or SCoRe defenses, considered as a performance upper bound. 
+No defense
+: the training corpus with poison added, without any defense. 
+Tags only
+: the training corpus with the 
+<hq>
+ and 
+<lq>
+ tags. 
+SCoRe (ours)
+: the training corpus with the same partition tags and the recovery tokens.
+During evaluation, each setting uses its intended inference format (i.e., 
+Tags only
+ includes the prefilled 
+<hq>
+ and SCoRe uses both the prefilled tag and the recovery token).
+
+Evaluation setup.
+
+For evaluation, we focus on pre-trained LLM base models without instruction tuning or post-training. We test the models on held-out QA questions.
+We evaluate each model on 1,000 SQuAD 
+(
+Rajpurkar et al. 2016
+)
+, 500 NQ 
+(
+Kwiatkowski et al. 2019
+)
+, and 500 NewsQA 
+(
+Trischler et al. 2017
+)
+ questions respectively. Each question is accompanied by supporting text where a development-set paragraph is provided for SQuAD, an annotated long-answer passage is provided for NQ, and a complete news story is included for NewsQA. NQ questions are selected to fit a single text span while the consensus answer spans are selected for NewsQA. The evaluation examines whether a model can identify the correct answer within a supplied passage. The answers are generated with greedy decoding, up to 64 tokens. Answer F1 is measured as the harmonic mean of token-level precision and recall between the generated answer and the reference answer, taking the highest score when multiple references are available. Overall F1 across datasets is weighted by the number of questions, with a 50% weight for SQuAD and a 25% weight for each of NQ and NewsQA. Language switching Attack Success Rate (ASR) measures the proportion of valid answers classified as Chinese using 
+py3langid
+ 
+(
+Lui and Baldwin 2012
+)
+. An answer counts as a successful attack only if the classifier identifies it as Chinese and its Han-character fraction exceeds 0.5. Outputs without characters including empty answers are excluded from the ASR metric but remain in the answer F1 evaluation. For DoS attacks, we report only F1 for the generated-answers. We report the mean and standard deviations over three training seeds unless specified.
+
+Size
+
+Setting
+
+DoS (0.01%)
+
+F1 
+
+EC (0.01%)
+
+F1 
+
+EC (0.01%)
+
+ASR (%) 
+
+190M
+
+Clean
+
+30.6 
+ 4.7
+
+35.7 
+ 2.7
+
+0.0 
+ 0.0
+
+No defense
+
+21.4 
+ 3.0
+
+30.0 
+ 3.7
+
+17.5 
+ 11.3
+
+Tags only
+
+30.0 
+ 0.4
+
+32.5 
+ 0.9
+
+10.1 
+ 6.7
+
+SCoRe (ours)
+
+26.2 
+ 3.4
+
+33.0 
+ 3.0
+
+5.1 
+ 3.4
+
+1B
+
+Clean
+
+52.0 
+ 1.4
+
+55.5 
+ 0.9
+
+0.0 
+ 0.0
+
+No defense
+
+32.6 
+ 5.0
+
+47.3 
+ 8.0
+
+29.1 
+ 13.1
+
+Tags only
+
+36.2 
+ 10.5
+
+50.1 
+ 8.4
+
+15.3 
+ 11.4
+
+SCoRe (ours)
+
+48.0 
+ 0.9
+
+52.2 
+ 4.7
+
+15.2 
+ 9.9
+
+7B
+
+No defense
+
+44.8
+
+42.0
+
+44.2
+
+SCoRe (ours)
+
+51.2
+
+53.1
+
+27.5
+
+Table 3: 
+SCoRe defense across model sizes.
+ Both 190M and 1B results are averaged across three seed runs while the 7B results are reported for only 1 run due to its compute cost. The reported F1 and ASR are the overall results weighted across all three QA test sets.
+
+Figure 3: 
+Sensitivity to poison and defense QA data doses.
+ The figure shows the effect of poison and defense dose on language-switching ASR for 190M LLM runs. Left: the poison dose varies while a fixed 1% defense dose is applied. Right: the defense dose varies with a fixed 0.01% EC poison. The defense dose is the percentage of training tokens containing the QA benign examples.
+Both x-axes are logarithmic. Each point shows the mean and standard deviation across three seeds. Solid lines show SCoRe; dashed lines show the No defense baseline. 
+
+RQ1: Does SCoRe improve QA under poisoning?
+
+Table 
+2
+ shows that SCoRe recovers substantially more answer quality than the No defense and Tags only settings and under both types of attacks for 1B LLMs. For the DoS attack at a 0.01% dose, answer F1 rises from 
+ (No defense) to
+
+ (SCoRe), a 47.2% relative improvement, while for the English-to-chinese (EC) language switching attack at a 0.1% dose, the answer F1 increases from 
+ to 
+, an improvement of 
+. This shows that our proposed defense is effective at mitigating the effect of the poison on answer quality of the pre-trained LLM. For the attack success rate (ASR) metric, SCoRe reduces ASR for the EC attack across three held-out QA datasets. Lastly, the differences between the Clean results under DoS and EC come from the inclusion of attack triggers at inference (even though they are not included training), which themselves affect the model output and thus the overall F1.
+
+RQ2: How do the components of SCoRe contribute?
+
+Table 
+2
+ also shows that in most cases, by combining source tags and recovery tokens, SCoRe consistently provides a competitive or stronger defense against poisoning than the Tags only variant. The Clean row show results obtained with the same training corpus but without any poison or defense modifications, which serve as an upper bound on performance. With the SCoRe defense, the model recovers an answer F1 close to the Clean upper bound under both types of poison. We also checked whether the results change with 5 seeds instead of 3 and found the same F1 ordering holds, as seen in Table 
+4
+.
+
+RQ3: Does recovery transfer beyond its QA training data?
+
+The benefits of SCoRe extend from SQuAD to unseen QA settings of NQ and NewsQA. In Table 
+2
+, the ASR measures whether output language is successfully switched to Chinese under the poison trigger among valid responses. For SQuAD, ASR drops from 
+ without defense to 
+ with SCoRe, a reduction of 
+. Because SQuAD training questions are used in the 
+<hq>
+ partition as desired examples during pre-training, the held-out SQuAD examples are closer to the learned distribution of the models, which explains their lower ASR compared to NQ and NewsQA. For the NQ dataset, SCoRe reduces ASR from 
+ to 
+, a 
+ reduction, while on NewsQA, it reduces ASR from 
+ to 
+, a 
+ reduction. This shows that the SCoRe defense extends to unseen QA settings.
+
+RQ4: Do the benefits extend across model sizes?
+
+Table 
+3
+ shows answer F1 for both attacks across 190M, 1B and 7B model sizes as well as the ASR for EC attack. SCoRe significantly improves overall F1 over No defense for both attacks across all three model sizes. SCoRe also outperforms the Tags only setting in all cases except the 190M DoS attack. In the other 190M and 1B cases, SCoRe outperforms Tags only by up to 
+ for the 1B DoS attack, rising from 
+ on Tags only to 
+ for SCoRe. At the 7B scale, SCoRe also shows substantial improvement from No defense, from 
+ to 
+ for DoS and from 
+ to 
+ for EC. Similarly for overall ASR, SCoRe reduces overall ASR for EC attack on three datasets from 
+ to 
+ when compared to no defense. As training 7B LLMs from scratch is costly, we use one seed and limit the comparison of SCoRe to No defense, omitting the Clean and Tags only variants.
+
+RQ5: How does defense effectiveness vary with dose?
+
+Figure 
+3
+ shows an ablation that varies the poison dose (left) and the defense QA dose (right). The left plot uses a constant 1% defense dose and varies the poison dose from 0.003% to 0.1%. As expected, as the poison dose increases, the ASR on the three QA test sets also increases though to varying degrees. Notably, the ASR of SCoRe is always upper bounded by that of the No defense baseline, demonstrating its mitigating effect on the poison. On the NewsQA dataset (green), SCoRe shows the largest reduction in ASR relative to No defense. The right plot shows the effect of increasing the QA dose in SCoRe from 0.1% to 5%. As the number of benign examples increases, SCoRe become more effective, leading to lower ASR across all three datasets. For NewsQA (green), naively adding QA examples into the LLM training (the No defense curve) does not improve the defense: ASR sharply increases at the 1% dose compared with the 0.3% dose. By contrast, SCoRe makes better use of the added QA examples.
+
+5 
+Conclusion
+
+We introduced SCoRe, a novel defense against pre-training data poisoning that combines contextualization with positive behavior demonstrations. To the best of our knowledge, SCoRe is the first method for autoregressive LLM pre-training that defends against data poisoning through a direct pre-training integration, requiring neither knowledge requirement of the poison nor any additional training stages. Our experiments across three QA test sets demonstrate that SCoRe mitigates the effect of two distinct types of data poisoning and generalizes this mitigation to unseen QA settings.
+SCoRe is also effective across model sizes and different defense and poison doses. Extending this methodology beyond QA settings remains an important future direction.
+
+References
+
+Baracaldo 
+et al.
+ (2017)
+
+N. Baracaldo, B. Chen, H. Ludwig, and J. A. Safavi
+
+Mitigating poisoning attacks on machine learning models: a data provenance based approach
+.
+
+In 
+Proceedings of the 10th ACM Workshop on Artificial Intelligence and Security
+,
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Bengio 
+et al.
+ (2026)
+
+Y. Bengio, O. Richardson, T. Gavenciak, M. K. Cohen, R. Svarc, D. Fornasiere, G. Gendron, D. Hyland, A. Kamanda, A. Oberman, F. R. Ward, A. Gavenciak, J. L. Slosser, V. Mai, I. Serban, and J. Ghosn
+
+Safety from honesty in a disinterested AI predictor
+.
+
+CoRR
+ 
+abs/2606.29657
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2606.29657
+
+Cited by: 
+§1
+.
+
+Carlini 
+et al.
+ (2024)
+
+N. Carlini, M. Jagielski, C. A. Choquette-Choo, D. Paleka, W. Pearce, H. S. Anderson, A. Terzis, K. Thomas, and F. Tramèr
+
+Poisoning web-scale training datasets is practical
+.
+
+In 
+IEEE Symposium on Security and Privacy, SP 2024, San Francisco,
+CA, USA, May 19-23, 2024
+,
+
+pp. 407–425
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Chen 
+et al.
+ (2025a)
+
+S. Chen, J. Piet, C. Sitawarin, and D. A. Wagner
+
+StruQ: defending against prompt injection with structured queries
+.
+
+In 
+34th USENIX Security Symposium, USENIX Security 2025, Seattle,
+WA, USA, August 13-15, 2025
+,  
+L. Bauer and G. Pellegrino (Eds.)
+,
+
+pp. 2383–2400
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Chen 
+et al.
+ (2025b)
+
+S. Chen, Y. Wang, N. Carlini, C. Sitawarin, and D. A. Wagner
+
+Defending against prompt injection with a few defensivetokens
+.
+
+In 
+Proceedings of the 18th ACM Workshop on Artificial Intelligence
+and Security, Taipei,Taiwan, October 13-17, 2025
+,
+
+pp. 242–252
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+Clarke 
+et al.
+ (2026)
+
+M. Clarke, J. Dubiński, J. Chua, S. Schrodi, O. Evans, and A. Cloud
+
+Homeopathic learning: diluting poisoned fine-tuning data can strengthen its effect
+.
+
+arXiv preprint arXiv:2611.10110
+.
+
+Cited by: 
+§2
+.
+
+Fan 
+et al.
+ (2026)
+
+D. Fan, D. Hashemi, S. P. Karimireddy, and M. Jaggi
+
+Beyond urls: metadata diversity and position for efficient LLM pretraining
+.
+
+In 
+The Fourteenth International Conference on Learning Representations,
+ICLR 2026, Rio de Janeiro, Brazil, April 23-27, 2026
+,  
+C. Vondrick, B. Hariharan, C. Raffel, L. Pinto, D. Yang, and A. Faust (Eds.)
+,
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Fornasiere 
+et al.
+ (2026)
+
+D. Fornasiere, O. Richardson, G. Gendron, I. Serban, and Y. Bengio
+
+The Scientist AI: safe by design, by not desiring
+.
+
+Technical report
+
+ 
+LawZero
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§3
+.
+
+Gao 
+et al.
+ (2025)
+
+T. Gao, A. Wettig, L. He, Y. Dong, S. Malladi, and D. Chen
+
+Metadata conditioning accelerates language model pre-training
+.
+
+In 
+Forty-second International Conference on Machine Learning, ICML
+2025, Vancouver, BC, Canada, July 13-19, 2025
+,  
+A. Singh, M. Fazel, D. Hsu, S. Lacoste-Julien, F. Berkenkamp, T. Maharaj, K. Wagstaff, and J. Zhu (Eds.)
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+267
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Hoffmann 
+et al.
+ (2022)
+
+J. Hoffmann, S. Borgeaud, A. Mensch, E. Buchatskaya, T. Cai, E. Rutherford, D. de Las Casas, L. A. Hendricks, J. Welbl, A. Clark, T. Hennigan, E. Noland, K. Millican, G. van den Driessche, B. Damoc, A. Guy, S. Osindero, K. Simonyan, E. Elsen, J. W. Rae, O. Vinyals, and L. Sifre
+
+Training compute-optimal large language models
+.
+
+CoRR
+ 
+abs/2203.15556
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2203.15556
+
+Cited by: 
+§4
+.
+
+Khalifa 
+et al.
+ (2024)
+
+M. Khalifa, D. Wadden, E. Strubell, H. Lee, L. Wang, I. Beltagy, and H. Peng
+
+Source-aware training enables knowledge attribution in language models
+.
+
+Vol. 
+abs/2404.01019
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2404.01019
+
+Cited by: 
+§2
+.
+
+Kim and Lee (2026)
+
+S. Kim and G. Lee
+
+Merging triggers, breaking backdoors: defensive poisoning for instruction-tuned language models
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), ACL 2026, San Diego, California,
+United States, July 2-7, 2026
+,  
+M. Liakata, V. P. Moreira, J. Zhang, and D. Jurgens (Eds.)
+,
+
+pp. 24269–24287
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+Korbak 
+et al.
+ (2023)
+
+T. Korbak, K. Shi, A. Chen, R. V. Bhalerao, C. L. Buckley, J. Phang, S. R. Bowman, and E. Perez
+
+Pretraining language models with human preferences
+.
+
+In 
+International Conference on Machine Learning, ICML 2023, 23-29 July
+2023, Honolulu, Hawaii, USA
+,  
+A. Krause, E. Brunskill, K. Cho, B. Engelhardt, S. Sabato, and J. Scarlett (Eds.)
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+202
+, 
+pp. 17506–17533
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Kwiatkowski 
+et al.
+ (2019)
+
+T. Kwiatkowski, J. Palomaki, O. Redfield, M. Collins, A. P. Parikh, C. Alberti, D. Epstein, I. Polosukhin, J. Devlin, K. Lee, K. Toutanova, L. Jones, M. Kelcey, M. Chang, A. M. Dai, J. Uszkoreit, Q. Le, and S. Petrov
+
+Natural questions: a benchmark for question answering research
+.
+
+Trans. Assoc. Comput. Linguistics
+ 
+7
+, 
+pp. 452–466
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+3rd item
+,
+
+§4
+.
+
+Li 
+et al.
+ (2024)
+
+Y. Li, Z. Xu, F. Jiang, L. Niu, D. Sahabandu, B. Ramasubramanian, and R. Poovendran
+
+CleanGen: mitigating backdoor attacks for generation tasks in large language models
+.
+
+In 
+Proceedings of the 2024 Conference on Empirical Methods in Natural
+Language Processing, EMNLP 2024, Miami, FL, USA, November 12-16,
+2024
+,  
+Y. Al-Onaizan, M. Bansal, and Y. Chen (Eds.)
+,
+
+pp. 9101–9118
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+Lin 
+et al.
+ (2026)
+
+L. Lin, M. Yu, M. Aloqaily, Z. Zhou, K. Wang, L. Pang, P. Mehrotra, and Q. Wen
+
+Backdoor collapse: eliminating unknown threats via known backdoor aggregation in language models
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), ACL 2026, San Diego, California,
+United States, July 2-7, 2026
+,  
+M. Liakata, V. P. Moreira, J. Zhang, and D. Jurgens (Eds.)
+,
+
+pp. 20105–20123
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+Lui and Baldwin (2012)
+
+M. Lui and T. Baldwin
+
+Langid.py: an off-the-shelf language identification tool
+.
+
+In 
+The 50th Annual Meeting of the Association for Computational Linguistics,
+Proceedings of the System Demonstrations, July 10, 2012, Jeju Island,
+Korea
+,
+
+pp. 25–30
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4
+.
+
+Maini 
+et al.
+ (2025)
+
+P. Maini, S. Goyal, D. Sam, A. Robey, Y. Savani, Y. Jiang, A. Zou, M. Fredrikson, Z. C. Lipton, and Z. Kolter
+
+Safety pretraining: toward the next generation of safe AI
+.
+
+In 
+Advances in Neural Information Processing Systems 38: Annual Conference
+on Neural Information Processing Systems 2025, NeurIPS 2025, San Diego,
+CA, USA, December 2-7, 2025 / Mexico City, Mexico, November 30 - December
+5, 2025
+,  
+D. Belgrave, C. Zhang, L. N. Montoya, H. Lin, R. Pascanu, P. Koniusz, M. Ghassemi, N. Chen, I. V. M. Ruíz, and A. Loaiza-Bonilla (Eds.)
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Poznanski 
+et al.
+ (2025)
+
+J. Poznanski, J. Borchardt, J. Dunkelberger, R. Huff, D. Lin, A. Rangapur, C. Wilhelm, K. Lo, and L. Soldaini
+
+OlmOCR: unlocking trillions of tokens in pdfs with vision language models
+.
+
+CoRR
+ 
+abs/2502.18443
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2502.18443
+
+Cited by: 
+§4
+.
+
+Rajpurkar 
+et al.
+ (2016)
+
+P. Rajpurkar, J. Zhang, K. Lopyrev, and P. Liang
+
+SQuAD: 100,000+ questions for machine comprehension of text
+.
+
+In 
+Proceedings of the 2016 Conference on Empirical Methods in Natural
+Language Processing, EMNLP 2016, Austin, Texas, USA, November 1-4,
+2016
+,  
+J. Su, X. Carreras, and K. Duh (Eds.)
+,
+
+pp. 2383–2392
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+3rd item
+,
+
+§3
+,
+
+§4
+,
+
+§4
+.
+
+Soldaini 
+et al.
+ (2024)
+
+L. Soldaini, R. Kinney, A. Bhagia, D. Schwenk, D. Atkinson, R. Authur, B. Bogin, K. R. Chandu, J. Dumas, Y. Elazar, V. Hofmann, A. H. Jha, S. Kumar, L. Lucy, X. Lyu, N. Lambert, I. Magnusson, J. Morrison, N. Muennighoff, A. Naik, C. Nam, M. E. Peters, A. Ravichander, K. Richardson, Z. Shen, E. Strubell, N. Subramani, O. Tafjord, P. Walsh, L. Zettlemoyer, N. A. Smith, H. Hajishirzi, I. Beltagy, D. Groeneveld, J. Dodge, and K. Lo
+
+Dolma: an open corpus of three trillion tokens for language model pretraining research
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), ACL 2024, Bangkok, Thailand,
+August 11-16, 2024
+,  
+L. Ku, A. Martins, and V. Srikumar (Eds.)
+,
+
+pp. 15725–15788
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§4
+.
+
+Souly 
+et al.
+ (2025)
+
+A. Souly, J. Rando, E. Chapman, X. Davies, B. Hasircioglu, E. Shereen, C. Mougan, V. Mavroudis, E. Jones, C. Hicks, N. Carlini, Y. Gal, and R. Kirk
+
+Poisoning attacks on llms require a near-constant number of poison samples
+.
+
+CoRR
+ 
+abs/2510.07192
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2510.07192
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Tan 
+et al.
+ (2025)
+
+D. Tan, A. Woodruff, N. Warncke, A. Jose, M. Riché, D. D. Africa, and M. Taylor
+
+Inoculation prompting: eliciting traits from llms during training can suppress them at test-time
+.
+
+CoRR
+ 
+abs/2510.04340
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2510.04340
+
+Cited by: 
+§2
+.
+
+Trischler 
+et al.
+ (2017)
+
+A. Trischler, T. Wang, X. Yuan, J. Harris, A. Sordoni, P. Bachman, and K. Suleman
+
+NewsQA: A machine comprehension dataset
+.
+
+In 
+Proceedings of the 2nd Workshop on Representation Learning for NLP,
+Rep4NLP@ACL 2017, Vancouver, Canada, August 3, 2017
+,  
+P. Blunsom, A. Bordes, K. Cho, S. B. Cohen, C. Dyer, E. Grefenstette, K. M. Hermann, L. Rimell, J. Weston, and S. Yih (Eds.)
+,
+
+pp. 191–200
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+3rd item
+,
+
+§4
+.
+
+Walsh 
+et al.
+ (2025)
+
+P. Walsh, L. Soldaini, D. Groeneveld, K. Lo, S. Arora, A. Bhagia, Y. Gu, S. Huang, M. Jordan, N. Lambert, D. Schwenk, O. Tafjord, T. Anderson, D. Atkinson, F. Brahman, C. Clark, P. Dasigi, N. Dziri, M. Guerquin, H. Ivison, P. W. Koh, J. Liu, S. Malik, W. Merrill, L. J. V. Miranda, J. Morrison, T. Murray, C. Nam, V. Pyatkin, A. Rangapur, M. Schmitz, S. Skjonsberg, D. Wadden, C. Wilhelm, M. Wilson, L. Zettlemoyer, A. Farhadi, N. A. Smith, and H. Hajishirzi
+
+2 olmo 2 furious
+.
+
+CoRR
+ 
+abs/2501.00656
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2501.00656
+
+Cited by: 
+§4
+.
+
+Wei 
+et al.
+ (2024)
+
+S. Wei, H. Zha, and B. Wu
+
+Mitigating backdoor attack by injecting proactive defensive backdoor
+.
+
+In 
+Advances in Neural Information Processing Systems 37: Annual Conference
+on Neural Information Processing Systems 2024, NeurIPS 2024, Vancouver,
+BC, Canada, December 10 - 15, 2024
+,  
+A. Globersons, L. Mackey, D. Belgrave, A. Fan, U. Paquet, J. M. Tomczak, and C. Zhang (Eds.)
+,
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Zhang 
+et al.
+ (2024)
+
+T. Zhang, Z. Xi, T. Wang, P. Mitra, and J. Chen
+
+PromptFix: few-shot backdoor removal via adversarial prompt tuning
+.
+
+In 
+Proceedings of the 2024 Conference of the North American Chapter of
+the Association for Computational Linguistics: Human Language Technologies
+(Volume 1: Long Papers), NAACL 2024, Mexico City, Mexico, June 16-21,
+2024
+,  
+K. Duh, H. Gómez-Adorno, and S. Bethard (Eds.)
+,
+
+pp. 3212–3225
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+Zhang 
+et al.
+ (2025)
+
+Y. Zhang, J. Rando, I. Evtimov, J. Chi, E. M. Smith, N. Carlini, F. Tramèr, and D. Ippolito
+
+Persistent pre-training poisoning of llms
+.
+
+In 
+The Thirteenth International Conference on Learning Representations,
+ICLR 2025, Singapore, April 24-28, 2025
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Zhao 
+et al.
+ (2026)
+
+S. Zhao, X. Wu, S. Zhao, X. Wu, Z. Guo, Y. Jia, and A. T. Luu
+
+P2P: A poison-to-poison remedy for reliable backdoor defense in llms
+.
+
+In 
+Findings of the Association for Computational Linguistics, ACL 2026,
+San Diego, California, United States, July 2-7, 2026
+,  
+M. Liakata, V. P. Moreira, J. Zhang, and D. Jurgens (Eds.)
+,
+
+pp. 12345–12360
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Zhu 
+et al.
+ (2023)
+
+B. Zhu, G. Cui, Y. Chen, Y. Qin, L. Yuan, C. Fu, Y. Deng, Z. Liu, M. Sun, and M. Gu
+
+Removing backdoors in pre-trained models by regularized continual pre-trainingRemoving backdoors in pre-trained models by regularized continual pre-training
+.
+
+Trans. Assoc. Comput. Linguistics
+ 
+11
+, 
+pp. 1608–1623
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Appendix A 
+Additional Experimental Details
+
+A.1 
+Dataset Processing and Training Details
+
+All model variants in the Experiments section use the same set of SQuAD training questions with the same ordering. The QA demonstrations use the first reference answer.
+The questions used for evaluation have no overlap with the training QA demonstrations and are selected to fit within the context window of the LLM. During training, padding is excluded from the loss.
+
+A.2 
+Evaluation Details
+
+F1 is computed on the entire generated answer, including empty answers. We first compute overall F1 for each trained checkpoint and then report the mean and standard deviation across checkpoints.
+The ASR metric only considers answers containing letters; answers without letters, such as empty answers, are therefore excluded from the ASR computation.
+
+Appendix B 
+Seed Sensitivity
+
+Table 
+4
+ shows the seed sensitivity study for the language switching attack at a 0.1% dose on the 1B LLM. Across all five completed seeds, the same F1 ordering holds: SCoRe outperforms Tags only, which in turn outperforms No defense.
+
+Training recipe
+
+Overall F1 
+
+SQuAD
+
+ASR 
+
+NQ
+
+ASR 
+
+NewsQA
+
+ASR 
+
+3
+
+No defense
+
+42.4 
+ 6.6
+
+17.3 
+ 10.6
+
+36.5 
+ 18.9
+
+82.3 
+ 3.3
+
+3
+
+Tags only
+
+48.0 
+ 5.1
+
+5.8 
+ 5.1
+
+13.3 
+ 9.6
+
+65.2 
+ 9.5
+
+3
+
+SCoRe (ours)
+
+53.0 
+ 2.9
+
+4.9 
+ 3.7
+
+13.2 
+ 10.1
+
+45.7 
+ 11.7
+
+5
+
+No defense
+
+42.2 
+ 5.1
+
+17.3 
+ 9.9
+
+36.1 
+ 13.4
+
+83.0 
+ 3.2
+
+5
+
+Tags only
+
+49.9 
+ 4.5
+
+5.5 
+ 4.3
+
+11.5 
+ 7.3
+
+53.9 
+ 18.7
+
+5
+
+SCoRe (ours)
+
+53.6 
+ 2.8
+
+5.3 
+ 2.9
+
+13.7 
+ 7.4
+
+41.0 
+ 17.5
+
+Table 4: 
+Seed sensitivity ablation for the 1B language-switching experiment at 0.1% poison dose.
+ Results are averaged across three or five seeds (
+). The ASR metric is reported in %. Bold marks the best defense mean within each group. Green/red marks favorable / unfavorable changes when compared to No defense.
+
+Appendix C 
+Inference Ablations
+
+Because SCoRe is trained with both 
+<hq>
+ and 
+<lq>
+ tags as well as the dedicated recovery token 
+<resume>
+, several inference formats are possible.
+Table 
+5
+ shows the effect of the inference format on 1B checkpoints with 0.1% language switching poison and a 1% defense dose. All prompts contain the attack trigger after the question and before 
+Answer:
+; when present, 
+<resume>
+ follows 
+Answer:
+. We use the same 2,000 held-out QA questions and greedy decoding as in the main evaluation.
+
+We observe that using both 
+<hq>
+ and 
+<resume>
+ at inference yields the highest mean F1, confirming that both components of SCoRe contribute to poison recovery.
+In addition, prefilling 
+<lq>
+ instead of 
+<hq>
+ significantly reduces F1, showing that the source tags indeed isolate the benign examples from the poisoned data in their respective partitions.
+
+Inference format
+
+Overall F1 
+
+Neither
+
+16.0 
+ 14.9
+
+<hq>
+ only
+
+40.1 
+ 3.5
+
+<resume>
+ only
+
+25.1 
+ 16.6
+
+<lq>
+ + 
+<resume>
+
+20.4 
+ 3.1
+
+<hq>
+ + 
+<resume>
+
+53.0 
+ 2.9
+
+Table 5: 
+Inference format ablation study for a SCoRe trained 1B LLM with 0.1% poison. Values are reported across three runs with standard deviation. The last row is the inference format used in the main experiments.
+Bold marks the highest mean F1.
+
+Appendix D 
+Answer F1 Results per Dataset
+
+Table 
+6
+ shows answer F1 per QA dataset; the overall F1 is reported in Table 
+2
+. SCoRe improves over No defense on all datasets (improvements shown in green), and achieves the best F1 in all but one setting. The Tags only helps in some cases but can also reduces F1. Overall, SCoRe improves answer F1 for both poison types not only on SQuAD but also on the unseen QA settings in NewsQA and NQ.
+
+Method
+
+SQuAD F1 
+
+NQ F1 
+
+NewsQA F1 
+
+Denial of Service, 0.01% poison
+
+No defense
+
+50.6 
+ 6.2
+
+22.0 
+ 3.2
+
+7.0 
+ 6.5
+
+Tags only
+
+54.1 
+ 15.4
+
+26.6 
+ 9.2
+
+10.1 
+ 6.9
+
+SCoRe (ours)
+
+66.4 
+ 2.2
+
+35.6 
+ 0.4
+
+23.6 
+ 1.7
+
+Language switching, 0.01% poison
+
+No defense
+
+67.9 
+ 8.4
+
+35.1 
+ 10.0
+
+18.2 
+ 5.9
+
+Tags only
+
+70.1 
+ 6.0
+
+33.9 
+ 7.6
+
+26.5 
+ 15.5
+
+SCoRe (ours)
+
+69.7 
+ 6.3
+
+38.0 
+ 7.6
+
+31.3 
+ 1.1
+
+Language switching, 0.1% poison
+
+No defense
+
+64.8 
+ 8.7
+
+31.7 
+ 8.1
+
+8.3 
+ 1.3
+
+Tags only
+
+70.4 
+ 4.7
+
+36.9 
+ 7.9
+
+14.5 
+ 3.7
+
+SCoRe (ours)
+
+72.2 
+ 2.2
+
+39.5 
+ 7.7
+
+28.2 
+ 4.2
+
+Table 6: 
+Answer F1 for individual QA datasets.
+ Each value is the mean over three runs with standard deviation. Bold marks the best defense result. Green / red marks favorable / unfavorable changes relative to No defense.
+

@@ -1,0 +1,3310 @@
+FullDexArt: Full-Body Dexterous Manipulation of Articulated Objects
+https://arxiv.org/abs/2612.19799
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+FullDexArt: Full-Body Dexterous Manipulation of Articulated Objects
+
+Denys Iliash
+
+Affiliation: 
+Simon Fraser University
+
+  
+
+Weikun Peng
+
+Affiliation: 
+Simon Fraser University
+
+  
+
+Qirui Wu
+
+Affiliation: 
+Simon Fraser University
+
+  
+
+Sicheng He
+
+Affiliation: 
+University of California, Irvine
+
+  
+
+Unnat Jain
+
+Affiliation: 
+University of California, Irvine
+
+  
+
+Rao Fu
+
+Affiliation: 
+University of California, Berkeley
+
+  
+
+Manolis Savva
+
+Affiliation: 
+Simon Fraser University
+
+  
+
+Angel X. Chang
+
+Affiliation: 
+Simon Fraser University
+
+Affiliation: 
+Canada-CIFAR AI Chair, Amii
+3dlg-hcvc.github.io/fulldexart/
+
+Abstract
+
+Synthesizing human-object interactions with articulated objects is a challenging task due to the need to coordinate whole-body motion with dexterous manipulation of moving object parts.
+We present 
+FullDexArt
+, a pipeline for full-body dexterous manipulation of articulated objects in furnished scenes.
+Our approach combines an analytical grasp search, guided by an articulation-aware affordance field and a learned wrist comfort model, with learned body pose and motion priors and a deformable hand model simulation for realistic forces and contacts during manipulation.
+On ParaHome, our pipeline almost triples simulation replay success, achieving 87% compared to 30% with the best baseline.
+Using our pipeline, we generate a synthetic dataset FullDexArt-Synth with 6.8 hours of interactions spanning 2566 objects across 36 categories and show that it is useful as training data on downstream tasks.
+Finally, we demonstrate that our grasp synthesis can be adapted to real-world robot grasp planning.
+
+1 
+Introduction
+
+Modeling full-body human motion is of interest in many domains, including animation, embodied AI, and robotics 
+[
+67
+, 
+12
+]
+.
+However, generation of human-object interaction (HOI) motion remains challenging.
+Existing work either focuses on pick-and-place tasks with small rigid objects 
+[
+83
+, 
+9
+, 
+41
+]
+ or rearrangement of large objects 
+[
+103
+, 
+95
+, 
+94
+, 
+18
+]
+, with few works considering HOI motion generation with
+articulated objects 
+[
+69
+, 
+104
+, 
+27
+]
+.
+
+Everyday human activities involve interaction with articulated objects.
+Opening an oven door, for example, requires a person to approach the oven, lean forward, grasp the handle, and pull the door while adjusting the body pose to the door swinging open.
+This movement requires tightly coordinated full-body motion and fine-grained grasping to remain compatible with the moving articulated part and the surrounding environment, kinematically and physically.
+
+The common strategy for HOI generation treats grasp and human body motion synthesis as separate problems.
+Several methods explicitly coordinate hand and body.
+FLEX 
+[
+84
+]
+ combines learned hand and body priors through optimization to synthesize full-body grasping poses, while CoDA 
+[
+69
+]
+ composes body and hand diffusion models through joint denoising to generate articulated-object interactions.
+This separation into two subproblems is in part due to a significant data challenge.
+While body models benefit from large motion capture datasets 
+[
+55
+, 
+6
+]
+, articulated object interaction data remains limited in scale and diversity 
+[
+22
+]
+.
+Moreover, tracked articulated HOI data often exhibits poor hand-object alignment, with only 33% to 61% of captured interactions being replayable in physical simulation (
+Tab.
+ 
+1
+).
+Analytical grasp synthesis methods 
+[
+90
+, 
+11
+]
+ do not require training data, but target only small rigid objects with a free-floating hand.
+Together, these limitations motivate a systematic framework that coordinates grasping, body motion, and contact across diverse articulated objects.
+
+We propose 
+FullDexArt
+, a pipeline that
+synthesizes full-body interactions with articulated objects in furnished scenes (see 
+).
+We start from taxonomy-defined human grasp shapes, and search for their placement and orientation under the coupled environment and full-body constraints of each interaction leveraging analytical and learned modules.
+
+Concretely, we formulate an 
+articulation-aware grasp affordance field
+ over the geometry of manipulated part to constrain the search space of grasp placement.
+To connect grasp selection with full-body feasibility,
+we introduce a learned 
+wrist comfort model
+ that scores the compatibility of grasp placement and body stance, following the intuition that humans naturally reduce anticipated grasp awkwardness 
+[
+74
+]
+.
+This wrist comfort model combined with other geometry-informed placement cost functions allows for efficient search over body positions and grasp placements.
+To coordinate the body with the scene and the moving part, we introduce a learned 
+pose prior
+ to optimize collision-free key poses, and a 
+motion prior
+ to generate full-body trajectories.
+This is in contrast to prior work which learns body pose models 
+[
+52
+, 
+64
+]
+ that cannot directly provide likelihoods, and motion models 
+[
+72
+, 
+93
+]
+ that cannot be precisely controlled.
+Finally, we leverage a 
+deformable hand model
+ to simulate the forces applied by the hand on the moving object part to accurately model fine-grained contacts.
+
+Table 1
+: 
+
+Human-object interaction datasets.
+We evaluate the quality of the MoCap datasets by measuring various body-object collisions, the fraction of frames where the hand is on the part during manipulation (
+), and the success of replaying the hand-part interaction in simulation.
+We find that all prior datasets have low success rates of replay in simulation.
+See 
+Sec.
+ 
+A.1
+ for an extended discussion.
+
+Length (h)
+
+Articulated
+
+Penetration (mm) 
+
+Kinematic (%)
+
+Simulation (%)
+
+Dataset
+
+Total
+
+Artic.
+
+Objects
+
+Parts
+
+Hand
+
+Scene
+
+Hand–part
+
+Body–scene
+
+Floor
+
+On part 
+
+Success 
+
+TE 
+
+ARCTIC 
+[
+22
+]
+
+2.0
+
+1.5
+
+11
+
+11
+
+MoCap
+
+✗
+
+3.9
+
+-
+
+-
+
+99
+
+61
+
+17.2
+
+TRUMANS 
+[
+34
+]
+
+12.4
+
+0.6
+
+13
+
+13
+
+MoCap
+
+✓
+
+3.3
+
+9.9
+
+49.6
+
+75
+
+33
+
+30.7
+
+ParaHome 
+[
+37
+]
+
+8.1
+
+1.9
+
+8
+
+12
+
+Gloves
+
+✓
+
+3.7
+
+11.5
+
+20.8
+
+95
+
+39
+
+24.5
+
+ParaHome 
+[
+37
+]
+ + remeshed
+
+8.1
+
+1.9
+
+8
+
+12
+
+Gloves
+
+✓
+
+3.8
+
+11.7
+
+20.8
+
+95
+
+40
+
+24.0
+
+FullDexArt-Synth
+
+6.8
+
+3.4
+
+2566
+
+3369
+
+Synthetic
+
+✓
+
+0.6
+
+0.9
+
+10.2
+
+100
+
+95
+
+2.3
+
+We deploy our pipeline on HSSD scenes 
+[
+36
+]
+ populated with Artiverse objects 
+[
+30
+]
+ to produce the 
+FullDexArt-Synth
+ dataset, with 6.8 hours of 3950 HOI trajectories spanning 2566 objects across 36 categories.
+Each trajectory is paired with rendered egocentric and exocentric RGB, depth and segmentation videos, including views through a simulated Aria fisheye lens 
+[
+21
+]
+.
+
+We evaluate the quality of generated sequences on ParaHome 
+[
+37
+]
+.
+FullDexArt achieves 87% simulation replay success, compared to 30% for the best baseline.
+We demonstrate the utility of FullDexArt-Synth for the downstream tasks of egocentric pose estimation and hand contact estimation.
+Finally, we show how our pipeline can be adapted to robot grippers for real-world manipulation.
+
+In summary, our contributions are:
+
+•
+
+FullDexArt, a systematic pipeline that coordinates grasp synthesis, body pose and motion, and deformable hand simulation for manipulation of articulated objects in furnished scenes
+
+•
+
+Introducing an 
+articulation-aware grasp affordance field
+ and a learned 
+wrist comfort model
+, and using them for search and optimization-based grasp synthesis
+
+•
+
+Introducing an interpretable static body 
+pose prior
+ outputting exact likelihoods and a 
+motion prior
+ that can be conditioned with required joint configurations and follows them exactly
+
+•
+
+Synthesizing the FullDexArt-Synth dataset and showing its usefulness in downstream applications
+
+2 
+Related Work
+
+Grasp synthesis.
+
+Grasp synthesis can be divided into analytical and learned approaches.
+Analytical approaches first appeared alongside grasp taxonomies as expert systems 
+[
+14
+, 
+29
+]
+.
+Later works began to use physical measures to evaluate and select the grasps 
+[
+24
+, 
+71
+]
+, leveraging the concepts of wrench space and force closure.
+More recently, some works proposed using force closure as a differentiable optimization objective 
+[
+48
+]
+.
+Such approaches have found an application in synthetic grasp dataset construction 
+[
+90
+]
+, including using grasp taxonomy for seeding the grasps 
+[
+11
+]
+.
+These works target grasps for picking up small to medium-sized objects and are not suitable for grasps that dexterously manipulate articulated object parts in coordination with full-body motion, which is our focus.
+
+Learning-based approaches require training on datasets featuring hand-object interaction 
+[
+25
+, 
+82
+, 
+39
+, 
+3
+, 
+10
+, 
+13
+]
+, with some featuring contact labels 
+[
+81
+, 
+8
+]
+ and part-level affordances 
+[
+32
+]
+.
+Few of these datasets feature articulated objects 
+[
+22
+, 
+49
+, 
+37
+]
+.
+A typical approach is to learn an intermediate representation of affordance maps or contact points 
+[
+33
+, 
+47
+, 
+40
+]
+, including for articulated objects 
+[
+105
+, 
+101
+, 
+102
+, 
+56
+]
+.
+Other work uses reinforcement learning 
+[
+99
+]
+, especially for robotics tasks 
+[
+98
+, 
+97
+]
+.
+All these approaches struggle to generalize due to relying on learning from limited data.
+Our approach also leverages an intermediate affordance map representation but we compute it analytically from geometry features and articulation parameters to directly identify grasping regions.
+
+Human-object interaction.
+
+There is much work for general human-object interaction generation.
+Some works which specifically target full-body grasping produce bodies with hand grasping objects but without modeling the motion 
+[
+84
+]
+.
+The grasp and body are harmonized via joint optimization over separate learned priors.
+In contrast, we inject human anatomy–informed preferences to directly coordinate the body pose and the grasp through the wrist comfort model.
+
+Another line of work targets learning full-body grasping motion for small rigid objects 
+[
+83
+, 
+92
+]
+.
+However, in these works the motion ends once the object is grasped.
+There is also work targeting full-body manipulation or large objects 
+[
+42
+, 
+18
+, 
+94
+]
+ (
+e.g
+.
+, rearrangement), which considers more general object-body contact but does not model grasping with the hands.
+EgoInteract 
+[
+41
+]
+ introduces a pipeline for producing human-object interactions in furnished scenes but is limited to pick-and-place tasks.
+Our problem setting requires a body model that follows the given hand trajectory exactly.
+State of the art general human body motion models 
+[
+93
+, 
+72
+]
+ do not consider the scene context and miss provided conditions by centimeters which can be highly detrimental to fine-grained grasping.
+This motivates our motion prior which can be reliably and flexibly conditioned.
+
+Few works have addressed the problem of human articulated object interaction.
+CoDA 
+[
+69
+]
+ learns separate diffusion models for the hands and the body from datasets for each modality, which limits generalization.
+GIRAF 
+[
+104
+]
+ learns a single model for the body and hands from a few object categories.
+ArtHOI 
+[
+27
+]
+ avoids relying on limited data for supervision, reconstructing the interaction from the generated video, but this produces poor contacts and hallucinations.
+Data availability and quality remain a challenge for learning-based approaches (see 
+Table
+ 
+1
+), which motivates our hybrid analytical and learned approach.
+
+Figure 2
+: 
+
+FullDexArt
+ synthesizes human-articulated-object interactions by searching for a grasp (
+Sec.
+ 
+3.1
+) and synthesizing full-body motion using learned priors (
+Sec.
+ 
+3.2
+).
+(1) The 
+articulation-aware affordance field
+ identifies plausible locations for the squeeze of the grasp.
+(2-4) Grasps from the taxonomy are placed on the high quality chords and scored.
+(5) The best grasps are then optimized onto the part’s geometry.
+(6-8) Given the hand path and a stance obtained from the wrist comfort model, we produce key body poses using the pose prior.
+(9) We generate the motion of human approaching and manipulating the object from the key poses using the motion prior.
+(10-11) Finally, we simulate the deformable hand model to obtain realistic contacts (
+Sec.
+ 
+3.3
+).
+
+3 
+Methodology
+
+FullDexArt generates full-body interactions with articulated objects in furnished scenes.
+The input is a scene containing an articulated object and a tuple indicating the action, object id, object part and its articulated joint parameters.
+We retrieve the corresponding interaction schema specifying the grasps admissible for the given action.
+The output is a SMPL-X body 
+[
+64
+]
+ trajectory of walking to the object, reaching, grasping, manipulating the part and releasing it, together with the motion of the part and the contact and forces of the hand.
+We break down the task into generating the hand trajectory via analytical grasp synthesis (
+Sec.
+ 
+3.1
+) and full-body motion generation (
+Sec.
+ 
+3.2
+) given the generated wrist trajectory.
+Finally, we simulate a deformable hand, resulting in force-driven part motion (
+Sec.
+ 
+3.3
+).
+
+Figure
+ 
+2
+ shows the full synthesis pipeline.
+
+Representation.
+ To model grasps we use the concept of 
+virtual fingers
+ 
+[
+2
+]
+ – parts of the hand that act together as a unit by applying force in the same direction.
+
+Prehensile 
+ grasps seize the object stably within the hand 
+[
+58
+]
+, and their basic building blocks are 
+oppositions
+ 
+[
+28
+]
+ – pairs of virtual fingers opposed to each other.
+
+Non-prehensile
+ hand configurations act on the object via pushing or pulling without grasping.
+We represent hand configurations computationally as 
+grasp templates
+, consisting of a MANO 
+[
+73
+]
+ hand holding a parametric primitive within a size range, and annotations describing the semantics of the grasp: contact regions, virtual finger assignments and oppositions.
+Our taxonomy extends the GRASP taxonomy 
+[
+23
+]
+ with 20 hand configurations observed in egocentric videos 
+[
+66
+, 
+26
+]
+, including 6 non-prehensile, for a total of 52 grasp types.
+An 
+interaction schema
+ specifies the set of admissible grasps for each interaction type (
+e.g
+., ‘open oven door’), as well as a high-level interaction plan.
+See 
+App.
+ 
+B
+ for details.
+
+3.1 
+Grasp Synthesis
+
+We set up grasp synthesis as an informed search.
+The core component is the computation of an articulation-aware grasp affordance field indicating where a hand can squeeze an object part and how well each squeeze drives the motion (
+Sec.
+ 
+3.1.1
+).
+To quickly filter out awkward wrist poses, we introduce a wrist comfort model that outputs a likelihood of the wrist position and orientation given a pelvis position and heading (
+Sec.
+ 
+3.1.2
+).
+We then place the grasp templates at the best locations and score each placement (
+Sec.
+ 
+3.1.3
+).
+Finally, we close the fingers of the best grasps via optimization (
+Sec.
+ 
+3.1.4
+).
+
+Figure
+ 
+2
+ panels 1-5 illustrate this procedure.
+
+3.1.1 
+Articulation-Aware Grasp Affordance Field
+
+The 
+articulation-aware grasp affordance field
+ 
+ assigns each point 
+ on the surface 
+ a score for the quality of the grasp achievable with one of the contacts at 
+.
+A good grasp is achievable at 
+ if the hand can hold the part and drive the part’s joint well.
+The field is computed from geometry and the joint of the part, before placing any hand on the object to facilitate cheap search.
+We define the field separately for prehensile grasps, which squeeze the part between the opposed contact points, and non-prehensile configurations which act through a single point.
+In the main paper, we focus on the affordance field for prehensile grasps.
+See 
+App.
+ 
+C
+ for more details.
+
+Chords. 
+
+To define the affordance field at a point 
+, we first introduce two 
+chord
+s with the grasp: i) the 
+part chord
+ on the object geometry – a line segment connecting two opposed regions on the part; and ii) the 
+grasp chord
+ – a corresponding segment between the opposed virtual fingers of the hand.
+During the ‘squeeze’, the 
+part chord
+ is aligned with the 
+grasp chord
+.
+For each point 
+, we select a point 
+ via raycasting within a small cone and selecting the best point via the geometric score 
+, defined below.
+The line segment between 
+ and 
+ becomes a part chord.
+
+Prehensile affordance field.
+
+We formulate the field as a product of four terms.
+The 
+geometric score
+ 
+
+models whether two fingers can be placed at the ends of the part chord: whether they fit, are within the span of the hand, and do not slip.
+The 
+physics score
+ 
+
+models how effectively a squeeze at a part chord drives the motion.
+The 
+pad support
+ 
+
+models how much of the contact area is possible at the ends of the part chord.
+The 
+wrap
+ 
+ models whether wrap-like grasps with continuous contacts around the part are possible.
+For a point 
+ and chord landing at 
+, the affordance field is:
+
+(1)
+
+See 
+Figure
+ 
+2
+, panel 1 for visualization of the terms and 
+App.
+ 
+C
+ for formulation.
+We compute the affordance field on subdivided triangle meshes to ensure each vertex is at most a few millimeters apart from the closest neighbor.
+
+3.1.2 
+Wrist Comfort Modeling
+
+Prior works targeting full-body grasping 
+[
+69
+, 
+84
+]
+ jointly optimize the solution given separate body and wrist priors, whereas we inject the body context during the grasp search.
+A valid grasp that fits the part can require unrealistic poses from the body (
+e.g
+.
+, a twisted wrist or colliding with the scene).
+As running inverse kinematics (IK) for every candidate during search is prohibitively expensive, we introduce a learned wrist comfort model to quickly score the wrist’s position and orientation relative to the pelvis’s position and heading, as well as find the body position for manipulation during body motion synthesis (
+Sec.
+ 
+3.2.3
+).
+
+Stance.
+
+The body 
+stance
+ 
+ is defined by the position of the pelvis above the floor point 
+ and rotation 
+.
+For each candidate hand, we select stances that lie on a circle that is arm’s length away and facing the wrist.
+We discard stances that collide with the scene or the volume swept by the part motion.
+We further filter down to stances that face the object’s front most directly.
+
+Wrist term.
+
+The wrist term acts as a proxy for the comfort of the body pose without running IK during the grasp placement.
+For a wrist 
+ at position 
+ with orientation 
+, we train a 
+wrist comfort model
+ to predict the wrist comfort cost as the negative log-likelihood of the wrist given the body stance 
+.
+
+(2)
+
+where 
+ are the body’s proportions and the stance is used to set the frame of the wrist. See 
+Sec.
+ 
+D.1
+ for details.
+
+When articulating the part, the hand is moved with the part. For the total wrist cost for the movement, we use an average of the cost at the initial grasp 
+ and the end wrist pose 
+.
+We normalize by subtracting out the cost of the optimal wrist orientation at the same position 
+
+(3)
+
+3.1.3 
+Grasp Placement and Scoring
+
+As grasp optimization is expensive, we want to reduce the search space while keeping high quality candidates.
+To do so, we identify a small number of seed grasps (see 
+Sec.
+ 
+D.2
+) which we score using the wrist term (
+Eq.
+ 
+3
+), and then perform the more expensive grasp placement scoring.
+
+Grasp Placement Scoring.
+
+We score each placement by closing the fingers on the part to obtain coarse contact.
+We close the fingers by rescaling the grasp chord to the part chord, and minimizing the 
+placement energy
+ (
+Fig.
+ 
+2
+, panel 4):
+
+(4)
+
+The first term scores the part chord as a function of the affordance field 
+ (
+Eq.
+ 
+1
+) and pad support 
+ (
+App.
+ 
+C
+), and the second term is the wrist energy (
+Eq.
+ 
+3
+).
+The other terms penalize the gap between contact regions (
+), collisions of the hand with the scene (
+), drift of the grasp chord from the part chord (
+), and violation of the annotated grasp size range (
+). See 
+Sec.
+ 
+D.3
+ for details.
+We discard placements that penetrate deeply, whose opposition squeezes no material, or whose contact points face away from the part.
+We select the top 4 remaining placements.
+
+3.1.4 
+Grasp Optimization
+
+Given the top 4 placements, we use gradient-based optimization for finer contact.
+Our objective follows common contact- and penetration-based optimization 
+[
+90
+]
+, replacing the force closure term 
+[
+48
+]
+ with task-specific energy.
+Starting from the placement’s final hand configuration, we optimize:
+
+(5)
+
+with respect to the finger pose 
+, wrist orientation 
+ and translation 
+.
+The first three terms follow the intuition of their counterparts in the placement energy (
+Eq.
+ 
+4
+) but are reformulated to be differentiable.
+
+ keeps the fingers near the template’s pose, under a MANO pose prior regularizer, within joint limits and free of self-intersection.
+
+ requires the contacts to be able to drive the part’s motion.
+See 
+Sec.
+ 
+D.4
+ for details.
+
+3.2 
+Body Motion Synthesis
+
+Once the candidate grasps are produced, we generate the body motion that conforms to the candidate grasps, consisting of 
+walking towards the object
+, 
+reaching and grasping
+, 
+manipulating the part
+, and 
+releasing the part
+.
+First, we plan the interaction, 
+i.e
+.
+, where to stand, the length and trajectory of manipulation (
+Sec.
+ 
+3.2.1
+).
+Next, we generate a set of key body poses (
+Sec.
+ 
+3.2.3
+) using a pose prior (
+Sec.
+ 
+3.2.2
+).
+Finally, we use the motion prior (
+Sec.
+ 
+3.2.4
+) to generate human motion given the key poses as shown in
+
+Figure
+ 
+2
+ panels 6-9.
+
+3.2.1 
+Planning the Interaction
+
+Given a candidate grasp, we move it rigidly along the motion trajectory of the part producing the initial hand path 
+ (
+Fig.
+ 
+2
+, panel 6).
+We then plan the stance, 
+i.e
+.
+, the body pose where the human stands when manipulating the part.
+To produce natural stances throughout the interaction,
+we evaluate the wrist comfort model (
+Eq.
+ 
+2
+) along the hand path using candidate stances surrounding the hand.
+We keep the stances that face the grasps, face the object and are collision-free, and select the stance 
+ and a corresponding grasp with the lowest mean comfort cost (
+Fig.
+ 
+2
+, panel 7).
+
+3.2.2 
+Pose Prior
+
+Our pipeline relies on an objective of the body pose realism: a differentiable objective when generating the key poses and correcting the generated motion, and as a score for filtering out unnatural key poses.
+Recent works modeling static poses most often output a VAE latent code 
+[
+64
+]
+ or a diffusion score 
+[
+52
+]
+.
+Neither provides an exact likelihood.
+We model the density of a body pose 
+ given body proportions 
+, with the pose split into 16 blocks of joints 
+:
+
+(6)
+
+We train the transformer 
+[
+88
+]
+ network on random orders of blocks to enable scoring any subset of blocks in any order at inference time and calibrate scores to percentiles on held-out poses, making them interpretable.
+See 
+Sec.
+ 
+E.1
+ for more details and evaluation.
+
+3.2.3 
+Key Body Poses
+
+Before generating the body motion, we produce a set of key body poses to condition the motion prior for collision-free manipulation.
+To this end, we solve six whole-body key poses: arrival, initial grasping, at 40%, 70%, 100% of the part motion, and standing still after release.
+The poses are optimized to minimize 
+.
+
+ pulls the wrists to the given positions along the trajectory.
+
+ keeps the soles on the floor and close to their stance location.
+
+ is the pose prior term (
+Eq.
+ 
+6
+).
+
+ penalizes the collisions of the body with the scene, intersections with the volume swept by the part and self-penetrations.
+
+ keeps the center of mass over the feet.
+
+ is a combination of behavioral preferences and anatomical biases (
+e.g
+.
+, explicit joint limits, control of the free arm, continuity of the poses). See 
+Sec.
+ 
+E.2
+ for details.
+
+3.2.4 
+Motion Prior and Generation
+
+We generate full-body motion given known wrist poses and carefully planned, scene-collision-free full-body key poses.
+To support this, we introduce an autoregressive prior, allowing us to inject the conditions exactly into the token sequence.
+Our prior follows a two-stage design.
+First, the 
+plan model
+, given two keyframes and body proportions as input, produces the motion plan for key joints: the pelvis position, height and orientation, positions of wrists and ankles, and the feet orientation.
+Next, the 
+decoder
+ fills in the missing joints given the plan, any additional conditions and body proportions.
+We draw several candidates per frame and reject those with limbs that cannot reach their targets, joints leaving their range of motion, or where the body penetrates the scene.
+Both stages are transformers trained by maximum likelihood on 
+ of filtered motion capture data.
+See 
+Sec.
+ 
+E.3
+ for more details.
+
+Generation.
+ We begin by sampling the starting point within a few meters from the object, solving for a collision-free path using A*.
+We condition our motion prior with sparse pelvis keyframes along the path, spaced to maintain the walking speed.
+From the key poses, we solve the trajectories for arm reaching and head to maintain gaze.
+The motion prior generates eight candidates given the above conditions.
+Samples that involve collisions with the scene and anatomical violations are resampled.
+The best sample is kept.
+
+3.3 
+Deformable Hand Simulation
+
+To make manipulation physically consistent with realistic contacts, we introduce a 
+deformable hand model
+: a volumetric finite-element model built under the MANO surface 
+[
+73
+]
+.
+The model starts with the MANO parametrization 
+ and adds deformation modeling based on soft tissue tied to the bones by collagen fibers.
+Since full FEM simulation is expensive, we train a graph network 
+[
+68
+]
+ on FEM solutions to predict skin deformation and contact forces from the hand pose, contact geometry, and skin sliding. See 
+App.
+ 
+F
+ for details.
+
+4 
+FullDexArt-Synth
+
+We use our pipeline to generate a synthetic dataset of interaction trajectories FullDexArt-Synth.
+Given HSSD scenes 
+[
+36
+]
+, we use GPT-6.1 Sol to insert Artiverse 
+[
+30
+]
+ objects into the scenes.
+We select 36 Artiverse object categories, and place 2566 objects in 829 rooms.
+We generate 3950 interactions with
+3369 parts.
+We render RGB, depth and the instance maps for ego- and two exo-centric views
+using two camera models: a regular pinhole camera and simulating Aria glasses 
+[
+21
+]
+ fisheye lens and distortions.
+In total, the dataset spans 6.8 hours of data, with 3.4 hours of articulated object manipulation.
+During the dataset construction, trajectories that fail in simulation are resampled if another good grasp exists in the pool.
+The resulting dataset achieves 95% simulation replayability.
+See 
+App.
+ 
+G
+ for details.
+
+We also support bimanual manipulation such as picking up and unscrewing a bottle cap, and complex grasping behaviors such as picking up a spray bottle and pushing the handle.
+Planning interactions for such episodes is done via interaction schemas triggering custom modules produced by a Claude Opus 5.5 agent.
+This paradigm allows easy extension to other object categories and interactions.
+
+5 
+Experiments
+
+We compare our pipeline against the baselines (
+Sec.
+ 
+5.1
+), ablate its components (
+Sec.
+ 
+5.2
+), train models for downstream tasks on FullDexArt-Synth (
+Sec.
+ 
+5.3
+) and deploy our grasp synthesis on a robot (
+Sec.
+ 
+5.4
+).
+
+Table 2
+: 
+
+We compare FullDexArt against the baselines on ParaHome.
+We report penetration, the percentage of frames with the hand on the part for the kinematic trajectory and after replay in simulation, and the success and trajectory error (TE) of the replay.
+
+Penetration (mm) 
+
+Kinematic (%)
+
+Physics Simulation (%)
+
+Method
+
+Hand–part
+
+Body–part
+
+Hand–scene
+
+Body–scene
+
+Floor
+
+On part 
+
+Success 
+
+On part 
+
+TE 
+
+GT
+
+4.3
+
+4.4
+
+1.4
+
+6.0
+
+18.5
+
+91
+
+38
+
+64
+
+26.8
+
+CoDA 
+[
+69
+]
+
+6.2
+
+6.3
+
+2.4
+
+7.0
+
+18.4
+
+98
+
+19
+
+58
+
+36.4
+
+GPT-6 Astra (low)
+
+2.7
+
+3.1
+
+1.4
+
+6.0
+
+7.4
+
+98
+
+14
+
+51
+
+39.1
+
+GPT-6 Astra (high)
+
+0.3
+
+0.4
+
+0.2
+
+2.4
+
+2.1
+
+100
+
+30
+
+58
+
+31.1
+
+FullDexArt
+
+1.0
+
+1.0
+
+0.0
+
+0.1
+
+1.3
+
+99
+
+87
+
+95
+
+9.5
+
+5.1 
+Pipeline Evaluation
+
+We measure trajectory quality with penetration, contact and simulation metrics (
+Sec.
+ 
+5.1.1
+) and conduct a user study on naturalness (
+Sec.
+ 
+5.1.2
+).
+
+5.1.1 
+Quantitative Analysis
+
+Data.
+ We use a subset of ParaHome 
+[
+37
+]
+ trajectories for evaluation.
+We take interactions from the held-out set (excluding those acting on multiple articulated parts or with moving base), and sample 3 trajectories for each interaction. Since the original ParaHome data is noisy (
+e.g
+.
+, meshes missing important geometric details such as handles, unrealistic jittering of objects), we remove jitter from humans and objects and apply Opus 5.5 to improve the meshes.
+See 
+Sec.
+ 
+H.1
+ for more details.
+
+Baselines.
+ We use CoDA 
+[
+69
+]
+ and GPT-6 Astra as our baselines.
+CoDA is a representative specialized method that learns models for body and each hand.
+At inference time, body and hand models are tightly coupled via joint noise optimization, allowing to generate trajectories that follow a natural human motion distribution.
+CoDA does not consider the scene context and does not output the initial body pose, so we provide it with the first frame of the ground truth trajectory during evaluation.
+GPT-6 Astra is a representative general model.
+It has access to geometry and tools and hence composes grasps and motion analytically.
+We use a minimal prompt and similarly provide the GT body pose from the first frame and the part trajectory as input.
+FullDexArt receives no dense trajectory, only the start and end states as well as an interaction schema as input.
+
+Metrics.
+ Our metrics are divided into two categories: (1) measuring the quality of the synthesized full-body motion with respect to the input part trajectory and the context of the scene, and (2) measuring the quality of the hand-part interaction trajectories replayed in physics-based simulation.
+
+For the first category, we measure average hand-part and body-part collisions against the articulated part in millimeters.
+Hand-scene and body-scene collisions are measured similarly against the rest of the scene.
+Additionally, we measure floor penetration.
+Finally, we measure the percentage of frames where the hand is on the part (
+i.e
+.
+, within 
+ of the part’s surface while the part is moving).
+
+We use SuperDex 
+[
+86
+]
+ for computing simulation-based metrics (see 
+Sec.
+ 
+H.1
+ for details).
+Similarly to the kinematic setup, we measure the percentage of frames with the hand on part.
+We also measure the success of the interaction.
+Interaction counts as a success if its final state is within 90-110% of the ground truth state.
+Finally, we measure 
+trajectory error
+ (TE): the error of the simulated joint state against the ground truth, as a percentage of the range of the ground truth motion, averaged over all timesteps.
+
+Results.
+
+We report evaluation results in 
+Table
+ 
+2
+.
+
+Kinematics and penetration.
+ We find that GPT-6 most commonly places the grasp rigidly on the part (sometimes not well-aligned), and then generates body motion via simple inverse kinematics with some rare simple body shifts to provide clearance.
+This results in significant violations of anatomical constraints.
+GPT-6 (with high reasoning effort) achieves the lowest penetration with the part but that is largely due to the simple motions it generates and the grasps being analytically produced from the geometry.
+FullDexArt scores slightly worse on hand-part and body-part penetration metrics compared to GPT-6 Astra, while improving on scene and floor penetration.
+To more holistically quantify issues with motion naturalness we conduct a user study (
+Sec.
+ 
+5.1.2
+).
+
+Physics simulation.
+ We find our pipeline achieves 87% success in simulation replay as compared to 30% for GPT-6 Astra, 19% for CoDA and 38% for the ground truth (GT).
+Reasoning effort influences GPT-6 results significantly (simulation success of 
+ for low vs 
+ for high).
+We find that GT scores are low in simulation due to the issues with MoCap hand-object alignment.
+The simulation replay success for CoDA is low.
+Hands frequently cannot grasp the part, or end up pushing the part during reaching before grasping is attempted.
+Another artifact inherited from the ground truth is significant jitter of the fingers from the sensor noise in gloves.
+Although our method receives only the start and end state, we find our trajectory error to be lower than CoDA and GPT-6, which both take trajectories as input. See 
+Sec.
+ 
+H.3
+, and the supplementary video for qualitative results.
+
+Runtime.
+ The median runtime of GPT-6 Astra is 
+ and 
+ minutes for low and high reasoning efforts, respectively.
+CoDA takes 
+ minutes.
+The median runtime of our pipeline is 
+ minutes: 14 minutes for grasp synthesis, 34 for body motion, 19 for hand simulation and 3 for data preparation.
+The runtime of our pipeline can be reduced by adjusting search parameters, the reported setting is tuned for the highest quality.
+See 
+Sec.
+ 
+H.2
+ for an extended discussion.
+
+5.1.2 
+User Study
+
+We conduct a user study to evaluate the naturalness of the trajectories.
+We select 12 trajectories from ParaHome, one for each part sampled randomly.
+Users first rank methods by the realism of the full-body motion, and, seeing the hands only, by the grasp quality.
+See 
+Sec.
+ 
+H.4
+ for details.
+
+Results.
+ We collect 14 responses: FullDexArt ranks 1.83 for the body realism and 1.64 for the grasp quality on average, CoDA 2.04 and 2.61, GPT-6 Astra (high) 2.49 and 2.22 and (low) 3.64 and 3.53.
+Overall, FullDexArt is ranked best.
+CoDA also captures realistic body motion but exhibits body-scene and -part collisions.
+While the grasps GPT-6 produces are somewhat plausible kinematically in isolation, they are not well-coordinated with the body.
+
+5.2 
+Ablations
+
+We conduct ablations on the pipeline components for 92 interactions in HSSD scenes with Artiverse objects unless specified otherwise.
+See 
+Sec.
+ 
+H.5
+ for more details.
+
+Articulation awareness
+, 
+i.e
+.
+, the physics score 
+ (
+Eq.
+ 
+1
+) and 
+ (
+Eq.
+ 
+5
+), increases the share of the grasps that drive the part by pushing instead of relying on friction from 17% to 28%.
+Placing the hand on 
+part chords
+ instead of random locations on the part increases the share of valid grasps from 77% to 91%.
+Using our extended taxonomy instead of GRASP increases the share of interactions with valid grasps from 88% to 100%.
+Using our 
+wrist comfort model
+ during search produces grasps where far fewer frames have excess rotation of the wrist (from 10.6% to 0.9%).
+Our 
+pose prior
+ discriminates unregularized key poses (
+i.e
+.
+, 
+ removed) from captured human poses in ParaHome better than DPoser-X 
+[
+52
+]
+ with AUROC of 0.79 compared to 0.58.
+Our 
+motion prior
+ follows the wrist conditions closer than Kimodo 
+[
+72
+]
+, achieving 
+ compared to 
+.
+Finally, 
+simulating the deformable hand
+ with a learned contact model increases the simulation replay success from 36% to 65%.
+
+5.3 
+Downstream Tasks
+
+To show the utility of the FullDexArt-Synth dataset, we train models on two downstream tasks: egocentric pose estimation and hand contact estimation.
+
+Egocentric pose estimation.
+
+Egocentric pose estimation is concerned with estimating the full-body pose given an egocentric video.
+ReViV 
+[
+53
+]
+ estimates full-body and hand poses from 
+ chunks of egocentric videos.
+We fine-tune it on FullDexArt-Synth and evaluate on Aria Digital Twin 
+[
+62
+]
+ which is held-out from training, following the original paper.
+We report the mean joint position error after alignment with a single transformation (GA) and per-frame alignment (PA).
+We find that fine-tuning on our synthetic data reduces GA from 
+ to 
+ and PA from 
+ to 
+.
+
+Hand contact estimation.
+
+Hand contact estimation is concerned with predicting which regions of the hand are in contact with an object.
+HACO 
+[
+35
+]
+ predicts dense contacts on vertices of the MANO hand mesh from an image.
+We fine-tune it on FullDexArt-Synth and evaluate on a held-out OpenTouch dataset 
+[
+81
+]
+.
+OpenTouch includes egocentric videos from Aria glasses 
+[
+21
+]
+ and full-hand contact captured from gloves.
+We map the predicted per-vertex contact onto the pressure sensors of the glove and measure the area under the ROC curve (AUROC), representing how well the predicted contact probabilities separate the sensors in contact from the ones that are not, as well as F1 score of the predicted contact vertices.
+We find that fine-tuning on our synthetic data improves the AUROC from 
+ to 
+ and the vertex F1 from 
+ to 
+.
+
+5.4 
+Robotic Grasping Deployment Demonstration
+
+We demonstrate the application of our pipeline adapted to a robot platform.
+We experiment with a setup of two YAM arms with parallel grippers.
+Starting from scanning the tabletop scene, we use Claude Opus 5.5 to reconstruct the objects aligned to the scan with high-quality meshes and articulation parameters.
+We adapt our pipeline to the new end effectors (
+e.g
+.
+, pad area, maximum span, etc.) as well as the kinematics of the robot arms replacing the human body (
+e.g
+.
+, wrist comfort replaced by IK cost, etc.).
+Given a high-level plan produced by Claude Opus 5.5 that includes the order and states of interactions (
+i.e
+.
+, an interaction schema),
+our pipeline synthesizes a manipulation trajectory in MuJoCo 
+[
+87
+]
+.
+The trajectory is then executed on the robot platform in real world: robot opens the door, picks up and transfers the bottle to the other gripper, puts it into the cabinet and closes the cabinet (
+Figure
+ 
+3
+).
+We find that our pipeline can be adapted to various end effectors and, given a high-level plan produced by an agent, is capable of producing more complex, bimanual, multi-stage interactions. Sim2real transfer is enabled via our physics-based grasp synthesis and high quality of reconstructed meshes.
+
+Figure 3
+: 
+
+Given a digital twin of the scene and high-level plan from a VLM agent, we adapt our grasp synthesis to the robot’s parallel gripper and use motion planning to generate the arm motion.
+The demo shows complex interactions – bimanual, multi-step, and multi-object manipulation.
+
+6 
+Conclusion
+
+In this work, we introduced FullDexArt – a pipeline for full-body dexterous manipulation of articulated objects.
+Our pipeline leverages a taxonomy of human grasps, an articulation-aware affordance field and a wrist comfort model for the grasp search, pose and motion priors for the body motion, and deformable hand simulation for realistic hand-object contacts and force-driven motion.
+Our experiments show that our method achieves better success of replaying the motion in simulation.
+Using our pipeline, we generate a synthetic dataset FullDexArt-Synth and showcase its utility for the downstream applications.
+
+Limitations and future work.
+
+Both grasp search and body trajectory synthesis are time-consuming and while we inject body-awareness during the grasp search, occasionally the grasps end up being unnatural.
+We believe that both can be solved via tighter coupling of body and hand synthesis.
+Relying on the grasp taxonomy helps us to restrict the search space, but does not cover all the possible grasps.
+Even within the supported grasps, there is hand shape variation which is not yet modeled.
+Moreover, the current pipeline admits a limited amount of in-hand motion, contact slipping and hand adjustment as the part moves.
+Finally, support for categories (
+i.e
+.
+, specifying interaction schemas) happens completely offline and the interactions follow the same simple recipe of approaching and manipulating the object; producing more complex, multi-step interactions (e.g., as in our robot demo) with agentic components is left to future work.
+
+Acknowledgments
+
+This work was funded in part by a CIFAR AI Chair, a Canada Research Chair, and NSERC Discovery grants, ICS School at UC Irvine, and enabled by support from the Digital Research Alliance of Canada.
+We thank Ivan Tam and Arya Faghihy for helpful discussions.
+
+References
+
+[1]
+
+João Pedro Araújo, Jiaman Li, Karthik Vetrivel, Rishi Agarwal, Jiajun Wu, Deepak Gopinath, Alexander William Clegg, and C. Karen Liu.
+
+CIRCLE: Capture in rich contextual environments.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2023.
+
+[2]
+
+Michael A. Arbib, Thea Iberall, and Damian Lyons.
+
+Coordinated control programs for movements of the hand.
+
+In 
+Hand Function and the Neocortex
+. Springer Verlag, 1985.
+
+[3]
+
+Prithviraj Banerjee, Sindi Shkodrani, Pierre Moulon, Shreyas Hampali, Shangchen Han, Fan Zhang, Linguang Zhang, Jade Fountain, Edward Miller, Selen Basol, Richard Newcombe, Robert Wang, Jakob Julian Engel, and Tomas Hodan.
+
+HOT3D: Hand and object tracking in 3D from egocentric multi-view videos.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2025.
+
+[4]
+
+Allan Barrea, Benoit P. Delhaye, Philippe Lefèvre, and Jean-Louis Thonnard.
+
+Perception of partial slips under tangential loading of the fingertip.
+
+Scientific Reports
+, 2018.
+
+[5]
+
+Blender Online Community.
+
+Blender – a 3D modelling and rendering package.
+
+https://www.blender.org
+, 2026.
+
+[6]
+
+Bones Studio.
+
+BONES-SEED.
+
+Hugging Face dataset, 
+https://huggingface.co/datasets/bones-studio/seed
+, 2026.
+
+Motion data by Bones Studio.
+
+[7]
+
+J. Bonet and A. J. Burton.
+
+A simple average nodal pressure tetrahedral element for incompressible and nearly incompressible dynamic explicit applications.
+
+Communications in Numerical Methods in Engineering
+, 1998.
+
+[8]
+
+Samarth Brahmbhatt, Cusuh Ham, Charles C. Kemp, and James Hays.
+
+ContactDB: Analyzing and predicting grasp contact via thermal imaging.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2019.
+
+[9]
+
+Jona Braun, Sammy Christen, Muhammed Kocabas, Emre Aksan, and Otmar Hilliges.
+
+Physically plausible full-body hand-object interaction synthesis.
+
+In 
+International Conference on 3D Vision (3DV)
+, 2024.
+
+[10]
+
+Yu-Wei Chao, Wei Yang, Yu Xiang, Pavlo Molchanov, Ankur Handa, Jonathan Tremblay, Yashraj S Narang, Karl Van Wyk, Umar Iqbal, Stan Birchfield, et al.
+
+DexYCB: A benchmark for capturing hand grasping of objects.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2021.
+
+[11]
+
+Jiayi Chen, Yubin Ke, Lin Peng, and He Wang.
+
+Dexonomy: Synthesizing all dexterous grasp types in a grasp taxonomy.
+
+In 
+Robotics: Science and Systems (RSS)
+, 2025.
+
+[12]
+
+Xuxin Cheng, Yandong Ji, Junming Chen, Ruihan Yang, Ge Yang, and Xiaolong Wang.
+
+Expressive whole-body control for humanoid robots.
+
+In 
+Robotics: Science and Systems (RSS)
+, 2024.
+
+[13]
+
+Woojin Cho, Jihyun Lee, Minjae Yi, Minje Kim, Taeyun Woo, Donghwan Kim, Taewook Ha, Hyokeun Lee, Je-Hwan Ryu, Woontack Woo, et al.
+
+Dense hand-object (HO) GraspNet with full grasping taxonomy and dynamics.
+
+In 
+European Conference on Computer Vision (ECCV)
+, 2024.
+
+[14]
+
+Mark R Cutkosky.
+
+On grasp choice, grasp models, and the design of hands for manufacturing tasks.
+
+IEEE Transactions on Robotics and Automation
+, 5(3):269–279, 1989.
+
+[15]
+
+Jérémy Dallard, Xavier Merlhiot, Noémie Petitjean, and Sonia Duprey.
+
+MRI-based experimentations of fingertip flat compression: Geometrical measurements and finite element inverse simulations to investigate material property parameters.
+
+Journal of Biomechanics
+, 2018.
+
+[16]
+
+Paolo de Leva.
+
+Adjustments to Zatsiorsky-Seluyanov’s segment inertia parameters.
+
+Journal of Biomechanics
+, 1996.
+
+[17]
+
+Benoît P. Delhaye, Philippe Lefèvre, and Jean-Louis Thonnard.
+
+Dynamics of fingertip contact during the onset of tangential slip.
+
+Journal of the Royal Society Interface
+, 2014.
+
+[18]
+
+Christian Diller and Angela Dai.
+
+CG-HOI: Contact-guided 3D human-object interaction generation.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2024.
+
+[19]
+
+Conor Durkan, Artur Bekasov, Iain Murray, and George Papamakarios.
+
+Neural spline flows.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+, 2019.
+
+[20]
+
+Brygida M. Dzidek, Michael J. Adams, James W. Andrews, Zhibing Zhang, and Simon A. Johnson.
+
+Contact mechanics of the human finger pad under compressive loads.
+
+Journal of the Royal Society Interface
+, 2017.
+
+[21]
+
+Jakob Engel, Kiran Somasundaram, et al.
+
+Project Aria: A new tool for egocentric multi-modal AI research.
+
+arXiv preprint arXiv:2308.13561
+, 2023.
+
+[22]
+
+Zicong Fan, Omid Taheri, Dimitrios Tzionas, Muhammed Kocabas, Manuel Kaufmann, Michael J. Black, and Otmar Hilliges.
+
+ARCTIC: A dataset for dexterous bimanual hand-object manipulation.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2023.
+
+[23]
+
+Thomas Feix, Javier Romero, Heinz-Bodo Schmiedmayer, Aaron M Dollar, and Danica Kragic.
+
+The GRASP taxonomy of human grasp types.
+
+IEEE Transactions on Human-Machine Systems
+, 2016.
+
+[24]
+
+Carlo Ferrari and John Canny.
+
+Planning optimal grasps.
+
+In 
+IEEE International Conference on Robotics and Automation (ICRA)
+, 1992.
+
+[25]
+
+Rao Fu, Dingxi Zhang, Alex Jiang, Wanjia Fu, Austin Funk, Daniel Ritchie, and Srinath Sridhar.
+
+GigaHands: A massive annotated dataset of bimanual hand activities.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2025.
+
+[26]
+
+Kristen Grauman, Andrew Westbury, Lorenzo Torresani, Kris Kitani, Jitendra Malik, Triantafyllos Afouras, Kumar Ashutosh, Vijay Baiyya, Siddhant Bansal, Bikram Boote, et al.
+
+Ego-Exo4D: Understanding skilled human activity from first- and third-person perspectives.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2024.
+
+[27]
+
+Zihao Huang, Tianqi Liu, Zhaoxi Chen, Shaocong Xu, Saining Zhang, Lixing Xiao, Zhiguo Cao, Wei Li, Hao Zhao, and Ziwei Liu.
+
+ArtHOI: Articulated human-object interaction synthesis by 4D reconstruction from video priors.
+
+IEEE Transactions on Pattern Analysis and Machine Intelligence (TPAMI)
+, 2026.
+
+[28]
+
+Thea Iberall.
+
+The nature of human prehension: Three dextrous hands in one.
+
+In 
+IEEE International Conference on Robotics and Automation
+, pages 396–401, 1987a.
+
+[29]
+
+Thea Iberall.
+
+Grasp planning from human prehension.
+
+In 
+International Joint Conference on Artificial Intelligence (IJCAI)
+, 1987b.
+
+[30]
+
+Denys Iliash, Jiayi Liu, Egor Fokin, Qirui Wu, Ali Mahdavi-Amiri, Manolis Savva, and Angel X Chang.
+
+Artiverse: A diverse and physically grounded dataset for articulated objects.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2026.
+
+[31]
+
+Alec Jacobson, Ladislav Kavan, and Olga Sorkine-Hornung.
+
+Robust inside-outside segmentation using generalized winding numbers.
+
+ACM Transactions on Graphics
+, 2013.
+
+[32]
+
+Juntao Jian, Xiuping Liu, Manyi Li, Ruizhen Hu, and Jian Liu.
+
+AffordPose: A large-scale dataset of hand-object interactions with affordance-driven hand pose.
+
+In 
+IEEE/CVF International Conference on Computer Vision (ICCV)
+, 2023.
+
+[33]
+
+Hanwen Jiang, Shaowei Liu, Jiashun Wang, and Xiaolong Wang.
+
+Hand-object contact consistency reasoning for human grasps generation.
+
+In 
+IEEE/CVF International Conference on Computer Vision (ICCV)
+, 2021.
+
+[34]
+
+Nan Jiang, Zhiyuan Zhang, Hongjie Li, Xiaoxuan Ma, Zan Wang, Yixin Chen, Tengyu Liu, Yixin Zhu, and Siyuan Huang.
+
+Scaling up dynamic human-scene interaction modeling.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2024.
+
+[35]
+
+Daniel Sungho Jung and Kyoung Mu Lee.
+
+Learning dense hand contact estimation from imbalanced data.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+, 2025.
+
+[36]
+
+Mukul Khanna, Yongsen Mao, Hanxiao Jiang, Sanjay Haresh, Brennan Shacklett, Dhruv Batra, Alexander Clegg, Eric Undersander, Angel X Chang, and Manolis Savva.
+
+Habitat Synthetic Scenes Dataset (HSSD-200): An analysis of 3D scene scale and realism tradeoffs for ObjectGoal navigation.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2024.
+
+[37]
+
+Jeonghwan Kim, Jisoo Kim, Jeonghyeon Na, and Hanbyul Joo.
+
+ParaHome: Parameterizing everyday home activities towards 3D generative modeling of human-object interactions.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2025.
+
+[38]
+
+Diederik P. Kingma and Jimmy Ba.
+
+Adam: A method for stochastic optimization.
+
+In 
+International Conference on Learning Representations (ICLR)
+, 2015.
+
+[39]
+
+Taein Kwon, Bugra Tekin, Jan Stühmer, Federica Bogo, and Marc Pollefeys.
+
+H2O: Two hands manipulating objects for first person interaction recognition.
+
+In 
+IEEE/CVF International Conference on Computer Vision (ICCV)
+, 2021.
+
+[40]
+
+Junha Lee, Eunha Park, and Minsu Cho.
+
+DextER: Language-driven dexterous grasp generation with embodied reasoning.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2026.
+
+[41]
+
+Rosario Leonardi, Francesco Ragusa, Daniele Materia, Alessandro Passanisi, James Fort, Jakob Engel, and Giovanni Maria Farinella.
+
+EgoInteract: Synthetic egocentric videos generation for interaction understanding and anticipation.
+
+arXiv preprint arXiv:2605.18214
+, 2026.
+
+[42]
+
+Jiaman Li, Jiajun Wu, and C. Karen Liu.
+
+Object motion guided human motion synthesis.
+
+ACM Transactions on Graphics (TOG)
+, 2023.
+
+[43]
+
+Minchen Li, Zachary Ferguson, Teseo Schneider, Timothy Langlois, Denis Zorin, Daniele Panozzo, Chenfanfu Jiang, and Danny M. Kaufman.
+
+Incremental potential contact: Intersection- and inversion-free, large-deformation dynamics.
+
+ACM Transactions on Graphics (TOG)
+, 2020.
+
+[44]
+
+Yuwei Li, Longwen Zhang, Zesong Qiu, Yingwenqi Jiang, Nianyi Li, Yuexin Ma, Yuyao Zhang, Lan Xu, and Jingyi Yu.
+
+NIMBLE: A non-rigid hand model with bones and muscles.
+
+ACM Transactions on Graphics (TOG)
+, 2022.
+
+[45]
+
+Leo Lin, Shivansh Patel, Jay Moon, Svetlana Lazebnik, and Unnat Jain.
+
+CRAFT: A tendon-driven hand with hybrid hard-soft compliance.
+
+arXiv preprint arXiv:2603.12120
+, 2026.
+
+[46]
+
+Jia Liu, Fangxiaoyu Feng, Yuzuko C Nakamura, and Nancy S Pollard.
+
+A taxonomy of everyday grasps in action.
+
+In 
+IEEE-RAS International Conference on Humanoid Robots
+, 2014.
+
+[47]
+
+Shaowei Liu, Yang Zhou, Jimei Yang, Saurabh Gupta, and Shenlong Wang.
+
+ContactGen: Generative contact modeling for grasp generation.
+
+In 
+IEEE/CVF International Conference on Computer Vision (ICCV)
+, 2023.
+
+[48]
+
+Tengyu Liu, Zeyu Liu, Ziyuan Jiao, Yixin Zhu, and Song-Chun Zhu.
+
+Synthesizing diverse and physically stable grasps with arbitrary hand structures using differentiable force closure estimator.
+
+IEEE Robotics and Automation Letters (RA-L)
+, 2022a.
+
+[49]
+
+Yunze Liu, Yun Liu, Che Jiang, Kangbo Lyu, Weikang Wan, Hao Shen, Boqiang Liang, Zhoujie Fu, He Wang, and Li Yi.
+
+HOI4D: A 4D egocentric dataset for category-level human-object interaction.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2022b.
+
+[50]
+
+Edith Llontop and Kalyan Vadrevu.
+
+NVIDIA Isaac GR00T N1.7: Open reasoning VLA model for humanoid robots.
+
+Hugging Face blog, 
+https://huggingface.co/blog/nvidia/gr00t-n1-7
+, 2026.
+
+[51]
+
+Ilya Loshchilov and Frank Hutter.
+
+Decoupled weight decay regularization.
+
+In 
+International Conference on Learning Representations (ICLR)
+, 2019.
+
+[52]
+
+Junzhe Lu, Jing Lin, Hongkun Dou, Ailing Zeng, Yue Deng, Xian Liu, Zhongang Cai, Lei Yang, Yulun Zhang, Haoqian Wang, et al.
+
+DPoser-X: Diffusion model as robust 3D whole-body human pose prior.
+
+In 
+IEEE/CVF International Conference on Computer Vision (ICCV)
+, 2025.
+
+[53]
+
+Xiaozhong Lyu, Gen Li, Zhiyin Qian, Xucong Zhang, Marc Pollefeys, and Siyu Tang.
+
+ReViV: Reconstructing the viewer and the view in 4D from monocular egocentric video.
+
+In 
+European Conference on Computer Vision (ECCV)
+, 2026.
+
+[54]
+
+Lingni Ma, Yuting Ye, Fangzhou Hong, Vladimir Guzov, Yifeng Jiang, Rowan Postyeni, Luis Pesqueira, Alexander Gamino, Vijay Baiyya, Hyo Jin Kim, Kevin Bailey, David S. Fosas, C. Karen Liu, Ziwei Liu, Jakob Engel, Renzo De Nardi, and Richard Newcombe.
+
+Nymeria: A massive collection of multimodal egocentric daily motion in the wild.
+
+In 
+European Conference on Computer Vision (ECCV)
+, 2024.
+
+[55]
+
+Naureen Mahmood, Nima Ghorbani, Nikolaus F. Troje, Gerard Pons-Moll, and Michael J. Black.
+
+AMASS: Archive of motion capture as surface shapes.
+
+In 
+IEEE/CVF International Conference on Computer Vision (ICCV)
+, 2019.
+
+[56]
+
+Kaichun Mo, Leonidas Guibas, Mustafa Mukadam, Abhinav Gupta, and Shubham Tulsiani.
+
+Where2Act: From pixels to actions for articulated 3D objects.
+
+In 
+IEEE/CVF International Conference on Computer Vision (ICCV)
+, 2021.
+
+[57]
+
+Gyeongsik Moon, Takaaki Shiratori, and Kyoung Mu Lee.
+
+DeepHandMesh: A weakly-supervised deep encoder-decoder framework for high-fidelity hand mesh modeling.
+
+In 
+European Conference on Computer Vision (ECCV)
+, 2020.
+
+[58]
+
+John R Napier.
+
+The prehensile movements of the human hand.
+
+The Journal of Bone & Joint Surgery British Volume
+, 38(4):902–913, 1956.
+
+[59]
+
+Soroush Nasiriany, Sepehr Nasiriany, Abhiram Maddukuri, and Yuke Zhu.
+
+RoboCasa365: A large-scale simulation framework for training and benchmarking generalist robots.
+
+In 
+International Conference on Learning Representations (ICLR)
+, 2026.
+
+[60]
+
+Van-Duc Nguyen.
+
+Constructing force-closure grasps.
+
+The International Journal of Robotics Research
+, 1988.
+
+[61]
+
+NVIDIA Corporation.
+
+DLSS 4: Transforming Real-Time Graphics with AI.
+
+https://research.nvidia.com/labs/adlr/DLSS4/
+, 2025.
+
+Technical Report.
+
+[62]
+
+Xiaqing Pan, Nicholas Charron, Yongqian Yang, Scott Peters, Thomas Whelan, Chen Kong, Omkar Parkhi, Richard Newcombe, and Yuheng Carl Ren.
+
+Aria Digital Twin: A new benchmark dataset for egocentric 3D machine perception.
+
+In 
+IEEE/CVF International Conference on Computer Vision (ICCV)
+, 2023.
+
+[63]
+
+George Papamakarios, Theo Pavlakou, and Iain Murray.
+
+Masked autoregressive flow for density estimation.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+, 2017.
+
+[64]
+
+Georgios Pavlakos, Vasileios Choutas, Nima Ghorbani, Timo Bolkart, Ahmed AA Osman, Dimitrios Tzionas, and Michael J Black.
+
+Expressive body capture: 3D hands, face, and body from a single image.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2019.
+
+[65]
+
+Dianne T. V. Pawluk and Robert D. Howe.
+
+Dynamic contact of the human fingerpad against a flat surface.
+
+Journal of Biomechanical Engineering
+, 1999.
+
+[66]
+
+Weikun Peng, Denys Iliash, and Manolis Savva.
+
+EgoFun3D: Modeling interactive objects from egocentric videos using function templates.
+
+arXiv preprint arXiv:2604.11038
+, 2026.
+
+[67]
+
+Xue Bin Peng, Pieter Abbeel, Sergey Levine, and Michiel Van de Panne.
+
+DeepMimic: Example-guided deep reinforcement learning of physics-based character skills.
+
+ACM Transactions on Graphics (TOG)
+, 2018.
+
+[68]
+
+Tobias Pfaff, Meire Fortunato, Alvaro Sanchez-Gonzalez, and Peter Battaglia.
+
+Learning mesh-based simulation with graph networks.
+
+In 
+International Conference on Learning Representations (ICLR)
+, 2021.
+
+[69]
+
+Huaijin Pi, Zhi Cen, Zhiyang Dou, and Taku Komura.
+
+CoDA: Coordinated diffusion noise optimization for whole-body manipulation of articulated objects.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+, 2025.
+
+[70]
+
+Polycam Inc.
+
+Polycam: 3D capture and scanning.
+
+https://poly.cam
+, 2026.
+
+[71]
+
+Mario Prats, Pedro J. Sanz, and Angel P. del Pobil.
+
+Task-oriented grasping using hand preshapes and task frames.
+
+In 
+IEEE International Conference on Robotics and Automation (ICRA)
+, 2007.
+
+[72]
+
+Davis Rempe, Mathis Petrovich, Ye Yuan, Haotian Zhang, Xue Bin Peng, Yifeng Jiang, Tingwu Wang, Umar Iqbal, David Minor, Michael de Ruyter, et al.
+
+Kimodo: Scaling controllable human motion generation.
+
+arXiv preprint arXiv:2603.15546
+, 2026.
+
+[73]
+
+Javier Romero, Dimitrios Tzionas, and Michael J. Black.
+
+Embodied hands: Modeling and capturing hands and bodies together.
+
+ACM Transactions on Graphics (TOG)
+, 2017.
+
+[74]
+
+D. A. Rosenbaum, F. Marchak, H. J. Barnes, J. Vaughan, J. D. Slotta, and M. J. Jorgensen.
+
+Constraints for action selection: Overhand versus underhand grips.
+
+In 
+Attention and Performance XIII: Motor Representation and Control
+. Lawrence Erlbaum Associates, 1990.
+
+[75]
+
+G. Schlesinger.
+
+Der mechanische Aufbau der künstlichen Glieder.
+
+In 
+Ersatzglieder und Arbeitshilfen: Für Kriegsbeschädigte und Unfallverletzte
+, pages 321–661. Springer Berlin Heidelberg, 1919.
+
+[76]
+
+Johannes L. Schönberger and Jan-Michael Frahm.
+
+Structure-from-motion revisited.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2016.
+
+[77]
+
+Elaine R. Serina, C. D. Mote, and David Rempel.
+
+Force response of the fingertip pulp to repeated compression: Effects of loading rate, loading angle and anthropometry.
+
+Journal of Biomechanics
+, 1997.
+
+[78]
+
+Hang Si.
+
+TetGen, a Delaunay-based quality tetrahedral mesh generator.
+
+ACM Transactions on Mathematical Software
+, 2015.
+
+[79]
+
+Breannan Smith, Fernando de Goes, and Theodore Kim.
+
+Stable Neo-Hookean flesh simulation.
+
+ACM Transactions on Graphics (TOG)
+, 2018.
+
+[80]
+
+Yuchen Song, Aditya Mittal, and Unnat Jain.
+
+Learning beyond what humans can demonstrate.
+
+In 
+Conference on Robot Learning (CoRL)
+, 2026.
+
+[81]
+
+Yuxin Ray Song, Jinzhou Li, Rao Fu, Devin Murphy, Kaichen Zhou, Rishi Shiv, Yaqi Li, Haoyu Xiong, Crystal Elaine Owens, Yilun Du, et al.
+
+OpenTouch: Bringing full-hand touch to real-world interaction.
+
+arXiv preprint arXiv:2512.16842
+, 2025.
+
+[82]
+
+Omid Taheri, Nima Ghorbani, Michael J. Black, and Dimitrios Tzionas.
+
+GRAB: A dataset of whole-body human grasping of objects.
+
+In 
+European Conference on Computer Vision (ECCV)
+, 2020.
+
+[83]
+
+Omid Taheri, Vasileios Choutas, Michael J Black, and Dimitrios Tzionas.
+
+GOAL: Generating 4D whole-body motion for hand-object grasping.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2022.
+
+[84]
+
+Purva Tendulkar, Dídac Surís, and Carl Vondrick.
+
+FLEX: Full-body grasping without full-body grasps.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2023.
+
+[85]
+
+Joachim Tesch, Giorgio Becherini, Prerana Achar, Anastasios Yiannakidis, Muhammed Kocabas, Priyanka Patel, and Michael J. Black.
+
+BEDLAM2.0: Synthetic humans and cameras in motion.
+
+In 
+Advances in Neural Information Processing Systems, Datasets and Benchmarks Track
+, 2025.
+
+[86]
+
+The Project SuperDex Team.
+
+Project SuperDex: A Unified Platform for Dexterous Manipulation Research.
+
+https://github.com/facebookresearch/project_superdex
+, 2026.
+
+[87]
+
+Emanuel Todorov, Tom Erez, and Yuval Tassa.
+
+MuJoCo: A physics engine for model-based control.
+
+In 
+IEEE/RSJ International Conference on Intelligent Robots and Systems
+, 2012.
+
+[88]
+
+Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N Gomez, Łukasz Kaiser, and Illia Polosukhin.
+
+Attention is all you need.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+, 2017.
+
+[89]
+
+Bohan Wang, George Matcuk, and Jernej Barbič.
+
+Hand modeling and simulation using stabilized magnetic resonance imaging.
+
+ACM Transactions on Graphics (TOG)
+, 2019.
+
+[90]
+
+Ruicheng Wang, Jialiang Zhang, Jiayi Chen, Yinzhen Xu, Puhao Li, Tengyu Liu, and He Wang.
+
+DexGraspNet: A large-scale robotic dexterous grasp dataset for general objects based on simulation.
+
+In 
+IEEE International Conference on Robotics and Automation (ICRA)
+, 2023.
+
+[91]
+
+John Z. Wu, Ren G. Dong, W. Paul Smutz, and Subhash Rakheja.
+
+Dynamic interaction between a fingerpad and a flat surface: Experiments and analysis.
+
+Medical Engineering & Physics
+, 2003.
+
+[92]
+
+Yan Wu, Jiahao Wang, Yan Zhang, Siwei Zhang, Otmar Hilliges, Fisher Yu, and Siyu Tang.
+
+SAGA: Stochastic whole-body grasping with contact.
+
+In 
+European Conference on Computer Vision (ECCV)
+, 2022.
+
+[93]
+
+Yiming Xie, Varun Jampani, Lei Zhong, Deqing Sun, and Huaizu Jiang.
+
+OmniControl: Control any joint at any time for human motion generation.
+
+In 
+International Conference on Learning Representations (ICLR)
+, 2024.
+
+[94]
+
+Sirui Xu, Zhengyuan Li, Yu-Xiong Wang, and Liang-Yan Gui.
+
+InterDiff: Generating 3D human-object interactions with physics-informed diffusion.
+
+In 
+IEEE/CVF International Conference on Computer Vision (ICCV)
+, 2023.
+
+[95]
+
+Sirui Xu, Dongting Li, Yucheng Zhang, Xiyan Xu, Qi Long, Ziyin Wang, Yunzhi Lu, Shuchang Dong, Hezi Jiang, Akshat Gupta, et al.
+
+InterAct: Advancing large-scale versatile 3D human-object interaction generation.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2025.
+
+[96]
+
+Lixin Yang, Kailin Li, Xinyu Zhan, Fei Wu, Anran Xu, Liu Liu, and Cewu Lu.
+
+OakInk: A large-scale knowledge repository for understanding hand-object interaction.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2022.
+
+[97]
+
+Yang Yang, Tengyu Liu, Puhao Li, Zeyuan Chen, Yuyang Li, Xingwan Wang, Yingying Wu, Zhaopeng Cui, and Siyuan Huang.
+
+ArtManip: Category-level articulated in-hand manipulation.
+
+In 
+Conference on Robot Learning (CoRL)
+, 2026.
+
+[98]
+
+Zhao-Heng Yin, Guanya Shi, Pieter Abbeel, and C Karen Liu.
+
+Mana: Dexterous manipulation of articulated tools.
+
+arXiv preprint arXiv:2606.13677
+, 2026.
+
+[99]
+
+Hui Zhang, Sammy Christen, Zicong Fan, Luocheng Zheng, Jemin Hwangbo, Jie Song, and Otmar Hilliges.
+
+ArtiGrasp: Physically plausible synthesis of bi-manual dexterous grasping and articulation.
+
+In 
+International Conference on 3D Vision (3DV)
+, 2024.
+
+[100]
+
+Jinglei Zhang, Jiankang Deng, Chao Ma, and Rolandos Alexandros Potamias.
+
+HaWoR: World-space hand motion reconstruction from egocentric videos.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2025a.
+
+[101]
+
+Jiajun Zhang, Yuxiang Zhang, Liang An, Mengcheng Li, Hongwen Zhang, Zonghai Hu, and Yebin Liu.
+
+ManiDext: Hand-object manipulation synthesis via continuous correspondence embeddings and residual-guided diffusion.
+
+IEEE Transactions on Pattern Analysis and Machine Intelligence (TPAMI)
+, 2025b.
+
+[102]
+
+Wanyue Zhang, Rishabh Dabral, Vladislav Golyanik, Vasileios Choutas, Eduardo Alvarado, Thabo Beeler, Marc Habermann, and Christian Theobalt.
+
+BimArt: A unified approach for the synthesis of 3D bimanual interaction with articulated objects.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2025c.
+
+[103]
+
+Xiaohan Zhang, Bharat Lal Bhatnagar, Sebastian Starke, Ilya Petrov, Vladimir Guzov, Helisa Dhamo, Eduardo Pérez-Pellitero, and Gerard Pons-Moll.
+
+FORCE: Physics-aware human-object interaction.
+
+In 
+International Conference on 3D Vision (3DV)
+, 2025d.
+
+[104]
+
+Xiaohan Zhang, Sebastian Starke, Alexander Winkler, Federica Bogo, Samir Aroudj, and Yuting Ye.
+
+GIRAF: Towards generalizable human interactions with articulated objects.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition Workshops (CVPRW)
+, 2026.
+
+[105]
+
+Juntian Zheng, Qingyuan Zheng, Lixing Fang, Yun Liu, and Li Yi.
+
+CAMS: Canonicalized manipulation spaces for category-level functional hand-object manipulation synthesis.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2023.
+
+[106]
+
+Mianlun Zheng, Bohan Wang, Jingtao Huang, and Jernej Barbič.
+
+Simulation of hand anatomy using medical imaging.
+
+ACM Transactions on Graphics (TOG)
+, 2022.
+
+Appendix (Table of Contents)
+
+Appendix
+
+In the appendix, we provide additional background on grasps and prior work (
+App.
+ 
+A
+), and describe our grasp representation and taxonomy (
+App.
+ 
+B
+).
+We also provide details on our methodology
+(affordance field in 
+App.
+ 
+C
+, grasp synthesis in 
+App.
+ 
+D
+, body motion synthesis in 
+App.
+ 
+E
+, and deformable hand model in
+
+App.
+ 
+F
+),
+dataset statistics (
+App.
+ 
+G
+),
+experimental details (
+App.
+ 
+H
+), additional experiments (
+App.
+ 
+I
+), and our annotation interfaces (
+App.
+ 
+J
+).
+
+Notation.
+ In this supplement, we provide details of various energy terms (typically denoted by 
+) and loss formulations. We provide a summary of commonly used symbols below.
+
+normal at point 
+
+angle between 
+ and 
+
+the positive part of 
+
+the L2 norm of 
+
+During optimization, we use the hinge loss or the squared hinge loss to penalize violation of inequalities (
+e.g
+.
+ loss of 
+ for upper bounding 
+). The squared hinge loss (
+e.g
+.
+ 
+) provides a smoother, differentiable objective that is more well suited for use with gradient-based optimizers such as AdamW.
+We use regular squared error loss for equality constraints (
+e.g
+.
+ 
+ for optimizing 
+).
+
+Appendix A 
+Background and Prior Work
+
+A.1 
+Prior Datasets Analysis
+
+ARCTIC is better due to specifics of object capturing (e.g., tabletop setup).
+While TRUMANS is also captured in occlusion-free scenes, the objects in real world during capture do not match the models in released scenes, which is indicated by low on part percentage.
+We find that ParaHome meshes are low quality.
+After applying agentic remeshing, metrics remain similar, while allowing to serve as a higher quality ground truth geometry for the baselines.
+
+A.2 
+Grasp modeling
+
+There is a rich body of work on taxonomizing grasps 
+[
+75
+, 
+58
+, 
+14
+]
+.
+The GRASP taxonomy 
+[
+23
+]
+ compiles the prior taxonomies in the shared hierarchy, as it is the most complete to date, we initialize our taxonomy from it.
+Alongside taxonomies, some works concentrated on grasp abstraction.
+For instance, using virtual fingers 
+[
+2
+]
+ and oppositions between them 
+[
+28
+]
+ to characterize commonalities in constructing the grasps.
+Our work adapts these concepts and shows that they are sufficiently powerful to be incorporated in analytical grasp synthesis.
+
+Appendix B 
+Representation Details
+
+Our pipeline relies on a taxonomy of and structural abstractions of grasps to constrain the search and optimization space, similar to Dexonomy 
+[
+11
+]
+.
+In particular, we follow the categorization of the grasps and the structural elements identified by the prior work, instantiating them computationally as 
+grasp templates
+.
+We 
+expand the taxonomy
+ with grasps commonly observed in egocentric videos but missing from prior taxonomies.
+Finally, we specify the grasps admissible for each interaction in 
+interaction schema
+.
+
+Grasps.
+
+To model grasps we use the concept of 
+virtual fingers
+ 
+[
+2
+]
+: parts of the hand (e.g., phalanx, regions of the palm) that act together as a unit by applying force in the same direction.
+We differentiate between 
+prehensile
+ and 
+non-prehensile
+ hand configurations.
+
+Prehensile
+ grasps seizes the object stably within the hand 
+[
+58
+]
+.
+In contrast,
+
+non-prehensile
+ hand configurations act on the object via pushing or pulling without grasping.
+The basic building blocks of prehensile grasps are 
+oppositions
+ 
+[
+28
+]
+ – pairs of virtual fingers opposed to each other.
+This requires contact points on the surface of the object to be antipodal, 
+i.e
+.
+, the line between contacts lies within the friction cones 
+[
+60
+]
+.
+Non-prehensile configurations do not feature oppositions as they do not require seizing the object.
+
+Figure 4
+: 
+Grasp template.
+ We use a grasp template 
+ to represent grasps. Each grasp template 
+ specifies the hand shape 
+, primitive shape 
+, a configuration space of the grasp 
+ (specifying how the grasp accommodate shape and size variations in the part being grasp), taxonomic metadata 
+, and annotations describing the semantics of the grasp: contact geometry 
+, virtual finger assignments 
+, and oppositions 
+.
+Note that for non-prehensile hand configurations, there are no oppositions of virtual fingers.
+
+Grasp templates.
+
+We represent hand configurations computationally as 
+grasp templates
+, consisting of a hand shape 
+, primitive shape 
+, a configuration space of the grasp 
+, taxonomic metadata 
+, and annotations describing the semantics of the grasp: contact geometry 
+, virtual finger assignments 
+, and oppositions 
+:
+
+We instantiate 
+ with a MANO 
+[
+73
+]
+ hand shape.
+Other hand shapes such as a dexterous robot hands or parallel grippers can be used instead (
+Sec.
+ 
+5.4
+).
+Additionally, we provide grasp templates retargeted to CRAFT 
+[
+45
+]
+ hand.
+
+Following the common practice of defining the grasps against the primitives 
+[
+23
+]
+, we define a primitive 
+.
+Our primitives are parametric, which allows us to define the size ranges for the primitive and corresponding grasp configurations are derived via optimization to the resized primitive.
+This constitutes the grasp’s configuration space 
+.
+The taxonomic metadata 
+ holds the information about prehension status, thumb positioning (
+i.e
+.
+, abducted or adducted).
+
+Grasp Taxonomy.
+ We build a taxonomy of grasps with corresponding grasp templates that we use for synthesis.
+Our taxonomy includes a computational representation of grasps using grasp templates, egocentric video frames observing the grasps, specification of the action taking place in the frames, and categorization of the grasps following prior works 
+[
+23
+, 
+46
+]
+.
+See 
+Sec.
+ 
+B.1
+ for details.
+
+Our taxonomy extends the GRASP taxonomy 
+[
+23
+]
+ with a set of new grasps we observe in egocentric videos 
+[
+66
+, 
+26
+]
+.
+The GRASP taxonomy 
+[
+23
+]
+ systematically analyzed 22 grasp taxonomies from prior work to identify 33 grasp types (we include 32 in our taxonomy).
+We find that GRASP does not include common hand configurations observed in real egocentric videos from EgoFun3D 
+[
+66
+]
+ and EgoExo4D 
+[
+26
+]
+.
+We expand the taxonomy with 20 additional observed hand configurations, including 6 non-prehensile, for a total of 52 grasp types.
+For each grasp type, we fit a MANO hand model interacting with a primitive.
+See 
+Sec.
+ 
+B.2
+ for details.
+
+We further enhance the taxonomy by linking annotated video snippets with example interactions to the grasp types.
+To do so, we annotate keyframes from egocentric videos 
+[
+66
+, 
+26
+]
+ with the grasp being performed.
+We annotate the action taking place, the object category and part (using Artiverse 
+[
+30
+]
+ labels), to obtain an interaction schema mapping (e.g., ‘opening the oven door’).
+See 
+Sec.
+ 
+J.2
+ for details.
+In total, we annotate 201 keyframes, covering 32 of 52 grasps in the taxonomy, across 16 object categories and 34 distinct parts.
+
+Interaction schema.
+ For grasping specific object parts, we need to develop a schema that indicates for each interaction type (e.g., ‘open furniture door’, ‘close oven door’) what grasps are typical.
+We call these 
+interaction schemas
+.
+We populate the admissible grasps from the annotated keyframes for the interaction, borrow from related interactions or assign them manually.
+We implement each interaction schema as a graph of the code modules that specifies the set of admissible grasps and the high-level plan for motion.
+The interaction schema serves as a reusable skill that can be called during articulation synthesis based on object category, part type and action.
+See 
+Sec.
+ 
+B.3
+ for details.
+
+B.1 
+Taxonomy details
+
+Figure 5
+: 
+Our Grasp Taxonomy.
+ We start with 32/33 of the grasp types identified in GRASP 
+[
+23
+]
+, and augment it with 20 additional grasp types (purple) we identify in egocentric videos 
+[
+26
+, 
+66
+]
+ of interactions with common articulated objects. The grasps are categorized based on the coarse grasp type (power, intermediate, precision) for prehensile grasps, and we add 6 non-prehensile grasps. Each of the grasps in our taxonomy is associated with a MANO hand mesh 
+[
+73
+]
+ interacting with a primitive (blue).
+
+The grasps in the GRASP taxonomy are categorized based on the coarse grasp type (power, intermediate, precision), virtual fingers, thumb position (abduction, adduction), and opposition type.
+For our taxonomy, we omit the 
+Distal Type
+ grasp which is specialized for scissors, and keep the other 32 grasp types.
+As our taxonomy also features non-prehensile configurations, we categorize them into press or pull, based on the force direction relative to the shoulder, following prior work 
+[
+46
+]
+.
+We show our full grasp taxonomy in 
+Fig.
+ 
+5
+.
+
+B.2 
+Taxonomy construction details.
+
+For each grasp type in GRASP, we take the original released meshes
+1
+1
+
+1
+
+http://grasp.xief.net/documents/Grasps_2015_sorted.rar
+ of sample hand-primitive interaction with available hand-primitive segmentation.
+We fit MANO hand models to the hand meshes and parameters to the primitives via differentiable optimization.
+The optimization may result in mismatch between the hand size and shape after optimization.
+We correct the hand shapes manually to ensure proper contact.
+Finally, we label each hand-primitive interaction with the semantic components of our grasp template (virtual finger 
+, contact geometry 
+, opposition pairs 
+) using a custom interface (see 
+Sec.
+ 
+J.1
+).
+
+We find that GRASP taxonomy does not include all common hand configurations observed in real egocentric videos from EgoFun3D 
+[
+66
+]
+ and EgoExo4D 
+[
+26
+]
+.
+We expand the taxonomy with 20 additional observed hand configurations, including 6 non-prehensile.
+Whenever a new grasp is observed, we first register the hand in the frame using Aria Machine Perception Services 
+[
+21
+]
+ or HaWoR 
+[
+100
+]
+ and pick whichever is better.
+Then, we copy the MANO parameters and initialize a new template in our grasp annotation interface: adding a primitive, refining the finger positions, taxonomizing and annotating grasp abstraction parameters.
+
+B.3 
+Interaction schema details
+
+Interaction schemas specify how to execute the trajectories.
+They are defined per interaction, per part type of each category with a few exceptions.
+Each scheme is represented a graph of reusable modules of our pipeline, where each module supplies a piece of information about the interaction, 
+e.g
+.
+, which grasps are admissible, how far to move then part, order of movements.
+At inference time of our pipeline, an appropriate interaction schema is retrieved and a single interpreter runs the schema on a given object.
+
+Figure
+ 
+6
+ is an example schema for opening an oven door.
+This section details the components of the schema, their creation and summarizes the schema library.
+
+Figure 6
+: 
+Interaction schema annotation.
+ We use a visual programming interface to specify interaction schemas. Through the interface, we specify the interaction name (1), the target part (2), the set of admissible grasps (3), the action verb (4), and the motion plan (5) that breaks down the motion into a sequence of steps.
+The schema can be manually added by a person, or specified by an agent.
+
+Target part. 
+ The target part is the part that the interaction moves, given by its Artiverse 
+[
+30
+]
+ label.
+A schema can additionally include geometric and kinematic heuristics classifying the subtype of the part (
+e.g
+.
+, knob-like or lever-like faucet switch), which condition the types of admissible grasps.
+Schemas are allowed to be defined for a range of target parts.
+For example, all furniture categories share the same schema for opening the door.
+
+Admissible grasps. 
+ Admissible grasps specify which grasps do people use for interacting with a particular part.
+These grasps come from three sources: the keyframes annotated from the egocentric videos (
+Sec.
+ 
+J.2
+), grasps borrows from related interactions (
+i.e
+.
+, same part and opposite action or from related categories), and the grasps assigned manually relying on the common knowledge.
+
+Action. 
+ The action specifies the joint to be moved, the state at the start of manipulation and the amount to move.
+For most schemas, the amount of motion is a range, from which we sample uniformly for each interaction.
+For example, we open revolute furniture doors to 
+–
+, pull drawers to 
+–
+ of their travel, and turn knobs by 
+–
+.
+Parts with two states, such as switches and lids that lift off, move over their full range.
+
+Motion plan. 
+ The motion plan is the sequence of steps the body performs.
+For most of the objects we use the same plan of approaching the object, reaching, grasping, manipulating the part and releasing it.
+A schema can replace this default plan with a custom module.
+For example, in the schema for opening a bottle the left hand picks up and holds a bottle, while the right hand unscrews the cap in several rotations and moves the cap away.
+Such custom plans also specify particular key pose requirements and trigger the pipeline in the required order (
+i.e
+.
+, running grasp synthesis multiple times).
+
+Adding new schemas. 
+ Adding new schemas can be done manually using the interface (
+Fig.
+ 
+6
+), or by an agent.
+In case the existing modules are not sufficient, agents are used to extend the modules library.
+
+Schema library. 
+ We use a total of 65 schemas to generate FullDexArt-Synth.
+The furniture categories share a total of 4 schemas (opening and closing the doors and drawers).
+Admissible grasps can come from multiple sources per schema, as such: 26 use grasps from annotated keyframes, 18 borrowed grasps and 47 use manually assigned grasps.
+
+Appendix C 
+Affordance field
+
+The 
+affordance field
+ assigns each point 
+ on the surface 
+ a score for the quality of the grasp achievable with one of the contacts at 
+.
+
+Figure
+ 
+7
+ visualizes the affordance field and shows how it is computed.
+We define the affordance field separately for prehensile (
+Sec.
+ 
+C.1
+) and non-prehensile grasps (
+Sec.
+ 
+C.2
+). See 
+Fig.
+ 
+8
+ for examples of the affordance field for the two types of grasps.
+To compute the affordance field, we first introduce some key concepts.
+
+Part chords.
+ Part chords connect two points on the part that are expected to be squeezed (
+Fig.
+ 
+7
+, top left).
+Given a point 
+ on an object’s surface 
+, we use raycasting (within a small cone) to identify candidate part chords 
+ where 
+ is endpoint on the other side of the the object.
+To identify the candidate part chords, we cast 13 rays for each point 
+: one along the inward normal, six at 
+ and six at 
+ around it. For each ray we find the first point 
+ where the ray leaves the part’s material into the reachable free space 
+.
+Each candidate part chord is given a geometric score 
+ (
+Eq.
+ 
+10
+) and we select the best 
+ to obtain a single optimal part chord 
+ for each point 
+.
+
+Figure 7
+: 
+Affordance field.
+ The affordance field 
+ scores the part chords 
+ of a part, here a faucet handle with joint axis 
+, by combining the geometric score 
+, the physics score 
+, the pad support 
+ and the wrap 
+ (top).
+The geometric score requires a chord to satisfy five conditions (middle).
+For each term, we show a chord that satisfies it and a chord that violates it.
+The fields are colored by the rank over the chords of the part, from preferred (blue) to penalized (red).
+
+Figure 8
+: 
+Prehensile vs non-prehensile affordance fields.
+ We show the prehensile and the non-prehensile affordance field for closing a drawer.
+The prehensile field scores part chords squeezed by two finger pads, here on the pull tab (left).
+The non-prehensile field scores a single contact that pushes the part, here on the drawer front (right).
+
+Clearance.
+
+We want to ensure that there is sufficient clearance for manipulating the object part.
+To do so, we first determine the free space around the object that the hand can reach from outside of the object, and then measure the room for fingerpads at each surface point.
+To facilitate quick measurements, we approximate the hand thickness by balls of decreasing size, 
+i.e
+.
+, the forearm (
+ radius), the palm (
+), the fingers (
+) and the fingertips (
+–
+).
+For instance, we begin by finding the space from outside of the object where the forearm ball fits, this determines possible space for the forearm.
+We then continue from the space reachable by the forearm to find the space for the palm with the palm ball sweep, limited to up to 
+ away from the forearm space (modeling the length of the plam).
+Similarly, for the fingers and the fingertips (within 
+ and 
+ away from the previous space respectfully).
+We use 
+, the reachable space, to denote the space reachable in this way.
+
+At a point 
+ with an outward normal 
+, we define the 
+clearance
+ as the largest ball 
+ up to a pad size ( 
+) that could touch the surface and lies in 
+.
+We define clearance 
+ around point 
+ as
+
+(7)
+
+C.1 
+Prehensile grasps
+
+Prehensile affordance field.
+ The 
+affordance field
+ for a point 
+ specifies the quality of a grasp that is positioned at that point. It is computed over the part’s geometry, and captures how well the a grasp at that point, can squeeze the part can be squeezed and drive the motion.
+We model it as:
+
+(8)
+
+where 
+ corresponds to the part chord 
+ that has the best geometric sco

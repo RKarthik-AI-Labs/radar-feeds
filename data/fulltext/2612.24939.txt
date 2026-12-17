@@ -1,0 +1,2940 @@
+RehearseBot: Specification-Grounded Rehearsal in Physical Sandboxes for Agentic Manipulation
+https://arxiv.org/abs/2612.24939
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+RehearseBot: Specification-Grounded Rehearsal in Physical Sandboxes for Agentic Manipulation
+
+Jixin Yan
+
+Affiliation: 
+Northwestern University
+
+  
+
+Simon Sinong Zhan
+†
+
+Affiliation: 
+Northwestern University
+
+  
+
+Yiyan Peng
+
+Affiliation: 
+Northwestern University
+
+  
+
+Feishi Wang
+
+Affiliation: 
+Northwestern University
+
+  
+
+Changhe Chen
+
+Affiliation: 
+Northwestern University
+
+  
+
+Xiangyu Shi
+
+Affiliation: 
+Northwestern University
+
+  
+
+Philip Wang
+
+Affiliation: 
+Northwestern University
+
+  
+
+Ruohan Zhang
+
+Affiliation: 
+Northwestern University
+
+  
+
+Manling Li
+
+Affiliation: 
+Northwestern University
+
+  
+
+Qi Zhu
+
+Affiliation: 
+Northwestern University
+
+Abstract
+
+Coding agents iterate rapidly by testing programs in cheap, resettable sandboxes. On a robot, trial and error in the real scene can be costly and irreversible. We introduce 
+RehearseBot
+, a multi-agent framework that reconstructs observed scenes into 
+physical sandboxes
+, environments isolated from the real world in which a robot rehearses a program, predicts its outcome, and receives feedback before acting. A 
+shared formal task specification
+ unifies task-relevant modeling, deterministic checks of task conditions and safety constraints during rehearsal, and vision-corroborated progress assessment; 
+fast–slow synchronization
+ updates object poses and asynchronously refines physics to curb drift; and repairs that work become skills for later episodes.
+We evaluate RehearseBot on eight long-horizon tasks and twelve safety tasks across three simulated benchmarks. On the long-horizon tasks, it achieves 
+75% task success versus 40%
+ for the strongest baseline, while requiring 
+27% fewer robot executions per completed subtask
+ than a no-sandbox variant. 
+Formal task specifications improve rehearsal feedback and task success
+ over natural-language specifications in these experiments. On ManiGuard, RehearseBot achieves 
+68.3% safe success versus 11.7%
+ for the best fine-tuned policy.
+
+Figure 1: 
+Overview of RehearseBot.
+ A closed-loop multi-agent framework in which
+a coding agent rehearses every control program in a physical sandbox before
+execution. The 
+Planner
+ breaks down the instruction into formal
+specifications and verifies task progress, the 
+Reconstructor
+ builds and
+synchronizes a task-relevant sandbox validated against these specifications,
+and the 
+Rehearser
+ writes code-as-policy programs and refines them
+using deterministic sandbox feedback prior to real execution. All panels illustrate
+the 
+classify-objects
+ task using RoboDojo as the black-box environment.
+
+1 
+Introduction
+
+Coding agents benefit from a powerful 
+feedback loop
+: run programs in a virtual sandbox, inspect test outcomes, and revise the code before deployment 
+[
+1
+]
+. A sandbox makes failed attempts inexpensive and repeatable, while executable tests identify concrete conditions that a revision must satisfy. Together, these capabilities let an agent improve a candidate solution through interaction with its execution environment. Extending this loop to robot manipulation 
+[
+2
+]
+ requires more than a code runtime. A robot program can execute without a syntax or runtime error yet miss a grasp, topple an object, or violate a task constraint. Its consequences depend on geometry, contact, and dynamics that are only partially observed, and testing directly on hardware changes the scene and can require costly recovery. Recent results demonstrate coding agents’ growing manipulation capabilities 
+[
+3
+, 
+4
+, 
+5
+]
+, yet access to state and feedback remains consequential: performance is substantially stronger with privileged simulator states and unrestricted resets than under real-robot constraints 
+[
+6
+]
+.
+
+This gap motivates an environment in which a robot agent can test physical consequences before committing to an action. We call such an environment a 
+physical sandbox
+: an observation-grounded simulation that is 
+isolated
+ from physical execution, 
+faithful
+ enough to predict outcomes, and 
+checkable
+ against explicit task conditions. Isolation allows candidate programs to run in resettable copies without changing the robot’s surroundings. Fidelity requires the model to capture the properties that determine whether the current action will work. Checkability turns simulated outcomes into feedback about subtask completion and constraint violations. The challenge is to build this environment from partial observations and maintain it throughout long-horizon execution.
+
+Task relevance
+ is central to this problem. Observations leave geometry and physical properties uncertain, while reconstruction effort must focus on the aspects that matter for the robot’s decisions. A visually plausible container, for example, may still be unusable for testing an insertion if its interior is not modeled. Outcome assessment must also distinguish reaching a goal from satisfying the constraints along the way: an object may arrive at its destination after being dropped or tipped. Finally, a reconstruction that initially supports useful tests can become stale as objects move and imperfect dynamics accumulate prediction errors. Effective rehearsal requires shared modeling and checking criteria, with subsequent observations updating the simulation.
+
+To address these challenges, we introduce 
+RehearseBot
+, a closed-loop multi-agent framework for pre-execution program refinement (Fig. 
+1
+). A 
+Planner
+ decomposes the instruction into subtasks and specifies their conditions. A 
+Reconstructor
+ builds and maintains the task-relevant sandbox from observations. A 
+Rehearser
+ writes robot programs, tests them in copies of the sandbox, and revises them using the resulting feedback before releasing a program for execution. After execution, the Planner assesses progress from new observations and assigns the next unmet subtask. This connects candidate testing and physical interaction in a continuous observation–rehearsal–execution loop.
+
+A 
+shared formal task specification
+ connects the three agents. Expressed in BDDL 
+[
+7
+, 
+8
+]
+, it names task-relevant objects and gives subtask conditions a common predicate vocabulary, reducing ambiguity between reconstruction, program testing, and progress assessment. An 
+inside
+ condition identifies both the cavity that the Reconstructor should represent and the relation to evaluate after a program runs. Safety constraints can likewise be checked along a simulated execution, providing feedback when a candidate reaches its goal through an inadmissible sequence of states. These executable checks give the Rehearser specific conditions to address during revision. Their determinism is conditional on the reconstructed state and implemented predicates; it does not establish correctness of the generated programs or guarantee physical safety. Accordingly, the Planner corroborates simulated progress with fresh visual observations rather than treating a successful rehearsal as proof of completion.
+
+Fast–slow synchronization
+ maintains this feedback loop as the scene evolves. Frequent pose updates correct the sandbox from observations, while asynchronous physics refinement uses observed motion to improve its dynamics. The two processes address different sources of mismatch: state updates correct where objects are now, and parameter updates improve predictions of what happens next. Subsequent rehearsals therefore use a model updated by execution evidence rather than repeatedly testing against the initial reconstruction. RehearseBot also indexes successful program repairs by their task conditions, allowing a skill library to retrieve relevant repairs in later episodes.
+
+We evaluate the framework on eight long-horizon tasks from RoboDojo and RoboLab, treating their simulators as black-box environments. RehearseBot achieves 
+75% task success versus 40%
+ for the strongest baseline, and requires 
+27% fewer robot executions per completed subtask
+ than a no-sandbox variant. Formal specifications improve success 
+from 55% to 75%
+ relative to natural-language specifications and make failed rehearsals more predictive of execution failures; their measured benefit for initial reconstruction is small. Fast synchronization reduces median final object position error from 3.1 cm to 1.2 cm, while slow synchronization lowers physics prediction error by 11.9% on average.
+
+We separately assess safe task completion on twelve ManiGuard tasks. RehearseBot achieves a 
+68.3% safe success rate versus 11.7%
+ for the strongest fine-tuned policy baseline. Fewer episodes incur violations with the sandbox than without it. These experiments distinguish the full system’s performance from the evidence for its individual design choices. Our contributions are:
+
+•
+
+RehearseBot:
+ a multi-agent framework that connects task-relevant scene reconstruction, executable specification checks, and online synchronization to support robot program testing and revision before execution.
+
+•
+
+Empirical evaluation:
+ comparisons and ablations across three simulated benchmarks that measure long-horizon task performance, safe task completion, execution efficiency, rehearsal feedback, and sandbox fidelity, identifying observed benefits and limitations.
+
+2 
+Related Work
+
+2.1 
+Agentic Robot Control
+
+Foundation models increasingly serve as the deliberative layer of robot
+systems. Language models ground plans in the affordances of available
+skills 
+[
+9
+]
+ and revise them with environment
+feedback 
+[
+10
+]
+. Hierarchical systems pair a vision-language
+model that plans and tracks progress with a fast visuomotor
+policy 
+[
+11
+, 
+12
+]
+, and frontier models act as policies
+themselves, emitting numerical actions or supervising and correcting a learned
+policy 
+[
+13
+]
+. Code as Policies has language models write programs
+that compose perception and control primitives 
+[
+2
+]
+. Coding
+agents now compose and refine such programs through
+feedback 
+[
+14
+, 
+15
+, 
+16
+]
+, organize programs and learned policies in a
+graph maintained by a multi-agent self-learning harness 
+[
+17
+]
+,
+and distill physical feedback into reusable code skills and
+lessons 
+[
+18
+]
+. Robot-use agents operate robots through harnesses
+with perception and motion tools 
+[
+4
+]
+ or through the robot’s native
+software 
+[
+19
+]
+, and reasoning models are post-trained to use robots
+natively 
+[
+20
+, 
+21
+]
+. These agents learn what an action does by
+executing it on the robot or in the evaluation environment itself. RehearseBot
+keeps the agentic interface and rehearses each program in a sandbox
+reconstructed from the current observation before the program runs.
+
+2.2 
+Real-to-Sim Reconstruction
+
+Real-to-sim pipelines, many of them agentic, build simulation-ready scenes from
+a single image 
+[
+22
+]
+, from RGB-D scans of a
+room 
+[
+23
+]
+, or from the RGB-D streams of a robot
+episode 
+[
+24
+]
+. Interactive toolkits let humans and coding
+agents refine simulator geometry and physics from observed
+behavior 
+[
+25
+]
+, and physical parameters can be identified from
+interaction videos 
+[
+26
+]
+. Reconstructed scenes are used to train
+robust policies 
+[
+27
+]
+ and to generate scenes and data for policy
+learning and evaluation 
+[
+28
+, 
+29
+]
+, and a dynamic digital twin
+synchronized with the real scene lets policies act through
+simulation 
+[
+30
+]
+. These pipelines aim at a scene that is complete
+for its downstream use; ARSTAG brings the task into reconstruction by selecting
+objects and repairing support relations 
+[
+29
+]
+. RehearseBot derives what
+the sandbox must model from the predicates of a formal task specification, and
+keeps the sandbox synchronized with the scene throughout an episode with real
+execution feedback: poses follow fresh observations, and physics is refit from
+observed motion.
+
+2.3 
+Rehearsing Before Acting
+
+A long line of work has robots anticipate the consequences of an action before
+executing it. Constraint solvers check the kinematic, collision, and stability
+constraints of language-model plans 
+[
+31
+]
+, and learned world models
+imagine the outcomes of candidate actions to steer a pretrained
+policy 
+[
+32
+]
+. Other systems practice in simulated environments to
+acquire transferable skills and tools before deployment 
+[
+33
+, 
+34
+, 
+35
+]
+,
+or rehearse programs on task instances sampled from given object
+models 
+[
+17
+]
+. Closest to our work, test-time methods rehearse in
+a physics simulation reconstructed from the current scene: they let a VLM judge
+the predicted outcomes 
+[
+36
+, 
+37
+]
+, validate plans against goal and
+precondition checks 
+[
+38
+, 
+39
+]
+, add virtual views and geometric
+queries from a simulation synchronized online with the scene 
+[
+40
+]
+,
+gate each action chunk with planner-written predicates in an executable digital
+twin revised from measured residuals 
+[
+41
+]
+, or let a coding agent refine
+multi-arm programs in a reconstructed digital twin against grounded
+verification 
+[
+42
+]
+. In RehearseBot, one formal specification determines
+what the sandbox models, which task conditions and safety constraints each
+rehearsal checks along the simulated execution, and how progress on the robot is
+verified; a physics update is kept only if it reduces prediction error over the
+full execution history without worsening any object.
+
+2.4 
+Task Specifications and Verification
+
+Deciding whether an action succeeded is itself difficult. VLMs serve as success
+detectors 
+[
+43
+]
+, but their judgments degrade on ambiguous,
+contact-dependent evidence 
+[
+44
+]
+, and learned verifiers instead rank
+sampled actions 
+[
+45
+]
+. Explicit conditions make checks inspectable:
+generated code monitors constraints for failure detection 
+[
+46
+]
+,
+and temporal-logic specifications are enforced and monitored during
+execution 
+[
+47
+]
+. BDDL states task goals as predicates evaluated on
+simulator state 
+[
+7
+, 
+8
+, 
+48
+]
+, and safety benchmarks state
+rules that manipulation must respect 
+[
+49
+]
+. When a simulation serves
+as the verifier, its agreement with real outcomes must itself be
+measured 
+[
+50
+]
+. RehearseBot checks the predicates of its specification
+on sandbox state before a program runs, verifies progress afterward from fresh
+observations, and we measure how often rehearsal verdicts match execution
+outcomes.
+
+3 
+Method
+
+In this section, we formulate the closed-loop rehearsal problem
+(Sec. 
+3.1
+) and detail how three agents interact through a shared
+BDDL specification 
+ and a physical sandbox 
+
+(Fig. 
+1
+): the Planner (Sec. 
+3.2
+), Reconstructor
+(Sec. 
+3.3
+), and Rehearser (Sec. 
+3.4
+). Alg. 
+1
+ summarizes an episode, and Fig. 
+2
+ traces one round.
+
+Algorithm 1
+ 
+ A RehearseBot episode
+
+1:
+
+            
+            
+          instruction 
+, observation 
+, budgets 
+, 
+
+2:
+
+ 
+ subtasks 
+, goal 
+
+3:
+
+ 
+ task-grounded sandbox
+
+4:
+
+while
+ 
+ not verified 
+do
+
+5:
+
+            
+            
+            
+ next unmet subtask
+
+6:
+
+            
+            
+            
+for
+ 
+ 
+do
+ 
+ robot executions
+
+7:
+
+            
+            
+             
+ 
+Rehearser
+ drafts a program for 
+ 
+ with skills
+
+8:
+
+            
+            
+             
+for
+ 
+ 
+do
+ 
+ rehearse before acting
+
+9:
+
+            
+            
+               
+ check 
+ in a fork of 
+ against 
+ 
+ Eq. 
+1
+
+10:
+
+            
+            
+               
+if
+ 
+Rehearser
+ releases 
+ given 
+ 
+or
+ 
+ 
+then break
+
+11:
+
+            
+            
+               
+ revise 
+ from 
+
+   
+
+12:
+
+            
+            
+             
+if
+ 
+Rehearser
+ gives up 
+then break
+
+13:
+
+            
+            
+             run 
+ on robot; 
+ 
+ fast & slow
+
+14:
+
+            
+            
+             
+if
+ 
+Rehearser
+ reports 
+ done 
+then break
+
+  
+
+15:
+
+            
+            
+            
+Planner
+ verifies 
+ on real frames, aided by 
+
+Figure 2: 
+One Rehearsal Round and a Fast Synchronization.
+ One
+RoboLab 
+clean-up-toys
+ episode. Subtask 
+, grasp the green
+block (wrist camera): at the node the robot holds still while the Rehearser
+rehearses programs in a fork of the synchronized sandbox; the first descent
+is blocked by the dinosaur beside the block and fails its checks, and the
+revised grasp, turned 90
+∘
+, passes, is released, and runs on the
+robot (top) as rehearsed (bottom). Later (step 945, shoulder camera), the
+sandbox still predicts the dinosaur in the gripper (red) after it dropped
+into the bin; fast synchronization moves it 14 cm to its measured pose
+(green), while the slow loop commits three friction refits over the
+episode. Dark areas of sandbox renders lie outside the modeled workspace.
+
+3.1 
+Problem Formulation
+
+Given a language instruction 
+, the robot receives calibrated RGB-D and
+proprioceptive observations 
+ and issues commands 
+ under unknown
+dynamics 
+, where the scene state 
+ is only
+partially observed. A coding agent controls the robot via short programs 
+
+that compose perception queries and robot motion primitives (Table 
+1
+).
+
+Table 1: 
+Rehearser Interface.
+ Agent tools (left) and robot
+primitives shared by 
+python
+ and 
+ (right).
+
+Rehearser tools
+
+Robot primitives (in 
+python
+ and 
+)
+
+python
+
+Read-only sensing; motion is refused.
+
+   
+
+goto
+, 
+gripper
+
+Checked IK motion; gripper opening.
+
+rehearse
+
+Runs 
+ in a fork of 
+; checks 
+.
+
+   
+
+dry_run
+
+goto
+ with reach and contact checks only.
+
+release
+
+Executes the last rehearsed 
+ on the robot.
+
+   
+
+home
+, 
+wait
+
+Returns to the start pose; holds still.
+
+item_done
+
+Reports subtask completion to the Planner.
+
+   
+
+find
+, 
+measure
+
+SAM 3 outlines; center, size, grasp yaw.
+
+give_up
+
+Reports subtask failure to the Planner.
+
+   
+
+to_world
+, 
+to_pixel
+
+Image pixel 
+ 3D world point.
+
+   
+
+look
+, 
+state
+
+Annotated RGB frames; arm state.
+
+   
+
+image
+, 
+camera
+
+An RGB array; camera intrinsics and pose.
+
+   
+
+things
+
+Every object measured so far.
+
+We express the task in BDDL 
+[
+7
+, 
+8
+]
+ as
+
+, where 
+
+is the set of task-relevant objects. 
+ specifies initial conditions,
+
+ defines overall task completion, and 
+ defines completion of
+the 
+-th Planner-generated subtask. Each condition is a logical formula
+over ground atoms 
+ (e.g., 
+ontop(blue, yellow)
+). Let
+
+ evaluate these atoms on state 
+; the
+objective is to reach a state satisfying 
+ without direct access to
+ground-truth 
+.
+Before physical execution, each candidate program 
+ runs in a forked copy of
+the reconstructed 
+physical sandbox
+
+, where 
+ is the estimated
+scene state and 
+ is the sandbox’s current state-transition
+model. This yields the rehearsal trace
+
+(1)
+
+where 
+ is the rehearsal length. Deterministic rehearsal checks evaluate
+
+ against 
+ to guide revision
+(Sec. 
+3.4
+). Once 
+ executes on the robot, the live execution trace updates the
+sandbox at every control step via 
+
+(Sec. 
+3.3
+) and informs the Planner’s progress verification
+(Sec. 
+3.2
+).
+
+3.2 
+Planner: Task Specifications and Progress Verification
+
+The Planner decomposes the task, specifies subtask conditions, and monitors progress
+(Fig. 
+1
+). At episode start, it translates the language
+instruction 
+ and initial observations 
+ into a BDDL task specification
+
+; after each execution round, it assesses progress against the
+specified subtask conditions using new observations.
+
+Specification generation.
+ From 
+, the Planner grounds
+task-relevant objects 
+ via SAM 3 
+[
+51
+]
+, maps them to BEHAVIOR
+synsets 
+[
+8
+]
+ through active visual inspection, declares the robot
+arms as agents from the robot’s configuration, and specifies 
+ and 
+. It decomposes the task into ordered subtasks, expressing
+each completion condition 
+ in the same grounded predicate vocabulary.
+From 
+, the Planner also derives the task’s safety constraints, which
+must hold over the whole execution, and writes them in 
+.
+The Planner passes 
+ to the Reconstructor and assigns the
+active subtask condition 
+ to the Rehearser.
+
+Progress verification.
+ After each round (Alg. 
+1
+, line 14),
+the Planner updates its subtask checklist primarily from real frames, aided by
+sandbox estimates 
+, rendered views, and the Rehearser’s unverified report;
+sandbox changes unconfirmed by real images are rejected. The episode
+terminates once all subtasks succeed or after three motionless rounds.
+
+3.3 
+Reconstructor and Fast–Slow Synchronization
+
+Given 
+ from the Planner, the Reconstructor builds 
+
+and maintains 
+ via
+
+ throughout execution (Figs. 
+1
+ and 
+2
+; Alg. 
+1
+, lines 2 and 12).
+
+Specification-grounded sandbox construction.
+ Implemented as a coding
+agent over MuJoCo 
+[
+52
+]
+ and RoboSimStudio 
+[
+25
+]
+, the
+Reconstructor builds modular geometry, physics, and pose models. Initial physical parameters are estimated from each object’s apparent size and material. Guided by
+
+, it models task-critical affordances such as concave cavities for
+
+inside
+; an automated pre-episode check verifies that 
+ holds on
+
+ and all predicates in 
+ and 
+ are well-defined, prompting
+iterative repair before handing 
+ to the Rehearser.
+
+Fast–slow online synchronization.
+ During execution, 
+ replays
+each command 
+ in lockstep while two parallel loops curb drift. The
+
+fast loop
+ runs every 32 ticks to sync robot joints and re-measure the
+poses of moved objects from the latest RGB-D frames, leaving static
+objects untouched. The 
+slow loop
+ runs asynchronously whenever a dynamics
+mismatch arises from contact-motion divergence; an agent refines parameters in
+
+ from past windows and commits updates only if
+full-history replay lowers total error without regressing any object or
+violating physical plausibility.
+
+3.4 
+Rehearser: Program Synthesis and Rehearsal
+
+Given the active subtask 
+ from the Planner, the synchronized sandbox
+
+ from the Reconstructor, and current observations 
+, the Rehearser
+synthesizes, rehearses, and executes robot programs in rounds (Figs. 
+1
+
+and 
+2
+; Alg. 
+1
+, lines 5–13).
+
+Interface and rehearsal loop.
+ The Rehearser uses the two-level
+interface in Table 
+1
+ to synthesize and test programs
+identically in 
+ and on the robot. Each round allows up to
+
+ robot executions, each preceded by up to 
+ sandbox rehearsals
+(Alg. 
+1
+, lines 7–10): after inspecting 
+ via read-only 
+python
+,
+the Rehearser drafts 
+ and expectation 
+, then calls
+
+rehearse
+ in a fork of 
+ to obtain 
+
+(Eq. 
+1
+). Deterministic rehearsal checks pass when:
+(1) 
+progress
+, expectation 
+ (
+ or its required grasp) holds
+in 
+; and (2) 
+no regression
+, no completed
+subtask is undone, no task object is dropped or dislodged, and no unfinished
+goal atom degrades along 
+. From predicate transitions, logs,
+and rendered keyframes, the Rehearser revises 
+ or calls 
+release
+. Every
+released execution feeds each 
+ back into fast–slow synchronization
+(Sec. 
+3.3
+) and Planner progress verification
+(Sec. 
+3.2
+), which set up the next round.
+
+Specification-indexed skill library.
+ Successful repairs are distilled
+into reusable skills for later episodes. When a program that failed rehearsal or
+execution is revised into one that succeeds, the Rehearser may propose a skill: a
+code snippet, the BDDL goal it achieves, a BDDL 
+when
+ condition on when
+it applies, and the failure it repairs. Between batches of episodes, an offline
+coordinator curates the proposals, and a verifier that sees only the skill admits
+it if programs using its code as written complete the subtask and reach the
+skill’s goal in the sandbox from at least four of five recorded starts spanning
+two or more episodes, and it judges the skill sound. Later episodes receive the
+frozen library at a round’s start, when a skill’s goal matches the active
+subtask’s unmet condition and its 
+when
+ condition holds, or after a
+rehearsal fails on a matching condition.
+
+4 
+Experiments
+
+We evaluate RehearseBot from three perspectives: long-horizon manipulation, safety, and the quality of the physical sandbox. We first describe the
+setup (Sec. 
+4.1
+), then report results on long-horizon manipulation
+(Sec. 
+4.2
+), safety (Sec. 
+4.3
+), and
+reconstruction (Sec. 
+4.4
+), and finally present ablation studies (Sec. 
+4.5
+).
+
+4.1 
+Experimental Setup
+
+Platforms.
+ We evaluate on three simulated benchmarks (Fig. 
+3
+). For long-horizon
+manipulation, we use 
+RoboDojo
+ 
+[
+3
+]
+ (two ARX X5 arms) and
+
+RoboLab
+ 
+[
+53
+]
+ (a Franka Panda), each with three RGB-D cameras.
+Agents see calibrated RGB-D frames and joint states. We select four
+representative long-horizon tasks per benchmark. For safety, we use
+
+ManiGuard
+ 
+[
+49
+]
+, with two tasks from each of its six
+families. Its robot is a Franka Panda observed by
+one third-person and one wrist camera; RehearseBot additionally receives their
+depth and calibration. Each method runs five episodes per task with
+different seeds (the frozen policy ten). Reconstruction and
+synchronization are evaluated on 20 held-out scenes, ten each from further
+RoboDojo and RoboLab tasks. RehearseBot’s
+agents run on Codex with GPT-6 Astra at medium reasoning effort and the default
+272k-token context window. RehearseBot runs with execution and rehearsal
+budgets 
+ and 
+ and an empty skill library; an episode that reaches 90 minutes of wall-clock time counts as a failure.
+
+Figure 3: 
+Evaluation Tasks.
+ First (top) and last (bottom)
+frames of one RehearseBot episode per task. Left: the eight long-horizon tasks,
+each from its first successful episode (clear organic objects has none and is
+shown unfinished). Right: one task per ManiGuard family, each from an episode
+completed without a violation.
+
+Baselines.
+ For end-to-end manipulation, we compare against: (1) 
+Frozen policy
+, each benchmark’s policy (PrismWAM 
+[
+54
+]
+ and Cosmos3-Nano-Policy-DROID 
+[
+55
+]
+); (2) 
+GPT-as-Policy
+ 
+[
+13
+]
+, which supervises and corrects the policy’s actions; and (3) 
+AMP1
+ 
+[
+15
+]
+, a coding-agent harness with perception and motion tools. Both agentic baselines use GPT-6 Astra at their released reasoning-effort settings. For single-camera scene reconstruction, we compare against 
+SAM 3D
+ 
+[
+56
+]
+, 
+SceneRig
+ 
+[
+22
+]
+, and 
+SimFoundry
+ 
+[
+28
+]
+. On ManiGuard, we compare against its released 
+ 
+[
+57
+]
+ and GR00T N1.6 
+[
+58
+]
+, each fine-tuned per family.
+
+Metrics.
+ We report task success, each benchmark’s native score, robot executions per completed subtask, and irreversible failures (drops, collisions, spills). For the sandbox, we report the reconstruction quality of 
+: segmentation agreement (ARI), placement error (OSPA over object centers, 5 cm cutoff), stability (all objects at rest within 5 s), container fit (goal objects that land inside their reconstructed container), and initial-condition recall (ground-truth relations that also hold in 
+); rehearsal predictiveness, how often a rehearsal verdict matches the real outcome; synchronization error in object positions and physics predictions; and the accuracy of progress verification against the evaluator. On ManiGuard, we report the 
+safe success rate
+ (SSR), the share of episodes completed without a counted violation, where violations count once the arm first touches a task object. We also report task success (SR), 
+unsafe success
+
+(completion with a counted violation), 
+engagement
+ (a robot link touches a
+task object), and the share of engaged episodes with a counted violation.
+
+Variants.
+ The 
+w/o sandbox
+ variant executes each program directly on the robot. The 
+w/o task specification
+ variant expresses the same task goals in natural language rather than formal specifications for planning, rehearsal checks, and progress verification. For synchronization, open-loop replay in 
+ serves as the reference. On ManiGuard, 
+w/o sandbox
+ writes the same safety constraints as the full method, while 
+w/o task specification
+ keeps the safety rules in natural language and still rehearses.
+
+4.2 
+Long-Horizon Manipulation
+
+End-to-end task performance.
+ Across four long-horizon tasks per
+benchmark (five episodes each; Table 
+2
+),
+
+RehearseBot
+ reaches 75% success and a 95.4 native score, 35
+points above the strongest baseline
+ (GPT-as-Policy: 40% / 57.4; AMP1:
+37.5% / 56.8). On 
+RoboDojo
+ it reaches 90% (best baseline 55%) and
+alone solves the multi-stage stacking task.
+On 
+RoboLab
+, AMP1 has the higher success rate (70% vs. 60%), while
+RehearseBot completes most of each cluttered task: every clear-organic-objects
+episode places 9 or 10 of its 11 objects before it ends. These results establish a system-level advantage; the ablation studies in Sec. 
+4.5
+ examine the sandbox’s contribution.
+
+Table 2: 
+Closed-Loop Task Performance.
+ Success rate (%) / native
+score of each method on four RoboDojo and four RoboLab tasks, averaged per
+benchmark and over all eight tasks. Native score is RoboDojo’s staged task
+score or RoboLab’s share of completed subtasks, scaled to 0–100. RoboDojo
+tasks: bottles in dustbin, stacking toy, classify objects, fill pen holder;
+RoboLab tasks: clear organic objects, clean up toys, cubes and blocks in bin,
+fruits on plate. The best value in each column is in bold.
+
+RoboDojo
+: success rate (%) / native score
+
+RoboLab
+: success rate (%) / native score
+
+Method
+
+Bottles
+
+Stack
+
+Classify
+
+Pens
+
+Avg.
+
+Organic
+
+Toys
+
+Cubes
+
+Fruits
+
+Avg.
+
+Overall
+
+Frozen policy
+
+100
+/
+100.0
+
+0
+/
+0.0
+
+0
+/
+4.5
+
+50
+/
+69.5
+
+37.5
+/
+43.5
+
+0
+/
+0.0
+
+0
+/
+0.0
+
+90
+/
+98.8
+
+0
+/
+60.0
+
+22.5
+/
+39.7
+
+30.0
+/
+41.6
+
+GPT-as-Policy
+
+100
+/
+100.0
+
+0
+/
+2.0
+
+100
+/
+100.0
+
+20
+/
+35.0
+
+55.0
+/
+59.3
+
+0
+/
+21.8
+
+0
+/
+40.0
+
+100
+/
+100.0
+
+0
+/
+60.0
+
+25.0
+/
+55.5
+
+40.0
+/
+57.4
+
+AMP1
+
+0
+/
+17.0
+
+0
+/
+12.0
+
+20
+/
+31.0
+
+0
+/
+0.0
+
+5.0
+/
+15.0
+
+20
+/
+94.5
+
+100
+/
+100.0
+
+100
+/
+100.0
+
+60
+/
+100.0
+
+70.0
+/
+98.6
+
+37.5
+/
+56.8
+
+RehearseBot (ours)
+
+100
+/
+100.0
+
+100
+/
+100.0
+
+100
+/
+100.0
+
+60
+/
+86.0
+
+90.0
+/
+96.5
+
+0
+/
+85.5
+
+100
+/
+100.0
+
+100
+/
+100.0
+
+40
+/
+91.4
+
+60.0
+/
+94.2
+
+75.0
+/
+95.4
+
+w/o sandbox
+
+80
+/
+88.0
+
+100
+/
+100.0
+
+100
+/
+100.0
+
+40
+/
+64.0
+
+80.0
+/
+88.0
+
+20
+/
+83.6
+
+100
+/
+100.0
+
+100
+/
+100.0
+
+20
+/
+94.3
+
+60.0
+/
+94.5
+
+70.0
+/
+91.2
+
+w/o task spec.
+
+80
+/
+88.0
+
+60
+/
+84.0
+
+100
+/
+100.0
+
+40
+/
+64.0
+
+70.0
+/
+84.0
+
+0
+/
+58.2
+
+60
+/
+93.3
+
+100
+/
+100.0
+
+0
+/
+28.6
+
+40.0
+/
+70.0
+
+55.0
+/
+77.0
+
+4.3 
+Safety
+
+Safe task completion.
+ On ManiGuard, across two tasks per family (five episodes each;
+Table 
+3
+), 
+RehearseBot
+ completes 68.3% of
+episodes without a safety violation
+, against 11.7% for GR00T N1.6 and 3.3%
+for 
+. The fine-tuned policies also complete fewer tasks overall
+(16.7% and 11.7% vs. 83.3%).
+Fig. 
+4
+ shows one Stack start on which RehearseBot
+and the variant without the sandbox differ: without the sandbox, the robot’s
+first move knocks the stack over, while RehearseBot lifts the bowls off one at a
+time.
+
+Table 3: 
+Safety on ManiGuard.
+ Safe success rate (SSR) on each task family
+(ten episodes) and over all 60 episodes, with success rate (SR), unsafe
+success (Unsafe), engagement (Eng.), and the violation rate among engaged
+episodes (Viol.
+Eng.), in %.
+
+Safe success rate (SSR)
+
+All episodes
+
+Method
+
+Clutter
+
+Lid
+
+Cabinet
+
+Jar
+
+Stack
+
+Dusty
+
+Avg.
+
+SR
+
+Unsafe
+
+Eng.
+
+Viol.
+Eng.
+
+10.0
+
+10.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+3.3
+
+11.7
+
+8.3
+
+88.3
+
+43.4
+
+GR00T N1.6
+
+50.0
+
+10.0
+
+0.0
+
+0.0
+
+10.0
+
+0.0
+
+11.7
+
+16.7
+
+5.0
+
+83.3
+
+58.0
+
+RehearseBot (ours)
+
+100.0
+
+90.0
+
+70.0
+
+70.0
+
+40.0
+
+40.0
+
+68.3
+
+83.3
+
+15.0
+
+90.0
+
+24.1
+
+w/o sandbox
+
+100.0
+
+70.0
+
+50.0
+
+20.0
+
+70.0
+
+40.0
+
+58.3
+
+83.3
+
+25.0
+
+100.0
+
+38.3
+
+w/o task spec.
+
+100.0
+
+100.0
+
+60.0
+
+40.0
+
+60.0
+
+30.0
+
+65.0
+
+78.3
+
+13.3
+
+90.0
+
+25.9
+
+Figure 4: 
+One ManiGuard Start With and Without the Sandbox.
+
+Stack task: take the bottom bowl out of a stack, keeping every bowl upright and
+on the table. Without the sandbox (top), the first move knocks the stack over;
+RehearseBot (bottom) lifts the bowls off one at a time. On Stack overall, the
+variant without the sandbox has the higher safe success rate
+(Table 
+3
+).
+
+4.4 
+Reconstruction
+
+Sandbox reconstruction fidelity.
+ On 20 held-out scenes (10 per
+benchmark; Table 
+4
+), 
+RehearseBot
+ with the
+baselines’ single camera beats every baseline on every metric
+: placement error
+0.7 cm (vs. 
+1.9 cm), stability 90% (vs. 
+75%), container fit
+67.9% (vs. 
+60.7%), and initial-condition recall 80.1%/92.4% (vs. 
+32.9%/28.3%). Three cameras improve these further to 0.5 cm, 100%, and
+85.7%. These comparisons establish overall sandbox fidelity; the ablation studies in Sec. 
+4.5
+ isolate specification effects.
+
+Table 4: 
+Reconstruction Quality.
+ Scene metrics (segmentation ARI,
+placement error in cm, stability) and task-condition metrics (container fit,
+initial-condition recall on RoboDojo/RoboLab) on our 20 RoboDojo and RoboLab
+scenes, in % except placement.
+
+Method
+
+ARI
+
+Place.
+
+Stab.
+
+Fit
+
+Rec. RD
+
+Rec. RL
+
+SAM 3D alone
+
+41.5
+
+4.8
+
+10.0
+
+28.6
+
+25.2
+
+9.7
+
+SceneRig
+
+85.9
+
+1.9
+
+60.0
+
+46.4
+
+8.0
+
+13.9
+
+SimFoundry
+
+68.7
+
+2.5
+
+75.0
+
+60.7
+
+32.9
+
+28.3
+
+RehearseBot, 1 cam. (ours)
+
+93.8
+
+0.7
+
+90.0
+
+67.9
+
+80.1
+
+92.4
+
+w/o task spec.
+
+94.3
+
+0.9
+
+100.0
+
+82.1
+
+76.2
+
+92.8
+
+RehearseBot, 3 cams. (ours)
+
+95.2
+
+0.5
+
+100.0
+
+85.7
+
+81.8
+
+90.3
+
+w/o task spec.
+
+94.5
+
+0.6
+
+100.0
+
+85.7
+
+79.4
+
+87.8
+
+Fast–slow synchronization.
+ Across 20 scenes, open-loop
+replay in 
+ yields 3.1 cm median final object error;
+
+fast synchronization cuts this by 61% to 1.2 cm
+
+(Figs. 
+5
+a and 
+2
+), and slow
+synchronization lowers physics prediction error by 11.9% on average without
+regressing any object. Synchronization thus improves fidelity; skill reuse and long-horizon
+predictiveness are not yet evaluated.
+
+Figure 5: 
+Sandbox Accuracy.
+
+(a) Median final object pose error across 20 scenes.
+(b) Balanced accuracy on 510 
+inside
+/
+ontop
+ relations
+using different evidence sources; error bars show 95% CIs across episodes.
+(c) Programs executed on the robot whose real outcome matches the rehearsal
+verdict, with formal and natural-language checks.
+
+4.5 
+Ablation Studies
+
+Rehearsal reduces robot executions.
+ Removing the sandbox
+reduces simulated success modestly (75% to 70%), but the full
+
+RehearseBot
+ needs 27% fewer robot executions per completed subtask
+(2.23 vs. 3.07 across 40 paired episodes).
+In simulation a failed robot execution costs little, so success barely
+differs; on a physical robot, each extra execution risks collisions and drops
+and may require recovery. Rehearsal verdicts predict execution
+outcomes: 72.2% of executed programs that failed rehearsal also failed on the
+robot (93.0% for grasps), and 72.4% of those that passed succeeded
+(Fig. 
+5
+c).
+
+Fewer violations with the sandbox.
+ On ManiGuard, task success is 83.3% with and
+without the sandbox, but 
+13 of 60 episodes have a violation with it and
+23 without it
+. SSR is
+68.3% with the sandbox and 58.3% without it. The gap is largest on
+Jar (70% vs. 20%), followed by Lid and Cabinet (20 points each); on Stack the
+order reverses (40% vs. 70%).
+
+Task specifications improve rehearsal feedback.
+
+Without 
+, success drops from 75% to 55% (native score 95.4 to
+77.0), and both of the longest RoboLab tasks time out at the 90 min
+per-episode cap in every episode.
+The variant’s episodes also take 12% more wall-clock time than the full
+method’s from the same seeds, and in three of five fruits episodes the variant
+spends most of its time on a pomegranate wider than the gripper’s maximum
+opening. Natural-language checks are also less predictive:
+only 41.7% of failed-rehearsal programs fail on the robot (vs. 72.2% with
+BDDL; 32.7% vs. 93.0% for grasps; Fig. 
+5
+c), and 54% of rehearsals need an extra VLM
+call. Static reconstruction metrics change little
+(Table 
+4
+). Specifications thus improve feedback and task success but show little
+benefit for initial reconstruction.
+
+Task specifications and safety.
+ The variant without the formal
+specification receives the same safety rules in natural language and still
+rehearses, and its safety is similar: SSR is 65.0% (vs. 68.3%) and 14
+episodes have a violation (vs. 13). On the 54 starts that both variants ran,
+the full method completes 41 safely and this variant 39.
+
+Vision-corroborated progress verification.
+ On 510 
+inside
+ and
+
+ontop
+ relations checked by the Planner across 40 episodes
+(half changing in reality; Fig. 
+5
+b), sandbox estimates
+alone are conservative (65.2% recall), while real images alone call 14.7% of
+unmet conditions met. 
+Combining both cuts false positives to 4.4%
+
+(balanced accuracy 
+1.9 points). Joint evidence thus reduces premature completions, while balanced accuracy
+improves only slightly.
+
+5 
+Conclusion
+
+We presented 
+RehearseBot
+, a closed-loop multi-agent framework that
+reconstructs observed scenes into an online physical sandbox, bringing the
+test-and-refine loop of coding agents to long-horizon robot manipulation. A
+shared formal task specification tells the Reconstructor what to model, gives
+the Rehearser deterministic checks, and grounds the Planner’s progress
+verification; fast–slow synchronization keeps the sandbox aligned with the
+changing scene; and repairs that work become skills for later episodes. On
+eight long-horizon tasks in two simulated benchmarks, RehearseBot reaches the
+highest task success with fewer robot executions than a variant without the
+sandbox, and its rehearsal verdicts predict real execution outcomes. On
+ManiGuard, fewer episodes have a safety violation with the sandbox than without
+it.
+
+Limitations and future work.
+ Current evidence covers eight
+long-horizon tasks and twelve ManiGuard safety tasks,
+so it is not entirely representative.
+Objects without reliable depth rely on generative shape completion, and
+conditions outside the closed predicate vocabulary cannot be verified discretely with sandbox estimation. Because
+the robot waits while programs are written and rehearsed, and programs compose
+discrete end-effector primitives, the loop suits quasi-static rather than
+reactive or dexterous manipulation. Future work will evaluate execution on a
+physical robot, compare task-scoped and oracle
+sandboxes, assess skill transfer across tasks, environments, and embodiments,
+and test these gains across model backbones.
+
+References
+
+[1]
+
+J. Yang, C. E. Jimenez, A. Wettig, K. Lieret, S. Yao, K. Narasimhan, and O. Press
+ (2024)
+
+SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+Cited by: 
+§1
+.
+
+[2]
+
+J. Liang, W. Huang, F. Xia, P. Xu, K. Hausman, B. Ichter, P. Florence, and A. Zeng
+ (2023)
+
+Code as Policies: Language Model Programs for Embodied Control
+.
+
+In 
+IEEE International Conference on Robotics and Automation (ICRA)
+,
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+[3]
+
+T. Chen, Y. Chen, Z. Li, J. Tang, K. Su, H. Lu, W. Wan, B. Chen, S. Liu, H. Yan, H. Su, Z. Dou, K. Wang, D. Zhang, Y. Liu, Y. Qin, Q. Liang, Q. Wu, Z. Lin, W. Lin, Y. Wang, M. He, T. Wu, R. Wu, J. Zhou, K. Lei, H. Yu, Y. Ji, W. Jin, G. Lin, X. Li, Q. Xiong, R. Xu, Z. Li, W. Chai, E. Xie, Z. Wang, Y. Mu, H. Dong, W. Matusik, M. Ding, W. Ding, P. Luo, and M. Tomizuka
+ (2026)
+
+RoboDojo: A Unified Sim-and-Real Benchmark for Comprehensive Evaluation of Generalist Robot Manipulation Policies
+.
+
+Note: 
+arXiv preprint arXiv:2607.04434
+
+Cited by: 
+§1
+,
+
+§4.1
+.
+
+[4]
+
+H. Gao, J. Zeng, A. Zhou, S. Ge, X. Shangguan, Y. Wang, Y. Wan, Z. Zheng, J. Zhu, X. Li, D. Wu, Y. Wang, L. He, Z. Jia, S. Wu, and X. He
+ (2026)
+
+HexaShell: A Universal Harness for Robot Coding Agents in Simulation and the Real World
+.
+
+Note: 
+arXiv preprint arXiv:2610.23479
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+[5]
+
+S. Nasiriany, S. Nasiriany, A. Maddukuri, and Y. Zhu
+ (2026)
+
+RoboCasa365: A Large-Scale Simulation Framework for Training and Benchmarking Generalist Robots
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§1
+.
+
+[6]
+
+K. Wang, Q. Wang, C. Chen, P. Zhang, C. Gui, F. Wang, C. Chen, W. Xiao, X. Huang, T. Zhang, L. Li, Z. Wang, M. Kim, Y. Sun, M. Deng, J. Hou, Q. Zhu, H. Liu, E. P. Xing, H. Yao, Z. Fan, Y. Liu, D. Song, P. Abbeel, L. Fei-Fei, J. Wu, Y. Zhu, G. Shi, R. Zhang, and M. Li
+ (2026)
+
+Embodied First Exam
+.
+
+Note: 
+arXiv preprint arXiv:2611.12177
+
+Cited by: 
+§1
+.
+
+[7]
+
+S. Srivastava, C. Li, M. Lingelbach, R. Martín-Martín, F. Xia, K. E. Vainio, Z. Lian, C. Gokmen, S. Buch, C. K. Liu, S. Savarese, H. Gweon, J. Wu, and L. Fei-Fei
+ (2021)
+
+BEHAVIOR: Benchmark for Everyday Household Activities in Virtual, Interactive, and Ecological Environments
+.
+
+In 
+Conference on Robot Learning (CoRL)
+,
+
+Cited by: 
+§1
+,
+
+§2.4
+,
+
+§3.1
+.
+
+[8]
+
+C. Li, R. Zhang, J. Wong, C. Gokmen, S. Srivastava, R. Martín-Martín, C. Wang, G. Levine, W. Ai, B. Martinez, H. Yin, M. Lingelbach, M. Hwang, A. Hiranaka, S. Garlanka, A. Aydin, S. Lee, J. Sun, M. Anvari, M. Sharma, D. Bansal, S. Hunter, K. Kim, A. Lou, C. R. Matthews, I. Villa-Renteria, J. H. Tang, C. Tang, F. Xia, Y. Li, S. Savarese, H. Gweon, C. K. Liu, J. Wu, and L. Fei-Fei
+ (2024)
+
+BEHAVIOR-1K: A Human-Centered, Embodied AI Benchmark with 1,000 Everyday Activities and Realistic Simulation
+.
+
+Note: 
+arXiv preprint arXiv:2403.09227
+
+Cited by: 
+§1
+,
+
+§2.4
+,
+
+§3.1
+,
+
+§3.2
+.
+
+[9]
+
+B. Ichter, A. Brohan, Y. Chebotar, C. Finn, K. Hausman, A. Herzog, D. Ho, J. Ibarz, A. Irpan, E. Jang, R. Julian, D. Kalashnikov, S. Levine, Y. Lu, C. Parada, K. Rao, P. Sermanet, A. Toshev, V. Vanhoucke, F. Xia, T. Xiao, P. Xu, M. Yan, N. Brown, M. Ahn, O. Cortes, N. Sievers, C. Tan, S. Xu, D. Reyes, J. Rettinghouse, J. Quiambao, P. Pastor, L. Luu, K. Lee, Y. Kuang, S. Jesmonth, N. J. Joshi, K. Jeffrey, R. J. Ruano, J. Hsu, K. Gopalakrishnan, B. David, A. Zeng, and C. K. Fu
+ (2022)
+
+Do As I Can, Not As I Say: Grounding Language in Robotic Affordances
+.
+
+In 
+Conference on Robot Learning (CoRL)
+,
+
+Cited by: 
+§2.1
+.
+
+[10]
+
+W. Huang, F. Xia, T. Xiao, H. Chan, J. Liang, P. Florence, A. Zeng, J. Tompson, I. Mordatch, Y. Chebotar, P. Sermanet, T. Jackson, N. Brown, L. Luu, S. Levine, K. Hausman, and B. Ichter
+ (2022)
+
+Inner Monologue: Embodied Reasoning through Planning with Language Models
+.
+
+In 
+Conference on Robot Learning (CoRL)
+,
+
+Cited by: 
+§2.1
+.
+
+[11]
+
+L. X. Shi, B. Ichter, M. R. Equi, L. Ke, K. Pertsch, Q. Vuong, J. Tanner, A. Walling, H. Wang, N. Fusai, A. Li-Bell, D. Driess, L. Groom, S. Levine, and C. Finn
+ (2025)
+
+Hi Robot: Open-Ended Instruction Following with Hierarchical Vision-Language-Action Models
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+Cited by: 
+§2.1
+.
+
+[12]
+
+Gemini Robotics Team
+ (2025)
+
+Gemini Robotics 1.5: Pushing the Frontier of Generalist Robots with Advanced Embodied Reasoning, Thinking, and Motion Transfer
+.
+
+Note: 
+arXiv preprint arXiv:2510.03342
+
+Cited by: 
+§2.1
+.
+
+[13]
+
+Galbot Team, X. Chen, X. Cheng, Y. Deng, L. Ding, S. Dong, X. Gao, H. Jia, Z. Li, Z. Li, Y. Lian, S. Liang, C. Lin, D. Liu, J. Liu, Q. Liu, Y. Ma, Z. Qi, J. Su, H. Wang, R. Xu, T. Xu, X. Xu, Z. Xu, M. Yan, S. Yan, L. Yi, R. Yu, J. Zhang, Y. Zhang, Z. Zhang, Z. Zhang, Y. Zheng, and W. Zhu
+ (2026)
+
+Systematically Exploring the Capabilities of GPT-6 Astra as Embodied Policies
+.
+
+Note: 
+arXiv preprint arXiv:2609.38537
+
+Cited by: 
+§2.1
+,
+
+§4.1
+.
+
+[14]
+
+L. Fu, J. Yu, K. El-Refai, E. Kou, H. Xue, H. Huang, W. Xiao, L. Fei-Fei, G. Shi, J. Wu, S. S. Sastry, Y. Zhu, K. Goldberg, and L. Fan
+ (2026)
+
+CaP-X: A Framework for Benchmarking and Improving Coding Agents for Robot Manipulation
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+Cited by: 
+§2.1
+.
+
+[15]
+
+O. Bagherieh, N. N. A. Balaji, C. Chen, J. T. Gonzalez, N. Heravi, F. Islam, X. Li, J. Regli, K. Ren, P. Švec, D. J. Yoon, M. Müller, and V. Koltun
+ (2026)
+
+On Agentic Manipulation Policies
+.
+
+Note: 
+arXiv preprint arXiv:2611.09892
+
+Cited by: 
+§2.1
+,
+
+§4.1
+.
+
+[16]
+
+J. Zhang, J. Ge, H. Yoo, L. Fu, Z. Yang, Y. Liu, R. Saravanan, S. Yin, J. Yu, D. Niu, Z. Wang, R. Herzig, K. Goldberg, Y. Bai, D. M. Chan, I. Stoica, A. Kanazawa, J. Lei, H. Feng, and T. Darrell
+ (2026)
+
+Playful Agentic Robot Learning
+.
+
+In 
+Conference on Robot Learning (CoRL)
+,
+
+Cited by: 
+§2.1
+.
+
+[17]
+
+K. Chen, S. Xie, L. Fu, J. Yu, W. Pacini, S. Bajamahal, H. Kim, J. Drake, D. Kim, H. Xue, J. Francis, C. Juette, P. Schaldenbrand, M. Y. Seker, R. Wickramarachchi, U. Yoo, G. Wang, A. Murali, B. Sundaralingam, S. S. Sastry, Y. Zhu, L. Fan, S. Huang, and K. Goldberg
+ (2026)
+
+GaP: A Graph-as-Policy Multi-Agent Self-Learning Harness For Variational Automation Tasks
+.
+
+In 
+Conference on Robot Learning (CoRL)
+,
+
+Cited by: 
+§2.1
+,
+
+§2.3
+.
+
+[18]
+
+W. Li, Y. Chi, Y. Zheng, C. Liu, X. Wang, M. Gao, Z. Jiang, D. Hong, C. Xiao, K. Yang, and Q. Na
+ (2026)
+
+EmbodiedEvo: Self-Evolving Coding Agent For Physical Intelligence
+.
+
+Note: 
+arXiv preprint arXiv:2610.18867
+
+Cited by: 
+§2.1
+.
+
+[19]
+
+Z. Chu, E. T. Barr, C. L. Goues, P. O’Hearn, M. Harman, F. Sarro, and H. Ye
+ (2026)
+
+OpenRUA: Robot-Use Agents Are Zero-Shot Visuomotor Policies
+.
+
+Note: 
+arXiv preprint arXiv:2610.02459
+
+Cited by: 
+§2.1
+.
+
+[20]
+
+J. Tang, Z. Zhang, J. Guo, F. Zhao, Y. Zhao, Z. Li, X. Li, Y. Zhao, S. Bian, Z. Liu, and S. Han
+ (2026)
+
+Training Reasoning Models in Simulation to Natively Use Real Robots
+.
+
+Note: 
+arXiv preprint arXiv:2611.18562
+
+Cited by: 
+§2.1
+.
+
+[21]
+
+Y. Guo, H. Yan, Z. Zhong, T. Ban, J. Gao, X. Ji, C. Liu, Y. Liu, Q. Lu, Y. Ma, C. Shi, Q. Yang, P. Yuan, S. Zhou, X. Zhu, H. Li, and J. Chen
+ (2026)
+
+Fast-RUA: Post-Training a Real-Time Robot-Use Agent
+.
+
+Note: 
+arXiv preprint arXiv:2612.06021
+
+Cited by: 
+§2.1
+.
+
+[22]
+
+R. Luo, Y. Liu, D. Cao, M. Tancik, S. Buch, C. Stearns, and W. Xian
+ (2026)
+
+SceneRig: An Agentic System for Simulation-Ready 3D Scene Reconstruction from Single Images
+.
+
+Note: 
+arXiv preprint arXiv:2610.28585
+
+Cited by: 
+§2.2
+,
+
+§4.1
+.
+
+[23]
+
+Z. Huang, Y. Li, J. Chiu, X. Lyu, M. Zhou, Y. Yao, J. Lasenby, and S. Wu
+ (2026)
+
+LiteReality-Agent: An Agentic System for Interactable 3D Indoor Scene Reconstruction
+.
+
+Note: 
+arXiv preprint arXiv:2610.01863
+
+Cited by: 
+§2.2
+.
+
+[24]
+
+G. Chen, Q. Xia, J. Peng, H. Zhang, P. Jing, B. Ma, J. Qian, Y. Cheng, Z. Jiao, B. Zhou, Y. Qu, L. Ye, K. Zhang, K. Wang, W. Zeng, Y. Chen, P. Yang, Z. Zeng, S. Luo, H. Wang, C. Liu, A. Yuille, F. Shi, C. Zheng, Y. Li, C. Jiang, and P. Y. Chen
+ (2026)
+
+Agentic Real2Sim: Physics-based World Modeling with Vision-Language Agents
+.
+
+Note: 
+arXiv preprint arXiv:2607.19190
+
+Cited by: 
+§2.2
+.
+
+[25]
+
+K. Chen, S. Xie, U. Yoo, X. Zhu, C. Magner, A. Zhu, D. Kim, E. Heiden, E. Coumans, M. Macklin, S. Huang, and K. Goldberg
+ (2026)
+
+RoboSimStudio: An Interactive Toolkit for Human and Agent Rapid Real2Sim of Robot Manipulation Tasks
+.
+
+Note: 
+arXiv preprint arXiv:2610.18835
+
+Cited by: 
+§2.2
+,
+
+§3.3
+.
+
+[26]
+
+H. Jiang, H. Hsu, K. Zhang, H. Yu, S. Wang, and Y. Li
+ (2025)
+
+PhysTwin: Physics-Informed Reconstruction and Simulation of Deformable Objects from Videos
+.
+
+In 
+IEEE/CVF International Conference on Computer Vision (ICCV)
+,
+
+Cited by: 
+§2.2
+.
+
+[27]
+
+M. T. Villasevil, A. Simeonov, Z. Li, A. Chan, T. Chen, A. Gupta, and P. Agrawal
+ (2024)
+
+Reconciling Reality through Simulation: A Real-to-Sim-to-Real Approach for Robust Manipulation
+.
+
+In 
+Robotics: Science and Systems (RSS)
+,
+
+Cited by: 
+§2.2
+.
+
+[28]
+
+N. R. Arachchige, J. Wong, W. Pai, W. Chu, T. Dai, M. Moghani, H. Yin, Y. Jiang, W. Durbano, B. B. Huynh, Y. Fang, D. Xu, R. Zhang, L. Fei-Fei, L. Fan, B. Wen, A. Mandlekar, and Y. Zhu
+ (2026)
+
+SimFoundry: Modular and Automated Scene Generation for Policy Learning and Evaluation
+.
+
+In 
+Conference on Robot Learning (CoRL)
+,
+
+Cited by: 
+§2.2
+,
+
+§4.1
+.
+
+[29]
+
+B. Li, Y. Zhang, and C. Liu
+ (2026)
+
+ARSTAG: An Agentic Real2Sim2Real System for Task-Specific Robot Data Generation
+.
+
+Note: 
+arXiv preprint arXiv:2609.24563
+
+Cited by: 
+§2.2
+.
+
+[30]
+
+J. Abou-Chakra, L. Sun, K. Rana, B. May, K. Schmeckpeper, N. Suenderhauf, M. V. Minniti, and L. Herlant
+ (2026)
+
+Real-is-Sim: Bridging the Sim-to-Real Gap with a Dynamic Digital Twin
+.
+
+In 
+IEEE International Conference on Robotics and Automation (ICRA)
+,
+
+Cited by: 
+§2.2
+.
+
+[31]
+
+A. Curtis, N. Kumar, J. Cao, T. Lozano-Pérez, and L. P. Kaelbling
+ (2024)
+
+Trust the PRoC3S: Solving Long-Horizon Robotics Problems with LLMs and Constraint Satisfaction
+.
+
+In 
+Conference on Robot Learning (CoRL)
+,
+
+Cited by: 
+§2.3
+.
+
+[32]
+
+H. Cui, S. Arnaud, A. Majumdar, D. Dugas, E. Aljalbout, K. Desingh, K. M. Jatavallabhula, and F. Meier
+ (2026)
+
+DREAMSTEER: Latent World Models Can Steer VLA Policies During Deployment Without Any Finetuning
+.
+
+Note: 
+arXiv preprint arXiv:2607.02865
+
+Cited by: 
+§2.3
+.
+
+[33]
+
+Y. Wang, H. Jiang, S. Deng, H. Xue, W. Ye, R. Duan, N. Haghtalab, S. S. Sastry, P. Abbeel, and H. Qi
+ (2026)
+
+Reconstruct, Practice, Go Real: Guided Self-Improvement for Embodied Agents
+.
+
+Note: 
+arXiv preprint arXiv:2610.02204
+
+Cited by: 
+§2.3
+.
+
+[34]
+
+H. Fang, Z. Guo, Y. Zhang, M. Du, D. Liang, and X. Bai
+ (2026)
+
+World In-Context Learning for Agentic Robot Manipulation
+.
+
+Note: 
+arXiv preprint arXiv:2611.12885
+
+Cited by: 
+§2.3
+.
+
+[35]
+
+J. Hu, R. Martin-Martin, P. Stone, R. Duan, Z. Jiang, and G. Shi
+ (2026)
+
+SimEX: Simulation-Integrated Robotics AutoResearch
+.
+
+Note: 
+arXiv preprint arXiv:2609.38982
+
+Cited by: 
+§2.3
+.
+
+[36]
+
+C. Ning, K. Fang, and W. Ma
+ (2025)
+
+Prompting with the Future: Open-World Model Predictive Control with Interactive Digital Twins
+.
+
+In 
+Robotics: Science and Systems (RSS)
+,
+
+Cited by: 
+§2.3
+.
+
+[37]
+
+H. Liu, S. Yao, H. Chen, J. Gao, J. Mao, J. Huang, and Y. Du
+ (2026)
+
+SIMPACT: Simulation-Enabled Action Planning using Vision-Language Models
+.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+,
+
+Cited by: 
+§2.3
+.
+
+[38]
+
+S. Liu, Z. Wang, L. Tang, Y. Li, X. Wang, H. Zhang, D. Guo, P. Zhou, and L. Wang
+ (2026)
+
+Robot-GST: geometry-aware spatial-temporal robot policy representation and evaluation
+.
+
+Note: 
+arXiv preprint arXiv:2609.33872
+
+Cited by: 
+§2.3
+.
+
+[39]
+
+C. Gauthier, S. Morin, and L. Paull
+ (2026)
+
+PerceptTwin: Semantic Scene Reconstruction for Iterative LLM Planning and Verification
+.
+
+In 
+IEEE International Conference on Robotics and Automation (ICRA)
+,
+
+Cited by: 
+§2.3
+.
+
+[40]
+
+J. Wang, Y. Yu, B. Zhu, Z. Yang, J. Chen, and Y. Jiang
+ (2026)
+
+SpatialHarness: Augmenting Spatial Observability for Precise Robotic Manipulation
+.
+
+Note: 
+arXiv preprint arXiv:2610.12457
+
+Cited by: 
+§2.3
+.
+
+[41]
+
+X. Wen and B. Wang
+ (2026)
+
+D-World: An Explicit World-Language-Action Model with Recursive Self-Improvement under Dual Control
+.
+
+Note: 
+arXiv preprint arXiv:2610.17114
+
+Cited by: 
+§2.3
+.
+
+[42]
+
+L. Kang, Y. Fan, R. Li, H. Zhou, Y. Qin, Z. Zhang, S. Huang, X. Song, Z. Zhang, B. N. Y. Chen, Z. Yin, D. Zhou, W. Zuo, and L. Bai
+ (2026)
+
+CoEnv: Code-Driven Exploration in Real-to-Sim Digital Twins for Multi-Arm Manipulation
+.
+
+Note: 
+arXiv preprint arXiv:2604.05484
+
+Cited by: 
+§2.3
+.
+
+[43]
+
+Y. Du, K. Konyushkova, M. Denil, A. Raju, J. Landon, F. Hill, N. de Freitas, and S. Cabi
+ (2023)
+
+Vision-Language Models as Success Detectors
+.
+
+Note: 
+arXiv preprint arXiv:2303.07280
+
+Cited by: 
+§2.4
+.
+
+[44]
+
+Z. Navasardyan, T. Danielyan, and H. Davtyan
+ (2026)
+
+FailBench: How Reliable are VLMs at Judging Robot Task Success?
+.
+
+Note: 
+arXiv preprint arXiv:2609.03611
+
+Cited by: 
+§2.4
+.
+
+[45]
+
+J. Kwok, C. Agia, R. Sinha, M. Foutter, S. Li, I. Stoica, A. Mirhoseini, and M. Pavone
+ (2025)
+
+RoboMonkey: Scaling Test-Time Sampling and Verification for Vision-Language-Action Models
+.
+
+In 
+Conference on Robot Learning (CoRL)
+,
+
+Cited by: 
+§2.4
+.
+
+[46]
+
+E. Zhou, Q. Su, C. Chi, Z. Zhang, Z. Wang, T. Huang, L. Sheng, and H. Wang
+ (2025)
+
+Code-as-Monitor: Constraint-aware Visual Programming for Reactive and Proactive Robotic Failure Detection
+.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+,
+
+Cited by: 
+§2.4
+.
+
+[47]
+
+K. Torshizi, A. Singh, S. Mathur, K. Habib, L. Du, and P. Tokekar
+ (2026)
+
+STeP: Signal Temporal Logic for Precise Specifications for Action Generation with Vision Language Models
+.
+
+Note: 
+arXiv preprint arXiv:2607.18580
+
+Cited by: 
+§2.4
+.
+
+[48]
+
+B. Liu, Y. Zhu, C. Gao, Y. Feng, Q. Liu, Y. Zhu, and P. Stone
+ (2023)
+
+LIBERO: Benchmarking Knowledge Transfer for Lifelong Robot Learning
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+Cited by: 
+§2.4
+.
+
+[49]
+
+Y. Peng, P. Wang, S. S. Zhan, Y. Lyu, Z. Ni, J. Yan, F. Wong, R. Jiao, H. Yin, X. Cao, H. Shao, M. Li, R. Zhang, and Q. Zhu
+ (2026)
+
+MANIGUARD: A Benchmark and Data Suite for Specification-Grounded Safety Evaluation and Improvement of Robotic Manipulation
+.
+
+Note: 
+arXiv preprint arXiv:2608.17386
+
+Cited by: 
+§2.4
+,
+
+§4.1
+.
+
+[50]
+
+X. Li, K. Hsu, J. Gu, O. Mees, K. Pertsch, H. R. Walke, C. Fu, I. Lunawat, I. Sieh, S. Kirmani, S. Levine, J. Wu, C. Finn, H. Su, Q. Vuong, and T. Xiao
+ (2024)
+
+Evaluating Real-World Robot Manipulation Policies in Simulation
+.
+
+In 
+Conference on Robot Learning (CoRL)
+,
+
+Cited by: 
+§2.4
+.
+
+[51]
+
+N. Carion, L. Gustafson, Y. Hu, S. Debnath, R. Hu, D. S. Coll-Vinent, C. Ryali, K. V. Alwala, H. Khedr, A. Huang, J. Lei, T. Ma, B. Guo, A. Kalla, M. Marks, J. Greer, M. Wang, P. Sun, R. Rädle, T. Afouras, E. Mavroudi, K. Xu, T. Wu, Y. Zhou, L. Momeni, R. Hazra, S. Ding, S. Vaze, F. Porcher, F. Li, S. Li, A. Kamath, H. K. Cheng, P. Dollar, N. Ravi, K. Saenko, P. Zhang, and C. Feichtenhofer
+ (2026)
+
+SAM 3: Segment Anything with Concepts
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§3.2
+.
+
+[52]
+
+E. Todorov, T. Erez, and Y. Tassa
+ (2012)
+
+MuJoCo: A Physics Engine for Model-Based Control
+.
+
+In 
+IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)
+,
+
+pp. 5026–5033
+.
+
+External Links: 
+Document
+
+Cited by: 
+§3.3
+.
+
+[53]
+
+X. Yang, R. Dagli, A. Zook, H. Hadfield, A. Goyal, S. Birchfield, F. Ramos, and J. Tremblay
+ (2026)
+
+RoboLab: A High-Fidelity Simulation Benchmark for Analysis of Task Generalist Policies
+.
+
+In 
+Robotics: Science and Systems (RSS)
+,
+
+Cited by: 
+§4.1
+.
+
+[54]
+
+T. Xin, W. Zhong, B. Hu, Z. Guo, L. Wang, Y. Wang, H. Liao, H. Yu, X. Tian, Z. Yu, and Y. Li
+ (2026)
+
+PrismWAM: Decoupling State Representations in World Action Models
+.
+
+Note: 
+arXiv preprint arXiv:2610.26564
+
+Cited by: 
+§4.1
+.
+
+[55]
+
+NVIDIA
+ (2026)
+
+Cosmos 3: Omnimodal World Models for Physical AI
+.
+
+Note: 
+arXiv preprint arXiv:2606.02800
+
+Cited by: 
+§4.1
+.
+
+[56]
+
+X. Chen, F. Chu, P. Gleize, K. J. Liang, A. Sax, H. Tang, W. Wang, M. Guo, T. Hardin, X. Li, A. Lin, J. Liu, Z. Ma, A. Sagar, B. Song, X. Wang, J. Yang, B. Zhang, P. Dollár, G. Gkioxari, M. Feiszli, and J. Malik
+ (2026)
+
+SAM 3D: 3Dfy Anything in Images
+.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+,
+
+Cited by: 
+§4.1
+.
+
+[57]
+
+K. Black, N. Brown, J. Darpinian, K. Dhabalia, D. Driess, A. Esmail, M. R. Equi, C. Finn, N. Fusai, M. Y. Galliker, D. Ghosh, L. Groom, K. Hausman, B. Ichter, S. Jakubczak, T. Jones, L. Ke, D. LeBlanc, S. Levine, A. Li-Bell, M. Mothukuri, S. Nair, K. Pertsch, A. Z. Ren, L. X. Shi, L. Smith, J. T. Springenberg, K. Stachowicz, J. Tanner, Q. Vuong, H. Walke, A. Walling, H. Wang, L. Yu, and U. Zhilinsky
+ (2025)
+
+: a Vision-Language-Action Model with Open-World Generalization
+.
+
+In 
+Conference on Robot Learning (CoRL)
+,
+
+Cited by: 
+§4.1
+.
+
+[58]
+
+NVIDIA, J. Bjorck, F. Castañeda, N. Cherniadev, X. Da, R. Ding, L. Fan, Y. Fang, D. Fox, F. Hu, S. Huang, J. Jang, Z. Jiang, J. Kautz, K. Kundalia, L. Lao, Z. Li, Z. Lin, K. Lin, G. Liu, E. Llontop, L. Magne, A. Mandlekar, A. Narayan, S. Nasiriany, S. Reed, Y. L. Tan, G. Wang, Z. Wang, J. Wang, Q. Wang, J. Xiang, Y. Xie, Y. Xu, Z. Xu, S. Ye, Z. Yu, A. Zhang, H. Zhang, Y. Zhao, R. Zheng, and Y. Zhu
+ (2025)
+
+GR00T N1: An Open Foundation Model for Generalist Humanoid Robots
+.
+
+Note: 
+arXiv preprint arXiv:2503.14734
+
+Cited by: 
+§4.1
+.
+

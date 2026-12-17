@@ -1,0 +1,3056 @@
+VulDelta: Difference-Centric Pairwise Vulnerability Detection via Joint Role Attribution
+https://arxiv.org/abs/2612.23102
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+VulDelta: Difference-Centric Pairwise Vulnerability Detection via Joint Role Attribution
+
+Wenjing Cai
+
+  
+
+Jiayu Meng
+
+  
+
+Weisong Sun
+
+  
+
+Peizhuo Lv
+
+  
+
+Jiawei He
+
+  
+
+Xiaoyuan Xie
+
+  
+
+and Lipeng Gao
+
+†
+†
+thanks: 
+This work was supported in part by the Basic Research Programs of Taicang in 2024 under Grant TC2024JC41, in part by the Key Research and Development Program of Shaanxi Province in 2025—Key Project under Grant 2025CY-GJHX-06, and in part by the Key Research and Development Program of Shaanxi Province in 2026 under Grant 2026PT-KXJ-068.(
+Corresponding author: Lipeng Gao
+)
+Wenjing Cai is with the School of Software, Northwestern Polytechnical University, Xi’an 710072, China (e-mail: caiwenjing@nwpu.edu.cn).
+Jiayu Meng is with the School of Cybersecurity, Northwestern Polytechnical University, Xi’an 710072, China (e-mail: mengjiayu@mail.nwpu.edu.cn).
+Weisong Sun, Peizhuo Lv are with the College of Computing and Data Science, Nanyang Technological University, Singapore 639798 (e-mail: weisong.sun@ntu.edu.sg; lvpeizhuo@gmail.com).
+Jiawei He is with the State Key Laboratory for Novel Software Technology, Nanjing University, Nanjing 210093, China (e-mail: jiaweihe0115@163.com).
+Xiaoyuan Xie is with the School of Computer Science, Wuhan University, Wuhan 430072, China (e-mail: xxie@whu.edu.cn).
+Lipeng Gao is with the School of Software, Northwestern Polytechnical University, Xi’an 710072, China, and also with the Yangtze River Delta Research Institute of NPU, Taicang, Taicang 215400, China (e-mail: gaolipeng@nwpu.edu.cn).
+
+Abstract
+
+Paired vulnerability detection asks which of two highly similar code snippets
+is vulnerable and which is patched. Existing detectors fail for three reasons:
+independent scoring causes label collapse on near-identical code, identical
+code bulk dilutes the few decisive lines, and knowledge retrieval often serves
+as a label shortcut rather than directional evidence.
+
+We present 
+VulDelta
+, a difference-centric framework that formulates
+paired detection as joint role attribution. VulDelta resolves these issues via
+one decision structure and two supporting representations: a symmetric
+four-way hypothesis space for joint role attribution, a difference-centric
+profile (diff, bilateral behaviors, and shared context), and a two-layer
+knowledge graph for symmetric evidence retrieval.
+
+On the PrimeVul benchmark, VulDelta achieves 
+84.60% pair accuracy
+:
+
+12.9 pp over a single joint-prompt baseline (C1: 71.72%) and 
+64.4 pp
+over retrieval- and debate-based paired detectors (Vul-RAG and VulTrial:
+20.23% each), at 6.7
+ token cost. Ablations confirm joint attribution
+as the dominant, statistically significant gain. Error analysis reveals that
+97.0% of remaining errors are direction reversals, pinpointing directional
+security semantics as the next frontier.
+
+Index Terms: 
+paired vulnerability detection, joint role attribution, difference-centric
+representation, large language models, vulnerability knowledge graph,
+retrieval-augmented generation
+
+I 
+Introduction
+
+The National Vulnerability Database now exceeds 270,000
+CVEs 
+[
+1
+]
+. Every security patch and backport forces analysts to
+decide whether a change removes a weakness or merely reshapes code, shifting
+evaluation from function-level classification to 
+paired detection
+:
+given two highly similar snippets, which is vulnerable and which is patched?
+Fig. 
+1
+(a) shows the difficulty: the two functions differ by
+one line—the patched side (Y) inserts
+
+if (ptr == NULL) return -1;
+ before dereferencing 
+ptr
+, while
+the vulnerable side (X) lacks this guard. The diff is superficially trivial,
+yet assigning its direction requires recognizing that the missing guard
+violates a safety condition on every path to the dereference
+(Fig. 
+1
+(b)).
+
+Paired detection is difficult for three reasons. 
+First, direction is
+relational.
+ Vulnerable and patched are roles in a relation, not attributes of
+a single snippet: each side may look risky in isolation, and only comparison
+reveals which side establishes the safety condition
+(Fig. 
+1
+(b)). 
+Second, decisive evidence is sparse and
+easily mimicked.
+ The security-critical signal concentrates in the changed
+lines amid identical code, and form-similar guards do not always establish
+safety—one may reverse polarity, check the wrong pointer, or miss a later
+dereference (Fig. 
+1
+(c)) 
+[
+2
+]
+. 
+Third, retrieval must be symmetric.
+ Evidence must be evaluated under each direction hypothesis;per-snippet retrieval turns a guard pattern into a label shortcut rather than directional evidence.
+
+Existing methods do not address these difficulties. Although shift to commit-level or patch-level detection has been explored 
+[
+3
+, 
+4
+]
+, deep-learning detectors and recent LLMs 
+score snippets independently
+ 
+[
+5
+, 
+6
+, 
+7
+]
+, which collapses on near-identical pairs;
+knowledge-enhanced methods (e.g., Vul-RAG 
+[
+7
+]
+) retrieve
+evidence per snippet, and debate-based methods argue per snippet, so both treat
+historical cases as label shortcuts rather than directional evidence.
+Independent scoring ignores the relational direction, whole-function inputs
+dilute the changed lines, and asymmetric retrieval cannot test directional
+hypotheses.
+
+We present 
+VulDelta
+, a difference-centric framework that casts paired
+detection as joint role attribution, built from 
+one decision structure
+and two supporting representations
+: (i) a symmetric four-way hypothesis space
+that makes direction part of the output rather than an inference from two
+independent labels; (ii) a difference-centric profile—line-level diff,
+bilateral behaviors, and shared context—that models the change operation and
+its risk condition, separating valid patches from deceptive form-similar
+guards; and (iii) a two-layer knowledge graph whose templates and instances are
+retrieved symmetrically under each hypothesis, grounding the verdict on
+traceable evidence.
+
+On PrimeVul, VulDelta reaches 
+84.60% pair accuracy
+: 
+64.4 pp over
+the strongest retrieval- and debate-based paired detectors (Vul-RAG and
+VulTrial: 20.23% each) and 
+12.9 pp over a joint-prompt baseline that sees
+the pair together but lacks difference representations and evidence (C1:
+71.72%), at 6.7
+ the token cost of C1 (9,347 vs. 1,391 tokens per
+pair). Ablations confirm joint attribution as the dominant, statistically
+significant gain; 97.0% of remaining errors are direction reversals,
+pinpointing directional security semantics as the next bottleneck.
+
+Our contributions are:
+
+•
+
+Joint role attribution.
+ A four-way decision space that makes
+direction part of the output, not an inference from two independently
+assigned labels; on PrimeVul this structure supplies the dominant,
+statistically significant gain over independent scoring.
+
+•
+
+Difference-centric representation.
+ A location–operation–condition
+profile (diff, bilateral behaviors, shared context) that isolates
+security-critical changes and distinguishes valid patches from deceptive
+form-similar guards.
+
+•
+
+Evidence-enhanced evaluation.
+ A two-layer graph with
+symmetric four-hypothesis retrieval providing traceable evidence; we
+release all codes, prompts, and artifacts.
+
+Section 
+II
+ provides background and motivation,
+Section 
+III
+ reviews related work, Section 
+IV
+
+details VulDelta, and Sections 
+V
+–
+VI
+
+report experiments and discussion.
+
+II 
+Background and Motivation
+
+II-A
+ 
+Paired Detection as a Relational Task
+
+Definition 1
+ 
+(Paired vulnerability detection)
+.
+
+Given two functions 
+ and 
+ with unknown labels 
+
+(
+ denotes vulnerable), a paired detector returns
+
+. The pair is correct iff 
+ and
+
+ simultaneously.
+
+Fig. 
+1
+(a) shows a CWE-476 example from
+PrimeVul 
+[
+8
+]
+: the vulnerable version executes
+
+ptr->field = x
+, while the patched version inserts
+
+if (ptr == NULL) return -1;
+ before the same dereference. The four
+possible outputs are the role hypotheses 
+, where H1 and
+H3 encode opposite patch directions and H2/H4 retain same-label outcomes.
+Independent analysis can flag a risky dereference on both sides without
+assigning direction; the correct conclusion is relational: 
+ptr
+ must
+be non-null on every path reaching the dereference, so the side lacking this
+condition is vulnerable and the side establishing it is patched.
+
+II-B
+ 
+Why Independent Decisions Collapse
+
+The failure of independent scoring is structural, not a matter of model
+capacity. Vulnerable and patched versions of the same function are
+near-duplicates differing in a small region, so a detector whose decision
+depends on overall semantics produces highly correlated scores for the two
+sides.
+
+Proposition 1
+ 
+(Score collapse)
+.
+
+If a single-snippet detector assigns the same label to both sides of a
+vulnerable–patched pair, the pair is incorrect. Consequently, pair accuracy
+is at most the fraction of pairs on which the detector assigns different
+labels to the two sides.
+
+A complete proof is provided in the Supplementary Material. This explains why
+function-level accuracy is a poor proxy for paired performance: the more a
+representation emphasizes shared function semantics, the closer the two sides’
+scores become, and pair accuracy collapses toward zero. Empirically, four
+fine-tuned detectors reach function accuracy between 0.091 and 0.521 but pair
+accuracy below 1.61%, and mainstream LLMs reach only 0.06–0.14 pair
+accuracy 
+[
+8
+, 
+7
+]
+. A joint decision removes
+the collapse by construction: instead of asking “is this function
+vulnerable?” twice, it asks “which role assignment explains the difference
+between these two functions?”, so the model cannot return two identical
+labels by default.
+
+II-C
+ 
+Why Whole-Function Inputs Dilute
+
+Joint input alone is insufficient: the discriminative signal is a small change
+and its safety conditions, whereas the rest of the function contributes
+identical tokens on both sides—concatenation doubles the input but leaves
+the decision-relevant region roughly constant.
+
+Diff addresses localization but not semantics. A correct decision must answer
+three questions (Fig. 
+1
+(a)–(c)): 
+where
+ the code
+changed (line-level diff identifies the changed regions and their shared
+context), 
+what
+ operation changed (a bilateral behavior description
+states the security-relevant operation on each side), and 
+why
+ it
+matters (a shared context records whether the guard checks the same object,
+covers every path, and survives aliases or later dereferences). A reversed
+check, a check of another pointer, or a later unguarded dereference may
+resemble a patch textually without satisfying the safety relation, so diff
+alone cannot decide direction.
+
+(a) 
+Paired detection example
+
+(b) 
+Contextual risk conditions
+
+(c) 
+Differential security evidence
+
+Fig. 1: 
+Motivating example: paired detection requires direction, differences, and security conditions.
+
+II-D
+ 
+Design Requirements
+
+These observations yield three requirements. 
+R1: judge the pair
+jointly
+—input and output must preserve the role relation through one
+attribution process rather than post-hoc label composition
+(Section 
+IV-C
+). 
+R2: represent differential security
+semantics
+—diff anchors security-critical code, while Behavior and Context
+describe operations and risk conditions
+(Sections 
+IV-D1
+–
+IV-D2
+). 
+R3: use historical
+knowledge as traceable evidence
+—templates and instances should be retrieved
+symmetrically and evaluated jointly, not converted directly into labels
+(Sections 
+IV-E
+–
+IV-G
+). R1–R2 are central; R3
+enhances them. Table 
+I
+ maps each requirement to its
+mechanism and validation.
+
+TABLE I: 
+Design requirements, mechanisms, and validations. Ablation stages:
+C0 = independent per-snippet; C1 = joint prompt; C2 = C1 + diff;
+C3 = C2 + profile; C4 = C3 + retrieval restricted to H1/H3; C5 = full
+framework (+H2/H4). Stage-wise 
+ in RQ2 is computed against C5.
+
+Req.
+
+Mechanism
+
+Validation
+
+R1
+
+Four-hypothesis joint attribution (Section 
+IV-C
+)
+
+RQ1; RQ2 (C0
+C1 and C4
+C5)
+
+R2
+
+Diff anchoring + bilateral Behavior + shared Context
+(Sections 
+IV-D1
+–
+IV-D2
+)
+
+RQ2 (C1
+C2
+C3), RQ4
+
+R3
+
+Two-layer graph + symmetric retrieval + evidence-constrained
+inference (Sections 
+IV-E
+–
+IV-G
+)
+
+RQ2 (C3
+C4), RQ3
+
+III 
+Related Work
+
+Deep-learning detectors map a function or its graph representation to a vulnerability label: CodeBERT 
+[
+9
+]
+ learns bimodal code/text representations, LineVul 
+[
+5
+]
+ predicts function- and line-level vulnerabilities, UniXcoder 
+[
+6
+]
+ uses unified cross-modal pretraining, VulDeePecker 
+[
+10
+]
+ and Devign 
+[
+11
+]
+ established learned program representations, and VulChecker 
+[
+12
+]
+ pushes the output to a program point. Recent works further enhance graph-based representations with explicit context and multi-perspective fusion 
+[
+13
+, 
+14
+]
+. Open-science studies examine reproducibility and capability boundaries 
+[
+15
+, 
+16
+, 
+17
+]
+, and Huang et al. 
+[
+18
+]
+ show that fine-tuned models may learn functional patterns rather than root causes. All these methods share a single-snippet decision object, so a paired query is answered by two independent calls whose
+labels are then composed—exactly where the score collapse of
+Proposition 
+1
+ arises.
+
+Paired and change-centric detection.
+ PrimeVul 
+[
+8
+]
+ exposes the limits of function-level evaluation with highly similar vulnerable/patched functions; Vul-RAG 
+[
+7
+]
+ improves paired detection via historical knowledge retrieval but still processes snippets independently, and VulTrial 
+[
+19
+]
+ uses mock-court debate. Change-centric analyses establish the change as a unit of analysis: commit-level detection and patch identification systems explicitly model code diffs and AST-level changes 
+[
+3
+, 
+20
+, 
+21
+, 
+22
+]
+, while code property graphs 
+[
+23
+]
+ model syntax, control flow, and data flow, and CVEfixes 
+[
+24
+]
+ provides paired vulnerability–fix data at scale. However, a diff says where code changed without saying whether the change makes it safe. VulDelta closes this
+gap by keeping the diff as an anchor, adding bilateral behavior and shared
+context, and adjudicating the pair rather than the diff alone.
+
+LLM-based detection and reasoning.
+ Chain-of-thought supports vulnerability discovery and repair 
+[
+25
+]
+ but offers limited paired-task benefits on PrimeVul 
+[
+8
+]
+, as recent comprehensive evaluations reveal LLMs still struggle with reliable vulnerability reasoning 
+[
+2
+, 
+26
+]
+; program-analysis-filtered context and per-sample explanations improve semantic support 
+[
+27
+, 
+28
+]
+; vulnerability-semantic prompting and contrastive CoT attempt to bridge this gap 
+[
+29
+, 
+30
+]
+; LLM4Vuln 
+[
+31
+]
+ decouples reasoning from knowledge and format; IRIS 
+[
+32
+]
+ combines LLMs with static analysis; multi-agent systems such as VulTrial 
+[
+19
+]
+, Sayagh et al. 
+[
+33
+]
+, VulAgent 
+[
+34
+]
+, and multi-role consensus mechanisms 
+[
+35
+]
+ decompose detection into debating roles whose verdicts are not structurally bound to the argument that mattered. Other work explores historical knowledge, data generation, and fault localization 
+[
+7
+, 
+36
+, 
+34
+, 
+37
+]
+, and surveys map the space of prompting, fine-tuning, retrieval, and agents 
+[
+38
+, 
+39
+, 
+40
+]
+. In all these designs the LLM
+judges one snippet, with context added to improve that judgment; VulDelta
+keeps the LLM as the reasoner but changes what it reasons over—four role
+hypotheses, a role-neutral pair profile, and hypothesis-specific evidence—so
+the output is a directional relation rather than a label attached to one side.
+
+Retrieval-augmented and knowledge-enhanced detection.
+ Vul-RAG 
+[
+7
+]
+ is the closest prior work: it distills semantics, causes, and fixes from historical pairs and checks knowledge items sequentially for a test snippet, suffering from functional-semantic and fixing-solution mismatches. Recent systematic reviews highlight the growing trend of integrating RAG with cybersecurity knowledge 
+[
+41
+]
+, and large code-graph models leverage structured graphs for vulnerability management 
+[
+42
+]
+. Knowledge-graph approaches likewise retrieve for one snippet and use the retrieved item as a decision rule or ranking feature. VulDelta instead
+retrieves under four role hypotheses, organizes knowledge into a template
+layer and an instance layer with provenance, and injects evidence into a
+joint adjudication rather than terminating on the first matching item; RQ3
+confirms the consequence—the knowledge types are redundant and none is
+critical—which is what a comparison-based use of evidence predicts.
+
+TABLE II: 
+Comparison of representative methods in paired vulnerability detection. VulDelta distinguishes itself through a joint, difference-centric input representation, symmetric retrieval across a four-way hypothesis space, and evidence-constrained adjudication.
+
+Method
+
+Decision Object
+
+Input Representation
+
+Retrieval & Hypothesis
+
+Evidence Use
+
+LineVul / UniXcoder
+
+Single
+
+Token embeddings
+
+None / Binary
+
+None
+
+CoT
+
+Single
+
+Raw code
+
+None / Binary
+
+LLM reasoning
+
+VulTrial
+
+Single
+
+Raw code
+
+None / Multi-agent debate
+
+Agent arguments
+
+Vul-RAG
+
+Single
+
+Code + Semantics
+
+Sequential / Check one-by-one
+
+Cause/fix matching
+
+Joint Prompt
+
+Pair
+
+Concatenated code
+
+None / Implicit
+
+LLM reasoning
+
+VulDelta (Ours)
+
+Pair
+
+Diff + Behavior + Context
+
+Symmetric / Four-way (H1–H4) incl. Same-Label
+
+Evidence-constrained
+
+Table 
+II
+ summarizes the comparison. Even the simple
+C1 baseline shows that joint input alone already helps; the significant
+improvement from C1 to C5 (Section 
+V-G
+) confirms that the
+synergistic combination of the difference-centric profile, four-hypothesis
+symmetric retrieval, and evidence-constrained adjudication—not joint input
+alone—addresses the directional security semantics.
+
+IV 
+Method
+
+IV-A
+ 
+Problem Formulation and Notation
+
+Let 
+ be a pair of functions and 
+ their labels, with
+
+ denoting vulnerable. VulDelta outputs one hypothesis 
+, where
+
+(1)
+
+The decision function 
+ maps a pair to a hypothesis, 
+. We
+write 
+ for the swap operator, 
+, extended to
+hypotheses by swapping coordinates: 
+,
+
+, 
+.
+
+Definition 2
+ 
+(Role equivariance)
+.
+
+A paired detector is role-equivariant if 
+ for every
+pair 
+.
+
+Role equivariance is not cosmetic: a non-equivariant detector can exploit
+position—for example, by learning that the first snippet is usually
+vulnerable—and its accuracy then reflects benchmark ordering rather than
+code. We therefore randomize the X/Y assignment and design inference so that
+swapping inputs permutes the four hypotheses and the evidence rather than
+changing the decision.
+
+The method uses three representations:
+
+(2)
+
+where 
+CodeX
+ and 
+CodeY
+ are the changed regions on each side
+and 
+ShareCode
+ is the shared code; a bilateral behavior pair
+
+ describing the security-relevant operation on each side;
+and a shared context 
+ describing when those operations are safe.
+Together they form the role-neutral profile
+
+(3)
+
+The profile contains no assignment of “vulnerable” or “patched” to 
+ or
+
+; that assignment is what the adjudicator must infer. 
+We strictly
+distinguish the 
+Query Profile
+ 
+ from the 
+Historical
+Knowledge Base
+. The input pair 
+ is unlabeled, so 
+ is
+constructed exclusively from the code under test (diff extraction and
+behavior summarization via LLM) and contains no external metadata such as CWE
+IDs or CVE descriptions; the knowledge base is built offline from historical
+vulnerability databases where the roles are known.
+
+IV-B
+ 
+Overview
+
+VulDelta returns one of the four decisions in Eq. (
+1
+).
+Fig. 
+2
+ shows the workflow: construct a role-neutral pair
+profile, retrieve evidence symmetrically under the four hypotheses, and
+adjudicate all hypotheses in one inference pass. The workflow realizes the
+three requirements of Section 
+II-D
+: preserve direction (R1),
+preserve the security semantics of the change (R2), and make historical
+knowledge support comparison rather than replace it (R3).
+Algorithm 
+1
+ summarizes online inference.
+
+Fig. 2: 
+Overall framework of VulDelta. The offline path builds a two-layer
+knowledge graph from historical vulnerability–patch pairs; the online path
+profiles the query pair, retrieves evidence symmetrically under four role
+hypotheses, and adjudicates them in one inference pass.
+
+Algorithm 1
+ 
+ VulDelta online inference
+
+Here 
+MapRoleChannels
+ returns
+H1
+,
+H2
+,
+H3
+,
+H4
+.
+
+1:
+
+              
+              
+            pair 
+; graph 
+; budgets 
+
+2:
+
+              
+              
+            hypothesis 
+
+3:
+
+4:
+
+; 
+; 
+
+5:
+
+6:
+
+for all
+ 
+ 
+do
+
+7:
+
+              
+              
+              
+
+8:
+
+              
+              
+              
+
+9:
+
+              
+              
+              
+
+10:
+
+              
+              
+              
+
+11:
+
+end
+ 
+for
+
+12:
+
+13:
+
+; 
+return
+ 
+
+IV-C
+ 
+Joint Role Attribution
+
+For every pair, VulDelta constructs the four hypotheses in
+Eq. (
+1
+). H1 and H3 cover opposite directions; H2 and H4
+retain same-label outputs. Each hypothesis gathers evidence independently,
+after which one inference pass assigns roles using the profile and all
+candidate evidence. Direction is therefore part of the output space, not an
+inference from two preassigned labels.
+
+Why four hypotheses.
+ A two-way formulation (“X is vulnerable”
+versus “X is patched”) can express direction only by assuming exactly one
+side is vulnerable. Real review also contains pairs where both sides are
+vulnerable (a partial fix) or both are patched (a refactor); the
+four-hypothesis space keeps these outcomes representable. More importantly,
+forcing a choice between only H1 and H3 can amplify a weak signal into a
+confident but arbitrary direction. H2 and H4 serve as 
+structural
+guardrails
+: they allow the model to represent same-label outcomes without
+forcing a directional claim when the evidence is ambiguous. Although our
+empirical evaluation on PrimeVul strictly contains 1-vuln-1-patch pairs,
+
+RQ2 empirically demonstrates that removing H2/H4 degrades Pair-Acc by
+2.30 points (Section 
+V-G
+)
+, proving their practical necessity in
+enriching the evidence pool and stabilizing reasoning. At the retrieval level,
+this is realized by channel folding in Section 
+IV-F
+.
+
+Symmetry.
+ Swapping 
+ and 
+ permutes H1 with H3 and leaves H2 and
+H4 fixed. The profile is built by the same procedure on both sides, and
+retrieval under 
+ uses the same context and the swapped behavior
+mapping. Consequently, the evidence for 
+ on 
+ is the
+swapped version of the evidence for 
+ on 
+. If the adjudicator is
+invariant to the order of the hypothesis list, the decision is
+role-equivariant.
+
+Proposition 2
+ 
+(Symmetry under a neutral profile)
+.
+
+If 
+ is role-neutral and the retrieval score is symmetric in the two
+behavior channels, then the evidence set for 
+ on 
+ is the
+swap of the evidence set for 
+ on 
+; any order-invariant adjudicator is
+role-equivariant.
+
+A complete proof is provided in the Supplementary Material. The proposition
+identifies the two places where asymmetry can enter—the profile and the
+evidence order—and lets us control both. 
+We further provide an
+empirical equivariance test in RQ1 (Section 
+V-F
+) to examine this
+property.
+
+IV-D
+ 
+Difference-Centric Representation
+
+IV-D
+1 
+Diff-Anchored Security-Critical Code
+
+Line-level diff identifies changed regions and anchors 
+CodeX
+ and
+
+CodeY
+, while 
+ShareCode
+ retains shared operational context.
+This removes identical code irrelevant to the decision without discarding
+invocation conditions, control flow, or resource states.
+
+CodeX
+/
+CodeY
+ support behavior extraction and become
+
+VulCode
+/
+FixCode
+ in historical instances, anchoring evidence
+to difference locations; historical construction and online profiling use the
+same procedure, avoiding a representation-granularity mismatch during
+retrieval.
+
+The partition assumes that the change is confined to a single file with
+identifiable line-level modifications, the standard setting of paired
+benchmarks such as PrimeVul. The assumption is not innocuous: a patch that
+moves a check into a macro, a caller, or another file can leave
+
+ShareCode
+ without the condition that makes the change safe. We
+analyze this boundary in the Supplementary Material and show in RQ4 that it
+accounts for a small but diagnostic share of errors.
+
+Proposition 3
+ 
+(Diff necessity)
+.
+
+If 
+, no role direction is identifiable from the pair: 
+ is invariant
+under 
+, and a role-equivariant adjudicator cannot prefer H1 over H3
+(or H3 over H1). The justified outputs are H2 or H4.
+
+A complete proof is provided in the Supplementary Material. Diff removes not
+only unhelpful but potentially harmful tokens: the identical bulk makes both
+directions equally plausible while distracting the model.
+
+IV-D
+2 
+Behavior and Context Representation
+
+Diff establishes where code changes; Behavior and Context explain what changes
+and why it matters. Given 
+CodeX
+/
+CodeY
+ and the diff, the LLM
+produces bilateral Behavior descriptions of security-relevant operations, such
+as adding a null check or replacing an error return with process termination;
+application-specific identifiers are removed to support cross-sample
+comparison. From 
+ShareCode
+ and the diff, it produces a shared Context
+describing whether a guard checks the same pointer, covers every path, or
+leaves aliases after resource release.
+
+The three components answer different questions: 
+location
+
+(
+CodeX
+, 
+CodeY
+, 
+ShareCode
+) tells the model what to
+compare; 
+operation
+ (
+, 
+) tells it what the change does
+in security terms; and 
+condition
+ (
+) tells it when the operation
+is safe, including guard polarity, path coverage, aliasing, and lifetime.
+Notice that 
+ and 
+ are generated independently and
+symmetrically—at this stage, the model has not been told which one is the
+vulnerability and which one is the fix. Removing any one leaves a different
+question unanswered: code alone invites surface matching, behavior alone can
+describe an operation without its safety conditions, and context alone cannot
+say what changed. This is why RQ2 tests the layers cumulatively.
+
+IV-E
+ 
+Two-Layer Historical Evidence
+
+Historical Knowledge Base.
+ The knowledge base is built offline from a
+vulnerability database in which the vulnerable–patched relation is known,
+unlike the unlabeled test query. We exploit that known directionality to build
+a two-layer graph: an 
+L2 instance layer
+ holding nine entity types per
+historical pair (
+VulBehavior
+, 
+FixBehavior
+, 
+Context
+,
+
+VulCause
+, 
+FixCause
+, 
+DiffState
+, 
+CVEDesc
+,
+
+VulCode
+, and 
+FixCode
+), and an 
+L1 template layer
+
+holding standardized 
+StdVulBehavior
+/
+StdFixBehavior
+ templates
+with 
+CWEID
+ assignments. Behaviors and contexts act as retrieval keys,
+whereas causes, difference states, and CVE descriptions serve as attribution
+evidence and code entities anchor sources; 
+ClusterFrom
+ links every
+template back to the instances that produced it, so L1 supplies the
+abstraction that transfers across projects while L2 keeps the concrete
+evidence that justifies a decision. Metadata such as CVE descriptions and CWE
+IDs exists only in this historical layer. The complete entity and relation
+schema, the construction pipeline (profiling, CWE-isolated streaming
+clustering, quality controls), and the graph-schema figure are given in the
+Supplementary Material.
+
+IV-F
+ 
+Symmetric Four-Hypothesis Retrieval
+
+For each test pair, the four hypotheses differ only in the role channel
+assigned to each side; Context remains shared. Let
+
+ denote the channel
+assignment under hypothesis 
+:
+
+H1 and H3 are the two opposite patch directions; H2 and H4 collapse both
+sides onto the 
+fix
+ channel and the 
+vul
+ channel, respectively,
+to represent same-label outcomes. Layer 1 ranks
+
+StdVulBehavior
+/
+StdFixBehavior
+ by the channel-mapped
+bilateral similarity in Eq. (
+4
+) and expands the
+top-
+ templates through 
+ClusterFrom
+. Layer 2 computes instance
+behavior and context similarities and ranks candidate subgraphs with the
+template score. Results remain hypothesis-specific until merging; the global
+top-
+ subgraphs retain their source hypotheses and three scores as
+direction-traceable evidence. The template score is
+
+(4)
+
+where 
+ are a template’s
+standardized behaviors. For H1 and H3, Eq. (
+4
+) reduces
+to the usual vul/fix pair comparison: H1 compares 
+ to
+
+ and 
+ to 
+, while H3 does the
+opposite. For H2, both 
+ and 
+ are compared to 
+;
+for H4, both are compared to 
+. Thus H2/H4 score a
+template by how well it explains a pair that is entirely patched or entirely
+vulnerable, rather than forcing one side into a vul channel and the other into
+a fix channel. The instance score combines template, behavior, and context
+similarity:
+
+(5)
+
+where 
+. In our implementation, we set 
+,
+using an unweighted sum. We deliberately avoid tuning these weights: the
+ablation subset is small (87 pairs), and tuning three continuous weights on
+such a small sample risks overfitting, while
+Section 
+V-H
+ shows that the knowledge types are functionally
+redundant, so performance is not highly sensitive to the exact weighting
+scheme. This equal-weight choice keeps retrieval transparent and directly
+reproducible. 
+Importantly, retrieval relies exclusively on
+standardized behaviors and contexts; no CWE/CVE metadata from the test set is
+used, as it is unavailable at inference time.
+ Note that
+
+ does not depend on 
+, because the
+shared context 
+ remains identical across all four hypotheses; only
+the behavior channels are assigned differently by 
+ and 
+.
+For an instance 
+, let 
+ and
+
+ denote its 
+VulBehavior
+ and
+
+FixBehavior
+; the behavior term is
+
+(6)
+
+and 
+ is computed analogously
+using the instance’s standardized behavior entities. For H2 and H4, both sides
+use the same channel, so these terms reduce to comparing both sides against
+the instance’s fix or vul behavior.
+
+Normalization and merging.
+ All similarity terms in
+Eq. (
+5
+) are cosine similarities between CodeBERT embeddings,
+truncated to 
+, with no additional scaling. When a historical instance
+is retrieved under several hypotheses, it is kept once, under its
+highest-scoring hypothesis together with that hypothesis’s provenance and
+scores; the merged pool is then sorted by SumScore and the global top-
+ is
+passed to adjudication. Deduplication and tie-breaking rules are specified in
+the Supplementary Material.
+
+Complexity.
+ Embeddings are computed offline. Online retrieval costs
+
+ template comparisons and 
+ instance
+comparisons per hypothesis; with four hypotheses and fixed 
+, this is a
+small constant factor over single-hypothesis retrieval, and the dominant
+online cost is adjudication.
+
+IV-G
+ 
+Evidence-Constrained Joint Inference
+
+The final input to the LLM consists of two strictly segregated parts: (1) the
+
+Query Profile
+ 
+, which contains the test code, bilateral
+behaviors, and shared context; and (2) the 
+Retrieved Historical
+Evidence
+, which includes templates, instance behaviors, contexts, causes,
+difference states, and 
+historical
+ CWE/CVE descriptions. 
+Because
+the Query Profile itself contains no ground-truth CWE/CVE labels, the CWE/CVE
+texts in the retrieved evidence cannot function as a direct label shortcut for
+the test pair.
+ Instead, they serve as background knowledge to help the LLM
+understand the vulnerability mechanism of the retrieved cases.
+
+The LLM compares H1–H4 in one pass and outputs a role combination. Three
+prompt constraints prevent evidence from becoming a label in disguise. First,
+each retrieved item states the hypothesis under which it was retrieved and its
+three similarity scores, so the model can discount weakly related evidence.
+Second, inapplicable examples say nothing about safety: the absence of a
+matching template is not evidence of safety, and its presence is not evidence
+of vulnerability. Third, the model must cite the target lines supporting its
+chosen direction; a decision that cannot be tied to a changed region or risk
+condition triggers a verdict-only retry. The model returns a fixed JSON schema
+containing the predicted labels (
+x_label
+, 
+y_label
+) and the
+reasoning path. The system extracts the JSON block using bracket matching and
+parses it into the final verdict. To ensure robustness, network-level API
+calls are wrapped with exponential backoff retries; if the JSON is ultimately
+unparseable, the pipeline logs the raw response for offline auditing rather
+than crashing. 
+The full prompt template and parsing rules are provided
+in the Supplementary Material.
+
+A sequential strategy that stops at the first confirming item is cheap but
+brittle: a single cause–fix match can determine the output, and the remaining
+hypotheses are never tested. VulDelta presents all four hypotheses and the
+aggregated evidence together (merged and deduplicated across hypotheses), so
+the decision reflects relative support rather than retrieval order.
+
+Budget definitions.
+ Retrieval budgets (
+ templates, 
+
+merged instances, top-3 rendered in full) and merging/dedup rules are
+specified in the Supplementary Material.
+
+V 
+Experiments
+
+Our evaluation asks four questions. 
+RQ1
+: Does joint role attribution improve paired detection over representative baselines? 
+RQ2
+: Which framework stage contributes, and how much? 
+RQ3
+: Which knowledge types matter, are their contributions redundant, and what do they cost? 
+RQ4
+: What do the remaining errors look like, and where do they originate?
+
+V-A
+ 
+Dataset and Splits
+
+We evaluate on PrimeVul 
+[
+8
+]
+, which contains 175,797 training functions (4,862 vulnerable; 170,935 benign) and 23,948 validation functions (593 vulnerable; 23,355 benign). Following VulTrial 
+[
+19
+]
+, we use its paired subset of highly similar vulnerable/patched functions, typically with less than 20% functional difference: 3,789 training, 480 validation, and 435 test pairs. The complete training set constructs the knowledge graph, and all methods are evaluated on the complete test set. No test sample enters the knowledge base; test pairs serve only as online queries, and all baselines use the same splits.
+
+Data Deduplication and Leakage Prevention.
+ PrimeVul enforces strict data isolation via MD5-hash-based deduplication on normalized code (removing formatting differences) and a chronological 80/10/10 split by commit date; crucially, 
+samples from the same commit are never split across training, validation, or test sets
+. Following this exact split, our evaluation has no temporal or commit-level leakage.
+
+The vulnerable/patched assignment to X/Y is randomly shuffled for every pair under a fixed seed, and all methods receive identically ordered inputs, so position order cannot serve as a decision cue. PrimeVul provides only vulnerable–patched pairs, so our evaluation covers the directional H1/H3 cases; H2/H4 remain in the output space but cannot be correct on this benchmark, and Pair-Acc therefore measures directional H1/H3 discrimination rather than the full four-way space. This boundary is a property of the benchmark, not of the method. 
+As RQ2 shows, however, H2/H4 during retrieval and reasoning are structurally essential for optimal directional accuracy.
+
+TABLE III: 
+Dataset statistics for the PrimeVul paired benchmark.
+
+Split
+
+Pairs
+
+Functions
+
+Use
+
+Training
+
+3,789
+
+7,578
+
+Knowledge-graph construction
+
+Validation
+
+480
+
+960
+
+Development and prompt tuning
+
+Test
+
+435
+
+870
+
+All reported results
+
+Total
+
+4,704
+
+9,408
+
+—
+
+V-B
+ 
+Baselines
+
+Table 
+IV
+ lists five representative baselines spanning deep learning, direct LLM reasoning, retrieval augmentation, and multi-agent debate. All LLM-based methods (CoT, Vul-RAG, VulTrial, and VulDelta) use Qwen3.8-Max and identical splits.
+
+TABLE IV: 
+Baseline methods. ”Role” indicates whether the method decides the pair jointly or combines two single-snippet decisions.
+
+Method
+
+Category
+
+Approach
+
+Role
+
+LineVul
+
+Deep learning
+
+Transformer-based function- and line-level prediction 
+[
+5
+]
+
+Single
+
+UniXcoder
+
+Deep learning
+
+Cross-modal pretrained code representation 
+[
+6
+]
+
+Single
+
+CoT
+
+LLM + reasoning
+
+Direct chain-of-thought verdict for each snippet
+
+Single
+
+Vul-RAG
+
+LLM + retrieval
+
+Distilled functional semantics, causes, and fixes 
+[
+7
+]
+
+Single
+
+VulTrial
+
+LLM + multi-agent
+
+Mock-court debate and committee verdict 
+[
+19
+]
+
+Single
+
+Joint Prompt
+
+LLM + direct reasoning
+
+Single prompt evaluating the pair simultaneously
+
+Joint
+
+For deep-learning baselines, we follow their original optimal hyperparameters or use official checkpoints. For all LLM-based baselines and VulDelta, we enforce strict fairness controls: identical backbone (Qwen3.8-Max), identical training/validation/test splits, identical maximum token budget, and decoding temperature 0. We reproduce Vul-RAG on PrimeVul using its knowledge representation, retrieval workflow, and exact prompt templates, with a knowledge base built from the complete training set and the retrieval top-
+ settings specified in the original paper. VulTrial is reproduced with the same backbone while preserving its agent roles and debate procedure. All reproduction scripts, hyperparameters, and prompt files are released with the artifact. We introduce a Joint Prompt baseline to represent the naive joint decision structure: it forces the model to output the combined roles in one pass but lacks difference representation and external knowledge, thereby serving as a lower-bound control for the joint attribution paradigm.
+
+V-C
+ 
+Implementation Details
+
+Qwen3.8-Max performs entity extraction, streaming clustering, and inference. Each CWE has at most 
+ clusters, initialized with 10 pairs; summaries are re-induced every five samples. Clustering and inference use temperature 0 and a fixed seed. CodeBERT 
+[
+9
+]
+ embeddings compute retrieval similarity. The template budget is 
+ and the evidence budget is 
+; at most three historical examples are shown per pair, the diff is truncated at 60 lines, and each instance subgraph contributes at most 32 entities. Hypothesis results are merged and deduplicated before global top-
+ selection. Experiments use Ubuntu 22.04.5 LTS, 30 GB RAM, and three RTX 4090 24 GB GPUs; Qwen3.8-Max is accessed through an API.
+
+Cost and Caching.
+ Offline knowledge-graph construction is a one-time cost. Online testing requires four LLM calls per pair: three for preprocessing (diff, context, behaviors) and one for adjudication. Retrieval uses local embeddings (zero LLM calls). For comparison, C0 requires two calls, C1 requires one. We implement a 
+disk cache
+ for preprocessing and inference; identical prompts skip redundant calls, significantly reducing wall-clock latency. The full framework consumes 9,347 tokens per pair (Table 
+VII
+). Artifacts and complete prompts are available at 
+https://anonymous.4open.science/r/mjyproject-8928
+.
+
+V-D
+ 
+Metrics and Protocol
+
+We follow the notation of Section 
+IV-A
+. The primary metric is 
+Pair-Acc
+: the fraction of pairs on which both snippets are assigned their correct roles simultaneously. We also report function accuracy (Acc), precision (P), recall (R), and F1. A large Acc
+Pair gap indicates that a method classifies individual functions well but fails to assign the direction of the pair (Proposition 
+1
+).
+
+All proportion metrics are reported with Wilson 95% confidence intervals. Differences between configurations are assessed with exact McNemar tests and paired-bootstrap intervals. For the manual error study, two annotators label the first failing stage, and we report Cohen’s 
+. Full metrics, confidence intervals, and 
+-values for RQ2 and RQ3 are provided in the Supplementary Material.
+
+Ablation subset.
+ RQ2 and RQ3 use 87 pairs, 20% of the test set. To ensure unbiased evaluation, this subset was selected 
+solely based on pre-evaluation metadata
+—specifically, a greedy procedure maximizing the diversity of code complexity (lines of code) and structural characteristics—
+without accessing any test ground-truth labels or model prediction outcomes
+. The subset was fixed and frozen before any ablation experiments were run. RQ1 and RQ4 use all 435 pairs.
+
+V-E
+ 
+Experimental Procedure
+
+RQ1 compares all methods under the same backbone and splits. RQ2 decomposes the framework into 
+six cumulative stages C0–C5
+, from independent judgment to the full framework; RQ3 removes one knowledge type at a time under an end-to-end protocol; RQ4 categorizes errors and attributes reversals to the first failing stage. Exact configurations, removal protocol, and annotation categories are specified in the Supplementary Material to keep the body focused on results.
+
+V-F
+ 
+RQ1: Effectiveness in Paired Detection
+
+VulDelta achieves 84.60% Pair-Acc
+, 4.18 times Vul-RAG’s 20.23%, an improvement of 64.37 percentage points. Table 
+V
+ reports the complete-test-set metrics, including the gap between function accuracy and Pair-Acc.
+
+TABLE V: 
+Paired-detection performance on the complete test set (435 pairs). The last column is Acc
+Pair-Acc; a large gap indicates that a method classifies individual functions well but fails to assign the direction of the pair.
+
+Method
+
+Pair-Acc
+
+Acc
+
+P
+
+R
+
+F1
+
+Acc
+Pair
+
+LineVul
+§
+
+0.91
+
+50.6
+
+51.0
+
+22.0
+
+30.7
+
+49.7
+
+LineVul
+‡
+
+1.61
+
+9.1
+
+50.0
+
+10.0
+
+16.7
+
+7.5
+
+UniXcoder
+†
+
+0.92
+
+52.11
+
+52.0
+
+7.0
+
+12.3
+
+51.2
+
+UniXcoder
+‡
+
+1.37
+
+50.3
+
+50.0
+
+96.0
+
+65.75
+
+48.9
+
+CoT
+
+12.64
+
+54.48
+
+52.67
+
+88.28
+
+66.1
+
+41.8
+
+Vul-RAG
+⋆
+
+20.23
+
+57.01
+
+57.59
+
+57.01
+
+57.3
+
+36.8
+
+VulTrial
+⋆
+
+20.23
+
+56.9
+
+58.9
+
+45.8
+
+51.5
+
+36.7
+
+Joint Prompt
+
+71.72
+
+73.79
+
+72.45
+
+76.78
+
+74.55
+
+1.34
+
+VulDelta
+
+84.60
+
+84.83
+
+84.83
+
+84.83
+
+84.83
+
+0.23
+
+⋆
+ Vul-RAG and VulTrial happen to share the same Pair-Acc (20.23%);
+this is a coincidence of the two runs, not a transcription error.† Fine-tuned on full PrimeVul train.‡ Fine-tuned on paired PrimeVul train.§ Fine-tuned model from prior work 
+[
+5
+]
+.
+
+Fig. 3: 
+RQ1: function accuracy (light) versus pair accuracy (dark). The gap is the score-collapse predicted by Proposition 
+1
+: methods that decide each snippet independently classify functions far better than they discriminate pairs.
+
+As shown in Table 
+V
+, deep-learning and LLM baselines suffer from severe score collapse. The four fine-tuned detectors obtain function accuracy between 0.09 and 0.52, yet their pair accuracy remains below 1.61%. While LLM reasoning improves results, CoT reaches 12.64%, and enhanced methods like Vul-RAG and VulTrial reach 20.23%.
+
+The gain of joint prompting.
+ Formulating the task as a single joint prompt (
+Joint Prompt
+) fundamentally shifts the paradigm, boosting Pair-Acc to 
+71.72%
+. However, it still fails on roughly 28% of the pairs because it lacks focused difference representations and symmetric evidence. The Acc
+Pair gap drops to 2.07 for Joint Prompt, compared to 36.8 for Vul-RAG.
+
+The gain of difference-centric evidence.
+ VulDelta closes this remaining gap by achieving 
+84.60%
+ (+12.88 pp over Joint Prompt), at a higher token cost of 9,347 tokens per pair (6.7
+ that of Joint Prompt). The Acc
+Pair gap drops further to 0.23 for VulDelta, confirming that the difference profile and knowledge retrieval not only push the upper bound but also stabilize directional consistency.
+
+Empirical robustness under input permutation.
+ Proposition 
+2
+ guarantees that an ideal role-equivariant detector swaps its predictions (H1 
+ H3) when 
+ and 
+ are exchanged. Re-running the full pipeline on swapped inputs, aggregate Pair-Acc stays stable (85.06% vs. 84.60%). Instance-level equivariance is imperfect—only about two thirds of original H1 predictions flip to H3 under swapping—which reveals an inherent 
+positional bias
+ of the underlying LLM: it over-predicts the first snippet (
+) as vulnerable (H1 predicted 256 times vs. H3 177 times in the original order). Because our profile and retrieval are symmetric, this bias is largely neutralized: pairs falsely predicted as H1 in the original order become correct after swapping, when the X-preference aligns with the new ground truth. Symmetric evidence (diff, bilateral behaviors, and context) therefore keeps overall pair accuracy stable across permutations despite imperfect instance-level equivariance.
+
+Takeaway.
+ 
+RQ1: joint role attribution is highly effective, and VulDelta significantly outperforms both independent and naive joint baselines.
+
+V-G
+ 
+RQ2: Contribution of Framework Stages
+
+RQ2 and RQ3 share the 87-pair subset. The baseline (
+C5 Full
+) Pair-Acc is 81.61%, slightly below the complete-test-set 84.60%, indicating a mildly harder subset. Table 
+VI
+ and Fig. 
+4
+ report the 
+six
+ stages.
+
+TABLE VI: 
+RQ2 stage-wise ablation (87-pair subset). 
+ is computed against C5; full metrics, Wilson intervals, and McNemar 
+ are in the Supplementary Material. Since adding a component also increases prompt length and inference budget, stage-wise increments reflect both the mechanism and the additional computation, and are read as directional evidence rather than isolated causal effects.
+
+Config
+
+Pair-Acc
+
+ vs C5 (pp)
+
+Tokens
+
+C0 Independent
+
+16.09
+
+65.52
+
+874
+
+C1 Joint
+
+67.82
+
+13.79
+
+1391
+
+C2 +Diff
+
+72.41
+
+9.20
+
+1511
+
+C3 +Profile
+
+77.01
+
+4.60
+
+3152
+
+C4 +H1/H3
+
+79.31
+
+2.30
+
+6300
+
+C5 Full (+H2/H4)
+
+81.61
+
+—
+
+9347
+
+Fig. 4: 
+RQ2 stage-wise ablation (87-pair subset): Pair-Acc (bars, left axis) and average tokens per pair (dashed line, right axis). The step-wise construction reveals that while token cost increases at each stage, the Pair-Acc consistently improves. The C4
+C5 transition highlights the necessity of the complete four-hypothesis space.
+
+Independent judgment structurally fails on the paired task.
+ C0 attains 55.17% function accuracy, yet its pair consistency collapses to 16.09%: two independent verdicts on near-identical code tend to agree and thereby fail the pair. The C0
+C1 leap of 
+51.73 points is highly significant (McNemar 
+). Joint attribution therefore changes the task from two point classifications into one relational decision.
+
+The representation and retrieval layers show steady point-estimate increments.
+ From C1 to C4, each component adds a positive margin: Diff (C1
+C2, 
+4.6), Profile (C2
+C3, 
+4.6), and introducing knowledge retrieval restricted to H1/H3 (C3
+C4, 
+2.3). These layers act on different facets of the security question: Diff locates 
+where
+ the critical change is, the profile abstracts 
+what
+ operation changed and under which risk conditions, and knowledge supplies historical instances to validate the pattern. The joint-attribution gain (C0
+C1) and the full-framework gain over joint-only (C1
+C5) are statistically significant.
+
+The necessity of the complete four-hypothesis space.
+ The C4
+C5 transition reveals the empirical value of the same-label hypotheses (H2/H4). Given that PrimeVul strictly contains 1-vulnerable-1-patched pairs and H2/H4 can only appear as errors (P-B/P-V) in the final prediction, one might expect H2/H4 to be redundant; our direct ablation refutes this. Forcing the model to evaluate only H1/H3 (C4) causes Pair-Acc to drop by 
+2.30 percentage points
+ (from 81.61% to 79.31%), despite saving roughly 3,000 tokens.
+
+H2/H4 thus act as 
+structural guardrails
+ rather than final labels. First, they expand the retrieval space: prompting the model to consider “both vulnerable” or “both patched” enriches the evidence pool for both snippets. Second, they prevent 
+forced directional guessing
+: when evidence is ambiguous, a model restricted to H1/H3 must arbitrarily choose a direction, whereas H2/H4 let it calibrate its confidence and better delineate the boundaries of the directional hypotheses. The complete four-way space is therefore not a theoretical luxury but a practical necessity for robust performance.
+
+Takeaway.
+ 
+RQ2: the decision structure is the dominant lever, and a complete hypothesis space is essential for stability.
+
+V-H
+ 
+RQ3: Contribution and Cost of Knowledge Types
+
+Knowledge Graph Quality.
+ Before evaluating the knowledge types, we verified the reliability of the LLM-generated knowledge base. Manual inspection of 50 random historical pairs showed that the extraction accuracy for 
+Behavior
+ and 
+Context
+ is 
+92.0%
+ and 
+90.0%
+, respectively. Clustering is strictly isolated by CWE to guarantee intra-cluster consistency, and the 
+ClusterFrom
+ relation achieves 
+100% coverage
+ for all historical instances.
+
+Table 
+VII
+ and Fig. 
+5
+ report the eight end-to-end configurations, ordered by 
+Pair-Acc; every removal degrades performance.
+
+TABLE VII: 
+RQ3 knowledge-type ablation (87-pair subset). 
+ is computed against the full framework; full metrics, Wilson intervals, and McNemar 
+ are in the Supplementary Material. As in Table 
+VI
+, removing a knowledge type also reduces prompt length and inference cost, so the reported drops reflect both the evidence type and the reduced computation and are read as directional evidence rather than isolated causal effects.
+
+Removed type
+
+Pair-Acc
+
+ (pp)
+
+Tokens
+
+— (full)
+
+81.61
+
+—
+
+9347
+
+stdBehavior
+
+79.31
+
+2.30
+
+7451
+
+behavior
+
+79.31
+
+2.30
+
+7833
+
+CWE/CVE
+
+79.31
+
+2.30
+
+8447
+
+cause
+
+78.16
+
+3.45
+
+8259
+
+diffstate
+
+78.16
+
+3.45
+
+8606
+
+context
+
+77.01
+
+4.60
+
+8246
+
+code
+
+77.01
+
+4.60
+
+8175
+
+Fig. 5: 
+RQ3 cost–efficiency trade-off: token savings per pair versus Pair-Acc drop for each knowledge-type removal (percentages relative to the 9,347-token baseline). Lower-right points are better: they save more tokens at a lower accuracy cost.
+
+Every knowledge type contributes; none is critical.
+ Removing any type degrades Pair-Acc by 2.3–4.6 points. The drops are uniform: the largest (code, context; 
+4.60) and smallest (stdBehavior, behavior, CWE/CVE; 
+2.30) differ by only two pairs.
+
+Redundancy makes the framework robust.
+ The marginal drops of the seven knowledge types sum to roughly 23.0 points—far exceeding the total gain of knowledge injection measured in RQ2 (
+6.90). This super-additivity indicates that the knowledge types are functionally overlapping and mutually substitutable: when one type is absent, the remaining evidence still recovers most pairs. Redundancy is highly desirable for robustness, as an imperfect LLM-generated graph does not create a single point of failure. Masking historical code or context incurs the largest drops, marking them as the most valuable evidence types and the last candidates for compression.
+
+Cost and statistical reliability.
+ The full framework consumes 9,347 tokens per pair. Standardized templates are the best compression target: trimming their injection saves at least 
+1,900 tokens (
+20.3%) at a modest cost of 2.3 points. Compressing instance behaviors saves another 
+16.2% at the same cost. On the 87-pair subset, a 2–4-pair gap cannot reach conventional significance (every McNemar 
+). We frame these as directional findings: the knowledge types are collectively necessary, and the drop ranking is systematic rather than noise.
+
+Noise robustness under random corruption.
+ The knowledge graph is LLM-generated and inherently contains noise. Although the manual check confirmed high accuracy, we further stress-tested the system by injecting 
+20% random entity noise
+ (randomly replacing 20% of the retrieved contexts or behaviors with irrelevant entities). The Pair-Acc only dropped from 81.61% to 
+77.01%
+. This minimal degradation demonstrates that the evidence-constrained joint inference successfully tolerates noisy nodes; the multi-dimensional scoring and the functional redundancy of the evidence types prevent a single hallucinated entity from derailing the final decision.
+
+Takeaway.
+ 
+RQ3: the graph is robust to noise but not free to remove.
+
+V-I
+ 
+RQ4: Error Distribution and Cause Attribution
+
+Among the 67 complete-test-set errors, 
+65 are direction reversals (P-R, 97.0%)
+; P-B and P-V each occur once (1.5%). Only 3.0% are same-label errors (Fig. 
+6
+). VulDelta rarely collapses both sides into one label; its dominant remaining challenge is assigning the correct direction.
+
+Fig. 6: 
+RQ4: error distribution (left) and manual cause attribution of the 65 direction reversals (right). Direction reversal dominates, and most reversals originate in directional security semantics rather than retrieval.
+
+To understand the 65 P-R cases, two authors independently inspected their inference traces, assigning each to the first stage that determined the reversal (Cohen’s 
+). Table 
+VIII
+ reports four dominant causes: 
+E1
+ (surface repair/guard-pattern matching), 
+E2
+ (security-condition/ownership/type direction reversal), 
+E3
+ (diff-anchor/context incompleteness), and 
+E4
+ (retrieval-evidence mismatch).
+
+TABLE VIII: 
+Manual cause attribution of the 65 P-R errors.
+
+Cause
+
+Definition
+
+Count (%)
+
+E1
+
+Surface repair/guard-pattern matching
+
+27 (41.5%)
+
+E2
+
+Security-condition/ownership/type direction reversal
+
+32 (49.2%)
+
+E3
+
+Diff-anchor/context incompleteness
+
+4 (6.2%)
+
+E4
+
+Retrieval-evidence mismatch
+
+2 (3.1%)
+
+Total
+
+65 (100%)
+
+Analysis.
+ Direction reversal is not mainly a retrieval problem (E4 is only 3.1%) and not merely surface-pattern matching (E1 is 41.5%). E2 is the largest cause (49.2%): the model correctly attends to the changed operation but assigns its security direction backwards. E1 and E2 together account for 90.8% of reversals, confirming that the bottleneck is 
+directional security semantics
+: the model recognizes the repair pattern but fails to test whether the operation is safe under current conditions.
+
+Takeaway.
+ 
+RQ4: the next frontier is directional security semantics, not graph coverage.
+
+VI 
+Discussion
+
+VI-A
+ 
+What the Results Establish
+
+Our results support one overarching interpretation: VulDelta works as a
+sequence of eliminations of ambiguity—joint attribution eliminates identical
+labels (Proposition 
+1
+), diff eliminates the identical
+code bulk, behavior bridges the syntax–semantics gap, context removes the
+guard-existence assumption, and symmetric retrieval prevents early directional
+commitment.
+
+Three findings follow. First, paired direction is fundamentally relational:
+the joint-attribution gain is the dominant, statistically significant effect,
+and all single-snippet baselines exhibit the collapse predicted by
+Proposition 
+1
+. Second, the gain is driven by the
+decision structure, not merely added knowledge: the full four-hypothesis
+space, including the same-label hypotheses H2/H4, acts as structural guardrails
+against forced directional guessing. Third, the layers are functionally
+redundant yet mutually substitutable (RQ3), so an imperfect LLM-generated
+graph degrades gracefully rather than failing catastrophically.
+
+Since 
+ of the remaining errors are direction reversals rooted in
+directional security semantics rather than retrieval coverage (RQ4), we argue
+that future gains lie in predicate-level reasoning—explicitly testing
+polarity, ownership, lifetime, and path coverage against each side—rather
+than in expanding the knowledge graph.
+
+VI-B
+ 
+Implications for Security Practice
+
+Our results motivate modeling change direction and its conditions rather than
+scoring versions separately in workflows such as patch review, dependency
+upgrades, and configuration changes; these applications are not validated in
+this paper and each would require dedicated evaluation. A tool that reports
+“function X is vulnerable” and “function Y is patched” independently asks
+the analyst to perform the comparison; a tool that reports a role assignment
+and the evidence for it makes the comparison the unit of review. The latter is
+easier to audit because each decision is tied to a changed region, an
+operation, and a condition.
+
+Traceability is as important as accuracy. VulDelta’s retrieved items carry
+their hypothesis provenance and similarity scores, so an analyst can see why a
+historical case was considered relevant and whether the analogy is sound. An
+unexplained verdict is difficult to trust and to contest, especially when it
+blocks a release or flags a patch.
+
+The cost analysis provides a preliminary basis for deployment configurations.
+Based on 
+token consumption alone
+, a lean configuration (e.g.,
+retrieving only standardized templates) 
+might be more suitable
+ for
+bulk triage, where the goal is to rank pairs for human review; a full
+configuration 
+might be better suited
+ for audit settings that require
+maximal evidence. These are theoretical trade-offs inferred from token
+budgets; actual deployment decisions would require further empirical
+measurement of end-to-end latency and throughput
+(Section 
+VI-C
+).
+
+VI-C
+ 
+Limitations and Threats to Validity
+
+External and construct validity.
+ Our evaluation covers only PrimeVul
+and one backbone. PrimeVul is C/C++ and centered on memory-safety weaknesses;
+behavior on other languages, on logic or configuration weaknesses, and on other LLM families is not established, particularly given the known sensitivity of LLMs to prompt formats and domain shifts 
+[
+26
+]
+. Every test pair contains one vulnerable
+and one patched snippet, so the H2/H4 output channels are not empirically
+validated in this paper and remain untested on same-label inputs; pair
+accuracy also treats a reversal and a same-label error as equally wrong, which
+RQ4 separates.
+
+Statistical validity and causal isolation.
+ The RQ2/RQ3 ablations use
+87 pairs because LLM inference is expensive. The joint-attribution gain is
+decisive, but the individual representation and knowledge increments are not
+conventionally significant; their bootstrap intervals cross zero. Moreover,
+each stage adds both a mechanism and additional input—C2 adds diff text, C3
+adds behavior and context descriptions, and C4 injects retrieved
+evidence—so prompt length and inference budget grow together with the
+mechanism, and component-level increments cannot be attributed solely to the
+mechanism. We report them as directional evidence, not proof; the
+joint-attribution gain and the full-framework gain over joint-only attribution
+are statistically significant and are not subject to this confound. A
+matched-budget or random-evidence control would be needed to isolate
+component-level effects, and we leave it to future work.
+
+Internal validity.
+ The knowledge graph is generated by an LLM, so
+summaries can be incomplete or wrong. We mitigate this by excluding causes and
+CVE descriptions from similarity scoring, using zero-temperature generation
+with joint cause inputs, and measuring the retrieval-mismatch rate (3.1%).
+The manual error attribution is subjective; 
+ indicates
+substantial agreement, but a different taxonomy could shift the counts.
+PrimeVul is public and the backbone’s training data cannot be inspected, so
+some test functions may have appeared in pretraining; all methods share this
+risk, but absolute accuracy may be optimistic.
+
+Operational assumptions and latency.
+ The method assumes a localized,
+single-file change. Moved checks, semantic-equivalent refactoring, multi-file
+fixes, and configuration artifacts violate this assumption; the Supplementary
+Material details each failure mode. Regarding deployment efficiency, our
+evaluation focuses on token consumption and API call counts
+(Section 
+V-C
+). We do not report end-to-end wall-clock
+latency (e.g., p50/p95 times) or offline graph construction time, as these
+metrics are highly dependent on specific API rate limits and hardware
+conditions. While the disk cache mitigates repeated API calls, actual
+deployment latency should be evaluated in the target environment.
+
+VI-D
+ 
+Ethics and Broader Impact
+
+Vulnerability detection is dual-use. A tool that identifies vulnerabilities
+can help defenders prioritize patches, but the same capability can help
+attackers locate weaknesses. We release the method and evaluation artifacts
+for defensive research; we do not release exploit-generation capabilities, and
+the method produces a role verdict rather than a proof of exploitability.
+
+A second concern is the use of a proprietary LLM API. Sending code to a
+third-party service raises confidentiality issues for proprietary codebases; a
+closed-source deployment would require an on-premise backbone or a contractual
+data-handling agreement. The method itself is backbone-agnostic.
+
+A third concern is over-reliance. A detector with 84.6% pair accuracy is wrong on roughly one in seven pairs, and its errors are concentrated in the subtle directional cases that are hardest for humans 
+[
+2
+]
+. Deploying it as an
+oracle would create both false security and false alarm. The appropriate role
+is triage: the tool narrows the set of pairs that need attention and supplies
+evidence, while the reviewer remains responsible for the final judgment.
+
+VII 
+Conclusion
+
+We presented VulDelta, a difference-centric framework treating the pair as the
+unit of decision. VulDelta jointly attributes roles over four hypotheses,
+represents the pair via diff-anchored code, bilateral behavior, and shared
+context, and conditions inference on symmetrically retrieved evidence from a
+two-layer knowledge graph. On PrimeVul, VulDelta achieves 
+ pair
+accuracy (
+ points over the strongest baseline), reducing the
+function–pair accuracy gap to near zero. Task formulation and pair
+representation are first-order concerns: joint attribution supplies the
+dominant gain, while representation and knowledge layers add moderate
+increments with redundant evidence. Since 
+ of remaining errors are
+direction reversals, the next step is to make directional security
+semantics—polarity, ownership, lifetime, and path coverage—first-class in
+the decision, and to validate H2/H4 on same-label testbeds, extend the diff
+anchor beyond single files via program analysis, and build cost-aware
+deployment configurations. We hope this encourages a broader shift from
+scoring snippets to comparing them.
+
+References
+
+[1]
+
+National Institute of Standards and Technology
+ (2026)
+
+National vulnerability database (NVD)
+.
+
+Note: 
+https://nvd.nist.gov
+
+Cited by: 
+§I
+.
+
+[2]
+
+S. Ullah, M. Han, S. Kang, and et al.
+ (2024)
+
+LLMs cannot reliably identify and reason about security vulnerabilities (yet?): a comprehensive evaluation, framework, and benchmarks
+.
+
+In 
+Proceedings of the IEEE Symposium on Security and Privacy (S&P)
+,
+
+Cited by: 
+§I
+,
+
+§III
+,
+
+§VI-D
+.
+
+[3]
+
+Y. Li, A. Yadavally, J. Zhang, S. Wang, and T. N. Nguyen
+ (2023)
+
+Commit-level, neural vulnerability detection and assessment
+.
+
+In 
+Proceedings of the 31st ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE)
+,
+
+pp. 1030–1041
+.
+
+Cited by: 
+§I
+,
+
+§III
+.
+
+[4]
+
+X. Zhou and et al.
+ (2024)
+
+Vulnerabilities and security patches detection in OSS: a survey
+.
+
+ACM Computing Surveys
+.
+
+Cited by: 
+§I
+.
+
+[5]
+
+M. Fu and C. Tantithamthavorn
+ (2022)
+
+LineVul: a transformer-based line-level vulnerability prediction
+.
+
+In 
+Proceedings of the 19th IEEE/ACM International Conference on Mining Software Repositories (MSR)
+,
+
+pp. 608–620
+.
+
+Cited by: 
+§I
+,
+
+§III
+,
+
+TABLE IV
+,
+
+TABLE V
+.
+
+[6]
+
+D. Guo, S. Lu, N. Duan, Y. Wang, M. Zhou, and J. Yin
+ (2022)
+
+UniXcoder: unified cross-modal pre-training for code representation
+.
+
+Note: 
+arXiv:2203.03850
+
+Cited by: 
+§I
+,
+
+§III
+,
+
+TABLE IV
+.
+
+[7]
+
+X. Du, G. Zheng, K. Wang, Y. Zou, Y. Wang, W. Deng, J. Feng, M. Liu, B. Chen, and X. Peng
+ (2026)
+
+Vul-RAG: enhancing LLM-based vulnerability detection via knowledge-level RAG
+.
+
+ACM Transactions on Software Engineering and Methodology
+.
+
+External Links: 
+Document
+
+Cited by: 
+§I
+,
+
+§II-B
+,
+
+§III
+,
+
+§III
+,
+
+§III
+,
+
+TABLE IV
+.
+
+[8]
+
+Y. Ding, Y. Fu, O. Ibrahim, C. Sitawarin, X. Chen, B. Alomair, D. A. Wagner, B. Ray, and Y. Chen
+ (2025)
+
+Vulnerability detection with code language models: how far are we?
+.
+
+In 
+Proceedings of the 47th IEEE/ACM International Conference on Software Engineering (ICSE ’25)
+,
+
+pp. 1729–1741
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II-A
+,
+
+§II-B
+,
+
+§III
+,
+
+§III
+,
+
+§V-A
+.
+
+[9]
+
+Z. Feng, D. Guo, D. Tang, N. Duan, X. Feng, M. Gong, L. Shou, B. Qin, T. Liu, D. Jiang, and M. Zhou
+ (2020)
+
+CodeBERT: a pre-trained model for programming and natural languages
+.
+
+In 
+Proceedings of EMNLP
+,
+
+pp. 1536–1547
+.
+
+Cited by: 
+§III
+,
+
+§V-C
+.
+
+[10]
+
+Z. Li, D. Zou, S. Xu, X. Ou, H. Jin, S. Wang, Z. Deng, and Y. Zhong
+ (2018)
+
+VulDeePecker: a deep learning-based system for vulnerability detection
+.
+
+In 
+Proceedings of the 2018 Network and Distributed System Security Symposium (NDSS)
+,
+
+External Links: 
+Document
+
+Cited by: 
+§III
+.
+
+[11]
+
+Y. Zhou, S. Liu, J. Siow, X. Du, and Y. Liu
+ (2019)
+
+Devign: effective vulnerability identification by learning comprehensive program semantics via graph neural networks
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+pp. 10197–10207
+.
+
+Cited by: 
+§III
+.
+
+[12]
+
+X. Cheng, G. Zhang, H. Wang, and Y. Sui
+ (2023)
+
+VulChecker: graph-based vulnerability localization in source code
+.
+
+In 
+Proceedings of the 32nd USENIX Security Symposium
+,
+
+Cited by: 
+§III
+.
+
+[13]
+
+H. Wang and et al.
+ (2024)
+
+GRD: a graph-based approach for software vulnerability detection
+.
+
+IEEE Transactions on Dependable and Secure Computing
+.
+
+Cited by: 
+§III
+.
+
+[14]
+
+S. Chen and et al.
+ (2024)
+
+ContextCPG: enhancing code property graphs with contextual information for vulnerability detection
+.
+
+In 
+IEEE International Conference on Software Analysis, Evolution and Reengineering (SANER)
+,
+
+Cited by: 
+§III
+.
+
+[15]
+
+Y. Nong, R. Sharma, A. Hamou-Lhadj, X. Luo, and H. Cai
+ (2023)
+
+Open science in software engineering: a study on deep learning-based vulnerability detection
+.
+
+IEEE Transactions on Software Engineering
+ 
+49
+ (
+4
+), 
+pp. 1983–2005
+.
+
+Cited by: 
+§III
+.
+
+[16]
+
+Y. Guo, C. Patsakis, Q. Hu, Q. Tang, and F. Casino
+ (2024)
+
+Outside the comfort zone: analysing LLM capabilities in software vulnerability detection
+.
+
+In 
+Computer Security – ESORICS 2024
+,
+
+LNCS
+, Vol. 
+14982
+, 
+pp. 271–289
+.
+
+Cited by: 
+§III
+.
+
+[17]
+
+S. Chakraborty, R. Krishna, Y. Ding, and B. Ray
+ (2022)
+
+Deep learning based vulnerability detection: are we there yet?
+.
+
+IEEE Transactions on Software Engineering
+ 
+48
+ (
+9
+), 
+pp. 3280–3296
+.
+
+External Links: 
+Document
+
+Cited by: 
+§III
+.
+
+[18]
+
+F. Huang, Y. Sun, F. Zhang, Z. Yang, H. Liu, and Y. Liu
+ (2026)
+
+The semantic trap: do fine-tuned LLMs learn vulnerability root cause or just functional pattern?
+.
+
+Note: 
+arXiv:2601.22655
+
+Cited by: 
+§III
+.
+
+[19]
+
+R. Widyasari, M. Weyssow, I. C. Irsan, H. W. Ang, F. Liauw, E. L. Ouh, L. K. Shar, H. J. Kang, and D. Lo
+ (2026)
+
+Let the trial begin: a mock-court approach to vulnerability detection using LLM-based agents
+.
+
+In 
+Proceedings of the 2026 IEEE/ACM 48th International Conference on Software Engineering (ICSE ’26)
+,
+
+New York, NY, USA
+, 
+pp. 1030–1042
+.
+
+External Links: 
+Document
+
+Cited by: 
+§III
+,
+
+§III
+,
+
+§V-A
+,
+
+TABLE IV
+.
+
+[20]
+
+X. Yang, S. Wang, and et al.
+ (2024)
+
+Strengthening supply chain security with fine-grained safe patch identification
+.
+
+In 
+Proceedings of the IEEE/ACM 46th International Conference on Software Engineering (ICSE)
+,
+
+Cited by: 
+§III
+.
+
+[21]
+
+T. H. M. Le and et al.
+ (2023)
+
+An AST-based code change representation and its performance in just-in-time vulnerability prediction
+.
+
+Empirical Software Engineering
+.
+
+Cited by: 
+§III
+.
+
+[22]
+
+X. Yang, S. Wang, J. Zhou, and X. Hu
+ (2024)
+
+VFDelta: a framework for detecting silent vulnerability fixes by enhancing code change learning
+.
+
+ACM Transactions on Software Engineering and Methodology
+.
+
+External Links: 
+Document
+
+Cited by: 
+§III
+.
+
+[23]
+
+F. Yamaguchi, N. Golde, D. Arp, and K. Rieck
+ (2014)
+
+Modeling and discovering vulnerabilities with code property graphs
+.
+
+In 
+Proceedings of the 2014 IEEE Symposium on Security and Privacy (S&P)
+,
+
+pp. 590–604
+.
+
+External Links: 
+Document
+
+Cited by: 
+§III
+.
+
+[24]
+
+G. P. Bhandari, A. Naseer, and L. Moonen
+ (2021)
+
+CVEfixes: automated collection of vulnerabilities and their fixes from open-source software
+.
+
+In 
+Proceedings of the 17th International Conference on Predictive Models and Data Analytics in Software Engineering (PROMISE)
+,
+
+pp. 30–39
+.
+
+External Links: 
+Document
+
+Cited by: 
+§III
+.
+
+[25]
+
+Y. Nong, M. Aldeen, L. Cheng, H. Hu, F. Chen, and H. Cai
+ (2024)
+
+Chain-of-thought prompting of large language models for discovering and fixing software vulnerabilities
+.
+
+Note: 
+arXiv:2402.17230
+
+Cited by: 
+§III
+.
+
+[26]
+
+M. A. Islam and et al.
+ (2025)
+
+Understanding the effectiveness of large language models in detecting security vulnerabilities
+.
+
+IEEE Transactions on Software Engineering
+.
+
+Cited by: 
+§III
+,
+
+§VI-C
+.
+
+[27]
+
+Y. Yang, B. Xu, X. Gao, and H. Sun
+ (2025)
+
+Context-enhanced vulnerability detection based on large language models
+.
+
+ACM Transactions on Software Engineering and Methodology
+.
+
+External Links: 
+Document
+
+Cited by: 
+§III
+.
+
+[28]
+
+Q. Mao, Z. Li, X. Hu, K. Liu, X. Xia, and J. Sun
+ (2025)
+
+Towards explainable vulnerability detection with large language models
+.
+
+IEEE Transactions on Software Engineering
+ 
+51
+ (
+10
+), 
+pp. 2957–2972
+.
+
+Cited by: 
+§III
+.
+
+[29]
+
+Y. Nong and et al.
+ (2024)
+
+Assessing and improving prompting large language models for software vulnerability analysis
+.
+
+ACM Transactions on Software Engineering and Methodology
+.
+
+Cited by: 
+§III
+.
+
+[30]
+
+Z. Li and et al.
+ (2024)
+
+Can LLM prompting serve as a proxy for static analysis in vulnerability detection?
+.
+
+arXiv preprint arXiv:2412.12039
+.
+
+Cited by: 
+§III
+.
+
+[31]
+
+Y. Sun, D. Wu, Y. Xue, H. Liu, H. Wang, Z. Xu, X. Xie, and Y. Liu
+ (2024)
+
+LLM4Vuln: a unified evaluation framework for decoupling and enhancing LLMs’ vulnerability reasoning
+.
+
+Note: 
+arXiv:2401.16185
+
+Cited by: 
+§III
+.
+
+[32]
+
+Z. Li, S. Dutta, and M. Naik
+ (2025)
+
+IRIS: LLM-assisted static analysis for detecting security vulnerabilities
+.
+
+In 
+Proceedings of the International Conference on Learning Representations (ICLR)
+,
+
+Note: 
+arXiv:2405.17238
+
+Cited by: 
+§III
+.
+
+[33]
+
+M. Sayagh and M. Ghafari
+ (2025)
+
+Think broad, act narrow: CWE identification with multi-agent large language models
+.
+
+Note: 
+arXiv:2508.01451
+
+Cited by: 
+§III
+.
+
+[34]
+
+Z. Wang, G. Li, J. Li, H. Zhu, and Z. Jin
+ (2025)
+
+VulAgent: a hypothesis validation-based multi-agent system for software vulnerability detection
+.
+
+Note: 
+arXiv:2509.11523
+
+Cited by: 
+§III
+.
+
+[35]
+
+Z. Mao, J. Li, D. Jin, M. Li, and K. Tei
+ (2024)
+
+Multi-role consensus through LLMs discussions for vulnerability detection
+.
+
+In 
+Proceedings of the IEEE 24th International Conference on Software Quality, Reliability, and Security Companion (QRS-C)
+,
+
+Cited by: 
+§III
+.
+
+[36]
+
+G. Yi, Y. Nong, M. Li, and H. Cai
+ (2026)
+
+Exploring and improving real-world vulnerability data generation via prompting large language models
+.
+
+In 
+Proceedings of the IEEE/ACM 48th International Conference on Software Engineering (ICSE ’26)
+,
+
+pp. 2044–2056
+.
+
+Cited by: 
+§III
+.
+
+[37]
+
+A. Z. Yang, C. L. Goues, R. Martins, and V. J. Hellendoorn
+ (2024)
+
+LLMAO: large language models for fault localization
+.
+
+In 
+ICSE 2024
+,
+
+Cited by: 
+§III
+.
+
+[38]
+
+Z. Sheng, Z. Chen, S. Gu, H. Huang, G. Gu, and J. Huang
+ (2025)
+
+LLMs in software security: a survey of vulnerability detection techniques and insights
+.
+
+ACM Computing Surveys
+ 
+58
+ (
+5
+), 
+pp. Article 134
+.
+
+Cited by: 
+§III
+.
+
+[39]
+
+S. Kaniewski, F. Schmidt, M. Enzweiler, M. Menth, and T. Heer
+ (2026)
+
+A systematic literature review on detecting software vulnerabilities with large language models
+.
+
+ACM Transactions on Software Engineering and Methodology
+.
+
+Cited by: 
+§III
+.
+
+[40]
+
+Y. Sun and et al.
+ (2025)
+
+Large language model for vulnerability detection and repair: literature review and the road ahead
+.
+
+ACM Transactions on Software Engineering and Methodology
+.
+
+Cited by: 
+§III
+.
+
+[41]
+
+Y. Zhang and et al.
+ (2025)
+
+When LLMs meet cybersecurity: a systematic literature review
+.
+
+Cybersecurity
+.
+
+Cited by: 
+§III
+.
+
+[42]
+
+J. Liu and et al.
+ (2024)
+
+Large code-graph model (LCM) for vulnerability management
+.
+
+arXiv preprint arXiv:2405.10254
+.
+
+Cited by: 
+§III
+.
+
