@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-17 (IST)
 
-Generated 2026-12-17 07:21 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 29 new topic matches · 7 other new cs.IR · 94 seen in earlier runs.
+Generated 2026-12-17 07:43 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 29 new topic matches · 7 other new cs.IR · 95 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (29), highest score first
@@ -290,7 +290,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Knowing How to Respond: Response-Strategy Alignment and LLM-as-a-Judge Reliability — https://arxiv.org/abs/2612.26537
 - What is "Good" for IR-for-Good? A Critical Analysis of the Values and Norms in Societally-Motivated IR Research — https://arxiv.org/abs/2612.27032
 
-## Already listed on an earlier day, still inside the look-back window (94)
+## Already listed on an earlier day, still inside the look-back window (95)
 - What Does an AI Visibility Score Measure? Separating the Brand from the Noise in GEO — https://arxiv.org/abs/2612.20318 (score 18)
 - A Framework for Skill Gap Detection and Training Recommendation Using Large Language Models and Reasoning — https://arxiv.org/abs/2612.24647 (score 12)
 - CogFaith: Counterfactual Auditing of LLM Rationales for Cognitive Screening from Language — https://arxiv.org/abs/2612.20329 (score 11)
@@ -324,6 +324,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - WriTrace: Bridging Mediation Gaps in LLM-assisted Source-Grounded Authoring — https://arxiv.org/abs/2612.21949 (score 7)
 - Interpretability (Propositional and Mechanistic) Needs Behavior — https://arxiv.org/abs/2612.22864 (score 7)
 - Touch in the Loop: Hierarchical Visuo-Tactile World Action Models for Contact-Rich Manipulation — https://arxiv.org/abs/2612.13532 (score 6)
+- PLAMI: Efficient Robot Agents for Long-Horizon Manipulation — https://arxiv.org/abs/2612.19034 (score 6)
 - Sys0.5: Decoupling Action Generation from Physical Execution for Dexterous Manipulation — https://arxiv.org/abs/2612.19876 (score 6)
 - From Predictive Evidence to Ethical Judgment: A Retrospective Audit of Automobile Insurance Models — https://arxiv.org/abs/2612.20338 (score 6)
 - Does a Class Weight Pay? A Matched-Twin Audit of Weighted Configurations in Boosted One-vs-Rest Top-$K$ Ranking — https://arxiv.org/abs/2612.20772 (score 6)
