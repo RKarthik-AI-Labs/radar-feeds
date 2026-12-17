@@ -1,0 +1,2935 @@
+MOSAIC: Benchmarking Late-Bound Robotic Manipulation
+https://arxiv.org/abs/2612.27226
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+MOSAIC: Benchmarking Late-Bound Robotic Manipulation
+
+Tingyi Yang
+
+  
+
+Yinghua Zhou
+
+  
+
+Hao Gu
+
+  
+
+Hao Dong
+
+  
+
+Maulik Bhatt
+
+  
+
+Thang Vu
+
+  
+
+Charles Ochoa
+
+Affiliation: 
+Woven by Toyota  Toyota Research Institute
+*
+Equal contribution  
+†
+Equal advising
+https://yty101.github.io/mosaic/
+
+  
+
+Rowan McAllister
+
+Affiliation: 
+Woven by Toyota  Toyota Research Institute
+*
+Equal contribution  
+†
+Equal advising
+https://yty101.github.io/mosaic/
+
+  
+
+Igor Vasiljevic
+
+Affiliation: 
+Woven by Toyota  Toyota Research Institute
+*
+Equal contribution  
+†
+Equal advising
+https://yty101.github.io/mosaic/
+
+  
+
+Vitor Guizilini
+
+  
+
+Junjie Ye
+
+  
+
+Yue Wang
+
+Affiliation: 
+USC Physical Superintelligence Lab  Fudan University  Brown University
+
+Abstract
+
+Humans often experience daily events without knowing which details a later request will need. Motivated by this, we formulate 
+late-bound manipulation
+, where a robot collects experience before receiving its task instruction. In this setting, the current observation alone is insufficient, and only a task-dependent part of history is useful. Existing memory policies typically process the full history, yet 
+more history is not better
+. Irrelevant past events distract execution while driving up GPU memory use and latency. To this end, prior methods commonly compress the entire history, which is lossy and drops fine details before the task is known. To study this problem, we introduce 
+MOSAIC
+, a benchmark that pairs a shared history and starting state with different later instructions, along with ground-truth annotations of the relevant events. We further introduce ReWAM, a sparse-retrieval framework for world–action modeling, with three baselines (ReWAM-
+Native
+, ReWAM-
+Sup
+, and ReWAM-
+Agent
+). Each baseline retains detailed visual history in memory and reads a few task-relevant chunks at inference. Experiments show that full-history conditioning works for simple tasks, whereas temporal and relational tasks benefit from selective recall. Controlled interventions further separate failures in finding past evidence from failures in using it, while sparse access keeps inference latency nearly constant over long histories.
+
+1 
+Introduction
+
+In everyday life, people may encounter information before knowing which details will matter to a future request. During a visit, for example, someone may notice where a friend leaves their glasses and charger; a later request to fetch either item draws on a different part of that experience. The same experience can therefore inform different subsequent tasks, with each request determining which information should guide an action 
+[
+32
+, 
+43
+]
+. Inspired by this, we study robotic manipulation where the final task instruction arrives after the robot has acquired the relevant experience.
+
+In many existing benchmark tasks 
+[
+4
+, 
+19
+, 
+24
+, 
+17
+]
+, a robot can infer the intended manipulation from the initial scene and succeed without using the language instruction 
+[
+3
+, 
+18
+]
+. For language-conditioned policies 
+[
+22
+, 
+34
+, 
+27
+]
+, success on these tasks therefore provides limited evidence of instruction following. This limitation can extend to memory-dependent tasks governed by fixed rules 
+[
+5
+, 
+15
+]
+. For example, if a block must always be returned to its original pad 
+[
+5
+]
+, remembering its starting location suffices to identify the target. We formulate 
+late-bound manipulation
+, a memory-dependent setting in which the robot acquires experience before receiving the final instruction. Because the same history supports multiple goals, the instruction is essential for determining which goal to pursue and which past events are relevant.
+
+Evaluating this setting requires varying the task associated with a shared experience. A single history–instruction pairing cannot establish whether a policy can adapt its behavior when a different request makes other parts of the same history relevant. We introduce 
+MOSAIC
+, comprising seven tasks. Each history contains multiple potentially relevant events and is paired with several subsequent instructions. All instruction branches share the same history and execution-start state while varying the task (Figure 
+1
+). The tasks span object associations, temporal ordering, transient identity matching, historical conjunction, relational composition, and demonstrated trajectories.
+
+Figure 1
+: 
+Late-bound instructions over a shared history.
+ In Replay Block Trajectory, colored blocks demonstrate distinct routes before the final instruction arrives. Subsequent instructions specify which route the gray block should reproduce from the same execution-start state. Colors link instructions to task-defined evidence.
+
+Beyond task success, MOSAIC characterizes the number of candidate and relevant events, their temporal distribution, and the relationships required by each instruction. Query-specific keyframe annotations support evaluation of evidence selection and controlled interventions on the historical information supplied to a fixed policy. These analyses help distinguish failures in evidence localization from failures in its use for manipulation.
+
+Late-bound manipulation also places competing demands on memory systems. Retaining detailed visual history preserves information for future requests, but repeatedly conditioning on the full history becomes increasingly expensive as experience accumulates. Compressing historical observations can reduce access costs but risks discarding details whose relevance is unknown during memory formation. Sparse retrieval offers a natural approach: retain a broad historical record while limiting the detailed context accessed for the current task.
+
+We propose 
+ReWAM
+, a framework for world–action modeling with instruction-conditioned sparse historical retrieval. Its native retrieval module learns to select instruction-relevant historical evidence for joint video–action prediction. To strengthen the indirect evidence-selection signal provided by video and action prediction, we add a keyframe-supervision loss to the same model. We also examine agentic retrieval as an extension that uses an external agent to select historical evidence.
+
+Our evaluations reveal distinct challenges in identifying and using historical evidence. Dense history conditioning can be effective for simple associations, but temporal, relational, and trajectory-dependent tasks expose limitations in both evidence selection and utilization. Controlled interventions on fixed executors show that providing task-relevant evidence can substantially improve manipulation success, while accurate localization alone does not guarantee successful execution. ReWAM maintains nearly constant model-side inference latency over the evaluated history lengths. In the ordinal interference test, selective access outperforms dense conditioning at the longest histories.
+
+In summary, our contributions are threefold:
+
+•
+
+We formulate 
+late-bound manipulation
+ and introduce 
+MOSAIC
+, pairing shared histories and identical execution-start states with different subsequent instructions and query-specific evidence annotations.
+
+•
+
+We develop 
+ReWAM
+, a framework for world–action modeling with instruction-conditioned sparse historical retrieval that separates the amount of historical detail retained from the amount accessed during prediction.
+
+•
+
+We systematically analyze 
+historical evidence access and utilization
+, covering instruction dependence, evidence selection and its effect on manipulation, robustness to irrelevant history, and computational efficiency.
+
+2 
+Related Work
+
+Benchmarks for Memory-Dependent Robotic Manipulation.
+
+Memory-dependent benchmarks require evidence beyond current observations 
+[
+30
+, 
+32
+, 
+28
+]
+.
+MemoryBench studies spatial recall 
+[
+11
+]
+, MIKASA-Robo and
+RoboMME cover broader memory demands 
+[
+6
+, 
+8
+]
+, and
+LIBERO-Mem emphasizes object-history reasoning 
+[
+7
+]
+.
+RMBench characterizes task memory complexity 
+[
+5
+]
+,
+RoboMemArena provides subtask and keyframe annotations 
+[
+15
+]
+,
+and RoboMME-Interference tests robustness to unrelated intervening
+experience 
+[
+25
+]
+.
+MOSAIC withholds the final instruction during memory formation
+and pairs shared histories and execution-start states with different
+requests to evaluate instruction-dependent recall. Query-specific
+annotations connect evidence retrieval with manipulation outcomes.
+
+Robot Policies with Memory Context.
+
+Robot policies retain history through keyframes, learned representations,
+and adaptive memory.
+BPP, EventVLA, and MemER use selected visual keyframes for policy
+conditioning or subtask generation 
+[
+22
+, 
+38
+, 
+29
+]
+.
+MemoryVLA retrieves and consolidates perceptual and cognitive features
+
+[
+27
+]
+, while MEM combines short-term video with long-term
+language memory 
+[
+31
+]
+.
+Gated Memory Policy learns when memory should contribute
+
+[
+12
+]
+, and RoboTTT encodes trajectory context through
+fast-weight updates 
+[
+13
+]
+.
+LingBot-VA conditions video–action prediction on cached visual history
+
+[
+16
+]
+.
+STaR constructs task-agnostic memory for later queries 
+[
+45
+]
+,
+while MessyMem retains interaction outcomes and visual evidence for
+mobile manipulation 
+[
+1
+]
+.
+
+World Action Models.
+
+World action models couple visual prediction with action generation
+for control and planning 
+[
+10
+, 
+14
+, 
+47
+, 
+40
+]
+.
+VideoVLA, LingBot-VA, and DreamZero adapt pretrained video generators
+for video–action prediction 
+[
+26
+, 
+16
+, 
+41
+]
+.
+Fast-WAM retains video supervision but omits future-video generation
+at inference 
+[
+46
+]
+.
+MemoryWAM preserves initial and recent visual context while compressing
+older observations into register tokens, whereas DiM-WAM maintains bounded
+banks of diverse event representations 
+[
+39
+, 
+33
+]
+.
+Inspired by prior work 
+[
+44
+, 
+21
+, 
+35
+, 
+2
+, 
+36
+, 
+42
+, 
+37
+, 
+23
+]
+, ReWAM retains historical
+detail for instruction-conditioned retrieval during video–action prediction.
+
+3 
+MOSAIC
+
+3.1 
+Problem Formulation
+
+We formulate 
+late-bound manipulation
+ as a memory-dependent setting in which a robot acquires an interaction history 
+ before receiving the final task instruction 
+. The instruction specifies the requested manipulation and determines which subset of historical information is relevant. Successful manipulation requires information from 
+ beyond what the current observation alone provides. After receiving 
+, the policy predicts actions using the instruction, current observations, and information retained from 
+.
+
+MOSAIC
+ evaluates this setting by pairing each history with multiple subsequent instructions. All instruction branches share the same history and execution-start simulator state, including the scene and robot configuration. Varying the instruction changes the relevant historical evidence and required behavior while holding these initial conditions fixed. Figure 
+1
+ illustrates this construction through requests to reproduce different trajectories from a shared history.
+
+3.2 
+Instruction-Dependent Evidence
+
+Different instructions can require different events and relationships within the same history. For a given history 
+ and instruction 
+, let 
+ denote the set of annotated historical events relevant to the requested task. An event may span multiple frames, as in a continuous trajectory demonstration. These annotations provide reference evidence for evaluating historical retrieval; redundant observations may offer alternative ways to infer the required information.
+
+Across tasks, evidence requirements differ in the number of candidate and relevant events, their temporal distribution, and the relationships needed to interpret them. A request may depend on an object–location association, the order of past events, a conjunction of historical facts, composed relations, or a demonstrated trajectory. These distinctions explain why histories of similar length, or requests involving similar numbers of events, can impose different reasoning demands.
+
+3.3 
+Task Construction
+
+MOSAIC comprises 
+seven tasks
+ (Figure 
+2
+). The Store and Retrieve Blocks tasks (SRB/SRB6) test associations between objects and historical locations, varying the number of candidates. Replay Block Trajectory (RBT) requires recovering and executing a demonstrated route. Return to K-th Light (KTH) requires ordinal selection among past light events. Audit Tote History (ATH) combines multiple historical facts; Calibrate Relay Routes (CRR) composes relations observed at distinct times; and Scan and Retrieve Parcels (SRP) requires recovering transient identity cues. These tasks vary candidate ambiguity, evidence distribution, and dependency type. Appendix 
+A.2
+ describes each task in detail.
+
+Figure 2
+: 
+MOSAIC tasks.
+ The seven tasks probe object–location associations (SRB, SRB6), demonstrated trajectories (RBT), ordinal events (KTH), historical conjunction (ATH), relational composition (CRR), and transient identity matching (SRP). All tasks employ task-agnostic histories followed by late-bound instructions.
+
+Evidence Annotations And Metrics.
+
+Each query provides keyframe-level annotations of the historical evidence intended by the task generator. We align these labels to the chunks read by a retriever and evaluate the first action-prediction retrieval with a budget of 
+ chunks. Let 
+ be the set of annotated events covered by selected chunks. We report
+
+(1)
+
+Hit, recall, and full coverage measure whether any relevant event is covered, the fraction covered, and whether all are covered, respectively. Expectations average over evaluated history–instruction pairs. Task success and controlled substitutions of selected chunks, with the trained model fixed, can additionally assess how historical evidence influences manipulation 
+[
+20
+]
+.
+
+4 
+ReWAM
+
+The central challenge of late-bound manipulation is to preserve information before knowing which details a future instruction will require, then access the relevant evidence once that instruction arrives. Retaining detailed history supports different subsequent requests, but repeatedly conditioning video and action prediction on the full history increases cost as history grows.
+
+We approach this problem with 
+ReWAM
+, a framework for world–action modeling with instruction-conditioned sparse historical retrieval (Figure 
+3
+). Its native retrieval module learns to select task-relevant historical evidence, avoiding unnecessary processing of historical detail during video–action prediction. We also explore an agentic extension for evidence selection.
+
+4.1 
+Retrieval-Augmented World-Action Modeling
+
+ReWAM retains detailed visual features and compact register representations as history 
+ is acquired, before the final instruction arrives. At prediction time, let 
+ be the number of available historical chunks and 
+ index recent chunks. A retrieval module uses instruction-informed video queries to score historical chunks and select up to 
+ outside 
+:
+
+(2)
+
+where 
+ is the chunk score defined in Section 
+4.2
+. Let 
+ and 
+ denote the detailed and register key–value (KV) features of chunk 
+, respectively. From the retrieval layer onward, the historical visual context is
+
+(3)
+
+This combines compact global context, selected historical detail, and recent observations. Each layer uses its own cached features, with layer indices omitted above for clarity. These features enter prediction attention alongside current-token features and local action context to support video–action prediction.
+
+Figure 3
+: 
+ReWAM Overview.
+
+Historical chunks are represented by detailed visual features and compact register tokens. Instruction-informed queries score historical registers, select relevant chunks, and combine the retrieved visual features with recent context for video–action prediction.
+
+4.2 
+Task-Relevant Evidence Selection
+
+Figure 
+3
+ illustrates register-guided retrieval. ReWAM-
+Native
+ learns through video and action prediction; we also explore additional keyframe supervision to strengthen the evidence-selection signal, alongside an agentic extension.
+
+Native Retrieval.
+
+Let 
+ denote the visual tokens of historical chunk 
+, where 
+ is the token count and 
+ the embedding dimension. We append 
+ learnable register tokens
+
+[
+9
+]
+
+ shared across chunks:
+
+(4)
+
+The backbone transforms these tokens into detailed and content-dependent register representations, whose layer-specific KV features we retain. At retrieval layer 
+, let 
+ denote the instruction-informed query of current video token 
+ in attention head 
+, and 
+ the mean key over the register tokens of historical chunk 
+ in that head. This averaging is used for scoring; prediction attends to the individual register KV features. We average scaled query–key logits over 
+ heads and pool over 
+ queries:
+
+(5)
+
+Here 
+ is the head dimension and 
+ is the pooling temperature; subtracting 
+ normalizes pooling by the query count. Equation 
+2
+ selects the top-
+ chunks, excluding recent context. Subsequent layers reuse these indices, and action prediction reuses the final selection from video prediction. ReWAM-
+Native
+ learns register representations through video and action prediction, without evidence-selection annotations.
+
+Keyframe-Supervised Retrieval.
+
+In this setting, prediction losses provide an indirect, sparse signal for ranking instruction-relevant evidence. We explore additional supervision with an auxiliary retrieval loss derived from MOSAIC’s query-specific keyframe annotations. This loss directly supervises the existing chunk scores while retaining the retrieval architecture and attention computation.
+
+Agentic Retrieval.
+
+We also explore agentic retrieval as an extension, using 
+gpt-6-astra
+ as an external reasoning agent to interpret the instruction alongside the interaction history and select relevant historical chunks. This evidence replaces the historical context selected by the learned retriever. We evaluate this extension with a world–action model trained on ground-truth evidence and conditioned on agent-selected observations at inference.
+
+4.3 
+Evidence-Conditioned Prediction
+
+ReWAM conditions video–action prediction on the current observation and instruction using retrieved historical detail, compact global registers, and recent context. Detailed historical features remain available for later predictions, while each prediction pass accesses detail from up to 
+ selected chunks plus the recent window. For fixed chunk size, 
+, and window size, the detailed-history attention budget remains bounded as history grows.
+
+To assess how selected evidence affects manipulation, we compare default retrieval with ground-truth and random chunk selections while keeping each trained model’s parameters fixed (Section 
+5.4
+). These interventions assess how evidence selection affects action generation and task success.
+
+5 
+Experiments
+
+Table 1
+: 
+
+Manipulation success on MOSAIC (%).
+
+Results cover seven tasks, with averages over all tasks. ReWAM is evaluated with native retrieval, additional keyframe supervision, and an agentic retrieval extension. Oracle uses ground-truth evidence during training and evaluation; Agentic uses it during training and agent-selected evidence at inference.
+
+Task
+
+FastWAM 
+[
+46
+]
+
+Mem0 
+[
+5
+]
+
+LingBot-VA 
+[
+16
+]
+
+ReWAM (Ours)
+
+Oracle
+
+Native
+
+Supervised
+
+Agentic
+
+SRB
+
+37
+
+26
+
+98
+
+98
+
+100
+
+98
+
+100
+
+SRB6
+
+19
+
+22
+
+98
+
+87
+
+82
+
+100
+
+100
+
+RBT
+
+0
+
+0
+
+0
+
+0
+
+74
+
+83
+
+94
+
+KTH
+
+12
+
+11
+
+45
+
+37
+
+81
+
+96
+
+99
+
+ATH
+
+25
+
+25
+
+28
+
+29
+
+65
+
+85
+
+91
+
+CRR
+
+14
+
+16
+
+12
+
+10
+
+14
+
+97
+
+100
+
+SRP
+
+32
+
+23
+
+28
+
+42
+
+38
+
+73
+
+98
+
+Average
+
+19.9
+
+17.6
+
+44.1
+
+43.3
+
+64.9
+
+90.3
+
+97.4
+
+Table 2
+: 
+Evidence retrieval on MOSAIC.
+ Each entry reports Hit@
+ 
+/
+ Recall@
+ 
+/
+ FullCov@
+ for 
+ selected historical chunks at the first action-prediction call. Values are proportions.
+
+Task
+
+Native
+
+Supervised
+
+Agentic
+
+Random
+
+SRB
+
+.03 
+/
+ .03 
+/
+ .03
+
+.80 
+/
+ .80 
+/
+ .80
+
+.52 
+/
+ .52 
+/
+ .52
+
+.17 
+/
+ .17 
+/
+ .17
+
+SRB6
+
+.03 
+/
+ .03 
+/
+ .03
+
+.53 
+/
+ .53 
+/
+ .53
+
+.41 
+/
+ .41 
+/
+ .41
+
+.09 
+/
+ .09 
+/
+ .09
+
+RBT
+
+.00 
+/
+ .00 
+/
+ .00
+
+1.00 
+/
+ 1.00 
+/
+ 1.00
+
+1.00 
+/
+ 1.00 
+/
+ 1.00
+
+.04 
+/
+ .04 
+/
+ .04
+
+KTH
+
+.53 
+/
+ .28 
+/
+ .08
+
+1.00 
+/
+ .99 
+/
+ .98
+
+1.00 
+/
+ .99 
+/
+ .98
+
+.53 
+/
+ .31 
+/
+ .14
+
+ATH
+
+.00 
+/
+ .00 
+/
+ .00
+
+.86 
+/
+ .77 
+/
+ .68
+
+.94 
+/
+ .91 
+/
+ .87
+
+.13 
+/
+ .07 
+/
+ .01
+
+CRR
+
+.11 
+/
+ .06 
+/
+ .00
+
+.64 
+/
+ .38 
+/
+ .12
+
+1.00 
+/
+ .99 
+/
+ .98
+
+.21 
+/
+ .11 
+/
+ .01
+
+SRP
+
+.40 
+/
+ .13 
+/
+ .00
+
+.87 
+/
+ .38 
+/
+ .00
+
+1.00 
+/
+ .49 
+/
+ .00
+
+.42 
+/
+ .16 
+/
+ .00
+
+We evaluate MOSAIC and ReWAM through manipulation success, task-conditioned evidence retrieval, and the influence of retrieved evidence on action prediction. We further study robustness and computational efficiency as history grows, conduct architectural ablations (Appendix 
+C.4
+), and assess ReWAM’s effectiveness beyond MOSAIC on RMBench 
+[
+5
+]
+.
+
+5.1 
+Experimental Setup
+
+We instantiate the ReWAM framework with the LingBot-VA video–action backbone 
+[
+16
+]
+. Our evaluation covers MOSAIC’s seven tasks and nine tasks from RMBench 
+[
+5
+]
+, with FastWAM 
+[
+46
+]
+, Mem0 
+[
+5
+]
+, and original LingBot-VA with dense history conditioning as baselines. We evaluate ReWAM-
+Native
+ (Native) on both benchmarks and additionally study its keyframe-supervised counterpart ReWAM-
+Sup
+ (Supervised) and agentic extension ReWAM-
+Agent
+ (Agentic) on MOSAIC. The agentic extension uses 
+gpt-6-astra
+ for evidence selection and conditions a world–action model trained with ground-truth evidence on the selected observations at inference. For the ground-truth reference (Oracle), the model is trained and evaluated with oracle-selected historical evidence to assess manipulation performance when relevant evidence is supplied.
+
+We use 50 training episodes per task on both benchmarks. FastWAM, LingBot-VA, and ReWAM (including its MOSAIC ablations) use per-task checkpoints trained for 7,000 optimization steps with an effective batch size of 8. Mem0 uses RMBench’s official training recipe 
+[
+5
+]
+. Unless otherwise specified, ReWAM uses 
+ selected historical chunks, retrieval layer 
+, and four register tokens per chunk. Configuration details are provided in Appendix 
+B
+.
+
+For the main evaluations, we report success rates over 100 rollout episodes per task on both benchmarks. On MOSAIC, retrieval is evaluated at the first action-prediction call using Hit@
+, Recall@
+, and FullCov@
+ (Equation 
+1
+). To assess how selected evidence influences prediction, we compare default, ground-truth, and random chunk selections while keeping each trained model’s parameters fixed. These analyses use the trained checkpoints without additional training.
+
+5.2 
+Manipulation Performance On MOSAIC
+
+Table 
+1
+ presents manipulation success on MOSAIC. With sparse historical access, ReWAM-
+Native
+ remains competitive with dense LingBot-VA on SRB and SRB6, significantly outperforming FastWAM 
+[
+46
+]
+, which uses only the current observation, and the memory baseline Mem0 
+[
+5
+]
+. The LingBot-VA results also show that dense conditioning is effective for these object–location associations.
+
+Keyframe supervision improves ReWAM on RBT, KTH, and ATH, which require interpreting temporal structure or combining historical facts. On RBT, both Native and LingBot-VA fail to reproduce the requested trajectory, while Supervised reaches 74%. Direct keyframe supervision strengthens the selection signal by explicitly linking the instruction to the demonstration that should guide action prediction. However, supervision yields no success-rate gain on SRB6 or SRP, where evidence retrieval improves but remains incomplete (Table 
+2
+), indicating that learning reliable selection can remain challenging even with direct labels.
+
+Relational composition in CRR remains difficult for learned retrieval: Supervised achieves 14% success. The agentic extension reaches 97%, accompanied by 98% full coverage of the annotated evidence, compared with 12% for Supervised (Table 
+2
+). Through this extension, ReWAM draws on an external agent’s visual understanding and instruction-conditioned reasoning to identify which historical events and relations support the request. These results highlight its ability to supply reliable historical context to the Oracle-trained model on this relational task.
+
+These performance differences motivate examining how historical context is selected and used for manipulation. Section 
+5.3
+ therefore evaluates retrieval against query-specific evidence annotations to investigate how evidence selection relates to task success.
+
+5.3 
+Instruction-Conditioned Evidence Retrieval
+
+Table 
+2
+ shows that keyframe supervision improves instruction-relevant retrieval in ReWAM, highlighting the benefit of strengthening the native selection signal. Supervised exceeds random selection in hit rate and recall across all tasks; on ATH, it achieves 68% full coverage versus 1% for random selection, demonstrating effective recovery of multi-event evidence. Agentic retrieval incorporates visual understanding and instruction-conditioned reasoning from external agents into historical evidence selection, further improving full coverage on tasks requiring historical conjunction or relational composition. However, high hit rates can mask missing events: on CRR, Supervised achieves a 64% hit rate but only 12% full coverage, compared with 98% full coverage for Agentic. This contrast suggests that the stronger relational understanding of external agents helps identify which historical events jointly support an instruction. On SRP, both approaches retrieve relevant observations but fall short of complete annotated coverage, indicating that recovering complete event combinations can remain challenging even for agentic retrieval. Appendix 
+C.1
+ provides further discussion.
+
+5.4 
+Impact Of Evidence Selection
+
+We examine how historical evidence affects manipulation by replacing ReWAM-
+Sup
+’s default selections with ground-truth or random chunks while keeping the trained model frozen (Table 
+3
+). We select KTH, CRR, and SRP to span different levels of evidence coverage under learned retrieval (Table 
+2
+), testing both the benefit of correcting selections and sensitivity to random historical context.
+
+Table 3
+: 
+ReWAM success under evidence substitutions (%).
+ All rows use ReWAM-
+Sup
+, evaluated with frozen parameters on the same 50 scenario seeds across selection conditions. These runs are distinct from the main evaluation.
+
+Task
+
+Default
+
+Ground Truth
+
+Random
+
+KTH
+
+84
+
+84
+
+58
+
+CRR
+
+16
+
+52
+
+8
+
+SRP
+
+42
+
+26
+
+44
+
+On KTH, where learned retrieval already achieves near-complete evidence coverage, ground-truth selection preserves success while random substitution reduces it. This pattern suggests that effective retrieval learning strengthens reliance on relevant history, reducing tolerance to random substitutions. On CRR, ground-truth selection raises success from 16% to 52%, while random selection lowers it to 8%, showing that better evidence selection can improve manipulation without retraining the model.
+
+On SRP, ground-truth substitution at inference does not improve success, whereas the Oracle-trained model achieves 98% in the main evaluation (Table 
+1
+). As shown in Table 
+2
+, SRP achieved a high Hit@K but a near-zero FullCov@K, indicating that the model was consistently trained with incomplete evidence and never optimized to utilize the full evidence chain. Consequently, replacing the retrieved evidence with ground-truth evidence at inference may introduce a mismatch with the evidence distribution encountered during training, potentially degrading performance. This distinction reflects limitations in learning to use relevant history under imperfect retrieval, which inference-time evidence substitution alone does not resolve. Together, these contrasting responses highlight the importance of reliable retrieval for learning history-conditioned manipulation.
+
+5.5 
+Robustness To Extended Historical Context
+
+As a robot accumulates experience, relevant observations become interspersed with increasingly large amounts of unrelated history. We evaluate the effect of such interference by inserting additional irrelevant chunks into KTH episodes while preserving the relevant events and subsequent instruction. Histories grow from 28 to 108 chunks, with 20 evaluation scenarios at each length.
+
+Figure 4
+: 
+Robustness to extended history on KTH.
+ Manipulation success versus total history length as irrelevant chunks are added, with relevant events and the instruction fixed.
+
+Figure 
+4
+ shows that selective evidence access maintains substantially stronger performance as irrelevant historical context accumulates (see Table 
+A3
+ in the supplementary material). At the longest history, the Oracle-trained model achieves 100% success, while Supervised retains 60% success.
+
+LingBot-VA drops from 70% success on the shortest history to 0% on the two longest histories. Restricting dense attention to a fixed 63-chunk window raises success to 10% at these lengths, still substantially below ReWAM.
+
+These results highlight the benefits of selective retrieval for handling extended historical context. By restricting detailed attention to a small set of selected chunks, the model can focus on useful evidence rather than diluting that attention across a growing pool of irrelevant observations.
+
+5.6 
+Computational Efficiency
+
+We examine the computational cost of historical access over retained histories spanning 8 to 145 video chunks. We measure elapsed time per inference on a single NVIDIA RTX 6000 Ada GPU, including VAE encoding, K/V-cache updates, and video–action prediction.
+
+Figure 5
+: 
+Inference latency as history grows.
+ Elapsed time per inference on a single NVIDIA RTX 6000 Ada GPU. ReWAM-
+Native
+ maintains nearly constant latency, reaching a 
+ speedup over dense LingBot-VA at 145 historical chunks.
+
+Figure 
+5
+ shows that dense LingBot-VA incurs a 66.7% latency increase over the evaluated history range, whereas ReWAM-
+Native
+ remains nearly constant. At 145 chunks, ReWAM-
+Native
+ achieves a 
+ speedup over LingBot-VA, with latency close to the recent-only and no-history controls while supporting historical retrieval. These results demonstrate the computational benefit of limiting the detailed historical context used for video–action prediction. Appendix 
+C.3
+ provides the complete timings and historical K/V access analysis.
+
+5.7 
+Evaluation On RMBench
+
+We further evaluate ReWAM on RMBench 
+[
+5
+]
+, an existing memory-dependent robotic manipulation benchmark with task goals available at the start of each episode.
+
+Table 4
+: 
+
+Manipulation success on RMBench (%).
+
+Results across nine memory-dependent manipulation tasks.
+
+Task
+
+FastWAM
+
+Mem0
+
+LingBot-VA
+
+ReWAM
+
+Put Back Block
+
+0
+
+90
+
+100
+
+100
+
+Rearrange Blocks
+
+10
+
+89
+
+100
+
+100
+
+Swap T
+
+18
+
+14
+
+88
+
+93
+
+Swap Blocks
+
+5
+
+67
+
+93
+
+98
+
+Battery Try
+
+16
+
+28
+
+39
+
+44
+
+Observe & Pick Up
+
+12
+
+4
+
+19
+
+14
+
+Cover Blocks
+
+0
+
+68
+
+86
+
+93
+
+Press Button
+
+0
+
+0
+
+57
+
+48
+
+Blocks Ranking Try
+
+11
+
+18
+
+100
+
+100
+
+Average
+
+8.0
+
+42.0
+
+75.8
+
+76.7
+
+Table 
+4
+ reports an average success rate of 76.7% for ReWAM across nine RMBench tasks, compared with 75.8% for dense LingBot-VA. These results show that selective historical access maintains competitive manipulation performance across diverse memory-dependent tasks, complementing the efficiency benefits observed on long histories. MOSAIC addresses the challenge of using relevant evidence from a shared history to act on different instructions revealed only after that history is acquired. The retrieval difficulties observed on its temporal and relational tasks highlight the importance of explicitly evaluating this adaptation to later task goals.
+
+5.8 
+Real-World Experiments
+
+We conduct real-world experiments on a Unitree R1 humanoid with two tabletop tasks following the late-bound manipulation setting of MOSAIC. As shown in Figure 
+6
+, both tasks require using a preceding human demonstration to act on an instruction revealed afterward.
+
+Figure 6
+: 
+Real-world task setups.
+ 
+Order Retrieval
+ (left) uses the demonstrated pickup order of four visually identical blocks to identify the requested object. 
+Hidden Color
+ (right) requires lifting the cup covering the requested block color using the associations revealed during the demonstration.
+
+Tasks And Data Collection.
+
+In 
+Order Retrieval
+, a human picks up four blocks in a specified sequence, returning each to its designated location. The later instruction identifies a block by its pickup order. In 
+Hidden Color
+, a human lifts the cups to reveal the colors of the blocks underneath and covers them again; the later instruction asks the robot to lift the cup covering the block of a specified color. For each task, we collect 50 teleoperated training episodes that share 13 human-demonstrated histories. The human demonstrations provide the historical observations, while teleoperation provides the robot action trajectories conditioned on those histories and instructions.
+
+Training And Evaluation.
+
+We compare LingBot-VA 
+[
+16
+]
+, ReWAM-
+Native
+, ReWAM-
+Sup
+, and ReWAM-
+Agent
+, following the training configuration in Appendix 
+B
+ with 
+ and 10,000 optimization steps instead of 7,000. We treat agent-selected evidence as ground truth when training both ReWAM-
+Sup
+ and ReWAM-
+Agent
+. At inference, ReWAM-
+Agent
+ continues to use agent-selected evidence to guide action prediction.
+
+To improve robustness to variability in demonstrations and teleoperation 
+[
+5
+]
+, we randomly crop and rotate videos and add noise to past observations and commands. We swap initial frames and robot states between episodes that share a demonstration but have different targets, discouraging reliance on incidental cues in the starting scene. We also double the weight of the video and action losses on the first robot chunk to emphasize target selection.
+
+We evaluate each method over 16 rollouts per task (Table 
+5
+). 
+Task success
+ requires picking up the requested block or lifting the cup that hides it. 
+Target selection accuracy
+ measures how often the robot reaches for the correct object, even if the lift fails.
+
+Table 5
+: 
+Real-world performance (%).
+ Each entry reports task success and, in parentheses, target selection accuracy over 16 rollouts per task and method. Bold marks the best rate per metric in each row.
+
+Task
+
+LingBot-VA 
+[
+16
+]
+
+ReWAM (Ours)
+
+Native
+
+Supervised
+
+Agentic
+
+Order Retrieval
+
+31.3% (50.0%)
+
+6.3% (31.3%)
+
+56.3% (68.8%)
+
+68.8% (81.3%)
+
+Hidden Color
+
+25.0% (25.0%)
+
+6.3% (18.8%)
+
+50.0% 
+(87.5%)
+
+75.0% (87.5%)
+
+Average
+
+28.1% (37.5%)
+
+6.3% (25.0%)
+
+53.1% (78.1%)
+
+71.9% (84.4%)
+
+Table 
+5
+ reports an average task success rate of 53.1% and target selection accuracy of 78.1% for ReWAM-
+Sup
+, compared with 28.1% and 37.5% for LingBot-VA. ReWAM-
+Agent
+ achieves the highest average rates at 71.9% and 84.4%, respectively. Most failures of ReWAM-
+Native
+ stem from incorrect retrieval. Both ReWAM-
+Sup
+ and ReWAM-
+Agent
+ retrieve the relevant evidence in every evaluated rollout, helping the robot identify the correct block from its pickup order or the correct cup from the color of the hidden block.
+
+6 
+Conclusion
+
+In this paper, we formulate 
+late-bound manipulation
+. To study this setting, we introduce MOSAIC, which pairs shared histories and identical execution-start states with different subsequent instructions and provides query-specific evidence annotations. We further propose ReWAM, a framework for world–action modeling with instruction-conditioned sparse historical retrieval. Our evaluations show that better evidence selection can improve manipulation and that selective access maintains nearly constant inference latency over the tested history lengths.
+
+Our evaluation spans controlled simulations and two real-world tabletop tasks on a Unitree R1 humanoid. Broader physical settings and more diverse interaction histories remain to be studied. Future work can explore better memory representations and fusion mechanisms, as well as more efficient memory organization for long histories. We hope MOSAIC and ReWAM together advance research on scalable, memory-aware robotic manipulation under late-bound instructions.
+
+Acknowledgments
+
+We are grateful to Yiqi Zhao and Celina Shiyu Wang for their help with the real-world experiment setup.
+The USC Physical Superintelligence Lab acknowledges generous support from Toyota Research Institute, Dolby, Google DeepMind, Capital One, Nvidia, Bosch, VinMotion, Meta, and Qualcomm. Yue Wang is also supported by a Powell Research Award.
+
+References
+
+[1]
+
+A. Banwasi, W. Muckelroy, P. Sundaresan, L. Zhao, J. Bohg, and C. Ho
+ (2026)
+
+MessyMem: Learning-from-Doing Memory for Mobile Manipulation
+.
+
+Note: 
+arXiv preprint arXiv:2609.15976
+
+External Links: 
+2609.15976
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[2]
+
+S. Cai, C. Yang, L. Zhang, Y. Guo, J. Xiao, Z. Yang, Y. Xu, Z. Yang, A. Yuille, L. Guibas, M. Agrawala, L. Jiang, and G. Wetzstein
+ (2025)
+
+Mixture of Contexts for Long Video Generation
+.
+
+Note: 
+arXiv preprint arXiv:2508.21058
+
+External Links: 
+2508.21058
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[3]
+
+N. Chen, R. Yang, J. Tang, S. Liu, and Y. Wang
+ (2026)
+
+Compact Robot Policies Need Fine-Grained Visual Representations
+.
+
+Note: 
+arXiv preprint arXiv:2610.08183
+
+External Links: 
+2610.08183
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+[4]
+
+T. Chen, Z. Chen, B. Chen, Z. Cai, Y. Liu, Z. Li, Q. Liang, X. Lin, Y. Ge, Z. Gu, W. Deng, Y. Guo, T. Nian, X. Xie, Q. Chen, K. Su, T. Xu, G. Liu, M. Hu, H. Gao, K. Wang, Z. Liang, Y. Qin, X. Yang, P. Luo, and Y. Mu
+ (2025)
+
+RoboTwin 2.0: A Scalable Data Generator and Benchmark with Strong Domain Randomization for Robust Bimanual Robotic Manipulation
+.
+
+Note: 
+arXiv preprint arXiv:2506.18088
+
+External Links: 
+2506.18088
+,
+
+Link
+
+Cited by: 
+§A.1
+,
+
+§1
+.
+
+[5]
+
+T. Chen, Y. Wang, M. Li, Y. Qin, H. Shi, Z. Li, Y. Hu, Y. Zhang, K. Wang, Y. Chen, H. Wang, J. Wang, T. Yang, R. Xu, R. Wu, Y. Mu, Y. Yang, H. Dong, and P. Luo
+ (2026)
+
+RMBench: Memory-Dependent Robotic Manipulation Benchmark with Insights into Policy Design
+.
+
+Note: 
+arXiv preprint arXiv:2603.01229
+
+External Links: 
+2603.01229
+,
+
+Link
+
+Cited by: 
+Appendix B
+,
+
+§1
+,
+
+§2
+,
+
+§5.1
+,
+
+§5.1
+,
+
+§5.2
+,
+
+§5.7
+,
+
+§5.8
+,
+
+Table 1
+,
+
+§5
+.
+
+[6]
+
+E. Cherepanov, N. Kachaev, A. K. Kovalev, and A. I. Panov
+ (2026)
+
+Memory, Benchmark & Robots: A Benchmark for Solving Complex Tasks with Reinforcement Learning
+.
+
+Note: 
+arXiv preprint arXiv:2502.10550
+
+External Links: 
+2502.10550
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[7]
+
+N. Chung, T. Hanyu, T. Nguyen, H. Le, F. Bumgarner, D. M. H. Nguyen, K. Vo, K. Yamazaki, C. Rainwater, T. Kieu, A. Nguyen, and N. Le
+ (2025)
+
+Rethinking Progression of Memory State in Robotic Manipulation: An Object-Centric Perspective
+.
+
+Note: 
+arXiv preprint arXiv:2511.11478
+
+External Links: 
+2511.11478
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[8]
+
+Y. Dai, H. Fu, J. Lee, Y. Liu, H. Zhang, J. Yang, C. Finn, N. Fazeli, and J. Chai
+ (2026)
+
+RoboMME: Benchmarking and Understanding Memory for Robotic Generalist Policies
+.
+
+Note: 
+arXiv preprint arXiv:2603.04639
+
+External Links: 
+2603.04639
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[9]
+
+T. Darcet, M. Oquab, J. Mairal, and P. Bojanowski
+ (2024)
+
+Vision Transformers Need Registers
+.
+
+Note: 
+arXiv preprint arXiv:2309.16588
+
+External Links: 
+2309.16588
+,
+
+Link
+
+Cited by: 
+§4.2
+.
+
+[10]
+
+Y. Du, M. Yang, B. Dai, H. Dai, O. Nachum, J. B. Tenenbaum, D. Schuurmans, and P. Abbeel
+ (2023)
+
+Learning Universal Policies via Text-Guided Video Generation
+.
+
+Note: 
+arXiv preprint arXiv:2302.00111
+
+External Links: 
+2302.00111
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[11]
+
+H. Fang, M. Grotz, W. Pumacay, Y. R. Wang, D. Fox, R. Krishna, and J. Duan
+ (2025)
+
+SAM2Act: Integrating Visual Foundation Model with A Memory Architecture for Robotic Manipulation
+.
+
+Note: 
+arXiv preprint arXiv:2501.18564
+
+External Links: 
+2501.18564
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[12]
+
+Y. Gao, J. J. Liu, S. Li, and S. Song
+ (2026)
+
+Gated Memory Policy: In-Context Memorization and Adaptation
+.
+
+Note: 
+arXiv preprint arXiv:2604.18933
+
+External Links: 
+2604.18933
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[13]
+
+Y. Jiang, Y. Chebotar, R. Zheng, F. Hu, Y. Ge, J. Wu, T. Dai, S. Reed, F. Li, Y. Zhu, and L. ”. Fan
+ (2026)
+
+RoboTTT: Context Scaling for Robot Policies
+.
+
+Note: 
+arXiv preprint arXiv:2607.15275
+
+External Links: 
+2607.15275
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[14]
+
+M. J. Kim, Y. Gao, T. Lin, Y. Lin, Y. Ge, G. Lam, P. Liang, S. Song, M. Liu, C. Finn, and J. Gu
+ (2026)
+
+Cosmos Policy: Fine-Tuning Video Models for Visuomotor Control and Planning
+.
+
+Note: 
+arXiv preprint arXiv:2601.16163
+
+External Links: 
+2601.16163
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[15]
+
+H. Lei, W. Song, H. Zhang, J. Pei, J. Chen, H. Yan, H. Zhao, P. Ding, Z. Zhang, L. Huang, D. Wang, Y. Wang, and H. Li
+ (2026)
+
+RoboMemArena: A Comprehensive and Challenging Robotic Memory Benchmark
+.
+
+Note: 
+arXiv preprint arXiv:2605.10921
+
+External Links: 
+2605.10921
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[16]
+
+L. Li, Q. Zhang, Y. Luo, S. Yang, R. Wang, F. Han, M. Yu, Z. Gao, N. Xue, X. Zhu, Y. Shen, and Y. Xu
+ (2026)
+
+Causal World Modeling for Robot Control
+.
+
+Note: 
+arXiv preprint arXiv:2601.21998
+
+External Links: 
+2601.21998
+,
+
+Link
+
+Cited by: 
+Appendix B
+,
+
+§2
+,
+
+§2
+,
+
+§5.1
+,
+
+§5.8
+,
+
+Table 1
+,
+
+Table 5
+.
+
+[17]
+
+X. Li, K. Hsu, J. Gu, K. Pertsch, O. Mees, H. R. Walke, C. Fu, I. Lunawat, I. Sieh, S. Kirmani, S. Levine, J. Wu, C. Finn, H. Su, Q. Vuong, and T. Xiao
+ (2024)
+
+Evaluating Real-World Robot Manipulation Policies in Simulation
+.
+
+Note: 
+arXiv preprint arXiv:2405.05941
+
+External Links: 
+2405.05941
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+[18]
+
+S. Lian, B. Yu, X. Lin, L. T. Yang, Z. Shen, C. Wu, Y. Miao, C. Huang, and K. Chen
+ (2026)
+
+LangForce: Bayesian Decomposition of Vision Language Action Models via Latent Action Queries
+.
+
+Note: 
+arXiv preprint arXiv:2601.15197
+
+External Links: 
+2601.15197
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+[19]
+
+B. Liu, Y. Zhu, C. Gao, Y. Feng, Q. Liu, Y. Zhu, and P. Stone
+ (2023)
+
+LIBERO: Benchmarking Knowledge Transfer for Lifelong Robot Learning
+.
+
+Note: 
+arXiv preprint arXiv:2306.03310
+
+External Links: 
+2306.03310
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+[20]
+
+Z. Liu, J. Zhong, R. Han, Z. Wu, S. Tang, C. He, Y. Yang, Y. Qiu, A. Wang, X. Liang, G. Xie, X. Xue, G. Li, H. Zhang, and W. Wang
+ (2026)
+
+EvalMem: An Operation-Level Diagnostic Framework for Long-Term Memory Systems
+.
+
+Note: 
+arXiv preprint arXiv:2609.22231
+
+External Links: 
+2609.22231
+,
+
+Link
+
+Cited by: 
+§3.3
+.
+
+[21]
+
+E. Lu, Z. Jiang, J. Liu, Y. Du, T. Jiang, C. Hong, S. Liu, W. He, E. Yuan, Y. Wang, Z. Huang, H. Yuan, S. Xu, X. Xu, G. Lai, Y. Chen, H. Zheng, J. Yan, J. Su, Y. Wu, N. Y. Zhang, Z. Yang, X. Zhou, M. Zhang, and J. Qiu
+ (2025)
+
+MoBA: Mixture of Block Attention for Long-Context LLMs
+.
+
+Note: 
+arXiv preprint arXiv:2502.13189
+
+External Links: 
+2502.13189
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[22]
+
+M. S. Mark, J. Liang, M. Attarian, C. Fu, D. Dwibedi, D. Shah, and A. Kumar
+ (2026)
+
+BPP: Long-Context Robot Imitation Learning by Focusing on Key History Frames
+.
+
+Note: 
+arXiv preprint arXiv:2602.15010
+
+External Links: 
+2602.15010
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[23]
+
+A. Mohtashami and M. Jaggi
+ (2023)
+
+Landmark Attention: Random-Access Infinite Context Length for Transformers
+.
+
+Note: 
+arXiv preprint arXiv:2305.16300
+
+External Links: 
+2305.16300
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[24]
+
+S. Nasiriany, A. Maddukuri, L. Zhang, A. Parikh, A. Lo, A. Joshi, A. Mandlekar, and Y. Zhu
+ (2024)
+
+RoboCasa: Large-Scale Simulation of Everyday Tasks for Generalist Robots
+.
+
+Note: 
+arXiv preprint arXiv:2406.02523
+
+External Links: 
+2406.02523
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+[25]
+
+S. Rathi
+ (2026)
+
+RoboMME-Interference: Benchmarking Robot Memory Under Interference
+.
+
+Note: 
+arXiv preprint arXiv:2606.22338
+
+External Links: 
+2606.22338
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[26]
+
+Y. Shen, F. Wei, Z. Du, Y. Liang, Y. Lu, J. Yang, N. Zheng, and B. Guo
+ (2025)
+
+VideoVLA: Video Generators Can Be Generalizable Robot Manipulators
+.
+
+Note: 
+arXiv preprint arXiv:2512.06963
+
+External Links: 
+2512.06963
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[27]
+
+H. Shi, B. Xie, Y. Liu, L. Sun, F. Liu, T. Wang, E. Zhou, H. Fan, X. Zhang, and G. Huang
+ (2026)
+
+MemoryVLA: Perceptual-Cognitive Memory in Vision-Language-Action Models for Robotic Manipulation
+.
+
+Note: 
+arXiv preprint arXiv:2508.19236
+
+External Links: 
+2508.19236
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[28]
+
+Y. Shi, J. Yang, X. Yang, S. Zhang, Y. Zhu, T. Lu, and L. Wang
+ (2026)
+
+Benchmarking and Enhancing Skill-Level Memory for Partially Observable Robotic Manipulation
+.
+
+Note: 
+arXiv preprint arXiv:2609.38886
+
+External Links: 
+2609.38886
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[29]
+
+A. Sridhar, J. Pan, S. Sharma, and C. Finn
+ (2025)
+
+MemER: Scaling Up Memory for Robot Control via Experience Retrieval
+.
+
+Note: 
+arXiv preprint arXiv:2510.20328
+
+External Links: 
+2510.20328
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[30]
+
+H. Sun, H. Wang, J. Chen, W. Fang, Z. Su, J. Yi, W. Yi, H. Chen, and Z. Zhao
+ (2026)
+
+MEMOBench: A Process Level Memory Benchmark for Robotic Manipulation
+.
+
+Note: 
+arXiv preprint arXiv:2609.07047
+
+External Links: 
+2609.07047
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[31]
+
+M. Torne, K. Pertsch, H. Walke, K. Vedder, S. Nair, B. Ichter, A. Z. Ren, H. Wang, J. Tang, K. Stachowicz, K. Dhabalia, M. Equi, Q. Vuong, J. T. Springenberg, S. Levine, C. Finn, and D. Driess
+ (2026)
+
+MEM: Multi-Scale Embodied Memory for Vision Language Action Models
+.
+
+Note: 
+arXiv preprint arXiv:2603.03596
+
+External Links: 
+2603.03596
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[32]
+
+J. Wang, Y. Liu, Y. Wu, G. Chen, N. Pechuk, T. Chen, Z. Erickson, Y. Qin, and T. Li
+ (2026)
+
+What Should Embodied Agents Remember? Benchmarking and Evaluating Memory Modality for Embodied Agents
+.
+
+Note: 
+arXiv preprint arXiv:2610.12561
+
+External Links: 
+2610.12561
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[33]
+
+K. Wang, Z. Gu, Y. Chen, Y. Xu, Q. Ma, J. Yang, Z. Li, Y. Huang, L. Wang, and P. Su
+ (2026)
+
+DIM-WAM: World-Action Modeling with Diverse Historical Event Memory
+.
+
+Note: 
+arXiv preprint arXiv:2606.27677
+
+External Links: 
+2606.27677
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[34]
+
+S. Wei, H. Jing, B. Li, Z. Zhao, J. Mao, Z. Ni, S. He, J. Liu, X. Liu, K. Kang, S. Zang, W. Yuan, M. Pavone, D. Huang, and Y. Wang
+ (2026)
+
+: An Open Foundation Model Towards Universal Humanoid Loco-Manipulation
+.
+
+External Links: 
+2603.12263
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+[35]
+
+J. Wu, L. Hou, H. Yang, X. Tao, Y. Tian, P. Wan, D. Zhang, and Y. Tong
+ (2025)
+
+VMoBA: Mixture-of-Block Attention for Video Diffusion Models
+.
+
+Note: 
+arXiv preprint arXiv:2506.23858
+
+External Links: 
+2506.23858
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[36]
+
+Z. Xiao, Y. Lan, Y. Zhou, W. Ouyang, S. Yang, Y. Zeng, and X. Pan
+ (2026)
+
+WorldMem: Long-term Consistent World Simulation with Memory
+.
+
+Note: 
+arXiv preprint arXiv:2504.12369
+
+External Links: 
+2504.12369
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[37]
+
+J. Xu, H. Jiang, Z. Shu, K. Sunkavalli, V. M. Patel, and Y. Mei
+ (2026)
+
+Wonder: Video World Model Done Better
+.
+
+Note: 
+arXiv preprint arXiv:2607.26037
+
+External Links: 
+2607.26037
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[38]
+
+G. Yang, Z. Tu, Y. Yang, S. Mao, J. Dong, T. Chen, J. Peng, J. Xiong, J. Cao, J. Dai, W. Zhou, Y. Mu, and T. Wang
+ (2026)
+
+EventVLA: Event-Driven Visual Evidence Memory for Long-Horizon Vision-Language-Action Policies
+.
+
+Note: 
+arXiv preprint arXiv:2606.20092
+
+External Links: 
+2606.20092
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[39]
+
+S. Yang, J. Mu, T. Wei, C. Lu, X. Li, L. Xu, Z. Xue, Z. Yuan, D. Lin, J. Pang, and H. Xu
+ (2026)
+
+MemoryWAM: Efficient World Action Modeling with Persistent Memory
+.
+
+Note: 
+arXiv preprint arXiv:2606.20562
+
+External Links: 
+2606.20562
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[40]
+
+J. Ye, Y. Zhao, M. Xu, C. S. Wang, H. Dong, R. Ge, R. Xue, B. J. Kolligs, A. Dutt, S. Nagavalli, N. A. Samad, G. S. Sukhatme, J. V. Deshmukh, Y. Wang, and Y. Guo
+ (2026)
+
+-sight: Unifying Vision-Language-Action and Latent World Modeling
+.
+
+External Links: 
+2611.24940
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[41]
+
+S. Ye, Y. Ge, K. Zheng, S. Gao, S. Yu, G. Kurian, S. Indupuru, Y. L. Tan, C. Zhu, J. Xiang, A. Malik, K. Lee, W. Liang, N. Ranawaka, J. Gu, Y. Xu, G. Wang, F. Hu, A. Narayan, J. Bjorck, J. Wang, G. Kim, D. Niu, R. Zheng, Y. Xie, J. Wu, Q. Wang, R. Julian, D. Xu, Y. Du, Y. Chebotar, S. Reed, J. Kautz, Y. Zhu, L. ”. Fan, and J. Jang
+ (2026)
+
+World Action Models are Zero-shot Policies
+.
+
+Note: 
+arXiv preprint arXiv:2602.15922
+
+External Links: 
+2602.15922
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[42]
+
+J. Yu, J. Bai, Y. Qin, Q. Liu, X. Wang, P. Wan, D. Zhang, and X. Liu
+ (2025)
+
+Context as Memory: Scene-Consistent Interactive Long Video Generation with Memory Retrieval
+.
+
+Note: 
+arXiv preprint arXiv:2506.03141
+
+External Links: 
+2506.03141
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[43]
+
+Z. Yu, X. Yuan, and C. Zhang
+ (2026)
+
+MEMORA: Embodied Action Memory from Egocentric Videos for Reasoning and Planning
+.
+
+Note: 
+arXiv preprint arXiv:2607.14252
+
+External Links: 
+2607.14252
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+[44]
+
+J. Yuan, H. Gao, D. Dai, J. Luo, L. Zhao, Z. Zhang, Z. Xie, Y. X. Wei, L. Wang, Z. Xiao, Y. Wang, C. Ruan, M. Zhang, W. Liang, and W. Zeng
+ (2025)
+
+Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention
+.
+
+Note: 
+arXiv preprint arXiv:2502.11089
+
+External Links: 
+2502.11089
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[45]
+
+M. Yuan, H. Zhang, M. Mohammadi, R. Li, J. Shan, and S. L. Waslander
+ (2026)
+
+STaR: Scalable Task-Conditioned Retrieval for Long-Horizon Multimodal Robot Memory
+.
+
+Note: 
+arXiv preprint arXiv:2602.09255
+
+External Links: 
+2602.09255
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+[46]
+
+T. Yuan, Z. Dong, Y. Liu, and H. Zhao
+ (2026)
+
+Fast-WAM: Do World Action Models Need Test-time Future Imagination?
+.
+
+Note: 
+arXiv preprint arXiv:2603.16666
+
+External Links: 
+2603.16666
+,
+
+Link
+
+Cited by: 
+Appendix B
+,
+
+§2
+,
+
+§5.1
+,
+
+§5.2
+,
+
+Table 1
+.
+
+[47]
+
+Y. Zhou, J. Ye, Y. Zhao, H. Dong, C. S. Wang, R. Ge, T. Yang, B. V. Hoorick, G. Sukhatme, V. Guizilini, and Y. Wang
+ (2026)
+
+Rolling-WAM: World Action Models with Rolling Imagination
+.
+
+External Links: 
+2609.30247
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Supplementary Material 
+
+Appendix A 
+Benchmark And Evaluation Details
+
+This section provides detailed descriptions of MOSAIC’s seven tasks and the evaluation protocol.
+
+A.1 
+Benchmark Construction
+
+MOSAIC builds on RoboTwin 2.0’s SAPIEN simulation, robot-control interfaces, and data-collection pipeline 
+[
+4
+]
+. Task-specific scripts generate interaction histories with randomized event orders and associations. We follow RoboTwin’s scripted expert demonstration procedure, using motion planning and retaining successful trajectories.
+
+A.2 
+Task Descriptions
+
+MOSAIC contains seven tasks, with SRB and SRB6 differing in the number of candidate objects. Each task presents a history of interactions before the final manipulation instruction. Different subsequent instructions share the same preceding history and execution-start state, allowing the requested manipulation and its relevant historical evidence to vary while the physical starting conditions remain fixed. Table 
+A1
+ summarizes the tasks; the following descriptions explain their individual protocols.
+
+Table A1
+: 
+MOSAIC tasks and historical evidence.
+ SRB and SRB6 use three and six candidate objects, respectively.
+
+Task
+
+Description
+
+Memory demand
+
+Store And Retrieve Blocks (SRB/SRB6)
+
+Use an earlier reveal to locate the block of the requested color and open its cover.
+
+Object–location association
+
+Replay Block Trajectory (RBT)
+
+Recover a specified colored block’s demonstration and reproduce its ordered route with the grey block.
+
+Demonstrated trajectory
+
+Return To K-th Light (KTH)
+
+Identify the requested light activation by its order and return the block to its associated position.
+
+Temporal order and location
+
+Audit Tote History (ATH)
+
+Combine two past package visits and press the quarantine button for their common tote.
+
+Historical conjunction
+
+Calibrate Relay Routes (CRR)
+
+Compose an input-to-relay mapping with a relay-to-output mapping and activate the requested output.
+
+Relational composition
+
+Scan And Retrieve Parcels (SRP)
+
+Link a transient scan number to the parcel’s shelf location and move that parcel to the pickup pad.
+
+Transient identity tracking
+
+Store And Retrieve Blocks (SRB/SRB6).
+
+Objects are revealed one at a time beneath identical covers and then hidden again, so their identity–location associations are distributed across the history. Their locations and reveal order vary across histories. After all objects are covered, the instruction specifies which object to access. The robot must recall its location and open the corresponding cover while leaving the others closed; opening a non-target cover causes failure. The current observation shows the covered locations but does not reveal the object identities. SRB and SRB6 use three and six candidate objects and locations, respectively.
+
+Replay Block Trajectory (RBT).
+
+Red, green, and blue blocks demonstrate routes through a set of positions at different times during the shared history. Each route is an ordered sequence of placements on a grid, and the demonstration order varies across histories. After the demonstrations, the final instruction specifies which colored block’s route the grey block should reproduce. All instruction branches begin from the same execution-start state, with the grey block at a common staging position, as illustrated in Figure 
+1
+. The task requires associating the requested demonstrator with its historical trajectory and reproducing the ordered positions using the grey block. Success requires matching the full demonstrated placement sequence; reaching the same final grid position through a different route is insufficient.
+
+Return To K-th Light (KTH).
+
+A block moves along a conveyor while a shared lamp activates at selected positions. The lamp turns on three times during the history, so the robot must associate each activation with both its ordinal position and the block’s location. After the history, the instruction specifies an activation index 
+, and the robot must return the block to the corresponding position. The conveyor is stopped and the lamp is off during execution; the block starts from the same endpoint for all instructions. Solving the task requires relating the temporal order of light activations to their spatial locations, then grasping and placing the block at the requested historical position.
+
+Audit Tote History (ATH).
+
+Objects enter and leave different containers during the history. The final instruction asks for a container satisfying a combination of conditions about its past contents: it must have held both named package colors at different times. The robot responds by pressing that tote’s quarantine button. All totes are empty when the instruction arrives. The relevant evidence spans two package–tote associations, requiring the robot to combine historical facts rather than rely only on the current container contents.
+
+Calibrate Relay Routes (CRR).
+
+The history demonstrates two stages of a relay mapping separately: main-panel inputs activate intermediate relays, and relay test buttons activate production-line outputs. The final instruction specifies a desired output, and the robot must press the main input whose composed route reaches that output. Relay test buttons cannot be used during execution. The required evidence therefore includes the relevant associations from both stages, linked through the same intermediate relay.
+
+Scan And Retrieve Parcels (SRP).
+
+Parcels pass through a scanning region, where identifiers from the fixed set 
+ are briefly displayed, and are subsequently stored on a shelf. The final instruction identifies a parcel to retrieve by its number. The robot must place it on the pickup pad while leaving the other parcels on the shelf. To do so, the robot must connect its scan identifier with its later storage location, although the identifier is no longer visible at execution time. This association links the scanning, carrying, and shelf-placement stages.
+
+A.3 
+Dataset And Evaluation Protocol
+
+Training And Main Evaluation.
+
+The main evaluations cover all seven MOSAIC tasks and the nine RMBench tasks reported in Table 
+4
+. We use 50 training episodes and report success over 100 evaluation rollout episodes per task. Each rollout is scored using the task’s manipulation-success criterion. For MOSAIC, the preceding task descriptions specify the requested physical response and the historical information that determines the correct response.
+
+Historical Evidence Evaluation.
+
+MOSAIC associates each instruction with annotated historical events and their evidence intervals. We align these annotations with the historical chunks selected at the first action-prediction call, as the initial prediction often dominates which object or location the robot approaches. An annotated event is covered when a selected chunk contains one of its annotated evidence frames. With 
+, Hit@
+ measures whether any relevant event is covered, Recall@
+ measures the covered fraction of the annotated event set, and FullCov@
+ measures whether every annotated event is covered. All three metrics are averaged over the evaluated history–instruction pairs, following Equation 
+1
+.
+
+For SRB, SRB6, and initial retrieval in RBT, the reference contains one annotated event, so Hit, Recall, and FullCov coincide. Multi-event tasks distinguish finding some relevant evidence from covering the full reference set. For example, ATH requires combining two package–tote associations, CRR uses two connections sharing a relay, and SRP distinguishes scan, carry, and shelf observations. Event coverage measures overlap with the annotated reference; manipulation success additionally evaluates the actions predicted from the available context.
+
+Appendix B 
+Training And Implementation Details
+
+We instantiate ReWAM using the LingBot-VA video–action backbone 
+[
+16
+]
+. On both MOSAIC and RMBench 
+[
+5
+]
+, FastWAM 
+[
+46
+]
+, LingBot-VA, and ReWAM use a separate checkpoint per task, trained with 50 episodes for 7,000 optimization steps at an effective batch size of 8. SRB and SRB6 are treated as separate tasks. ReWAM’s architectural ablations use the same training schedule. Mem0 follows the officially released RMBench training recipe 
+[
+5
+]
+. Table 
+A2
+ summarizes the shared experimental settings.
+
+Table A2
+: 
+Training and retrieval settings.
+ The training schedule applies to FastWAM, LingBot-VA, and ReWAM, including ReWAM’s architectural ablations. Mem0 follows its official recipe.
+
+Parameter
+
+Value
+
+Training And Evaluation
+
+Checkpoint scope
+
+Per task
+
+Training episodes per task
+
+50
+
+Optimization steps
+
+7,000
+
+Effective batch size
+
+8
+
+Learning rate
+
+Main evaluation episodes per task
+
+100
+
+ReWAM Retrieval
+
+Retrieval layer 
+
+8
+
+Selected historical chunks 
+
+3
+
+Register tokens per chunk
+
+4
+
+Query-pooling temperature 
+
+1.0
+
+Recent historical context
+
+1 video chunk
+
+Figure A1
+: 
+Instruction-conditioned evidence selection on ATH.
+ Three requests refer to different pairs of package colors in a shared historical scenario. Shaded intervals mark annotated evidence; filled markers indicate selected evidence, and open markers indicate other selected chunks. Each request concerns two past visits to the same tote. Symbols on the right indicate manipulation success.
+
+ReWAM-
+Native
+ learns historical selection through video and action prediction. For ReWAM-
+Sup
+, we map annotated evidence intervals to historical chunks using the stored frame-sampling indices and VAE temporal grouping. Retrieval selects up to 
+ historical chunks outside the recent window. For each required event 
+ not already covered by recent context, let 
+ be the highest score among eligible chunks overlapping that event and 
+ the 
+-th highest score among eligible chunks outside it. We use the event-coverage hinge loss 
+, with zero loss when fewer than 
+ outside candidates exist. The loss is averaged over events and post-instruction query chunks, excluding samples whose text conditioning is dropped for classifier-free guidance (CFG), and added to the summed video and action prediction losses with weight 
+. Supervision retains learned top-
+ selection and the existing historical attention computation.
+
+The local window is set to 2 on the interleaved video–action chunk index, corresponding to one preceding historical video chunk during video prediction. At the retrieval layer, instruction-informed video queries score the available historical chunks; subsequent layers reuse the selected indices with their own KV features. Video prediction can update the selection on subsequent prediction passes, and action prediction reuses the final video selection. The recent context and compact registers remain available alongside the selected historical detail.
+
+In simulation, agentic retrieval uses 
+gpt-6-astra
+ to select historical observations for a world–action model trained with ground-truth evidence. The Oracle reference uses ground-truth evidence during both training and evaluation. These settings distinguish externally selected evidence from oracle evidence under ground-truth-conditioned training, while the fixed-model interventions described in Section 
+5.4
+ assess the effect of changing evidence without changing model parameters.
+
+Appendix C 
+Additional Experiments And Analysis
+
+C.1 
+Additional Retrieval Analysis
+
+Hit and full coverage capture different aspects of multi-event retrieval. In CRR, retrieving an input-to-relay association without the corresponding relay-to-output association covers only one of the two annotated links. In SRP, a scan observation identifies a parcel’s number, while subsequent observations link that parcel to its shelf location. A selection can therefore include relevant evidence while omitting another part of the annotated combination. This explains why the high hit rates in Table 
+2
+ can coexist with low full coverage.
+
+Additionally, Figure 
+A1
+ illustrates historical selections for different instructions within a shared ATH scenario.
+
+We note that historical KV features can retain context from preceding observations, while global registers provide additional historical information. These sources can support manipulation even when selected chunks do not overlap the annotated evidence.
+
+Table A3
+: 
+Manipulation success under extended historical context on KTH (%).
+ Columns show the total history length, with the number of added irrelevant chunks in parentheses. Each setting uses 20 evaluation scenarios. The fixed-window LingBot-VA baseline attends to at most 63 historical chunks.
+
+Method
+
+28 chunks (
+)
+
+44 chunks (
+)
+
+76 chunks (
+)
+
+108 chunks (
+)
+
+Oracle
+
+95
+
+100
+
+100
+
+100
+
+Supervised
+
+80
+
+80
+
+65
+
+60
+
+Native
+
+45
+
+30
+
+40
+
+40
+
+LingBot-VA
+
+70
+
+65
+
+0
+
+0
+
+LingBot-VA, last 63 chunks
+
+70
+
+65
+
+10
+
+10
+
+C.2 
+Robustness To Extended Historical Context
+
+We extend KTH histories by adding irrelevant chunks while preserving the relevant events and instruction. Table 
+A3
+ gives the success rates corresponding to Figure 
+4
+ and the evaluation in Section 
+5.5
+. Figure 
+A2
+ complements these results with evidence coverage over the same history lengths.
+
+Figure A2
+: 
+Evidence retrieval under extended history on KTH.
+ FullCov@
+ (
+) is the fraction of queries whose selected historical chunks cover all query-specific annotated events. The horizontal axis shows total history length after adding irrelevant chunks; the gray dotted curve shows expected coverage under random three-chunk selection.
+
+C.3 
+Computational Efficiency
+
+Table 
+A4
+ reports the median elapsed time per inference on a single NVIDIA RTX 6000 Ada GPU. The timed cycle includes VAE encoding, a K/V-memory write, and one complete video–action inference call. All compared settings use the same backbone. Recent-only restricts historical conditioning to the recent window, while No-history omits historical context. The timings use ReWAM-
+Native
+.
+
+Table A4
+: 
+Inference latency (s) versus retained history.
+ Median elapsed time per inference. Column headings specify retained history length in video chunks.
+
+Method
+
+8 chunks
+
+27 chunks
+
+54 chunks
+
+145 chunks
+
+LingBot-VA
+
+6.75
+
+7.49
+
+8.35
+
+11.25
+
+Recent-only
+
+6.75
+
+6.87
+
+6.83
+
+6.76
+
+No-history
+
+6.72
+
+6.94
+
+6.76
+
+6.78
+
+ReWAM-
+Native
+ (Ours)
+
+6.84
+
+7.02
+
+7.01
+
+7.04
+
+Figure A3
+: 
+Historical K/V access as history grows.
+ K/V token counts used for prediction versus retained history length, with a logarithmic vertical axis. At 145 historical chunks, ReWAM uses approximately 
+ fewer K/V tokens than dense LingBot-VA.
+
+Selective historical access also reduces the detailed K/V context used during prediction. At the longest evaluated history, Figure 
+A3
+ shows approximately 
+ fewer tokens for ReWAM than for LingBot-VA. Restricting detailed historical attention reduces the attention computation and KV access associated with a growing history.
+
+C.4 
+Ablation Studies
+
+We ablate supervision and architectural choices in ReWAM-
+Sup
+ on three MOSAIC tasks, SRB6, KTH, and ATH (Table 
+A5
+), varying the historical context used for prediction, the number of selected chunks, the retrieval layer, and the number of register tokens per chunk. Default uses 
+, retrieval layer 
+, and four register tokens per chunk. Each configuration is trained independently.
+
+Table A5
+: 
+ReWAM architectural ablations (%).
+ Default uses the supervised setting (ReWAM-
+Sup
+), with 
+, retrieval layer 
+, and four register tokens per chunk. Each ablation changes one factor. Native uses the same configuration without keyframe supervision. Sel. only removes global register attention; Reg. only removes selected historical detail. Both retain recent context. 1 Reg./8 Reg. use one/eight register tokens per chunk.
+
+Task
+
+Default
+
+Native
+
+Sel. only
+
+Reg. only
+
+1 Reg.
+
+8 Reg.
+
+SRB6
+
+82
+
+87
+
+73
+
+86
+
+58
+
+77
+
+71
+
+84
+
+92
+
+67
+
+67
+
+KTH
+
+81
+
+37
+
+91
+
+45
+
+54
+
+82
+
+80
+
+73
+
+52
+
+77
+
+79
+
+ATH
+
+65
+
+29
+
+54
+
+32
+
+86
+
+34
+
+22
+
+42
+
+64
+
+84
+
+58
+
+Removing keyframe supervision (Native) reduces success by 44 and 36 percentage points on KTH and ATH, respectively, while SRB6 remains competitive. These drops highlight the importance of sufficient learning signals for historical selection. Removing selected historical detail (Reg. only) also substantially reduces success on KTH and ATH, indicating that compact context alone provides insufficient support for reliably resolving these temporal and conjunctive dependencies. Selected detail alone (Sel. only) improves KTH but lowers SRB6 and ATH relative to Default. These results support combining compact context and selected detail to accommodate diverse evidence requirements across tasks.
+
+Reducing 
+ from 3 to 1 substantially lowers success on SRB6 and KTH, while increasing it to 5 provides no consistent benefit. In ATH, a single relevant historical chunk can provide the additional detail needed for the next action prediction, alongside the retained memory context. Such focused access may also limit interference from additional irrelevant context. Although ATH requires two historical associations overall, a single selected chunk can complement information carried by contextualized KV features and global registers, with selection updated across prediction passes. The detailed context needed for an individual prediction can therefore differ from the complete evidence required by the task.
+
+Retrieval depth determines both how much processing shapes the selection queries and how many subsequent layers can integrate the selected detail. Later retrieval leaves fewer layers to integrate the selected evidence, helping explain the degradation on KTH at 
+. The default four registers outperform one on SRB6 and KTH, while ATH benefits from a more compact representation; increasing to eight provides no improvement on any task while expanding the global context. We use 
+, 
+, and four registers to balance these tradeoffs in a common configuration.
+

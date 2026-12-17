@@ -1,0 +1,3916 @@
+Linking IoT Malware Binaries to Their Network Traffic: Leak-Free Contrastive Embeddings for Attribution and Robust Detection
+https://arxiv.org/abs/2612.25906
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Linking IoT Malware Binaries to Their Network Traffic: Leak-Free Contrastive Embeddings for Attribution and Robust Detection
+
+CCS: 
+Security and privacy Malware and its mitigation
+CCS: 
+Security and privacy Mobile and wireless security
+CCS: 
+Computing methodologies Neural networks
+
+ElMouatez Billah Karbab
+
+email: 
+mouatez@karbab.net
+
+Affiliation: 
+Joaan Bin Jassim Academy for Defence Studies
+, 
+Al-Khor
+, 
+Qatar
+
+© none
+
+Abstract.
+
+An IoT malware sample has two views: the executable binary and the network traffic that it makes when it runs.
+Security teams analyse the two views with separate tools, so a traffic capture cannot point to its binary, and a binary that never ran cannot use what is known about the traffic of its family.
+We present 
+TwinView
+, a single embedding space for both views.
+
+TwinView
+ writes each view as structured text and embeds both texts with one code language model.
+A contrastive objective aligns a binary with its own traffic and also learns from binaries without traffic and from benign firmware.
+A cross-view model is easy to overrate, because a binary and its traffic share the address of their command-and-control server.
+We therefore make a leak-free protocol part of the method: we mask such identifiers in both views, split the data by binary and by campaign, and test each known shortcut.
+On more than ten thousand paired samples and nearly two hundred thousand static samples, one frozen space links binaries to their traffic, transfers family labels between the views, and separates malware from real firmware.
+An incremental update keeps the space current over time at a fraction of the cost of a full retrain, and a group-wise detector limits the success of any adaptive attacker who only adds content to the binary.
+The code, models, labels and rendered texts, with the steps to rebuild every table and figure, are at 
+https://github.com/Mouatez/twinview
+.
+
+Keywords: 
+IoT malware, contrastive learning, cross-view retrieval, code language models, malware attribution, concept drift, adversarial robustness
+
+1. 
+Introduction
+
+IoT botnets such as Mirai, Gafgyt and Tsunami still infect routers, cameras and other embedded devices at a large scale 
+(
+Antonakakis et al., 2017
+; 
+Kolias et al., 2017
+; 
+Cozzi et al., 2020
+; 
+Alrawi et al., 2021
+)
+.
+Their source code is public, so many actors build new variants for many instruction set architectures (ISAs) 
+(
+Cozzi et al., 2018
+; 
+Cozzi et al., 2020
+)
+.
+A security operations team that tracks these botnets gets two kinds of evidence.
+The first kind is the static view: ELF binaries from honeypots, feeds and firmware analysis 
+(
+Pa et al., 2016
+; 
+Vervier and Shen, 2018
+)
+.
+The second kind is the network view: the traffic that a binary makes in a sandbox, or traffic that a network telescope or an IDS records 
+(
+Torabi et al., 2020
+; 
+Griffioen and Doerr, 2020
+)
+.
+
+(a) Each view becomes masked text
+ELF
+elf32-be
+gafgyt
+pcap
+sandbox
+run
+
+<static>
+ {"header":{"endian":"big",
+
+ "class":"elf32","osabi":"elfosabi_linux",…},
+
+"strings":{"shell":["wget http://‘","echo ("],
+
+ "credential":"zlxx.","xor_path":"/C)/"},
+
+"syscalls":{"sys":["exit","mmap","write"]},
+
+"net_constants":{"const":"none"},"string_table":{…}}
+
+<network>
+ {"endpoints":{"dst":
+
+ "
+<ip>
+ tcp/1738 pkts=195 no-answer public",
+
+ "dst_net":"
+<net>
+ tcp/1738 pkts=195"},
+
+"protocols":{"protocol":"tcp 1.00",
+
+ "port":"tcp/1738 1.00"}}
+
+static groups: header, strings, imports, cross-ISA atoms
+network groups: endpoints, protocol mix; masks: C2, tool, alias
+(b) One encoder, tri-pair objective
+prefix
+s
+ + text
+prefix
+n
+ + text
+code LM
+0.5 B weights, frozen
++ LoRA r16
+8.8 M trained
+mean pool, 
+ 
+ own run
+ 
+ variant
+ 
+ other run
+ benign vs malware
+ same family
+
+symmetric InfoNCE, 
+; same-campaign negatives masked
+
+(c) One frozen space (UMAP, test set)
+
+ binary
+
+ run
+
+ 
+ gafgyt
+
+ 
+ mirai
+
+ 
+ tsunami
+
+ 
+ no family
+
+ 
+ own-run link
+
+cluster agreement of the views: ARI 0.66 (frozen 0.18)
+
+(d) Tasks on the frozen space (test set)
+
+Link
+ binary 
+ run
+
+MRR 0.25 / 0.28
+
+frozen encoder 0.04
+
+Attribute
+ across views
+
+F-sp 0.92, F-ps 0.88
+
+CCA 0.69, 0.49
+
+Detect
+ vs real firmware
+
+D-ss AUROC 1.000
+
+pcap-only threshold: F1 0.998
+
+Update
+ over time
+
+adapter fine-tune: 92 %
+
+of the retrain gain at 39 % cost
+
+Attack
+ (white box)
+
+feasible edits: ASR 0.56–0.74
+
+add strings, strip, header
+
+Defend
+: group-max
+
+ASR 0.02–0.06, F1 0.993
+
+search-free bound 
+ 0.10
+
+Figure 1
+. 
+TwinView
+ overview. (a) Each view of an IoT malware sample becomes structured text; masks hide the C2 addresses, tool strings and family aliases (black bars: the masked C2 endpoint of this run). The texts are real (gafgyt, ppc). (b) One code language model with LoRA and a view prefix embeds both texts. Three pair types, benign firmware negatives and a family term train it. (c) All samples share one frozen space (real test embeddings, seed 0): binaries (
+) and runs (
+) of one family share regions, and lines join a run to its own binary. (d) Small heads on the frozen space give linking, attribution, detection and drift updates; the group-max detector resists an adaptive attacker. Numbers are test values on the 
+Random
+ split (5 seeds).
+A four-panel pipeline diagram: inputs rendered as text, a shared encoder with three pair types, a shared embedding space with clusters, and the downstream tasks with their headline values.
+
+Today the two views live in separate tools.
+Static detectors read bytes, strings or code 
+(
+Raff et al., 2018
+; 
+Anderson and Roth, 2018
+; 
+Alasmary et al., 2019
+; 
+Shahzad and Farooq, 2012
+)
+.
+Network detectors read flows or packets 
+(
+Mirsky et al., 2018
+; 
+Meidan et al., 2018
+; 
+Holland et al., 2021
+; 
+Lin et al., 2022
+)
+.
+Hybrid systems join hand-made features of both views for one sample 
+(
+Karbab et al., 2023
+; 
+Kim et al., 2019
+)
+, but they need both views at test time.
+This separation leaves three questions without an answer.
+(1) 
+Linking
+: which binary made this pcap, and which traffic should we expect from this binary?
+(2) 
+Transfer
+: can a family label that we learn from traffic attribute a binary that never ran, and the reverse?
+(3) 
+Coverage
+: most binaries have no usable traffic, and benign firmware has no malware traffic at all; can such samples still train and use a cross-view model?
+
+We answer these questions with 
+TwinView
+, one shared embedding space for the static view and the network view of IoT malware (Fig. 
+1
+).
+
+TwinView
+ renders each view as structured text: header fields, strings, imports and cross-ISA atoms (syscalls, network constants) for the binary, and endpoints and the protocol mix for the pcap.
+One code language model 
+(
+Kryvosheieva et al., 2025
+)
+ with LoRA adapters 
+(
+Hu et al., 2022
+)
+ embeds both texts.
+A view prefix tells the encoder which view it reads.
+We train the encoder with a mixed contrastive objective 
+(
+Radford et al., 2021
+; 
+van den Oord et al., 2018
+; 
+Chen et al., 2020a
+)
+.
+The objective uses three pair types: a binary and its own run, two views of one binary, and two views of one run.
+A benign term pushes real firmware away from malware, and a family term aligns the families across the views.
+After training, we freeze the encoder.
+Small heads on the frozen space then solve all tasks: retrieval in both directions, detection against firmware, and family attribution from either view.
+
+A cross-view model is easy to overrate.
+A binary and its traffic share the C2 address, so a model can match them by a string and learn nothing about behaviour.
+Runs of one binary are near copies, so a random run split leaks the answer.
+A single benign source differs from malware in its link type and toolchain, so a detector can learn the corpus and not the malware 
+(
+Arp et al., 2022
+; 
+Geirhos et al., 2020
+)
+.
+We therefore make the leak-free protocol a part of the method.
+We mask C2 addresses, tool strings and family aliases in both views.
+We split by binary hash and by C2 campaign, and we measure each shortcut with an explicit probe.
+These controls lower the headline retrieval value from 0.64 to 0.25. The remaining value measures behaviour, not C2 identity.
+
+A security model must also hold over time and against an adaptive attacker 
+(
+Pendlebury et al., 2019
+; 
+Pierazzi et al., 2020
+)
+.
+We test both.
+We run a TESSERACT-style drift study with four retraining strategies.
+We then build a white-box attacker that knows the encoder and makes only feasible edits to the binary. It adds benign strings, symbols and imports, pads the binary, edits the header and strips the symbols.
+This attacker evades the plain detector, and the analysis of the attack shows two causes.
+We use the two causes to design a group-max detector with a search-free bound on the attack success.
+
+Contributions.
+
+(1)
+
+One space for two views (§
+4
+).
+ 
+TwinView
+ is, to our knowledge, the first contrastive embedding that puts IoT malware binaries and their sandbox traffic in one space with one encoder. Its tri-pair objective lets malware without traffic and benign firmware train the cross-view model, so the model cannot use “has traffic” as a malware label.
+
+(2)
+
+A leak-free protocol (§
+5
+, §
+6.2
+).
+ We show that the C2 identity carries most of the naive cross-view signal: without masks, the retrieval score is 0.64, and a raw C2 string match reaches 0.72. With masks and campaign splits, 
+TwinView
+ still links a binary and its run six times better than the frozen encoder (0.25 against 0.04).
+
+(3)
+
+Cross-view attribution and detection (§
+6
+).
+ A family head that we fit on one view labels the other view with a macro-F1 of 0.88–0.92. A detector that sees only traffic during fitting still separates static malware from real firmware (F1 0.998). On 
+ firmware executables, the static detector keeps a true-positive rate of 0.999 at 0.1 % false positives.
+
+(4)
+
+Drift and an adaptive attacker (§
+7
+).
+ An adapter fine-tune recovers 92 % of the gain of a full retrain at 39 % of its cost. A white-box attacker who adds benign content evades the plain detector for up to 74 % of the malware. Our group-max detector lowers this to 6 % and gives a search-free upper bound of 10 % for any add-only attacker.
+
+(5)
+
+Artifact.
+ We release the binary hashes, family labels, VirusTotal first-submission dates, rendered texts, splits, model outputs and scripts for 
+ binaries and 
+ runs.
+
+Research questions.
+
+RQ1
+ Which features and text formats give the best shared space?
+
+RQ2
+ How well does a binary find its traffic, and traffic its binary?
+
+RQ3
+ Do families and campaigns form groups, and can we attribute a family from either view?
+
+RQ4
+ Can the space separate malware from real firmware when the benign side has no traffic?
+
+RQ5
+ Does the space generalize to new families, ISAs, datasets and samples that VirusTotal does not know?
+
+RQ6
+ Does the model use shortcuts, and how does it respond to drift and to an adaptive attacker?
+
+RQ7
+ What does the model use, and what does it cost?
+
+2. 
+Problem Setting and Threat Model
+
+2.1. 
+Setting
+
+An analyst gets two streams of evidence about IoT malware.
+The first stream is a set of ELF binaries for many ISAs (arm, mips, powerpc, x86, and others).
+The second stream is a set of pcaps: each pcap is one sandbox run of one binary.
+Three facts shape the problem.
+First, most binaries have no useful run: in our data, 6 020 of 
+ binaries make only sandbox noise.
+Second, static-only malware collections are much larger than the paired ones.
+Third, benign IoT binaries come from firmware images and never have malware traffic.
+A useful model must therefore accept one view or both views at test time, and it must train on samples that have only one view.
+
+We define one 
+unit
+ as one binary (static view) or one run (network view).
+A model maps every unit to a vector in one space.
+The analyst then asks four kinds of questions (Table 
+1
+).
+
+Table 1
+. 
+Tasks on the frozen space. In F-
+, the head is fit on view 
+ and queried with view 
+ (
+ = static, 
+ = pcap).
+
+Task
+
+Query
+
+Fit / gallery
+
+Question
+
+R
+ s
+p, 
+R
+ p
+s
+
+binary / run
+
+runs / binaries of the same ISA
+
+Which unit of the other view belongs to this sample? (mean reciprocal rank, MRR)
+
+D-ss
+
+binary
+
+malware and firmware binaries
+
+Is this binary malware? (AUROC, F1)
+
+D-ps
+
+binary
+
+malware runs only
+
+Can a threshold from pcaps alone flag static malware? (F1)
+
+F-ss
+, 
+F-pp
+
+binary / run
+
+the same view
+
+Which family? (macro-F1, gafgyt/mirai/tsunami)
+
+F-sp
+, 
+F-ps
+
+run / binary
+
+binaries / runs
+
+Can family labels transfer across the views?
+
+2.2. 
+Threat model
+
+Defender.
+
+The defender trains the encoder and the heads on labelled data.
+The defender analyses samples statically and treats pcaps as offline data; no sample runs on the defender’s side.
+The benign gallery and the training data are not under the control of the attacker.
+
+Attacker capability.
+
+The attacker controls its own binary and the traffic of its own run, and wants the binary to stay functional.
+The attacker can therefore make only 
+feasible
+ edits.
+On the binary, it can add strings (in a new section or in padding), unused symbols and dead imports. It can set some ELF header fields (entry, flags, OS ABI) to common benign values and strip the symbol table. It can also pad a section to push real content past the token budget of the encoder.
+On the network side, it can add dummy flows with a chosen protocol and port, and shape the protocol mix.
+Arbitrary token edits of the rendered text do not map to a real binary; we test them only as a reference.
+
+Attacker knowledge.
+
+We assume the strongest case: a white-box attacker. It knows the encoder, the LoRA weights, the feature pipeline (atoms, masks, render budget, tokenizer) and the detection head with its calibrated threshold.
+When we test a defence, the attacker also knows the defence and scores every edit through it.
+
+Attacker goals.
+
+Evasion
+: the detector scores a malware binary as benign.
+
+Family flip
+: the family head gives a wrong family.
+
+Unlink
+: the link between a run and its binary breaks.
+We measure the attack success rate (ASR) as the share of detected malware for which the goal holds, as a function of the number of added tokens.
+§
+7.4
+ gives the attacks and §
+7.5
+ the defences.
+
+Out of scope.
+
+The network view has no benign traffic, so there is no traffic-only detector to evade; the network attack targets the family and the link.
+Evasion of the sandbox itself (for example, a sample that detects the sandbox and stays silent) affects only the network view. §
+6.4
+ shows that 
+D-ss
+ and 
+D-ps
+ score a binary without any run of that binary.
+
+3. 
+Related Work
+
+Table 
+2
+ places 
+TwinView
+ among the closest lines of work.
+No prior system learns one space for the binary and the traffic of IoT malware, trains it with single-view and benign samples, and also tests drift and an adaptive attacker.
+
+Table 2
+. 
+Comparison with related approaches. ✓= yes; 
+ = partly; – = no. “Cross-view” = a query in one view can find or label units of the other view. “One-view train” = samples with only one view train the model. “Leak ctrl.” = explicit shortcut or leakage controls. “Adaptive” = a white-box problem-space attack and a defence.
+
+Work
+
+Views
+
+Representation
+
+Cross-view
+
+One-view train
+
+IoT/ELF
+
+Leak ctrl.
+
+Drift
+
+Adaptive
+
+MalConv 
+(
+Raff et al., 2018
+)
+, EMBER 
+(
+Anderson and Roth, 2018
+)
+
+static
+
+bytes / features
+
+–
+
+–
+
+–
+
+–
+
+–
+
+IoT static detectors 
+(
+Alasmary et al., 2019
+; 
+HaddadPajouh et al., 2018
+; 
+Nguyen et al., 2020
+)
+
+static
+
+graph / opcodes
+
+–
+
+–
+
+✓
+
+–
+
+–
+
+–
+
+Kitsune 
+(
+Mirsky et al., 2018
+)
+, N-BaIoT 
+(
+Meidan et al., 2018
+)
+
+network
+
+flow statistics
+
+–
+
+–
+
+✓
+
+–
+
+–
+
+–
+
+nPrint 
+(
+Holland et al., 2021
+)
+, ET-BERT 
+(
+Lin et al., 2022
+)
+, YaTC 
+(
+Zhao et al., 2023
+)
+
+network
+
+packets / tokens
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+MalDy 
+(
+Karbab and Debbabi, 2019
+)
+, Rieck et al. 
+(
+Rieck et al., 2011
+)
+
+dynamic
+
+behaviour reports
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+SwiftR 
+(
+Karbab et al., 2023
+)
+, Kim et al. 
+(
+Kim et al., 2019
+)
+, Dib et al. 
+(
+Dib et al., 2021
+)
+
+hybrid
+
+fused features
+
+–
+
+–
+
+–
+
+–
+
+–
+
+Asm2Vec 
+(
+Ding et al., 2019
+)
+, jTrans 
+(
+Wang et al., 2022
+)
+, CLAP 
+(
+Wang et al., 2024
+)
+
+code
+
+code embedding
+
+✓
+
+–
+
+–
+
+–
+
+–
+
+Torabi et al. 
+(
+Torabi et al., 2020
+; 
+Torabi et al., 2021
+)
+
+net. / strings
+
+signatures
+
+–
+
+✓
+
+–
+
+–
+
+–
+
+TESSERACT 
+(
+Pendlebury et al., 2019
+)
+, CADE 
+(
+Yang et al., 2021
+)
+
+static
+
+features
+
+–
+
+–
+
+–
+
+✓
+
+–
+
+Pierazzi et al. 
+(
+Pierazzi et al., 2020
+)
+, Demetrio et al. 
+(
+Demetrio et al., 2021
+)
+
+static
+
+features / bytes
+
+–
+
+–
+
+–
+
+–
+
+–
+
+✓
+
+TwinView
+ (ours)
+
+static + network
+
+code-LLM text
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+IoT malware analysis.
+
+Measurement studies describe the IoT botnet ecosystem. They cover the rise and the code of Mirai 
+(
+Antonakakis et al., 2017
+; 
+Kolias et al., 2017
+)
+, honeypot captures 
+(
+Pa et al., 2016
+; 
+Vervier and Shen, 2018
+)
+, Linux and IoT malware at scale 
+(
+Cozzi et al., 2018
+)
+, and the lifecycle of IoT malware 
+(
+Alrawi et al., 2021
+)
+. Other studies cover the P2P botnet Hajime 
+(
+Herwig et al., 2019
+)
+, the competition between Mirai variants 
+(
+Griffioen and Doerr, 2020
+)
+, and the shared genealogy of IoT families 
+(
+Cozzi et al., 2020
+)
+.
+Network telescopes show IoT scanning campaigns from the outside 
+(
+Torabi et al., 2020
+)
+, and string similarity links IoT samples to families 
+(
+Torabi et al., 2021
+)
+.
+Sandbox studies profile the traffic of IoT malware 
+(
+Davanian and Faloutsos, 2022
+)
+.
+These studies use the two views, but an analyst joins them by hand or by exact indicators such as C2 addresses.
+
+TwinView
+ learns the join, and our masks show how much of a naive join is C2 identity.
+
+Static malware detection.
+
+Deep static detectors read raw bytes 
+(
+Raff et al., 2018
+)
+, hand-made features 
+(
+Anderson and Roth, 2018
+; 
+Saxe and Berlin, 2015
+)
+, or sequences of API calls and opcodes 
+(
+Karbab et al., 2018
+; 
+Karbab and Debbabi, 2021
+)
+.
+For ELF and IoT malware, prior work uses opcode sequences 
+(
+HaddadPajouh et al., 2018
+)
+, control-flow graphs 
+(
+Alasmary et al., 2019
+)
+, printable-string information graphs 
+(
+Nguyen et al., 2020
+)
+, grey-scale images 
+(
+Su et al., 2018
+)
+, and structural features 
+(
+Shahzad and Farooq, 2012
+)
+.
+These detectors see one view only.
+They also report their values against benign sets that differ from malware in link type and toolchain. On our data, one such cue alone reaches an AUROC of 0.98, so we test detection on a shortcut-matched set.
+
+Network-based detection and traffic representation.
+
+Classic botnet detectors cluster flows and C2 behaviour 
+(
+Gu et al., 2008
+; 
+Tegeler et al., 2012
+)
+.
+For IoT, autoencoders on flow statistics detect infected devices 
+(
+Mirsky et al., 2018
+; 
+Meidan et al., 2018
+)
+.
+Recent work learns from packets. nPrint gives a standard packet representation 
+(
+Holland et al., 2021
+)
+, and Deep Packet and ET-BERT learn from packet bytes or tokens 
+(
+Lotfollahi et al., 2020
+; 
+Lin et al., 2022
+)
+. YaTC uses a traffic transformer 
+(
+Zhao et al., 2023
+)
+, and FlowPrint fingerprints apps from flows 
+(
+van Ede et al., 2020
+)
+.
+Behavioural clustering of malware traffic groups samples by their network signatures 
+(
+Perdisci et al., 2010
+; 
+Bayer et al., 2009
+)
+.
+These models do not connect a flow to a binary.
+In 
+TwinView
+, the network encoder is one view of a shared space, so a family label or a detection threshold can move from one view to the other.
+
+Binary code embedding and code language models.
+
+Binary similarity models learn function embeddings from assembly 
+(
+Ding et al., 2019
+; 
+Massarelli et al., 2019
+; 
+Li et al., 2021
+)
+, control-flow graphs 
+(
+Xu et al., 2017
+)
+, or transformer pre-training 
+(
+Wang et al., 2022
+)
+.
+CLAP aligns assembly with natural-language descriptions by contrastive learning 
+(
+Wang et al., 2024
+)
+, and AsmRAG retrieves similar assembly code to detect malware with a language model 
+(
+Karbab, 2026
+)
+.
+Code language models such as CodeBERT 
+(
+Feng et al., 2020
+)
+, StarCoder 
+(
+Li et al., 2023
+)
+ and Qwen2.5-Coder 
+(
+Hui et al., 2024
+)
+ read code and structured text.
+jina-code-embeddings 
+(
+Kryvosheieva et al., 2025
+)
+ adds task prefixes to a small code model for retrieval.
+We use such a model as a general reader of structured security text, with one prefix per view.
+To our knowledge, 
+TwinView
+ is the first work that aligns a binary and its network behaviour in one code-model space.
+
+Contrastive and multi-view learning.
+
+InfoNCE 
+(
+van den Oord et al., 2018
+)
+ and its use in SimCLR 
+(
+Chen et al., 2020a
+)
+, MoCo 
+(
+He et al., 2020
+)
+ and sentence embeddings 
+(
+Reimers and Gurevych, 2019
+; 
+Gao et al., 2021
+)
+ learn spaces where two views of one item are close.
+CLIP aligns images and text with a symmetric contrastive loss 
+(
+Radford et al., 2021
+)
+.
+Supervised contrastive terms and debiased or hard negatives change which pairs count as negatives 
+(
+Chuang et al., 2020
+; 
+Robinson et al., 2021
+)
+.
+
+TwinView
+ transfers these ideas to security data, where the two views are a binary and its traffic.
+Two properties of this data need new parts.
+Runs of one campaign share C2 servers, so we remove same-campaign and same-family pairs from the negatives.
+Many samples have only one view, so we add single-view pair types and a benign term.
+
+Multi-view analysis, labels and attribution.
+
+Hybrid systems fuse static and dynamic features for one decision 
+(
+Karbab et al., 2023
+; 
+Kim et al., 2019
+; 
+Dib et al., 2021
+)
+.
+Dynamic analysis turns behaviour reports into text for a classifier 
+(
+Karbab and Debbabi, 2019
+; 
+Rieck et al., 2011
+)
+.
+MalGene derives evasion signatures from the sandbox traces of evasive malware 
+(
+Kirat and Vigna, 2015
+)
+, and threat-intelligence systems link indicators across reports 
+(
+Liao et al., 2016
+)
+.
+AVClass and AVClass2 derive family labels from antivirus verdicts 
+(
+Sebastián et al., 2016
+; 
+Sebastián and Caballero, 2020
+)
+; these labels change over time 
+(
+Zhu et al., 2020
+)
+.
+Fusion systems need both views of the same sample at test time.
+
+TwinView
+ accepts either view, and a label learned in one view serves the other.
+
+Concept drift and evaluation pitfalls.
+
+TESSERACT shows that random splits overstate malware detection and defines the area under time (AUT) 
+(
+Pendlebury et al., 2019
+)
+.
+Transcend and Transcendent reject drifting samples 
+(
+Jordaney et al., 2017
+; 
+Barbero et al., 2022
+)
+, CADE explains drift 
+(
+Yang et al., 2021
+)
+, and continuous learning studies when to retrain 
+(
+Chen et al., 2023
+)
+.
+Arp et al. list pitfalls of machine learning in security, such as data snooping and spurious correlations 
+(
+Arp et al., 2022
+)
+; shortcut learning is a general form of these pitfalls 
+(
+Geirhos et al., 2020
+)
+.
+We follow these rules: we split by hash and campaign, we choose every model on validation data, and we measure four retraining strategies with AUT.
+
+Adversarial malware and defences.
+
+Gradient attacks evade byte-level detectors 
+(
+Kolosnjaji et al., 2018
+; 
+Grosse et al., 2017
+)
+, and functionality-preserving edits evade static detectors in practice 
+(
+Demetrio et al., 2021
+; 
+Lucas et al., 2021
+)
+.
+Pierazzi et al. formalize problem-space attacks with feasible transformations 
+(
+Pierazzi et al., 2020
+)
+.
+Attacks on network intrusion detection add or shape flows 
+(
+Han et al., 2021
+; 
+Apruzzese et al., 2022
+)
+.
+General methods include strong optimization attacks 
+(
+Carlini and Wagner, 2017
+)
+ and adversarial training 
+(
+Madry et al., 2018
+)
+; secure learning also hardens malware detectors 
+(
+Demontis et al., 2019
+)
+.
+For malware, monotone classifiers resist add-only attacks 
+(
+Íncer Romeo et al., 2018
+; 
+Fleshman et al., 2018
+)
+, and verified or certified training bounds the effect of edits 
+(
+Chen et al., 2020b
+; 
+Gibert et al., 2023
+)
+.
+We study a language-model detector over rendered text, which these works do not cover.
+We show that two causes, mean pooling and a shared render budget, explain the evasion. From these causes, we design a group-max detector that keeps a clean F1 of 0.993; a strict monotone detector falls to 0.835.
+
+Explanations.
+
+Integrated gradients 
+(
+Sundararajan et al., 2017
+)
+ attribute a score to input tokens; security work evaluates such methods 
+(
+Warnecke et al., 2020
+)
+ and proposes local surrogates 
+(
+Guo et al., 2018
+)
+. We use them to check that the model reads known family markers.
+
+4. 
+The 
+TwinView
+ Method
+
+TwinView
+ has four steps. It extracts atoms from each view, renders the atoms as masked text, embeds the text with one encoder, and fits small heads on the frozen space.
+Algorithm 
+1
+ gives the training procedure.
+
+4.1. 
+Views as atoms
+
+An 
+atom
+ is one named feature with a value: for example, the ELF entry point, the set of shell strings, or the set of remote endpoints.
+Atoms come in groups.
+We chose the groups with a leave-one-group-out and a one-group-only probe study on validation data; §
+6.1
+ confirms the choice with full retraining.
+The final specification has six groups.
+
+Static view.
+
+Header
+: endianness, class, type, OS ABI, flags and entry point.
+
+Strings
+: printable strings, sorted into URL, shell, credential, user agent, path, and strings after a Mirai-style XOR decode.
+
+Imports
+: function and object symbols and the needed libraries.
+
+Cross-ISA atoms
+: three atoms that make binaries of different ISAs comparable.
+The 
+syscall
+ atom is the bag of syscall names at syscall sites and at syscall-wrapper imports.
+The 
+constant
+ atom is the set of ports and socket constants before socket calls.
+The 
+string-shape
+ atom describes the string table, including the strings after the XOR decode (counts and length bins); it describes the string content without the strings.
+All atoms come from static parsing; no atom executes the binary.
+
+Network view.
+
+Endpoints
+: the remote endpoints of the run, each with protocol, port, packet count, answer state and address class, plus the same endpoints at /16 granularity.
+
+Protocol mix
+: the shares of protocols and ports.
+A noise filter removes the background traffic that the sandbox makes without the sample. A run is 
+active
+ when at least 10 packets remain after this filter.
+
+4.2. 
+Masks and rendering
+
+A binary and its run share the C2 address.
+If the encoder sees the address in both views, it can match the two views by a string.
+This match is exact for the training binaries and useless for a new campaign.
+We therefore apply three masks before the rendering.
+The 
+c2
+ mask replaces every IP address, domain and URL by a type token (
+<ip>
+, 
+<net>
+, 
+<url>
+) in both views.
+The 
+tool
+ mask removes compiler and libc version strings, which differ between malware and firmware build chains.
+The 
+alias
+ mask removes family names (for example, 
+mirai
+ in a banner), which would leak the label.
+
+The renderer writes each unit as compact JSON with one key per group (Fig. 
+1
+a).
+A fair-share rule splits a budget of 
+ tokens over the groups: a group that needs less than its share gives the rest to the others.
+The encoder reads at most 640 model tokens; the mean text has 490 tokens (static) and 35 tokens (network).
+In a pilot study on a subset, JSON was better than key–value and sentence formats, and a budget of 
+ was better than 256 and 512 tokens.
+
+4.3. 
+One encoder with view prefixes
+
+The encoder 
+ is jina-code-embeddings-0.5b 
+(
+Kryvosheieva et al., 2025
+)
+, a 494 M-parameter code model, with LoRA adapters 
+(
+Hu et al., 2022
+)
+ of rank 16 (
+, dropout 0.05) on the attention and MLP projections (8.8 M trainable parameters).
+We prepend a view prefix (one for static text, one for network text) and use the mean of the last hidden states, normalized to unit length.
+Both views share all weights.
+A shared encoder gives the two views the same token meanings. A port number or a shell command has one meaning, from a string table or from a packet.
+
+4.4. 
+Tri-pair contrastive objective
+
+Let 
+ be the embedding of text 
+ of view 
+.
+For a batch of 
+ positive pairs 
+, the symmetric InfoNCE loss 
+(
+van den Oord et al., 2018
+; 
+Radford et al., 2021
+)
+ is
+
+(1)
+
+with temperature 
+.
+
+ is the 
+false-negative set
+ of row 
+: units of the same C2 campaign or of the same family as unit 
+ (other than its positive).
+They leave the denominator, so the loss does not push apart two runs of one campaign 
+(
+Chuang et al., 2020
+)
+.
+
+Each batch mixes three pair types:
+
+•
+
+: a binary and one of its active runs (32 pairs). This is the cross-view link.
+
+•
+
+: two views of one binary (32 pairs, 25 % of them benign firmware). The second view is a text augmentation (group dropout, string subsampling, field order, truncation offset) or, with probability 0.5, a natural positive: a source variant of the same malware on another ISA or optimization level, or a member of the same TLSH near-duplicate cluster.
+
+•
+
+: two views of one run (16 pairs): packet drop, time crop and flow subsampling, or, with probability 0.5, another active run of the same binary.
+
+Two supervised contrastive terms complete the loss.
+
+ uses the label malware/benign over all static units of the batch and pushes firmware away from malware.
+
+ uses the AVClass2 family over all malware units of both views, so a gafgyt binary and a gafgyt run attract each other even when they are not a pair.
+The total loss is
+
+(2)
+
+The design has one security reason.
+Benign firmware has no traffic.
+If only paired malware trained the encoder, “has a pcap” would be a perfect label, and the static embedding of a firmware binary would never be shaped.
+In 
+TwinView
+, firmware and static-only malware get the same 
+ pairs, so the presence of a pcap is not a feature.
+
+Algorithm 1
+ 
+TwinView
+ training (one seed). Selection uses validation data only.
+
+Input:
+ 
+paired units 
+ (binary, active runs); static-only malware 
+; firmware 
+; spec (groups, masks, budget)
+
+Output:
+ 
+LoRA weights 
+
+1
+
+ 
+Render
+(
+Mask
+(
+Atoms
+)) ;  
+// 
+JSON text per unit, c2/tool/alias masks
+
+2
+
+for
+ 
+step 
+ 
+do
+
+  
+ 
+  
+
+3
+
+draw 32 
+ pairs from 
+; 32 
+ pairs from 
+ (25 % from 
+); 16 
+ pairs from runs;
+
+  
+ 
+  
+
+4
+
+build the second view of each 
+, 
+ pair: natural positive with prob. 0.5, else an augmentation;
+
+  
+ 
+  
+
+5
+
+ for all texts;
+
+  
+ 
+  
+
+6
+
+ same-campaign or same-family pairs ;  
+// 
+removed from the denominators
+
+  
+ 
+  
+
+7
+
+ ;  
+// 
+Eq. 
+1
+, 
+2
+
+  
+ 
+  
+
+8
+
+update 
+ with AdamW (lr 
+, warm-up 5 %, clip 1.0);
+
+  
+ 
+  
+
+9
+
+if
+ 
+step mod 100 
+ 
+then
+
+  
+ 
+    
+ 
+  
+
+10
+
+compute the validation score (retrieval, detection, cross-view family); stop after 5 checks without a gain
+
+11
+
+return
+ the 
+ with the best validation score;
+
+4.5. 
+Heads on the frozen space
+
+After training, the encoder is frozen and embeds every unit once.
+Each task then uses a small head (Table 
+1
+).
+Retrieval ranks the units of the other view by cosine similarity, within the same ISA.
+Detection 
+D-ss
+ uses logistic regression, a small MLP or LightGBM 
+(
+Ke et al., 2017
+)
+ on the static embedding.
+Family heads use the same models, 
+-NN votes or class prototypes.
+For the cross-view tasks (
+F-sp
+, 
+F-ps
+), the head is fit on one view and queried with the other.
+
+D-ps
+ sets a threshold from the network view only. It places a malware prototype at the mean of the training runs. The lowest cosine of a validation run to this prototype is the threshold for binaries. No benign unit sets this threshold.
+For each task, we pick the head on validation data (mean over the seeds) and use the test data once.
+
+5. 
+Data and Leak-Free Protocol
+
+5.1. 
+Corpora
+
+Table 
+3
+ lists the corpora.
+
+Paired malware.
+
+The core set has 
+ IoT malware binaries and 
+ sandbox runs, one pcap per run.
+The runs come from the sandbox that also made the pcaps of Torabi et al. 
+(
+Torabi et al., 2020
+)
+.
+It emulates the full system of the ISA in QEMU, with a Debian 7 guest (Linux 3.2), for x86, x86-64, ARM, MIPS (both byte orders) and PowerPC.
+After a boot of 10 minutes, the sample runs as root, and QEMU records the traffic of the guest network card for 30 minutes (median pcap length 
+ s).
+The guest uses the QEMU user-mode network (NAT through the host).
+
+ binaries have an active run; the others make only noise or fewer than 10 packets.
+We queried VirusTotal for every binary: VirusTotal knows 
+ of them, and AVClass2 
+(
+Sebastián and Caballero, 2020
+)
+ gives a family for 
+ (gafgyt 
+, mirai 
+, tsunami 166, other 49).
+The first-submission dates span 2016–2020.
+
+ binaries are unknown to VirusTotal; we keep them for the open-world tests (§
+6.5
+).
+
+Static-only malware.
+
+StaticMal
+ has 
+ IoT malware binaries without traffic, mostly mirai, with VirusTotal last-scan dates of 2019–2022.
+It is a cleaned copy of a larger IoT malware collection: ELF files of 7 ISAs only, UPX-packed files removed, and TLSH clusters for the splits.
+
+SourceBuilt
+ has 
+ binaries that we built from leaked source code: 6 families, 7 ISAs and 4 optimization levels.
+The builds use gcc 15.3.0 with a static uClibc-ng; all are stripped.
+Three more corpora serve only the robustness tests (§
+7.2
+); Appendix 
+A
+ gives their build details.
+
+SourceOLLVM
+ rebuilds the 
+SourceBuilt
+ sources with OLLVM passes.
+
+ObfSweep
+ is a larger sweep of OLLVM (
+ObfSweep-O
+) and xOLLVM (
+ObfSweep-X
+) options over the same sources.
+
+UPXPairs
+ has 
+ UPX-packed malware binaries, each with its copy unpacked by 
+upx -d
+.
+
+Benign firmware.
+
+Firmware
+ has 
+ distinct ELF files from 
+ real firmware images (vendor portals, FirmAE, the Internet Archive and OpenWrt), in 363 image groups.
+We use the 
+ executables in the ISAs of the paired set; they come from 330 of the image groups.
+
+Firmware
+ is the only benign source; we do not mix benign corpora, so that a corpus cue cannot act as a label inside the benign class.
+
+Table 3
+. 
+Corpora and the 
+Random
+ split (units: binaries or runs).
+
+Corpus
+
+Units
+
+Content and use
+
+Paired malware
+
+ / 
+
+binaries / runs; 
+ active; VT known 
+; train, all tasks
+
+StaticMal
+ (static malware)
+
+2019–22, mostly mirai; 
+ pairs, family support, cross-dataset test
+
+SourceBuilt
+ (built from source)
+
+6 families 
+ 7 ISAs 
+ 4 opt. levels; natural positives, variant test
+
+Firmware
+ (benign firmware)
+
+executables of 
+ images; benign side, realistic-prevalence pool
+
+SourceOLLVM
+/ 
+ObfSweep
+/ 
+UPXPairs
+
+ / 
+ / 
+
+OLLVM builds; OLLVM and xOLLVM builds; packed + unpacked copy; robustness tests only
+
+Random
+: paired binaries
+
+ / 
+ / 
+
+train / val / test
+
+Random
+: runs
+
+ / 
+ / 
+
+train / val / test
+
+Random
+: 
+StaticMal
+
+ / 
+ / 
+
+train / val / test
+
+Random
+: 
+Firmware
+
+ / 
+ / 
+
+train / val / test (by image group)
+
+A Sankey diagram from the three corpora through the train, validation and test parts to the task groups.
+
+Figure 2
+. 
+Static-only malware and firmware train the encoder although they have no traffic. Data flow of the 
+Random
+ split: (a) binaries, (b) runs. Band width = number of units. Paired malware feeds all tasks; static-only malware (
+StaticMal
+ and 
+SourceBuilt
+) and firmware train the encoder through the 
+ pairs and the benign term. 10 362 runs keep no traffic after the noise filter.
+A Sankey diagram from the three corpora through the train, validation and test parts to the task groups.
+
+5.2. 
+Splits
+
+All splits are by binary hash, never by run, so that two runs of one binary never sit in two parts.
+1
+1
+
+1
+
+              
+              
+              
+            The hash lists of all splits are in the dataset repository, 
+https://huggingface.co/datasets/Mouatez/twinview-iot-malware
+.
+ Fig. 
+2
+ shows how the units of the main split flow into the parts and the tasks.
+A near-duplicate group never crosses two parts.
+For paired malware and 
+StaticMal
+, a group is a single-linkage cluster of TLSH distance 
+, computed from the file bytes.
+For 
+Firmware
+, a group is a firmware image group.
+In 
+Random
+ and 
+Campaign
+, TLSH edges also join 
+Firmware
+ image groups (up to 
+ binaries per group), and each 
+SourceBuilt
+ build target (source tree and program) is a group.
+
+•
+
+Random
+ (main): 70/15/15 by hash, stratified by ISA group, activity and family.
+
+•
+
+Campaign
+: campaign-disjoint. A campaign is a connected component of binaries that share a C2 IP or domain; no campaign crosses two parts.
+
+•
+
+Time
+ and 
+quarterly windows
+: by the VirusTotal first-submission date (§
+7.3
+).
+
+•
+
+VT-unknown
+: train on VirusTotal-known binaries; test on the 
+ unknown ones.
+
+•
+
+Leave-one-out
+: one family or one ISA stays out of training; 
+SourceBuilt
+ pnscan and redmenshen never enter training.
+
+5.3. 
+Shortcut probes
+
+Before any training, we measure how far a single metadata cue separates malware from firmware.
+The link type alone (static or dynamic) reaches an AUROC of 0.979, the libc family 0.876, and the stripped state 0.707 (paired malware against 
+Firmware
+).
+These values set the floor that a detector must beat.
+We also build a 
+matched
+ test set: malware and firmware units with the same ISA, link type, stripped state and size bin.
+A detector that uses only these cues falls to chance on this set.
+For retrieval, a raw C2 string match is a leak bound: it shows how much of the link is C2 identity.
+
+5.4. 
+Statistics and reporting
+
+We train 5 seeds for the main models and the baselines, and 3 seeds for the ablations and the generalization runs. The group drops, the leave-one-ISA-out runs and the training-size runs have 1 seed.
+A cell gives the mean 
+ SD over the seeds.
+The 95 % confidence interval comes from a cluster bootstrap over near-duplicate groups (
+ draws), or from a 
+ interval over the seeds when no bootstrap exists.
+We call a difference 
+clear
+ when it is larger than twice the seed SD and the confidence intervals do not overlap.
+We choose every head and every threshold on the validation part and use the test part once.
+
+Baselines.
+
+(1) The frozen base encoder without training.
+(2) The frozen base encoder with canonical correlation analysis (CCA) between the views.
+(3) Hand-made static features (ELF header, sections, byte histogram and entropy, strings, opcode 
+-grams) 
+ flow features with CCA.
+(4) Hand-made static features with LightGBM 
+(
+Ke et al., 2017
+)
+.
+(5) MalConv on raw bytes 
+(
+Raff et al., 2018
+)
+.
+(6) A 1D CNN on packet bytes.
+(7) A raw C2 string match as a leak bound.
+Every baseline sees the same splits.
+
+6. 
+Results: Linking, Attribution and Detection
+
+This section answers 
+RQ1
+–
+RQ5
+ and 
+RQ7
+.
+Table 
+4
+ gives the main results; §
+7.1
+ gives the confidence interval of each effect.
+Unless we say otherwise, values are on the 
+Random
+ test part, mean over 5 seeds.
+
+Table 4
+. 
+Main results on the test parts. Mean 
+ SD over seeds; the 95 % CI of each effect is in §
+7.1
+. R = MRR in a same-ISA gallery. F = family macro-F1 (gafgyt, mirai, tsunami). Trees and CNNs have no shared space, so the cross-view tasks do not apply (–). The C2 string match uses raw C2 strings without masks; it is a leak bound, not a fair baseline. Bold = best fair value per column.
+
+Method (seeds)
+
+R
+ s
+p
+
+R
+ p
+s
+
+D-ss
+ AUROC
+
+D-ss
+ F1
+
+D-ps
+ F1
+
+F-ss
+
+F-pp
+
+F-sp
+
+F-ps
+
+Random
+
+TwinView
+ (5)
+
+0.250
+.005
+
+0.278
+.006
+
+1.000
+
+0.999
+.000
+
+0.998
+.000
+
+0.941
+.009
+
+0.907
+.033
+
+0.924
+.015
+
+0.877
+.015
+
+Frozen encoder (1)
+
+0.040
+
+0.041
+
+0.999
+
+0.994
+
+0.000
+
+0.906
+
+0.872
+
+0.069
+
+0.279
+
+Frozen encoder + CCA (5)
+
+0.235
+
+0.262
+
+0.964
+
+0.908
+
+0.753
+
+0.832
+
+0.879
+
+0.687
+
+0.488
+
+Hand-made static 
+ flow CCA (5)
+
+0.187
+
+0.213
+
+0.950
+
+0.895
+
+0.744
+
+0.774
+
+0.870
+
+0.785
+
+0.650
+
+Hand-made + LightGBM (5)
+
+–
+
+–
+
+1.000
+
+0.997
+.001
+
+–
+
+0.833
+.005
+
+0.947
+.005
+
+–
+
+–
+
+MalConv, raw bytes (5)
+
+–
+
+–
+
+0.999
+
+0.992
+.004
+
+–
+
+0.670
+.039
+
+–
+
+–
+
+–
+
+Packet CNN (5)
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+0.894
+.008
+
+–
+
+–
+
+C2 string match (leak bound)
+
+0.724
+
+0.640
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+Campaign
+ (campaign-disjoint)
+
+TwinView
+ (5)
+
+0.259
+.008
+
+0.274
+.010
+
+1.000
+
+0.997
+.000
+
+0.988
+.003
+
+0.863
+.013
+
+0.937
+.015
+
+0.950
+.014
+
+0.827
+.017
+
+Frozen encoder + CCA (5)
+
+0.248
+
+0.248
+
+0.957
+
+0.902
+
+0.732
+
+0.772
+
+0.958
+
+0.788
+
+0.521
+
+Hand-made static 
+ flow CCA (5)
+
+0.177
+
+0.179
+
+0.939
+
+0.883
+
+0.636
+
+0.798
+
+0.935
+
+0.857
+
+0.420
+
+Hand-made + LightGBM (5)
+
+–
+
+–
+
+1.000
+
+0.997
+.000
+
+–
+
+0.846
+.020
+
+0.909
+.009
+
+–
+
+–
+
+MalConv, raw bytes (5)
+
+–
+
+–
+
+0.999
+
+0.987
+.005
+
+–
+
+0.613
+.033
+
+–
+
+–
+
+–
+
+Packet CNN (5)
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+0.952
+.027
+
+–
+
+–
+
+6.1. 
+RQ1: Which features build the shared space?
+
+We drop one atom group at a time and retrain; §
+7.1
+ gives all values with their confidence intervals.
+No group carries detection alone: 
+D-ss
+ stays at 0.999 for every drop.
+Each group has its own role in the other tasks.
+The strings carry the link: without them, 
+R
+ s
+p falls from 0.250 to 0.166 and 
+R
+ p
+s from 0.278 to 0.176.
+The cross-ISA atoms carry the static family and the pcap
+static transfer: without them, 
+F-ss
+ falls by 0.097 and 
+F-ps
+ by 0.083.
+The endpoints carry the network family: without them, 
+F-sp
+ falls by 0.091.
+The protocol mix and the header are not necessary for any task, but the header adds 0.068 to 
+F-ps
+.
+These roles fit the semantics of the atoms.
+A shell command in the strings and a scan port in the traffic describe the same behaviour, so they link a binary to its run.
+Syscall bags and socket constants do not depend on the ISA, so they group the binaries of one family across ISAs.
+
+Finding 1.
+ Each atom group has its own task. Strings carry the link (retrieval falls by a third without them), cross-ISA atoms carry the static family, and endpoints carry the network family. No single group carries detection.
+
+6.2. 
+RQ2: Does a binary find its traffic, and traffic its binary?
+
+TwinView
+ reaches an MRR of 0.250 (binary
+run) and 0.278 (run
+binary) in a same-ISA gallery of 
+ binaries (Fig. 
+3
+a,b).
+About half of the queries find their partner in the top 10.
+This is six times the frozen encoder (0.040) and above hand-made CCA (0.187).
+The frozen encoder with CCA comes close (0.235), but its cross-view family transfer fails (
+F-ps
+ 0.488 against 0.877): CCA aligns a few directions, while 
+TwinView
+ aligns the family structure.
+On the campaign-disjoint split, the MRR stays the same (0.259 / 0.274), so the link does not depend on a campaign that the model saw in training.
+
+The masks are the key to read these values.
+Without the c2 mask, the same model reaches 0.637, and the raw C2 string match alone reaches 0.724.
+Thus most of the easy cross-view signal is the C2 address.
+The masked value of 0.25 is the part of the link that comes from behaviour: strings, ports, syscalls and the protocol mix.
+Fig. 
+4
+ shows the same effect for single pairs. The hardest same-ISA negative is a strict test: it is the most similar wrong unit in the gallery. For 
+TwinView
+, the true pair beats it for 14 % of the queries; for the frozen encoder, for 0.7 %. The leaky model beats it for 51 %, because the C2 string makes the true pair unique.
+The median rank of the true partner grows with the gallery, from 1–1.5 for ppc (8 binaries) to 13–16 for mips (426) (Fig. 
+3
+c). The frozen encoder with CCA has the same recall@1 (0.115 against 0.114), but 
+TwinView
+ pulls ahead from 
+ (recall@10 0.47 against 0.43, and 0.55 against 0.48), which places the partner among the first candidates that an analyst reads.
+
+Finding 2.
+ 
+TwinView
+ links a binary and its run six times better than the frozen encoder, and its MRR is above every fair baseline. The link does not use the C2 address: the masks remove it, and the score is the same on campaigns that the model never saw.
+
+Recall at k curves for both directions and box plots of the rank of the true partner per ISA.
+
+Figure 3
+. 
+TwinView
+ finds the true partner more often than the CCA baselines from 
+ upwards in both directions, and the rank of the partner rises with the size of the same-ISA gallery. (a), (b) Recall@
+ in the same-ISA gallery of the 
+Random
+ test set; bands are min–max over 5 runs; diamonds show the leaky C2 string match at 
+ = 1 and 10. (c) Rank of the true partner per ISA (5 seeds pooled): binary
+run in blue, run
+binary in orange; box = IQR, line = median, whiskers = 5–95 %. Numbers under each ISA give the gallery size per seed. x64 = x86_64.
+Recall at k curves for both directions and box plots of the rank of the true partner per ISA.
+
+Figure 4
+. 
+Without masks, the C2 string makes the true pair unique; with masks, 
+TwinView
+ still separates it far better than the frozen encoder. Raincloud of the cosine of true pairs (a binary and its own run) and of the hardest same-ISA negative, for 
+TwinView
+, the frozen encoder and the leaky model without masks (
+Random
+ test, one seed; 695 binary and 699 run queries). Each cloud shows the density, a box plot and the raw pairs. 
+ is the share of queries whose true pair beats the hardest negative (close to recall@1).
+Three raincloud groups; the gap between true and hardest-negative pairs is largest for the leaky model, clear for TwinView and small for the frozen model.
+
+6.3. 
+RQ3: Do families form groups, and can either view attribute them?
+
+The family is clear in both views and across the views (Table 
+11
+ in Appendix 
+B
+ gives all heads).
+In-view family macro-F1 is 0.941 for binaries and 0.907 for runs. For runs alone, a LightGBM on flow features is higher (0.947); it has no shared space, so it cannot move a label to the other view.
+The cross-view transfer works in both directions: a head fit on runs labels binaries with 0.877, and a head fit on binaries labels runs with 0.924.
+The frozen encoder cannot do this (0.279 and 0.069), because its two views lie in different regions of the space.
+The family structure is the same in the two views. Clusters of the static embeddings and of the network embeddings of the same binaries agree with an adjusted Rand index of 0.663 (frozen encoder: 0.181).
+The silhouette by family of the static embeddings is 0.358 for 
+TwinView
+, against 
+ for the frozen encoder and 0.025 for the hand-made features (Fig. 
+5
+). The two measures in Fig. 
+5
+ tell different stories. The nearest-neighbour family is right for 0.96–0.98 of the units with every encoder, because near-duplicate variants make the local neighbourhood easy. Only the silhouette separates the encoders: with 
+TwinView
+, a family is one compact region, and not a set of small islands. Prototype heads and cross-view transfer need this global structure, which explains why only 
+TwinView
+ transfers labels across the views.
+
+Figure 5
+. 
+Only 
+TwinView
+ gives compact family regions in both views. UMAP 
+(
+McInnes et al., 2018
+)
+ of the 
+Random
+ test embeddings. Top: static view; bottom: network view. Columns: hand-made features (network row: the flow side of the hand-made static 
+ flow CCA baseline), frozen encoder, 
+TwinView
+. Each panel gives the family silhouette (sil, cosine) and the accuracy of the nearest-neighbour family (1-NN). 
+TwinView
+ reaches a silhouette of 0.36 and 0.37, against at most 0.20 for the others.
+Two UMAP scatter plots; the trained space shows family clusters that contain both views.
+
+The main cross-view error is a mirai binary that the run-fit head labels as gafgyt (Fig. 
+6
+d): 9.8 % of all mirai test binaries. The same confusion is larger inside the network view (31 % of mirai runs, Fig. 
+6
+b).
+Both families scan the same telnet ports, so short mirai runs without C2 contact give the run-fit head little to separate the two families. The heads are well calibrated (expected calibration error, ECE, 0.03–0.04), except the prototype head of 
+F-ps
+ (Fig. 
+6
+e). Its scores are not probabilities and are under-confident, so an analyst should read them as a rank.
+
+Figure 6
+. 
+Mirai traffic is often read as gafgyt, and only the prototype head of 
+F-ps
+ is poorly calibrated. (a)–(d) Row-normalized family confusion of the four family tasks (5 seeds pooled; test units per seed in brackets). (e) Reliability: accuracy against the top-label probability (10 bins) and the expected calibration error (ECE).
+Four three-by-three confusion matrices and one reliability diagram.
+
+Dot plot with tasks on the y axis and macro-F1 on the x axis, two markers per task.
+
+Figure 7
+. 
+Family attribution holds on new campaigns and on most left-out ISAs. (a) Family F1 per task and family, 
+Random
+ against 
+Campaign
+ (mean and 95 % CI over 5 seeds); the grey bar joins the two splits. (b) Family macro-F1 of each task when one ISA stays out of training (1 seed); the tick marks the 
+Random
+ value with all ISAs.
+Dot plot with tasks on the y axis and macro-F1 on the x axis, two markers per task.
+
+On clean labels (units whose AVClass label no other source contradicts), 
+F-ss
+ rises to 0.975, so part of the remaining error is label noise 
+(
+Zhu et al., 2020
+)
+.
+Fig. 
+7
+ compares the families and the two splits. The weakest cell is mirai in the network view (F1 0.80, 95 % CI 0.70–0.90): only 68 of the 590 network test units are mirai runs, so a few errors move the score by much. Gafgyt runs, the large class, reach 0.98. On 
+Campaign
+, 
+F-ss
+ drops to 0.863, because a new campaign brings new strings. The network view stays stable (0.937), and labels from binaries still transfer to runs (
+F-sp
+ 0.950).
+Variants of one source build on another ISA or optimization level find each other with a 1-NN accuracy of 0.944.
+
+Finding 3.
+ Families form the same clusters in both views. A family head that we fit on one view labels the other view with a macro-F1 of 0.88–0.92. The main error, mirai read as gafgyt from traffic, comes from shared scan behaviour and label noise.
+
+6.4. 
+RQ4: Does the space separate malware from real firmware?
+
+Detection against firmware is near perfect: 
+D-ss
+ reaches an AUROC of 1.000 and an F1 of 0.999.
+A metadata cue does not explain this value.
+On the matched test set (same ISA, link type, stripped state and size bin), the AUROC stays at 1.000. A model with more toolchain masks keeps an F1 of 0.998.
+
+The cross-view result is the pcap-only threshold.
+
+D-ps
+ sets the detection threshold from malware runs alone, with no benign unit, and applies it to binaries.
+It reaches an F1 of 0.998 on the 
+Random
+ split and 0.988 on 
+Campaign
+.
+This shows that the static and the network embeddings of malware lie in one region of the space, away from firmware.
+An operator with only sandbox output can therefore calibrate a static detector.
+
+Realistic prevalence is the hard case for any detector.
+We score a pool of 
+ firmware executables from 
+Firmware
+.
+At a false-positive rate of 0.1 %, the true-positive rate is 0.999; at 0.01 %, it is 0.952.
+With the validation threshold, precision is 0.951 at 1 % malware prevalence and 0.681 at 0.1 % (Fig. 
+8
+b). The validation threshold suits a balanced test set. A threshold at a pool false-positive rate of 
+ raises the precision at 0.1 % prevalence to 0.90 and keeps a true-positive rate of 0.938 (Fig. 
+8
+a). An operator should therefore set the threshold from the expected prevalence and not from a balanced validation set.
+Detection does not depend on how well-known a sample is: the true-positive rate of 
+D-ss
+ is at least 0.98 in every VirusTotal engine-count bin, also for binaries that VirusTotal does not know (Fig. 
+8
+c).
+The threshold varies between seeds (probability 0.32 to 0.96), but the pool false-positive rate stays between 0.0002 and 0.0009, so the ranking, not the exact threshold, carries the result. No vendor exceeds 0.22 % false positives in any seed. With one of 8 vendors left out of the heads, the AUROC stays 
+ and the false-positive rate 
+; the newest OpenWrt series (23.05 and later) gets 1.000 and 0.0003.
+
+Finding 4.
+ The space separates malware from real firmware, also on a test set where no metadata cue helps. A threshold that we set from malware traffic alone works for binaries, so the benign side needs no traffic.
+
+An ROC curve with a log false-positive axis, precision against prevalence curves, and true-positive rates per VirusTotal engine-count bin.
+
+Figure 8
+. 
+The static detector stays precise at realistic prevalence. (a) ROC of 
+D-ss
+ on the pool of 
+ firmware executables (3 seeds); markers show the validation threshold and a threshold at a pool false-positive rate of 
+. (b) Precision against malware prevalence for the two thresholds; dots are the measured values at 1 % and 0.1 % (5 seeds). (c) True-positive rate per VirusTotal engine-count bin; filled = 
+Random
+ split, open = 
+Campaign
+ split. Only 
+D-ps
+ on the 
+Campaign
+ split loses recall, on binaries with few detections or none.
+An ROC curve with a log false-positive axis, precision against prevalence curves, and true-positive rates per VirusTotal engine-count bin.
+
+Stacked density curves of detector scores per vendor and family with a vertical threshold line.
+
+Figure 9
+. 
+Every firmware vendor stays below 0.2 % false positives, and every malware family above 99.6 % true positives. Ridgelines of the 
+D-ss
+ score (log-odds, one seed; bar height 
+ per 0.5 log-odds bin). (a) Firmware pool per vendor (
+ = 
+). (b) Test malware per family. Dashed line: validation threshold. Right column: share at or above the threshold.
+Stacked density curves of detector scores per vendor and family with a vertical threshold line.
+
+6.5. 
+RQ5: Does the space generalize?
+
+We test six shifts; Table 
+12
+ in Appendix 
+B
+ lists all values.
+
+New families (open set).
+
+The distance to the 10 nearest known units flags new families in the static view. Hajime gets an AUROC of 0.995. Two families that never enter training get 0.921 (pnscan) and 0.978 (redmenshen).
+When we leave mirai or tsunami out of the whole training, the static score still flags them (0.978 and 0.984).
+The network view flags them with 0.932 and 0.864.
+
+F-ss
+ reaches 0.83 with only five samples per family.
+
+New ISAs.
+
+When one ISA is out of training, detection holds (AUROC 
+, 
+D-ps
+ recall 0.962–1.000).
+The family transfer holds for mips, mipsel, powerpc and x86 (0.935–0.990), and it drops for arm (0.835), x86_64 (0.869) and the unseen m68k and sh4 (0.783).
+
+Other datasets.
+
+On 
+StaticMal
+ samples of 2021–22, which no model saw, recall is 1.000 and the static family F1 is 0.894.
+A family from the pcap gallery alone reaches 0.723.
+Fig. 
+10
+ breaks these values down per family. A prototype head fit on runs alone gives gafgyt binaries of 2021–22 a recall of 0.93, against 0.76 for the logistic head, so labels from traffic carry over to new static samples. The weak case is 
+SourceBuilt
+ mirai (recall 0.43–0.63): builds from leaked source without the configuration of a real campaign look less like the mirai samples in the wild. For the five binaries of rare families (the “other” group), the 10-NN distance fails (AUROC 0.59) and the prototype distance works (0.94). The prototype score is thus the safer novelty score when a new family has few samples.
+
+Dot plots of open-set AUROC per family and family recall per head on two new datasets.
+
+Figure 10
+. 
+Unseen families stand out, and new binaries keep their family, except mirai builds from leaked source. (a) Open-set AUROC per held-out family for the 10-NN distance and the prototype distance; rows above the line: static view, below: network view. (b) Family recall on new 2021–22 binaries per head. (c) Family recall on 
+SourceBuilt
+ builds per head (5 seeds).
+Dot plots of open-set AUROC per family and family recall per head on two new datasets.
+
+Samples that VirusTotal does not know.
+
+We train on VirusTotal-known binaries only and test on the 
+ unknown paired binaries of the test part (
+VT-unknown
+).
+These binaries have no ground-truth label, so we use four indirect checks (Fig. 
+11
+).
+Detection is the same for known and unknown binaries (true-positive rate 0.996 and 0.993).
+For a family, we compare the 
+-NN family with the family of public YARA 
+(
+VirusTotal, [n. d.]
+)
+ rules (Elastic protections-artifacts, the Linux Mirai, Gafgyt and Tsunami rule files, commit 
+7e5ed1d
+): they agree for 98.3 % of the 672 unknown binaries that match exactly one family rule.
+The same YARA rules agree with AVClass for 97.4 % of the 430 known binaries that match exactly one family rule, so this check is as strong as the label source itself.
+The 
+-NN family also agrees with the majority family of the C2 campaign of the binary in 84 % of the cases.
+Thus 
+TwinView
+ can triage and label binaries for which no antivirus verdict exists.
+
+Multi-panel figure comparing VirusTotal-known and unknown binaries on four checks.
+
+Figure 11
+. 
+Binaries that VirusTotal does not know behave like known binaries in the space (
+VT-unknown
+, 3 seeds). (a) Novelty: distance to the nearest training binary. (b) Family attribution: precision and coverage of the 
+-NN family against the vote-share threshold. (c) Link to known campaigns: 0 of 
+ unseen in-the-wild binaries pass the 90 %-precision link threshold (dashed).
+Multi-panel figure comparing VirusTotal-known and unknown binaries on four checks.
+
+Time.
+
+Detection holds over time (
+Time
+: 
+D-ss
+ F1 0.985, 
+D-ps
+ F1 0.989), while the family and the link drift.
+§
+7.3
+ shows how retraining recovers them.
+
+Finding 5.
+ Detection holds under all six shifts. The family holds for new datasets and most ISAs, and it agrees with public YARA rules for samples that VirusTotal does not know. The family and the link drift over time; §
+7.3
+ gives the update rule.
+
+6.6. 
+Case studies
+
+Aggregate scores do not show how an analyst sees one sample.
+We therefore follow five test units through the space (Table 
+5
+). A rule picks each unit, so that we do not choose the cases by hand: a member of the test campaign that spans the most ISAs (A), the mirai binary with the most confident correct transfer from its run (B), the mirai binary with the most confident gafgyt error (C), a binary that VirusTotal does not know (D), and the firmware binary with the highest malware score (E).
+For each unit, we read its masked texts, its nearest training binaries and its nearest test runs.
+
+Case A
+, a gafgyt binary for arm, has same-campaign binaries on ppc and x86 as its nearest training binaries and its own run as its nearest test run; the C2 address is masked, so shared code and behaviour link the campaign across ISAs.
+
+Case B
+, a mirai binary, points to mirai in both views.
+
+Case C
+ shows the main error of §
+6.3
+: AVClass says mirai, but its Gafgyt-style dropper and both neighbourhoods say gafgyt, so it is a hybrid or a label error.
+
+Case D
+, a packed binary that VirusTotal does not know, has mixed static neighbours, but its run gives mirai.
+
+Case E
+, a firmware binary without strings or syscalls, has the highest malware score of all firmware (0.51); empty static texts are the hard boundary of the detector, and the group-max detector of §
+7.5
+ has no informative group for them.
+
+Table 5
+. 
+Five test units in the shared space (one seed). Static and network evidence come from the masked texts that the model reads; neighbours are by cosine. The cases show a cross-ISA campaign link, a family conflict between the label and both views, and a family from traffic for a packed binary that VirusTotal does not know.
+
+Case (ISA, label)
+
+Static evidence
+
+Network evidence
+
+Nearest units (cosine)
+
+Outcome
+
+A: campaign
+
+(arm, gafgyt)
+
+dropper 
+wget
+/
+tftp
+; functions 
+scan
+, 
+processCmd
+
+one masked endpoint, tcp/19
+
+same-campaign gafgyt on ppc, x86 (0.96–0.97); own run is rank 1 (0.947)
+
+correct link and family in both views
+
+B: correct
+
+(x86, mirai)
+
+watchdog paths, XOR-decoded user agents
+
+telnet scan, tcp/23 and 2323
+
+mirai binaries (0.99); run 
+ mirai on mips, arm (0.96)
+
+correct family in both views
+
+C: error
+
+(x86_64, mirai)
+
+Gafgyt-style dropper 
+cd /var/; wget; tftp -g
+
+tcp/23 only, no answer
+
+4 of 5 static and 5 of 5 run neighbours gafgyt (0.93–0.95)
+
+both views say gafgyt; label or hybrid
+
+D: VT-unknown
+
+(mips, none)
+
+no strings; two syscalls; string-table shape (packed)
+
+telnet scan, tcp/23
+
+static mixed (0.90–0.96); run 
+ 5 of 5 mirai (0.94)
+
+detected (score 1.00); family from traffic
+
+E: boundary
+
+(ppc, firmware)
+
+no strings, no syscalls
+
+no run
+
+firmware (0.93–0.97); nearest malware run 0.70
+
+score 0.51, the highest of all firmware
+
+6.7. 
+RQ7: What does the model read, and what does it cost?
+
+We attribute the 
+D-ss
+ score to input tokens with integrated gradients 
+(
+Sundararajan et al., 2017
+)
+ on 200 samples and 3 seeds (Fig. 
+12
+).
+Strings carry the largest share of the static attribution (0.41), then symbols (0.19), syscalls (0.15), network constants (0.14) and the header (0.10).
+In the network view, the endpoints carry 0.70, and the destination endpoint alone 0.51.
+We match the top-20 tokens against a list of known Mirai and Gafgyt markers: attack commands, scanner strings, default credentials, source function names and telnet ports. In the static view, 19.6 % of the top tokens match, 2.6 times the base rate of 7.5 %.
+Thus the model reads family behaviour and not only build artefacts.
+
+Two polar bar charts of attribution shares per feature group.
+
+Figure 12
+. 
+Strings and endpoints carry most of the attribution. Polar charts of the absolute integrated-gradient share per JSON key: static view (left) and network view (right), mean over 3 seeds and 200 samples; dots are the seeds. The tokens of a key (name, syntax and values) count to its group.
+Two polar bar charts of attribution shares per feature group.
+
+On one GPU (Quadro RTX 4000, fp16), one static text takes 54 ms and one network text 55 ms; batched throughput is 39 static and 347 network texts per second.
+On 4 CPU cores, one static text takes 0.9 s in fp32.
+Int8 quantization of the attention layers keeps a cosine of 0.983 to the fp32 embedding.
+The LoRA adapter is a 35 MB file, so one base model can serve several adapters, for example one per retraining window (§
+7.3
+).
+Feature extraction takes about 0.1 s per binary and 0.2 s per pcap on one core.
+
+Finding 7.
+ The model reads strings, syscalls and endpoints, and its top tokens match known family markers at 2.6 times the base rate. One GPU embeds more than 
+ binaries per day.
+
+7. 
+Security Evaluation: Shortcuts, Drift and an Adaptive Attacker
+
+This section answers 
+RQ6
+ in four steps: shortcuts and ablations, fixed evasion edits, time drift, and a white-box attacker with a defence.
+
+7.1. 
+Shortcuts and component ablations
+
+Table 
+6
+ removes one component at a time.
+
+Table 6
+. 
+Ablations on the 
+Random
+ test set. Cell: mean (
+ to the full model). * = 
+ the larger seed SD and 
+. Seeds: full model 5; objective and mask rows 3; frozen encoder and group drops 1.
+
+Configuration
+
+D-ss
+ F1
+
+D-ps
+ F1
+
+F-ss
+
+F-pp
+
+F-sp
+
+F-ps
+
+R
+ s
+p
+
+R
+ p
+s
+
+Full 
+TwinView
+
+0.999
+
+0.998
+
+0.941
+
+0.907
+
+0.924
+
+0.877
+
+0.250
+
+0.278
+
+Frozen encoder (no training)
+
+0.997
+
+0.000*
+
+0.935
+
+0.903
+
+0.310*
+
+0.404*
+
+0.040*
+
+0.041*
+
+Pair loss 
+ only
+
+0.990
+
+0.746*
+
+0.964*
+
+0.929
+
+0.889
+
+0.496*
+
+0.225*
+
+0.226*
+
+No firmware term 
+
+0.997
+
+0.979*
+
+0.936
+
+0.910
+
+0.910
+
+0.907
+
+0.199*
+
+0.220*
+
+No family term 
+
+0.999
+
+0.999
+
+0.939
+
+0.906
+
+0.894
+
+0.594*
+
+0.253
+
+0.272
+
+No 
+ pairs
+
+0.998
+
+0.998
+
+0.941
+
+0.935
+
+0.900
+
+0.915
+
+0.250
+
+0.284
+
+No 
+ pairs
+
+0.999
+
+0.998
+
+0.941
+
+0.929
+
+0.933
+
+0.882
+
+0.259
+
+0.283
+
+No false-negative mask
+
+0.999
+
+0.996
+
+0.946
+
+0.909
+
+0.911
+
+0.840*
+
+0.323*
+
+0.353*
+
+Hashed-token MLP encoder
+
+0.998
+
+0.999
+
+0.912
+
+0.840*
+
+0.880*
+
+0.749
+
+0.265*
+
+0.307*
+
+No view prefix
+
+0.999
+
+0.998
+
+0.949
+
+0.886
+
+0.926
+
+0.878
+
+0.251
+
+0.277
+
+Leaky (no masks)
+
+0.999
+
+0.997
+
+0.945
+
+0.937
+
+0.925
+
+0.842*
+
+0.637*
+
+0.634*
+
+More toolchain masks
+
+0.998
+
+0.997
+
+0.930
+
+0.905
+
+0.919
+
+0.852
+
+0.252
+
+0.270
+
+Network: header fields only
+
+0.999
+
+0.998
+
+0.942
+
+0.897
+
+0.930
+
+0.877
+
+0.254
+
+0.275
+
+Network: protocols only
+
+0.999
+
+0.996
+
+0.938
+
+0.647*
+
+0.645*
+
+0.605*
+
+0.041*
+
+0.059*
+
+Drop header
+
+0.999
+
+0.998
+
+0.934
+
+0.921
+
+0.936
+
+0.809*
+
+0.260
+
+0.278
+
+Drop strings
+
+0.999
+
+0.995
+
+0.939
+
+0.908
+
+0.907
+
+0.820*
+
+0.166*
+
+0.176*
+
+Drop imports
+
+0.999
+
+0.996
+
+0.919*
+
+0.915
+
+0.936
+
+0.833*
+
+0.246
+
+0.278
+
+Drop cross-ISA atoms
+
+0.999
+
+0.995
+
+0.844*
+
+0.889
+
+0.928
+
+0.794*
+
+0.242
+
+0.271
+
+Drop endpoints
+
+0.999
+
+0.997
+
+0.959
+
+0.842
+
+0.833*
+
+0.869
+
+0.230*
+
+0.272
+
+Drop protocol mix
+
+0.999
+
+0.998
+
+0.943
+
+0.905
+
+0.903
+
+0.891
+
+0.245
+
+0.274
+
+The masks remove the C2 shortcut and nothing else.
+
+The leaky model without masks has the same detection and in-view family values, but its retrieval rises from 0.25 to 0.64.
+Its pcap
+static transfer is lower (0.842 against 0.877): a model that matches C2 strings learns less family structure.
+More toolchain masks cost at most 0.025 on any task, so toolchain strings carry no task.
+
+The split matters.
+
+A random split of runs puts runs of one binary in train and test.
+It inflates retrieval from 0.250 to 0.400, 
+F-ps
+ from 0.877 to 0.940 and 
+F-pp
+ from 0.907 to 0.977.
+This is why we split by binary hash.
+
+Each loss term has a role.
+
+Without training, the cross-view tasks fail (R 0.04).
+With 
+ alone, 
+D-ps
+ falls to 0.746 and 
+F-ps
+ to 0.496: the pair loss links pairs but neither aligns the families nor separates firmware.
+
+ carries the cross-view family transfer (
+F-ps
+ 0.594 without it), and 
+ the pcap-only detection (
+D-ps
+ 0.979 without it).
+Without the false-negative mask, R rises to 0.32 but 
+F-ps
+ falls to 0.840: the model learns to separate runs of one campaign.
+The view prefix and the 
+ and 
+ pairs are not necessary on the 
+Random
+ split (differences within two seed SDs); we keep the planned recipe, because we do not choose on test data.
+A hashed bag-of-tokens MLP with the same loss loses 0.07 on 
+F-pp
+ and 0.13 on 
+F-ps
+, and a protocol-only network text loses 0.26–0.28 on every network and cross-view task.
+Fig. 
+13
+ shows each effect with its 95 % confidence interval.
+
+A forest plot with one panel per task; rows are methods, points are effect sizes with confidence bars.
+
+Figure 13
+. 
+The cross-view tasks separate the methods; in-view detection does not. Forest plot of effects on the 
+Random
+ test set. Each row is a baseline or an ablation; the marker is the difference to the full 
+TwinView
+ model and the bar its 95 % CI. Left of zero = worse than 
+TwinView
+. Arrows mark effects outside the panel: no shortcut masks 
+ (
+R
+ s
+p) and 
+ (
+R
+ p
+s); protocol-only network text 
+ (
+F-pp
+); frozen encoder + CCA 
+ and hand-made features + CCA 
+ (
+D-ss
+ F1).
+A forest plot with one panel per task; rows are methods, points are effect sizes with confidence bars.
+
+The tasks form two groups.
+
+Fig. 
+14
+ relates the tasks over all 58 models. Retrieval in the two directions moves as one (
+ 0.94), and retrieval moves with the cross-view family transfer (Fig. 
+14
+b). The in-view static family is almost independent of retrieval (
+ 0.17, Fig. 
+14
+c). Thus an in-view score cannot select a cross-view model, and our validation score includes both kinds of task (§
+B
+).
+
+Figure 14
+. 
+Retrieval and cross-view family transfer move together, but the static family does not depend on retrieval. (a) Spearman 
+ of the task metrics over the 58 models that we trained on the 
+Random
+ split (main seeds, ablations, group drops, mask variants and CCA baselines). (b), (c) One point per model, coloured by its kind; R is the mean MRR of both directions.
+A lower-triangle correlation heat map and two scatter plots of task metrics over trained models.
+
+7.2. 
+Fixed evasion edits
+
+Fig. 
+15
+ applies common edits without knowledge of the model.
+Padding, fragmentation, timing jitter and random noise packets change the network family by little.
+Dummy flows are the strongest network edit: 
+F-pp
+ falls from 0.902 to 0.861, 0.800 and 0.716 with 1, 5 and 20 flows.
+On the static side, stripping does not change detection (recall 0.9975 against 0.998).
+On 
+UPXPairs
+, UPX packing keeps a recall of 0.9996, and a packed binary and its unpacked copy have a cosine of 0.905. The two copies differ in the header, string and import atoms; the syscall atoms are the same, because the pipeline unpacks before the syscall bridge (Appendix 
+A
+).
+The OLLVM passes keep a recall of 0.987 on 
+SourceOLLVM
+ and 0.986–0.989 on the flattening and all-pass builds of 
+ObfSweep-O
+.
+The 
+ObfSweep-X
+ builds get 0.51–0.76, and the 
+ObfSweep-X
+ build without any pass also gets only 0.66.
+Thus most of this gap comes from the 
+ObfSweep-X
+ build itself (new ISAs, dynamic glibc PIE, a new compiler), not from the passes.
+The passes that both obfuscators share (bcf, sub, split) get 0.89–0.91 on 
+ObfSweep
+.
+
+A grid of small line charts, one per edit type, with the metric against the edit strength.
+
+Figure 15
+. 
+Common edits without model knowledge leave detection almost unchanged; dummy flows are the strongest network edit. Small multiples of fixed evasion edits. Each panel is one edit family; the dashed line is the clean value. Top: network edits, measured on 
+F-pp
+, 
+F-sp
+, R and the cosine to the clean embedding. Bottom: static edits, measured on malware recall and family agreement; bands: 
+1 SD over 5 seeds. UPX packing: 
+UPXPairs
+. OLLVM-style passes: 
+SourceOLLVM
+. IoT obfuscator passes: 
+ObfSweep
+; its “none” is the no-pass 
+ObfSweep-X
+ build, fla is 
+ObfSweep-O
+ only, bcf, sub and split pool both obfuscators, and all other passes are 
+ObfSweep-X
+ only.
+A grid of small line charts, one per edit type, with the metric against the edit strength.
+
+7.3. 
+Time drift and model updates
+
+We follow TESSERACT 
+(
+Pendlebury et al., 2019
+)
+.
+We cut the VirusTotal-known paired binaries into quarterly windows by first-submission date and fix the windows before any training.
+Six cuts run from 2017-03 to 2018-06. At each cut, a model trains on the binaries before the cut and is tested on the quarter that starts at the cut.
+We compare four update strategies, with 3 seeds each:
+
+no update
+ trains once at the first cut;
+
+head refit
+ keeps the encoder and refits the heads and the galleries at each cut;
+
+adapter fine-tune
+ continues the training of the previous adapter on the data before the cut (500 steps);
+
+full retrain
+ trains a new adapter from the base model at each cut.
+We report the area under time (AUT) over the six test windows (Table 
+7
+, Fig. 
+16
+).
+
+Line charts with confidence bands per retraining strategy over test windows, and a training-size curve.
+
+Figure 16
+. 
+An adapter fine-tune recovers most of the gain of a full retrain at a fraction of its cost. (a)–(d) Time drift per quarterly test window for the four update strategies (mean over 3 seeds, bands = 95 % 
+ interval). (e) Training-set size on the 
+Random
+ split (1 seed per fraction; 100 % = 5 seeds). (f) AUT against GPU hours: adapter fine-tune is close to full retrain at 39 % of its cost.
+Line charts with confidence bands per retraining strategy over test windows, and a training-size curve.
+
+Detection does not drift (recall at 1 % FPR 0.987–0.992 for all strategies).
+Family and retrieval drift as new campaigns appear: without updates, the AUT of 
+F-ss
+ is 0.215, against an F1 of 0.941 when train and test come from the same period.
+A head refit raises it to 0.350 at 5.5 GPU-hours; the adapter fine-tune reaches 0.408 and the full retrain 0.424, with overlapping intervals.
+The fine-tune also gives most of the retrieval gain (0.095 against 0.100) at 39 % of the GPU-hours of the full retrain.
+This gives a simple rule for a security operations team: refit the heads every quarter, and fine-tune the adapter when the family F1 of the newest window falls.
+With one 35 MB adapter per window, an analyst can re-embed old samples in the view of a past period.
+
+Table 7
+. 
+Time drift: AUT over six quarterly test windows (3 seeds, mean 
+ SD). Higher is better.
+
+Metric
+
+No update
+
+Head refit
+
+Adapter fine-tune
+
+Full retrain
+
+D-ss
+ recall@1%FPR
+
+0.988
+.008
+
+0.991
+.007
+
+0.992
+.004
+
+0.987
+.005
+
+F-ss
+
+0.215
+.058
+
+0.350
+.053
+
+0.408
+.044
+
+0.424
+.025
+
+F-ps
+
+0.125
+.065
+
+0.213
+.058
+
+0.276
+.027
+
+0.271
+.009
+
+F-pp
+
+0.055
+.000
+
+0.213
+.005
+
+0.194
+.017
+
+0.202
+.011
+
+R
+
+0.058
+.003
+
+0.074
+.003
+
+0.095
+.003
+
+0.100
+.002
+
+GPU-hours
+
+13.4
+
+5.5
+
+36.9
+
+95.2
+
+7.4. 
+A white-box adaptive attacker
+
+Attacks.
+
+The attacker of §
+2.2
+ edits the atoms of its binary; the pipeline then renders and embeds the edited atoms exactly as in training.
+The cost of an attack is the number of tokens that it adds to the static text. An item can have 1 or 40 tokens, so an item count would not be a fair cost.
+We test five static attacks and one network attack:
+
+add benign
+ adds benign strings, symbols and dead imports from the firmware training atoms;
+
+pad + add
+ is 
+add benign
+ after a padding step that crowds the string budget;
+
+add + header + strip
+ is 
+add benign
+ plus benign header values and a strip of the symbol table;
+
+random benign
+ adds random benign items (the baseline for the adaptive gain);
+
+gradient tokens
+ appends vocabulary tokens chosen by gradient (HotFlip-style; not feasible, a reference only);
+
+dummy flows
+ adds up to 50 dummy flows to a run.
+The attacks 
+add benign
+, 
+pad + add
+ and 
+add + header + strip
+ use the greedy search of Algorithm 
+2
+.
+The targets are 120 paired test binaries per seed, stratified by family; the attack keeps those that the model detects (about 118 per seed).
+
+Algorithm 2
+ 
+Greedy feasible attack (
+add benign
+; 
+pad + add
+ and 
+add + header + strip
+ add their first edits).
+
+Input:
+ 
+atoms 
+ of a detected binary; candidate pool 
+ (benign strings, symbols, imports); detector score 
+; threshold 
+; budget 
+ tokens
+
+1
+
+; 
+;
+
+2
+
+while
+ 
+ 
+and
+ 
+ 
+do
+
+  
+ 
+  
+
+3
+
+rank 
+ by the input-embedding gradient of 
+ along the tokens of 
+;
+
+  
+ 
+  
+
+4
+
+re-score the top 16 exactly: 
+;
+
+  
+ 
+  
+
+5
+
+; 
+; 
+;
+
+6
+
+return
+ 
+, success 
+;
+
+Results.
+
+Fig. 
+17
+ gives the attack success rate (ASR).
+The plain detector is not robust to this attacker.
+With 16 added tokens, about two to four benign strings, 
+add benign
+ evades 
+D-ss
+ for 31 % of the detected malware; with 256 tokens, for 56 %.
+The 
+add + header + strip
+ attack reaches 74 %. The success depends on the family (Fig. 
+17
+e): 
+add benign
+ evades 88 % of the mirai targets, 30 % of the gafgyt targets and none of the 15 tsunami targets. The median successful attack needs only 11 tokens for gafgyt and 14 for mirai, so the families differ in how many targets fall, not in how fast they fall.
+The greedy search needs a median of 15 tokens, against 59 for random items, so the adaptive gain is large at small budgets (0.31 against 0.04 at 16 tokens).
+The 
+gradient tokens
+ reference is weaker than the feasible attacks (0.33 at 256 tokens): single tokens pass through the render budget and move the score less than whole benign items.
+Most of the evasion transfers to the other seeds without knowledge of their weights (
+add benign
+ 0.45, 
+add + header + strip
+ 0.53).
+The family goal is harder: 
+add + header + strip
+ flips the family for 41 %, and the network attack 
+dummy flows
+ flips the family for 22 % of the attacked runs with 50 flows (random flows: 12 %).
+
+ASR curves by token budget for each attack and each defence.
+
+Figure 17
+. 
+Only the 
+monotone
+ and 
+group-max
+ defences hold the adaptive attacker near zero, and only 
+group-max
+ keeps a clean F1 above 0.99. (a) Evasion of the plain detector against the token budget (3 seeds, bands 
+1 SD). (b) 
+add benign
+ (solid) and 
+add + header + strip
+ (dashed) against each defence. (c) Family flip by dummy flows, greedy and random; dotted lines give the static attacks at 256 tokens. (d) Success rate per seed at 256 tokens (dot = seed, bar = mean). (e) Share of targets evaded after 
+ added tokens per family (plain detector, 
+add benign
+ solid, 
+add + header + strip
+ dashed).
+ASR curves by token budget for each attack and each defence.
+
+The edits are real.
+
+We repeat the string and symbol edits on copies of 89 binaries with 
+objcopy
+ and extract the atoms again with the normal static pipeline; no binary runs.
+The extractor finds all injected strings and 96.5 % of the injected symbols.
+The detection decision of the real edit equals the atom-level decision for all 89 binaries.
+
+Two causes.
+
+The analysis of the successful paths shows two causes.
+(1) 
+D-ss
+ scores one mean-pooled embedding of the whole text, so benign items pull the mean towards the benign region.
+(2) The shared render budget lets added items push real items out of the text.
+Training with random benign-item injection (
+injection training
+) removes cause (2): the padding attack 
+pad + add
+ falls from 0.48 to 0.08 at no clean cost.
+It does not remove cause (1): 
+add benign
+ still succeeds for 51 % and 
+add + header + strip
+ for 66 %, although the attacker needs 2.5 times more tokens.
+
+7.5. 
+A group-max defence with a search-free bound
+
+Both causes come from the mixing of all groups in one embedding.
+We therefore score each atom group alone.
+Let 
+ have groups six groups 
+ (header, strings, imports, and the syscall, constant and string-shape atoms), and let 
+ be the text of group 
+ rendered alone with its full budget.
+One logistic head 
+ scores every group embedding, and the unit score is
+
+(3)
+
+Added benign items can only change the groups that the attacker can edit (strings, imports and syscalls for add-only edits).
+They cannot dilute a group that they do not touch, and they cannot push a group out of the text.
+This gives a bound without any search.
+If a group that the attacker cannot edit already scores above the threshold, no add-only edit can evade 
+group-max
+.
+The share of detected malware without such a group is an upper bound on the ASR of every add-only attacker.
+With strip and header edits, the attacker also controls the header and can remove the imports, and the bound grows accordingly.
+
+We compare 
+group-max
+ with three other defences.
+The 
+monotone
+ detector is a strictly monotone item detector 
+(
+Íncer Romeo et al., 2018
+; 
+Fleshman et al., 2018
+)
+. It scores each item alone and combines the scores with non-negative weights, so no added item can lower the score (
+ random checks, 0 violations).
+The 
+capped rendering
+ defence renders with fixed per-group caps and a rarity order.
+The combinations 
+monotone
+  + 
+capped rendering
+ and 
+D-ss
+ 
+monotone
+ combine a detector with the monotone floor.
+In every test, the attacker knows the defence and its threshold and scores every edit through it. Against 
+group-max
+, it also ranks the candidates by the gradient of the group head on its best editable group.
+
+Table 8
+. 
+Defences: clean cost (
+Random
+ test, malware vs firmware) and white-box ASR at 64 / 256 added tokens. The attacker knows the defence. 3 seeds. Bound = search-free upper bound on the ASR of any attacker of that class.
+
+Defence
+
+Clean
+
+ASR, tokens added
+
+ 
+
+Bound
+
+add-only / +strip
+
+F1
+
+AUROC
+
+FPR
+
+ 
+
+add benign
+
+64 / 256
+
+ 
+
+add + header + strip
+
+64 / 256
+
+ 
+
+random
+
+256
+
+None (
+D-ss
+)
+
+0.999
+.001
+
+1.000
+
+0.001
+
+0.478 / 0.559
+
+0.593 / 0.739
+
+0.453
+
+–
+
+injection training
+
+0.999
+.001
+
+1.000
+
+0.001
+
+0.318 / 0.506
+
+0.373 / 0.657
+
+–
+
+–
+
+capped rendering
+
+0.999
+.000
+
+1.000
+
+0.002
+
+0.558 / 0.633
+
+0.758 / 0.844
+
+0.486
+
+–
+
+monotone
+  + 
+capped rendering
+
+0.997
+.001
+
+1.000
+
+0.006
+
+0.436 / 0.439
+
+0.494 / 0.503
+
+0.419
+
+–
+
+D-ss
+ or 
+monotone
+
+0.998
+.001
+
+1.000
+
+0.005
+
+0.396 / 0.424
+
+0.458 / 0.494
+
+0.391
+
+–
+
+monotone
+
+0.835
+.034
+
+0.862
+
+0.076
+
+0.000 / 0.000
+
+0.025 / 0.025
+
+0.000
+
+0 / –
+
+group-max
+ (ours)
+
+0.993
+.004
+
+0.999
+
+0.010
+
+0.009 / 0.020
+
+0.020 / 0.057
+
+0.000
+
+0.096
+.013
+ / 0.167
+.047
+
+Results.
+
+The 
+group-max
+ detector keeps the clean detector almost unchanged (F1 0.993, FPR 0.010). At 256 tokens, it lowers the ASR from 0.56 to 0.02 for 
+add benign
+ and from 0.74 to 0.06 for 
+add + header + strip
+ (Table 
+8
+, Fig. 
+17
+d).
+The search-free bound limits any add-only attacker to 9.6 % of the detected malware. An attacker who can also strip and edit the header gets at most 16.7 %. The observed values are far below these bounds.
+Fig. 
+18
+ shows why. Under the plain detector, the normalized score drop grows by 0.21 per doubling of the budget. Under 
+group-max
+, it grows by 0.02, because a benign item can lower only the score of its own group.
+The strict monotone detector 
+monotone
+ gives an ASR of 0 for add-only attacks, but its clean F1 is 0.835, because single items of malware also occur in firmware.
+The 
+capped rendering
+ defence alone makes the attack easier (
+add + header + strip
+ 0.84): fixed caps make the rarity order predictable.
+The OR combinations keep the clean values and remove only a quarter to a third of the evasions.
+All defended decisions hold in the problem space (89 of 89 edited binary copies agree for every defence).
+
+Finding 6.
+ The results do not rest on known shortcuts, and detection resists fixed edits and drift. A white-box attacker evades the plain detector, but the group-max detector closes most of this gap at a sm
