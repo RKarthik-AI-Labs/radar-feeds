@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-18 (IST)
 
-Generated 2026-12-18 06:41 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 32 new topic matches · 16 other new cs.IR · 108 seen in earlier runs.
+Generated 2026-12-18 07:05 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 32 new topic matches · 16 other new cs.IR · 107 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (32), highest score first
@@ -328,7 +328,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - TriLoupe: A Self-Evolving Multimodal Reasoning Agent for Hierarchical Taxonomic Identification and Discovery — https://arxiv.org/abs/2612.29210
 - On Post-Hoc Dimensionality Reduction of Text Embeddings — https://arxiv.org/abs/2612.29450
 
-## Already listed on an earlier day, still inside the look-back window (108)
+## Already listed on an earlier day, still inside the look-back window (107)
 - A Framework for Skill Gap Detection and Training Recommendation Using Large Language Models and Reasoning — https://arxiv.org/abs/2612.24647 (score 12)
 - Retrieval-Optimal is not Knowledge-Optimal: Disentangled Agentic Search with Confidence Shaping — https://arxiv.org/abs/2612.20834 (score 11)
 - CLAREX: Collaborative Legal Agent Retrieval via term Expansion and query reformulation over graph-based eXperiential memory — https://arxiv.org/abs/2612.25402 (score 11)
@@ -389,7 +389,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - SCAMBRIDGE: Bridging Language Models and Humans in Scam Detection through Psychological Techniques — https://arxiv.org/abs/2612.26774 (score 6)
 - Act to See: Evolving Articulated Memory for Vision-Language Manipulation — https://arxiv.org/abs/2612.27082 (score 6)
 - MOSAIC: Benchmarking Late-Bound Robotic Manipulation — https://arxiv.org/abs/2612.27226 (score 6)
-- Policy-Gated Verifiable Inference for GraphRAG — https://arxiv.org/abs/2612.20492 (score 5)
 - Query Likelihood, Three Decades Later — https://arxiv.org/abs/2612.25077 (score 5)
 - Beyond the Top-K: Iterative Retrieval Refinement Lets a Weak Retriever Identify Products — https://arxiv.org/abs/2612.26040 (score 5)
 - WebSearchActions: Harnessing Site Search Endpoints for Agentic and Federated Search — https://arxiv.org/abs/2612.26861 (score 5)
