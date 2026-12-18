@@ -1,0 +1,1251 @@
+SOFT-VLA: Vision-Language-Action Policy for Proprioception-free Soft Robot Control and Continual Manipulation
+https://arxiv.org/abs/2612.28667
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+SOFT-VLA: Vision-Language-Action Policy for Proprioception-free Soft Robot Control and Continual Manipulation
+
+Nilay Kushawaha
+
+Affiliation: 
+Mechanical Engineering Department, New York University Abu Dhabi, Abu Dhabi, UAE., 
+{nk4747, fa2656}@nyu.edu
+
+  
+
+Carlo Alessi
+
+Affiliation: 
+Humanoid Sensing and Perception, Istituto Italiano di Tecnologia, 16163 Genoa, Italy, 
+{carlo.alessi, lorenzo.natale}@iit.it
+
+  
+
+Satvik Sharma
+
+Affiliation: 
+Birla Institute of Technology and Sciences, 403726 Goa, India, 
+{ssatvik680}@gmail.com
+
+  
+
+Lorenzo Natale
+
+Affiliation: 
+Humanoid Sensing and Perception, Istituto Italiano di Tecnologia, 16163 Genoa, Italy, 
+{carlo.alessi, lorenzo.natale}@iit.it
+
+  
+
+Egidio Falotico
+
+Affiliation: 
+The BioRobotics Institute, Scuola Superiore Sant’Anna, Pontedera, Italy, 
+{egidio.falotico}@santannapisa.it
+
+  
+
+Fares Abu Dakka
+
+Affiliation: 
+Mechanical Engineering Department, New York University Abu Dhabi, Abu Dhabi, UAE., 
+{nk4747, fa2656}@nyu.edu
+
+Abstract
+
+Control and manipulation with soft robots remain challenging because their complex deformations are difficult to model, and mechanically transparent proprioceptive sensors are difficult to integrate. To address these challenges, we introduce SOFT-VLA, a compact multimodal policy that predicts sequences of pneumatic pressure changes from visual observations, task-specific goals, and previous pressure commands. The framework requires no proprioceptive feedback, physical markers, embedded sensors, or explicit robot model. We train and evaluate SOFT-VLA in MuJoCo using a two-module AM I-Support soft robotic arm with a gripper on two tasks: (i) visual trajectory tracking conditioned on future goal images, and (ii) continual pick-and-place conditioned on natural-language instructions. SOFT-VLA tracks six held-out shapes with a mean error of 1.60 mm and achieves 83.3% accuracy across the three-object pick-and-place task, retaining previously learned skills through demonstration replay. Across both tasks, SOFT-VLA outperforms Diffusion Policy and Robotics Diffusion Transformer, achieving lower tracking error and higher pick-and-place success with substantially less training time
+1
+1
+
+1
+
+          
+          
+          
+        The code and MuJoCo simulation environment can be found on our project page: https://soft-vla.github.io/
+.
+
+I 
+INTRODUCTION
+
+Soft continuum arms bend and extend through the deformation of compliant bodies, which makes them inherently safe around people and able to adapt to contact with their surroundings 
+[
+1
+]
+. However, these characteristics also introduce significant challenges in modeling and control. The response of soft actuators is highly nonlinear, often exhibiting redundant actuation and sensitivity to gravitational forces and fabrication variability, which makes developing accurate analytical models particularly difficult 
+[
+2
+]
+. Learning-based controllers 
+[
+3
+]
+ address this by learning the relation between actuation and motion from data, ranging from learned dynamic models to closed-loop policies trained with reinforcement learning 
+[
+4
+]
+.
+
+Fig. 1: 
+
+SOFT-VLA uses visual observations, task-specific goals, and previous pressure commands to control a soft robot without proprioceptive feedback. Evaluation covers trajectory tracking with future goal images and continual pick-and-place with natural-language instructions.
+
+Such controllers still require feedback on the state of the arm, and obtaining it is a central difficulty in soft robotics. Unlike rigid manipulators, soft arms have no joints to fit with encoders, and integrating sensors into their deformable bodies complicates fabrication. Feedback is therefore commonly obtained by attaching a marker to the tip and tracking it with an external system. This marker measures a single point 
+[
+5
+]
+. It reveals neither the shape of the rest of the arm nor the objects around it, and a controller driven by it can only move the tip toward a target that must be specified separately. A camera, in contrast, observes the entire arm together with its workspace. A controller that acts directly on camera images can use the full visible configuration of the arm as feedback and relate it to the objects it has to manipulate, without markers or embedded sensors.
+
+Vision-language-action (VLA) models provide exactly this mapping. They translate camera images and natural-language instructions directly into robot actions and have shown broad generalization across tasks and scenes on rigid manipulators 
+[
+6
+, 
+7
+, 
+8
+]
+. For a soft arm, a VLA can generate actuator commands from what the camera sees and from what the user requests, without an explicit estimate of the arm’s state. Applying VLAs to soft robots has only recently been explored, and large pretrained models require targeted fine-tuning to bridge the gap between rigid and soft embodiments 
+[
+9
+]
+.
+
+Language conditioning also allows the skills of such a robot to be extended over time. Incremental, or continual learning 
+[
+10
+]
+ refers to acquiring new tasks sequentially while retaining the ones already learned, and it has been studied as lifelong learning for robot manipulation 
+[
+11
+]
+. For a VLA, a new task is specified by a new instruction and taught through new demonstrations, without changing the sensors or redesigning the controller. A soft arm deployed in a home or a laboratory will encounter tasks that were absent from its original training, so this ability is of practical importance. Retraining on all past data for each new task is costly, whereas training only on the new demonstrations overwrites earlier skills, a phenomenon known as 
+catastrophic forgetting
+ 
+[
+12
+]
+.
+
+In this paper, we present SOFT-VLA (Fig. 
+1
+), a compact multimodal policy that predicts sequences of pneumatic pressure changes from visual observations, task-specific goals, and previous pressure commands. We address the reliance on reliable soft proprioceptive sensors with a control framework that operates without proprioceptive feedback, physical markers, embedded sensors, or an explicit robot model. To develop and evaluate the approach in a controlled scenario, we built a MuJoCo simulator of a two-module AM I-Support soft robotic arm equipped with a soft gripper with three pneumatic fingers. We train and evaluate SOFT-VLA in simulation on two tasks: (i) visual trajectory tracking conditioning the policy on future goal images, and (ii) continual pick-and-place of objects conditioning the policy on natural-language instructions. For the pick-and-place task, we train the policy with a rehearsal mechanism 
+[
+13
+]
+ that replays a small set of earlier demonstrations to mitigate 
+catastrophic forgetting
+. On both tasks, we compare SOFT-VLA with two state-of-the-art baselines: Diffusion Policy (DP) 
+[
+14
+]
+ and Robotics Diffusion Transformer (RDT) 
+[
+15
+]
+. In summary, the contributions of this paper are:
+
+•
+
+SOFT-VLA, a compact multimodal policy that controls a soft robot leveraging visual observations, task instructions expressed as language or images, and feedback pressure commands, without measured proprioception.
+
+•
+
+A MuJoCo simulator of a two-module pneumatic AM I-Support robotic arm with a soft gripper.
+
+•
+
+An evaluation in simulation on trajectory tracking and on incremental pick-and-place experiments, including a comparison with DP and RDT and an ablation study of the components of SOFT-VLA.
+
+II 
+Related Work
+
+II-A
+ 
+Vision-language-action models and Visuomotor Policies
+
+Vision-language-action (VLA) models integrate visual observations and natural-language instructions to generate robot actions. RT-1 introduced large-scale transformer policies, while RT-2 demonstrated the transfer of web-scale vision-language knowledge to robotic control 
+[
+16
+, 
+6
+]
+. OpenVLA introduced an open-source 7B-parameter VLA 
+[
+7
+]
+, OpenVLA-OFT improved fine-tuning through parallel decoding and action chunking 
+[
+17
+]
+, and 
+ generates continuous actions using flow matching 
+[
+8
+]
+. Among visuomotor approaches, Diffusion Policy (DP) models multimodal action distributions through conditional denoising 
+[
+14
+]
+, while RDT-1B extends diffusion-based control to a language-conditioned 1.2B-parameter foundation model 
+[
+15
+]
+. Action chunking further mitigates compounding errors in imitation learning 
+[
+18
+]
+. Most of these approaches primarily target rigid manipulators and rely on joint-level proprioceptive feedback.
+
+II-B
+ 
+Learning-based control of soft continuum arms
+
+Soft continuum arms deform continuously, are underactuated, and respond nonlinearly to their actuators, which makes accurate analytical models difficult to obtain 
+[
+1
+, 
+2
+]
+. Data-driven controllers address this by learning the relation between actuation and motion directly. Thuruthel 
+et al.
+ learned forward dynamic models for open-loop predictive control 
+[
+19
+]
+ and derived closed-loop policies through model-based reinforcement learning 
+[
+4
+]
+, and Centurelli 
+et al.
+ trained a closed-loop dynamic controller for a soft manipulator with deep reinforcement learning 
+[
+20
+]
+. Imitation learning has also proven sample-efficient for soft arms 
+[
+21
+]
+, and physics-based models, such as the Cosserat-rod model of the I-Support module, support simulation and controller design 
+[
+22
+]
+. These methods operate on low-level state such as the tip position and do not interpret visual scenes or language instructions.
+
+II-C
+ 
+Vision-language control of soft robots
+
+The application of VLA models to soft robots has only recently been explored. ManiSoft introduced a simulated benchmark for vision-language manipulation with a torque-driven soft continuum arm and showed that Diffusion Policy, RDT-1B, and OpenVLA-OFT, trained without proprioception, reach at most about 32% average success in clean scenes and far less under scene randomization 
+[
+23
+]
+. Su 
+et al.
+ fine-tuned OpenVLA-OFT and 
+ on a physical soft continuum manipulator and found fine-tuning necessary to close the embodiment gap 
+[
+9
+]
+, while SWIM combined a diffusion action head with visual soft proprioception for a planar tendon-driven robot 
+[
+24
+]
+. Following ManiSoft, we use Diffusion Policy and RDT as baselines. Unlike these works, SOFT-VLA controls a multi-module pneumatic arm directly through chamber pressures and is a compact model trained on task demonstrations, without large-scale robot pretraining.
+In addition, we employ visual observations from a in-hand camera integrated in the soft gripper palm, inspired by visuomotor robotic grasping with anthropomorphic robotic hands 
+[
+25
+]
+.
+
+Fig. 2: 
+Overview of the SOFT-VLA architecture for trajectory tracking and instruction-conditioned pick-and-place.
+
+III 
+Methodology
+
+III-A
+ 
+Simulation and Modeling
+
+AM I-Support Module and Pressure-to-Deformation Model:
+
+The AM I-Support is a soft continuum robotic arm that can bend and stretch through the inflation of three longitudinal pneumatic chambers, placed 120
+∘
+ apart around the cross-section. The robot was modeled as a Cosserat rod and calibrated an individual strain gain for each chamber to account for fabrication variability 
+[
+22
+]
+. Our simulated arm stacks two such modules, giving six independently commanded chamber pressures in the range of 0–3 bar. Building on this model, the pressure 
+ of chamber 
+ is mapped to an axial strain
+
+(1)
+
+where 
+ is the calibrated strain gain of the chamber, 
+ MPa is Young’s modulus, and 
+ and 
+ are the chamber and wall cross-sectional areas. Under a constant-curvature approximation, the mean strain sets the extension of a module and the strain differences set its bending,
+
+(2)
+
+where 
+ mm is the nominal actuator length, 
+ mm and 
+ are the radial offset and angular position of chamber 
+, and 
+ and 
+ are the second moments of area of the cross-section. The curvatures 
+ and 
+ describe the bending of the module about the two orthogonal axes of its cross-section, so together they set both the direction and the amount of bending. Since the two modules form a serial chain, their deformations combine to determine the end-effector pose.
+
+MuJoCo Simulation Environment:
+
+In MuJoCo, we model the AM I-Support robot as a chain of short rigid sections that together approximate the continuous backbone. Each robot module consists of five sections, and each section is connected to the next by two virtual revolute joints for bending and one virtual prismatic joint for extension. The extension 
+ and the curvatures 
+ and 
+ computed from (
+2
+) are distributed evenly over the five sections of a module and converted into joint targets, which position actuators then track. Each of the five sections of a module receives the joint targets 
+ and 
+ for its two bending hinges and 
+ for its prismatic joint, where 
+ is the section length. The chamber pressures are therefore the only control inputs of the robotic arm, as on the physical robot, and the large overall deformation emerges from the accumulation of the section motions. Gravity acts on the whole chain, and the dynamics are integrated with a timestep of 0.2 ms.
+
+A pneumatic soft gripper is attached to the tip of the soft robotic arm, with three fingers placed 120
+∘
+ apart. We model each finger as four links chained by hinges. A single gripper pressure shared by all three fingers sets the hinge targets so that the fingers curl inward like a PneuNet actuator. The gripper pressure ranges from 0 bar (fully open) to 1 bar (fully closed). When a finger touches an object, MuJoCo resolves the contact and the finger stops against the surface, so grasps emerge from the physical interaction between the fingers and the object.
+
+For the pick-and-place task, the simulated robot environment also includes a table, the objects to be manipulated, a bowl recessed into the tabletop, and the cameras that provide the visual observations.
+
+Because the mapping from six arm pressures to the 3D robot tip position is redundant, we generate task demonstrations using a scripted expert. The expert estimates a finite-difference pressure-to-tip Jacobian and computes damped least-norm pressure updates, which distribute motion across both modules while avoiding large pressure changes.
+
+III-B
+ 
+VLA Control
+
+SOFT-VLA maps camera images and the most recent pressure command, together with language instructions (in pick-and-place), to the next arm and gripper pressures. It is trained by behavior cloning on demonstrations that the expert controllers generate in the simulator described above. At each control step, the policy predicts changes in pressure relative to the previous command. For trajectory tracking, additional goal images representing the desired future arm configurations are provided as visual references. This unified architecture enables SOFT-VLA to perform both visually guided trajectory tracking and language-conditioned object manipulation without relying on proprioceptive feedback.
+
+Vision Encoder:
+
+We extract visual features using a pretrained ResNet-18 backbone initialized with ImageNet weights, followed by a linear projection layer to a 256D embedding. Images are rendered with a 
+ pixel resolution. The two control tasks have a different camera configuration:
+
+•
+
+Pick-and-place: an external camera captures an oblique view of the workspace, while an 
+in-hand
+ camera mounted on the gripper palm provides a close-up view of the target object along the tool axis during grasping.
+
+•
+
+Trajectory tracking: two external cameras are positioned approximately 
+ apart to capture complementary views of the lower part of the soft robotic arm, allowing the policy to infer its configuration from visual observations.
+
+We concatenate images from all camera views along the channel dimension and process them in a single forward pass. We normalize each channel using the corresponding ImageNet RGB mean and standard deviation. To accommodate the additional channels while preserving the pretrained representations, the initial convolutional layer is expanded by replicating its RGB filters across the temporal and camera groups and scaling them by the number of groups. This preserves the original convolutional response when identical frames are provided.
+For pick-and-place, the policy receives the current frame and two historical frames captured 0.20 s and 0.40 s earlier, for each camera, resulting in 
+ input channels. These historical observations provide temporal information about the arm’s recent motion.
+For trajectory tracking, the policy receives the current frame and three future goal frames from each camera, producing 
+ channels that provide visual references for the desired trajectory.
+The ResNet-18 backbone remains trainable and is fine-tuned jointly with the policy to adapt its visual representations to the soft robot.
+
+Language Encoder:
+
+We provide natural-language instructions for the pick-and-place task to specify the target object, for example, “
+pick up the {object} and drop it into the bowl.
+”. Paraphrased sentence templates are shared across objects, so the object description is the cue to identify the target rather than the sentence structure. We encode instructions using the pretrained MiniLM-L6-v2 sentence encoder 
+[
+26
+]
+, which has six Transformer layers and produces 384D contextual token representations. We keep MiniLM frozen to maintain language representations consistent throughout the continual learning stages, that is, as new instructions are introduced for new objects. Two representations are derived from MiniLM output. Masked mean pooling over the tokens is an L2-normalized sentence vector, which a trainable adapter consisting of a fully connected layer maps to a 256D sentence code. In parallel, a second adapter maps the contextual outputs of up to 24 tokens to 256D word features.
+
+Language and Vision Conditioning:
+
+Fig. 
+2
+ shows how the instruction conditions the visual features in pick-and-place. The sentence code from the language adapters drives a spatial attention module that operates on the ResNet-18 feature maps, in which each spatial cell describes one region of the image. The sentence code forms a query that is compared with every cell, and the resulting softmax weights 
+ pool the cell features 
+ into a single vector 
+. Cells that contain the named object therefore receive large weights, whereas global average pooling would weight all cells equally and discard where the object lies. The attention is applied to two stages of the backbone specifically, a finer map whose cells can separate neighboring objects and a coarser map whose cells carry more semantic features, and the attended vectors are combined with the average of the coarser map, which summarizes the whole scene. The cells of both maps are also passed as tokens to a two-layer multimodal Transformer with four attention heads, where they interact with the word features, the sentence code, and the pressure state. The resulting visual representation is fused with the language and state features into a 768D latent for action prediction.
+
+Action Feedback:
+
+At each control step, the policy receives the most recently commanded pressure vector as its action feedback. It contains the six arm-chamber pressures and the shared gripper pressure. These are command values, not sensor measurements: the policy receives neither the MuJoCo joint state nor the true end-effector position due to the lack of standard proprioceptive sensors for soft robotic arms. The pressure vector is standardized using statistics from the training demonstrations and encoded by an MLP into a 256D state feature. This feature is fused with the visual features and, for pick-and-place, the language features. As shown in Fig. 
+2
+, the resulting representation is 512D for trajectory tracking and 768D for pick-and-place; four residual MLP blocks process it to predict the action sequence. Providing the previous command helps the policy interpret an image in the context of the actuation that produced it, including when similar images occur at different stages of a motion.
+
+The action head predicts a sequence of ten 7D pressure-change vectors. We accumulate the predicted pressure changes with the pressure commands of the previous step to form the current pressure commands. The policy is executed in a receding-horizon loop at 20 Hz. The controller applies the first five pressures, subject to pressure bounds and rate limits, then captures new images and queries the policy again with the most recently applied command as feedback. In trajectory tracking, the gripper is held closed, and the policy controls the six arm pressures, whereas in pick-and-place it controls all seven channels.
+
+Continual Learning with Demonstration Replay:
+
+In pick-and-place, SOFT-VLA learns the tasks sequentially, one object per stage, in the order 
+blue cube
+ 
+ 
+red apple
+ 
+ 
+silver can
+. At stage 
+, the policy is initialized from the checkpoint of stage 
+ and trained on the demonstrations of the new object. The model receives no stage or task index, so the task is identified only through the language and vision observations. To address 
+catastrophic forgetting
+, we combine this sequential training with the replay of earlier demonstrations 
+[
+13
+]
+. After each stage, up to 2,000 successful image-command samples of the completed task are stored in a replay buffer. In the following stages, every training mini-batch combines 64 samples of the new task with 32 replay samples drawn uniformly from all completed tasks, and the replay samples pass through the full network with fresh data augmentation, in the same way as the new samples. The training objective is
+
+(3)
+
+where 
+ is a behavior cloning loss computed as the mean-squared error between the predicted and demonstrated sequences of ten pressure changes. The auxiliary grounding loss, 
+, measures the mean-squared error between the object position predicted by the grounding head and its ground-truth position, encouraging the network to learn spatial representations associated with the language-specified target. Its contribution is weighted by 
+. The replay terms are omitted in the first stage. MiniLM remains frozen, whereas the language adapters, the vision encoder, the state encoder, the fusion layers, and the action head are updated at every stage. The vocabulary, the model dimensions, and the normalization statistics of the pressures and actions are fixed before the first stage, so an instruction or a replay sample keeps the same representation and scale throughout training. For a fair and consistent evaluation, the benchmark methods, DP and RDT, follow the same sequential training and evaluation protocol as the proposed SOFT-VLA framework.
+
+Fig. 3: 
+SOFT-VLA tracks six held-out shapes more accurately than the benchmarks DP and RDT. (a) The simulated arm traces the heart-shaped reference. (b) Reference and end-effector paths for SOFT-VLA, DP, and RDT across all six shapes.
+
+IV 
+Experiments & Evaluation
+
+We evaluate SOFT-VLA in simulation on two tasks performed with the two-module AM I-Support soft robotic arm. Following the benchmarking protocol of ManiSoft 
+[
+23
+]
+, we compare SOFT-VLA with two state-of-the-art policies:
+
+•
+
+Diffusion Policy (DP) 
+[
+14
+]
+ uses a convolutional U-Net that denoises a 16-step action sequence over 100 diffusion steps, with a separate ResNet-18 encoder for each camera image. Since DP has no language input, the instruction in pick-and-place is encoded by a frozen BERT model and added to its conditioning, as in ManiSoft.
+
+•
+
+Robotics Diffusion Transformer (RDT) 
+[
+15
+]
+ is a diffusion transformer that predicts a 64-step action sequence using frozen SigLIP and T5-XXL encoders for vision and language.
+
+Both baselines keep the architectures and training settings of their original implementations and are trained on the same task demonstrations and data splits as SOFT-VLA. The trainable parameter counts for trajectory tracking and pick-and-place, respectively, are 16.0 M and 18.5 M for SOFT-VLA; 616.5 M and 373.3 M for DP; and 1.23 B for RDT in both tasks. All models were trained on an AMD Ryzen 9 server with an NVIDIA RTX PRO 5000 Blackwell GPU with 48 GB of memory.
+
+IV-A
+ 
+Trajectory Tracking Experiment
+
+Expert Trajectory Demonstrations:
+ We collected 200 expert trajectories, each defined by a cubic spline through four to seven random waypoints within a radial extent of 70 mm and heights of 375–414 mm and traced at 30 mm/s. Each demonstration comprised a 1.5 s approach followed by 12 s of tracking. To keep the evaluation shapes unseen, we removed candidate paths from the training data that resembled any of them under translation, scaling, rotation, or reflection. A Jacobian-based expert followed each path with the gripper held closed. To expose the policy to corrective motions, we varied the initial pressure within 
+ bar and added Gaussian noise with a standard deviation of 0.004 bar to the six arm commands at each step. All 200 trajectories had a mean tracking error below the acceptance threshold of 5 mm and were retained. We recorded visual observations and pressure commands at 20 Hz, collecting 270 samples per trajectory and 54,000 total samples.
+
+Policy Training:
+ We trained the policy by behavior cloning to predict a sequence of future 6D pressure changes. Each training sample paired the current images of both external cameras with three goal images per camera, taken 0.25 s, 0.50 s, and 0.75 s later in the same demonstration, so that the goal images cover and slightly exceed the 0.5 s horizon of the predicted action chunk. We split the demonstrated trajectories into 160 for training, 20 for validation, and 20 for testing, which prevents consecutive frames of one motion from appearing in different subsets. We applied photometric augmentation to the images. We also added Gaussian noise with a standard deviation of 0.01 bar to the previous-command input to make the policy robust to deviations from the demonstrated commands. The network was optimized with AdamW using a batch size of 64, a learning rate of 
+, and a weight decay of 
+, and training converged within 35 epochs. To account for the variability of training, three models were trained independently with different random initializations and data splits.
+
+Policy Evaluation on Held-out Shapes:
+ We evaluated the trained policies in closed loop on six held-out shapes: circle, ellipse, rectangle, heart, lemniscate, and S-shaped curve. Each shape lay in a horizontal plane at a height of 395 mm, with a maximum radial extent of 45 or 50 mm and was traced at the same speed as the demonstrations. During evaluation, the policy receives the current visual observations online, while the goal images are retrieved from trajectories previously recorded using the Jacobian-based heuristic expert. Goal images were selected according to the elapsed time, ensuring the reference trajectory advanced independently of the policy’s tracking performance. The tracking error is the 3D Euclidean distance between the reference point and the end effector, defined as the point where the closed fingertips meet, averaged over the tracking portion of the run. Because the reference is indexed by time, this error captures both spatial deviation and tracking delay. We report its mean and standard deviation over the three trained models, and the overall error averages the six shapes for each model.
+
+TABLE I: 
+SOFT-VLA requires the least training time and achieves the lowest mean tracking error across the six held-out shapes and the highest continual pick-and-place accuracy.
+
+Algorithm
+
+Trajectory tracking
+
+Pick-and-place
+
+Training
+
+time/seed
+
+ 
+
+Error
+
+(mm)
+
+ 
+
+Training
+
+time/seed
+
+ 
+
+Accuracy
+
+(%)
+
+ 
+
+SOFT-VLA
+
+12 min
+
+1.60 
+ 0.18
+
+23 min
+
+83.3 
+ 4.2
+
+RDT 
+[
+15
+]
+
+28 hr 2 min
+
+6.46 
+ 1.03
+
+87 hr 33 min
+
+50.0 
+ 5.7
+
+DP 
+[
+14
+]
+
+12 hr 26 min
+
+2.80 
+ 0.28
+
+14 hr 14 min
+
+67.7 
+ 6.2
+
+Fig. 4: 
+Continual pick-and-place with (a) one closed-loop episode of the final model and (b) the success rate on each task after each training stage, averaged over three seeds.
+
+Trajectory Tracking Results:
+
+Fig. 
+3
+a shows the soft robotic arm tracking a heart-shaped trajectory. The SOFT-VLA policy follows the reference trajectory leveraging visual observations, goal frames, and action feedback while the soft arm bends and extends continuously. Fig. 
+3
+b compares the reference trajectory and the trajectories tracked by SOFT-VLA, DP, and RDT for all six held-out shapes. SOFT-VLA follows the reference paths smoothly across all six held-out shapes, while the baselines are more irregular. We attribute this difference to how the policies represent the action sequence. Both baselines predict absolute pressures and replan every eight steps. The newly sampled absolute action sequence can start at a different pressure compared to the latest applied command. Instead, SOFT-VLA predicts pressure changes relative to the latest command, which helps maintain continuity between successive action sequences. This suggests that for trajectory tracking, predicting relative actuation could be more effective than predicting absolute actuations.
+
+Quantitatively, SOFT-VLA achieves the lowest tracking error averaged over the six shapes (1.60 mm), compared with DP (2.80 mm) and RDT (6.46 mm), as reported in Table 
+I
+. SOFT-VLA achieves the lowest error on every shape: 1.48 mm for the heart, 1.60 mm for the ellipse and rectangle, 1.50 mm for the circle, 1.56 mm for the S-shape, and 1.87 mm for the lemniscate. DP shows the same tendency, with its largest errors on the lemniscate and the rectangle, where the path changes direction sharply. RDT deviates from all shapes by several millimetres and often drifts away from the reference along longer segments.
+In addition, SOFT-VLA is substantially more compact than the baselines, which have significantly more trainable parameters and use iterative denoising, both of which contribute to greater training cost. SOFT-VLA has the shortest training time per seed: 12 min, compared with 12 h 26 min for DP and 28 h 2 min for RDT on the same hardware.
+
+Fig. 5: 
+A successful SOFT-VLA pick-and-place of the 
+blue cube
+ object, showing (a) the end-effector path, (b) the heights of the end-effector, fingertips, and object, and (c) the commanded pressures.
+
+IV-B
+ 
+Incremental Pick-and-Place Experiment
+
+Expert Pick-and-place Demonstrations:
+
+In the pick-and-place task, the soft robot picks the object named in the instruction and drops it into a bowl placed on a table. The objects are a 
+blue cube
+, a 
+red apple
+, and a 
+silver can
+. All three objects are on the table in every episode. A scripted expert generates the pick-and-place demonstrations by guiding the gripper through the approach, grasp, transport, and release phases. In each demonstration, the initial positions of the objects and the bowl vary within the reachable robot workspace. The scripted expert attempted 170 demonstrations per object. We retained task demonstrations in which the target object was delivered into the bowl, obtaining 163 
+blue cube
+, 164 
+red apple
+, and 170 
+silver can
+ demonstrations. Each demonstration lasted 19 s and was recorded at 20 Hz, providing 380 image pairs from external and in-hand views, with a total of 188,860 samples. The initial pressure variation and the command noise had the same magnitude as in trajectory tracking.
+
+Continual Policy Training:
+
+Each training sample paired the current images of both camera views with images taken 0.20 and 0.40 s earlier, the previous pressure command, and a language instruction. To expose the policy to language variations of the same request, for every sample, we randomly selected a language instruction from a set of four paraphrased sentences, such as “
+grasp the {object} and place it in the bowl
+” or “
+put the {object} into the bowl
+”. We split the dataset by complete episode into approximately 80% for training, 10% for validation, and 10% for testing. We applied photometric augmentation and Gaussian noise of 0.01 bar to the previous-command input as in trajectory tracking. The first continual learning stage lasted 45 epochs, whereas each subsequent stage lasted 20 epochs. We trained the policy with AdamW using a learning rate of 
+ and a weight decay of 
+. Three models were trained independently with different random initializations and data splits.
+
+Policy Evaluation on Unseen Tabletop Layouts:
+
+We evaluated the trained policy in a closed loop on 30 unseen layouts, providing an instruction such as “
+pick up the {object} and drop it into the bowl
+”. The policy was given 22 s to complete the task. The manipulation task was successful if the named object lay inside the bowl at the end of this interval, that is, within the 45 mm radius of its mouth and below its rim. All pick-and-place results follow a sequential protocol in which the policy obtained after each continual learning stage receives, within one episode, the instructions of all objects learned so far. Let 
+ be the percentage success on task 
+ after stage 
+, we summarize the final accuracy ACC and the forgetting F as
+
+(4)
+
+Here, 
+ is the mean decrease in the success of the two earlier tasks between the stage in which they were learned and the final stage, in percentage points, so that negative values indicate improvement.
+
+Pick-and-place Results:
+
+Having shown that SOFT-VLA can reproduce visually specified motions, we now turn to object manipulation under an incremental learning setting.
+
+Fig. 
+4
+a shows a closed-loop episode with the final policy. The instructions request the 
+blue cube
+, 
+red apple
+, and 
+silver can
+ in sequence. For each instruction, the arm reaches for the named object, grasps it, carries it over the bowl, and releases it inside, while the other objects remain on the table. The continual-learning matrix shown in Fig. 
+4
+b reports the success rate on each task after each training stage. At each stage, the policy receives, within one episode, instructions for all objects learned so far; cells above the diagonal are therefore empty because those objects have not yet been introduced. The diagonal entries show the success rates immediately after learning each task: 93.3% for the 
+blue cube
+, 72.2% for the 
+red apple
+, and 84.4% for the 
+silver can
+. After learning the 
+red apple
+, success on the 
+blue cube
+ falls from 93.3% to 85.6%, indicating some forgetting. However, after learning the 
+silver can
+, success on both earlier tasks increases: to 87.8% for the cube and 77.8% for the apple. This indicates positive backward transfer, although cube performance remains below its initial level. Averaged across all three tasks, the final policy achieves an accuracy (ACC) of 83.3%.
+
+Fig. 
+5
+ examines the first instruction of this episode, the delivery of the 
+blue cube
+, in more detail. Fig. 
+5
+a shows the path of the end effector from above, which leads from the start position to the 
+blue cube
+ and then to the bowl, where the 
+blue cube
+ is released close to the bowl centre. Fig. 
+5
+b shows the heights of the end effector, the lowest fingertip, and the 
+blue cube
+ over time. The end effector descends until the open fingertips are just above the table, the 
+blue cube
+ leaves the table once the gripper has closed, and after the release it falls to the floor of the bowl. Fig. 
+5
+c shows the commanded pressures. The arm pressures rise together during the descent, which extends the arm, and diverge during the transport, which bends it toward the bowl, while the gripper pressure rises for the grasp and is decreased for the release.
+
+Table 
+I
+ compares SOFT-VLA with DP and RDT under the same protocol. SOFT-VLA achieves the highest pick-and-place accuracy, 83.3% on average, compared with 67.7% for DP and 50.0% for RDT. The lower performance of DP could be because it receives language instructions only as a global conditioning vector and lacks a mechanism to direct visual features toward the named object. RDT, in turn, was designed for large-scale pretraining and is trained here from scratch on fewer than 500 demonstrations. SOFT-VLA also requires the least training time per seed: 23 min, compared with 14 h 14 min for DP and 87 h 33 min for RDT. As in the trajectory tracking task, we attribute the higher computational cost of the baselines in part to their larger architectures and diffusion-based denoising procedures.
+
+V 
+Ablation Study
+
+Ablated models:
+ To assess the contribution of individual SOFT-VLA components to continual pick-and-place performance, we conducted a leave-one-out ablation study involving four architectural variants. In the first variant, spatial attention was removed by replacing the two language-conditioned attention pooling operations with uniform averaging of the corresponding feature maps. The second variant excluded the multimodal Transformer, retaining only the pooled visual features as the vision representation. In the third variant, the previous pressure command was removed from the network inputs, while action predictions remained expressed as pressure increments relative to the latest command. Finally, the fourth variant replaced the trainable language adapters with fixed random projections of equivalent dimensions, preventing updates to the language representations. All variants retained identical training data, replay buffers, grounding loss, and training schedules. The four ablated variants and the complete SOFT-VLA model were trained using three independent random seeds following the 
+blue cube
+ 
+ 
+red apple
+ 
+ 
+silver can
+ task sequence and evaluated under the same sequential protocol as the main experiments.
+
+TABLE II: 
+Leave-one-out ablation on continual pick-and-place. 
+
+Variant
+
+ACC (%) 
+
+SOFT-VLA (full model)
+
+82.6 
+ 4.5
+
+No Spatial Attention
+
+60.0 
+ 13.1
+
+No Multimodal Transformer
+
+79.6 
+ 1.9
+
+No Last Action
+
+56.3 
+ 8.7
+
+No Language Adapters
+
+60.0 
+ 17.3
+
+Ablation results:
+
+Table 
+II
+ shows that three of the four components are essential to the final performance. Removing spatial attention lowers ACC from 82.6% to 60.0%, which confirms that letting the instruction decide where to pool the visual features is central to identifying the named object. Freezing the language adapters causes the same decline to 60.0%, together with the largest spread across seeds, indicating that the general-purpose MiniLM features must be adapted to the scene before they can reliably guide the policy. Removing the last command reduces ACC to 56.3%, the lowest value in the table, showing that the policy relies on its own actuation history to complete the grasp and transport consistently. The multimodal Transformer has the smallest effect. Without it, ACC decreases only from 82.6% to 79.6%, a difference within the variation across seeds, which suggests that the attention pools already provide most of the grounding between language and vision.
+
+VI 
+Conclusion & Discussion
+
+This paper presented SOFT-VLA, a compact vision-language-action model that controls a pneumatic soft arm and gripper directly through chamber pressures, using camera images, the previous pressure command, and a language instruction as inputs. In simulation, the model tracked six unseen trajectories with a mean error of 1.60 mm and reached a success rate of 83.3% after learning three pick-and-place tasks in sequence. In both experiments, it outperformed Diffusion Policy and RDT while requiring minutes rather than hours of training. Replaying a small set of stored demonstrations limited the forgetting of earlier tasks, and the ablation study showed that the language-guided spatial attention, the trainable language adapters, and the previous pressure command contribute most to the performance. These findings demonstrate the potential of VLA models for direct vision-to-action control without requiring proprioceptive feedback or explicit robot state estimation, offering a promising approach for controlling soft robots.
+
+The present study is limited to simulation, a single robot, and three objects. In future work, we plan to conduct experiments on the physical arm to evaluate the effectiveness of the approach under real actuation and sensing conditions. We also plan to train the model on a large number of simulated soft robots with different morphologies and actuation principles, with the aim of obtaining a foundation model whose knowledge generalizes across soft robotic platforms.
+
+References
+
+[1]
+
+D. Rus and M. T. Tolley
+ (2015)
+
+Design, fabrication and control of soft robots
+.
+
+Nature
+ 
+521
+ (
+7553
+), 
+pp. 467–475
+.
+
+Cited by: 
+§I
+,
+
+§II-B
+.
+
+[2]
+
+C. Armanini, F. Boyer, A. T. Mathew, C. Duriez, and F. Renda
+ (2023)
+
+Soft robots modeling: a structured overview
+.
+
+IEEE Trans. Robot.
+ 
+39
+ (
+3
+), 
+pp. 1728–1748
+.
+
+Cited by: 
+§I
+,
+
+§II-B
+.
+
+[3]
+
+Z. Chen 
+et al.
+ (2024)
+
+Data-driven methods applied to soft robot modeling and control: a review
+.
+
+IEEE Trans. Autom. Sci. Eng.
+ 
+22
+, 
+pp. 2241–2256
+.
+
+Cited by: 
+§I
+.
+
+[4]
+
+T. G. Thuruthel, E. Falotico, F. Renda, and C. Laschi
+ (2019)
+
+Model-based reinforcement learning for closed-loop dynamic control of soft robotic manipulators
+.
+
+IEEE Trans. Robot.
+ 
+35
+ (
+1
+), 
+pp. 124–134
+.
+
+Cited by: 
+§I
+,
+
+§II-B
+.
+
+[5]
+
+N. Kushawaha, R. Pathan, N. Pagliarani, M. Cianchetti, and E. Falotico
+ (2025)
+
+Adaptive drift compensation for soft sensorized finger using continual learning
+.
+
+In 
+Proc. IEEE Int. Conf. Soft Robot. (RoboSoft)
+,
+
+pp. 1–6
+.
+
+Cited by: 
+§I
+.
+
+[6]
+
+A. Brohan 
+et al.
+ (2023)
+
+RT-2: vision-language-action models transfer web knowledge to robotic control
+.
+
+In 
+Proc. Conf. Robot Learn.
+,
+
+Cited by: 
+§I
+,
+
+§II-A
+.
+
+[7]
+
+M. J. Kim 
+et al.
+ (2024)
+
+OpenVLA: an open-source vision-language-action model
+.
+
+In 
+Proc. Conf. Robot Learn.
+,
+
+Cited by: 
+§I
+,
+
+§II-A
+.
+
+[8]
+
+K. Black 
+et al.
+ (2025)
+
+: A vision-language-action flow model for general robot control
+.
+
+In 
+Proc. Robot.: Sci. Syst. (RSS)
+,
+
+Cited by: 
+§I
+,
+
+§II-A
+.
+
+[9]
+
+H. Su, C. Meo, F. Stella, A. Peirone, K. Junge, and J. Hughes
+ (2025)
+
+Bridging embodiment gaps: deploying vision-language-action models on soft robots
+.
+
+arXiv preprint arXiv:2510.17369
+.
+
+Cited by: 
+§I
+,
+
+§II-C
+.
+
+[10]
+
+N. Kushawaha, L. Fruzzetti, E. Donato, and E. Falotico
+ (2025)
+
+SynapNet: a complementary learning system inspired algorithm with real-time application in multimodal perception
+.
+
+IEEE Trans. Neural Netw. Learn. Syst.
+ 
+36
+ (
+7
+), 
+pp. 13162–13176
+.
+
+Cited by: 
+§I
+.
+
+[11]
+
+B. Liu 
+et al.
+ (2023)
+
+LIBERO: benchmarking knowledge transfer for lifelong robot learning
+.
+
+In 
+Proc. NeurIPS Datasets Benchmarks Track
+,
+
+Vol. 
+36
+, 
+pp. 44776–44791
+.
+
+Cited by: 
+§I
+.
+
+[12]
+
+J. Kirkpatrick 
+et al.
+ (2017)
+
+Overcoming catastrophic forgetting in neural networks
+.
+
+Proc. Natl. Acad. Sci. USA
+ 
+114
+ (
+13
+), 
+pp. 3521–3526
+.
+
+Cited by: 
+§I
+.
+
+[13]
+
+D. Rolnick, A. Ahuja, J. Schwarz, T. P. Lillicrap, and G. Wayne
+ (2019)
+
+Experience replay for continual learning
+.
+
+In 
+Proc. NeurIPS
+,
+
+Cited by: 
+§I
+,
+
+§III-B
+.
+
+[14]
+
+C. Chi 
+et al.
+ (2025)
+
+Diffusion policy: visuomotor policy learning via action diffusion
+.
+
+Int. J. Robot. Res.
+ 
+44
+ (
+10–11
+), 
+pp. 1684–1704
+.
+
+Cited by: 
+§I
+,
+
+§II-A
+,
+
+1st item
+,
+
+TABLE I
+.
+
+[15]
+
+S. Liu 
+et al.
+ (2025)
+
+RDT-1B: a diffusion foundation model for bimanual manipulation
+.
+
+In 
+Proc. Int. Conf. Learn. Represent. (ICLR)
+,
+
+Cited by: 
+§I
+,
+
+§II-A
+,
+
+2nd item
+,
+
+TABLE I
+.
+
+[16]
+
+A. Brohan 
+et al.
+ (2023)
+
+RT-1: robotics transformer for real-world control at scale
+.
+
+In 
+Proc. Robot.: Sci. Syst. (RSS)
+,
+
+Cited by: 
+§II-A
+.
+
+[17]
+
+M. J. Kim, C. Finn, and P. Liang
+ (2025)
+
+Fine-tuning vision-language-action models: optimizing speed and success
+.
+
+In 
+Proc. Robot.: Sci. Syst. (RSS)
+,
+
+Cited by: 
+§II-A
+.
+
+[18]
+
+T. Z. Zhao, V. Kumar, S. Levine, and C. Finn
+ (2023)
+
+Learning fine-grained bimanual manipulation with low-cost hardware
+.
+
+In 
+Proc. Robot.: Sci. Syst. (RSS)
+,
+
+Cited by: 
+§II-A
+.
+
+[19]
+
+T. G. Thuruthel, E. Falotico, F. Renda, and C. Laschi
+ (2017)
+
+Learning dynamic models for open loop predictive control of soft robotic manipulators
+.
+
+Bioinspir. Biomim.
+ 
+12
+ (
+6
+), 
+pp. 066003
+.
+
+Cited by: 
+§II-B
+.
+
+[20]
+
+A. Centurelli 
+et al.
+ (2022)
+
+Closed-loop dynamic control of a soft manipulator using deep reinforcement learning
+.
+
+IEEE Robot. Autom. Lett.
+ 
+7
+ (
+2
+), 
+pp. 4741–4748
+.
+
+Cited by: 
+§II-B
+.
+
+[21]
+
+M. S. Nazeer, C. Laschi, and E. Falotico
+ (2023)
+
+Soft DAgger: sample-efficient imitation learning for control of soft robots
+.
+
+Sensors
+ 
+23
+ (
+19
+), 
+pp. 8278
+.
+
+Cited by: 
+§II-B
+.
+
+[22]
+
+C. Alessi, E. Falotico, and A. Lucantonio
+ (2023)
+
+Ablation study of a dynamic model for a 3D-printed pneumatic soft robotic arm
+.
+
+IEEE Access
+ 
+11
+, 
+pp. 37840–37853
+.
+
+Cited by: 
+§II-B
+,
+
+§III-A
+.
+
+[23]
+
+Z. Wei, L. Wang, C. Gao, L. Wen, and S. Liu
+ (2026)
+
+ManiSoft: towards vision-language manipulation for soft continuum robotics
+.
+
+In 
+Proc. Int. Conf. Mach. Learn. (ICML)
+,
+
+Cited by: 
+§II-C
+,
+
+§IV
+.
+
+[24]
+
+T. Liu 
+et al.
+ (2026)
+
+SWIM: vision-language-grounded soft whole-body interactive manipulation
+.
+
+arXiv preprint arXiv:2609.17035
+.
+
+Cited by: 
+§II-C
+.
+
+[25]
+
+C. Alessi 
+et al.
+ (2025)
+
+HannesImitation: grasping with the hannes prosthetic hand via imitation learning
+.
+
+In 
+Proc. IEEE/RSJ IROS
+,
+
+pp. 10085–10092
+.
+
+Cited by: 
+§II-C
+.
+
+[26]
+
+W. Wang 
+et al.
+ (2020)
+
+MiniLM: deep self-attention distillation for task-agnostic compression of pre-trained transformers
+.
+
+In 
+Proc. NeurIPS
+,
+
+Vol. 
+33
+, 
+pp. 5776–5788
+.
+
+Cited by: 
+§III-B
+.
+

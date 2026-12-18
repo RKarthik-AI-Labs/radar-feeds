@@ -1,0 +1,3446 @@
+Mitigating Early-Turn Credit Failure in Agentic RL via Rollout-Free Reattribution
+https://arxiv.org/abs/2612.28717
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Mitigating Early-Turn Credit Failure in Agentic RL via Rollout-Free Reattribution
+
+Xuyuan Liu
+1,2†
+,
+
+Yeon Seonwoo
+2‡
+,
+
+Limeng Cui
+2
+,
+
+Tianyu Cao
+2
+,
+
+Duanshun Li
+2
+,
+
+Zhenyu Liao
+2
+,
+
+Sheikh Muhammad Sarwar
+2
+,
+
+Haiyang Zhang
+2
+,
+
+Yujun Yan
+1
+
+1
+Dartmouth College  
+2
+Amazon
+
+Abstract
+
+Abstract:
+
+Long-horizon capabilities are essential for LLM agents to solve complex tasks that require iterative tool use and multi-step interaction. Reinforcement learning, the predominant training paradigm for such agents, typically provides no intermediate rewards and reveals success only through a terminal reward. Learning from this sparse feedback requires turn-level credit assignment to estimate how each action contributes to the outcome and therefore determine its learning signal. In this work, we show theoretically and empirically that current critic-free methods suffer from 
+early-turn credit failure
+, yielding unreliable credit in early turns. At these turns, Monte Carlo estimates are dominated by sampling noise, while final-outcome surrogate methods suffer from the weak connection between early actions and the outcome. Consequently, crucial early actions that shape the subsequent trajectory receive weak learning signals, limiting effective training on long-horizon tasks. To address this, we propose 
+FOLIA
+, a rollout–free plug-in method
+that combines local influence with terminal hindsight for early-turn credit estimation. Specifically, 
+FOLIA
+ measures each action’s local influence by counterfactually ablating the observed environment response, anchors this influence to the final outcome through a terminal hindsight score, and fuses the two signals with a confidence gate to reattribute credit across turns. Extensive experiments across diverse long-horizon agentic tasks show that 
+FOLIA
+ consistently improves existing RL algorithms through better credit assignment with negligible computational overhead.
+
+Project Page:
+ 
+https://xuyuan0204.github.io/FOLIA/
+
+†
+†
+footnotetext: 
+
+†
+
+Work done during an internship at Amazon.
+
+‡
+
+Correspond to: xuyuan.liu.gr@dartmouth.edu
+and yseonwoo@amazon.com
+
+1 
+Introduction
+
+Practical tasks such as multi-hop search, online shopping, and software engineering often require sequences of interdependent decisions informed by environmental feedback. To solve these long-horizon tasks, large language model (LLM) agents interleave reasoning and tool use, using feedback from each interaction to inform subsequent decisions 
+[
+1
+, 
+2
+, 
+3
+, 
+4
+, 
+5
+, 
+6
+]
+. Although reinforcement learning (RL) has achieved substantial success in improving LLMs on single-turn tasks like mathematics and coding 
+[
+7
+, 
+8
+, 
+9
+, 
+10
+, 
+11
+]
+, extending it to long-horizon tasks presents a key challenge: agents typically receive only a terminal, trajectory-level reward after making many decisions, whereas policy optimization requires turn-level credit for each action. The outcome reward indicates only whether the trajectory succeeds, making it difficult to derive reliable turn-level credit and potentially producing weak or misleading training signals.
+
+To mitigate the weak or misleading training signals caused by sparse outcome rewards, prior work employs dense turn-level supervision to estimate how each intermediate action contributes to the final outcome. Existing process-supervision
+methods, however, often rely on costly per-step targets obtained through annotation 
+[
+12
+, 
+13
+, 
+14
+]
+, powerful LLM judges queried throughout training 
+[
+15
+, 
+16
+, 
+17
+]
+, or separately trained reward models 
+[
+18
+, 
+19
+]
+. This limits their scalability for online credit assignment during training. Another line of critic–free work avoids external supervision by estimating turn–level credit directly from sampled trajectories, using either Monte Carlo (MC) estimation 
+[
+20
+, 
+21
+]
+ or surrogate objectives anchored to the final answer 
+[
+22
+, 
+23
+, 
+24
+]
+.
+However, both approaches struggle with early-turn credit assignment. For MC methods, early-turn signals are weak relative to sampling noise, as success depends on many subsequent decisions; reliable estimation therefore requires impractically many rollouts. Terminal-anchored methods instead rely on the association between an early action and the distant final answer, overlooking important early steps that are not directly related to the answer. Consequently, early actions often receive unreliable credit despite playing a crucial role. This failure further bottlenecks long-horizon agent training.
+
+In this work, we theoretically characterize and empirically quantify 
+early-turn credit failure
+, showing that sampling noise dominates early-turn credit estimates under practical rollout budgets during training. Obtaining reliable estimates requires a rollout budget that grows exponentially with the remaining horizon, making repeated generation and environment interaction prohibitively costly for long-horizon training. We therefore propose 
+FOLIA
+ (
+F
+using Terminal 
+O
+utcomes and 
+L
+ocal 
+I
+nfluence for Credit Re
+A
+ttribution), a rollout-free plug-in method for more accurate turn-level credit assignment. Its core insight is to assess an action’s intermediate influence and ground this assessment in outcome-based hindsight. Specifically, 
+FOLIA
+ uses counterfactual ablation to estimate the magnitude of each turn’s influence on the subsequent action and applies terminal hindsight to determine the credit direction based on whether the turn contributes to the final outcome. A confidence gate fuses the two signals to reattribute the base method’s original credit, which is then used for subsequent agent training. Extensive experiments show that 
+FOLIA
+ consistently improves various base RL methods with minimal computational overhead, while further analyses demonstrate its ability to provide finer-grained credit assignment.
+
+In summary, our contributions are as follows:
+
+•
+
+We characterize 
+early-turn credit failure
+ in long-horizon agentic RL, showing theoretically and empirically that sampling noise dominates early-turn credit estimates under practical rollout budgets and that methods using outcomes as surrogate credit signals also fail to resolve it.
+
+•
+
+We propose 
+FOLIA
+, a rollout-free, plug-in credit-reattribution method that fuses immediate counterfactual influence with an outcome-based hindsight anchor through a confidence gate.
+
+•
+
+Extensive experiments and analyses show that 
+FOLIA
+ enables finer-grained credit assignment and consistently improves various RL baselines across long-horizon tasks and model scales, with negligible computational overhead.
+
+2 
+Preliminaries
+
+In this section, we first formulate the agentic task under study and then introduce credit assignment and the MC methods used in agentic training.
+
+Task formulation.
+
+We model agent–environment interaction as a finite-horizon partially observable decision process. Given a query 
+ and its ground-truth answer 
+, the LLM policy 
+ interacts with an environment for 
+ turns. We denote the complete interaction history after turn 
+ by 
+, with 
+. At turn 
+, the policy generates an action 
+, where 
+ includes the agent’s reasoning tokens and issued tool call. We consider deterministic tool responses: given 
+ and 
+, the environment returns a fixed response 
+, updating the history to 
+. The interaction yields a trajectory 
+, where 
+ is the final answer. The environment assigns a binary terminal reward 
+. Agent training maximizes 
+, where the expectation is over trajectories induced by sampling from 
+.
+
+Credit Assignment.
+
+In RL, credit assignment measures each action’s contribution to expected return. In this setup, we study turn-level credit, formalized through the standard value functions 
+[
+25
+]
+.
+The state value 
+ is the expected terminal return from 
+, while the action value 
+ is the expected return after taking 
+ at 
+ and then following 
+:
+
+The credit of turn 
+ is its advantage, 
+ We consider the setup where the environment response 
+ is deterministic given the tool call issued in 
+, so taking 
+ at 
+ fixes the successor context 
+. Hence 
+, and the credit reduces to the value increment across the realized transition,
+
+Because the reward is binary, 
+ is exactly the probability of eventual success from 
+; we therefore abbreviate it as 
+, giving 
+. Thus 
+ measures how much turn 
+ changes the probability of eventual success and serves as the target signal for turn-level credit assignment.
+
+Monte Carlo estimation.
+
+Training a reliable critic is costly and challenging; a common critic-free alternative is to estimate turn-level credit 
+ using MC sampling 
+[
+26
+, 
+27
+]
+. From each of the two endpoint contexts, 
+ and 
+, we sample 
+ independent continuations under policy 
+ and average their terminal rewards 
+ to obtain the sample-average estimate of 
+:
+
+Based on this, the MC-based credit estimate for turn 
+ is 
+. This estimate is unbiased 
+[
+25
+, 
+28
+, 
+21
+]
+: 
+, where 
+ denotes expectation over the sampled auxiliary continuations.
+
+3 
+Failure of Early-Turn Credit Estimation
+
+MC-based credit estimators are unbiased. With a sufficiently large rollout budget, they can therefore provide reliable credit estimates. However, such large budgets are impractical during training, where limited sampling yields noisy estimates. We show theoretically why this issue is severe for early turns, validate it empirically, and explain why existing methods do not resolve it.
+
+3.1 
+Theoretical Analysis of Early-Turn Failure
+
+We measure the reliability of MC-based credit estimation using the signal-to-noise ratio (SNR), 
+.
+Our goal is to characterize how the SNR changes with the number of unresolved stages after a turn. Conditional on the fixed contexts 
+ and 
+, the MC estimates are obtained from two independently sampled groups of 
+ fresh continuations, one from each context; their sample means are therefore independent under this conditioning despite the shared history. We show that, for fixed 
+, the SNR collapses as successful continuations become increasingly rare: the credit signal shrinks faster than the standard deviation of its MC estimate. Recall the agentic task setting in Sec. 
+2
+, where the policy interacts with the environment over multiple turns and receives a positive terminal reward only for a correct final answer. When reaching a correct answer requires passing through intermediate steps in sequence, we use the following assumption to capture how their difficulty accumulates.
+
+Assumption 1
+ 
+(Sequential hardness)
+.
+
+For a context 
+, let 
+ denote the number of unresolved ordered bottlenecks, i.e., necessary intermediate steps that every successful continuation must pass in sequence, and, when 
+, let 
+ be the conditional probability of passing bottleneck 
+ after all preceding bottlenecks have been passed. There exist constants 
+ and 
+ such that every context with 
+ and 
+ satisfies
+
+This assumption suits real trajectories: it only requires non-vanishing average difficulty across the remaining stages and does not require the bottlenecks to be independent or equally difficult. Since every successful continuation must pass all remaining bottlenecks, it implies 
+ for 
+ and 
+; the final bound also holds trivially when 
+.
+
+Proposition 2
+ 
+(Early-turn SNR collapse)
+.
+
+Consider a turn 
+ with 
+. Under Assumption 
+1
+, if 
+, then
+
+Consequently, maintaining 
+ requires 
+. Maintaining a non-vanishing SNR with this MC estimator therefore requires an exponentially growing rollout budget.
+
+Proof sketch.
+
+Let 
+. Sequential hardness gives 
+. Using 
+ and 
+, we obtain
+
+The complete proof is provided in Appendix 
+A.1
+.
+∎
+
+The proposition identifies a fundamental signal–noise mismatch: the true credit magnitude is at most 
+, whereas the standard deviation of its MC estimate is of order 
+. Moreover, 
+, so both rollout groups contain only zero rewards with high probability when 
+, as can occur at early turns with many unresolved bottlenecks (large 
+). In this case, 
+ even if the true credit 
+ is nonzero. This reliance on sampling successful continuations illustrates the unreliability of MC-based credit estimation in this regime.
+
+3.2 
+Empirical Evidence of Early-turn Failure
+
+We further examine whether the theoretically established 
+early-turn failure
+ occurs under practical training conditions. Specifically, we train Qwen2.5-3B-Ins 
+[
+29
+]
+ with GRPO 
+[
+30
+]
+ and use checkpoints from training steps 40 and 60 (out of 100) as fixed policies to sample trajectories from the evaluation set. We then assess these trajectories using a post hoc diagnostic based on VinePPO-style prefix resampling 
+[
+21
+]
+ to obtain MC-based turn-level credit estimates. For each trajectory, we truncate it at the end of each turn, sample continuations using the corresponding policy, and estimate turn-level credit as the difference between the estimates of consecutive prefixes. To mirror a common training group size for this task, we use 
+ continuations per prefix for the limited-budget estimate and 
+ for the high-budget reference.
+
+With this method, we test whether the practical rollout budget yields reliable credit estimates, particularly at early turns, where our analysis predicts less reliable estimates. At each turn, we measure SNR, which captures credit signal strength relative to sampling noise, and absolute deviation from the high-budget reference, which measures realized estimation error. Together, these metrics assess reliability and accuracy across turns at a training-scale sampling budget.
+
+(a)
+ 
+Distribution of inverse SNR across turns.
+
+(b)
+ 
+ Distribution of absolute error relative to grounded estimates.
+
+Figure 1
+: 
+Empirical unreliability of early-turn MC credit estimates. Violin width indicates density at each metric value, while dashed lines mark means. (
+1(a)
+) Inverse SNR, where higher values indicate weaker signals relative to sampling noise. (
+1(b)
+) Absolute deviation from high-budget estimates; higher values indicate larger errors. Early turns show higher values and greater density at large values on both metrics, indicating less reliable credit estimates under limited sampling.
+
+We present the results in Fig. 
+1
+, using inverse SNR for clearer visualization. Both inverse SNR and absolute deviation are highest at early turns and decrease as the trajectory progresses. This pattern remains consistent at both Steps 40 and 60, indicating that the training process does not naturally alleviate the issue. These results confirm that early-turn failure is a practical training phenomenon beyond a theoretical concern. Under practical rollout budgets, early-turn MC credit has a lower SNR and higher error, yielding less reliable training signals and bottlenecking agentic policy optimization.
+
+3.3 
+Can Outcome-anchored Credit Signals Resolve Early-turn Failure?
+
+The preceding analysis traces early-turn failure in MC estimation to the impractical cost of sampling long, low-probability successful continuations. A natural remedy is to infer turn-level credit directly from the terminal outcome without additional rollouts: IGPO 
+[
+31
+]
+ measures how each prefix shifts the likelihood of the ground-truth answer, and HCAPO 
+[
+23
+]
+ evaluates an action’s compatibility with the revealed outcome. These methods avoid auxiliary-rollout sampling noise, but they still assign credit by directly measuring an action’s association with the final outcome. For early actions, this association is often weak because their influence on the outcome is mediated by many subsequent decisions, making direct outcome-based credit estimates unreliable.
+
+Figure 2
+: 
+ Per-turn average absolute error between each method’s estimate and the grounded credit. Outcome-anchored credit does not resolve early-turn failure.
+
+Fig. 
+2
+ validates this observation. Extending the analysis protocol in Sec. 
+3.2
+ to outcome-anchored methods, we compute credit using each defined surrogate, normalize the estimates to 
+, and measure their absolute error relative to the high-budget grounded credit. Both methods show higher error at early turns: IGPO’s first-turn error is 
+, compared with 
+ at the final turn. HCAPO has the lowest overall error, yet its error rises from 
+ near the answer to 
+ at the first turn. This analysis reveals that reliable early-turn credit requires a signal that does not rely solely on the distant outcome, which we develop next.
+
+4 
+FOLIA
+: Fusing Terminal Outcomes and Local Influence
+
+Figure 3
+: 
+
+Pipeline for our 
+FOLIA
+ method. 
+FOLIA
+ addresses the challenge of high early-turn credit estimation error by computing the observed response’s influence on the realized next turn and then grounding it with hindsight-based credit. A confidence gate then fuses the two signals to redistribute the base credit.
+
+To mitigate early-turn credit failure caused by relying on terminal outcomes alone, we propose 
+FOLIA
+. Requiring no additional rollouts, it uses counterfactual perturbation to measure how each turn immediately changes subsequent behavior and then uses hindsight to determine whether each action supports the final outcome. An uncertainty-aware fusion of the two signals reweights the base RL method’s advantages, which are then used in subsequent training.
+
+4.1 
+Capturing Immediate Effect through Counterfactual Influence
+
+Directly estimating an early turn’s contribution from the terminal reward is difficult. We instead use its earliest observable footprint in the trajectory. In agent–environment interaction, the action 
+ elicits an observation 
+, which updates the decision context and shifts the agent’s next-turn behavior. We quantify this response-mediated policy shift as an ablation-based proxy for turn 
+’s effect on subsequent behavior, without yet determining whether that effect supports the final outcome.
+
+Formally, let 
+ denote the context immediately before observing 
+, such that 
+. We construct an ablated context 
+ by replacing 
+ with 
+, the tool’s empty-result message. The substitution is textual and therefore requires no further environment interaction. Under the frozen behavior policy 
+, we define the counterfactual influence score of turn 
+ as
+
+Thus, 
+ is the average token-level log-likelihood ratio of the observed next turn under the factual and ablated contexts. Letting 
+ and 
+, we get
+
+where 
+ and 
+ are distributions over complete next turns.
+Under this formulation, 
+ measures the policy shift along the realized next turn, while its length-weighted expectation quantifies the overall divergence between the factual and ablated next-turn policies. Computing 
+ requires only teacher-forced likelihood evaluation, without additional sampling.
+
+For an individual trajectory, 
+ reveals the direction of this shift: positive, near-zero, and negative values indicate that 
+ increases, barely changes, or decreases the likelihood of the observed next turn relative to the ablated context, respectively. However, 
+ measures behavioral influence rather than reward value, as misleading feedback can strongly shift behavior away from success. Thus, 
+ captures a turn’s effect on subsequent behavior without determining whether that effect contributes to the final outcome.
+
+4.2 
+Grounding Immediate Influence through Terminal Hindsight
+
+Immediate influence reveals whether a turn changes subsequent behavior, but not whether that change is beneficial. We therefore apply a rollout-free terminal anchor based on the existing trajectory’s outcome, inspired by hindsight credit 
+[
+32
+]
+, to determine whether the change supports the final answer.
+
+Let 
+ denote terminal information used as a hindsight anchor. The ideal hindsight score for turn 
+ is
+
+Figure 4
+: 
+Sign alignment of hindsight and counterfactual signals with MC-grounded credit across training steps. Hindsight shows strong alignment, while Counterfactual approximates random guessing (Chance).
+
+by definition. Both terms are joint turn likelihoods, so Bayes’ rule can be applied directly without separately estimating the environment likelihood. By 
+,
+
+Thus, hindsight measures how a completed turn changes the log-likelihood of terminal information. Computing this exactly requires marginalizing over all future policy actions and is intractable. We instead set 
+, using the trajectory’s answer as the hindsight anchor, and approximate its likelihood by teacher-forcing 
+ under each prefix. Normalizing by 
+ makes the scores comparable across answer lengths and yields a tractable, rollout-free surrogate for 
+:
+
+Under this approximation, 
+ is a rollout-free proxy for ideal outcome lift: 
+ indicates increased support for 
+ under the frozen policy. Following Sec. 
+3.2
+, we compare hindsight and counterfactual credit directions with a high-budget MC reference on successful trajectories sampled during training, reporting the fraction of turns with matching signs. As shown in Fig. 
+4
+, hindsight aligns well with grounded credit, whereas the counterfactual signal’s alignment remains near random. This supports using success-conditioned hindsight to correct counterfactual credit, consistent with prior work 
+[
+23
+]
+. We exclude the final answer turn throughout to avoid trivial self-conditioning.
+
+4.3 
+Confidence-Gated Fusion for Credit Redistribution
+
+Local influence 
+ quantifies the behavioral effect of a turn but is agnostic to the terminal outcome; hindsight credit 
+ provides an outcome-aligned direction, but is less reliable in magnitude for the early turns. We therefore fuse them asymmetrically to combine their complementary strengths: 
+ sets the credit weight, while 
+ provides a bounded, outcome-based directional correction.
+
+Specifically, we first transform the noisy local influence into a stable within-trajectory salience score. Given the raw signed local influence 
+, let 
+ denote its squared standard error, which captures the variability of the per-token log-ratios. We scale 
+ by a reliability factor that decreases as its variability increases to obtain 
+, compute the length-weighted trajectory average 
+, and normalize 
+ against this reference to obtain the final salience 
+:
+
+where 
+ is a stability constant. This transformation is applied to suppress small estimates that may reflect noise while preserving strong, consistent signals.
+
+We then map the hindsight lift to a bounded confidence score, 
+, where 
+ controls sensitivity. We choose 
+ here because it remains sensitive to small lifts near zero while saturating for large inputs, preventing extreme hindsight values from dominating. With 
+, we fuse the two signals as
+
+The bounded multiplier lies in 
+, so hindsight won’t overwhelm the local signal.
+
+Finally, let 
+ be turn 
+’s share of the token-weighted base advantage, where 
+ is supplied by the base algorithm and shared across all tokens in 
+. We then compute the credit redistribution weight 
+ as follows:
+
+where 
+ and all sums run over the reattributed turns
+
+.
+Before clipping, the normalization preserves the total token-weighted absolute advantage, since 
+.
+Clipping is then applied to bound changes in each advantage’s magnitude relative to its initial value, after which 
+ replaces 
+ for training. In this way, the new credit signal contains both 
+, which determines the magnitude of the reallocated credit, and the outcome-anchored signal 
+, which acts as a grounding gate.
+
+5 
+Experiments
+
+In this section, we evaluate the effectiveness of 
+FOLIA
+. We first describe the experimental setup and then investigate the following research questions: 
+RQ1
+: How does 
+FOLIA
+ improve agentic training performance? 
+RQ2
+: How does 
+FOLIA
+ enhance credit assignment? 
+RQ3
+: How do the individual credit signals and their fusion contribute to the performance improvement?
+
+5.1 
+Experimental Setup 
+
+Benchmarks.
+
+We train and evaluate our method on search-based QA benchmarks and the long-horizon agentic benchmark. For search-based QA, the LLM searches the knowledge base to answer questions. We focus on multi-hop benchmarks requiring multiple search turns: HotpotQA 
+[
+33
+]
+, 2Wiki 
+[
+34
+]
+, MuSiQue 
+[
+35
+]
+, and Bamboogle 
+[
+36
+]
+. We also include the single-hop PopQA benchmark 
+[
+37
+]
+ to verify performance on shorter-horizon tasks. We further use WebShop 
+[
+38
+]
+, which evaluates long-horizon decision-making in a simulated e-commerce environment where an agent must search and navigate product listings, select options, and purchase an item satisfying a natural-language instruction.
+
+Baselines and Implementation Details.
+
+We conduct training with Qwen2.5-3B-Ins and Qwen2.5-7B-Ins 
+[
+29
+]
+ and evaluate 
+FOLIA
+ as a plug-in for GRPO 
+[
+30
+]
+, IGPO 
+[
+31
+]
+, HCAPO 
+[
+23
+]
+, and GiGPO 
+[
+20
+]
+. For each method, 
+FOLIA
+ redistributes the original advantages while keeping other settings, including tool interfaces, hyperparameters, and evaluation protocols fixed, isolating the effect of redistribution. For search-based QA, we follow established protocols 
+[
+31
+, 
+39
+]
+, use E5 
+[
+40
+]
+ as the retriever, and report token-level F1 against the reference. For WebShop, we follow prior setups 
+[
+20
+, 
+23
+]
+ and report Task Score (mean episode reward) and Success Rate (the percentage of instructions with 
+), where 
+ measures satisfaction of the requested product type, attributes, options, and price constraint. Because WebShop lacks a textual answer, we use the trajectory’s final observation as the hindsight target, 
+i.e.
+, the raw product page viewed at the agent’s final action. Further setup details appear in App. 
+A.5
+.
+
+5.2 
+RQ1: FOLIA Improves Agentic Performance
+
+Table 1: 
+
+Performance of RL methods and their 
+FOLIA
+-enhanced variants (shaded). We report token-level F1 on the search datasets and compute the average across four multi-hop QA benchmarks. IGPO is omitted on WebShop because it collapses beyond 10 turns. 
+FOLIA
+ consistently improves performance across benchmarks, demonstrating its effectiveness as a credit-reattribution method.
+
+Method
+
+Single-hop
+
+Multi-hop
+
+WebShop
+
+PopQA
+
+MuSiQue
+
+2Wiki
+
+HotpotQA
+
+Bamboogle
+
+Avg.
+
+Score
+
+Succ.Rate
+
+Qwen2.5-3B-Instruct
+
+Prompting
+
+0.159
+
+0.070
+
+0.249
+
+0.197
+
+0.100
+
+0.154
+
+0.081
+
+0.018
+
+GRPO
+
+0.476
+
+0.254
+
+0.473
+
+0.495
+
+0.495
+
+0.429
+
+GRPO+FOLIA
+
+0.482
+
+0.269
+
+0.490
+
+0.514
+
+0.537
+
+0.453
+
+IGPO
+
+0.474
+
+0.261
+
+0.477
+
+0.501
+
+0.502
+
+0.435
+
+—
+
+—
+
+IGPO+FOLIA
+
+0.480
+
+0.280
+
+0.492
+
+0.517
+
+0.539
+
+0.457
+
+—
+
+—
+
+HCAPO
+
+0.452
+
+0.240
+
+0.473
+
+0.496
+
+0.472
+
+0.420
+
+HCAPO+FOLIA
+
+0.465
+
+0.266
+
+0.482
+
+0.508
+
+0.489
+
+0.437
+
+GiGPO
+
+0.479
+
+0.272
+
+0.481
+
+0.504
+
+0.511
+
+0.442
+
+GiGPO+FOLIA
+
+0.484
+
+0.273
+
+0.496
+
+0.516
+
+0.533
+
+0.456
+
+Qwen2.5-7B-Instruct
+
+Prompting
+
+0.198
+
+0.095
+
+0.264
+
+0.244
+
+0.310
+
+0.228
+
+0.059
+
+0.016
+
+GRPO
+
+0.517
+
+0.331
+
+0.573
+
+0.564
+
+0.574
+
+0.511
+
+GRPO+FOLIA
+
+0.520
+
+0.340
+
+0.587
+
+0.570
+
+0.597
+
+0.524
+
+IGPO
+
+0.511
+
+0.328
+
+0.573
+
+0.561
+
+0.601
+
+0.516
+
+—
+
+—
+
+IGPO+FOLIA
+
+0.517
+
+0.335
+
+0.597
+
+0.572
+
+0.608
+
+0.528
+
+—
+
+—
+
+GiGPO
+
+0.516
+
+0.328
+
+0.574
+
+0.576
+
+0.595
+
+0.518
+
+GiGPO+FOLIA
+
+0.509
+
+0.339
+
+0.579
+
+0.588
+
+0.599
+
+0.527
+
+We first evaluate the effect of 
+FOLIA
+ on the performance of existing RL algorithms. Tab. 
+1
+ reports token-level F1 for Search-QA benchmarks and Task Score and Success Rate for WebShop, where 
+FOLIA
+ consistently improves performance across the long-horizon benchmarks. On the 3B model, 
+FOLIA
+ raises average F1 across multi-hop benchmarks from 
+ to 
+ for GRPO, from 
+ to 
+ for IGPO, and from 
+ to 
+ for GiGPO. Although designed for long-horizon tasks, it also improves performance on the shorter-horizon PopQA benchmark. The gains extend to WebShop, where human-expert trajectories average about 10 interaction turns: 
+FOLIA
+ raises GRPO Success Rate from 
+ to 
+ and improves the stronger GiGPO baseline from 
+ to 
+. Improvements are also observed on the larger 7B model, further illustrating 
+FOLIA
+’s applicability to larger models. Together, the gains across tasks, algorithms, and model scales support 
+FOLIA
+ as a broadly applicable plug-in method, particularly for long-horizon settings.
+
+We further evaluate 
+FOLIA
+ on ALFWorld 
+[
+41
+]
+, a benchmark in which agents carry out household tasks by issuing text commands and responding to environmental observations. For example, to place a clean apple in a refrigerator, the agent must first locate the apple, wash it, and then put it away. In this setting, completing a task takes more than 30 environment interactions on average. We use 
+Qwen2.5-1.5B-Ins
+ as the base model and GiGPO as the training algorithm. Table 
+2
+ reports validation success rates overall and for each of the six task types.
+
+Table 2
+: 
+Task-wise and overall success rates (%) on ALFWorld for GiGPO and GiGPO + FOLIA. 
+
+Method
+
+ALFWorld
+
+Pick
+
+Look
+
+Clean
+
+Heat
+
+Cool
+
+Pick2
+
+All
+
+GiGPO
+
+GiGPO + FOLIA
+
+On ALFWorld, 
+FOLIA
+ raises GiGPO’s overall validation success rate from 
+ to 
+. Success rates improve on five of six task types, with the largest gains on Look and Pick2 (
+ and 
+ percentage points, respectively). These gains suggest that turn-level credit redistribution can improve training on tasks with longer interaction horizons.
+
+Beyond performance, our analyses in the appendix show that 
+FOLIA
+’s rollout-free design introduces only negligible computational overhead (App. 
+A.2
+) and enables base methods to break through their late-training performance plateaus and continue improving (App. 
+A.3
+).
+
+5.3 
+RQ2: FOLIA Enables Fine-Grained Credit Assignment
+
+Figure 5
+: 
+Average early-turn credit-estimation error across methods. 
+FOLIA
+ consistently improves estimation accuracy across all methods. 
+
+We further examine whether 
+FOLIA
+ improves turn-level credit assignment during training. Following Sec. 
+3.2
+, we randomly sample 200 examples from the evaluation set and use the step-40 checkpoint to collect trajectories. We then derive turn-level reference credits through large-scale MC sampling, providing a grounded and accurate reference. Based on this, we measure how much the original and redistributed credits deviate from this reference, focusing on the first two turns of each trajectory.
+
+As shown in Fig. 
+5
+, the redistributed advantages show lower deviation from the high-budget MC reference at early turns across different methods. For GRPO, it reduces early-turn credit error by over 
+, indicating that the redistribution significantly corrects noise in the original estimates. For HCAPO and GiGPO, 
+FOLIA
+ still reduces error by nearly 
+, showing that its benefits generalize across base estimators. These improvements occur in the early turns identified as least reliable in our preceding analysis, while remaining stable in later-turn estimates. These observations establish 
+FOLIA
+ as a practical solution to early-turn credit estimation and show that, beyond improving final task performance, it provides more accurate and fine-grained training signals. We further provide a case study in App. 
+A.4
+ to show how it functions.
+
+We further extend our credit analysis to the WebShop dataset, which requires longer interactions with the environment. We use 
+ validation trajectories from the step-
+ checkpoint (out of 
+ total training steps) of Qwen2.5-3B-Ins trained with GRPO. Following our prior setting, we compare the original and redistributed credits against an MC reference with 
+ continuations per prefix. Defining early turns as the first half of each trajectory, FOLIA reduces their mean credit error from 
+ to 
+, compared with 
+ to 
+ for late turns, showing a larger improvement at early turns while remaining effective for late turns. Furthermore, although FOLIA cannot directly correct wrong-sign credits (
+e.g.
+, a harmful turn in a successful trajectory), it can still help by suppressing the incorrect signals toward zero. We find that it reduces the credit magnitude for 
+ of turns whose base advantages disagree in sign with the reference, lowering their mean error from 
+ to 
+. Moreover, credit error decreases across all trajectory-length groups, including a 
+ reduction for trajectories with at least 
+ turns. These results show that FOLIA improves credit estimation over longer horizons and can mitigate errors even when it cannot directly correct the signs of the base advantages. We provide more detailed analyses based on different groups of data in App. 
+A.6
+, which further show how 
+FOLIA
+ improves credit estimation across different cases.
+
+5.4 
+RQ3: Ablation Study of Credit Signals in 
+FOLIA
+ 
+
+Table 3
+: 
+Ablation study of 
+FOLIA
+ on WebShop using Success Rate.
+
+Variant
+
+GRPO
+
+GiGPO
+
+Vanilla
+
+0.510
+
+0.573
+
+Hindsight only
+
+0.546
+
+0.563
+
+Local influence only
+
+0.530
+
+0.582
+
+Linear reweighting
+
+0.501
+
+0.568
+
+Hard gate
+
+0.540
+
+0.596
+
+Full 
+FOLIA
+
+0.567
+
+0.648
+
+Finally, we isolate the effect of each 
+FOLIA
+ component through an ablation study on the Qwen2.5-3B-Ins. Using GRPO and GiGPO with all other settings fixed, we evaluate a hindsight-only variant that retains the outcome anchor but removes the local influence signal, and a local-influence-only variant that excludes hindsight information. We further incorporate additional ablations on the gating mechanism by setting 
+ and study linear reweighting, 
+, which scales weights proportionally to fusion scores.
+
+As shown in Table 
+3
+, hindsight alone improves GRPO but is not beneficial to the GiGPO baseline, while local influence alone yields only modest improvements over both baselines. Combining the two signals in full FOLIA achieves the highest mean success rates of 
+ and 
+ for GRPO and GiGPO, respectively, outperforming either signal alone. These comparisons support their complementary roles: terminal hindsight anchors credit redistribution to the final outcome but does not reliably capture each turn’s credit magnitude, while local counterfactual influence provides fine-grained information about relative turn-level contributions.
+
+The fusion ablations further support our design. Linear reweighting underperforms both baselines, showing its sensitivity to near-zero scores, whereas FOLIA’s normalized exponential weighting provides more stable redistribution by preserving a positive baseline before normalization. The hard gate performs better than linear reweighting but remains below full FOLIA: it applies the same maximal hindsight boost to every positive lift, regardless of magnitude. FOLIA’s confidence gate instead scales the boost with hindsight strength, avoiding abrupt weight changes. These results support combining complementary local and hindsight signals through confidence gating and normalized exponential weighting to achieve the full performance gains on long-horizon tasks.
+
+6 
+Related Work
+
+Reinforcement learning for LLM agents.
+
+Reinforcement learning has become central to training LLM-based agents for complex tasks, including search 
+[
+42
+, 
+43
+]
+, coding 
+[
+44
+, 
+8
+]
+, and other agentic tasks 
+[
+45
+, 
+46
+]
+.  
+[
+47
+]
+ uses a learned critic under a clipped surrogate objective, whereas  
+[
+30
+]
+ removes the critic and estimates advantages from the relative rewards of grouped samples, proving effective for eliciting reasoning 
+[
+9
+]
+. Recent variants improve stability and scalability: 
+Yu et al. [48]
+ decouple clipping and introduce dynamic sampling, 
+Liu et al. [10]
+ remove length and difficulty biases from advantage estimation, and 
+Zheng et al. [49]
+ use sequence-level clipping. However, these methods largely assign uniform trajectory-level credit, overlooking differences in step-level contributions and the noise inherent in long-horizon tasks.
+
+Credit Assignment for Agentic Training.
+
+Credit assignment is a key challenge in RL training. MC-based methods estimate an action’s credit from sampled future returns 
+[
+25
+]
+, temporal-difference learning from immediate rewards and bootstrapped values 
+[
+50
+]
+, and hindsight credit assignment from how much more likely an action was given the realized outcome than a priori 
+[
+32
+]
+. Recent work extends these ideas into LLM-agent training 
+[
+51
+, 
+52
+]
+. 
+Kazemnejad et al. [53]
+ apply an MC method to refine step-level credit estimates. 
+Feng et al. [20]
+ recover step-level advantages by grouping actions taken at repeated environment states across a trajectory group; 
+Wang et al. [31]
+ define turn-level credit as the marginal increase in the policy’s probability of producing the ground-truth answer, while 
+Kong et al. [54]
+ derive credit from information gain. In contrast, 
+Tan et al. [23]
+ and 
+Jiang et al. [22]
+ use the LLM itself as a post-hoc critic, leveraging the completed trajectory to refine step-level value estimates in hindsight. Although these methods offer various solutions to credit assignment, none explicitly identifies or addresses early-turn credit estimation failure. Our method is therefore complementary to these approaches by recovering the missing effects of early turns.
+
+7 
+Conclusion
+
+In this work, we first identify and illustrate 
+early-turn credit failure
+ as a bottleneck in long-horizon agentic RL. Theoretically and empirically, we show that MC estimates of early-turn credit are affected by sampling noise under practical rollout budgets and are thus unreliable, and that existing outcome-anchored alternatives also suffer from the weak connection between early actions and the final answer, which hinders accurate early-turn credit estimation. Motivated by these findings, we propose 
+FOLIA
+, a rollout-free plug-in method that reattributes credit within existing trajectories. Specifically, 
+FOLIA
+ fuses each turn’s local counterfactual influence with a terminal anchor through a confidence gate, using local influence to measure each turn’s effect on the next response and hindsight to ground the redistribution direction. Across diverse long-horizon benchmarks, 
+FOLIA
+ consistently improves various RL baselines on models of different scales while introducing negligible computational and memory overhead. Further analyses show that 
+FOLIA
+ enables finer-grained turn-level credit assignment, allowing it to overcome the base method’s training plateau.
+
+References
+
+[1]
+
+S. Zhou, F. F. Xu, H. Zhu, X. Zhou, R. Lo, A. Sridhar, X. Cheng, T. Ou, Y. Bisk, D. Fried, U. Alon, and G. Neubig
+ (2024)
+
+WebArena: a realistic web environment for building autonomous agents
+.
+
+In 
+The Twelfth International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[2]
+
+S. Yao, J. Zhao, D. Yu, N. Du, I. Shafran, K. R. Narasimhan, and Y. Cao
+ (2023)
+
+ReAct: synergizing reasoning and acting in language models
+.
+
+In 
+The Eleventh International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[3]
+
+T. Xie, D. Zhang, J. Chen, X. Li, S. Zhao, R. Cao, T. J. Hua, Z. Cheng, D. Shin, F. Lei, Y. Liu, Y. Xu, S. Zhou, S. Savarese, C. Xiong, V. Zhong, and T. Yu
+ (2024)
+
+OSWorld: benchmarking multimodal agents for open-ended tasks in real computer environments
+.
+
+In 
+Advances in Neural Information Processing Systems 37: Annual Conference
+on Neural Information Processing Systems 2024, NeurIPS 2024, Vancouver,
+BC, Canada, December 10 - 15, 2024
+,  
+A. Globersons, L. Mackey, D. Belgrave, A. Fan, U. Paquet, J. M. Tomczak, and C. Zhang (Eds.)
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[4]
+
+B. Zheng, B. Gou, J. Kil, H. Sun, and Y. Su
+ (2024)
+
+GPT-4v(ision) is a generalist web agent, if grounded
+.
+
+In 
+Forty-first International Conference on Machine Learning, ICML 2024,
+Vienna, Austria, July 21-27, 2024
+,  
+R. Salakhutdinov, Z. Kolter, K. A. Heller, A. Weller, N. Oliver, J. Scarlett, and F. Berkenkamp (Eds.)
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+235
+, 
+pp. 61349–61385
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[5]
+
+B. Gou, R. Wang, B. Zheng, Y. Xie, C. Chang, Y. Shu, H. Sun, and Y. Su
+ (2025)
+
+Navigating the digital world as humans do: universal visual grounding for GUI agents
+.
+
+In 
+The Thirteenth International Conference on Learning Representations,
+ICLR 2025, Singapore, April 24-28, 2025
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[6]
+
+X. Li, G. Dong, J. Jin, Y. Zhang, Y. Zhou, Y. Zhu, P. Zhang, and Z. Dou
+ (2025)
+
+Search-o1: agentic search-enhanced large reasoning models
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural
+Language Processing, EMNLP 2025, Suzhou, China, November 4-9, 2025
+,  
+C. Christodoulopoulos, T. Chakraborty, C. Rose, and V. Peng (Eds.)
+,
+
+pp. 5420–5438
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§1
+.
+
+[7]
+
+C. E. Jimenez, J. Yang, A. Wettig, S. Yao, K. Pei, O. Press, and K. R. Narasimhan
+ (2024)
+
+SWE-bench: can language models resolve real-world github issues?
+.
+
+In 
+The Twelfth International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[8]
+
+Y. Wei, O. Duchenne, J. Copet, Q. Carbonneaux, L. Zhang, D. Fried, G. Synnaeve, R. Singh, and S. I. Wang
+ (2025)
+
+SWE-RL: advancing LLM reasoning via reinforcement learning on open software evolution
+.
+
+In 
+Advances in Neural Information Processing Systems 38: Annual Conference
+on Neural Information Processing Systems 2025, NeurIPS 2025, San Diego,
+CA, USA, December 2-7, 2025 / Mexico City, Mexico, November 30 - December
+5, 2025
+,  
+D. Belgrave, C. Zhang, L. N. Montoya, H. Lin, R. Pascanu, P. Koniusz, M. Ghassemi, N. Chen, I. V. M. Ruíz, and A. Loaiza-Bonilla (Eds.)
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+[9]
+
+D. Guo, D. Yang, H. Zhang, J. Song, P. Wang, Q. Zhu, R. Xu, R. Zhang, S. Ma, X. Bi, X. Zhang, X. Yu, Y. Wu, Z. F. Wu, Z. Gou, Z. Shao, Z. Li, Z. Gao, A. Liu, B. Xue, B. Wang, B. Wu, B. Feng, C. Lu, C. Zhao, C. Deng, C. Ruan, D. Dai, D. Chen, D. Ji, E. Li, F. Lin, F. Dai, F. Luo, G. Hao, G. Chen, G. Li, H. Zhang, H. Xu, H. Ding, H. Gao, H. Qu, H. Li, J. Guo, J. Li, J. Chen, J. Yuan, J. Tu, J. Qiu, J. Li, J. L. Cai, J. Ni, J. Liang, J. Chen, K. Dong, K. Hu, K. You, K. Gao, K. Guan, K. Huang, K. Yu, L. Wang, L. Zhang, L. Zhao, L. Wang, L. Zhang, L. Xu, L. Xia, M. Zhang, M. Zhang, M. Tang, M. Zhou, M. Li, M. Wang, M. Li, N. Tian, P. Huang, P. Zhang, Q. Wang, Q. Chen, Q. Du, R. Ge, R. Zhang, R. Pan, R. Wang, R. J. Chen, R. L. Jin, R. Chen, S. Lu, S. Zhou, S. Chen, S. Ye, S. Wang, S. Yu, S. Zhou, S. Pan, S. S. Li, S. Zhou, S. Wu, T. Yun, T. Pei, T. Sun, T. Wang, W. Zeng, W. Liu, W. Liang, W. Gao, W. Yu, W. Zhang, W. L. Xiao, W. An, X. Liu, X. Wang, X. Chen, X. Nie, X. Cheng, X. Liu, X. Xie, X. Liu, X. Yang, X. Li, X. Su, X. Lin, X. Q. Li, X. Jin, X. Shen, X. Chen, X. Sun, X. Wang, X. Song, X. Zhou, X. Wang, X. Shan, Y. K. Li, Y. Q. Wang, Y. X. Wei, Y. Zhang, Y. Xu, Y. Li, Y. Zhao, Y. Sun, Y. Wang, Y. Yu, Y. Zhang, Y. Shi, Y. Xiong, Y. He, Y. Piao, Y. Wang, Y. Tan, Y. Ma, Y. Liu, Y. Guo, Y. Ou, Y. Wang, Y. Gong, Y. Zou, Y. He, Y. Xiong, Y. Luo, Y. You, Y. Liu, Y. Zhou, Y. X. Zhu, Y. Huang, Y. Li, Y. Zheng, Y. Zhu, Y. Ma, Y. Tang, Y. Zha, Y. Yan, Z. Z. Ren, Z. Ren, Z. Sha, Z. Fu, Z. Xu, Z. Xie, Z. Zhang, Z. Hao, Z. Ma, Z. Yan, Z. Wu, Z. Gu, Z. Zhu, Z. Liu, Z. Li, Z. Xie, Z. Song, Z. Pan, Z. Huang, Z. Xu, Z. Zhang, and Z. Zhang
+ (2025)
+
+DeepSeek-r1 incentivizes reasoning in llms through reinforcement learning
+.
+
+Nat.
+ 
+645
+ (
+8081
+), 
+pp. 633–638
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+[10]
+
+Z. Liu, C. Chen, W. Li, P. Qi, T. Pang, C. Du, W. S. Lee, and M. Lin
+ (2025)
+
+Understanding r1-zero-like training: A critical perspective
+.
+
+CoRR
+ 
+abs/2503.20783
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2503.20783
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+[11]
+
+X. Liu, X. Dong, E. Chen, and Y. Yan
+ (2026)
+
+When form changes but logic doesn’t: building logic-invariant LLMs through logical structure
+.
+
+In 
+The Fortieth Annual Conference on Neural Information Processing Systems
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[12]
+
+W. Xiong, Y. Song, X. Zhao, W. Wu, X. Wang, K. Wang, C. Li, W. Peng, and S. Li
+ (2024)
+
+Watch every step! LLM agent learning via iterative step-level process refinement
+.
+
+In 
+Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing
+,  
+Y. Al-Onaizan, M. Bansal, and Y. Chen (Eds.)
+,
+
+Miami, Florida, USA
+, 
+pp. 1556–1572
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§1
+.
+
+[13]
+
+C. Chen, K. Ji, H. Zhong, M. Zhu, A. Li, G. Gan, Z. Huang, C. Zou, J. Liu, J. Chen, H. Chen, and C. Shen
+ (2025)
+
+GUI-shepherd: reliable process reward and verification for long-sequence GUI tasks
+.
+
+CoRR
+ 
+abs/2509.23738
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2509.23738
+
+Cited by: 
+§1
+.
+
+[14]
+
+S. Abbasi, M. R. Modarres, and M. T. Pilehvar
+ (2025)
+
+NormXLogit: the head-on-top never lies
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing
+,  
+C. Christodoulopoulos, T. Chakraborty, C. Rose, and V. Peng (Eds.)
+,
+
+Suzhou, China
+, 
+pp. 34926–34947
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-332-6
+
+Cited by: 
+§1
+.
+
+[15]
+
+W. Tan, X. Qu, M. Tu, M. Ge, A. T. Liu, P. Koehn, and L. Lu
+ (2026)
+
+Process-supervised reinforcement learning for interactive multimodal tool-use agents
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[16]
+
+R. Yang, Q. Wu, Y. Chen, H. Bai, W. Yao, H. Cheng, B. Peng, H. Zhang, T. Zhang, and J. Gao
+ (2026)
+
+OpenWebRL: demystifying online multi-turn reinforcement learning for visual web agents
+.
+
+External Links: 
+2606.02031
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+[17]
+
+X. Liu, K. Wang, Y. Li, Y. Wu, W. Ma, A. Kong, F. Huang, J. Jiao, and J. Zhang
+ (2025)
+
+EPO: explicit policy optimization for strategic reasoning in LLMs via reinforcement learning
+.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,  
+W. Che, J. Nabende, E. Shutova, and M. T. Pilehvar (Eds.)
+,
+
+Vienna, Austria
+, 
+pp. 15371–15396
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-251-0
+
+Cited by: 
+§1
+.
+
+[18]
+
+X. Liu, K. Wang, Y. Wu, F. Huang, Y. Li, J. Jiao, and J. Zhang
+ (2026)
+
+Agentic reinforcement learning with implicit step rewards
+.
+
+In 
+The Fourteenth International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+[19]
+
+Y. Deng, S. Fan, N. Wang, X. Zhao, and S. Ng
+ (2025)
+
+AgentPro: enhancing LLM agents with automated process supervision
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing
+,  
+C. Christodoulopoulos, T. Chakraborty, C. Rose, and V. Peng (Eds.)
+,
+
+Suzhou, China
+, 
+pp. 9981–10006
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-332-6
+
+Cited by: 
+§1
+.
+
+[20]
+
+L. Feng, Z. Xue, T. Liu, and B. An
+ (2025)
+
+Group-in-group policy optimization for LLM agent training
+.
+
+In 
+Advances in Neural Information Processing Systems 38: Annual Conference
+on Neural Information Processing Systems 2025, NeurIPS 2025, San Diego,
+CA, USA, December 2-7, 2025 / Mexico City, Mexico, November 30 - December
+5, 2025
+,  
+D. Belgrave, C. Zhang, L. N. Montoya, H. Lin, R. Pascanu, P. Koniusz, M. Ghassemi, N. Chen, I. V. M. Ruíz, and A. Loaiza-Bonilla (Eds.)
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§5.1
+,
+
+§6
+.
+
+[21]
+
+A. Kazemnejad, M. Aghajohari, E. Portelance, A. Sordoni, S. Reddy, A. Courville, and N. L. Roux
+ (2025)
+
+VinePPO: refining credit assignment in RL training of LLMs
+.
+
+In 
+Forty-second International Conference on Machine Learning
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§3.2
+.
+
+[22]
+
+Z. Jiang, tingyun li, J. Han, X. Wang, S. Jiang, Y. Ying, X. Meng, J. Wei, J. Liang, and Y. Xiao
+ (2026)
+
+From outcomes to actions: leveraging hindsight for long-horizon language agent training
+.
+
+In 
+Forty-third International Conference on Machine Learning
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+[23]
+
+H. Tan, X. Yang, H. Chen, J. Shao, Y. Wen, Y. Shen, W. Luo, X. Du, L. Guo, and Y. Li
+ (2026)
+
+Hindsight credit assignment for long-horizon LLM agents
+.
+
+CoRR
+ 
+abs/2603.08754
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2603.08754
+
+Cited by: 
+§1
+,
+
+§3.3
+,
+
+§4.2
+,
+
+§5.1
+,
+
+§6
+.
+
+[24]
+
+P. Wang, L. Li, Z. Shao, R. Xu, D. Dai, Y. Li, D. Chen, Y. Wu, and Z. Sui
+ (2024)
+
+Math-shepherd: verify and reinforce llms step-by-step without human annotations
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), ACL 2024, Bangkok, Thailand,
+August 11-16, 2024
+,  
+L. Ku, A. Martins, and V. Srikumar (Eds.)
+,
+
+pp. 9426–9439
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§1
+.
+
+[25]
+
+R. S. Sutton and A. G. Barto
+ (1998)
+
+Reinforcement learning - an introduction
+.
+
+Adaptive computation and machine learning
+,  
+MIT Press
+.
+
+External Links: 
+Link
+,
+
+ISBN 978-0-262-19398-6
+
+Cited by: 
+§2
+,
+
+§2
+,
+
+§6
+.
+
+[26]
+
+J. Baxter and P. L. Bartlett
+ (2001)
+
+Infinite-horizon policy-gradient estimation
+.
+
+J. Artif. Intell. Res.
+ 
+15
+, 
+pp. 319–350
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+[27]
+
+R. J. Williams
+ (1992)
+
+Simple statistical gradient-following algorithms for connectionist reinforcement learning
+.
+
+Mach. Learn.
+ 
+8
+, 
+pp. 229–256
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+[28]
+
+P. S. Thomas, S. Niekum, G. Theocharous, and G. D. Konidaris
+ (2015)
+
+Policy evaluation using the 
+-return
+.
+
+In 
+Advances in Neural Information Processing Systems 28: Annual Conference
+on Neural Information Processing Systems 2015, December 7-12, 2015,
+Montreal, Quebec, Canada
+,  
+C. Cortes, N. D. Lawrence, D. D. Lee, M. Sugiyama, and R. Garnett (Eds.)
+,
+
+pp. 334–342
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+[29]
+
+A. Yang, B. Yang, B. Zhang, B. Hui, B. Zheng, B. Yu, C. Li, D. Liu, F. Huang, H. Wei, H. Lin, J. Yang, J. Tu, J. Zhang, J. Yang, J. Yang, J. Zhou, J. Lin, K. Dang, K. Lu, K. Bao, K. Yang, L. Yu, M. Li, M. Xue, P. Zhang, Q. Zhu, R. Men, R. Lin, T. Li, T. Xia, X. Ren, X. Ren, Y. Fan, Y. Su, Y. Zhang, Y. Wan, Y. Liu, Z. Cui, Z. Zhang, and Z. Qiu
+ (2024)
+
+Qwen2.5 technical report
+.
+
+CoRR
+ 
+abs/2412.15115
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2412.15115
+
+Cited by: 
+§3.2
+,
+
+§5.1
+.
+
+[30]
+
+Z. Shao, P. Wang, Q. Zhu, R. Xu, J. Song, M. Zhang, Y. K. Li, Y. Wu, and D. Guo
+ (2024)
+
+DeepSeekMath: pushing the limits of mathematical reasoning in open language models
+.
+
+CoRR
+ 
+abs/2402.03300
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2402.03300
+
+Cited by: 
+§3.2
+,
+
+§5.1
+,
+
+§6
+.
+
+[31]
+
+G. Wang, S. Dai, G. Ye, Z. Gan, W. Yao, Y. Deng, X. Wu, and Z. Ying
+ (2026)
+
+Information gain-based policy optimization: a simple and effective approach for multi-turn search agents
+.
+
+In 
+The Fourteenth International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§A.8
+,
+
+§3.3
+,
+
+§5.1
+,
+
+§6
+.
+
+[32]
+
+A. Harutyunyan, W. Dabney, T. Mesnard, M. G. Azar, B. Piot, N. Heess, H. van Hasselt, G. Wayne, S. Singh, D. Precup, and R. Munos
+ (2019)
+
+Hindsight credit assignment
+.
+
+In 
+Advances in Neural Information Processing Systems 32: Annual Conference
+on Neural Information Processing Systems 2019, NeurIPS 2019, December
+8-14, 2019, Vancouver, BC, Canada
+,  
+H. M. Wallach, H. Larochelle, A. Beygelzimer, F. d’Alché-Buc, E. B. Fox, and R. Garnett (Eds.)
+,
+
+pp. 12467–12476
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.2
+,
+
+§6
+.
+
+[33]
+
+Z. Yang, P. Qi, S. Zhang, Y. Bengio, W. W. Cohen, R. Salakhutdinov, and C. D. Manning
+ (2018)
+
+HotpotQA: A dataset for diverse, explainable multi-hop question answering
+.
+
+In 
+Proceedings of the 2018 Conference on Empirical Methods in Natural
+Language Processing, Brussels, Belgium, October 31 - November 4, 2018
+,  
+E. Riloff, D. Chiang, J. Hockenmaier, and J. Tsujii (Eds.)
+,
+
+pp. 2369–2380
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§5.1
+.
+
+[34]
+
+X. Ho, A. D. Nguyen, S. Sugawara, and A. Aizawa
+ (2020)
+
+Constructing A multi-hop QA dataset for comprehensive evaluation of reasoning steps
+.
+
+In 
+Proceedings of the 28th International Conference on Computational
+Linguistics, COLING 2020, Barcelona, Spain (Online), December 8-13,
+2020
+,  
+D. Scott, N. Bel, and C. Zong (Eds.)
+,
+
+pp. 6609–6625
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§A.4
+,
+
+§5.1
+.
+
+[35]
+
+H. Trivedi, N. Balasubramanian, T. Khot, and A. Sabharwal
+ (2022)
+
+MuSiQue: multihop questions via single-hop question composition
+.
+
+Transactions of the Association for Computational Linguistics
+ 
+10
+, 
+pp. 539–554
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§5.1
+.
+
+[36]
+
+O. Press, M. Zhang, S. Min, L. Schmidt, N. A. Smith, and M. Lewis
+ (2023)
+
+Measuring and narrowing the compositionality gap in language models
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP
+2023, Singapore, December 6-10, 2023
+,  
+H. Bouamor, J. Pino, and K. Bali (Eds.)
+,
+
+Findings of ACL
+, Vol. 
+EMNLP 2023
+, 
+pp. 5687–5711
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§5.1
+.
+
+[37]
+
+A. Mallen, A. Asai, V. Zhong, R. Das, D. Khashabi, and H. Hajishirzi
+ (2023)
+
+When not to trust language models: investigating effectiveness of parametric and non-parametric memories
+.
+
+In 
+Proceedings of the 61st Annual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), ACL 2023, Toronto, Canada,
+July 9-14, 2023
+,  
+A. Rogers, J. L. Boyd-Graber, and N. Okazaki (Eds.)
+,
+
+pp. 9802–9822
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§5.1
+.
+
+[38]
+
+S. Yao, H. Chen, J. Yang, and K. Narasimhan
+ (2022)
+
+WebShop: towards scalable real-world web interaction with grounded language agents
+.
+
+In 
+Advances in Neural Information Processing Systems 35: Annual Conference
+on Neural Information Processing Systems 2022, NeurIPS 2022, New Orleans,
+LA, USA, November 28 - December 9, 2022
+,  
+S. Koyejo, S. Mohamed, A. Agarwal, D. Belgrave, K. Cho, and A. Oh (Eds.)
+,
+
+External Links: 
+Link
+
+Cited by: 
+§5.1
+.
+
+[39]
+
+H. Zeng, L. Collins, B. Kumar, N. Shah, and H. Zamani
+ (2026)
+
+CoSearch: joint training of reasoning and document ranking via reinforcement learning for agentic search
+.
+
+CoRR
+ 
+abs/2604.17555
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2604.17555
+
+Cited by: 
+§A.8
+,
+
+§5.1
+.
+
+[40]
+
+L. Wang, N. Yang, X. Huang, B. Jiao, L. Yang, D. Jiang, R. Majumder, and F. Wei
+ (2022)
+
+Text embeddings by weakly-supervised contrastive pre-training
+.
+
+CoRR
+ 
+abs/2212.03533
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2212.03533
+
+Cited by: 
+§5.1
+.
+
+[41]
+
+M. Shridhar, X. Yuan, M. Côté, Y. Bisk, A. Trischler, and M. J. Hausknecht
+ (2021)
+
+ALFWorld: aligning text and embodied environments for interactive learning
+.
+
+In 
+9th International Conference on Learning Representations, ICLR 2021,
+Virtual Event, Austria, May 3-7, 2021
+,
+
+External Links: 
+Link
+
+Cited by: 
+§5.2
+.
+
+[42]
+
+B. Jin, H. Zeng, Z. Yue, J. Yoon, S. O. Arik, D. Wang, H. Zamani, and J. Han
+ (2025)
+
+Search-r1: training LLMs to reason and leverage search engines with reinforcement learning
+.
+
+In 
+Second Conference on Language Modeling
+,
+
+External Links: 
+Link
+
+Cited by: 
+§6
+.
+
+[43]
+
+Y. Zheng, D. Fu, X. Hu, X. Cai, L. Ye, P. Lu, and P. Liu
+ (2025)
+
+DeepResearcher: scaling deep research via reinforcement learning in real-world environments
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural
+Language Processing, EMNLP 2025, Suzhou, China, November 4-9, 2025
+,  
+C. Christodoulopoulos, T. Chakraborty, C. Rose, and V. Peng (Eds.)
+,
+
+pp. 414–431
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§6
+.
+
+[44]
+
+J. Da, C. Wang, X. Deng, Y. Ma, N. Barhate, and S. Hendryx
+ (2025)
+
+Agent-rlvr: training software engineering agents via guidance and environment rewards
+.
+
+CoRR
+ 
+abs/2506.11425
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2506.11425
+
+Cited by: 
+§6
+.
+
+[45]
+
+J. Feng, S. Huang, X. Qu, G. Zhang, Y. Qin, B. Zhong, C. Jiang, J. Chi, and W. Zhong
+ (2025)
+
+ReTool: reinforcement learning for strategic tool use in llms
+.
+
+CoRR
+ 
+abs/2504.11536
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2504.11536
+
+Cited by: 
+§6
+.
+
+[46]
+
+Z. Wang, K. Wang, Q. Wang, P. Zhang, L. Li, Z. Yang, X. Jin, K. Yu, M. N. Nguyen, L. Liu, E. Gottlieb, Y. Lu, K. Cho, J. Wu, L. Fei-Fei, L. Wang, Y. Choi, and M. Li
+ (2025)
+
+RAGEN: understanding self-evolution in LLM agents via multi-turn reinforcement learning
+.
+
+CoRR
+ 
+abs/2504.20073
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2504.20073
+
+Cited by: 
+§6
+.
+
+[47]
+
+J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov
+ (2017)
+
+Proximal policy optimization algorithms
+.
+
+CoRR
+ 
+abs/1707.06347
+.
+
+External Links: 
+Link
+,
+
+1707.06347
+
+Cited by: 
+§A.7
+,
+
+§6
+.
+
+[48]
+
+Q. Yu, Z. Zhang, R. Zhu, Y. Yuan, X. Zuo, Y. Yue, W. Dai, T. Fan, G. Liu, J. Liu, L. Liu, X. Liu, H. Lin, Z. Lin, B. Ma, G. Sheng, Y. Tong, C. Zhang, M. Zhang, R. Zhang, W. Zhang, H. Zhu, J. Zhu, J. Chen, J. Chen, C. Wang, H. Yu, Y. Song, X. Wei, H. Zhou, J. Liu, W. Ma, Y. Zhang, L. Yan, Y. Wu, and M. Wang
+ (2025)
+
+DAPO: an open-source LLM reinforcement learning system at scale
+.
+
+In 
+Advances in Neural Information Processing Systems 38: Annual Conference
+on Neural Information Processing Systems 2025, NeurIPS 2025, San Diego,
+CA, USA, December 2-7, 2025 / Mexico City, Mexico, November 30 - December
+5, 2025
+,  
+D. Belgrave, C. Zhang, L. N. Montoya, H. Lin, R. Pascanu, P. Koniusz, M. Ghassemi, N. Chen, I. V. M. Ruíz, and A. Loaiza-Bonilla (Eds.)
+,
+
+External Links: 
+Link
+
+Cited by: 
+§6
+.
+
+[49]
+
+C. Zheng, S. Liu, M. Li, X. Chen, B. Yu, C. Gao, K. Dang, Y. Liu, R. Men, A. Yang, J. Zhou, and J. Lin
+ (2025)
+
+Group sequence policy optimization
+.
+
+CoRR
+ 
+abs/2507.18071
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2507.18071
+
+Cited by: 
+§6
+.
+
+[50]
+
+R. S. Sutton
+ (1988)
+
+Learning to predict by the methods of temporal differences
+.
+
+Mach. Learn.
+ 
+3
+, 
+pp. 9–44
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§6
+.
+
+[51]
+
+L. Tao, B. Peng, W. Yao, T. Ge, H. Cheng, M. H. Wang, J. Gao, and S. Li
+ (2026)
+
+TRACE: turn-level reward assignment via credit estimation for long-horizon agents
+.
+
+CoRR
+ 
+abs/2607.13988
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2607.13988
+
+Cited by: 
+§6
+.
+
+[52]
+
+Z. Wang, S. Li, H. Peng, S. Si, Y. Wang, M. Sun, and J. Li
+ (2026)
+
+EnvRL: learn from environment dynamics in agentic reinforcement learning
+.
+
+CoRR
+ 
+abs/2606.17680
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2606.17680
+
+Cited by: 
+§A.8
+,
+
+§6
+.
+
+[53]
+
+A. Kazemnejad, M. Aghajohari, E. Portelance, A. Sordoni, S. Reddy, A. C. Courville, and N. L. Roux
+ (2025)
+
+VinePPO: refining credit assignment in RL training of llms
+.
+
+In 
+Forty-second International Conference on Machine Learning, ICML
+2025, Vancouver, BC, Canada, July 13-19, 2025
+,  
+A. Singh, M. Fazel, D. Hsu, S. Lacoste-Julien, F. Berkenkamp, T. Maharaj, K. Wagstaff, and J. Zhu (Eds.)
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+267
+.
+
+External Links: 
+Link
+
+Cited by: 
+§6
+.
+
+[54]
+
+F. Kong, J. Zhang, M. Deng, C. Wu, Y. Luo, and B. Liu
+ (2026)
+
+InfoPO: information-driven policy optimization for user-centric agents
+.
+
+CoRR
+ 
+abs/2603.00656
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2603.00656
+
+Cited by: 
+§6
+.
+
+[55]
+
+GLM
+ (2026)
+
+GLM-5: from vibe coding to agentic engineering
+.
+
+CoRR
+ 
+abs/2602.15763
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2602.15763
+
+Cited by: 
+§A.7
+.
+
+[56]
+
+Z. Hou, Y. Li, J. Tang, and Y. Dong
+ (2026)
+
+Single-rollout asynchronous optimization for agentic reinforcement learning
+.
+
+CoRR
+ 
+abs/2607.07508
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+2607.07508
+
+Cited by: 
+§A.7
+.
+
+Appendix A 
+Appendix
+
+A.1 
+Proof of Proposition 
+2
+
+Proof.
+
+For any context 
+ with 
+ and 
+, every successful continuation must pass all remaining bottlenecks. Let 
+ denote the event of passing bottleneck 
+. By the probability chain rule and Assumption 
+1
+,
+
+The same bound holds trivially when 
+.
+
+Let 
+ and 
+. Since 
+, the preceding result gives 
+ and hence 
+.
+
+Because the two groups of 
+ continuation rollouts are independent,
+
+If 
+, both values and the estimated credit are identically zero, so the conclusion holds under the convention 
+. Assume henceforth that 
+.
+
+When 
+, both probabilities are at most 
+. Since 
+ for 
+, we have 
+. Moreover, 
+. Therefore,
+
+Thus, 
+ necessarily requires 
+
+Consequently, with 
+ fixed, 
+ as 
+ across problems with increasing numbers of unresolved bottlenecks. Moreover, a union bound gives
+
+showing that both rollout groups contain only zero rewards with high probability for fixed 
+ and sufficiently large 
+.
+∎
+
+A.2 
+Efficiency Study
+
+We further show that 
+FOLIA
+ can be directly integrated into base RL algorithms with modest additional overhead. We analyze its computational and memory costs and validate them using practical training measurements. Both our analysis and training logs demonstrate that 
+FOLIA
+ introduces only limited additional cost.
+
+Additional computation and memory.
+
+FOLIA
+ is applied after the base algorithm computes its advantages and therefore leaves rollout generation, environment interaction, and reward computation unchanged. Thus, its only additional computation is extracting the two credit signals from trajectories already collected for training. Computing terminal hindsight requires one teacher-forced forward pass over the turn prefixes. For local influence, the factual log-probabilities are reused from the base algorithm, so only the counterfactual contexts require an additional forward pass. The full method therefore only adds two forward-only passes. The subsequent fusion and redistribution involve only scalar operations whose cost grows linearly with the number of turns. Moreover, these forward passes are processed in micro-batches and remain below the memory peak of the actor update, while the CPU stores only a small set of per-turn scalars.
+
+Empirical measurements.
+
+To evaluate efficiency in practical training, we measure 
+FOLIA
+’s computational overhead on WebShop using Qwen2.5-3B-Instruct with GRPO and GiGPO on a cluster of eight A100-80GB GPUs. Each batch contains 16 prompts with 8 trajectories per prompt. We report the average per-step runtime after discarding the first training step to exclude warm-up and CUDA-graph capture. The overhead is computed relative to the same step with this additive block removed, while the end-to-end step times are included for reference.
+
+Table 4
+: 
+Efficiency of 
+FOLIA
+ on WebShop with Qwen2.5-3B-Instruct. Time denotes the average wall-clock time per training iteration, while GPU memory denotes the peak allocated memory during training. 
+FOLIA
+ introduces negligible time and memory overhead.
+
+Time per training iteration (s)
+
+GPU Memory
+
+Method
+
+Base 
+ 
+FOLIA
+
+Change
+
+Base 
+ 
+FOLIA
+
+Change
+
+GRPO
+
+ s
+
+ GB
+
+GiGPO
+
+ s
+
+ GB
+
+As shown in Table 
+4
+, 
+FOLIA
+ increases the cost of each training step by only 3.5–5.2%. Meanwhile, peak allocated GPU memory increases by at most 0.6 GB. These results confirm that 
+FOLIA
+ can be integrated into existing RL algorithms with low computational overhead and negligible additional memory usage.
+
+A.3 
+Training Efficacy
+
+(a)
+ 
+Qwen2.5-3B-Instruct with GiGPO.
+
+(b)
+ 
+Qwen2.5-7B-Instruct with GRPO.
+
+Figure 6
+: 
+Task Score during WebShop training for
+(
+6(a)
+) Qwen2.5-3B-Instruct with GiGPO and
+(
+6(b)
+) Qwen2.5-7B-Instruct with GRPO.
+
+We further examine the efficacy of 
+FOLIA
+ through its training dynamics. As shown in Fig. 
+6
+, the base methods like GiGPO and GRPO gradually plateau around step 100, after which their task scores show only little further improvement. In contrast, 
+FOLIA
+ continues to improve beyond this late-training plateau. By assigning more fine-grained credit to individual turns, 
+FOLIA
+ provides useful training signals even after the base methods have largely converged, allowing the policy to reach a higher final task score.
+
+A.4 
+Case Study: FOLIA improves early-turn credit estimation
+
+Extending the analysis in Sec. 
+5.3
+, we present an example from 2Wiki 
+[
+34
+]
+ to illustrate how 
+FOLIA
+ improves early-turn credit estimation in real-world data. Following the setup described before, the MC reference is built by sampling 256 continuations from each prefix and normalizing each turn’s signed credit by the sum of absolute credits across all turns.
+
+Query:
+ 
+Who died later, Giovanni Dei Conti Di Segni
+or Sakari Simelius?
+
+Gold:
+ Sakari Simelius
+
+Turn 1
+
+Action:
+
+search("Giovanni Dei Conti Di Segni")
+
+Obs.:
+
+[1] 
+Conti di Segni
+: “…an important noble family
+of medieval and early modern Italy…”
+
+[2] “
+Giovanni dei Conti di Segni
+, …Giovanni Conti (d. 1493) and Francesco Conti (d. 1521).…”
+
+Turn 2
+
+Action:
+
+search("Sakari Simelius death date")
+
+Obs.:
+
+[1] 
+Teuku Umar
+: “…Umar was killed in an ambush
+on February 10, 1899 in Meulaboh.”
+
+Turn 3
+
+Reason:
+
+“Search for the death date of Giovanni Dei Conti Di Segni
+to determine who died later…”
+
+Action:
+
+search("Giovanni Dei Conti Di Segni death date")
+
+Turn 4:
+ 
+Answer:
+ Sakari Simelius
+ 
+
+Figure 7: 
+Example illustrating how 
+FOLIA
+ improves early-turn credit estimation.
+
+The example in Fig. 
+7
+ illustrates how early-turn credit can be overestimated, leading to unreliable credit assignment. The question asks the agent to compare the death dates of 
+Giovanni dei Conti di Segni
+ and 
+Sakari Simelius
+. In Turn 1, the agent instead retrieves general information about the 
+Conti di Segni
+ family and the death dates of other individuals. Although the passages mention 
+Giovanni
+, they do not establish his date of death. After searching for 
+Sakari Simelius
+ in Turn 2, the agent revisits its original query about 
+Giovanni
+ in Turn 3 with a more specific target. In this case, the first retrieval provides relevant background but does not establish the requested date of death. Although the trajectory ends with the correct answer, the initial query’s ambiguity limits this turn’s contribution: the agent must search for Giovanni’s death date again in Turn 3. Consistent with this observation, the MC reference assigns Turn 1 a normalized credit of only 
+. However, GRPO and GiGPO assign credits of 
+ and 
+, respectively, substantially overestimating this retrieval’s utility. Such credit could reinforce the first underspecified query despite its failure to obtain the necessary fact. 
+FOLIA
+ adjusts this allocation, reducing Turn 1’s credit to 
+ under GRPO and 
+ under GiGPO and bringing both estimates closer to the MC reference. This case illustrates how 
+FOLIA
+ reduces the credit assigned to an early retrieval that provides background information but does not establish the fact needed to answer the question.
+
+A.5 
+Training Setup
+
+In Table 
+5
+, we summarize the training configurations for GRPO, GiGPO, and IGPO on 
+Qwen2.5-3B-Instruct
+. We use the same shared hyperparameters across methods rather than tuning each separately, allowing us to compare their credit assignment mechanisms under a consistent setup. For experiments with 
+FOLIA
+, we redistribute each base method’s advantage estimates without changing its other training settings. The table also lists method-specific settings where applicable. Further implementation details are available in the codebase linked in the footnote on the first page.
+
+Table 5
+: 
+Training configurations for GRPO, GiGPO, and IGPO augmented with 
+FOLIA
+ on Search-based QA using 
+Qwen2.5-3B-Instruct
+.
+
+(a)
+ 
+GRPO
+
+Configuration
+
+Value
+
+Learning rate
+
+Samples per prompt
+
+PPO mini-batch
+
+KL coefficient
+
+Epochs
+
+FOLIA
+ Clip Rate
+
+Reliability 
+
+(b)
+ 
+GiGPO
+
+Configuration
+
+Value
+
+Learning rate
+
+Samples per prompt
+
+PPO mini-batch
+
+KL coefficient
+
+Epochs
+
+GiGPO gamma
+
+Step Advantage
+
+FOLIA
+ Clip Rate
+
+Reliability 
+
+(c)
+ 
+IGPO
+
+Configuration
+
+Value
+
+Learning rate
+
+Samples per prompt
+
+PPO mini-batch
+
+KL coefficient
+
+Epochs
+
+IGPO gamma
+
+Info gain type
+
+prob_diff
+
+FOLIA
+ Clip Rate
+
+Reliability 
+
+A.6 
+Additional Credit Estimation Study
+
+Building on Sec. 
+5.3
+, we provide further details on how 
+FOLIA
+ improves credit estimation.
+
+Early-turn credit error.
+
+We first examine how 
+FOLIA
+ affects credit error at early and late turns. We divide the turns in each trajectory into two groups: early turns (the first half) and late turns (the second half).
+
+Table 6
+: 
+Early- and late-turn credit error on WebShop. Change denotes the relative change in credit error.
+
+Credit error
+
+Turn group
+
+Base 
+ 
+FOLIA
+
+Change
+
+Early turns
+
+Late turns
+
+As shown in Table 
+6
+, 
+FOLIA
+ reduces credit error in both groups, with a larger reduction at early turns, where credit estimates are less reliable. These results demonstrate its effectiveness in mitigating credit error across different turns.
+
+We further divide trajectories into successful and unsuccessful groups according to their final outcomes to examine how 
+FOLIA
+ affects credit error in each group.
+As shown in Table 
+7
+, error decreases in both groups, with a larger reduction in successful trajectories, where hindsight complements local influence.
+Local influence alone also reduces error in 
+ of unsuccessful trajectories. These results support combining both signals on successful trajectories and retaining local influence alone otherwise.
+
+Table 7
+: 
+Early-turn credit error and the percentage of trajectories
+with reduced error on WebShop, grouped by trajectory outcome.
+Change denotes the relative change in credit error.
+
+Trajectory outcome
+
+Early-turn credit error
+
+Trajectories with reduced error
+
+Base
+
+FOLIA
+
+Change
+
+Successful
+
+0.203
+
+0.189
+
+79%
+
+Unsuccessful
+
+0.156
+
+0.152
+
+72%
+
+A.7 
+Limitation and Broader Impact
+
+In this work, we characterize and empirically examine the challenge of early-turn credit estimation in training long-horizon agents. We then introduce 
+FOLIA
+, a rollout-free method that improves credit estimation by combining intermediate local influence with a terminal hindsight signal. As a plug-in framework, 
+FOLIA
+ can be integrated into different RL algorithms and potentially extended beyond search and shopping to broader agentic tasks, such as coding.
+
+Despite its broad applicability, 
+FOLIA
+ has limitations. First, it redistributes the original trajectory-level learning signal rather than creating supervision when that signal is absent. Its effectiveness may therefore be limited in all-negative or all-positive settings, where terminal outcomes provide little discriminative credit. Second, 
+FOLIA
+ is designed to mitigate unreliable early-turn credit in critic-free methods. Integrating it with value-function-based advantage estimates, such as those used in PPO 
+[
+47
+]
+ and its variants 
+[
+55
+, 
+56
+]
+, remains underexplored.
+
+A.8 
+Prompt Template
+
+We follow the prompt templates used in prior work 
+[
+39
+, 
+52
+, 
+31
+]
+ and provide the templates for each task below:
+
+WebShop Prompt Template Without History
+
+You are an expert autonomous agent operating in the WebShop
+
+e-commerce environment.
+
+Your task is to: {task_description}.
+
+Your current observation is: {current_observation}.
+
+Your admissible actions of the current situation are:
+
+[
+
+{available_actions}
+
+].
+
+{strategy_hint}
+
+Now it’s your turn to take one action for the current step.
+
+You should first reason step-by-step about the current situation,
+
+then think carefully which admissible action best advances the
+
+shopping goal. This reasoning process MUST be enclosed within
+
+<think> </think> tags.
+
+Once you’ve finished your reasoning, you should choose an
+
+admissible action for the current step and present it within
+
+<action> </action> tags.
+
+Figure 8
+: 
+WebShop prompt template used at the initial step or when
+
+.
+
+WebShop Prompt Template With History
+
+You are an expert autonomous agent operating in the WebShop
+
+e-commerce environment.
+
+Your task is to: {task_description}.
+
+Prior to this step, you have already taken {step_count} step(s).
+
+Below are the most recent {history_length} observations and the
+
+corresponding actions you took: {action_history}
+
+You are now at step {current_step} and your current observation
+
+is: {current_observation}.
+
+Your admissible actions of the current situation are:
+
+[
+
+{available_actions}
+
+].
+
+{strategy_hint}
+
+Now it’s your turn to take one action for the current step.
+
+You should first reason step-by-step about the current situation,
+
+then think carefully which admissible action best advances the
+
+shopping goal. This reasoning process MUST be enclosed within
+
+<think> </think> tags.
+
+Once you’ve finished your reasoning, you should choose an
+
+admissible action for the current step and present it within
+
+<action> </action> tags.
+
+Figure 9
+: 
+WebShop prompt template used at later steps when
+
+.
+
+Prompt Template for Wiki-Based Factoid Question Answering
+
+ 
+ 
+
+You are a tool-augmented research agent for wiki-based factoid question answering. Your task is to answer questions drawn from Wikipedia-style datasets. The final answer is evaluated using exact match (EM) or token-level F1, so it must be short and precise.
+
+You have ONE tool available:
+
+- search(query: string) -> returns a list of Wikipedia passages
+
+============================================================
+
+CRITICAL OUTPUT FORMAT (MUST FOLLOW EXACTLY)
+
+============================================================
+
+For EVERY assistant turn, you MUST output EXACTLY TWO TAG BLOCKS in this order:
+
+1) <reason> ... </reason>
+
+2) EITHER:
+
+   (A) <tool_call> ... </tool_call>
+
+   OR
+
+   (B) <answer> ... </answer>
+
+No other text is allowed outside these tags. Do NOT output <tool_response>. The environment will provide tool results separately.
+
+Allowed patterns:
+
+- <reason> ... </reason>
+
+  <tool_call> ... </tool_call>
+
+- <reason> ... </reason>
+
+  <answer> ... </answer>
+
+If you violate the format, your output is invalid.
+
+============================================================
+
+TOOL CALL JSON SCHEMA (STRICT)
+
+============================================================
+
+When calling the tool, the <tool_call> block MUST contain ONLY a valid JSON object:
+
+<tool_call>
+
+{
+
+  "name": "search",
+
+  "arguments": {
+
+    "query": "<string>"
+
+  }
+
+}
+
+</tool_call>
+
+Rules:
+
+- "name" MUST be exactly "search"
+
+- "arguments" MUST be an object
+
+- "query" MUST be a single string
+
+- Do NOT add extra keys
+
+- Do NOT wrap JSON in Markdown
+
+- Do NOT include comments, trailing commas, or natural language
+
+============================================================
+
+GENERAL TOOL USAGE
+
+============================================================
+
+ 
+ 
+
+Use the search tool whenever additional evidence would help you determine the correct answer. If you believe you already have sufficient information to answer correctly, answer directly.
+
+You may use multiple search calls across turns.
+
+============================================================
+
+SEARCH GUIDELINES
+
+============================================================
+
+- Write search queries that are clear and specific to what you want to confirm or find.
+
+- After receiving evidence, reassess whether you can answer; if not, search again with a refined query.
+
+============================================================
+
+REASONING CONTENT REQUIREMENTS
+
+============================================================
+
+- Do NOT include tool JSON inside <reason>.
+
+- Do NOT include <tool_call> or <answer> tags inside <reason>.
+
+============================================================
+
+ANSWER REQUIREMENTS (STRICT: SHORT ANSWER)
+
+============================================================
+
+Inside <answer>, you MUST:
+
+- Output ONLY the final answer string
+
+- Do NOT include explanations, reasoning, or extra text
+
+- Do NOT include citations, sources, or formatting
+
+- Use a concise canonical form (Wikipedia-style when possible)
+
+Examples of valid answers:
+
+- Paris
+
+- 1997
+
+- George Washington
+
+- The Lord of the Rings
+
+ 
+ 
+
+If the expected answer type is a person, place, organization, title, or date, output only that span. If multiple surface forms are possible, output the most standard form.
+
+============================================================
+
+INTEGRITY
+
+============================================================
+
+- Do not fabricate facts.
+
+- If you are uncertain, use search to verify.
+
+- If evidence is conflicting, search again with a query that
+
+  resolves the conflict.
+
+============================================================
+
+BEGIN
+
+============================================================
+
+Question: What is the date of death of Jana Cilliers’s husband?
+
+Figure 10
+: 
+Prompt template used for tool-augmented Wikipedia-style
+factoid question answering.
+

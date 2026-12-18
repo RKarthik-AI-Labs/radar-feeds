@@ -1,0 +1,968 @@
+WeLA: Everything as Evidence for Local Personal Agents
+https://arxiv.org/abs/2612.28175
+License: CC by (redistribution permitted)
+(source: arXiv pdf)
+
+arXiv:2612.28175v1  [cs.AI]  17 Dec 2026
+Wechat AI
+WeChat AI
+WeLA: Everything as Evidence for Local Personal Agents
+Exploring On-Device Personal Context Understanding for XiaoWei-Like Assistants
+Zhiqiang Yuan1,♣,†, Jinzhe Liu2,♣, Liwei Yang1,♣, Yang Liu1,♣, Qiwei Yan2,♣, Zhongyan Hou2,♣,
+Yu Qiu1, Xudong Yan1, Peixiang Luo1, Jiapei Zhang1, Ying Deng1, Jie Zhou1, Jinchao Zhang1,♡
+1WeChat AI, Tencent 2University of Chinese Academy of Sciences
+♣ Core author. † Tech Lead. ♡ Program Lead.
+Abstract. Long-term personal data offers rich opportunities for personalized assistance, yet trustworthy local analysis remains diffi-
+cult: relevant evidence is scattered across heterogeneous sources and timelines, while on-device agents operate with bounded context
+and memory. Existing retrieval, memory, and context-management methods offer complementary mechanisms for grounding, storage,
+compression, and history access, yet jointly supporting record-level provenance, prior-evidence recovery, and cross-source coverage
+under on-device resource constraints remains underexplored. To address this challenge, we propose WeLA, an evidence-grounded on-
+deviceagentforpersonalworldunderstanding. WeformulatethischallengeasaVerifiableEvidenceBottleneck: underaboundedactive
+context, the agent must expose sufficient evidence for current reasoning while preserving complete task evidence for later verification
+and recovery. WeLA addresses this bottleneck through complementary inference and learning mechanisms. At inference time, WeLA-H
+implementsanevidenceruntimethatsustainsevidence-groundedreasoningundershort-contextbudgetsbyregisteringobservationsin
+an addressable evidence ledger and using a built-in evidence-role classifier on the shared generation backbone to assign roles without
+generatingtokens, informingevidenceadmission,activation, recycling, andrecovery. Duringtraining, WeLApairsWeLA-R—anoutcome-
+gated trajectory reward in which answer quality sets the ceiling and citation and retrieval quality determine the retained credit—with
+a separate classification loss for the evidence-role classifier, enabling the agent to learn to produce answers that are both correct and
+verifiablysupported. TosupportWeLA’strainingandevaluation,wefurtherconstructWeTrace,asyntheticpersonal-worlddatasetcom-
+prising238personalworlds,657Klifeevents,785Krecordsacrossfivesources,and38Kclosed-evidencetasks,66%ofwhichrequiremul-
+tiple sources. Under limited context budgets, WeLA-H achieves the highest Macro Evidence F1 among competing context-management
+harnesses; on the evaluated backbone models, WeLA delivers an average relative improvement of 26.8% across six metrics spanning
+answer quality and evidence grounding, relative to the strongest baseline for each metric and backbone.The data and models will be
+availableafter internalapproval.
+1. Introduction
+Personalagentsincreasinglyfacequestionsaboutauser’sactivities,relationships,routines,andbehavioralchangesovertime. Answeringthemgoes
+beyondpreservingfactsandpastinteractionsinagentmemoryforlateraccess: itrequiresconstructingboundedconclusionsfromevidencedistributed
+across conversations, payments, photos, social posts, and activity traces. Such evidence may span months and thousands of records, requiring entity
+and time resolution, aggregation, cross-source traversal, and reconciliation of supporting and conflicting observations. We refer to this capability as
+personal world understanding. Because these records are sensitive, their analysis favors a user-authorized local environment, where agents operate
+with bounded context, memory, computation, and latency. Simply enlarging the context window does not resolve this tension. For models that cache
+keys and values for the full sequence, longer inputs increase memory use and decoding latency [1]. Models may also fail to use evidence reliably
+depending on where it appears in the context [2]. Truncation can remove details needed later, whereas free-form summarization can obscure record-
+level provenance, omit counter-evidence, or turn provisional interpretations into apparently established facts. Trustworthy local analysis therefore
+requires deciding what evidence the model should see now without losing what may need to be verified or recovered later.
+Existing methods provide complementary components for longitudinal, multi-source personal analysis. Retrieval-augmented generation [3] and
+ReAct-style tool use [4] improve access to external information. MemGPT manages information across memory tiers [5], and A-MEM organizes memo-
+ries as evolving linked notes [6]. Recent context-management methods compress accumulated trajectories [7], evolve reusable context [8], or expose
+interaction history through a programmatic environment [9]. These approaches improve information access, retention, and compression, yet evidence-
+groundedpersonalunderstandingacrossextendedtimespansandheterogeneoussourcesunderon-deviceresourceconstraintsremainsunderexplored.
+Thecentralquestionishowalocalagentcanreasonoversuchrecordswithoutplacingthefullhistoryincontextorlosingevidencethatlaterreasoning
+steps may need.
+We formulate this problem as the Verifiable Evidence Bottleneck. Given a query, a collection of long-term personal records, and a bounded active-
+context budget, an agent must maintain a compact evidence view sufficient for the current reasoning step while preserving complete task evidence
+for later verification and recovery. This formulation separates the evidence accumulated throughout a task from the subset currently exposed to the
+model. Basedonthisformulation,weintroduceWeLA,anevidence-groundedon-deviceagentforpersonalworldunderstanding. Followingtheprinciple
+of EverythingasEvidence,WeLAregistersretrievedrecords,aggregatestatistics,derivedresults,toolfailures,andprovisionalclaimsinanaddressable
+evidence ledger, and dynamically activates the evidence needed at each reasoning step.
+WeLA addresses the bottleneck through complementary inference and learning mechanisms. At inference time, WeLA-H implements an evidence
+runtime that registers observations in an addressable, provenance-preserving ledger, uses a built-in, non-autoregressive evidence-role classifier on
+the shared generation backbone to assign evidential roles to eligible entries, and constructs a bounded active view through budget-aware activation,
+1
+Wechat AI
+2 | GigaByte, 2020, Vol. 00, No. 0
+recycling,andrecovery. Whentheactiveviewreachesitscontextbudget,entriesarerecycledfromtheviewwhileremainingsearchableandexpandable
+in the ledger, allowing subsequent reasoning steps to recover prior evidence by stable address. At training time, WeLA-R provides an outcome-gated
+trajectory reward for learning answers that are both correct and verifiably supported. It sets answer quality as the credit ceiling and uses citation and
+retrievalqualitytodeterminehowmuchcreditisretained,distinguishingevidence-groundedtrajectoriesfromthosethatrelyonincompleteretrievalor
+guessedcitations. Evidenceadmissionissupervisedseparatelythroughaclassificationloss;generationandtheevidence-roleclassifiersharebackbone
+representations while retaining distinct trajectory-level and candidate-level learning objectives.
+Training and evaluating such an agent requires longitudinal, multi-source personal worlds with record-level evidence annotations. We therefore
+construct WeTrace, a fully synthetic benchmark calibrated only with anonymized aggregate statistics from volunteer data. Each personal world com-
+bines a persona, social graph, routines, and event timeline with partial observations across five sources: chat, payment, activity, album, and moment.
+Each task is supported by a closed evidencesubgraph. The resulting benchmarkcontains 238 synthetic personal worlds, 657K life events, 785K records,
+and 38K tasks; 66% of the tasks require multiple sources.
+We evaluate WeLA at both the runtime and overall agent levels. Under matched context budgets, WeLA-H achieves the highest Macro Evidence F1
+at every tested budget; at a 2k-token budget, it achieves an 8.1% relative improvement over the strongest baseline, demonstrating stronger evidence
+managementunderconstrainedcontexts. Acrossmultiplebackbonemodelsandmetricscoveringanswerquality,evidencegrounding,andsource-level
+retrieval and selection, WeLA achieves an average relative improvement of 26.8% over the previous best result for each metric. Together, these results
+demonstrate that WeLA delivers both more effective evidence management under constrained contexts and stronger overall agent performance.
+Our contributions are as follows:
+・ We formulate on-device personal world understanding as the Verifiable Evidence Bottleneck, separating complete, recoverable task evidence from
+the bounded evidence view available to the model at each reasoning step.
+・ We develop WeLA-H, an evidence runtime that preserves addressable provenance and constructs bounded active views through admission informed
+by the evidence-role classifier, followed by activation, recycling, and recovery.
+・ WedevelopWeLA-R,anoutcome-gatedtrajectoryrewardthatalignsanswerqualitywithobservableretrievalandcitation,togetherwithaseparate
+classification loss for the evidence-role classifier.
+・ We construct WeTrace, a fully synthetic benchmark with 238 coherent personal worlds and 38K tasks grounded in closed evidence graphs, designed
+to evaluate answer quality, evidence grounding, and cross-source evidence acquisition.
+The remainder of this paper is organized as follows. Section2 presents the construction and validation of WeTrace. Section3 introduces WeLA and
+details its evidence bottleneck, runtime, and learning objectives. Section4 reports the evaluation setup and experimental results. Section5 positions
+WeLA against related approaches, Section6 discusses limitations and future directions, and Section7 concludes the paper.
+2. WeTrace: An Evidence-Grounded Benchmark for Personal World Understanding
+WeTrace is designed to evaluate evidence-grounded personal world understanding. Calibrated by anonymized aggregate priors, it constructs co-
+herent personal worlds that connect personas, social graphs, routines, and event timelines with partial observations across multiple sources. Each
+taskissupportedbyaclosedevidencesubgraph,enablingevaluationofentityandtemporalresolution,intermediatecomputation,cross-sourcetraver-
+sal, provenance preservation, and boundary-aware conclusions. This section first defines the benchmark scope, then describes the aggregate priors,
+personal-world synthesis, closed-evidence task construction, and validation of distributional realism and evidence complexity.
+2.1 Scope of Personal Understanding over Connected Traces
+WeChat is not only a communication channel: it connects people, content, services, payments, groups, and everyday activities. We therefore treat
+WeChat-like data as connected, longitudinal traces rather than isolated records. The benchmark focuses on evidence-grounded understanding of ob-
+servable activities, relationships, routines, and behavioral changes.
+An individual record is usually narrow, but its meaning changes when linked to other records through shared people, events, topics, locations,
+and time. A message may express a plan, a payment may confirm an action, and a moment post or activity trace may reveal how that event was
+experienced. These links turn partial observations into traces of a coherent personal world. Many personal questions therefore require more than
+retrieving relevant messages. Explaining a relationship change, a disrupted routine, or a period of increased pressure may require connecting weak
+signals across communication, payments, groups, moments, and activity. WeTrace organizes records around these connections so that tasks evaluate
+evidence composition rather than single-source relevance.
+Collectively, these connected traces reveal three aspects of a user’s personal world: what the user does, whom the user interacts with, and how
+observable behavior changes over time. Accordingly, the benchmark organizes its task scope around lifestyle, social relationships, and emotional or
+behavioral state. Lifestyle understanding concerns routines and habits reflected in payments, service usage, mobility, activity, posting, and communi-
+cation rhythms. Social relationship understanding combines private chats with group co-presence, transfers, red packets, shared events, and moment
+interactionstocharacterizesocialrolesandrelationshipchanges. Emotionalorbehavioralstateunderstandingfocusesonobservablesignals—suchas
+late-night activity, response latency, exercise, spending, and expression frequency—without inferring hidden mental states or making clinical claims.
+Figure1 summarizes how multi-source observations and evidence forms around a personal world support these three dimensions of understanding.
+Table 1. Three dimensions of personal understanding over WeChat data, with their guiding questions, representative evidence, and example tasks.
+Dimension Core question Typical WeChat evidence Example understanding task
+Lifestyle understanding How does the user live? Payments, service usage, activity
+traces, posting rhythm,
+time-of-day messaging
+Identify changes in daily routine,
+spending rhythm, mobility, or
+work–life patterns
+Social relationship understanding What is the relation between the
+user and others?
+Private chats, group co-presence,
+red packets, transfers, mentions,
+moment interactions
+Determine relationship strength,
+social role, relationship change,
+or low-frequency high-trust ties
+Emotional and behavioral state understanding What behavioral state is the user
+in?
+Language tone, response latency,
+late-night activity, spending
+anomalies, exercise changes,
+expression frequency
+Explain observable stress,
+busyness, disruption, recovery,
+or other behavioral signals
+Wechat AI
+Yuan et al. | 3
+2.2 Aggregate Priors from Private WeChat Traces
+Constructing WeTrace involves two distinct requirements. First, the records within each synthetic personal world must form coherent longitudinal
+traces: conversations, activities, and social ties should remain consistent across sources and over time, rather than being sampled as independent
+records. Second, the statistical properties of the resulting worlds should reflect plausible WeChat usage patterns rather than arbitrary design as-
+sumptions. Tocalibratetheseproperties,weuse anonymizedaggregatestatistics fromvolunteer-providedWeChatdataasdistributionalpriors, notas
+cross-record traces or content templates.
+Our empirical analysis uses aggregated statistics fromvolunteer-provided WeChat personal datato calibrate the conversational, temporal, and
+social-interaction components of WeTrace. We collected approximately 23K reconstructed interaction sessions and 418K messages, spanning observa-
+tion windows of 102 to 1,156 days, active-day ranges of 101 to 907 days, and 124 to 641 contacts per user. No raw messages, contact identities, original
+timestamps tied to real users, or personally identifiable records are included in the released benchmark.
+From these aggregate statistics, we estimate three groups of priors for realistic personal-world synthesis. Temporal priors describe hourly activity
+patterns, weekday–weekend differences, burstiness, and long-term variation. Social priors characterize long-tailed contact interactions, core-contact
+concentration, and the stability of contact rankings over time. Conversation-structure priors cover session length and duration, turn-taking, response
+latency, message-type composition, and short-message dominance. These priors calibrate only the statistical properties of generation. They neither
+determine individual released records nor provide templates derived from real personal content.
+In this way, private WeChat data plays an essential role in WeTrace. It is not treated as a source of publishable examples, but as a source of
+aggregate constraints for building synthetic personal worlds. This design avoids releasing original personal content while preventing the benchmark
+from becoming purely imagined data: all released users, contacts, events, records, and tasks are newly generated, but their statistical regularities are
+calibrated using aggregate statistics from WeChat volunteers.
+Figure 1. Scope of personal understanding over WeChat data. WeChat data forms connected life traces around a personal world. These traces provide multiple evidence forms, including
+directrecords,temporalpatterns,interactionstructures,cross-sourcesignals,andcounter-evidence,whichtogethersupportlifestyle,socialrelationship,andemotionalorbehavioralstate
+understanding under evidence-grounded boundaries.
+2.3 From Aggregate Priors to Coherent Personal Worlds
+WeTrace uses the aggregate priors to construct coherent synthetic personal worlds. Each world represents a synthetic WeChat user with a stable
+identity, routine, social environment, and long-term life trajectory. This design avoids treating synthetic data as a collection of independent records.
+The goal is not only to make each record individually plausible, but also to make the records jointly consistent as traces of the same person over time.
+WeTraceconstructseachpersonalworldinseveralstages. Itfirstsamplesapersonathatspecifiesbroaduserattributessuchaslifestage,occupation
+type, city context, communication style, and consumption level. It then builds a routine profile that defines recurring patterns, including weekday
+and weekend rhythms, active hours, spending habits, posting frequency, and activity tendencies. Around this user, WeTrace constructs a social graph
+containing family members, close friends, colleagues, groups, and weak ties. These entities are assigned persistent roles and interaction strengths so
+that relationships remain recognizable across time and across data sources.
+Ontopofthislatentworld, WeTracegeneratesalong-termeventtimeline. Eventsincluderoutineactivities, socialgatherings, work-relatedperiods,
+travel, shopping, exercise, festivals, relationship changes, and temporary disruptions. Each event is anchored by participants, time windows, locations,
+topics,andpotentialeffectsontheuser’sobservablebehavior. Theeventtimelineprovidesthesemanticandtemporalbackboneofthesyntheticworld:
+later records are generated as observations of these events rather than as isolated samples.
+Finally, WeTrace derives source-specific WeChat records from the event timeline. A single event may leave traces in multiple sources, such as chat
+messages for planning, payment records for transactions, album photos for visual memory, moment posts for public expression, and activity traces
+for behavioral signals. At the same time, WeTrace does not assume that every event is fully observed. An observation model determines which sources
+appear according to event type, user habit, relationship strength, and time. This preserves the incompleteness of real personal data: important events
+may be supported by partial evidence, weak signals, or even missing records.
+Once generation is complete, the multi-source records are fixed as a personal corpus from which all downstream evaluation tasks are constructed.
+Byseparatingpersonal-worldsynthesisfromtaskconstruction,WeTraceevaluatesevidence-groundedunderstandingoverpre-existingpersonaltraces
+rather than question-conditioned data.
+Wechat AI
+4 | GigaByte, 2020, Vol. 00, No. 0
+Companion discovery (15%)
+Relationship compare 
+(6%)Social-circle summary 
+(4%)
+Contact Ranking (28%)
+Contact Stats (24%)
+Contact Retrieval (23%)
+238
+Users
+54% male 
+70% urban 
+A. User Cohort Profile
+Household
+Occupation
+Age
+Age
+18-24 (11%)
+25-34 (22%)
+35-44 (18 %)
+45-54 (20%)
+55-64 (20%)
+64+ ( 9 %)
+Occupation
+Office (24%)
+Retired (16%)
+Operations (15%)
+Service (12%)
+Agriculture (5%)
+Freelance (5%)
+Student (3%)
+Other (20%)
+Household
+Couple (51%)
+Couple with Child (27%)
+Couple with Parents (11%)
+Living Alone (8 %)
+Multigenerational (2%)
+Other (1%)
+B. Event-Trace Composition
+Trace Source
+Chat (55%)
+Activity (24%)
+Payment (10%)
+Album (6%)
+Moment (5%)
+Event Category
+Social (25%)
+Work (24%)
+Family (22%)
+Exercise (17%)
+Consume (6%)
+Dining (4%)
+657K
+Events
+785K Records
+Leisure (2%)
+C. Task Space Taxonomy
+Lifestyle
+Topic Timeline (24%)
+Place Routine (23%)
+Life Summary (22%)
+Period Stats (12%)
+Record Retrieval (12%)
+Daily Rhythm ( 7%)
+38K
+Tasks
+Relationship
+Life-stage Summary (19 %)
+Outlier Detection (12%)
+Life-aspect Compare (23%)
+Periodic Stats (23%)
+Change -point Discovery 
+(23%)
+Evolution
+D. Temporal Event Dynamics
+Start 25% 50% 75% End
+Relative Event Rate (Avg=1.0)
+0.90 1.05 1.20
+P10-P90
+P25-P75
+Median
+User Trajectories
+Relative User Lifecycle
+Long-term Event Trajectories Hourly Profile
+Night Morning AfternoonEvening
+6 12 18 23
+Avg. Activity
+0
+0.15
+0.30
+Weekly Rhythm
+Mon
+Tue
+Wed
+Thu
+Fri
+Sat
+Sun
+Day of Week
+0 8 12 20 23164
+0.25
+0.20
+0.15
+0.10
+0.05
+0.00
+Events / Observed User-day
+Hour of DayHour of Day
+F. Task Source Breadth
+Tasks (%)
+30
+20
+10
+0
+34%
+8 %
+20%
+30%
+8 %
+1 3 4 52
+Distinct Record Sources Required
+E. User-level Distributions Across Digital Record Sources
+Sessions / Week
+0
+15
+30 Median
+15.3
+Median
+78.5
+Chat Payment0
+60
+180
+120Amount (CNY)
+Activity4k
+8 k
+12k Median
+8.3k
+Daily Steps
+Album
+10
+20Record / Month
+Median
+6.4
+Moment0
+8
+16Posts / Month
+Median
+4.8
+G. Task Evidence Burden
+0
+3k
+9 k
+6k
+Tasks
+100 150 25020050
+Gold Supporting Records / Task
+Median 24 P90 145
+Figure 2. Distributional profile of WeTrace data and tasks. The panels summarize user cohort composition, event-trace composition, task-space taxonomy, temporal event dynamics, user-
+level distributions across digital record sources, task-source breadth, and task evidence burden.
+2.4 Agentic Tasks with Closed Evidence
+WeTrace constructs each task in two stages: it first organizes a frozen personal corpus as a personal evidence graph, and then derives a query and
+its supporting evidence from that graph. The graph has two layers. The latent layer contains the user, contacts, groups, events, locations, topics, time
+windows, and behavioral states, while the observable layer contains source-specific records such as chats, payments, moments, albums, and activity
+traces. Edges connect people to events, events to times and locations, records to mentioned entities or topics, and records to the claims they support
+or weaken. This structure preserves the cross-record relationships that a flat collection would obscure.
+For each query, WeTrace identifies a minimal evidence subgraph sufficient to support the answer. This subgraph specifies the entities to resolve,
+time windows to compare, sources to inspect, quantities to compute, and records that support or constrain the conclusion. A task satisfies the closed-
+evidence criterion only when this entire subgraph is contained in the frozen personal corpus. Task inclusion therefore depends on whether the required
+evidence is available, not merely on whether the question sounds natural; even a short query may require a complex evidence program.
+Thedependencieswithinthissubgraphdeterminethetask’sagenticcomplexity. Eachreasoninghopresolvesavariableneededforalaterstep,such
+as a person, event, time window, source, behavioral state, or aggregate statistic. For example, to answer “Who did I interact with most frequently in
+the past six months, and what non-chat activities did we share?”, the agent must first rank contacts from interaction records and identify the relevant
+person. It can then retrieve albums, payments, moments, or other records involving that person. Temporal-change, event-centered, and cross-source
+validationtasksfollowsimilarconditionalevidencepaths. Taskdifficultythereforearisesfromthedependencystructureofevidenceacquisitionrather
+than from query length or wording.
+The natural query, gold answer, and evidence annotations are all derived from the same closed evidence subgraph. Quantitative components such
+as counts, sums, rankings, comparisons, time filters, and trends are computed from graph-linked records. Interpretive components remain restricted
+to the subgraph and tied to supporting record identifiers. The user-facing query hides intermediate variables and record-level answers, while each
+released task retains the gold answer, supporting evidence identifiers, expected sources, hop count, hop types, and evidence dependency chain. This
+design enables WeTrace to evaluate both answer correctness and recovery of the intended evidence path.
+2.5 Distributional Consistency and Evidence Complexity
+AfterconstructingWeTrace,weevaluatewhetheritprovidesacredibleandsufficientlychallengingtestbenchforpersonalagents. Thisrequirestwo
+complementary forms of validation: corpus-level realism and task-level complexity. Realism assesses whether the synthetic personal worlds repro-
+duce key statistical characteristics of WeChat-like digital lives, including population diversity, longitudinal rhythms, source-level record composition,
+and alignment with private WeChat-derived aggregate priors. Complexity assesses whether the benchmark tasks require evidence composition rather
+than direct lookup or open-ended generation, with dependencies involving temporal aggregation, cross-source comparison, adaptive drill-down, and
+provenance-preserving support. Together, these two dimensions establish whether WeTrace is both behaviorally plausible as a synthetic digital-life
+corpus and sufficiently demanding as a benchmark for local personal agents.
+Figure2 summarizes the corpus-level realism of WeTrace from four complementary views:
+・ User cohort profile.Panel A shows that WeTrace covers 238 synthetic users with broad demographic and lifestyle variation. The cohort is balanced
+acrossgender(54%male),includesbothurbanandruralusers(70%urban),andspansagegroupsfrom18–24to65+. Theoccupationandhousehold
+rings further show heterogeneous life contexts, including office workers, retired users, operations and service workers, agricultural or freelance
+users, students, couples, families with children, users living with parents, and users living alone.
+・ Event–trace composition. Panel B shows that these users are grounded in 657K life events and 785K observable digital records. The event layer
+Wechat AI
+Yuan et al. | 5
+covers social, work, family, exercise, consumption, dining, and leisure activities, while the trace layer spans chat, activity, payment, album, and
+moment records. This confirms that WeTrace is organized around latent life events and their partial multi-source observations, rather than around
+independently sampled documents.
+・ Temporal event dynamics.Panel D examines whether the synthetic worlds exhibit longitudinal and periodic structure. The long-term trajectories
+remainclosetoeachuser’saverageeventratewhilepreservingindividualvariation,andthehourlyandweeklyrhythmplotsrevealstructureddaily
+activity patterns instead of uniform random sampling.
+・ User-levelsourcedistributions. PanelEreportsper-userdistributionsacrossthefivedigitalrecordsources. Medianvaluesinclude15.3chatsessions
+per week, 78.5 CNY per payment, 8.3K daily steps, 6.4 album records per month, and 4.8 moment posts per month. These source-level distributions
+indicate that WeTrace preserves heterogeneous behavioral traces across communication, transaction, activity, visual memory, and self-expression
+channels.
+Together,thesepanelsshowthatthesyntheticbenchmarkhasthestatisticalshapeoflong-termWeChat-likedigitallives: diverseusers,multi-category
+events, heterogeneous source traces, and temporally structured behavior.
+Figure3. Real–syntheticconversationalalignmentacrossmessagesperconver-
+sation, session duration, reply latency, and speaker-switch rate. Curves com-
+pare anonymized aggregate volunteer statistics with WeTrace records; each
+panel reports the overlap coefficient (OVL), where higher values indicate closer
+marginal-distribution alignment.
+We further evaluate the realism of WeTrace by comparing its conversational
+statistics with aggregate patterns derived from volunteer-provided real WeChat
+data. The calibration data contains approximately 420K real behavioral observa-
+tions after anonymized aggregation. Figure3 reports this comparison using four
+conversational indicators: messages per conversation, session duration, reply la-
+tency,andspeaker-switchrate. Wemeasuredistributionalalignmentwiththeover-
+lap coefficient [10],
+OVL(p,q) =
+Z
+min(p(x),q(x))dx,
+where p and q denote the real and synthetic density estimates. OVL ranges from
+0 to 1: 1 means the two marginal distributions are identical, while 0 means they
+do not overlap. In this benchmark, OVL is used as a shape-alignment diagnostic
+rather than a privacy or memorization measure. For this analysis, we interpret
+values above 0.70 as acceptable alignment and values around or above 0.80 as
+strong alignment. As shown in Figure3, WeTrace achieves strong alignment on
+messagesperconversation(0.95),sessionduration(0.80),andreplylatency(0.83),
+and acceptable-to-strong alignment on speaker-switch rate (0.78). These results
+indicate that WeTrace preserves major conversational regularities of real WeChat
+usage while keeping all released records fully synthetic.
+Figure 2 also characterizes the task-level complexity of WeTrace. These task
+statisticsshowthatWeTraceevaluatesevidenceacquisitionandevidenceorganiza-
+tion,notmerelyanswergeneration. Itscomplexitycomesfromstructuredevidence
+dependencies across sources, time periods, entities, and derived intermediate vari-
+ables:
+・ Task-space taxonomy. Panel C shows that the 38K released tasks are distributed across three major personal-understanding scenes: lifestyle,
+relationship, and longitudinal change. Each scene contains multiple task forms rather than a single query template. Lifestyle tasks cover topic
+timelines,placeroutines,lifesummaries,periodstatistics,recordretrieval,anddaily-rhythmcomparison. Relationshiptaskscovercontactranking,
+contact statistics, contact retrieval, companion discovery, relationship comparison, and social-circle summary. Longitudinal-change tasks cover
+life-aspect comparison, change-point discovery, periodic statistics, life-stage summary, and outlier detection. This taxonomy ensures that WeTrace
+evaluates diverse personal reasoning behaviors instead of a narrow lookup task family.
+・ Sourcebreadth. PanelFreportshowmanydistinctrecordsourcesarerequiredbyeachtask. Only34%oftasksaresingle-source,whiletheremaining
+tasksrequireevidencefrommultiplesources; inparticular, 30%requirefoursourcesand8%requireallfivesources. Thisshowsthatalargeportion
+ofWeTracetaskscannotbesolvedbyretrievingfromoneisolatedtableordocumentcollection,butrequireagentstocombineheterogeneoustraces
+such as chats, payments, activities, albums, and moments.
+・ Evidence burden.Panel G measures the number of gold supporting records per task. The median task requires 24 supporting records, and the 90th
+percentile reaches 145 records. This indicates that task difficulty is not only semantic but also evidential: agents must identify, aggregate, filter,
+and preserve provenance for a non-trivial set of records before producing an answer.
+WereleaseWeTraceasuser-levelsplitsfortraining,validation,andtesting. Thesplitisperformedatthesynthetic-userlevelwithan80/10/10ratio,
+rather than by randomly partitioning tasks. This avoids leakage across splits: tasks from the same user share the same persona, social graph, event
+timeline,andrecordcollection,soplacingdifferenttasksfromoneuserintodifferentsplitswouldallowmodelstoimplicitlyreuseuser-specificcontext.
+The released task format follows the same closed-evidence principle used in task construction. Each instance separates the user-facing query from
+the hiddenevaluationcontract: themodelreceivesa naturalprompt, while thebenchmarkretainsstructured fieldsdescribingtheintended time scope,
+task type, required evidence views, supporting records, gold answer, and agenticity attributes. This design makes the benchmark usable both as an
+instruction-following dataset and as an evidence-grounded evaluation suite. It also allows analyses beyond final-answer accuracy, such as whether
+an agent retrieved the right sources, covered the required evidence views, respected the query time, and followed adaptive dependencies when later
+evidence depends on an intermediate result.
+The above design makes WeTrace a benchmark for executing evidence programs over personal data, rather than for answering isolated natural-
+language questions. A user query is short on the surface, but its gold solution may specify a sequence of operations: resolve the time scope, choose
+the relevant sources, aggregate records within each interval, identify a derived entity or period, and then condition later evidence acquisition on that
+intermediate result. This structure is precisely what makes local personal understanding difficult. The agent must keep track of what has been com-
+puted, which evidence supports each intermediate conclusion, which sources remain to be checked, and how provenance should be preserved under a
+limited context budget. WeTrace therefore motivates the method introduced next: WeLA, an evidence-based local agent that represents context not as
+accumulated retrieval output, but as an evolving evidence state.
+Wechat AI
+6 | GigaByte, 2020, Vol. 00, No. 0
+3. WeLA: An Evidence-Based Agent for Local Personal Understanding
+WeLA is an evidence-based local agent for personal understanding. It is motivated by a central tension: local agents must keep their active context
+compact under bounded memory, computation, latency, and context capacity, yet reliable personal understanding requires traceable, cross-source,
+and sometimes counter-evidence. WeLA addresses this tension through the principle of Everything as Evidence, which treats context not as a buffer of
+retrieved records, but as a compact evidence state for the current query.
+This section develops WeLA in three parts. First, we define the Verifiable Evidence Bottleneck: when the evidence needed to answer and verify
+a query exceeds the active-context budget, the agent must maintain a compact, sufficient, and record-level verifiable evidence view while keeping
+evidence outside that view recoverable. Second, we introduce WeLA-H, which addresses this bottleneck through two coupled mechanisms. Rather
+than appending each new observation to a growing transcript, it iteratively updates a role-aware evidence state after every action and observation;
+in parallel, an addressable evidence ledger preserves complete artifacts and provenance so that evidence removed from the active view can later be
+searched, expanded, and reactivated. Within this process, the evidence-role classifier governs evidence admission during state transitions. Third, we
+introduce WeLA-R, the learning design for evidence-grounded generation. It uses an outcome-gated trajectory reward in which answer quality sets the
+creditceilingandcitationandretrievalqualitydeterminetheretainedcredit;withinthesamedesign,theevidence-roleclassifieristraineddirectlywith
+a classification loss rather than through the terminal trajectory reward.
+Figure 4. Overview of the evidence-centered WeLA framework. (a) A complete, addressable evidence ledger is separated from the compact active view exposed under the context budget. (b)
+WeLA-H iteratively generates actions, executes tools, registers observations, assigns evidence roles, and activates the next budgeted view. (c) From the same online rollout batch, GRPO
+updates the Actor using an outcome-gated trajectory reward based on answer, citation, and retrieval quality, while a separate cross-entropy loss on teacher-labeled evidence candidates
+updates only the evidence-role classifier head. Sections3.2 and 3.3 specify the current formulation.
+3.1 Verifiable Evidence Bottleneck
+Local personal understanding creates a capacity mismatch between the evidence needed to answer and verify a query and the evidence that a local
+model can inspect within a bounded active context. We call this the Verifiable Evidence Bottleneck. Addressing it requires a compact evidence view that
+is sufficient for the current reasoning step and verifiable at the record level, while evidence outside that view remains available for later recovery.
+Givena queryq, a long-termpersonalrecord collectionR, and anactive-contextbudgetB, letLt denote thecomplete, recoverableevidence accumu-
+lated by stept, and letHt denote the recent interaction trace. The desired active view is characterized by
+V∗
+t ∈ arg max
+V⊆Lt
+AnswerUtility(V,q) +λvVerifiability(V) –λnNoise(V,q) ,
+subject to
+ActiveCost(q,V,Ht) ≤ B.
+Here, AnswerUtility measures how well the view supports the current reasoning objective, Verifiability favors evidence with recoverable record-level
+provenance, and Noise penalizes content that consumes context without contributing to the investigation.
+Balancing these terms requires separating the complete evidence stateLt from the bounded active viewVt. An entry may leaveVt to reduce current
+context cost, but it must remain inLt with its provenance intact. The bottleneck is therefore not merely a retrieval or compression problem: the agent
+must continually expose the evidence needed now while keeping previously accumulated evidence verifiable and recoverable.
+Thisdistinctionalsoclarifiestheprincipleof EverythingasEvidence. Itdoesnottreateveryartifactasaverifiedfactorrequireeveryartifacttoremain
+in the prompt. Instead, any artifact that may affect investigation, verification, uncertainty, or subsequent action remains explicitly represented in the
+complete evidence state, while only a compact, role-aware subset is activated for reasoning. The following section describes how WeLA-H implements
+this separation over a multi-step trajectory.
+3.2 WeLA-H: Evidence-Governed Context Dynamics
+We operationalize the preceding formulation through WeLA-H, which combines two mechanisms: an iteratively updated evidence state instead of
+an ever-growing transcript, and an addressable ledger that preserves complete artifacts and provenance outside the active context. Each step follows
+Wechat AI
+Yuan et al. | 7
+a single state-transition loop: generate an action, execute it, register the resulting observations, assign roles with the evidence-role classifier, and
+activate the next budgeted view.
+At stept, the state is
+St = ⟨q,Lt,Vt,Ht⟩,
+whereLt isthecompleteevidenceledger, Vt ⊆ Lt istheactiveevidenceview,and Ht istherecentinteractiontrace. Giventheavailablesourcesandtools
+ΣR, the generation mode infers the immediate investigation intentIt and actionat, after which execution returns observationsOt:
+(It,at) =πθ(q,Vt,Ht,ΣR),
+Ot = Exec(at;R,Lt).
+Actions may retrieve records, compute aggregates, derive results, inspect the ledger, or produce the final answer. Because each new observation can
+reveal entities, dates, or source dependencies needed by the next action, planning and acquisition remain interleaved.
+Before an observation can leave the active context, WeLA-H registers it in the ledger:
+bLt+1 = R(Lt,Ot,at).
+Each registered entry is a typed, provenance-preserving unit,
+ei = 
+ idi|{z}
+address
+, κi|{z}
+kind
+, xi|{z}
+raw payload
+, fi|{z}
+compact fact
+, ρi|{z}
+role
+, ci|{z}
+confidence
+, πi|{z}
+provenance
+.
+Here,κi distinguishesrawrecords,aggregates,derivedevidence,toolerrors,andmodelclaims; xi preservestheoriginalartifact, fi providesitscompact
+representation,and πi linksittosourcerecordsorparentevidence. Registrationassignsstableaddressesbeforefiltering: aggregatesretaintheirbasis
+records, derived results retain parent links, failures constrain subsequent actions, and provisional claims require external support before serving as
+answer evidence.
+The evidence-role classifier then assigns a role to each eligible newly registered entry:
+Lt+1 = Grole
+θ,ϕ( bLt+1;q,It).
+For candidate inputzi, which contains only information visible at decision time, the shared backbone and classification head compute
+pθ,ϕ(ρ | zi) = softmax Wϕhθ(zi) +bϕ
+
+ρ ,
+bρi = argmax
+ρ∈Y
+pθ,ϕ(ρ | zi),
+Y = {support,challenge,contextual,irrelevant}.
+The predicted role and confidence are written back to the ledger. Supporting and challenging entries form the derived setKt+1 = Accept(Lt+1) of direct
+answer evidence; contextual entries may guide later acquisition, while irrelevant entries remain addressable without activation priority. Aggregates
+over traceable basis records may follow type-specific admission policies, and derived results remain linked to their parents.
+Finally, WeLA-H updates the recent trace and constructs the next active view:
+Ht+1 = Update(Ht,at,Ot),
+Vt+1 = VB(q,Lt+1,Kt+1,Ht+1),
+subject to
+ActiveCost(q,Vt+1,Ht+1) ≤ B.
+Activation prioritizes supporting and challenging evidence, followed by contextual and newly observed entries relevant to the next action. When the
+budget is exceeded, earlier interactions or evidence cards leave the active view but remain in the ledger, where they can later be searched, expanded,
+and reactivated. This separation also supports cross-source qualification: reduced chat frequency may support a change in interaction pattern, while
+continuedpaymentsorgroupco-participationmaychallengeastrongerconclusionofrelationshipdecay. Failedacquisitionisretainedasatooloutcome
+rather than treated as evidence of absence.
+Inference ends when the model answers, further acquisition is unlikely to help, or the reasoning budget is exhausted. The final answer cites stable
+ledger identifiers,
+FT = Cite(q,VT,LT),
+which expose record-level, basis-record, or parent-evidence provenance. The ledger is scoped to the current query and released after answering rather
+than retained as cross-query personal memory.
+3.3 WeLA-R: Evidence-Aware Learning Objectives
+Priorworkhasusedfine-grainedrewardstoimproveanswercorrectnessandcitationsupport[ 11]. Ground-GRPOscorescitationsforstatementsthat
+contain an exact answer match, using documents supplied to the model [12]. WeLA-R evaluates both the citations in the final answer and the records
+showntothemodeloverthecourseofitsowninvestigation. ItpairsthistrajectoryrewardforActoroptimizationwithaseparateclassificationobjective
+that supervises the role of each eligible evidence entry. The two objectives reuse each online rollout batch but follow separate gradient paths and are
+updated sequentially within the batch.
+Wechat AI
+8 | GigaByte, 2020, Vol. 00, No. 0
+(1) Trajectory-level objective: Total reward.
+Answer outcome. A valid trajectoryτ terminates with answer text and ledger citations; invalid outputs, budget exhaustion, or failure to answer
+receive zero reward. For a valid trajectory, deterministic answer fields are normalized and compared with the reference to obtainS(τ) ∈ [0,1], while a
+holistic evaluator scores the complete response as incorrect, partially correct, or fully correct, givingJ(τ) ∈ {0,0.5,1} . Their combination defines
+O(τ) =
+8
+><
+>:
+S(τ) +J(τ)
+2 , if deterministic targets are present,
+J(τ), otherwise.
+Thus, S measures requested concrete results, whileJ evaluates whether the response as a whole answers the query with the required scope and quali-
+fications.
+Citationquality. LetPτ betherecordidentifierscitedinthefinalanswer,includinginvalidorunobservedidentifiers;let Hτ betherecordswhosefull
+text or a nonempty source snippet was delivered to generation during the trajectory; and letG be the annotated supporting-record set. A cited record
+must be both observed and supported by the reference:
+C(τ) =2
+Pτ ∩ Hτ ∩ G
+
+|Pτ| + |G| .
+Trajectory retrieval quality.This quantity evaluates all records exposed to generation:
+T(τ) =2
+Hτ ∩ G
+
+|Hτ| + |G|.
+Both are computed on deduplicated record sets: repeated retrieval cannot increase the score, while irrelevant retrieval and unverifiable citation reduce
+precision. C is omitted whenG is empty, andT is used only when the task annotation definesG as an exhaustive retrieval target.
+Combining these signals, letAτ ⊆ {C,T} denote the evidence terms applicable to trajectoryτ, withqC = C(τ) and qT = T(τ). The total reward is
+defined as
+RWeLA-R(τ) =O(τ)
+2
+41 –
+X
+k∈Aτ
+wk
+ 1 –qk(τ)
+3
+5 , wk ≥ 0,
+X
+k∈Aτ
+wk ≤ 1.
+An inapplicable term imposes no discount. Hence0 ≤ RWeLA-R(τ) ≤ O(τ) ≤ 1: evidence quality determines how much answer credit is retained, but
+cannot create positive reward whenO(τ) = 0.
+(2) Candidate-level objective: Evidence-role supervision.
+Citationandretrievalqualityevaluateacompletedtrajectorybutdonotidentifytheroleofanindividualcandidate. Foreligiblecandidatescollectedin
+onlinerolloutbatch b,let D(b)
+role = {(zi,yi)},where zi followsthedecision-timevisibilityconstraintsinSection 3.2andyi ∈ Y istherolelabelassignedbya
+frozenteacher. Letfθb(zi)bethecandidaterepresentationproducedbythecurrentActorbackboneandlet ϕb parameterizethefour-classevidence-role
+classifier. The representation is detached before classification-head optimization, giving
+L(b)
+role(ϕb | θb) = –E(zi,yi)∼D(b)
+role
+h
+logpϕb
+
+yi | sg
+h
+fθb(zi)
+ii
+,
+wheresg[·] denotesstop-gradient. Thus, thisstepupdatestheevidence-roleclassificationheadbutdoesnotpropagateitscross-entropygradientinto
+the Actor backbone.
+Alternating online optimization.Starting from the initial Actor and classification-head weights, each online batch follows three phases. First, the
+currentActorandevidence-roleclassifiercollecttrajectoriestogether: theActorgeneratesinvestigationactionsandthefinalanswer,whiletheclassifier
+predictions determine how candidate evidence enters the ledger and active context. Second, after trajectory scoring, eligible candidates receive frozen-
+teacher labels andL(b)
+role updates only the four-class head. Third, Group Relative Policy Optimization (GRPO) [13] computes within-query advantages
+from RWeLA-R and updates the Actor backbone and generation parameters through the sampled action and answer tokens. The next rollout batch
+thereforeusesboththeupdatedActor θb+1 andtheupdatedclassificationhead ϕb+1. Theobjectivesretainseparateoptimizersandgradientpaths,but
+remain coupled across batches: the classifier changes the evidence context observed by the Actor, while GRPO updates the backbone representations
+used by the classifier in the next batch.
+4. Experiments
+4.1 Evaluation Setup
+Evaluation protocol.We evaluate the harnesses on the WeTrace test set, using GPT-5.4 [14] with at most 15 agent steps. For the harness evidence-
+efficiencystudy,retrievalEvidenceF1comparestheuniquerecordidentifiersdeliveredtotheactorwiththeannotatedsupporting-recordset; wereport
+the macro average over tasks. Context cost is measured by the peak complete input to an LLM call, including system instructions, the query, the
+active history or state, and the current observation. Hidden compression calls are included when they are part of a harness’s execution ledger. All
+budget-matched configurations use the same task suite.
+Evaluation metrics.We report six complementary metrics. Structured Accuracy uses a frozen blind extractor, given only the question, query time,
+and answer schema, to parse the final response; normalized fields are matched deterministically to the gold answer, with identity-aware one-to-one
+matching for lists. Semantic F1 decomposes the reference and prediction into subject- and time-bound keypoints, retains semantically aligned pairs
+withafixedlanguagemodel,andcomputesone-to-onematchingF1. LLMJudgeScore(LJS)usesafixedGPT-5.4judge[ 15]toratethecompleteresponse
+as incorrect, partially correct, or fully correct, mapped to{0,0.5,1} . Like ALCE [16], we assess citation quality separately from answer correctness. Our
+Evidence F1 compares cited record IDs with annotated supporting records; a true positive must be valid and observed by the model, while invalid or
+unobservedcitationsremainfalsepositives. SourceRetrievalMacro-F1(SR-MF1)evaluatesrunner-verifieddeliveredrecordsbysource,whereasSource
+Selection Macro-F1 (SS-MF1) evaluates cited records by source. Both are macro-averaged across relevant sources on tasks whose gold evidence spans
+at least two sources. All results are unweighted means over their applicable task sets.
+Rewardandevidence-roleclassifierimplementation. WeinstantiateWeLA-Rwithevidence-retentionweights (wC,wT) = (0.2,0.1)andnoadmission-
+reward term. A frozen Qwen3-8B maps the actor’s answer into deterministic fields for programmatic computation ofS, without access to their gold
+Wechat AI
+Yuan et al. | 9
+values, and separately scores the complete answer at three levels mapped toJ ∈ {0,0.5,1} . Citation C and trajectory retrievalT are computed over
+deduplicatedrecordidentifiersundertheobservedfull-text-or-snippetcriterion. Inapplicableevidencetermsimposenodiscount,invalidornon-answer
+terminationreceiveszero,andtheresultingterminalrewardsatisfies 0 ≤ RWeLA-R ≤ 0 ≤ 1 withoutadditionalclippingorrenormalization. Theevidence-
+role classifier is a four-class head on the shared backbone and predicts each eligible candidate’s role without generating admission tokens.
+4.2 Harness Evidence Efficiency
+Compared harnesses. We compare five representative context-management regimes. Our legacy baseline follows the interleaved reasoning-and-
+acting loop of ReAct [4], while retaining and truncating a monolithic state view. ACON compresses accumulated interaction history when the context
+grows beyond its operating limit [7]. ACE instead evolves a reusable contextual playbook from prior trajectories [8], whereas SCROLL externalizes
+interaction history into a programmatic, addressable environment [9]. In contrast, WeLA-H maintains a compact, role-aware evidence view whose
+contentsareselectivelyactivatedforthecurrentquery. Wefirstcompareallfiveharnessesattheirnaturaloperatingpointsandthenexamineevidence
+efficiency under matched hard context budgets. We use GPT-5.4 as the main model for all five harnesses; in WeLA-H, GPT-5.4 also generates evidence-
+role decisions in place of direct predictions from the evidence-role classifier.
+Figure 5. Natural operating points of the five context-management harnesses. Each point
+reportsMacroEvidenceF1againsttheaveragepeakcompletepromptattheharness’snative
+contextsetting;upper-leftisbetter,indicatingstrongerevidencerecoverywithfewerprompt
+tokens.
+Figure 6. Budget-matched Macro Evidence F1 for WeLA-H, ACON, SCROLL, and the legacy
+ReAct/state baseline under six hard context limits from 1,536 to 8,192 tokens. Each harness
+uses its native degradation mechanism when the next complete prompt would exceed the
+assigned limit; higher is better.
+Natural operating points. At their native settings (Figure5), WeLA-H achieves the highest Macro Evidence F1 (0.5757) and the smallest average
+peak prompt (3,372 tokens). ACON scores 0.5314 at 7,125 tokens, ReAct 0.3849 at 10,206, ACE 0.505 at about 22.6K, and SCROLL about 0.5333 at 30,613.
+Relative to ACON, WeLA-H improves F1 by 0.0443 while reducing the average peak prompt by 52.7%; relative to SCROLL, it achieves higher F1 with about
+89% fewer peak prompt tokens. Overall, WeLA-H recovers evidence more effectively without relying on the larger prompts used by the baselines.
+Matched context budgets.We next impose the same six hard context limits—1,536, 2,048, 3,072, 4,096, 6,144, and 8,192 tokens—on WeLA-H, ACON,
+SCROLL, and the legacy ReAct/state baseline. Each baseline uses its native degradation mechanism when the next complete prompt would exceed the
+limit: ACON compresses history, SCROLL contracts its addressable window, and the legacy state harness truncates its state view. As shown in Figure6,
+WeLA-HachievesthehighestMacroEvidenceF1ateverytestedbudget. At2K,forexample,itreaches0.5929,comparedwith0.5484forSCROLL,0.4897
+for ACON, and 0.4593 for the legacy baseline.
+Short-context advantage.With a 2K-token budget, WeLA-H achieves a Macro Evidence F1 of 0.5929, surpassing the scores of ACON (0.5622), SCROLL
+(0.5295), and the legacy baseline (0.4995) at 8K. Macro Evidence F1 combines evidence precision and recall, so this comparison reflects their joint
+performance rather than either measure alone. WeLA-H’s F1 peaks at 2K and gradually declines to 0.5631 at 8K, whereas ACON and the legacy baseline
+reach their highest scores at 8K. These results highlight WeLA-H’s ability to retrieve relevant evidence under tight context constraints.
+4.3 Comparison with Search-Augmented Reasoning Methods
+Compared methods.We compare WeLA with four representative reinforcement-learning approaches for search-augmented reasoning at two model
+scales, using Qwen3-1.7B and Qwen3-4B [17] as the shared backbone within each comparison. Search-R1 trains the model to interleave reasoning with
+multi-turnsearchusingoutcome-basedreinforcementlearning[ 18]. ReSearchlearnswhenandhowtoinvokesearchdirectlyfromtaskoutcomeswith-
+out supervised reasoning trajectories [19]. ZeroSearch replaces real search calls during training with an LLM-based retrieval simulator and curriculum
+learning [20]. StepSearch introduces step-wise PPO with fine-grained intermediate rewards for individual retrieval steps [21]. Across all compared
+methods, we use a frozen Qwen3-8B whenever training requires an answer-quality judge.
+Table 2. Comparison with search-augmented reasoning methods using the shared Qwen3-1.7B backbone. Metrics are defined in Section4.1. Higher is better for all
+metrics. The best result in each column is underlined.
+Method (1.7B) Structured Acc.↑ Semantic F1↑ LJS ↑ Evidence F1↑ SR-MF1↑ SS-MF1↑
+Search-R1 0.3303 0.0778 0.2818 0.1572 0.1769 0.1054
+ReSearch 0.3465 0.0540 0.2801 0.1623 0.2000 0.1169
+ZeroSearch 0.3042 0.0670 0.2694 0.1476 0.1605 0.0981
+StepSearch 0.3350 0.0607 0.2798 0.1591 0.1875 0.1157
+WeLA 0.3817 0.0815 0.3877 0.3217 0.2166 0.1674
+Overallcomparison. Acrossbothmodelscales(Tables 2and3),WeLAimprovesStructuredAccuracyandLLMJudgeScoreovertheevaluatedbaselines.
+The gains in Structured Accuracy indicate that the requested facts and values agree more closely with the reference answers, while the higher judge
+scores indicate that the responses are rated more favorably as a whole. WeLA also achieves the highest Semantic F1 at 1.7B and remains close to the
+bestbaselineat4B(0.0877vs. 0.0885). Atbothscales,theseanswer-qualitygainsareaccompaniedbyimprovementsinevidenceretrievalandcitation.
+Evidence and source quality.Evidence F1 shows the largest absolute gain at both scales. Compared with the strongest baseline at each scale, WeLA
+Wechat AI
+10 | GigaByte, 2020, Vol. 00, No. 0
+Table 3. Comparison with search-augmented reasoning methods using the shared Qwen3-4B backbone. Metrics are defined in Section4.1. Higher is better for all
+metrics. The best result in each column is underlined.
+Method (4B) Structured Acc.↑ Semantic F1↑ LJS ↑ Evidence F1↑ SR-MF1↑ SS-MF1↑
+Search-R1 0.5611 0.0875 0.5268 0.2315 0.2118 0.2221
+ReSearch 0.5740 0.0885 0.5163 0.2460 0.2205 0.2235
+ZeroSearch 0.5474 0.0795 0.4895 0.2415 0.2209 0.2086
+StepSearch 0.5510 0.0804 0.5291 0.2574 0.2403 0.2320
+WeLA 0.6170 0.0877 0.5598 0.4250 0.2944 0.2756
+raises Evidence F1 from 0.1623 to 0.3217 at 1.7B (98.2% relative improvement) and from 0.2574 to 0.4250 at 4B (65.1% relative improvement). WeLA also
+improvesbothsource-levelmetricsatbothscales. ThegainsinSourceRetrievalMacro-F1indicatethattherecordsdeliveredtothemodelbettermatch
+theannotatedsupportingrecordsacrosssources,whilethegainsinSourceSelectionMacro-F1showthatthisimprovementextendstotherecordscited
+in the final answer.
+4.4 Ablation Studies
+Reward-component ablation.Table4 compares four configurations of the WeLA-R trajectory reward with the Qwen3-1.7B backbone. Each row lists
+the included components: answer outcomeO, citation qualityC, and trajectory retrieval qualityT.
+Table 4. Ablation of the WeLA-R trajectory reward with the Qwen3-1.7B backbone. Metrics are defined in Section4.1. The best result in each column is underlined.
+Reward configuration Structured Acc.↑ Semantic F1↑ LJS ↑ Evidence F1↑ SR-MF1↑ SS-MF1↑
+O 0.4157 0.0874 0.4013 0.2527 0.1741 0.1383
+O,C 0.3674 0.0797 0.3344 0.3177 0.1710 0.1421
+O,T 0.3751 0.0801 0.3554 0.2135 0.1758 0.1375
+O,C,T 0.3817 0.0815 0.3877 0.3217 0.2166 0.1674
+The O configuration scores highest on the three answer-quality metrics, whileO,C,T leads on all three evidence metrics. Compared withO, the
+full configuration raises Evidence F1 from 0.2527 to 0.3217 and improves both source-level F1 scores, indicating closer alignment between the retrieved
+and cited records and the annotated evidence. The two partial configurations show different patterns. WithO,C, Evidence F1 remains close to the full
+configuration(0.3177),butSourceRetrievalMacro-F1islowest(0.1710). With O,T,EvidenceF1fallsto0.2135. Thispatternisconsistentwiththedistinct
+roles of the two terms:C scores final citations, whileT scores the evidence delivered during the investigation.
+Training dynamics.Figure7 tracks rollout validity, terminal reward, and the separately optimized evidence-role classification loss.
+Figure 7. WeLA-R training dynamics. (a) Fractions of trajectories with a valid final output and with
+zero terminal reward. (b) Mean terminal reward and its outcome, citation, and retrieval contribu-
+tions (left axis), shown alongside the evidence-role classification loss (right axis). The admission
+loss is not part of the terminal reward.
+Figure7(a)separatesvalidterminationfromearningreward. The
+valid final-output rate approaches 100% relatively early, but the
+zero-reward rate continues to fall, from 80.6% to 7.5% over train-
+ing. Thisdivergencemattersbecauseavalidanswercanstillreceive
+zeroreward: itmustearnpositiveoutcomecredit,whichretrievalor
+citation quality alone cannot supply. Once valid termination is rou-
+tine, the continued decline therefore reflects more rollouts earning
+creditundertheanswerevaluator,ratherthansimplymorerollouts
+reaching the required output format.
+In Figure7(b), mean terminal reward continues to rise after out-
+putvaliditylevelsoff. Themeanistheproductofthefractionofroll-
+outswithpositiverewardandtheirmeanreward. Thedeclineinzero-
+reward rollouts in panel (a) shows that the first factor continues to
+improve after valid termination approaches saturation. Across the
+final ten policy updates, the outcome, citation, and retrieval terms
+contribute91.7%,4.2%,and4.1%ofrealizedterminalreward,respec-
+tively. The outcome term dominates the logged reward, but the
+reward ablation in Table4 shows that adding both evidence terms
+raises Evidence F1 from 0.2527 to 0.3217, while Structured Accuracy
+falls from 0.4157 to 0.3817.
+Theevidence-roleclassificationlossdropssteeplyearlyintrain-
+ing and then changes little while terminal reward continues to im-
+prove. These curves track different objectives: the evidence-role
+classifierlearnsfromteacher-labeledcandidatesinthecurrentroll-
+outs,whereasGRPOupdatestheActorusingrewardsfromcomplete
+trajectories. The loss is measured on successive online batches,
+where both the evidence encountered and its shared-backbone rep-
+resentations can change between updates.
+Policyoptimizationcomparison. Table5comparesfivepolicyop-
+timization algorithms for WeLA-R: CISPO [22], REINFORCE++ [23], SAPO [24], GSPO [25], and GRPO [13]. The GRPO row corresponds to the Qwen3-1.7B
+WeLA result in Table2.
+Table 5. Comparison of policy optimization algorithms for WeLA-R. Metrics are defined in Section4.1. The best result in each column is underlined.
+Policy optimizer Structured Acc.↑ Semantic F1↑ LJS ↑ Evidence F1↑ SR-MF1↑ SS-MF1↑
+CISPO [22] 0.3644 0.0832 0.3346 0.2836 0.2178 0.1526
+REINFORCE++ [23] 0.3873 0.0863 0.3436 0.3159 0.2301 0.1840
+SAPO [24] 0.3614 0.0804 0.3585 0.2821 0.2059 0.1499
+GSPO [25] 0.3761 0.0795 0.3518 0.3132 0.2064 0.1592
+GRPO [13] 0.3817 0.0815 0.3877 0.3217 0.2166 0.1674
+Wechat AI
+Yuan et al. | 11
+GRPOachievesthehighestLLM JudgeScore (0.3877) andEvidenceF1 (0.3217), andrankssecondin Structured Accuracy(0.3817). REINFORCE++leads
+on Structured Accuracy, Semantic F1, and both source-level metrics. We use GRPO for WeLA-R because it leads on both judge-rated answer quality and
+record-level citation quality in this comparison, despite not leading on the source-level metrics.
+Answerrewardandevidence-rolelearning. Finalevaluationscoresalonemakeitdifficulttoseewhenanswerrewardsimproveorhowtheevidence-role
+classifier learns to assign roles. To examine these dynamics, we track the native answer-quality rewards of WeLA and Search-R1 on Qwen3-1.7B and
+Qwen3-4B.ForWeLA,wealsotracktheevidence-roleclassifier’scross-entropyandtop-1agreementwithteacherlabelsoncandidatesfromthecurrent
+rollouts as the Actor is optimized with GRPO.
+Figure 8.Answer-quality reward and evidence-role learning during training. (a,b) WeLA and Search-R1 at 1.7B and 4B, using each method’s native answer-quality reward. (c,d) Evidence-role
+classifier cross-entropy and top-1 agreement with teacher labels on current rollout candidates, measured before each head update.
+In Figure8(a,b), WeLA attains higher logged reward early at both model sizes. At update 200, the observed reward is 0.498 versus 0.393 for 1.7B and
+0.692 versus 0.612 for 4B. In panels (c,d), the evidence-role classifier’s cross-entropy falls and its agreement with teacher labels rises early in both
+runs. This shows that the head increasingly matches teacher labels on the evidence encountered during training, under a supervision objective
+separate from GRPO’s Actor updates.
+5. Positioning Against Existing Approaches
+WepositionWeLAalongthreelinesofpriorwork: personaldataunderstandingandsocialtraces,retrievalandmemorymechanismsforLLMagents,
+and benchmarks and synthetic data for multi-hop reasoning. These comparisons clarify three aspects of evidence-grounded personal understanding:
+what constitutes a verifiable claim, how the agent keeps its evidence available under a context budget, and how those capabilities can be evaluated
+without releasing original personal records.
+5.1 Personal Data Understanding and Social Traces
+Lifelogging and personal informatics have examined how people record, organize, and reflect on their activities over time. MyLifeBits explored a
+personaldatabasethatcouldstorediversedigitaltracesacrossaperson’slifetime[ 26]. Personalinformaticsresearchcharacterizedhowpeoplecollect
+and integrate self-tracking data, reflect on it, and act on what they learn [27]. In these settings, the archive supports record keeping and reflection; the
+emphasis is on how people manage and use their own data.
+Digital traces also provide signals for reasoning about social relationships. Research on weak ties established their importance in social net-
+works [28], and subsequent computational work used social media interactions to predict tie strength [29]. PersonaBench brings personal data into
+model evaluation by testing whether models can use synthetic private user data to answer personalization questions [30]. These studies address
+different uses of personal traces, from estimating a property of a relationship to answering a question about a user.
+WeLAtreatslong-termWeChattracesasconnectedevidenceforansweringaspecificquery,ratherthanasastaticprofile,anarchiveforbrowsing,or
+a collection of aggregates. A claim about a relationship, for example, may draw on private chats, group co-presence, red packets, transfers, Moments
+interactions, and shared events rather than on chat frequency alone. It must also account for records that challenge the interpretation when such
+recordsareavailable. Theresultingclaimisscopedtotherelevantpeopleandtimeperiodandlinkedtoitssourcesandindividualrecordssothatitcan
+be checked.
+5.2 Retrieval, Context, and Memory for LLM Agents
+Retrieval-augmented generation grounds language model outputs in external information [3]. ReAct interleaves reasoning and action, allowing a
+model to use tools during problem solving rather than relying on the initial input alone [4]. Self-RAG learns when to retrieve and uses self-reflection
+to critique retrieved passages and generated outputs [31]. For personal queries, these mechanisms provide ways to obtain new observations as the
+investigation develops; the question of which observations to retain in the active context remains separate.
+Increasing the context window gives a model room for more observations, but does not guarantee that it will use them reliably, particularly when
+relevant information appears in the middle of a long input [2]. Memory systems address a different aspect of the problem: MemGPT manages informa-
+tion across memory tiers [5], while A-MEM explores adaptive organization of agent memories [6]. Work on long-horizon agents also examines how to
+compressaccumulatedobservationsandactions[ 7]. RecursiveLanguageModelskeeplonginputsinanexternalenvironmentandinspectselectedpor-
+tions programmatically [32]. WikiTrace links lessons from completed tasks back to their original trajectories for inspection in later tasks [33]. SCROLL
+maintains a general-purpose session event log and lets the agent recover evicted history by stable address [9].
+WeLA-Hlikewisekeepsinactiverecordsrecoverable,butorganizesthemasevidenceforthecurrentquery. Itusestheactivecontextasaboundedview
+of this evidence ledger, selecting entries by role. As the investigation proceeds, it acquires and registers new observations, then admits and activates
+evidence cards according to the current query and context budget. Records that are not active remain accessible by stable address, so the agent can
+recoversourcerecordsorrevisitcounter-evidencewithoutkeepingthemineverymodelinput. Theledgercanalsoretaincomputations,failedattempts,
+and provisional claims for audit. The distinction is between what the model needs to see now and what must remain available to check or revise a
+conclusion later.
+Wechat AI
+12 | GigaByte, 2020, Vol. 00, No. 0
+5.3 Multi-Hop Benchmarks and Synthetic Personal Worlds
+HotpotQA evaluates whether a model can combine evidence from multiple documents and identify supporting facts [34]. MemoryAgentBench tests
+whether agents can retain and use information as interactions accumulate [35]. LoCoMo generates long conversations grounded in personas and tem-
+poral event graphs [36], while LongMemEval tests reasoning across sessions and time in user–assistant histories [37]. WeTrace instead asks agents to
+combine linked personal records across sources and time periods, extending evidence beyond dialogue history.
+Synthetic data can provide a substitute when original records are difficult to release, as in Synthea for healthcare records [38]. For multi-hop
+reasoningandretrievalevaluation,PhantomWikigeneratesanew,internallyconsistentsyntheticcorpusondemand[ 39]. ClosesttoWeTrace,LifeBench
+uses real-world priors to simulate longitudinal activities and generate multi-source personal traces [40]. It creates questions during simulation and
+supplements the generated records where needed to support them. WeTrace instead fixes the corpus before task construction and derives tasks and
+record-level evidence annotations from closed evidence subgraphs.
+WeTrace uses anonymized aggregate statistics derived from private WeChat data only as distributional priors. All released users, contacts, events,
+records, and tasks are synthetic. The corpus for each personal world is fixed before task construction, and tasks are derived from graph-structured
+evidence dependencies linking people, events, time windows, sources, and supporting or challenging records. The resulting tasks evaluate not only
+answer correctness but also recovery of the intended evidence subgraph, coverage of required sources, and preservation of record-level provenance.
+They also test whether the agent accounts for contradictory signals and qualifies its conclusion when evidence is insufficient.
+Taken together, these comparisons distinguish the task, the runtime, and the evaluation. WeLA asks what can be concluded about a specific query
+from long-term, multi-source records; WeLA-H limits the evidence shown to the model without discarding its audit trail; and WeTrace makes it possible
+to evaluate answers and their supporting evidence against a fixed synthetic corpus.
+6. Limitations and Future Work
+This study establishes WeLA as a framework for evidence-grounded personal understanding within individual tasks. Future work will extend this
+framework in three directions: proactive on-device discovery and recommendation, grounding tool-mediated actions in evidence, and maintaining evi-
+dence and task state across sessions.
+Proactive on-device discovery and recommendation.The current system analyzes personal records in response to a user query. Future work will
+investigate how WeLA can incrementally analyze user-authorized local records under a limited energy budget to better model the user’s preferences,
+routines, and priorities. This also calls for an on-device memory system that keeps the user model up to date: it should distinguish lasting preferences
+fromtemporaryneeds,reviseitsinferencesasnewevidencearrives,andretireinformationthatisnolongerrelevant. Theupdatedmodelwouldsupport
+proactive recommendations grounded in local evidence, such as surfacing relevant information or suggesting a timely next step without waiting for an
+explicit query.
+From evidence-grounded understanding to tool-mediated action.The current tasks mainly require the agent to retrieve, organize, and interpret per-
+sonal evidence before producing an answer. In realistic personal-agent scenarios, however, understanding is often only an intermediate step toward
+action. Ausermayasktheagenttocompareschedulesbeforearrangingameeting, identifyanunusualexpensebeforemodifyingabudget,orsumma-
+rize a relationship history before drafting and sending a message. Such tasks require coordinated use of calendars, messaging, payments, navigation,
+filemanagement,andotherpersonaltools. ExtendingWeLAtothesesettingsrequiresrepresentingnotonlytheevidencesupportinganinterpretation,
+butalsotheevidenceneededtodeterminewhetheranactionisappropriate,authorized,andsafe. Futureworkwillextendtheevidencestatewithaction
+preconditions, permission boundaries, anticipated side effects, user-confirmation requirements, execution receipts, and post-action verification. This
+extension would connect each tool call to the evidence that justifies it while supporting interruption, rollback, and recovery when an action fails or
+produces consequences that differ from the agent’s plan.
+From bounded evidence programs to long-horizon agency.Although WeTrace contains synthetic longitudinal personal records, the evidence pro-
+grams evaluated in the current study remain bounded: each task has a finite dependency structure, and the harness experiments allow at most 15
+agent steps. The demonstrated context efficiency within individual tasks provides a foundation for extending the evidence-state mechanism to activi-
+tiesthatspandays,weeks,ormultipleinteractionsessions. Long-horizonpersonalagentsmustretainunresolvedgoals,resumeinterruptedworkflows,
+incorporate newly arriving records, revise earlier conclusions when circumstances change, and prevent retrieval or tool-use errors from accumulating
+across extended trajectories. Future work will study persistent evidence ledgers shared across sessions, hierarchical decomposition of long-running
+goals, temporal validity and expiration of evidence, delayed and event-triggered tool execution, checkpointing and recovery, and policies for deciding
+when previously registered evidence must be refreshed. Evaluation should consequently expand beyond per-task answer quality and Evidence F1 to
+measurelong-horizongoalcompletion,cross-sessionstateconsistency,recoveryfromintermediatefailures,stale-evidencedetection,cumulativetool
+cost, and the correctness of actions taken over time.
+7. Conclusion
+We presented WeLA, a framework for reasoning over long-term personal records under a limited context budget while keeping the evidence behind
+eachclaimrecoverableandverifiable. WeLA-Husestheevidence-roleclassifiertoselectevidenceforacompactworkingcontextandpreservesaccessto
+source records through an addressable ledger. WeLA-R combines an outcome-gated trajectory reward for evidence-grounded generation, which jointly
+evaluatesansweroutcomes,verifiablecitations,andtrajectory-levelretrievalquality,withaseparateobjectivefortrainingtheevidence-roleclassifier.
+WeTrace supports training and evaluation at scale with 238 synthetic personal worlds, 785K records across five sources, and 38K tasks with annotated
+evidence dependencies. In a matched-budget comparison, WeLA-H achieves 8.1% higher Macro Evidence F1 than the strongest baseline. Across the
+evaluated model scales, WeLA achieves a 26.8% average relative improvement across six metrics spanning answer quality and evidence grounding,
+comparedwiththestrongestsame-backbonebaselineforeachmetricateachscale. TheseresultsshowthatWeLAcanrecoverrelevantevidenceunder
+a tight context budget and produce answers that are more accurate and better supported by traceable evidence.
+References
+1. Xiao G, Tian Y, Chen B, Han S, Lewis M. Efficient Streaming Language Models with Attention Sinks. In: International Conference on Learning
+Representations; 2024.https://openreview.net/forum?id=NG7sS51zVF.
+2. Liu NF, Lin K, Hewitt J, Paranjape A, Bevilacqua M, Petroni F, et al. Lost in the middle: How language models use long contexts. Transactions of the
+Association for Computational Linguistics 2024;12:157–173.
+3. Lewis P, Perez E, Piktus A, Petroni F, Karpukhin V, Goyal N, et al. Retrieval-augmented generation for knowledge-intensive NLP tasks. In: Advances
+in Neural Information Processing Systems, vol. 33; 2020. p. 9459–9474.
+4. YaoS,ZhaoJ,YuD,DuN,ShafranI,NarasimhanK,etal. ReAct: Synergizingreasoningandactinginlanguagemodels. In: InternationalConference
+on Learning Representations; 2023. .
+5. Packer C, Fang V, Patil SG, Lin K, Wooders S, Gonzalez JE. MemGPT: Towards LLMs as operating systems. arXiv preprint arXiv:2310.08560v1; 2023.
+6. Xu W, Liang Z, Mei K, Gao H, Tan J, Zhang Y. A-MEM: Agentic memory for LLM agents. arXiv preprint arXiv:2502.12110; 2025.
+Wechat AI
+Yuan et al. | 13
+7. Kang M, Chen WN, Han D, Inan HA, Wutschitz L, Chen Y, et al. ACON: Optimizing context compression for long-horizon LLM agents. arXiv preprint
+arXiv:2510.00615; 2025.
+8. Zhang Q, Hu C, Upasani S, Ma B, Hong F, Kamanuru V, et al. Agentic Context Engineering: Evolving Contexts for Self-Improving Language Models.
+arXiv preprint arXiv:2510.04618; 2025.
+9. Lin Y, Ang E, Zhu E, Ding B, Zhou J. Context as an Environment: Programmatic Context Management for Long-Horizon Agents. arXiv preprint
+arXiv:2608.21690; 2026.
+10. Inman HF, Bradley EL Jr. The overlapping coefficient as a measure of agreement between probability distributions and point estimation of the
+overlap of two normal densities. Communications in Statistics – Theory and Methods 1989;18(10):3851–3874.
+11. Huang C, Wu Z, Hu Y, Wang W. Training Language Models to Generate Text with Citations via Fine-grained Rewards. In: Proceedings of the 62nd
+Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers); 2024. p. 2926–2949.
+12. SimSH,PalaTD,TohV,ChieuHL,ZadehA,LiC,etal. LessonsfromTrainingGroundedLLMswithVerifiableRewards. arXivpreprintarXiv:2506.15522;
+2025.
+13. Shao Z, Wang P, Zhu Q, Xu R, Song J, Bi X, et al. DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models. arXiv
+preprint arXiv:2402.03300; 2024.
+14. OpenAI. GPT-5.4 Model Documentation; 2026,https://developers.openai.com/api/docs/models/gpt-5.4.
+15. Zheng L, Chiang WL, Sheng Y, Zhuang S, Wu Z, Zhuang Y, et al. Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena. In: Advances in Neural
+Information Processing Systems, vol. 36; 2023. p. 46595–46623.
+16. Gao T, Yen H, Yu J, Chen D. Enabling Large Language Models to Generate Text with Citations. In: Proceedings of the 2023 Conference on Empirical
+Methods in Natural Language Processing; 2023. p. 6465–6488.
+17. Yang A, Li A, Yang B, Zhang B, Hui B, Zheng B, et al. Qwen3 Technical Report. arXiv preprint arXiv:2505.09388; 2025.
+18. Jin B, Zeng H, Yue Z, Yoon J, Arik S, Wang D, et al. Search-R1: Training LLMs to Reason and Leverage Search Engines with Reinforcement Learning.
+arXiv preprint arXiv:2503.09516; 2025.
+19. Chen M, Sun L, Li T, Sun H, Zhou Y, Zhu C, et al. ReSearch: Learning to Reason with Search for LLMs via Reinforcement Learning. arXiv preprint
+arXiv:2503.19470; 2025.
+20. Sun H, Qiao Z, Guo J, Fan X, Hou Y, Jiang Y, et al. ZeroSearch: Incentivize the Search Capability of LLMs without Searching. arXiv preprint
+arXiv:2505.04588; 2025.
+21. Wang Z, Zheng X, An K, Ouyang C, Cai J, Wang Y, et al. StepSearch: Igniting LLMs Search Ability via Step-Wise Proximal Policy Optimization. arXiv
+preprint arXiv:2505.15107; 2025.
+22. MiniMax. MiniMax-M1: Scaling Test-Time Compute Efficiently with Lightning Attention. arXiv preprint arXiv:2506.13585; 2025.
+23. Hu J, Liu JK, Xu H, Shen W. REINFORCE++: Stabilizing Critic-Free Policy Optimization with Global Advantage Normalization. arXiv preprint
+arXiv:2501.03262v9; 2025.
+24. Gao C, Zheng C, Chen XH, Dang K, Liu S, Yu B, et al. Soft Adaptive Policy Optimization. arXiv preprint arXiv:2511.20347; 2025.
+25. Zheng C, Liu S, Li M, Chen XH, Yu B, Gao C, et al. Group Sequence Policy Optimization. arXiv preprint arXiv:2507.18071; 2025.
+26. Gemmell J, Bell G, Lueder R. MyLifeBits: A personal database for everything. Communications of the ACM 2006;49(1):88–95.
+27. Li I, Dey AK, Forlizzi J. A stage-based model of personal informatics systems. In: Proceedings of the SIGCHI Conference on Human Factors in
+Computing Systems; 2010. p. 557–566.
+28. Granovetter MS. The strength of weak ties. American Journal of Sociology 1973;78(6):1360–1380.
+29. GilbertE,KarahaliosK. Predictingtiestrengthwithsocialmedia. In: ProceedingsoftheSIGCHIConferenceonHumanFactorsinComputingSystems;
+2009. p. 211–220.
+30. Tan J, Yang L, Liu Z, Liu Z, R N R, Awalgaonkar TM, et al. PersonaBench: Evaluating AI Models on Understanding Personal Information through
+Accessing (Synthetic) Private User Data. In: Findings of the Association for Computational Linguistics: ACL 2025; 2025. p. 878–893.https://
+aclanthology.org/2025.findings-acl.49/.
+31. Asai A, Wu Z, Wang Y, Sil A, Hajishirzi H. Self-RAG: Learning to retrieve, generate, and critique through self-reflection. In: International Conference
+on Learning Representations; 2024. .
+32. Zhang AL, Kraska T, Khattab O. Recursive Language Models. arXiv preprint arXiv:2512.24601; 2025.
+33. Lee Y, Choi Y, Baek J, Hwang SJ. Don’t Just Trust Your Memory: Evidence-Linked Memory Reduces Memory-Induced Degradation in LLM Agents.
+arXiv preprint arXiv:2611.14320; 2026.
+34. Yang Z, Qi P, Zhang S, Bengio Y, Cohen WW, Salakhutdinov R, et al. HotpotQA: A dataset for diverse, explainable multi-hop question answering. In:
+Proceedings of the 2018 Conference on Empirical Methods in Natural Language Processing; 2018. p. 2369–2380.
+35. Hu Y, Wang Y, McAuley J. Evaluating memory in LLM agents via incremental multi-turn interactions. arXiv preprint arXiv:2507.05257; 2025.
+36. Maharana A, Lee DH, Tulyakov S, Bansal M, Barbieri F, Fang Y. Evaluating Very Long-Term Conversational Memory of LLM Agents. In: Proceedings
+of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers); 2024. p. 13851–13870.
+37. Wu D, Wang H, Yu W, Zhang Y, Chang KW, Yu D. LongMemEval: Benchmarking Chat Assistants on Long-Term Interactive Mem-
+ory. In: International Conference on Learning Representations; 2025. https://proceedings.iclr.cc/paper_files/paper/2025/hash/
+d813d324dbf0598bbdc9c8e79740ed01-Abstract- Conference.html.
+38. WalonoskiJ,KramerM,NicholsJ,QuinaA,MoeselC,HallD,etal. Synthea: Anapproach,method,andsoftwaremechanismforgeneratingsynthetic
+patients and the synthetic electronic health care record. Journal of the American Medical Informatics Association 2018;25(3):230–238.
+39. Gong A, Stankevičiūtė K, Wan C, Kabra A, Thesmar R, Lee J, et al. PhantomWiki: On-Demand Datasets for Reasoning and Retrieval Evaluation. In:
+Proceedingsofthe42ndInternationalConferenceonMachineLearning,vol.267ofProceedingsofMachineLearningResearch;2025.p.19964–19995.
+https://proceedings.mlr.press/v267/gong25d.html.
+40. Che

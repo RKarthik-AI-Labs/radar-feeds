@@ -1,0 +1,2830 @@
+daVinci-Searcher: Eliciting Deep Research Capabilities Data Efficiently
+https://arxiv.org/abs/2612.29038
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+daVinci-Searcher: Eliciting Deep Research
+
+Capabilities Data Efficiently
+
+Yikun Wang,
+Zhen Huang,
+Xuefeng Li,
+Chenglin Li,
+Shijie Xia,
+and Pengfei Liu
+
+Affiliation: 
+ Fudan University  Shanghai Jiao Tong University  Zhejiang University
+
+Affiliation: 
+ Shanghai Innovation Institute  GAIR  
+
+Code: 
+daVinci-Searcher 
+
+Abstract
+
+Deep research agents are increasingly important for solving complex, information-intensive tasks that require sustained search and evidence integration, and training on synthetic trajectories has enabled open-source agents to achieve performance competitive with proprietary systems. We ask: 
+Can a small set of high-quality trajectories elicit strong deep research capabilities 
+data efficiently
+ through supervised fine-tuning alone?
+ We introduce daVinci-Searcher, which combines scalable task synthesis with trajectory selection. Our Wikidata-based pipeline constructs challenging, verifiable multi-entity questions, using obfuscated entities and cross-entity constraints to control difficulty and encourage sustained search. We further identify 
+looping reasoning
+ in teacher trajectories, where excessively long assistant turns revisit the same hypotheses without progress. Supported by external judge evaluations, our 
+loop-aware trajectory filtering
+ uses maximum per-turn reasoning length as a proxy for looping and improves performance without requiring correct final answers. We find a practical sweet spot at 2,000 training trajectories across 4B and 35B students, with no consistent gains from further scaling. Our 35B agent achieves 66.4% on BrowseComp, 60.8% on BrowseComp-zh, and a 62.8% macro average across six research benchmarks, outperforming the same backbone fine-tuned on the substantially larger S1-DR and Red-Searcher datasets.
+
+1 
+Introduction
+
+Figure 1: 
+Performance comparison on BrowseComp, BrowseComp-ZH, HLE Verified, and xbench-ds 2510, alongside training-data sizes for selected search agents. Our 35B daVinci-Searcher achieves competitive results with SFT on just 2,000 curated trajectories, highlighting its data efficiency.
+
+In the era of large language model (LLM) agents, deep research agents have emerged as an important approach to solving information-intensive problems. By interleaving reasoning, web search, and source inspection, they investigate questions whose evidence is scattered across documents and websites 
+(
+Yao et al., 2023
+)
+. Benchmarks such as BrowseComp highlight the difficulty of this process: an answer may be easy to verify, yet finding it requires sustained search and evidence integration 
+(
+Wei et al., 2025
+)
+. Developing these capabilities calls for demonstrations of how to plan an investigation, connect evidence across multiple sources, and recover when a search stalls.
+
+Recent efforts such as S1-DeepResearch (S1-DR) 
+(
+Dong et al., 2026
+)
+ and Red-Searcher 
+(
+Chu et al., 2026
+)
+ demonstrate that open-source foundation models trained on synthetic data can rival proprietary systems on deep research benchmarks. OpenSeeker and OpenSeeker-v2 
+(
+Du et al., 2026b
+; 
+Du et al., 2026a
+)
+ further show that competitive performance can be achieved through a lean supervised fine-tuning (SFT) stage alone, highlighting the importance of training data quality. Prior work on small, high-quality datasets 
+(
+Ye et al., 2025
+; 
+Jiang et al., 2026
+)
+ motivates us to ask: 
+Can SFT on only a small set of high-quality trajectories elicit strong deep research capabilities 
+data efficiently
+?
+
+Achieving such 
+data efficiency
+ requires considering both what a task demands and what its solution trajectory teaches. Questions answerable from memory or a brief lookup offer limited practice in extended research. At the same time, demanding questions can induce a teacher to produce repetitive reasoning that provides poor supervision. A compact training set therefore needs tasks that elicit sustained investigation and trajectories that demonstrate productive research behavior. We introduce daVinci-Searcher, which combines these two forms of data curation to train deep research agents with only 2,000 trajectories through standard supervised fine-tuning alone.
+
+Our approach comprises three stages. ❶ 
+Task synthesis with entity scaling.
+ Building on graph-grounded synthesis 
+(
+Chu et al., 2026
+; 
+Du et al., 2026b
+)
+, we construct Wikidata 
+(
+Vrandečić and Krötzsch, 2014
+)
+ questions with obfuscated entities and cross-entity constraints to control difficulty and require sustained search. Executable queries verify answer uniqueness in the graph, while semantic audits and closed-book screening check faithfulness and retrieval needs. ❷ 
+Trajectory synthesis and filtering.
+ We collect teacher trajectories with web search, webpage inspection, and code execution, then apply 
+loop-aware trajectory filtering
+ using maximum per-turn reasoning length, including the final turn, to remove repetitive, unproductive reasoning. Turn-count limits favor sustained tool interaction, and both correct and incorrect trajectories are retained. ❸ 
+Data-efficient trajectory SFT.
+ SFT alone elicits deep research capabilities in 4B and 35B students using only 2,000 filtered trajectories.
+
+Across six research benchmarks, our 35B agent achieves a 62.8% macro average, including 66.4% on BrowseComp and 60.8% on BrowseComp-zh, outperforming the same backbone trained on substantially larger S1-DR and Red-Searcher datasets. Scaling beyond 2,000 trajectories yields no consistent gains across both student sizes. Ablations support removing looping reasoning and suggest that final-answer correctness need not be used as a filtering signal when selecting trajectories for SFT. Discard-all context management improves accuracy at the cost of latency. Together, these findings emphasize task difficulty and trajectory quality over data volume.
+
+Our contributions are threefold:
+
+•
+
+We develop a scalable pipeline for generating challenging, verifiable multi-entity research tasks. Using trajectories synthesized for these tasks, we train daVinci-Searcher and demonstrate its competitive performance on deep research benchmarks.
+
+•
+
+We characterize looping reasoning in teacher demonstrations and introduce 
+loop-aware trajectory filtering
+ using maximum per-turn reasoning length as a proxy, supported by independent judge evaluations and SFT ablations of downstream performance.
+
+•
+
+We train deep research agents 
+data efficiently
+ with only 2,000 trajectories. Our analyses and ablation studies examine how data scale, trajectory quality, and context management affect downstream performance across the evaluated models and benchmarks.
+
+2 
+Related Work
+
+Synthetic supervision for deep research agents.
+
+Deep research agents use synthetic tasks and tool-interactive demonstrations to learn sustained information seeking 
+(
+Team et al., 2026
+; 
+Wu et al., 2025
+; 
+Li et al., 2025b
+; 
+Li et al., 2025a
+)
+. Graph-grounded synthesis controls task complexity and evidence dispersion 
+(
+Chu et al., 2026
+; 
+Du et al., 2026b
+; 
+Dong et al., 2026
+)
+, while offline environments enable reproducible trajectory collection 
+(
+Li et al., 2026
+)
+. ABSeeker adds answer-backtracked credit assignment 
+(
+Lu et al., 2026
+)
+, WebLeaper promotes information-rich seeking 
+(
+Tao et al., 2025
+)
+, and WideSeek and WideSeek-R1 study multi-agent width scaling 
+(
+Huang et al., 2026
+; 
+Xu et al., 2026
+)
+. We investigate how task design and trajectory selection support compact SFT, constructing verifiable questions with multiple interacting entity constraints. We compare task sources using a common teacher and student to examine how the resulting demonstrations affect downstream research performance.
+
+Data efficiency and trajectory selection.
+
+Small, curated datasets can support instruction tuning and reasoning 
+(
+Zhou et al., 2023
+; 
+Ye et al., 2025
+; 
+Muennighoff et al., 2025
+)
+. Data selection further exploits complexity, quality, diversity 
+(
+Liu et al., 2024
+)
+, gradient influence 
+(
+Xia et al., 2024
+)
+, and learning impact 
+(
+Li et al., 2025c
+)
+. Search-agent training examines trajectory informativeness 
+(
+Du et al., 2026a
+)
+, final-answer correctness 
+(
+Li et al., 2026
+)
+, and step-level utility 
+(
+Lu et al., 2026
+)
+. Overthinking analyses and reasoning compression address redundant computation 
+(
+Chen et al., 2025a
+; 
+Xia et al., 2025
+; 
+Hou et al., 2025
+)
+. Our loop-aware trajectory filtering uses maximum per-turn reasoning length as a proxy for looping while preserving sustained tool interaction and demonstrations with either correct or incorrect answers. Together with a study of training data scale, this identifies a practical SFT setting with 2,000 trajectories for both 4B and 35B students on research benchmarks.
+
+3 
+Methods
+
+Figure 2: 
+Overview of daVinci-Searcher. (a) More obfuscated entities increase task difficulty.
+(b) Loop-aware trajectory filtering uses maximum per-turn reasoning length as a proxy for looping.
+(c) These steps, along with turn-based filtering, improve 
+data efficiency
+ in trajectory SFT.
+
+3.1 
+Task Formulation
+
+Following graph-based task synthesis 
+(
+Chu et al., 2026
+; 
+Du et al., 2026b
+)
+, we represent a multi-hop question by a subgraph 
+, where 
+ denotes the set of entity nodes involved in the reasoning process. The relations among these entities define the edges between nodes. Each edge in 
+ is represented as a triplet 
+, where 
+ and 
+ denote the source and target entities, respectively, and 
+ denotes the relation between them. A larger number of entities generally corresponds to a longer reasoning chain and a more complex evidence graph. Given a subgraph 
+, a synthetic query can be generated using the following distribution:
+
+(1)
+
+We represent a tool-interactive trajectory as a ReAct-style sequence of reasoning, actions, and observations 
+(
+Yao et al., 2023
+)
+. At each step, the agent performs reasoning, invokes a tool, and receives the corresponding observation. This process continues until the agent obtains sufficient information and produces a final answer. The trajectory can be represented as:
+
+(2)
+
+where 
+, 
+, and 
+ denote the reasoning trace, tool action, and observation at step 
+, respectively, and 
+ denotes the final answer. By increasing the complexity of the subgraph structure, we can construct questions that require additional reasoning hops across multiple connected entities.
+
+3.2 
+Task Synthesis with Entity Scaling
+
+To unlock deep research capabilities with high 
+data efficiency
+, we design tasks requiring sustained retrieval and evidence integration. Existing works like 
+(
+Chu et al., 2026
+)
+ advocates complex question subgraphs with cyclic or diamond topologies, but such structural complexity may introduce topological shortcuts for direct entity matching and induce superficial reasoning. We propose a simple but effective strategy: scaling the number of obfuscated entities along a linear root path (Figure 
+2
+(a)), an agent identify them from relational clues and connect them through factual relations.
+
+Obfuscated entity scaling.
+
+We instantiate Wikidata subgraphs within Leiden communities 
+(
+Traag et al., 2019
+)
+ for topical coherence (§
+I.1
+). We use 
+-dropping to limit entity reuse (§
+I.2
+). We replace root entity names with context-dependent descriptions of functional roles and relations to other root and extension entities, encouraging deep reasoning rather than direct entity matching. We define:
+
+(3)
+
+Here, 
+ is the root path ending at the answer. Its length 
+ counts obfuscated entities and controls structural difficulty, with a proportionate number 
+ of extension entities and 
+ entities in total. Explicitly named extension entities link to root entities to help disambiguate the target. We require at least two distinct relation types and preserve relevant qualifiers, including temporal constraints, to support executable queries. Figure 
+4
+ compares trajectory lengths across root-path lengths, showing how obfuscated entity counts affect research steps.
+
+Verifying answer uniqueness.
+
+To validate that each question has a unique answer supported by factual evidence, we execute a conjunctive query encoding its subgraph relations and qualifiers against the latest available Wikidata snapshot, whose broad coverage of millions of entities and fine-grained structured relations provides a rich factual basis for verification. This ensures answer existence, uniqueness, and factual grounding in authoritative web knowledge (§
+I.3
+).
+
+Generating and auditing questions.
+
+We verbalize verified subgraphs with templates and use an LLM to rewrite these structured descriptions as questions. An LLM judge then selects a candidate question 
+(
+Zheng et al., 2023
+)
+ (§
+I.4
+). An independent constraint-level audit rejects reversed relations, incorrect target references, reassigned facts, and unsupported claims. We retain only questions that a capable LLM fails to answer correctly in every sampled closed-book attempt, favoring tasks that require external retrieval (§
+I.5
+). Appendix 
+K
+ presents example question graphs.
+
+3.3 
+Trajectory Synthesis and Loop-Aware Trajectory Filtering
+
+3.3.1 
+Tool Protocol for Trajectory Synthesis
+
+The agent has access to three tools for web search, web visit, and code execution, as summarized in Table 
+8
+ in Appendix 
+G
+. (1) 
+Web search
+: we employ widely-used Serper
+1
+1
+
+1
+
+                
+                
+                
+              https://serper.dev/
+ as the search backend and return the top 50 relevant documents by default to provide broad coverage of information from the open web and reduce the risk that exposure bias causes the model to converge on a suboptimal answer. (2) 
+Web visit
+ also uses Serper as its backend. To limit context growth from irrelevant webpage content, an external LLM
+2
+2
+
+2
+
+                
+                
+                
+              All external LLMs below default to gpt-oss-120b 
+(
+OpenAI, 2025b
+)
+, including the webpage summarizer and answer judge, while the agent trajectory generator uses the separate teacher model specified below.
+ summarizes the retrieved pages and extracts relevant snippets before returning them to the agent. (3) 
+Code execution
+ tool enables the model to write and execute Python code in an isolated sandbox for computation and analysis of information gathered during the investigation.
+
+3.3.2 
+Loop-Aware Trajectory Filtering
+
+Longer reasoning turns are more likely to exhibit 
+looping reasoning
+, revisiting the same keywords, hypotheses, and intermediate conclusions without progress, and Figure 
+2
+(b) marks this 
+loop-prone
+ region. We observe this across teachers and tasks from OpenSeeker 
+(
+Du et al., 2026b
+)
+ and S1-DR 
+(
+Dong et al., 2026
+)
+ (Figures 
+6
+ and 
+14
+). Maximum per-turn reasoning length captures isolated long turns hidden by trajectory averages. It correlates strongly with independent loop scores and selects similar subsets (Figure 
+7
+), motivating 
+loop-aware trajectory filtering
+.
+
+We collect ReAct trajectories using a teacher LLM
+3
+3
+
+3
+
+                
+                
+                
+              We use DeepSeek-V4-Flash-0731 from the DeepSeek-V4 family 
+(
+DeepSeek-AI et al., 2026
+)
+.
+. From the rollout pool 
+, we retain:
+
+(4)
+
+Here, 
+ indicates tool-interaction counts, 
+ counts reasoning tokens in assistant turn 
+, and 
+ is the per-turn limit. To ensure that each trajectory contains sufficient high-quality tool interactions without an excessively long interaction history, we follow OpenSeeker-v2 
+(
+Du et al., 2026a
+)
+ and retain only trajectories with more than 10 and fewer than 200 tool calls. We retain both correct and incorrect trajectories because either can demonstrate useful research strategies and reasoning patterns, motivated by OpenResearcher 
+(
+Li et al., 2026
+)
+, and we discuss this choice in Section 
+5.2
+.
+
+3.4 
+Data-Efficient Trajectory SFT
+
+From the retained pool, we uniformly sample trajectories to construct SFT datasets of different sizes (Figure 
+2
+(c)). We fine-tune the student with the standard cross-entropy objective, computing loss only on assistant tokens. Our data-size study exhibits a 
+less is more
+ effect: performance does not improve monotonically as more trajectories are added. We identify 2,000 trajectories as a practical sweet spot that achieves near-best performance among the evaluated scales and use this setting for our reported models. Section 
+4.2
+ and Figure 
+3
+ examine how performance varies with training-set size.
+
+4 
+Experiments
+
+4.1 
+Setup
+
+Table 1: 
+Performance comparison across six benchmarks. The highest scores within each model category are in 
+bold
+. 
+Gray
+ shading indicates our model. Overall is the macro average, reported only when all six benchmark scores are available. BC denotes BrowseComp; dashes indicate unavailable values. 
+ denotes official results; 
+ denotes results reported in OpenSeeker-v2 
+(
+Du et al., 2026a
+)
+. All other results are obtained using our evaluation protocol and reported as the average of 
+ runs (
+ denotes the discard-all context management strategy).
+
+Model
+
+Model
+
+Size
+
+Training
+
+Size
+
+BC-zh
+
+BC
+
+BC-plus
+
+HLE Verified
+
+GAIA-text
+
+xbench-ds
+
+2510
+
+Overall
+
+Proprietary Systems
+
+Claude-4-Opus
+ 
+(
+Anthropic, 2025a
+)
+
+–
+
+–
+
+37.4
+
+18.8
+
+–
+
+–
+
+–
+
+–
+
+–
+
+Claude-4-5-Sonnet
+ 
+(
+Anthropic, 2025b
+)
+
+–
+
+–
+
+42.4
+
+24.1
+
+–
+
+32.0
+
+–
+
+–
+
+–
+
+GPT-5-High
+ 
+(
+Singh et al., 2026
+)
+
+–
+
+–
+
+63.0
+
+54.9
+
+–
+
+41.7
+
+–
+
+–
+
+–
+
+OpenAI Deep Research
+ 
+(
+OpenAI, 2025a
+)
+
+–
+
+–
+
+42.9
+
+51.5
+
+–
+
+26.6
+
+–
+
+–
+
+–
+
+OpenAI-o3
+ 
+(
+OpenAI, 2025c
+)
+
+–
+
+–
+
+68.7
+
+49.1
+
+–
+
+20.2
+
+–
+
+–
+
+–
+
+Open-Source Foundation Models
+
+DeepSeek-V4-Pro-Max
+ 
+(
+DeepSeek-AI et al., 2026
+)
+
+1.6T
+
+–
+
+–
+
+83.4
+
+–
+
+–
+
+–
+
+80.0
+
+–
+
+Qwen3.5-397B-A17B
+ 
+(
+Qwen Team, 2026
+)
+
+397B
+
+–
+
+–
+
+–
+
+59.4
+
+36.8
+
+77.1
+
+50.0
+
+–
+
+GLM-4.7
+ 
+(
+Z.AI, 2025
+)
+
+358B
+
+–
+
+66.6
+
+52.0
+
+70.2
+
+42.8
+
+–
+
+–
+
+–
+
+GLM-5
+ 
+(
+GLM-5-Team et al., 2026
+)
+
+744B
+
+–
+
+72.7
+
+75.9
+
+–
+
+–
+
+–
+
+–
+
+–
+
+Qwen-3.5-35B-A3B
+ 
+(
+Qwen Team, 2026
+)
+
+35B
+
+–
+
+43.8
+
+34.6
+
+63.9
+
+36.4
+
+66.7
+
+36.0
+
+46.9
+
+Qwen-3.5-4B
+ 
+(
+Qwen Team, 2026
+)
+
+4B
+
+–
+
+29.5
+
+25.6
+
+55.4
+
+29.0
+
+67.0
+
+32.3
+
+39.8
+
+Post-Training Search Agents
+
+OpenResearcher
+ 
+(
+Li et al., 2026
+)
+
+30B
+
+55K
+
+28.9
+
+26.3
+
+54.8
+
+20.7
+
+64.1
+
+24.0
+
+36.5
+
+Tongyi-DeepResearch
+ 
+(
+Team et al., 2026
+)
+
+30B
+
+–
+
+46.7
+
+43.4
+
+–
+
+–
+
+70.9
+
+–
+
+–
+
+WebSailor-V2
+ 
+(
+Li et al., 2025a
+)
+
+30B
+
+>30K
+
+44.1
+
+35.3
+
+–
+
+–
+
+–
+
+–
+
+–
+
+Red-Searcher
+ 
+(
+Chu et al., 2026
+)
+
+30B
+
+15K + 1K
+
+49.8
+
+42.1
+
+60.4
+
+34.3
+
+80.1
+
+32.7
+
+49.9
+
+OpenSeeker
+ 
+(
+Du et al., 2026b
+)
+
+30B
+
+11.7K
+
+48.4
+
+29.5
+
+–
+
+–
+
+–
+
+–
+
+–
+
+OpenSeeker-v2
+ 
+(
+Du et al., 2026a
+)
+
+30B
+
+10.6K
+
+58.1
+
+46.0
+
+–
+
+34.6
+
+–
+
+35.6
+
+–
+
+Qwen3.5-35B-A3B +
+
+S1-DR
+
+35B
+
+15K
+
+41.7
+
+33.0
+
+60.9
+
+34.7
+
+63.6
+
+34.3
+
+44.7
+
+Qwen3.5-35B-A3B +
+
+Red-Searcher
+
+35B
+
+10K
+4
+4
+
+4
+
+                        
+                        
+                        
+                      For a fair SFT-only comparison with daVinci-Searcher, we use merely the 
+K text SFT examples from Red-Searcher, excluding its 
+K multimodal examples and additional 1K RL examples.
+
+46.9
+
+37.0
+
+68.4
+
+39.0
+
+71.4
+
+38.5
+
+50.2
+
+daVinci-Searcher-4B
+
+4B
+
+2K
+
+53.9
+
+57.8
+
+64.8
+
+34.3
+
+72.1
+
+47.1
+
+55.0
+
+daVinci-Searcher-35B
+
+35B
+
+2K
+
+60.8
+
+66.4
+
+73.6
+
+39.7
+
+82.0
+
+54.0
+
+62.8
+
+Training Configuration.
+
+We develop daVinci-Searcher, a deep research agent initialized from Qwen3.5-35B-A3B 
+(
+Qwen Team, 2026
+)
+, which uses a mixture of experts (MoE) architecture. We train the model with a standard cross entropy loss computed exclusively on tokens in assistant turns of agent trajectories, while instruction and observation tokens are masked out of the loss. Table 
+4
+ provides the detailed training configuration.
+Since high quality agent trajectories tend to be long, we extend the context length to 256K tokens and use context parallelism to accommodate the resulting memory requirements. To improve training throughput, we adopt a sample packing strategy that concatenates multiple examples into a single training sequence up to the maximum context length. The attention mask restricts self attention to tokens within each example, preventing information leakage between packed examples. This strategy substantially improves GPU utilization.
+
+Evaluation Configuration.
+
+We evaluate long-horizon research on BrowseComp 
+(
+Wei et al., 2025
+)
+, BrowseComp-zh 
+(
+Zhou et al., 2025
+)
+, BrowseComp-Plus 
+(
+Chen et al., 2025b
+)
+, HLE Verified 
+(
+Zhai et al., 2026
+)
+, derived from Humanity’s Last Exam 
+(
+Phan et al., 2026
+)
+, the text subset of GAIA 
+(
+Mialon et al., 2023
+)
+, and xbench-DeepSearch 
+(
+Xbench-Team, 2025
+)
+, using its 2510 release. We report pass@1 scores averaged over three runs and use an external model as the judge 
+(
+Zheng et al., 2023
+)
+. We aggregate five sampled judgments, adapting the self-consistency principle 
+(
+Wang et al., 2023
+)
+ to reduce sensitivity to the variability of individual model judgments when scoring each final answer.
+
+Baselines.
+
+We compare daVinci-Searcher with three model categories. Proprietary systems include the Claude series 
+(
+Anthropic, 2025a
+; 
+Anthropic, 2025b
+)
+, OpenAI-o3 
+(
+OpenAI, 2025c
+)
+, OpenAI Deep Research 
+(
+OpenAI, 2025a
+)
+, and GPT-5-High 
+(
+Singh et al., 2026
+)
+. Open source foundation models include DeepSeek-V4-Pro-Max 
+(
+DeepSeek-AI et al., 2026
+)
+, the Qwen3.5 family (397B-A17B, 35B-A3B, and 4B) 
+(
+Qwen Team, 2026
+)
+, GLM-4.7 
+(
+Z.AI, 2025
+)
+, and GLM-5 
+(
+GLM-5-Team et al., 2026
+)
+. Open source search agents specialized through posttraining include OpenResearcher 
+(
+Li et al., 2026
+)
+, Tongyi-DeepResearch 
+(
+Team et al., 2026
+)
+, WebSailor-V2 
+(
+Li et al., 2025a
+)
+, Red-Searcher 
+(
+Chu et al., 2026
+)
+, OpenSeeker 
+(
+Du et al., 2026b
+)
+, and OpenSeeker-v2 
+(
+Du et al., 2026a
+)
+. Table 
+1
+ marks officially reported results with 
+ to distinguish them from results obtained in our evaluation.
+
+Inference Configuration.
+
+We cap each task at 300 interaction turns and apply a 150-minute time limit independently to each attempt. The model may issue multiple tool calls in each turn, and we impose no explicit cap on the total number of tool calls. For benchmarks in the BrowseComp family, we adopt the 
+Discard-all
+ context management strategy used in the DeepSeek-V3.2 technical report 
+(
+DeepSeek-AI et al., 2025
+)
+ to mitigate the decline in search efficiency caused by erroneous and lengthy interaction histories. Discard-all attempts do not share a single time budget: the total generation time for a task accumulates across attempts and can therefore exceed 150 minutes.
+
+4.2 
+Main Results and Analysis
+
+Table 
+1
+ shows that daVinci-Searcher-35B achieves 60.8%, 66.4%, 73.6%, 39.7%, 82.0%, and 54.0% on BC-zh, BC, BC-plus, HLE Verified, GAIA-text, and xbench-ds 2510, respectively. Our 35B model also matches or surpasses much larger foundation models and leading proprietary systems on multiple benchmarks. Relative to the Qwen3.5-35B-A3B base model, these results represent absolute gains of 31.8 and 17.0 percentage points on BrowseComp and BrowseComp-zh, respectively. We also fine-tune the same backbone on S1-DR (15K examples) and Red-Searcher (10K), obtaining average scores of 44.7% and 50.2%, below daVinci-Searcher-35B’s 62.8% with only 2K examples. Red-Searcher improves the base model’s average of 46.9% by just 3.3 points, indicating limited gains in deep research. These comparisons support the importance of both query and trajectory quality in achieving 
+data efficiency
+ through task construction and loop-aware trajectory filtering.
+
+Figure 3: 
+Average scores across training data sizes. The 4B and 35B models perform near their best with 2,000 trajectories, more data offers little gain.
+
+Less Is More Effect.
+
+daVinci-Searcher achieves stronger performance with only 2,000 training trajectories than Red-Searcher, OpenSeeker, and OpenSeeker-v2 
+(
+Chu et al., 2026
+; 
+Du et al., 2026b
+; 
+Du et al., 2026a
+)
+, which use substantially larger posttraining datasets. Figure 
+3
+ further shows that scaling our filtered training set does not yield monotonic improvements. Increasing from 1,000 to 2,000 trajectories raises the average scores of the 35B and 4B models to 62.8% and 55.0%, respectively. Doubling the dataset to 4,000 brings little change, while 6,000 lowers the scores to 60.4% and 52.7%. The 2,000-trajectory setting achieves the best observed 35B result and is within 0.3 percentage points of the best 4B result. This practical 
+less is more
+ effect supports our compact training configuration and emphasizes the value of curated trajectories when allocating a limited supervision budget across the evaluated student models.
+
+Figure 4: 
+Tool calls across task groups. High-hop tasks involve more calls than low-hop and S1-DR tasks, indicating greater retrieval demands.
+
+Tool Call Distribution of SFT Trajectories.
+
+Tool call counts in synthesized trajectories provide an indicator of task quality: harder questions require more extensive retrieval and thus more calls. Stronger base models such as Qwen3.5 therefore motivate more challenging tasks. We compare daVinci-Searcher tasks obtained through entity scaling (high-hop) with low-hop counterparts involving fewer obfuscated entities. As shown in Figure 
+4
+, high-hop trajectories typically involve more tool calls, whereas many low-hop trajectories contain fewer than 25 calls. The distribution for S1-DR 
+(
+Dong et al., 2026
+)
+ is closer to that of our low-hop tasks. In a controlled comparison, regenerating S1-DR trajectories with our teacher reduces mean tool calls from 20.3 to 12.8, compared with 44.6 for high-hop and 11.7 for low-hop tasks. These results suggest that entity scaling increases retrieval demands even for a strong teacher model; more details on the experimental setup are provided in Appendix 
+J
+.
+
+Figure 5: 
+Synthesized task solve rates. Most tasks are either rarely or reliably solved, forming a bimodal distribution.
+
+Solve Rates of Synthesized Tasks.
+
+We sample 
+ trajectories for each synthesized task and measure its solve rate as the fraction of attempts that yield a correct answer. Figure 
+5
+ reveals a bimodal distribution: more than 35% of tasks have solve rates at or near zero, indicating highly challenging examples, while more than 30% have solve rates above 80%, indicating that they can be solved reliably. The remaining tasks occupy an intermediate region near the boundary of the teacher model’s capabilities. This finding closely resembles the observation reported by OpenResearcher 
+(
+Li et al., 2026
+)
+, although we use DeepSeek-V4-Flash-0731 as a stronger teacher model to generate these trajectories.
+
+Figure 6: 
+Per-turn reasoning tokens in synthesized training trajectories, grouped by outcome. 
+Left:
+ reasoning token trends over normalized trajectory progress. 
+Middle:
+ cumulative distribution of mean token counts per assistant step. 
+Right:
+ cumulative distribution of tokens in the final assistant step.
+
+Reasoning Length Analysis in Synthesized Trajectories.
+
+Figure 
+6
+ (left) shows that reasoning length in correct trajectories stabilizes or decreases after an initial rise, whereas incorrect trajectories exhibit sustained growth and a sharp increase in the final 10% of steps. The cumulative distributions in the middle and right panels show the same separation between trajectories with correct and incorrect answers: the median per-trajectory mean is 304 tokens for correct trajectories versus 594 for incorrect ones, while final-step medians are 338 and 752, respectively. Incorrect trajectories also show a pronounced tail beyond 1,000 tokens. These patterns are consistent with increasing uncertainty during unsuccessful searches, particularly as the agent approaches its final answer.
+
+Appendix 
+B
+ provides stage-specific distributions (Figure 
+12
+), and Appendix 
+C
+ reports final-turn distributions with Qwen3.5-397B-A17B as the teacher. Figure 
+13
+ further compares Qwen3 
+(
+Yang et al., 2025
+)
+ and Qwen3.5 
+(
+Qwen Team, 2026
+)
+ SFT checkpoints, showing that models based on Qwen3 are more prone to excessively long reasoning than the corresponding Qwen3.5 models.
+
+5 
+Discussions and Analysis
+
+5.1 
+Loop-Aware Trajectory Filtering
+
+BC-zh
+
+BC
+
+w/ loop-aware filtering
+
+60.8
+
+66.4
+
+w/o loop-aware filtering
+
+39.1
+
+32.6
+
+Table 2: 
+Loop-aware trajectory filtering ablation. BC-zh and BC accuracy rise by 21.7 and 33.8 percentage points, respectively.
+
+Figure 7: 
+Per-turn reasoning length and loop score. Their strong correlation motivates loop-aware trajectory filtering.
+
+We observe 
+looping reasoning
+: models revisit keywords, hypotheses, or intermediate conclusions without progress. Attention maps show recurring diagonal bands during looping and less regular patterns otherwise (Appendix 
+H
+). An external LLM assigns a 
+loop score
+ from 0 (none) to 10 (almost entirely looping), using semantic repetition rather than length or answer correctness (Appendix 
+N
+). Across 648 random reasoning segments, this score correlates strongly with per-turn reasoning length (Pearson 
+; Figure 
+7
+), indicating a 
+loop-prone
+ region at longer reasoning lengths. We use maximum per-turn reasoning length as a proxy for loop-aware trajectory filtering.
+
+Table 
+2
+ shows that filtering raises BC-zh accuracy from 39.1% to 60.8% and BC-en from 32.6% to 66.4%, gains of 21.7 and 33.8 percentage points. This complements the correctness and data-size analyses (Section 
+5.2
+; Figure 
+3
+): reasoning traces provide a selection signal beyond final-answer labels, supporting a focus on trajectory quality. These gains support loop-aware filtering and highlight the importance of removing unproductive reasoning patterns from SFT supervision for deep research agents.
+
+5.2 
+Final-Answer Correctness as a Filtering Signal for Trajectory SFT
+
+Table 3: 
+Correctness as a filtering signal. Correct and mixed trajectories achieve similar mean accuracy; incorrect trajectories alone yield lower accuracy.
+
+Training Trajectories
+
+BC-zh
+
+BC-en
+
+avg.
+
+correct
+
+63.3
+
+64.1
+
+63.7
+
+incorrect
+
+54.3
+
+52.7
+
+53.5
+
+mixed
+
+60.8
+
+66.4
+
+63.6
+
+The offline experiments in OpenResearcher 
+(
+Li et al., 2026
+)
+ suggest that final-answer correctness alone may not determine a trajectory’s training value. We examine whether this finding also holds for synthetic trajectories generated through interaction with the open web. Our results in Table 
+3
+ indicate that it does not hold universally. In our setting, training on correct trajectories alone and on an approximately balanced mixture of correct and incorrect trajectories yields nearly identical average performance across BC-zh and BC-en (63.7% and 63.6%, respectively). However, training exclusively on incorrect trajectories leads to a substantial performance drop, from 63.6% for the mixture to 53.5% across the same two benchmarks.
+
+We hypothesize that this degradation stems from a distributional shift between correct and incorrect trajectories: when trained exclusively on incorrect trajectories, the model may learn erroneous patterns that impair downstream performance. The reasoning-token analysis in Figure 
+6
+ provides further evidence consistent with this hypothesis. In particular, the right panel shows a pronounced difference in the distribution of reasoning-token counts in the final assistant step, suggesting that trajectories with incorrect answers exhibit markedly different reasoning behavior in the final assistant step from trajectories that eventually produce a correct final answer to the research question.
+
+5.3 
+Effect of Discard-all Context Management
+
+Figure 8: 
+Discard-all more than doubles mean BC generation time, from 30.9 to 69.6 minutes per task, and produces a more pronounced long tail.
+
+Figure 9: 
+Discard-all consistently improves accuracy across BC, BC-zh, and BC-plus, with gains of 25.9, 21.3, and 20.0 percentage points, respectively.
+
+Discard-all context management substantially improves accuracy across the BrowseComp benchmarks. As shown in Figure 
+9
+, enabling discard-all yields gains of 25.9, 21.3, and 20.0 percentage points on BC, BC-zh, and BC-plus, respectively. These results identify inference-time history management as a contributor to performance alongside task construction and loop-aware trajectory filtering. Comparisons of training data therefore need to account for the context-management policy used to evaluate the models being compared.
+
+The accuracy gains are accompanied by longer generation times. In Figure 
+9
+, mean total generation time on BC increases from 30.9 to 69.6 minutes per task (approximately 
+), with a more pronounced long tail under discard-all. The 150-minute limit applies independently to each attempt, so the accumulated time across attempts can exceed this limit. The additional distributions in Appendix 
+A
+ show the same trend on BC-zh (18.8 to 38.6 minutes) and BC-plus (4.1 to 6.7 minutes). These results show an accuracy–latency trade-off. Our compact-data finding concerns the amount of SFT supervision; inference-time search remains a separate contributor to both performance and computational cost for the same trained model.
+
+6 
+Conclusion
+
+We presented daVinci-Searcher, showing that strong deep research capabilities can be elicited through SFT on just 2,000 curated trajectories. Our approach targets 
+data efficiency
+ by jointly considering what a task demands and what its solution trajectory teaches. Verifiable multi-entity questions encourage sustained search, with the number of obfuscated entities controlling difficulty. Loop-aware trajectory filtering uses maximum per-turn reasoning length to remove demonstrations with looping reasoning while preserving tool interaction and supervision from either correct or incorrect answers. External judge evaluations and SFT ablations support this proxy for looping. The resulting 35B agent achieves 66.4% on BrowseComp, 60.8% on BrowseComp-zh, and a 62.8% macro average across six research benchmarks. Across 4B and 35B students, expanding the dataset beyond 2,000 trajectories offers limited gains, highlighting the importance of task demands and trajectory quality when allocating supervision. Context-management ablations further show that inference-time search affects both accuracy and latency. Future work can investigate how these curation principles transfer across teachers and support data-efficient learning on more open-ended research tasks.
+
+AI use statement
+
+We used AI tools to polish the manuscript and AI agents to assist with part of the code development and refinement tasks.
+We also used DeepSeek-V4-Flash-0731 for query and agent trajectory generation, and gpt-oss-120b for external evaluation scoring and webpage summarization.
+
+References
+
+Anthropic (2025a)
+
+Anthropic
+
+Introducing claude 4
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+,
+
+Table 1
+.
+
+Anthropic (2025b)
+
+Anthropic
+
+Introducing claude sonnet 4.5
+.
+
+Note: 
+https://www.anthropic.com/news/claude-sonnet-4-5
+
+Cited by: 
+§4.1
+,
+
+Table 1
+.
+
+Chen 
+et al.
+ (2025a)
+
+X. Chen, J. Xu, T. Liang, Z. He, J. Pang, D. Yu, L. Song, Q. Liu, M. Zhou, Z. Zhang, R. Wang, Z. Tu, H. Mi, and D. Yu
+
+Do not think that much for 2+3=? on the overthinking of o1-like llms
+.
+
+External Links: 
+2412.21187
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Chen 
+et al.
+ (2025b)
+
+Z. Chen, X. Ma, S. Zhuang, P. Nie, K. Zou, A. Liu, J. Green, K. Patel, R. Meng, M. Su, S. Sharifymoghaddam, Y. Li, H. Hong, X. Shi, X. Liu, N. Thakur, C. Zhang, L. Gao, W. Chen, and J. Lin
+
+BrowseComp-plus: a more fair and transparent evaluation benchmark of deep-research agent
+.
+
+External Links: 
+2508.06600
+,
+
+Link
+
+Cited by: 
+§4.1
+.
+
+Chu 
+et al.
+ (2026)
+
+Z. Chu, X. Wang, J. Hong, H. Fan, Y. Huang, Y. Yang, G. Xu, C. Zhao, C. Xiang, S. Hu, D. Kuang, M. Liu, B. Qin, and X. Yu
+
+REDSearcher: a scalable and cost-efficient framework for long-horizon search agents
+.
+
+External Links: 
+2602.14234
+,
+
+Link
+
+Cited by: 
+Table 5
+,
+
+Appendix E
+,
+
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§3.1
+,
+
+§3.2
+,
+
+§4.1
+,
+
+§4.2
+,
+
+Table 1
+.
+
+DeepSeek-AI 
+et al.
+ (2025)
+
+DeepSeek-AI, A. Liu, A. Mei, B. Lin, B. Xue, B. Wang, B. Xu, B. Wu, B. Zhang, C. Lin, C. Dong, C. Lu, C. Zhao, C. Deng, C. Xu, C. Ruan, D. Dai, D. Guo, D. Yang, D. Chen, E. Li, F. Zhou, F. Lin, F. Dai, G. Hao, G. Chen, G. Li, H. Zhang, H. Xu, H. Li, H. Liang, H. Wei, H. Zhang, H. Luo, H. Ji, H. Ding, H. Tang, H. Cao, H. Gao, H. Qu, H. Zeng, J. Huang, J. Li, J. Xu, J. Hu, J. Chen, J. Xiang, J. Yuan, J. Cheng, J. Zhu, J. Ran, J. Jiang, J. Qiu, J. Li, J. Song, K. Dong, K. Gao, K. Guan, K. Huang, K. Zhou, K. Huang, K. Yu, L. Wang, L. Zhang, L. Wang, L. Zhao, L. Yin, L. Guo, L. Luo, L. Ma, L. Wang, L. Zhang, M. S. Di, M. Y. Xu, M. Zhang, M. Zhang, M. Tang, M. Zhou, P. Huang, P. Cong, P. Wang, Q. Wang, Q. Zhu, Q. Li, Q. Chen, Q. Du, R. Xu, R. Ge, R. Zhang, R. Pan, R. Wang, R. Yin, R. Xu, R. Shen, R. Zhang, S. H. Liu, S. Lu, S. Zhou, S. Chen, S. Cai, S. Chen, S. Hu, S. Liu, S. Hu, S. Ma, S. Wang, S. Yu, S. Zhou, S. Pan, S. Zhou, T. Ni, T. Yun, T. Pei, T. Ye, T. Yue, W. Zeng, W. Liu, W. Liang, W. Pang, W. Luo, W. Gao, W. Zhang, X. Gao, X. Wang, X. Bi, X. Liu, X. Wang, X. Chen, X. Zhang, X. Nie, X. Cheng, X. Liu, X. Xie, X. Liu, X. Yu, X. Li, X. Yang, X. Li, X. Chen, X. Su, X. Pan, X. Lin, X. Fu, Y. Q. Wang, Y. Zhang, Y. Xu, Y. Ma, Y. Li, Y. Li, Y. Zhao, Y. Sun, Y. Wang, Y. Qian, Y. Yu, Y. Zhang, Y. Ding, Y. Shi, Y. Xiong, Y. He, Y. Zhou, Y. Zhong, Y. Piao, Y. Wang, Y. Chen, Y. Tan, Y. Wei, Y. Ma, Y. Liu, Y. Yang, Y. Guo, Y. Wu, Y. Wu, Y. Cheng, Y. Ou, Y. Xu, Y. Wang, Y. Gong, Y. Wu, Y. Zou, Y. Li, Y. Xiong, Y. Luo, Y. You, Y. Liu, Y. Zhou, Z. F. Wu, Z. Z. Ren, Z. Zhao, Z. Ren, Z. Sha, Z. Fu, Z. Xu, Z. Xie, Z. Zhang, Z. Hao, Z. Gou, Z. Ma, Z. Yan, Z. Shao, Z. Huang, Z. Wu, Z. Li, Z. Zhang, Z. Xu, Z. Wang, Z. Gu, Z. Zhu, Z. Li, Z. Zhang, Z. Xie, Z. Gao, Z. Pan, Z. Yao, B. Feng, H. Li, J. L. Cai, J. Ni, L. Xu, M. Li, N. Tian, R. J. Chen, R. L. Jin, S. S. Li, S. Zhou, T. Sun, X. Q. Li, X. Jin, X. Shen, X. Chen, X. Song, X. Zhou, Y. X. Zhu, Y. Huang, Y. Li, Y. Zheng, Y. Zhu, Y. Ma, Z. Huang, Z. Xu, Z. Zhang, D. Ji, J. Liang, J. Guo, J. Chen, L. Xia, M. Wang, M. Li, P. Zhang, R. Chen, S. Sun, S. Wu, S. Ye, T. Wang, W. L. Xiao, W. An, X. Wang, X. Sun, X. Wang, Y. Tang, Y. Zha, Z. Zhang, Z. Ju, Z. Zhang, and Z. Qu
+
+DeepSeek-v3.2: pushing the frontier of open large language models
+.
+
+External Links: 
+2512.02556
+,
+
+Link
+
+Cited by: 
+§4.1
+.
+
+DeepSeek-AI 
+et al.
+ (2026)
+
+DeepSeek-AI, A. Xu, B. Lin, B. Xue, B. Wang, B. Xu, B. Wu, B. Zhang, C. Lin, C. Dong, C. Ling, C. Lu, C. Zhao, C. Deng, C. Hou, C. Xu, C. Shao, C. Ruan, C. Sun, D. Dai, D. Guo, D. Yang, D. Chen, D. Li, D. Ji, E. Li, F. Wei, F. Lin, F. Yuan, F. Xia, F. Dai, G. Hao, G. Chen, G. Cao, G. Meng, G. Li, H. Yu, H. Zhang, H. Xu, H. Li, H. Liang, H. Zhang, H. Luo, H. Wei, H. Yuan, H. Zhang, H. Luo, H. Chen, H. Ji, H. Zhang, H. Ding, H. Tang, H. Cao, H. Gao, H. Qu, H. Zeng, J. Yang, J. Zhu, J. Luo, J. Song, J. Yu, J. Huang, J. Cai, J. Liang, J. Zhou, J. Ye, J. Li, J. Xu, J. Hu, J. Yang, J. Chen, J. Yan, J. Chen, J. Zhou, J. Xiang, J. Yuan, J. Cheng, J. Zhou, J. Zhu, J. Yu, J. Sun, J. Ran, J. Jiang, J. Qiu, J. Li, J. Zheng, J. Song, K. Dong, K. Gao, K. Guan, K. Zhou, K. Huang, K. Yu, L. Wang, L. Zhang, L. Wang, L. Xia, L. Zhang, L. Zhao, L. Guo, L. Luo, L. Ma, L. Zhu, L. Wang, L. Cai, L. Zhang, L. Chen, M. Di, M. Xu, M. Mei, M. Wang, M. Zhang, M. Zhang, M. Tang, M. Li, M. Zhou, M. Han, N. Wang, P. Huang, P. Wang, P. Cong, P. Wang, P. Zhang, Q. Wang, Q. Zhu, Q. Li, Q. Chen, Q. Du, Q. Jiang, R. Tian, R. Xu, R. Lu, R. Xu, R. Ge, R. Zhang, R. Pan, R. Wang, R. Chen, R. Yin, R. Xu, R. Shen, R. Zhang, R. Chen, S. Liu, S. Lu, S. Sun, S. Zhou, S. Chen, S. Cai, S. Nie, S. Wu, S. Chen, S. Hu, S. Liu, S. Hu, S. Ma, S. Wang, S. Yu, S. Zhou, S. Pan, S. Yu, S. Zhou, T. Ni, T. Yun, T. Jin, T. Pei, T. Ye, T. Lin, T. Ji, T. Cui, T. Yue, T. Yu, T. Wang, W. Zhang, W. Xiao, W. Zeng, W. An, W. Zhao, W. Liu, W. Liang, W. Pang, W. Luo, W. Yao, W. Gao, W. Yang, W. Huang, W. Hou, W. Zhang, W. Ma, X. Gao, X. He, X. Wang, X. Wang, X. Bi, X. Liu, X. Wang, X. Chen, X. Zhang, X. Nie, X. Sun, X. Wang, X. Cheng, X. Liu, X. Xie, X. Liu, X. Liu, X. Yu, X. Li, X. Yang, X. Zhang, X. Chen, X. Wang, X. Su, X. Chen, X. Lin, X. Fu, Y. Yan, Y. Wang, Y. Ma, Y. Luo, Y. Zhang, Y. Xu, Y. Ma, Y. Huang, Y. Li, Y. Li, Y. Xu, Y. Zhao, Y. Sun, Y. Wang, Y. Qian, Y. Shao, Y. Yu, Y. Zhang, Y. Ding, Y. Shi, Y. Wu, Y. Xiong, Y. Ma, Y. He, Y. Tang, Y. Zhou, Y. Luo, Y. Zhong, Y. Piao, Y. Wang, Y. Zhang, Y. Chen, Y. Tan, Y. Wei, Y. Ma, Y. Liu, Y. Yang, Y. Guo, Y. Wu, Y. Wu, Y. Li, Y. Cheng, Y. Ou, Y. Xu, Y. Li, Y. Wang, Y. Yang, Y. Xu, Y. Wu, Y. Meng, Y. Zou, Y. Zha, Y. Xiong, Y. Chen, Y. Lin, Y. Cao, Y. Wang, Y. Zhang, Y. Yan, Y. Lin, Y. Gu, Y. Luo, Y. You, Y. Liu, Y. Zhou, Y. Zhou, Y. Huang, Z. Wu, Z. Wang, Z. Zhao, Z. Ren, Z. Zhang, Z. Sha, Z. Fu, Z. Ju, Z. Xu, Z. Xie, Z. Zhang, Z. Gao, Z. Hao, Z. Gou, Z. Ma, Z. Yan, Z. Shao, Z. Huang, Z. Chen, Z. Wu, Z. Ren, Z. Wu, Z. Li, Z. Zhang, Z. Xu, Z. Wang, Z. Qu, Z. Gu, Z. Zhu, Z. Li, Z. Zhang, Z. Xie, Z. Gao, Z. Wan, Z. Pan, and Z. Yao
+
+DeepSeek-v4: towards highly efficient million-token context intelligence
+.
+
+External Links: 
+2606.19348
+,
+
+Link
+
+Cited by: 
+Appendix J
+,
+
+Appendix E
+,
+
+§4.1
+,
+
+Table 1
+,
+
+footnote 3
+.
+
+Dong 
+et al.
+ (2026)
+
+Y. Dong, X. Xiao, L. Dong, X. Jin, Z. Li, H. Zhang, D. Wang, and N. Xu
+
+S1-deepresearch: beyond search, toward real-world long-horizon research agents
+.
+
+External Links: 
+2606.15367
+,
+
+Link
+
+Cited by: 
+Appendix J
+,
+
+§1
+,
+
+§2
+,
+
+§3.3.2
+,
+
+§4.2
+.
+
+Du 
+et al.
+ (2026a)
+
+Y. Du, R. Ye, S. Tang, K. Huang, X. Zhu, Y. Cai, and S. Chen
+
+OpenSeeker-v2: pushing the limits of search agents with informative and high-difficulty trajectories
+.
+
+External Links: 
+2605.04036
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§3.3.2
+,
+
+§4.1
+,
+
+§4.2
+,
+
+Table 1
+,
+
+Table 1
+.
+
+Du 
+et al.
+ (2026b)
+
+Y. Du, R. Ye, S. Tang, X. Zhu, Y. Lu, Y. Cai, and S. Chen
+
+OpenSeeker: democratizing frontier search agents by fully open-sourcing training data
+.
+
+External Links: 
+2603.15594
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§3.1
+,
+
+§3.3.2
+,
+
+§4.1
+,
+
+§4.2
+,
+
+Table 1
+.
+
+GLM-5-Team 
+et al.
+ (2026)
+
+GLM-5-Team, :, A. Zeng, X. Lv, Z. Hou, Z. Du, Q. Zheng, B. Chen, D. Yin, C. Ge, C. Huang, C. Xie, C. Zhu, C. Yin, C. Wang, G. Pan, H. Zeng, H. Zhang, H. Wang, H. Chen, J. Zhang, J. Jiao, J. Guo, J. Wang, J. Du, J. Wu, K. Wang, L. Li, L. Fan, L. Zhong, M. Liu, M. Zhao, P. Du, Q. Dong, R. Lu, Shuang-Li, S. Cao, S. Liu, T. Jiang, X. Chen, X. Zhang, X. Huang, X. Dong, Y. Xu, Y. Wei, Y. An, Y. Niu, Y. Zhu, Y. Wen, Y. Cen, Y. Bai, Z. Qiao, Z. Wang, Z. Wang, Z. Zhu, Z. Liu, Z. Li, B. Wang, B. Wen, C. Huang, C. Cai, C. Yu, C. Li, C. Hu, C. Zhang, D. Zhang, D. Lin, D. Yang, D. Wang, D. Ai, E. Zhu, F. Yi, F. Chen, G. Wen, H. Sun, H. Zhao, H. Hu, H. Zhang, H. Liu, H. Zhang, H. Peng, H. Tai, H. Zhang, H. Liu, H. Wang, H. Yan, H. Ge, H. Liu, H. Chu, J. Zhao, J. Wang, J. Zhao, J. Ren, J. Wang, J. Zhang, J. Gui, J. Zhao, J. Li, J. An, J. Li, J. Yuan, J. Du, J. Liu, J. Zhi, J. Duan, K. Zhou, K. Wei, K. Wang, K. Luo, L. Zhang, L. Sha, L. Xu, L. Wu, L. Ding, L. Chen, M. Li, N. Lin, P. Ta, Q. Zou, R. Song, R. Yang, S. Tu, S. Yang, S. Wu, S. Zhang, S. Li, S. Li, S. Fan, W. Qin, W. Tian, W. Zhang, W. Yu, W. Liang, X. Kuang, X. Cheng, X. Li, X. Yan, X. Hu, X. Ling, X. Fan, X. Xia, X. Zhang, X. Zhang, X. Pan, X. Zou, X. Zhang, Y. Liu, Y. Wu, Y. Li, Y. Wang, Y. Zhu, Y. Tan, Y. Zhou, Y. Pan, Y. Zhang, Y. Su, Y. Geng, Y. Yan, Y. Tan, Y. Bi, Y. Shen, Y. Yang, Y. Li, Y. Liu, Y. Wang, Y. Li, Y. Wu, Y. Zhang, Y. Duan, Y. Zhang, Z. Liu, Z. Jiang, Z. Yan, Z. Zhang, Z. Wei, Z. Chen, Z. Feng, Z. Yao, Z. Chai, Z. Wang, Z. Zhang, B. Xu, M. Huang, H. Wang, J. Li, Y. Dong, and J. Tang
+
+GLM-5: from vibe coding to agentic engineering
+.
+
+External Links: 
+2602.15763
+,
+
+Link
+
+Cited by: 
+§4.1
+,
+
+Table 1
+.
+
+Hou 
+et al.
+ (2025)
+
+B. Hou, Y. Zhang, J. Ji, Y. Liu, K. Qian, J. Andreas, and S. Chang
+
+ThinkPrune: pruning long chain-of-thought of llms via reinforcement learning
+.
+
+External Links: 
+2504.01296
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Huang 
+et al.
+ (2026)
+
+Z. Huang, H. Ren, X. Yuan, J. Wang, Z. Jiang, K. Xu, S. He, J. Zhao, and K. Liu
+
+WideSeek: advancing wide research via multi-agent scaling
+.
+
+External Links: 
+2602.02636
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Jiang 
+et al.
+ (2026)
+
+M. Jiang, D. Fu, J. Shi, J. Zeng, W. Si, K. Li, X. Li, Y. Xiao, W. Li, D. Wang, and P. Liu
+
+DaVinci-agency: unlocking long-horizon agency data-efficiently
+.
+
+External Links: 
+2602.02619
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+Kingma and Ba (2017)
+
+D. P. Kingma and J. Ba
+
+Adam: a method for stochastic optimization
+.
+
+External Links: 
+1412.6980
+,
+
+Link
+
+Cited by: 
+Table 4
+.
+
+Li 
+et al.
+ (2025a)
+
+K. Li, Z. Zhang, H. Yin, R. Ye, Y. Zhao, L. Zhang, L. Ou, D. Zhang, X. Wu, J. Wu, X. Wang, Z. Qiao, Z. Zhang, Y. Jiang, P. Xie, F. Huang, and J. Zhou
+
+WebSailor-v2: bridging the chasm to proprietary agents via synthetic data and scalable reinforcement learning
+.
+
+External Links: 
+2509.13305
+,
+
+Link
+
+Cited by: 
+§2
+,
+
+§4.1
+,
+
+Table 1
+.
+
+Li 
+et al.
+ (2025b)
+
+K. Li, Z. Zhang, H. Yin, L. Zhang, L. Ou, J. Wu, W. Yin, B. Li, Z. Tao, X. Wang, W. Shen, J. Zhang, D. Zhang, X. Wu, Y. Jiang, M. Yan, P. Xie, F. Huang, and J. Zhou
+
+WebSailor: navigating super-human reasoning for web agent
+.
+
+External Links: 
+2507.02592
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Li 
+et al.
+ (2025c)
+
+X. Li, H. Zou, and P. Liu
+
+LIMR: less is more for rl scaling
+.
+
+External Links: 
+2502.11886
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Li 
+et al.
+ (2026)
+
+Z. Li, D. Jiang, X. Ma, H. Zhang, P. Nie, Y. Zhang, K. Zou, J. Xie, Y. Zhang, and W. Chen
+
+OpenResearcher: a fully open pipeline for long-horizon deep research trajectory synthesis
+.
+
+External Links: 
+2603.20278
+,
+
+Link
+
+Cited by: 
+§2
+,
+
+§2
+,
+
+§3.3.2
+,
+
+§4.1
+,
+
+§4.2
+,
+
+Table 1
+,
+
+§5.2
+.
+
+Liu 
+et al.
+ (2024)
+
+W. Liu, W. Zeng, K. He, Y. Jiang, and J. He
+
+What makes good data for alignment? a comprehensive study of automatic data selection in instruction tuning
+.
+
+External Links: 
+2312.15685
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Lu 
+et al.
+ (2026)
+
+Y. Lu, R. Ye, J. Wang, Y. Du, T. Jin, S. Liu, and S. Chen
+
+ABSeeker: training long-horizon search agents via answer-backtracked credit assignment
+.
+
+External Links: 
+2608.05102
+,
+
+Link
+
+Cited by: 
+§2
+,
+
+§2
+.
+
+Mialon 
+et al.
+ (2023)
+
+G. Mialon, C. Fourrier, C. Swift, T. Wolf, Y. LeCun, and T. Scialom
+
+GAIA: a benchmark for general ai assistants
+.
+
+External Links: 
+2311.12983
+,
+
+Link
+
+Cited by: 
+§4.1
+.
+
+Muennighoff 
+et al.
+ (2025)
+
+N. Muennighoff, Z. Yang, W. Shi, X. L. Li, L. Fei-Fei, H. Hajishirzi, L. Zettlemoyer, P. Liang, E. Candès, and T. Hashimoto
+
+S1: simple test-time scaling
+.
+
+External Links: 
+2501.19393
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+OpenAI (2025a)
+
+OpenAI
+
+Deep research system card
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+,
+
+Table 1
+.
+
+OpenAI (2025b)
+
+OpenAI
+
+gpt-oss-120b & gpt-oss-20b Model Card
+.
+
+External Links: 
+2508.10925
+,
+
+Link
+
+Cited by: 
+Appendix J
+,
+
+footnote 2
+.
+
+OpenAI (2025c)
+
+OpenAI
+
+OpenAI o3 and o4-mini system card
+.
+
+ 
+OpenAI
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+,
+
+Table 1
+.
+
+Phan 
+et al.
+ (2026)
+
+L. Phan, A. Gatti, Z. Han, N. Li, J. Hu, H. Zhang, C. B. C. Zhang, M. Shaaban, J. Ling, S. Shi, M. Choi, A. Agrawal, A. Chopra, A. Khoja, R. Kim, R. Ren, J. Hausenloy, O. Zhang, M. Mazeika, D. Dodonov, T. Nguyen, J. Lee, D. Anderson, M. Doroshenko, A. C. Stokes, M. Mahmood, O. Pokutnyi, O. Iskra, J. P. Wang, J. Levin, M. Kazakov, F. Feng, S. Y. Feng, H. Zhao, M. Yu, V. Gangal, C. Zou, Z. Wang, S. Popov, R. Gerbicz, G. Galgon, J. Schmitt, W. Yeadon, Y. Lee, S. Sauers, A. Sanchez, F. Giska, M. Roth, S. Riis, S. Utpala, N. Burns, G. M. Goshu, M. M. Naiya, C. Agu, Z. Giboney, A. Cheatom, F. Fournier-Facio, S. Crowson, L. Finke, Z. Cheng, J. Zampese, R. G. Hoerr, M. Nandor, H. Park, T. Gehrunger, J. Cai, B. McCarty, A. C. Garretson, E. Taylor, D. Sileo, Q. Ren, U. Qazi, L. Li, J. Nam, J. B. Wydallis, P. Arkhipov, J. W. L. Shi, A. Bacho, C. G. Willcocks, H. Cao, S. Motwani, E. de Oliveira Santos, J. Veith, E. Vendrow, D. Cojoc, K. Zenitani, J. Robinson, L. Tang, Y. Li, J. Vendrow, N. W. Fraga, V. Kuchkin, A. P. Maksimov, P. Marion, D. Efremov, J. Lynch, K. Liang, A. Mikov, A. Gritsevskiy, J. Guillod, G. Demir, D. Martinez, B. Pageler, K. Zhou, S. Soori, O. Press, H. Tang, P. Rissone, S. R. Green, L. Brüssel, M. Twayana, A. Dieuleveut, J. M. Imperial, A. Prabhu, J. Yang, N. Crispino, A. Rao, D. Zvonkine, G. Loiseau, M. Kalinin, M. Lukas, C. Manolescu, N. Stambaugh, S. Mishra, T. Hogg, C. Bosio, B. P. Coppola, J. Salazar, J. Jin, R. Sayous, S. Ivanov, P. Schwaller, S. Senthilkuma, A. M. Bran, A. Algaba, K. V. den Houte, L. V. D. Sypt, B. Verbeken, D. Noever, A. Kopylov, B. Myklebust, B. Li, L. Schut, E. Zheltonozhskii, Q. Yuan, D. Lim, R. Stanley, T. Yang, J. Maar, J. Wykowski, M. Oller, A. Sahu, C. G. Ardito, Y. Hu, A. G. K. Kamdoum, A. Jin, T. G. Vilchis, Y. Zu, M. Lackner, J. Koppel, G. Sun, D. S. Antonenko, S. Chern, B. Zhao, P. Arsene, J. M. Cavanagh, D. Li, J. Shen, D. Crisostomi, W. Zhang, A. Dehghan, S. Ivanov, D. Perrella, N. Kaparov, A. Zang, I. Sucholutsky, A. Kharlamova, D. Orel, V. Poritski, S. Ben-David, Z. Berger, P. Whitfill, M. Foster, D. Munro, L. Ho, S. Sivarajan, D. B. Hava, A. Kuchkin, D. Holmes, A. Rodriguez-Romero, F. Sommerhage, A. Zhang, R. Moat, K. Schneider, Z. Kazibwe, D. Clarke, D. H. Kim, F. M. Dias, S. Fish, V. Elser, T. Kreiman, V. E. G. Vilchis, I. Klose, U. Anantheswaran, A. Zweiger, K. Rawal, J. Li, J. Nguyen, N. Daans, H. Heidinger, M. Radionov, V. Rozhoň, V. Ginis, C. Stump, N. Cohen, R. Poświata, J. Tkadlec, A. Goldfarb, C. Wang, P. Padlewski, S. Barzowski, K. Montgomery, R. Stendall, J. Tucker-Foltz, J. Stade, T. R. Rogers, T. Goertzen, D. Grabb, A. Shukla, A. Givré, J. A. Ambay, A. Sen, M. F. Aziz, M. H. Inlow, H. He, L. Zhang, Y. Kaddar, I. Ängquist, Y. Chen, H. K. Wang, K. Ramakrishnan, E. Thornley, A. Terpin, H. Schoelkopf, E. Zheng, A. Carmi, E. D. L. Brown, K. Zhu, M. Bartolo, R. Wheeler, M. Stehberger, P. Bradshaw, J. Heimonen, K. Sridhar, I. Akov, J. Sandlin, Y. Makarychev, J. Tam, H. Hoang, D. M. Cunningham, V. Goryachev, D. Patramanis, M. Krause, A. Redenti, D. Aldous, J. Lai, S. Coleman, J. Xu, S. Lee, I. Magoulas, S. Zhao, N. Tang, M. K. Cohen, O. Paradise, J. H. Kirchner, M. Ovchynnikov, J. O. Matos, A. Shenoy, M. Wang, Y. Nie, A. Sztyber-Betley, P. Faraboschi, R. Riblet, J. Crozier, S. Halasyamani, S. Verma, P. Joshi, E. Meril, Z. Ma, J. Andréoletti, R. Singhal, J. Platnick, V. Nevirkovets, L. Basler, A. Ivanov, S. Khoury, N. Gustafsson, M. Piccardo, H. Mostaghimi, Q. Chen, V. Singh, T. Q. Khánh, P. Rosu, H. Szlyk, Z. Brown, H. Narayan, A. Menezes, J. Roberts, W. Alley, K. Sun, A. Patel, M. Lamparth, A. Reuel, L. Xin, H. Xu, J. Loader, F. Martin, Z. Wang, A. Achilleos, T. Preu, T. Korbak, I. Bosio, F. Kazemi, Z. Chen, B. Bálint, E. J. Y. Lo, J. Wang, M. I. S. Nunes, J. Milbauer, M. S. Bari, Z. Wang, B. Ansarinejad, Y. Sun, S. Durand, H. Elgnainy, G. Douville, D. Tordera, G. Balabanian, H. Wolff, L. Kvistad, H. Milliron, A. Sakor, M. Eron, A. F. D. O., S. Shah, X. Zhou, F. Kamalov, S. Abdoli, T. Santens, S. Barkan, A. Tee, R. Zhang, A. Tomasiello, G. B. D. Luca, S. Looi, V. Le, N. Kolt, J. Pan, E. Rodman, J. Drori, C. J. Fossum, N. Muennighoff, M. Jagota, R. Pradeep, H. Fan, J. Eicher, M. Chen, K. Thaman, W. Merrill, M. Firsching, C. Harris, S. Ciobâcă, J. Gross, R. Pandey, I. Gusev, A. Jones, S. Agnihotri, P. Zhelnov, M. Mofayezi, A. Piperski, D. K. Zhang, K. Dobarskyi, R. Leventov, I. Soroko, J. Duersch, V. Taamazyan, A. Ho, W. Ma, W. Held, R. Xian, A. R. Zebaze, M. Mohamed, J. N. Leser, M. X. Yuan, L. Yacar, J. Lengler, K. Olszewska, C. D. Fratta, E. Oliveira, J. W. Jackson, A. Zou, M. Chidambaram, T. Manik, H. Haffenden, D. Stander, A. Dasouqi, A. Shen, B. Golshani, D. Stap, E. Kretov, M. Uzhou, A. B. Zhidkovskaya, N. Winter, M. O. Rodriguez, R. Lauff, D. Wehr, C. Tang, Z. Hossain, S. Phillips, F. Samuele, F. Ekström, A. Hammon, O. Patel, F. Farhidi, G. Medley, F. Mohammadzadeh, M. Peñaflor, H. Kassahun, A. Friedrich, R. H. Perez, D. Pyda, T. Sakal, O. Dhamane, A. K. Mirabadi, E. Hallman, K. Okutsu, M. Battaglia, M. Maghsoudimehrabani, A. Amit, D. Hulbert, R. Pereira, S. Weber, Handoko, A. Peristyy, S. Malina, M. Mehkary, R. Aly, F. Reidegeld, A. Dick, C. Friday, M. Singh, H. Shapourian, W. Kim, M. Costa, H. Gurdogan, H. Kumar, C. Ceconello, C. Zhuang, H. Park, M. Carroll, A. R. Tawfeek, S. Steinerberger, D. Aggarwal, M. Kirchhof, L. Dai, E. Kim, J. Ferret, J. Shah, Y. Wang, M. Yan, K. Burdzy, L. Zhang, A. Franca, D. T. Pham, K. Y. Loh, J. Robinson, A. Jackson, P. Giordano, P. Petersen, A. Cosma, J. Colino, C. White, J. Votava, V. Vinnikov, E. Delaney, P. Spelda, V. Stritecky, S. M. Shahid, J. Mourrat, L. Vetoshkin, K. Sponselee, R. Bacho, Z. Yong, F. de la Rosa, N. Cho, X. Li, G. Malod, O. Weller, G. Albani, L. Lang, J. Laurendeau, D. Kazakov, F. Adesanya, J. Portier, L. Hollom, V. Souza, Y. A. Zhou, J. Degorre, Y. Yalın, G. D. Obikoya, Rai, F. Bigi, M. C. Boscá, O. Shumar, K. Bacho, G. Recchia, M. Popescu, N. Shulga, N. M. Tanwie, T. C. H. Lux, B. Rank, C. Ni, M. Brooks, A. Yakimchyk, Huanxu, Liu, S. Cavalleri, O. Häggström, E. Verkama, J. Newbould, H. Gundlach, L. Brito-Santana, B. Amaro, V. Vajipey, R. Grover, T. Wang, Y. Kratish, W. Li, S. Gopi, A. Caciolai, C. S. de Witt, P. Hernández-Cámara, E. Rodolà, J. Robins, D. Williamson, V. Cheng, B. Raynor, H. Qi, B. Segev, J. Fan, S. Martinson, E. Y. Wang, K. Hausknecht, M. P. Brenner, M. Mao, C. Demian, P. Kassani, X. Zhang, D. Avagian, E. J. Scipio, A. Ragoler, J. Tan, B. Sims, R. Plecnik, A. Kirtland, O. F. Bodur, D. P. Shinde, Y. C. L. Labrador, Z. Adoul, M. Zekry, A. Karakoc, T. C. B. Santos, S. Shamseldeen, L. Karim, A. Liakhovitskaia, N. Resman, N. Farina, J. C. Gonzalez, G. Maayan, E. Anderson, R. D. O. Pena, E. Kelley, H. Mariji, R. Pouriamanesh, W. Wu, R. Finocchio, I. Alarab, J. Cole, D. Ferreira, B. Johnson, M. Safdari, L. Dai, S. Arthornthurasuk, I. C. McAlister, A. J. Moyano, A. Pronin, J. Fan, A. Ramirez-Trinidad, Y. Malysheva, D. Pottmaier, O. Taheri, S. Stepanic, S. Perry, L. Askew, R. A. H. Rodríguez, A. M. R. Minissi, R. Lorena, K. Iyer, A. A. Fasiludeen, R. Clark, J. Ducey, M. Piza, M. Somrak, E. Vergo, J. Qin, B. Borbás, E. Chu, J. Lindsey, A. Jallon, I. M. J. McInnis, E. Chen, A. Semler, L. Gloor, T. Shah, M. Carauleanu, P. Lauer, T. Đ. Huy, H. Shahrtash, E. Duc, L. Lewark, A. Brown, S. Albanie, B. Weber, W. S. Vaz, P. Clavier, Y. Fan, G. P. R. e Silva, Long, Lian, M. Abramovitch, X. Jiang, S. Mendoza, M. Islam, J. Gonzalez, V. Mavroudis, J. Xu, P. Kumar, L. P. Goswami, D. Bugas, N. Heydari, F. Jeanplong, T. Jansen, A. Pinto, A. Apronti, A. Galal, N. Ze-An, A. Singh, T. Jiang, J. of Arc Xavier, K. P. Agarwal, M. Berkani, G. Zhang, Z. Du, B. A. de Oliveira Junior, D. Malishev, N. Remy, T. D. Hartman, T. Tarver, S. Mensah, G. A. Loume, W. Morak, F. Habibi, S. Hoback, W. Cai, J. Gimenez, R. G. Montecillo, J. Łucki, R. Campbell, A. Sharma, K. Meer, S. Gul, D. E. Gonzalez, X. Alapont, A. Hoover, G. Chhablani, F. Vargus, A. Agarwal, Y. Jiang, D. Patil, D. Outevsky, K. J. Scaria, R. Maheshwari, A. Dendane, P. Shukla, A. Cartwright, S. Bogdanov, N. Mündler, S. Möller, L. Arnaboldi, K. Thaman, M. R. Siddiqi, P. Saxena, H. Gupta, T. Fruhauff, G. Sherman, M. Vincze, S. Usawasutsakorn, D. Ler, A. Radhakrishnan, I. Enyekwe, S. M. Salauddin, J. Muzhen, A. Maksapetyan, V. Rossbach, C. Harjadi, M. Bahaloohoreh, C. Sparrow, J. Sidhu, S. Ali, S. Bian, J. Lai, E. Singer, J. L. Uro, G. Bateman, M. Sayed, A. Menshawy, D. Duclosel, D. Bezzi, Y. Jain, A. Aaron, M. Tiryakioglu, S. Siddh, K. Krenek, I. A. Shah, J. Jin, S. Creighton, D. Peskoff, Z. EL-Wasif, R. P. V, M. Richmond, J. McGowan, T. Patwardhan, H. Sun, T. Sun, N. Zubić, S. Sala, S. Ebert, J. Kaddour, M. Schottdorf, D. Wang, G. Petruzella, A. Meiburg, T. Medved, A. ElSheikh, S. A. Hebbar, L. Vaquero, X. Yang, J. Poulos, V. Zouhar, S. Bogdanik, M. Zhang, J. Sanz-Ros, D. Anugraha, Y. Dai, A. N. Nhu, X. Wang, A. A. Demircali, Z. Jia, Y. Zhou, J. Wu, M. He, N. Chandok, A. Sinha, G. Luo, L. Le, M. Noyé, M. Perełkiewicz, I. Pantidis, T. Qi, S. S. Purohit, L. Parcalabescu, T. Nguyen, G. I. Winata, E. M. Ponti, H. Li, K. Dhole, J. Park, D. Abbondanza, Y. Wang, A. Nayak, D. M. Caetano, A. A. W. L. Wong, M. del Rio-Chanona, D. Kondor, P. Francois, E. Chalstrey, J. Zsambok, D. Hoyer, J. Reddish, J. Hauser, F. Rodrigo-Ginés, S. Datta, M. Shepherd, T. Kamphuis, Q. Zhang, H. Kim, R. Sun, J. Yao, F. Dernoncourt, S. Krishna, S. Rismanchian, B. Pu, F. Pinto, Y. Wang, K. Shridhar, K. J. Overholt, G. Briia, H. Nguyen, David, S. Bartomeu, T. C. Pang, A. Wecker, Y. Xiong, F. Li, L. S. Huber, J. Jaeger, R. D. Maddalena, X. H. Lù, Y. Zhang, C. Beger, P. T. J. Kon, S. Li, V. Sanker, M. Yin, Y. Liang, X. Zhang, A. Agrawal, L. S. Yifei, Z. Zhang, M. Cai, Y. Sonmez, C. Cozianu, C. Li, A. Slen, S. Yu, H. K. Park, G. Sarti, M. Briański, A. Stolfo, T. A. Nguyen, M. Zhang, Y. Perlitz, J. Hernandez-Orallo, R. Li, A. Shabani, F. Juefei-Xu, S. Dhingra, O. Zohar, M. C. Nguyen, A. Pondaven, A. Yilmaz, X. Zhao, C. Jin, M. Jiang, S. Todoran, X. Han, J. Kreuer, B. Rabern, A. Plassart, M. Maggetti, L. Yap, R. Geirhos, J. Kean, D. Wang, S. Mollaei, C. Sun, Y. Yin, S. Wang, R. Li, Y. Chang, A. Wei, A. Bizeul, X. Wang, A. O. Arrais, K. Mukherjee, J. Chamorro-Padial, J. Liu, X. Qu, J. Guan, A. Bouyamourn, S. Wu, M. Plomecka, J. Chen, M. Tang, J. Deng, S. Subramanian, H. Xi, H. Chen, W. Zhang, Y. Ren, H. Tu, S. Kim, Y. Chen, S. V. Marjanović, J. Ha, G. Luczyna, J. J. Ma, Z. Shen, D. Song, C. E. Zhang, Z. Wang, G. Gendron, Y. Xiao, L. Smucker, E. Weng, K. H. Lee, Z. Ye, S. Ermon, I. D. Lopez-Miguel, T. Knights, A. Gitter, N. Park, B. Wei, H. Chen, K. Pai, A. Elkhanany, H. Lin, P. D. Siedler, J. Fang, R. Mishra, K. Zsolnai-Fehér, X. Jiang, S. Khan, J. Yuan, R. K. Jain, X. Lin, M. Peterson, Z. Wang, A. Malusare, M. Tang, I. Gupta, I. Fosin, T. Kang, B. Dworakowska, K. Matsumoto, G. Zheng, G. Sewuster, J. P. Villanueva, I. Rannev, I. Chernyavsky, J. Chen, D. Banik, B. Racz, W. Dong, J. Wang, L. Bashmal, D. V. Gonçalves, W. Hu, K. Bar, O. Bohdal, A. S. Patlan, S. Dhuliawala, C. Geirhos, J. Wist, Y. Kansal, B. Chen, K. Tire, A. T. Yücel, B. Christof, V. Singla, Z. Song, S. Chen, J. Ge, K. Ponkshe, I. Park, T. Shi, M. Q. Ma, J. Mak, S. Lai, A. Moulin, Z. Cheng, Z. Zhu, Z. Zhang, V. Patil, K. Jha, Q. Men, J. Wu, T. Zhang, B. H. Vieira, A. F. Aji, J. Chung, M. Mahfoud, H. T. Hoang, M. Sperzel, W. Hao, K. Meding, S. Xu, V. Kostakos, D. Manini, Y. Liu, C. Toukmaji, J. Paek, E. Yu, A. E. Demircali, Z. Sun, I. Dewerpe, H. Qin, R. Pflugfelder, J. Bailey, J. Morris, V. Heilala, S. Rosset, Z. Yu, P. E. Chen, W. Yeo, E. Jain, R. Yang, S. Chigurupati, J. Chernyavsky, S. P. Reddy, S. Venugopalan, H. Batra, C. F. Park, H. Tran, G. Maximiano, G. Zhang, Y. Liang, H. Shiyu, R. Xu, R. Pan, S. Suresh, Z. Liu, S. Gulati, S. Zhang, P. Turchin, C. W. Bartlett, C. R. Scotese, P. M. Cao, B. Wu, J. Karwowski, D. Scaramuzza, A. Nattanmai, G. McKellips, A. Cheraku, A. Suhail, E. Luo, M. Deng, J. Luo, A. Zhang, K. Jindel, J. Paek, K. Halevy, A. Baranov, M. Liu, A. Avadhanam, D. Zhang, V. Cheng, B. Ma, E. Fu, L. Do, J. Lass, H. Yang, S. Sunkari, V. Bharath, V. Ai, J. Leung, R. Agrawal, A. Zhou, K. Chen, T. Kalpathi, Z. Xu, G. Wang, T. Xiao, E. Maung, S. Lee, R. Yang, R. Yue, B. Zhao, J. Yoon, S. Sun, A. Singh, E. Luo, C. Peng, T. Osbey, T. Wang, D. Echeazu, H. Yang, T. Wu, S. Patel, V. Kulkarni, V. Sundarapandiyan, A. Zhang, A. Le, Z. Nasim, S. Yalam, R. Kasamsetty, S. Samal, H. Yang, D. Sun, N. Shah, A. Saha, A. Zhang, L. Nguyen, L. Nagumalli, K. Wang, A. Zhou, A. Wu, J. Luo, A. Telluri, S. Dillmann, Z. Wang, J. Luo, H. Lunn, A. Gazizov, H. S. de Ocáriz Borde, I. Trus, M. Hervault, Z. Zhang, B. Chen, Y. Wu, C. J. Cordier, G. Kaynar, C. Ayvaz, P. Avdiunina, J. Brust, X. Diao, K. D. Meaney, Y. Gu, C. Wang, C. Dong, W. Wright, S. Brave, O. Root, J. Liu, C. C. Lok, T. Li, S. Du, D. He, L. Liu, S. Jamalzadegan, A. Ramakrishna, X. Xu, X. Qing, X. Luo, W. Li, S. Bo, F. Gusev, M. Skandalis, D. Ma, C. Zhang, H. Qiu, A. G. Hart, R. B. Gabrielsson, I. Akov, A. Lukoianov, S. Yue, A. Wang, and D. Hendrycks
+
+Humanity’s last exam
+.
+
+External Links: 
+2501.14249
+,
+
+Document
+,
+
+Link
+
+Cited by: 
+§4.1
+.
+
+Qwen Team (2026)
+
+Qwen Team
+
+Qwen3.5: towards native multimodal agents
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+,
+
+§4.1
+,
+
+§4.2
+,
+
+Table 1
+,
+
+Table 1
+,
+
+Table 1
+.
+
+Roberts 
+et al.
+ (2020)
+
+A. Roberts, C. Raffel, and N. Shazeer
+
+How much knowledge can you pack into the parameters of a language model?
+.
+
+External Links: 
+2002.08910
+,
+
+Link
+
+Cited by: 
+§I.5
+.
+
+Singh 
+et al.
+ (2026)
+
+A. Singh, A. Fry, A. Perelman, A. Tart, A. Ganesh, A. El-Kishky, A. McLaughlin, A. Low, A. Ostrow, A. Ananthram, A. Nathan, A. Luo, A. Helyar, A. Madry, A. Efremov, A. Spyra, A. Baker-Whitcomb, A. Beutel, A. Karpenko, A. Makelov, A. Neitz, A. Wei, A. Barr, A. Kirchmeyer, A. Ivanov, A. Christakis, A. Gillespie, A. Tam, A. Bennett, A. Wan, A. Huang, A. M. Sandjideh, A. Yang, A. Kumar, A. Saraiva, A. Vallone, A. Gheorghe, A. G. Garcia, A. Braunstein, A. Liu, A. Schmidt, A. Mereskin, A. Mishchenko, A. Applebaum, A. Rogerson, A. Rajan, A. Wei, A. Kotha, A. Srivastava, A. Agrawal, A. Vijayvergiya, A. Tyra, A. Nair, A. Nayak, B. Eggers, B. Ji, B. Hoover, B. Chen, B. Chen, B. Barak, B. Minaiev, B. Hao, B. Baker, B. Lightcap, B. McKinzie, B. Wang, B. Quinn, B. Fioca, B. Hsu, B. Yang, B. Yu, B. Zhang, B. Brenner, C. R. Zetino, C. Raymond, C. Lugaresi, C. Paz, C. Hudson, C. Whitney, C. Li, C. Chen, C. Cole, C. Voss, C. Ding, C. Shen, C. Huang, C. Colby, C. Hallacy, C. Koch, C. Lu, C. Kaplan, C. Kim, C. Minott-Henriques, C. Frey, C. Yu, C. Czarnecki, C. Reid, C. Wei, C. Decareaux, C. Scheau, C. Zhang, C. Forbes, D. Tang, D. Goldberg, D. Roberts, D. Palmie, D. Kappler, D. Levine, D. Wright, D. Leo, D. Lin, D. Robinson, D. Grabb, D. Chen, D. Lim, D. Salama, D. Bhattacharjee, D. Tsipras, D. Li, D. Yu, D. Strouse, D. Williams, D. Hunn, E. Bayes, E. Arbus, E. Akyurek, E. Y. Le, E. Widmann, E. Yani, E. Proehl, E. Sert, E. Cheung, E. Schwartz, E. Han, E. Jiang, E. Mitchell, E. Sigler, E. Wallace, E. Ritter, E. Kavanaugh, E. Mays, E. Nikishin, F. Li, F. P. Such, F. de Avila Belbute Peres, F. Raso, F. Bekerman, F. Tsimpourlas, F. Chantzis, F. Song, F. Zhang, G. Raila, G. McGrath, G. Briggs, G. Yang, G. Parascandolo, G. Chabot, G. Kim, G. Zhao, G. Valiant, G. Leclerc, H. Salman, H. Wang, H. Sheng, H. Jiang, H. Wang, H. Jin, H. Sikchi, H. Schmidt, H. Aspegren, H. Chen, H. Qiu, H. Lightman, I. Covert, I. Kivlichan, I. Silber, I. Sohl, I. Hammoud, I. Clavera, I. Lan, I. Akkaya, I. Kostrikov, I. Kofman, I. Etinger, I. Singal, J. Hehir, J. Huh, J. Pan, J. Wilczynski, J. Pachocki, J. Lee, J. Quinn, J. Kiros, J. Kalra, J. Samaroo, J. Wang, J. Wolfe, J. Chen, J. Wang, J. Harb, J. Han, J. Wang, J. Zhao, J. Chen, J. Yang, J. Tworek, J. Chand, J. Landon, J. Liang, J. Lin, J. Liu, J. Wang, J. Tang, J. Yin, J. Jang, J. Morris, J. Flynn, J. Ferstad, J. Heidecke, J. Fishbein, J. Hallman, J. Grant, J. Chien, J. Gordon, J. Park, J. Liss, J. Kraaijeveld, J. Guay, J. Mo, J. Lawson, J. McGrath, J. Vendrow, J. Jiao, J. Lee, J. Steele, J. Wang, J. Mao, K. Chen, K. Hayashi, K. Xiao, K. Salahi, K. Wu, K. Sekhri, K. Sharma, K. Singhal, K. Li, K. Nguyen, K. Gu-Lemberg, K. King, K. Liu, K. Stone, K. Yu, K. Ying, K. Georgiev, K. Lim, K. Tirumala, K. Miller, L. Ahmad, L. Lv, L. Clare, L. Fauconnet, L. Itow, L. Yang, L. Romaniuk, L. Anise, L. Byron, L. Pathak, L. Maksin, L. Lo, L. Ho, L. Jing, L. Wu, L. Xiong, L. Mamitsuka, L. Yang, L. McCallum, L. Held, L. Bourgeois, L. Engstrom, L. Kuhn, L. Feuvrier, L. Zhang, L. Switzer, L. Kondraciuk, L. Kaiser, M. Joglekar, M. Singh, M. Shah, M. Stratta, M. Williams, M. Chen, M. Sun, M. Cayton, M. Li, M. Zhang, M. Aljubeh, M. Nichols, M. Haines, M. Schwarzer, M. Gupta, M. Shah, M. Y. Guan, M. Huang, M. Dong, M. Wang, M. Glaese, M. Carroll, M. Lampe, M. Malek, M. Sharman, M. Zhang, M. Wang, M. Pokrass, M. Florian, M. Pavlov, M. Wang, M. Chen, M. Wang, M. Feng, M. Bavarian, M. Lin, M. Abdool, M. Rohaninejad, N. Soto, N. Staudacher, N. LaFontaine, N. Marwell, N. Liu, N. Preston, N. Turley, N. Ansman, N. Blades, N. Pancha, N. Mikhaylin, N. Felix, N. Handa, N. Rai, N. Keskar, N. Brown, O. Nachum, O. Boiko, O. Murk, O. Watkins, O. Gleeson, P. Mishkin, P. Lesiewicz, P. Baltescu, P. Belov, P. Zhokhov, P. Pronin, P. Guo, P. Thacker, Q. Liu, Q. Yuan, Q. Liu, R. Dias, R. Puckett, R. Arora, R. T. Mullapudi, R. Gaon, R. Miyara, R. Song, R. Aggarwal, R. Marsan, R. Yemiru, R. Xiong, R. Kshirsagar, R. Nuttall, R. Tsiupa, R. Eldan, R. Wang, R. James, R. Ziv, R. Shu, R. Nigmatullin, S. Jain, S. Talaie, S. Altman, S. Arnesen, S. Toizer, S. Toyer, S. Miserendino, S. Agarwal, S. Yoo, S. Heon, S. Ethersmith, S. Grove, S. Taylor, S. Bubeck, S. Banesiu, S. Amdo, S. Zhao, S. Wu, S. Santurkar, S. Zhao, S. R. Chaudhuri, S. Krishnaswamy, Shuaiqi, Xia, S. Cheng, S. Anadkat, S. P. Fishman, S. Tobin, S. Fu, S. Jain, S. Mei, S. Egoian, S. Kim, S. Golden, S. Mah, S. Lin, S. Imm, S. Sharpe, S. Yadlowsky, S. Choudhry, S. Eum, S. Sanjeev, T. Khan, T. Stramer, T. Wang, T. Xin, T. Gogineni, T. Christianson, T. Sanders, T. Patwardhan, T. Degry, T. Shadwell, T. Fu, T. Gao, T. Garipov, T. Sriskandarajah, T. Sherbakov, T. Korbak, T. Kaftan, T. Hiratsuka, T. Wang, T. Song, T. Zhao, T. Peterson, V. Kharitonov, V. Chernova, V. Kosaraju, V. Kuo, V. Pong, V. Verma, V. Petrov, W. Jiang, W. Zhang, W. Zhou, W. Xie, W. Zhan, W. McCabe, W. DePue, W. Ellsworth, W. Bain, W. Thompson, X. Chen, X. Qi, X. Xiang, X. Shi, Y. Dubois, Y. Yu, Y. Khakbaz, Y. Wu, Y. Qian, Y. T. Lee, Y. Chen, Y. Zhang, Y. Xiong, Y. Tian, Y. Cha, Y. Bai, Y. Yang, Y. Yuan, Y. Li, Y. Zhang, Y. Yang, Y. Jin, Y. Jiang, Y. Wang, Y. Wang, Y. Liu, Z. Stubenvoll, Z. Dou, Z. Wu, and Z. Wang
+
+OpenAI gpt-5 system card
+.
+
+External Links: 
+2601.03267
+,
+
+Link
+
+Cited by: 
+§4.1
+,
+
+Table 1
+.
+
+Tao 
+et al.
+ (2025)
+
+Z. Tao, H. Shen, B. Li, W. Yin, J. Wu, K. Li, Z. Zhang, H. Yin, R. Ye, L. Zhang, X. Wang, P. Xie, J. Zhou, and Y. Jiang
+
+WebLeaper: empowering efficiency and efficacy in webagent via enabling info-rich seeking
+.
+
+External Links: 
+2510.24697
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Team 
+et al.
+ (2026)
+
+T. D. Team, B. Li, B. Zhang, D. Zhang, F. Huang, G. Li, G. Chen, H. Yin, J. Wu, J. Zhou, K. Li, L. Su, L. Ou, L. Zhang, P. Xie, R. Ye, W. Yin, X. Yu, X. Wang, X. Wu, X. Chen, Y. Zhao, Z. Zhang, Z. Tao, Z. Zhang, Z. Qiao, C. Wang, D. Yu, G. Fu, H. Shen, J. Yang, J. Lin, J. Zhang, K. Zeng, L. Yang, H. Yin, M. Song, M. Yan, M. Liao, P. Xia, Q. Xiao, R. Min, R. Ding, R. Fang, S. Chen, S. Huang, S. Wang, S. Cai, W. Shen, X. Wang, X. Guan, X. Geng, Y. Shi, Y. Wu, Z. Chen, Z. Li, and Y. Jiang
+
+Tongyi deepresearch technical report
+.
+
+External Links: 
+2510.24701
+,
+
+Link
+
+Cited by: 
+§2
+,
+
+§4.1
+,
+
+Table 1
+.
+
+Traag 
+et al.
+ (2019)
+
+V. Traag, L. Waltman, and N. J. van Eck
+
+From louvain to leiden: guaranteeing well-connected communities
+.
+
+External Links: 
+1810.08473
+,
+
+Document
+,
+
+Link
+
+Cited by: 
+§I.1
+,
+
+§3.2
+.
+
+Vrandečić and Krötzsch (2014)
+
+D. Vrandečić and M. Krötzsch
+
+Wikidata: a free collaborative knowledgebase
+.
+
+Communications of the ACM
+ 
+57
+ (
+10
+), 
+pp. 78–85
+.
+
+Cited by: 
+§1
+.
+
+Wang 
+et al.
+ (2023)
+
+X. Wang, J. Wei, D. Schuurmans, Q. Le, E. Chi, S. Narang, A. Chowdhery, and D. Zhou
+
+Self-consistency improves chain of thought reasoning in language models
+.
+
+External Links: 
+2203.11171
+,
+
+Link
+
+Cited by: 
+§4.1
+.
+
+Wei 
+et al.
+ (2025)
+
+J. Wei, Z. Sun, S. Papay, S. McKinney, J. Han, I. Fulford, H. W. Chung, A. T. Passos, W. Fedus, and A. Glaese
+
+BrowseComp: a simple yet challenging benchmark for browsing agents
+.
+
+External Links: 
+2504.12516
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§4.1
+.
+
+Wu 
+et al.
+ (2025)
+
+J. Wu, B. Li, R. Fang, W. Yin, L. Zhang, Z. Tao, D. Zhang, Z. Xi, G. Fu, Y. Jiang, P. Xie, F. Huang, and J. Zhou
+
+WebDancer: towards autonomous information seeking agency
+.
+
+External Links: 
+2505.22648
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Xbench-Team (2025)
+
+Xbench-Team
+
+Xbench-deepsearch
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+.
+
+Xia 
+et al.
+ (2025)
+
+H. Xia, C. T. Leong, W. Wang, Y. Li, and W. Li
+
+TokenSkip: controllable chain-of-thought compression in llms
+.
+
+External Links: 
+2502.12067
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Xia 
+et al.
+ (2024)
+
+M. Xia, S. Malladi, S. Gururangan, S. Arora, and D. Chen
+
+LESS: selecting influential data for targeted instruction tuning
+.
+
+External Links: 
+2402.04333
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Xu 
+et al.
+ (2026)
+
+Z. Xu, Z. Xu, R. Zhang, C. Zhu, S. Yu, W. Liu, Q. Zhang, W. Ding, C. Yu, and Y. Wang
+
+WideSeek-r1: exploring width scaling for broad information seeking via multi-agent reinforcement learning
+.
+
+External Links: 
+2602.04634
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Yang 
+et al.
+ (2025)
+
+A. Yang, A. Li, B. Yang, B. Zhang, B. Hui, B. Zheng, B. Yu, C. Gao, C. Huang, C. Lv, C. Zheng, D. Liu, F. Zhou, F. Huang, F. Hu, H. Ge, H. Wei, H. Lin, J. Tang, J. Yang, J. Tu, J. Zhang, J. Yang, J. Yang, J. Zhou, J. Zhou, J. Lin, K. Dang, K. Bao, K. Yang, L. Yu, L. Deng, M. Li, M. Xue, M. Li, P. Zhang, P. Wang, Q. Zhu, R. Men, R. Gao, S. Liu, S. Luo, T. Li, T. Tang, W. Yin, X. Ren, X. Wang, X. Zhang, X. Ren, Y. Fan, Y. Su, Y. Zhang, Y. Zhang, Y. Wan, Y. Liu, Z. Wang, Z. Cui, Z. Zhang, Z. Zhou, and Z. Qiu
+
+Qwen3 technical report
+.
+
+External Links: 
+2505.09388
+,
+
+Link
+
+Cited by: 
+§4.2
+.
+
+Yao 
+et al.
+ (2023)
+
+S. Yao, J. Zhao, D. Yu, N. Du, I. Shafran, K. Narasimhan, and Y. Cao
+
+ReAct: synergizing reasoning and acting in language models
+.
+
+External Links: 
+2210.03629
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§3.1
+.
+
+Ye 
+et al.
+ (2025)
+
+Y. Ye, Z. Huang, Y. Xiao, E. Chern, S. Xia, and P. Liu
+
+LIMO: less is more for reasoning
+.
+
+External Links: 
+2502.03387
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Z.AI (2025)
+
+Z.AI
+
+GLM-4.7: advancing the coding capability
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+,
+
+Table 1
+.
+
+Zhai 
+et al.
+ (2026)
+
+W. Zhai, Z. Wang, J. Wang, B. Yang, X. Li, X. Xu, B. Wang, P. Wang, X. Wu, A. Li, Q. Feng, Y. Zhou, T. Han, W. Luo, Y. Li, X. Zheng, Y. Wang, R. Luo, G. Lin, P. Xiao, C. Xu, B. Wang, Z. Wang, Z. Chen, J. Ye, Y. Hu, J. Chen, Z. Shen, Y. Xu, A. Yang, B. Yu, D. Liu, J. Lin, H. Wei, Q. Shen, and B. Zhao
+
+HLE-verified: a systematic verification and structured revision of humanity’s last exam
+.
+
+External Links: 
+2602.13964
+,
+
+Link
+
+Cited by: 
+§4.1
+.
+
+Zheng 
+et al.
+ (2023)
+
+L. Zheng, W. Chiang, Y. Sheng, S. Zhuang, Z. Wu, Y. Zhuang, Z. Lin, Z. Li, D. Li, E. P. Xing, H. Zhang, J. E. Gonzalez, and I. Stoica
+
+Judging llm-as-a-judge with mt-bench and chatbot arena
+.
+
+External Links: 
+2306.05685
+,
+
+Link
+
+Cited by: 
+§I.4
+,
+
+§3.2
+,
+
+§4.1
+.
+
+Zhou 
+et al.
+ (2023)
+
+C. Zhou, P. Liu, P. Xu, S. Iyer, J. Sun, Y. Mao, X. Ma, A. Efrat, P. Yu, L. Yu, S. Zhang, G. Ghosh, M. Lewis, L. Zettlemoyer, and O. Levy
+
+LIMA: less is more for alignment
+.
+
+External Links: 
+2305.11206
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Zhou 
+et al.
+ (2025)
+
+P. Zhou, B. Leon, X. Ying, C. Zhang, Y. Shao, Q. Ye, D. Chong, Z. Jin, C. Xie, M. Cao, Y. Gu, S. Hong, J. Ren, J. Chen, C. Liu, and Y. Hua
+
+BrowseComp-zh: benchmarking web browsing ability of large language models in chinese
+.
+
+External Links: 
+2504.19314
+,
+
+Link
+
+Cited by: 
+§4.1
+.
+
+Appendix A 
+Additional Wall-Time Distributions
+
+Figure 10: 
+Total generation time per BC+ task across attempts, with and without discard-all context management.
+
+Figure 11: 
+Total generation time per BC-zh task across attempts, with and without discard-all context management.
+
+Appendix B 
+Thinking-Token Distributions
+
+Figure 12: 
+Cumulative distributions of reasoning tokens per step across ten normalized training trajectory stages, reported for all, correct, and incorrect trajectories. Each panel corresponds to one 10% interval of trajectory progress.
+
+Figure 13: 
+Final-answer thinking-token distributions in benchmark evaluations for Qwen3.5-based and Qwen3-based SFT checkpoints. 
+Left:
+ BC+. 
+Right:
+ HLE.
+
+Appendix C 
+Final-Turn Reasoning with a Qwen3.5 Teacher
+
+Figure 14: 
+Cumulative distributions of reasoning-token counts in the final assistant turn of trajectories generated with Qwen3.5-397B-A17B as the teacher. Curves show all trajectories and the subsets with correct and incorrect final answers. Dashed lines mark the medians.
+
+Appendix D 
+Supervised Fine-Tuning Configuration
+
+Table 
+4
+ summarizes the supervised fine-tuning configuration for Qwen3.5-35B-A3B.
+
+Table 4: 
+Supervised fine-tuning configuration.
+
+Hyperparameter
+
+Value
+
+Training epochs
+
+2
+
+Maximum context length
+
+262,144
+
+Global batch size
+
+32
+
+Optimizer
+
+Adam 
+(
+Kingma and Ba, 2017
+)
+
+Peak learning rate
+
+Minimum learning rate
+
+Learning rate schedule
+
+Cosine decay
+
+Warmup ratio
+
+0.03
+
+Adam 
+, 
+
+0.9, 0.95
+
+Adam 
+
+Gradient clipping norm
+
+1.0
+
+Training precision
+
+BF16
+
+Dynamic batching
+
+Enabled
+
+Tensor parallelism
+
+4
+
+Context parallelism
+
+2
+
+Expert parallelism
+
+8
+
+Activation recomputation
+
+Full, uniform (1 layer)
+
+Optimizer CPU offloading
+
+Enabled
+
+Number of GPUs
+
+8
+
+Appendix E 
+Comparison with Red-Searcher Tasks
+
+We use tasks from Red-Searcher 
+(
+Chu et al., 2026
+)
+ to synthesize trajectories with DeepSeek-V4-Flash-0731 
+(
+DeepSeek-AI et al., 2026
+)
+ and apply the same loop-aware trajectory filtering and turn-count limits used for daVinci-Searcher. We fine-tune Qwen3.5-35B-A3B on the resulting training trajectories and compare its performance with daVinci-Searcher-35B in Table 
+5
+.
+
+Table 5: 
+Comparison with Red-Searcher tasks under the identical trajectory synthesis pipeline.
+
+Model
+
+Size
+
+BC-zh
+
+BC
+
+BC-plus
+
+HLE Verified
+
+GAIA-text
+
+xbench-ds
+
+2510
+
+Overall
+
+daVinci-Searcher-35B
+
+35B
+
+60.8
+
+66.4
+
+73.6
+
+39.7
+
+82.0
+
+54.0
+
+62.8
+
+Qwen3.5-35B-A3B +
+
+Red-Searcher
+ 
+(
+Chu et al., 2026
+)
+
+35B
+
+45.9
+
+36.3
+
+67.0
+
+38.2
+
+70.0
+
+37.8
+
+49.2
+
+Appendix F 
+Web Visit Backend and Cost Analysis
+
+The choice of web visit backend has received limited attention in prior work, even though its extraction success rate directly affects the context returned to the agent. To investigate this issue, we compare two widely used web visit backends, Jina
+5
+5
+
+5
+
+            
+            
+            
+          https://jina.ai/
+ and the Serper API. As shown in Table 
+7
+, Jina achieves a higher extraction success rate than Serper on both benchmarks, with a particularly large gap on BrowseComp-zh (99.2% vs. 82.9%), allowing the agent to access the content of its selected webpages more reliably. Interestingly, this advantage does not translate into a consistent improvement in benchmark performance: Jina performs better on BrowseComp, while Serper performs slightly better on BrowseComp-zh.
+
+Further analysis shows that agents using Serper invoke the web visit tool more frequently on both benchmarks; for example, Serper averages 14.1 calls compared with 9.3 for Jina on BrowseComp-zh (Table 
+7
+). This behavior suggests that the agent attempts to access more webpages to compensate for Serper’s higher extraction failure rate, providing evidence of its ability to recover from failures in the open web environment. Table 
+7
+ compares the associated API costs. Although Serper has a lower cost per call, its higher call volume leads to a similar total cost ($22.91 vs. $21.78 on BrowseComp). Since Jina uses token-based pricing, we compute its effective cost per call by dividing total expenditure by the total number of calls.
+
+Table 6: 
+Web visit backend evaluation on BrowseComp and BrowseComp-zh without 
+discard-all
+ context management. Parentheses show changes from Jina.
+
+Benchmark
+
+Backend
+
+ 
+
+Extraction
+
+SR (%)
+
+ 
+
+Avg. visit
+
+tool calls
+
+BC (%)
+
+BC
+
+Jina
+
+99.4
+
+5.2
+
+51.5
+
+Serper API
+
+93.4 
+(
+)
+
+9.6 
+(
+)
+
+49.2
+
+BC-zh
+
+Jina
+
+99.2
+
+9.3
+
+49.2
+
+Serper API
+
+82.9 
+(
+)
+
+14.1 
+(
+)
+
+50.3
+
+Table 7: 
+Web extraction costs on 
+BrowseComp
+, with Jina’s effective cost per call computed as total cost divided by total calls.
+
+Backend
+
+ 
+
+Cost Per
+
+Tool Call
+
+ 
+
+Total
+
+Cost
+
+Jina
+
+$0.00185
+
+$21.78
+
+Serper API
+
+$0.001
+
+$22.91
+
+Appendix G 
+Tools for Trajectory Synthesis
+
+Table 
+8
+ summarizes the three tools used for trajectory synthesis in Section 
+3.3
+.
+
+Table 8: 
+Tools available for trajectory sampling.
+
+Tool
+
+Description
+
+google_search
+
+One or more complementary search queries. Each query returns up to 50 results.
+
+read_page
+
+The specific goal or objective for reading the webpage(s). This helps the AI focus on extracting relevant information.
+
+python_interpreter
+
+The Python code to execute. Remember to use 
+print()
+ statements for any output you want to see.
+
+Appendix H 
+Attention Visualizations
+
+The attention maps offer complementary qualitative evidence for the reasoning-length analysis in Section 
+5.1
+. Looping regions exhibit recurring diagonal bands, consistent with repeated attention to similar token patterns, whereas normal regions show less regular structure (Figure 
+15
+). Figure 
+16
+ provides per-head comparisons for uniformly sampled layers and heads.
+
+Figure 15: 
+Attention averaged over all attention heads in normal reasoning (left) and looping reasoning (right) regions.
+
+Figure 16: 
+Attention visualizations during normal and looping reasoning for daVinci-Searcher-35B trained without loop-aware trajectory filtering. The displayed layers and attention heads are uniformly sampled from the model network. Each adjacent pair compares normal reasoning (left) and looping reasoning (right) for the same layer and head. L and H denote the layer and head indices, respectively.
+
+Appendix I 
+Task Synthesis Details
+
+This appendix expands the multi-entity task construction in Section 
+3.2
+, including community filtering, subgraph sampling, answer verification, question generation, and quality filtering. We use 
+ for the total number of entities in a question subgraph and 
+ for the number of entities on its root path.
+
+I.1 
+Leiden Graph Construction
+
+Each question is associated with a question subgraph 
+. The subgraph contains a sequence of root entity nodes that forms a root path, such as 
+country 
+ president
+, with the terminal node serving as the target answer. Extension nodes and their relations to the root nodes provide additional cross-entity constraints. Root-path length and total entity count describe the task’s structural complexity; the actual number of reasoning or tool-interaction steps depends on the solver.
+
+A straightforward approach is to perform random walks or simple breadth-first search over Wikidata. However, this often produces graphs whose entities are only weakly related in topic, for example, 
+country 
+ president 
+ spouse of the president 
+ a book
+. Such loosely connected chains can result in questions that lack semantic coherence. We therefore run the Leiden community detection algorithm 
+(
+Traag et al., 2019
+)
+ over the Wikidata graph to cluster entities into locally coherent communities. The key objective is to identify groups of entities whose internal connectivity is substantially stronger than their external connectivity.
+
+Some resulting Leiden communities may contain too few nodes or only a single relation type. We therefore filter communities by size and require each retained community to contain more than one relation type, which provides heterogeneous constraints for downstream question construction. To reduce sampling from communities dominated by a highly connected entity, we additionally use the maximum degree share (MDS) as a filtering heuristic:
+
+(5)
+
+A value of 
+ close to one indicates that at least one node connects to nearly all other nodes. We use this statistic as a heuristic to reduce task structures centered on a single highly connected entity, filtering out communities whose maximum degree share is close to one. MDS alone does not determine the connectivity among the remaining nodes.
+
+I.2 
+Question Subgraph Instantiation
+
+After obtaining Leiden communities with strong topical coherence, we instantiate multiple question subgraphs from each community. To increase coverage while avoiding excessive reuse of the same entities, we adopt a procedure that we refer to as 
+Subgraph Selection with 
+-Dropping
+.
+
+Within each Leiden graph, we traverse the graph to identify a root path containing 
+ root nodes. To construct a natural multi-hop question with cross-entity constraints, we further sample a comparable number of extensio

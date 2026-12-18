@@ -1,0 +1,4115 @@
+ZK-Bind: Stealing-Resistant Zero-Knowledge Watermarking for Large Language Models
+https://arxiv.org/abs/2612.28856
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+ZK-Bind: Stealing-Resistant Zero-Knowledge
+
+Watermarking for Large Language Models
+
+Xiaoyu Li
+
+  
+
+Zongzheng Zheng
+
+  
+
+Zheng Gao
+
+  
+
+Penghao Jiang
+
+Affiliation: 
+Jiaojiao Jiang
+
+  
+
+Yulei Sui
+
+  
+
+Jiankun Hu
+
+Abstract
+
+Verifying whether plain text originated from a specific large language model (LLM) faces a conflict between public auditability and key secrecy: publishing a symmetric key lets adversaries scrub or spoof watermarks, whereas private detection forces courts to trust unverified provider claims. Recent zero-knowledge watermark detectors prove execution against one committed static key, leaving a Stealing–Grinding–Repudiation Trilemma unresolved. Static keys leak token-frequency shifts across public traffic, letting multi-query watermark stealing forge text at 100.0% success under the provider’s commitment. Rotating unbound per-response nonces blocks API stealing, but lets a dishonest provider grind nonces in milliseconds to falsely claim 99.995% of human texts while blowing up exoneration circuits exponentially. Moreover, deterministic thresholds enable 1-bit oracle scrubbing on 81.9% of texts within 256 queries. We introduce 
+ZK-Bind
+, a zero-knowledge watermarking system built on self-extracting antithetic subspaces over BN254. Online decoding samples via a monotone Gaussian copula over 64 
+Poseidon2
+ antithetic streams with zero proof overhead, sustaining 99.6%–99.9% of native serving speed. At dispute time, one width-4 
+Poseidon2
+ call per context window squeezes 32 bytes and forms 32 antithetic twins in zero multiplicative gates, pinning a Huber-capped order statistic that stops grinding (0.0% inflation) and spoofing (0.0%), cuts oracle scrubbing via committed threshold dither, and proves attribution or exoneration in 0.25 s on GPU in pure 128-byte Groth16 (0.13 s with lookup, 1.82 ms verification). Across nine open-weight models (0.49B–32.8B), 
+ZK-Bind
+ reaches 94.4%–100.0% detection at 0.01% false positives above capacity, and a merged 
+Frontier-DPO
+ checkpoint lifts 32.8B detection from 30.0% to 89.7% at 95.0% 
+GSM8K
+.
+
+ 
+
+Contents
+
+1
+  Introduction
+
+Provenance mechanisms for large language models (LLMs) operate in adversarial settings where neither external claimants nor the model provider can be assumed trustworthy 
+[
+1
+, 
+2
+]
+. In copyright litigation, academic integrity disputes, and regulatory investigations over defamatory or hazardous text, two symmetric failure modes arise. On one side, an external adversary may scrub an embedded signal to conceal synthetic authorship, or forge a watermark onto human-written prose to falsely implicate a target provider 
+[
+3
+, 
+4
+]
+. On the other side, a self-interested provider may fabricate a positive detection claim to assert intellectual property over human code, or falsely repudiate its own model’s output to evade legal liability.
+
+Production symmetric watermarks—including green-list logit shifts 
+[
+5
+]
+, exponential Gumbel-Max couplings 
+[
+6
+, 
+7
+]
+, and multi-layer tournament sampling (
+SynthID-Text
+) 
+[
+8
+]
+—embed statistical signals during token decoding at near-zero latency overhead. However, symmetric schemes face a fundamental verification–secrecy deadlock: disclosing the secret key 
+ lets anyone invert the pseudo-random function (PRF) offline to erase or forge the watermark, whereas keeping 
+ hidden behind a proprietary API forces courts and regulators to trust an unverified boolean assertion.
+
+Four cryptographic paradigms have attempted to break this deadlock, yet each fails along a distinct operational or adversarial axis (Figure 
+1
+):
+
+1.
+
+Public-Key Asymmetric Signature Watermarks Starve Under Post-Training.
+ Asymmetric text watermarks 
+[
+9
+]
+ embed a public-key digital signature (
+ bits plus error-correction parity) directly into token choices via multi-token rejection sampling. However, modern post-training alignment (RLHF, DPO, RLVR) sharpens conditional next-token distributions on frontier 
+–
+ models (
+Gemma-2-27B
+, 
+Qwen2.5-32B
+) down to mean entropy 
+ nats/tok 
+[
+10
+, 
+11
+, 
+12
+]
+. Standard responses therefore fall below the Shannon min-entropy threshold required to carry a cryptographic signature (
+ detection in Figure 
+1
+b); furthermore, publishing the verification key 
+ hands adversaries a free local offline scrubbing oracle.
+
+2.
+
+Full-Inference Zero-Knowledge Proofs Violate Serving Rooflines and Edit Tolerance.
+ Full-inference zkML frameworks (
+zkLLM
+) 
+[
+13
+]
+ prove forward execution of committed model weights 
+ in zero knowledge. For a 
+-parameter LLM, proving a single response requires roughly 
+ minutes on GPU—four orders of magnitude slower than interactive serving—and the cryptographic trace breaks completely if a human user edits, inserts, or deletes even a single post-generation word.
+
+3.
+
+Static-Key Zero-Knowledge Detectors Collapse Under Multi-Query API Stealing.
+ Recent detector-proof systems (
+PVMark
+, 
+RoSeMary
+) 
+[
+2
+, 
+14
+]
+ decouple proving from generation by running a standard symmetric watermark online and proving evaluation of detector score 
+ in zero knowledge against a committed static key 
+. While each proof hides 
+ during 
+verification
+, reusing a single static key (
+) across public traffic leaks persistent 
+-gram frequency shifts (
+–
+) during 
+generation
+. Black-box API stealing 
+[
+3
+]
+ estimates these shifts within a few thousand responses and forges fluent spoofed texts at 
+ success that pass the provider’s own committed SNARK circuit.
+
+4.
+
+Ephemeral Nonces Trigger Offline Provider Grinding, Exoneration Blowup, and 1-Bit Cliff Scrubbing.
+ Rotating a fresh ephemeral subkey 
+ per response 
+[
+15
+, 
+7
+]
+ suppresses multi-query frequency leakage, but wrapping an unbound nonce 
+ as a private SNARK witness triggers a severe cryptographic reversal (Theorem 
+2.2
+): a dishonest provider can grind 
+ candidate nonces offline in under 
+ ms against its valid pre-committed 
+ to frame arbitrary human text with probability 
+ at false-positive rate 
+. Simultaneously, proving 
+exoneration
+ (
+) across 
+ deduplicated 
+-grams blows up circuit size exponentially to 
+ (
+ billion R1CS gates at 
+). Worse, even when key secrecy holds, exposing a deterministic boolean threshold 
+ creates a sharp 1-bit cliff oracle that lets an adaptive scrubber binary-search high-influence tokens and erase 
+ of watermarks within 
+ verification queries.
+
+Figure 1: 
+The Stealing–Grinding–Repudiation Trilemma and 
+ZK-Bind
+ Payoff.
+ 
+(a)
+ Static-key zero-knowledge detectors (
+PVMark
+, 
+) collapse under black-box API watermark stealing (
+ spoofing), unbound ephemeral witnesses (
+) collapse under millisecond offline provider grinding (
+ false framing), and 
+-bit asymmetric text signatures starve to 
+ detection on low-entropy 
+ post-trained models; 
+ZK-Bind
+ (
+) occupies the certified safe zone (
+ spoofing, 
+ grinding inflation, 
+ 
+ detection with 
+Frontier-DPO
+ 
+[
+12
+]
+). 
+(b)
+ Verified 
+ at 
+ across open-weight post-trained models (
+–
+). 
+(c)
+ Dispute-time BN254 exoneration proving latency (
+ s GPU / 
+ s CPU in standalone pure 1-round Groth16; 
+ s GPU with lookup commitment) while online decoding retains 
+–
+ native 
+tok/s
+.
+
+First-Principles Synthesis: Self-Extracting Ephemeral Subspaces.
+
+We show that the root cause of this trilemma is treating statistical key rotation and zero-knowledge witness binding as independent black-box layers. We introduce 
+ZK-Bind
+, a cryptographic-statistical co-design governed by three scalar coordinates 
+—subspace bit-depth 
+, Huber influence cap 
+, and verifiable random function (VRF) threshold dither 
+—that resolves all three adversarial threats simultaneously while keeping zero-knowledge proof generation completely off the online serving path:
+
+•
+
+Antithetic Copula Online Decoding at Native Speed:
+ On each generation request, the server draws a fresh ephemeral slot 
+ uniformly from 
+ paired uniform streams in which every base stream 
+ is paired with its exact reflection 
+, and smooths token draws through a monotone Gaussian copula. Single-response token probabilities remain unmodified (
+), first-order cross-query token bias cancels identically across the subspace, and online decoding sustains 
+–
+ of native 
+tok/s
+ with zero extra VRAM.
+
+•
+
+Self-Extracting Bit-Sliced BN254 
+Poseidon2
+ Circuit:
+ At dispute time, rather than trusting a free witness 
+, our BN254 circuit evaluates 
+all
+ 
+ subkeys inside a single width-4 
+Poseidon2
+ permutation (
+ R1CS gates) per deduplicated 
+-gram by packing 
+ canonical (
+) bytes into two 
+-bit field limbs and forming all 
+ antithetic twins via zero-gate linear subtraction (
+). Pinning the unique lexicographic order statistic 
+ over Huber-capped token scores eliminates all provider grinding degrees of freedom (
+) and rare-token outlier spoofing.
+
+•
+
+Symmetric 
+-Verifier Verdict and VRF Cliff Blinding:
+ An in-circuit document sponge compresses arbitrary-length transcripts into strictly 
+ constant-size public inputs, while comparing 
+ against a content-committed VRF-dithered threshold 
+ blinds 1-bit oracle cliff probing and certifies both attribution (
+) and exoneration (
+) via one identical 
+ circuit (
+-byte Groth16 proof, 
+ ms verification).
+
+Summary of Contributions
+
+•
+
+Three-Scalar Provenance Quotient and Trilemma Lower Bounds (Section 
+2
+):
+ Following self-contained primers on distortion-free LLM watermarking (Section 
+2.2
+) and prime-field zk-SNARK arithmetization (Section 
+2.3
+), we unify seven provenance paradigms within a bare three-scalar quotient 
+ (Table 
+1
+) and prove the 
+Stealing–Grinding–Repudiation Trilemma
+ (Theorem 
+2.2
+), quantifying multi-query API stealing, 
+ existential grinding collapse, 
+ universal exoneration lower bounds, and uncapped outlier spoofing.
+
+•
+
+Antithetic Subspace Theory, Capacity Law, and Oracle Defense (Section 
+3
+):
+ We prove exact single-query distortion-freeness under monotone Gaussian copulas, strict negative within-pair score covariance 
+ with Harris–FKG tail parity (
+ at 
+), zero-grinding soundness, and the additive 
+Zero-Knowledge Provenance Capacity Law
+ (Theorem 
+3.1
+), paired with our Lipschitz–VRF 1-bit verification-oracle query lower bound (Theorem 
+3.5
+).
+
+•
+
+Hardened Bit-Sliced BN254 Compiler and Native-Speed Decoder (Section 
+3.2
+):
+ We build a wire-verified BN254 compiler achieving 
+ s GPU / 
+ s CPU proving in standalone 1-round 
+-byte Groth16 (
+ s GPU / 
+ s CPU with lookup commitments; 
+–
+ smaller than SHA-256 exoneration) and 
+ ms verification across strictly 
+ 
+ public inputs (Theorem 
+3.3
+), alongside a vectorized Top-
+ sampler running at 
+–
+ of native serving throughput.
+
+•
+
+Multi-Scale 
+–
+ Empirical and Courtroom R1CS Evidence (Section 
+4
+):
+ Across nine open-weight post-trained models (
+Qwen2.5
+, 
+OLMo-2
+, 
+Llama-3.1
+, 
+Gemma-2
+) up to 
+, 
+ZK-Bind
+ eliminates API spoofing (
+) and provider grinding (
+), reduces 1-bit oracle scrubbing by 
+, verifies 
+ wire-level BN254 pure R1CS dispute traces modulo 
+ (
+ witness-tamper and field-alias attacks rejected), and pairs with single-checkpoint 
+Frontier-DPO
+ 
+[
+12
+]
+ to lift 
+ detection from 
+ to 
+ while preserving 
+ 
+GSM8K
+ math accuracy.
+
+2
+  Preliminaries, Provenance Quotient, and Trilemma
+
+Verifiable LLM provenance bridges statistical language generation and prime-field cryptography. To make the paper self-contained for readers from either community, Section 
+2.1
+ fixes our domain notation and three-party threat model, Section 
+2.2
+ introduces statistical LLM watermarking and distortion-free couplings, and Section 
+2.3
+ introduces zk-SNARKs and prime-field circuit arithmetization. Sections 
+2.4
+ and 
+2.5
+ then establish our unified three-scalar provenance quotient and the Stealing–Grinding–Repudiation Trilemma.
+
+2.1
+  Notation, Domain Primitives, and Three-Party Threat Model
+
+We fix bijective notation across token generation, prime-field commitments, and adversarial games (indexed completely in Appendix 
+A
+, Table 
+5
+):
+
+•
+
+Index Sets and Autoregressive Language Generation:
+ For integer 
+, let 
+ denote 
+-indexed slots or bytes and 
+ denote 
+-indexed token steps. Let 
+ denote the token vocabulary (
+). Given prompt 
+, a causal language model 
+ generates a response 
+ via conditional next-token distributions 
+, with step Shannon entropy 
+ and sequence-mean entropy 
+ measured in nats.
+
+•
+
+Local 
+-Gram Contexts and Deduplicated Transcript Set 
+:
+ For context window width 
+ (with BOS boundary padding 
+ for 
+), let 
+ denote the local 
+-gram prefix preceding token 
+. We denote by
+
+the deduplicated sequence of distinct observed 
+-grams in 
+ ordered by first appearance. Deduplicating 
+-grams ensures that repeated boilerplate phrases or loops contribute at most once, making null hashes statistically independent across any unwatermarked human distribution 
+ 
+[
+5
+, 
+6
+, 
+16
+]
+.
+
+•
+
+BN254 Scalar Prime Field, Key Commitments, and Public Transcript Digest:
+ Let 
+ denote the 
+-bit scalar prime field of the BN254 (
+alt_bn128
+) pairing curve, of prime order 
+. Before serving requests, the provider samples a master secret key 
+ and blinding randomness 
+, publishing a hiding and binding key commitment on an append-only transparency ledger:
+
+where 
+ is the width-
+ algebraic permutation of Grassi et al. 
+[
+17
+]
+. Keyed pseudorandomness 
+ is realized over 
+ via 
+, while any disputed transcript 
+ is compressed into a public keyless rate-2 
+ sponge digest 
+ initialized at 
+. A dispute verdict bit 
+ denotes verified attribution (
+) or verified exoneration (
+).
+
+•
+
+Divergences and Three-Party Adversarial Threat Model:
+ For discrete distributions 
+, let 
+ and 
+. At a certified false-positive ceiling 
+, a provenance mechanism must simultaneously resist three distinct adversaries (formalized as cryptographic security games in Appendix 
+B
+, Definition 
+B.1
+):
+
+1.
+
+Black-Box API Spoofer 
+ (Query Budget 
+):
+ Issues 
+ adaptive generation queries to learn token-frequency shifts and forge an unauthored text 
+ that passes attribution (
+) under the provider’s committed key 
+.
+
+2.
+
+Dishonest Grinding or Repudiating Provider 
+ (Compute Budget 
+):
+ Publishes a valid commitment 
+ prior to dispute, then evaluates 
+ offline hash or witness candidates either to falsely attribute independent human text 
+ (
+) or to falsely repudiate genuine watermarked output (
+).
+
+3.
+
+Adaptive 1-Bit Verification-Oracle Scrubber 
+ (Probe Budget 
+, Edit Cap 
+):
+ Submits 
+ adaptive candidate edits of a watermarked response to a public verification endpoint returning only 
+, seeking to erase the watermark while corrupting at most fraction 
+ of 
+-grams (integer edit budget 
+).
+
+2.2
+  Background I: Statistical LLM Watermarking and Distortion-Free Couplings
+
+Statistical LLM watermarks embed provenance directly into the autoregressive token-sampling step without modifying model parameters 
+ or attaching fragile external metadata headers (which disappear whenever plain text is copy-pasted). At decoding step 
+, the server combines its secret key 
+ with the local 
+-gram prefix 
+ to generate pseudorandom numbers seeded per candidate token 
+.
+
+From Green-List Logit Perturbation to Distortion-Free Gumbel-Max Couplings.
+
+Two foundational families govern production statistical watermarks. First, 
+logit-perturbation schemes
+ (
+KGW
+ 
+[
+5
+]
+) pseudorandomly partition 
+ at each context 
+ into a “green list” of fraction 
+ and a “red list” of fraction 
+, adding a positive bias 
+ to green-token logits before applying softmax. While counting green tokens yields a simple binomial 
+-test at detection time, shifting logits alters single-response next-token probabilities (
+), degrading perplexity and downstream code or reasoning accuracy as 
+ grows.
+
+Second, 
+distortion-free couplings
+—pioneered by Aaronson’s exponential Gumbel-Max scheme 
+[
+6
+]
+, edit-aligned exponential shifts (
+EXP
+) 
+[
+7
+]
+, and tournament sampling (
+SynthID-Text
+) 
+[
+8
+]
+—eliminate single-response distribution shift altogether. The decoder draws i.i.d. keyed uniform variables 
+ across 
+ and selects the token winning a competing-exponential race:
+
+(1)
+
+Because 
+ implies that 
+ follows an exponential distribution of rate 
+, the minimum 
+ lands on candidate 
+ with probability 
+. Consequently, marginalized over 
+, a single watermarked response obeys the 
+exact
+ native model distribution (
+, 
+).
+
+Worked Two-Token Intuition: How 
+ Produces Signal—and Why Post-Training Collapses It.
+
+At first glance, exact marginal preservation (
+) appears paradoxical: if token probabilities do not change, where does detection power live? The signal resides in the 
+joint coupling
+ between the emitted token 
+ and the secret draw 
+.
+
+Consider a concrete step where an LLM assigns equal probability to two synonyms, 
+"quick"
+ (
+) and 
+"fast"
+ (
+). Over random draws 
+, symmetry of (
+1
+) selects 
+"quick"
+ with probability 
+ (
+). However, 
+conditioned
+ on 
+"quick"
+ winning the race (
+), its uniform variable 
+ had to exceed 
+, skewing its posterior distribution from 
+ to 
+ (density 
+ on 
+). Evaluating Aaronson’s exponential test score 
+ yields an exact closed-form lift above the unwatermarked baseline 
+ nat:
+
+Conversely, suppose the model is executing a deterministic arithmetic or syntax step where one token dominates (
+). Token 
+ wins (
+1
+) almost regardless of 
+, leaving 
+ with expected score 
+ nats (
+ nats gain).
+
+This simple calculation explains three operational properties at once:
+
+1.
+
+Prompt- and Model-Free Pivotal Detection:
+ A detector needs neither the original prompt 
+ nor access to LLM logits 
+—it simply hashes 
+ with 
+ to recompute 
+. On any unwatermarked human text 
+, 
+ forms an exact i.i.d. 
+ pivotal statistic 
+[
+18
+]
+, allowing distribution-free false-positive calibration at 
+.
+
+2.
+
+Post-Training Entropy Collapse and Asymmetric Starvation:
+ Expected watermark gain scales monotonically with conditional token entropy 
+. When RLHF or DPO post-training sharpens frontier 
+–
+ models down to 
+ nats/tok 
+[
+10
+, 
+12
+]
+, asymmetric schemes 
+[
+9
+]
+ attempting to embed a fixed 
+-bit ECDSA signature starve to 
+ detection (while their public verification key 
+ simultaneously grants scrubbers a local offline oracle).
+
+3.
+
+The Symmetric Trust Deadlock:
+ Because detection requires 
+, revealing 
+ lets an adversary evaluate 
+ offline to scrub or forge watermarks, whereas keeping 
+ private leaves courts with an unverifiable provider claim.
+
+2.3
+  Background II: Zero-Knowledge Proofs and Prime-Field Arithmetization
+
+Zero-knowledge proofs allow a prover holding secret credentials to convince a skeptical public arbiter that a deterministic computation succeeded, without revealing the credentials themselves.
+
+NP Relations and zk-SNARK Security Semantics.
+
+Formally, let 
+ denote a polynomial-time decidable NP relation over a public statement 
+ (known to everyone, such as ledger commitment 
+, document digest 
+, threshold 
+, and verdict 
+) and a private witness 
+ (known only to the prover, such as master key 
+ and blinding 
+). A Zero-Knowledge Succinct Non-Interactive Argument of Knowledge (zk-SNARK) 
+[
+19
+, 
+20
+, 
+21
+]
+ consists of three algorithms 
+:
+
+•
+
+ generates a one-time proving key and public verification key for circuit 
+;
+
+•
+
+ produces a succinct proof 
+ (
+ bytes in BN254 Groth16 
+[
+20
+]
+); and
+
+•
+
+ checks 
+ publicly in 
+ pairing operations (
+ ms for 
+ public inputs).
+
+A secure zk-SNARK guarantees: (i) 
+Completeness
+ (honest witnesses satisfy 
+ with probability 
+); (ii) 
+Computational Knowledge Soundness
+ (any polynomial-time adversary producing an accepting proof 
+ must actually “know” an extractable witness 
+ satisfying 
+, preventing false attribution or false exoneration); and (iii) 
+Zero-Knowledge
+ (
+ can be simulated from 
+ alone without 
+, leaking zero bits of information about 
+). Unlike full-inference zkML (
+zkLLM
+ 
+[
+13
+]
+), which commits to 
+-parameter LLM weights 
+ and proves 
+ matrix multiplications, proving watermark detection touches only the transcript 
+ in 
+ circuit gates.
+
+Prime-Field Circuit Compilation (
+R1CS
+ vs. 
+Plonkish
+) and Gate-Cost Intuition.
+
+To generate 
+, the program checking 
+ must be unrolled into polynomial equations over the 
+-bit BN254 prime field 
+. In a 
+Rank-1 Constraint System (R1CS)
+ (powering Groth16 
+[
+20
+]
+), all intermediate variables form a wire vector 
+ constrained by sparse matrices 
+ via the Hadamard (entrywise) product:
+
+(2)
+
+Prover runtime scales near-linearly with the row count 
+ (number of multiplicative constraints). Understanding three simple gate-cost rules over (
+2
+) explains every architectural choice in 
+ZK-Bind
+:
+
+1.
+
+Linear Combinations Cost Zero Multiplicative Gates:
+ Any weighted sum or affine reflection modulo 
+—such as accumulating 
+ or reflecting an 
+-bit integer via 
+—folds directly into the linear rows of 
+ and 
+, adding 
+zero
+ R1CS constraints.
+
+2.
+
+Bitwise Hashes Explode, Whereas Algebraic 
+Poseidon2
+ Permutations Are Tiny:
+ Checking that a wire 
+ is boolean (
+) requires 
+ multiplication 
+; unpacking an integer into 
+ bits therefore costs 
+ boolean gates. Standard hashes (
+SHA-256
+) rely on 32-bit bitwise XOR, AND, and carry rotations, requiring 
+ R1CS gates per block. By contrast, 
+arithmetization-oriented
+ ciphers (
+Poseidon2
+ 
+[
+17
+]
+) operate natively on 
+ elements using degree-
+ power S-boxes 
+ (
+ multiplications: 
+) interleaved with zero-gate linear MDS mixing, requiring only 
+ (
+) to 
+ (
+) R1CS gates per permutation—a 
+ reduction.
+
+3.
+
+Nonlinear Log-Score Tables (
+LogUp
+ vs. Standalone Pure R1CS MUXes):
+ Because 
+ is non-polynomial, circuits evaluate an 
+-bit quantized table 
+. Modern 
+Plonkish
+ or commit-and-prove backends authenticate 
+ in one logarithmic-derivative lookup row (
+LogUp
+ 
+[
+22
+]
+), whereas standalone 1-round 
+-byte Groth16 avoids external lookup commitments by multiplexing the 
+ constants algebraically over extracted bits.
+
+Three Cryptographic Hazards at the Watermark–SNARK Interface.
+
+Simply wrapping an existing watermark detector inside a 
+ circuit leaves three severe vulnerabilities open:
+
+•
+
+Verification Zero-Knowledge 
+ Generation Hiding:
+ Zero-knowledge guarantees that proof 
+ leaks nothing about 
+, but says nothing about the token distribution emitted during 
+generation
+—where a static committed key (
+, 
+PVMark
+ 
+[
+2
+]
+) leaks stealable green-list biases across public traffic.
+
+•
+
+Existential Witness Grinding:
+ If per-request key rotation is modeled by allowing an unconstrained private nonce witness 
+ inside 
+, knowledge soundness only guarantees that the provider knows 
+some
+ colliding 
+, allowing millisecond offline brute-force grinding against a valid pre-committed 
+.
+
+•
+
+Non-Canonical 
+-Bit Prime-Field Aliasing:
+ Because the BN254 prime satisfies 
+, roughly 
+ of field residues 
+ satisfy 
+. Unless a bit-decomposition gadget explicitly enforces 
+ canonicality, a malicious prover can feed the 
+-bit binary representation of 
+ (which reduces to 
+) to corrupt extracted watermark bytes without violating 
+.
+
+2.4
+  Unified Three-Scalar Cryptographic Provenance Quotient
+
+Existing statistical watermarks, asymmetric signature schemes, and zero-knowledge wrappers appear architecturally disparate because pipeline glue—tokenizers, rejection loops, and circuit compilers—obscures their shared mathematical core. Stripping away these wrappers exposes a bare three-scalar cryptographic provenance quotient governing subspace key diversity (
+), single-token leverage (
+), and threshold unpredictability (
+).
+
+We state the mathematical quotient cleanly below; wire-level BN254 byte-packing indices, continuous sub-bin dequantization jitter 
+, and 
+-bit integer quantization (
+) are formalized in Appendix 
+B
+ (Definition 
+B.4
+) and executed line-by-line in Algorithm 
+1
+.
+
+Definition 2.1
+  (Three-Scalar Cryptographic Provenance Quotient — Concise Form)
+.
+
+Fix master key 
+ committed via 
+, copula correlation 
+, and quantization scale 
+. The 
+provenance quotient family
+ 
+ is parameterized by subspace bit-depth 
+ (
+ subkeys, 
+), Huber cap 
+, and VRF dither 
+:
+
+1.
+
+Antithetic Subspace Generation (
+):
+ Squeeze 
+ base byte streams 
+ from 
+, pair them when 
+ with reflected bytes 
+, and dequantize via sub-bin jitter 
+ into exact continuous uniforms 
+ and antithetic twins 
+. Per request, draw slot 
+, smooth via the monotone Gaussian copula 
+ (
+, normal CDF 
+), and emit 
+ over Top-
+ active logits.
+
+2.
+
+Huber-Capped Lexicographic Order Statistic (
+):
+ Under capped score 
+ quantized to 
+-bit integer table 
+, accumulate slot totals 
+ for 
+, and pin the subspace maximum 
+ at unique tie-broken index 
+, where 
+.
+
+3.
+
+Symmetric Zero-Knowledge Relation (
+):
+ Let 
+ satisfy 
+, and set 
+ with 
+ and VRF fraction 
+ (
+). For 
+ 
+ public inputs 
+ and private witness 
+, relation 
+ holds iff:
+
+(3)
+
+Table 
+1
+ maps seven representative provenance families onto exact boundary or exterior coordinates of Definition 
+2.1
+ (algebraic derivations appear in Appendix 
+A.2
+, Proposition 
+A.1
+). In particular, static-key ZKP detectors (
+PVMark
+ 
+[
+2
+]
+, 
+RoSeMary
+ 
+[
+14
+]
+) correspond to the degenerate point 
+, whereas naive ephemeral wrappers retain 
+ but drop the global optimality clause 
+ in (
+3
+) in favor of an unconstrained existential witness 
+.
+
+Table 1: 
+Unified cryptographic provenance quotient comparing seven LLM watermarking and verifiable-inference paradigms across coordinates in 
+, online decode speed, black-box API spoofing defense, grinding-free soundness with symmetric 
+ exoneration, and 1-bit oracle scrubbing defense.
+
+Provenance Mechanism Family
+
+Quotient Coordinates & Witness Rule
+
+Online Decode
+
+Anti-Spoof (
+ API)
+
+Zero-Grind & 
+ Exon.
+
+1-Bit Oracle Defense
+
+Symmetric Secret-Key (
+KGW
+ 
+[
+5
+]
+, 
+SynthID
+ 
+[
+8
+]
+)
+
+, uncommitted private 
+, no ZKP circuit
+
+Fails (
+)
+
+Opaque (untrusted)
+
+Private API only
+
+Asymmetric Text Signature (
+Fairoze et al.
+ 
+[
+9
+]
+)
+
+In-band ECDSA/ECC (
+ b min-entropy), public 
+
+Rej.-slowed
+
+High if 
+
+Starves on 
+ (
+)
+
+Fails (free local 
+)
+
+Full-Inference zkML (
+zkLLM
+ 
+[
+13
+]
+)
+
+Weight commitment 
+, 
+ SNARK
+
+ min/resp
+
+Exact trace
+
+Breaks on 
+-tok edit
+
+Exact trace
+
+Static-Key ZKP (
+PVMark
+ 
+[
+2
+]
+, 
+RoSeMary
+ 
+[
+14
+]
+)
+
+, static committed 
+
+Fails (
+ spoof)
+
+Yes (
+)
+
+Fails (
+ scrub)
+
+Unbound Ephemeral ZKP (
+Christ
+ 
+[
+15
+]
+ 
+ SNARK)
+
+, unbound witness 
+
+High (
+)
+
+Fails (
+ grind, 
+)
+
+Fails (
+)
+
+Uncapped Subspace ZKP (Boundary Ablation)
+
+, pinned 
+
+Partial (outlier leak)
+
+Yes (
+)
+
+Fails (
+)
+
+ZK-Bind
+ (Ours)
+
+, antithetic 
+
+–
+
+Certified (
+)
+
+Exact (
+, 
+ s GPU)
+
+Certified (
+)
+
+2.5
+  The Stealing–Grinding–Repudiation Trilemma
+
+Why have prior zero-knowledge watermarking designs failed to simply rotate keys per request? Before constructing 
+ZK-Bind
+, we establish that any black-box ZKP wrapper treating a keyed watermark detector 
+ over key space 
+ as an unmodified single-key primitive is trapped in a three-way lower bound (full formal statement and proof in Appendix 
+B.1
+).
+
+Theorem 2.2
+  (The Stealing–Grinding–Repudiation Trilemma — Concise Form)
+.
+
+Consider any black-box zero-knowledge wrapper over a keyed watermark family 
+ of key cardinality 
+, calibrated to single-key false-positive rate 
+ across 
+ deduplicated 
+-grams with relative probability shift 
+ on active candidate tokens (
+):
+
+1.
+
+Multi-Query API Stealing (Small 
+):
+ Under non-antithetic uniform key choice 
+, expected 
+-gram shifts retain typical amplitude 
+, enabling frequency estimation 
+ to spoof 
+ with probability 
+ in 
+ API observations per target context.
+
+2.
+
+Existential Grinding and Exoneration Blowup (Unbound 
+):
+ If attribution verifies 
+ with unbound witness 
+ and independent null subkey scores, then a dishonest provider 
+ evaluating 
+ offline hashes achieves false-attribution rate
+
+(4)
+
+while any sound zero-knowledge proof of exoneration (
+) requires 
+ ideal-PRF circuit evaluations.
+
+3.
+
+Uncapped Outlier Spoofing (
+):
+ Under unbounded scoring 
+, any rare fluent token 
+ (
+) winning slot 
+ carries conditional mean score 
+, enabling multi-slot outlier spoofing once 
+ exceeds the 
+-slot null tail envelope.
+
+Remark 2.3
+  (Operational Scale of Grinding and Exoneration)
+.
+
+Operationally, Theorem 
+2.2
+ explains why no choice of 
+ rescues an unmodified black-box ZKP wrapper. At 
+ (
+PVMark
+), commitment binding prevents grinding (
+), but black-box API stealing reaches 
+ spoofing within 
+–
+ responses. Conversely, setting 
+ to block API stealing allows a dishonest provider to evaluate 
+ nonces in 
+ ms on one GPU and falsely attribute 
+ of pure human documents. At the same time, an honest provider falsely accused of generating a 
+-token defamatory post would have to evaluate 
+ R1CS constraints (
+ GPU-hours per post) to prove exoneration.
+
+3
+  Self-Extracting Antithetic Subspaces and BN254 Circuit Co-Design
+
+To break Theorem 
+2.2
+ without incurring full-inference zkML costs, a provenance architecture must eliminate every existential witness degree of freedom inside the SNARK (
+) while keeping online generation distortion-free on Top-
+ active logits, cross-query token frequencies balanced, and per-token circuit work compressed across all 
+ subkeys. Figure 
+2
+ illustrates how 
+ZK-Bind
+ achieves these goals across online decoding, dispute-time BN254 proving, and symmetric courtroom verification.
+
+3.1
+  Antithetic Subspace Coupling and the Provenance Capacity Law
+
+Two statistical pitfalls arise when coupling discrete prime-field bytes to continuous LLM decoding. First, injecting per-response diversity by adding uniform noise modulo 
+ on the circle 
+ wraps low-quantile “red” tokens (
+) across zero into high-quantile “green” winners (
+), degrading detection power. Second, evaluating 
+ independent PRF streams wastes half of every prime-field hash digest while leaving residual 
+ multi-query frequency drift.
+
+ZK-Bind
+ resolves both issues jointly. First, every base byte 
+ (
+) is paired with its exact integer reflection 
+ and dequantized with fresh sub-bin jitter 
+, producing continuous uniforms 
+ and exact antithetic twins 
+. Second, per-request diversity is injected on the real line 
+ rather than 
+ via the monotone Gaussian orthogonal copula 
+, which preserves tail order monotonically without circular wraparound (full formal version and proof in Appendix 
+B.2
+).
+
+Figure 2: 
+System Architecture of 
+ZK-Bind
+.
+ 
+(1) Online Decode:
+ Samples a fresh slot 
+ from 
+ BN254 
+ antithetic byte pairs dequantized with continuous sub-bin jitter and smoothed by a monotone Gaussian orthogonal copula (
+), executing zero ZKP operations on the critical path (
+–
+ native 
+tok/s
+). 
+(2) Hardened BN254 Circuit:
+ At dispute time, an in-circuit 
+ sponge binds all 
+-grams to 
+ 
+ public inputs; one width-4 
+ squeeze per deduplicated 
+-gram (
+ R1CS gates) unpacks 
+ canonical (
+) bytes and forms 
+ antithetic twins in zero multiplicative gates, authenticating Huber scores via shared-nibble 
+ pure R1CS MUXes (or 
+LogUp
+) to pin unique 
+ against 
+-scaled VRF threshold 
+. 
+(3) Symmetric Verdict:
+ One signed 28-bit range inequality certifies attribution (
+) or exoneration (
+) in a 
+-byte Groth16 proof verified in 
+ ms.
+
+Theorem 3.1
+  (Antithetic Subspace Properties and Provenance Capacity Law — Concise Form)
+.
+
+Under Definition 
+2.1
+ with 
+, 
+, Huber cap 
+, VRF dither 
+, and null score mean 
+:
+
+1.
+
+Single-Query Marginal Fidelity and First-Order Cancellation:
+ For every slot 
+, copula outputs satisfy 
+ across active candidates 
+, preserving exact Top-
+ marginals 
+ (
+), while cross-query uniform bias cancels identically for every fixed 
+: 
+.
+
+2.
+
+Negative Antithetic Covariance and Zero-Penalty Tail Sandwich:
+ Uncapped paired scores satisfy
+
+(5)
+
+and 
+ for all 
+. By Harris’s inequality, joint pair tails satisfy 
+ (
+), sandwiching the null maximum tail within 
+.
+
+3.
+
+Zero-Grinding Soundness and Provenance Capacity Law:
+ Tie-broken encoding 
+ pins a unique argmax 
+ for every 
+, ensuring 
+. Under key-oblivious 
+-gram corruption rate 
+, mean per-token Huber score gain 
+, and sub-Gaussian proxy 
+, detection reaches 
+ whenever
+
+(6)
+
+Remark 3.2
+  (Physical Origin of Negative Pair Covariance and Zero-Penalty Compression)
+.
+
+Intuitively, negative covariance (
+5
+) prevents two paired slots from spiking simultaneously on unwatermarked human text: whenever 
+ creates a large false-positive surge 
+ in base slot 
+, its reflection 
+ drives twin slot 
+ to zero (
+). At 
+ and 
+ (
+), the tail difference 
+ is seven orders of magnitude smaller than 
+, giving 
+ circuit compression with zero threshold penalty. Simultaneously, capping single-token score leverage at 
+ nats blocks rare-token outlier spoofing (Theorem 
+2.2
+.3) and enforces a strict single-gram Lipschitz jump 
+.
+
+3.2
+  Hardened Bit-Sliced BN254 Poseidon2 Arithmetization and Symmetric Exoneration
+
+Evaluating 
+ independent keys across 
+ deduplicated 
+-grams with 
+SHA-256
+ would require 
+ R1CS gates (
+ minutes CPU / 
+ s GPU). To collapse proving into sub-quarter-second GPU latency without sacrificing cryptographic soundness, our hardened BN254 compiler combines three wire-level mechanisms:
+
+•
+
+Single-Squeeze 
+-Bit Limb Packing with Canonical 
+ Checks:
+ One width-4 
+ call (
+ R1CS gates) outputs four 
+ elements, from which two limbs supply 
+ uniform bytes (
+ bytes/limb) and free linear subtractions 
+ (
+ multiplicative gates) supply all 
+ antithetic twins—evaluating all 
+ subkeys in 
+one
+ permutation per 
+-gram. Each decomposed limb enforces an exact 
+-bit high/low borrow inequality 
+ (
+ R1CS gates/limb), eliminating all 
+ field-aliasing degrees of freedom.
+
+•
+
+Shared-Nibble 
+ Pure-R1CS Lookup (Alongside 
+LogUp
+):
+ In commit-and-prove or Plonkish backends, table scores use 
+LogUp
+ 
+[
+22
+]
+. For standalone 1-round 
+-byte Groth16 with zero external lookup oracle, we exploit the fact that 
+ and 
+ merely invert bits 
+: both 
+ and 
+ reuse the 
+same
+ 
+-way low- and high-nibble one-hot bases (
+ gates) plus 
+ row-dot multiplications each (
+ pure R1CS gates per antithetic pair).
+
+•
+
+In-Circuit Rate-2 Transcript Sponge (
+ 
+ Public Inputs):
+ Rather than passing 
+ token wires as public inputs (which would force linear 
+ multi-scalar work onto the verifier), an in-circuit 
+ sponge (
+ gates/gram) absorbs 
+ privately and matches the single public digest wire 
+, keeping public verification constant-time (
+ ms) across strictly 
+ public field elements 
+.
+
+Theorem 
+3.3
+ states the exact production gate counts at 
+ (
+) and our unified attribution/exoneration verdict constraint; general-
+ step equations (
+9
+)–(
+11
+) and complete wire-level proofs appear in Appendix 
+B.3
+.
+
+Theorem 3.3
+  (Hardened BN254 Circuit Complexity and Symmetric Security — Concise Form)
+.
+
+Over BN254 
+, compiling relation 
+ at production depth 
+ (
+ subkeys, 
+-bit argmax range width) with in-circuit rate-2 
+ sponge and canonical 
+ limb checks requires strictly 
+ 
+ public inputs 
+ and exact affine constraint counts:
+
+Moreover, defining exact 
+-scaled integer margin 
+, enforcing 
+ together with the single signed 
+-bit range constraint
+
+(7)
+
+is sound and complete for 
+ whenever 
+, certifying both attribution (
+) and exoneration (
+) in one identical 
+ circuit.
+
+Remark 3.4
+  (Flat Limb-Packing Step Across 
+)
+.
+
+Because one 
+-bit canonical limb holds 
+ bytes (
+ antithetic keys), scaling the R1CS+Lookup core from static 
+ (
+: 
+ gates at 
+) to 
+ (
+: 
+ gates) adds only 
+ constraints. Stepping to 
+ (
+) unpacks two limbs from the same single 
+ call, totaling 
+ R1CS+Lookup gates (
+ standalone pure 1-round R1CS gates)—
+ to 
+ smaller than 
+SHA-256
+ exoneration (Figure 
+5
+). Mechanically, gate (
+7
+) avoids branching circuits: when 
+, 
+, whereas when 
+, 
+.
+
+3.3
+  Lipschitz–VRF Defense Against 1-Bit Verification-Oracle Scrubbing
+
+Even though zero-knowledge hides 
+ inside every proof 
+, the public verdict bit 
+ inevitably reveals one bit of predicate information per dispute query. Against any deterministic threshold (
+), an adaptive scrubber 
+ first applies random edits until the transcript lands on the threshold boundary (
+), and then uses leave-one-out binary probing to pinpoint high-evidence watermarked tokens in 
+ queries.
+
+ZK-Bind
+ blinds this 1-bit cliff by pairing our Huber influence ceiling 
+ with the content-committed VRF threshold 
+. Because every candidate token edit alters the transcript sponge 
+, it triggers a fresh, unpredictable threshold offset across 
+ while keeping 
+ (so 
+ and zero provider grinding freedom hold unconditionally). Combined with authenticated per-tenant dispute rate-limiting 
+ (Appendix 
+D
+, Algorithm 
+4
+, which blocks unbounded neutral-carrier punctuation averaging), VRF dithering amplifies oracle query complexity rigorously (full formal statement and proof in Appendix 
+B.4
+).
+
+Theorem 3.5
+  (Lipschitz–VRF Adaptive 1-Bit Oracle Lower Bound — Concise Form)
+.
+
+Model 
+ on distinct queried transcripts 
+ as emitting unpredictable i.i.d. uniform dithers 
+ for 
+. Replacing one deduplicated 
+-gram shifts unscaled 
+ by at most 
+, bounding the single-probe 1-bit distinguishability between an active 
+-gram (
+) and a null syntax gram (
+) by
+
+(8)
+
+where 
+. Consequently, for 
+, localizing 
+ active watermarked 
+-grams requires 
+ verification queries across all score regimes, sharpening to 
+ within any interior cliff band.
+
+Remark 3.6
+  (Co-Design Signal-to-Noise Ratio 
+)
+.
+
+Intuitively, Theorem 
+3.5
+ shows why Huber capping 
+ and VRF dither 
+ must operate together: without 
+, a rare outlier token carrying 
+ nats pierces a 
+ nat dither band in a single probe (
+). Conversely, capping single-gram leverage at 
+ nats (so mutating one interior token shifts at most 
+ adjacent grams by 
+) while setting 
+ nats ensures every probe redraws threshold noise comparable to or larger than the score step itself. Algorithm 
+1
+ summarizes the complete online decoding and dispute-time BN254 proving pipeline.
+
+Algorithm 1
+ 
+ 
+ZK-Bind
+: Poseidon2-Aligned Antithetic Online Decoding and Hardened BN254 Dispute Proving
+
+1:
+
+Model 
+, master key 
+, blinding 
+, public 
+, 
+, scale 
+, table 
+, VRF step 
+.
+
+2:
+
+procedure
+ 
+OnlineDecode
+(
+) 
+ Zero ZKP on critical path (
+–
+ native 
+tok/s
+)
+
+3:
+
+  Sample request slot 
+ and nonce 
+; set 
+, 
+
+4:
+
+  Set squeeze block 
+, limb 
+, byte shift 
+
+5:
+
+  
+for
+ 
+ 
+do
+
+6:
+
+   Extract Top-
+ active logits 
+ and 
+ (
+)
+
+7:
+
+   
+for all
+ 
+ 
+in parallel on GPU
+ 
+do
+
+8:
+
+     
+;  
+
+9:
+
+     
+;  
+ 
+if
+ 
+ 
+else
+ 
+
+10:
+
+     
+;  
+
+11:
+
+   
+end
+ 
+for
+
+12:
+
+   Emit 
+ where 
+
+13:
+
+  
+end
+ 
+for
+
+14:
+
+  
+return
+ plain text 
+ 
+ Zero metadata header stored or transmitted
+
+15:
+
+end
+ 
+procedure
+
+16:
+
+procedure
+ 
+DisputeProve
+(
+) 
+ Triggered asynchronously only upon dispute
+
+17:
+
+  Extract deduplicated 
+-grams 
+, public digest 
+, and 
+
+18:
+
+  Initialize slot accumulators 
+ and in-circuit sponge state 
+
+19:
+
+  
+for
+ 
+ 
+do
+
+20:
+
+   Update sponge 
+ (
+ gates) and squeeze 
+ (
+ gates)
+
+21:
+
+   Decompose canonical (
+) 
+-bit limbs 
+ (
+ gates/limb) into 
+ byte bit-slices 
+
+22:
+
+   
+for
+ 
+ 
+do
+
+23:
+
+     Authenticate 
+ via shared-nibble 
+ MUX (
+ gates) or 
+LogUp
+
+24:
+
+     
+;  
+
+25:
+
+   
+end
+ 
+for
+
+26:
+
+  
+end
+ 
+for
+
+27:
+
+  Assert 
+; pin unique 
+ and 
+
+28:
+
+  Compute canonical VRF byte 
+ (
+ gates) and 
+
+29:
+
+  Set 
+; enforce 
+ and 
+
+30:
+
+  Generate SNARK 
+
+31:
+
+  
+return
+ 
+ 
+ 
+ 
+ public inputs; 
+-byte Groth16 proof verified in 
+ ms
+
+32:
+
+end
+ 
+procedure
+
+4
+  Experimental and Cryptographic Evaluation
+
+We evaluate 
+ZK-Bind
+ across three progressively realistic empirical tiers aligned with Theorems 
+2.2
+–
+3.5
+:
+
+•
+
+Tier 1 (Cryptographic Attack and Subspace Microscope, Section 
+4.1
+):
+ Controlled adversarial stress tests isolating offline provider nonce grinding, black-box API watermark stealing, Huber influence capping, adaptive 1-bit verification-oracle scrubbing, and exact FFT antithetic threshold parity.
+
+•
+
+Tier 2 (Multi-Scale 
+–
+ Open-Weight Scaling, Section 
+4.2
+):
+ Detection and utility evaluation across nine post-trained models spanning four ecosystems (
+Qwen2.5
+ 
+[
+23
+]
+, 
+OLMo-2
+ 
+[
+24
+]
+, 
+Meta-Llama-3.1
+ 
+[
+25
+]
+, and 
+Gemma-2
+ 
+[
+26
+]
+) plus single-checkpoint 
+Frontier-DPO
+ 
+[
+12
+]
+ at 
+ with 
+-resample 
+ bootstrap confidence intervals.
+
+•
+
+Tier 3 (BN254 Circuit Rooflines, Serving Speed, and Courtroom R1CS Proofs, Section 
+4.3
+):
+ Wire-level BN254 R1CS and Plonkish compilations, compiled TorchScript online serving benchmarks, 
+–
+ raw-token substitution/deletion/insertion survival curves, and modulo-
+ courtroom dispute traces.
+
+Across all tiers, thresholds are calibrated non-asymptotically to strict false-positive ceiling 
+ over deduplicated bigrams (
+; full protocols and bootstrap tables in Appendices 
+D
+–
+E
+).
+
+Figure 3: 
+Cryptographic Attack Microscope (Tier 1).
+ 
+(a) Zero-Grinding Soundness:
+ Unbound existential witnesses (
+) reach 
+ false framing on human text at 
+ hashes (
+ ms GPU), and uncommitted prefix-index witnesses (
+) inflate 
+ by 
+ to 
+, whereas 
+ZK-Bind
+ (
+) stays locked at 
+ (
+) for all 
+. 
+(b) Huber Influence Cap Crossover:
+ Setting 
+ nats eliminates rare-token Poisson-max spoofing (
+ at 
+ hits/context) while retaining 
+–
+ honest 
+ at 
+ nats/tok. 
+(c) 1-Bit Verification-Oracle Scrubbing:
+ Under a 
+ (
+) token edit budget, deterministic cliff thresholds (
+, 
+PVMark
+) suffer 
+ scrubbing escape at 
+ queries; 
+ZK-Bind
+’s content-committed VRF dither cuts escape monotonically to 
+ (
+ reduction).
+
+4.1
+  Tier 1: Cryptographic Attack and Capacity Microscope
+
+Eliminating Dishonest-Prover Grinding.
+
+Figure 
+3
+a tests Theorem 
+2.2
+.2 against Theorem 
+3.1
+.3 across offline grinding budgets 
+. Under an unbound ephemeral SNARK (
+), a malicious provider hashing 
+ to 
+ subkeys offline against its valid on-chain commitment falsely frames independent human text at 
+ to 
+ success; even restricting the free witness to a secret prefix cutoff 
+ inflates false attribution by 
+ to 
+. Because 
+ZK-Bind
+ enforces global optimality across all 
+ slots via canonical (
+) limbs and tie-broken constraints (
+3
+), empirical false attribution remains locked at 
+ across 
+ human sequences for all 
+.
+
+Blocking Black-Box API Watermark Stealing via Antithetic Pairing and Huber Capping.
+
+Figure 
+3
+b isolates the joint role of antithetic subspaces (
+) and Huber influence capping (
+) against black-box API watermark stealing 
+[
+3
+]
+. At 
+ (
+PVMark
+), empirical frequency estimation over 
+ hits per bigram achieves 
+ spoofing. Expanding to 
+ antithetic subkeys with uncapped exponential scoring (
+) already suppresses spoofing to 
+ at 
+, while capping single-token leverage at 
+ nats drives spoofing to 
+ and retains 
+ honest 
+ at 
+ nats/tok.
+
+Blinding 1-Bit Verification-Oracle Scrubbing.
+
+Figure 
+3
+c evaluates our adaptive 1-bit cliff-probing scrubber (Theorem 
+3.5
+) on 
+ sequences (
+Meta-Llama-3.1-8B
+ entropy profile) within a semantic-preserving 
+ (
+-token) edit cap under iso-mean VRF dithering (Appendix 
+D.1
+). Blind 
+-token random edits (
+ oracle queries) escape only 
+ of watermarks, whereas querying a deterministic ZKP threshold (
+) 
+ times lets the attacker isolate high-evidence tokens and escape 
+ of the time. Increasing content-committed 
+-VRF dither across 
+ nats cuts escape monotonically from 
+ down to 
+ (
+ reduction).
+
+Zero-Penalty Antithetic Subspace Threshold Parity.
+
+Figure 
+4
+a tests Theorem 
+3.1
+.2 via exact 1D discrete FFT convolution of 
+. Strict negative within-pair score correlation (
+ under Huber capping; 
+ uncapped) prevents simultaneous twin false positives (
+), matching the exact 
+ null threshold of 
+ independent PRF streams to within 
+ nats across 
+ while lying strictly below the sub-Gaussian Hoeffding union-bound envelope.
+
+Table 2: 
+Multi-scale evaluation across nine open-weight post-trained LLMs (
+–
+) and single-checkpoint 
+Frontier-DPO
+ 
+[
+12
+]
+ (
+) at strict 
+ (
+, 
+, 
+ nats; 
+ bootstrap CIs in Appendix 
+E
+). Here 
+ Edit corrupts fraction 
+ of deduplicated 
+-grams directly (matching Eq. (
+6
+); raw-token substitutions disrupting two adjacent bigrams appear in Figure 
+4
+b and Table 
+8
+). Static 
+PVMark
+ (
+) suffers 
+ API spoofing on every row; 
+ZK-Bind
+ (
+) reduces API spoofing to 
+ with zero grinding inflation.
+
+Model Checkpoint
+
+Scale
+
+ (nats)
+
+GSM8K
+
+Asym. 256b 
+[
+9
+]
+
+PVMark
+ (
+) 
+[
+2
+]
+
+ZK-Bind
+ (
+)
+
+ZK-Bind
+ (
+ Edit)
+
+Qwen2.5-0.5B-Instruct
+
+ 
+(spoof)
+
+Qwen2.5-1.5B-Instruct
+
+ 
+(spoof)
+
+Qwen2.5-3B-Instruct
+
+ 
+(spoof)
+
+OLMo-2-7B-DPO
+
+ 
+(spoof)
+
+Qwen2.5-7B-Instruct
+
+ 
+(spoof)
+
+Meta-Llama-3.1-8B-Instruct
+
+ 
+(spoof)
+
+Gemma-2-27B-IT
+
+ 
+(spoof)
+
+OLMo-2-32B-DPO
+
+ 
+(spoof)
+
+Qwen2.5-32B-Instruct (Std-DPO)
+
+ 
+(spoof)
+
+Qwen2.5-32B-Frontier-DPO
+ (
+)
+
+ 
+(spoof)
+
+4.2
+  Tier 2: Multi-Scale 
+–
+ Scaling and Frontier-DPO Synergy
+
+Table 
+2
+ evaluates 
+-sequence detection power across nine open-weight post-trained checkpoints (
+–
+) using bimodal syntax-plus-Zipfian token-distribution banks calibrated directly to each checkpoint’s measured conditional entropy 
+ on NVIDIA L4 GPUs (Appendix 
+D.1
+). Three distinct capacity regimes emerge in exact agreement with Capacity Law (
+6
+):
+
+1.
+
+Asymmetric Signature Starvation Above 
+:
+ Weaving a 
+-bit public-key signature plus error-correction parity into text requires cumulative min-entropy well above 
+ bits. Once post-training alignment sharpens mean token entropy below 
+ nat/tok (
+Qwen2.5-3B
+ through 
+Qwen2.5-32B
+), asymmetric text signatures collapse to 
+–
+ detection.
+
+2.
+
+Full Power Across Moderate-Entropy Post-Trained Models (
+ nats/tok):
+ Across 
+Qwen2.5-0.5B/1.5B/3B
+, 
+OLMo-2-7B-DPO
+, 
+Meta-Llama-3.1-8B-Instruct
+, and 
+OLMo-2-32B-DPO
+ (
+), 
+ZK-Bind
+ (
+) reaches 
+–
+ clean 
+ at 
+ and 
+–
+ survival under 
+ 
+-gram corruption—matching static 
+PVMark
+ within 
+–
+ percentage points while eliminating its 
+ API spoofing flaw.
+
+3.
+
+Entropy-Collapsed Checkpoints and Single-Checkpoint 
+Frontier-DPO
+ Recovery:
+ Aggressively sharpened standard-DPO checkpoints (
+Qwen2.5-7B
+, 
+Gemma-2-27B-IT
+, 
+Qwen2.5-32B Std-DPO
+) exhibit 
+ nats/tok, where paying the 
+ cryptographic security budget places 
+-bigram responses on the capacity phase-transition cliff (
+–
+ 
+).
+
+Applying 
+Frontier-DPO
+ 
+[
+12
+]
+ (
+, trained via 
+-bit NF4 QLoRA on a single 
+ GB L4 GPU and merged into one native-speed checkpoint; Appendix 
+C
+, Proposition 
+C.3
+) selectively restores open-ended phrasing entropy from 
+ nats/tok while keeping deterministic arithmetic digit entropy locked at 
+ nats/tok. As a result, 
+ 
+ZK-Bind
+ detection jumps 
+ from 
+ to 
+ (
+ at 
+) while 
+GSM8K
+ math accuracy improves from 
+ to 
+.
+
+Figure 4: 
+Subspace Threshold Law and Multi-Type Token Perturbation Survival.
+ 
+(a)
+ Exact FFT-convolved 
+ threshold across subspace bit-depth 
+, confirming zero-penalty Harris–FKG tail parity between 
+-compressed antithetic pairs (
+) and 
+ i.i.d. PRF streams below the Hoeffding union-bound envelope. 
+(b)
+ Verified 
+ at 
+ (
+) across 
+–
+ raw-token substitutions, deletions, and insertions on 
+Meta-Llama-3.1-8B
+ and 
+Qwen2.5-32B-Frontier-DPO
+.
+
+Figure 5: 
+Wire-Verified BN254 Circuit Scaling and 256-Bit Limb Packing.
+ 
+(a)
+ Affine gate growth across standalone pure 1-round R1CS (
+), commit-and-prove R1CS+Lookup (
+), and Plonkish+
+LogUp
+ (
+) at 
+, achieving 
+–
+ constraint reductions vs. SHA-256 exoneration. 
+(b)
+ Flat R1CS+Lookup step up to 
+ (
+ vs. 
+) and 
+-limb packing at 
+.
+
+4.3
+  Tier 3: BN254 Circuit Roofline, Serving Parity, and Courtroom R1CS Traces
+
+Native Online Decoding Throughput Parity.
+
+Table 
+3
+ benchmarks online decoding overhead across full 
+ vocabularies. Our compiled TorchScript Top-
+ copula kernel adds 
+/seq at batch 
+ and 
+–
+/seq across 
+ on CPU. On an NVIDIA L4 GPU, combining 
+ Top-
+ copula sampling with 
+ vectorized 
+-thread Montgomery 
+ squeezing (
+/step total watermark overhead against 
+–
+ ms LLM forward passes) sustains 
+ (
+Qwen2.5-1.5B
+), 
+ (
+Qwen2.5-7B
+), 
+ (
+Llama-3.1-8B
+), and 
+ (
+Qwen2.5-32B
+ NF4, 
+ 
+tok/s
+) of native serving speed with 
+ GB extra VRAM and 
+ KV-cache.
+
+Sub-Quarter-Second BN254 Dispute Proving Roofline.
+
+Figure 
+5
+ and Table 
+3
+ report wire-compiled BN254 circuit sizes and calibrated 
+rapidsnark
+ CPU / 
+icicle
+ L4 GPU proving latencies (Appendix 
+D.1
+). At 
+ and 
+ (with strictly 
+ 
+ public inputs), 
+ZK-Bind
+ compiles into 
+ commit-and-prove R1CS+Lookup constraints (
+ s CPU / 
+ s GPU) and 
+ standalone pure 1-round R1CS constraints (
+ s CPU / 
+ s GPU, standard 
+-byte Groth16 proof verified in 
+ ms)—running 
+–
+ faster than 
+zkLLM
+ GPU proving.
+
+Table 3: 
+End-to-end BN254 cryptographic circuit and online serving comparison at 
+ deduplicated 
+-grams (all 
+ZK-Bind
+ rows verify against strictly 
+ 
+ public inputs in 
+ ms).
+
+System / Circuit Configuration
+
+Online 
+tok/s
+ Ratio
+
+BN254 R1CS
+
+Plonkish Gates
+
+Prove (CPU / GPU)
+
+Verify / Proof
+
+Exon. & Spoof Safe
+
+zkLLM
+ (
+ Full Inference, CCS’24) 
+[
+13
+]
+
+Off-roofline
+
+ / 
+
+ ms / 
+ KB
+
+Breaks on 
+-tok edit
+
+SHA-256
+ Universal Exoneration (
+)
+
+ / 
+
+ ms / 
+ B
+
+–
+ bloat
+
+Poseidon2
+ Unbound 
+ (
+)
+
+ (exon)
+
+ / 
+
+ ms / 
+ B
+
+Fails (
+ grind)
+
+PVMark
+ Static 
+ (
+, Pure) 
+[
+2
+]
+
+ / 
+
+ ms / 
+ B
+
+Fails (
+ spoof)
+
+ZK-Bind
++Lookup (
+, Ours)
+
+–
+
+ / 
+
+ / 
+
+Yes (
+ vs. 
+)
+
+ZK-Bind
++Lookup (
+, Ours)
+
+–
+
+ / 
+
+ / 
+
+Yes (
+ spoof & grind)
+
+ZK-Bind
+ Pure 1-Rd (
+, Ours)
+
+–
+
+ / 
+
+ / 
+
+Yes (
+ lookup oracle)
+
+†
+Commit-and-prove 
+LegoGroth16+cq
+/
+LogUp
+ adds one KZG lookup commitment beyond the 
+ B Groth16 core; 
+Pure 1-Rd
+ uses standard 
+ B Groth16 with in-circuit 
+ nibble MUXes.
+
+Token Substitution vs. Deletion and Insertion Survival.
+
+Figure 
+4
+b (
+) reveals a clear structural asymmetry across post-generation edit types under 
+ bigram hashing. Substituting 
+ of raw tokens disrupts 
+two
+ adjacent bigrams 
+ and 
+ per edit (
+ bigram loss, retaining 
+ 
+ on 
+Llama-3.1-8B
+ and 
+ on 
+Qwen2.5-32B-Frontier-DPO
+), whereas deletions and insertions break only a single boundary join per edit, sustaining 
+–
+ on 
+Llama-3.1-8B
+ and 
+–
+ on 
+Qwen2.5-32B-Frontier-DPO
+—in sharp contrast to full-inference 
+zkLLM
+, where deleting one word invalidates the entire proof.
+
+Wire-Level BN254 Courtroom Dispute Verification.
+
+Finally, we compiled 
+ wire-level standalone pure BN254 R1CS dispute circuits (
+, 
+ pure R1CS / 
+ R1CS+Lookup / 
+ Plonkish gates, 
+ 
+ public inputs, 
+ nats) against public ledger commitment 
+ (worked trace in Appendix 
+A.3
+). All 
+ real unwatermarked human passages verified exoneration (
+, e.g., 
+ at 
+) and all 
+ end-to-end 
+-decoded, 
+-edited watermarked transcripts verified attribution (
+, hidden slot 
+ recovered, 
+ at 
+) with 
+ residual across every wire, while rejecting 
+ witness-tampering and 
+ field-alias attacks deterministically.
+
+5
+  Physical, Cryptographic, and Information-Theoretic Boundaries
+
+A rigorous security treatment must state not only what a provenance mechanism certifies, but also the exact physical and information-theoretic boundaries beyond which no model-agnostic zero-knowledge watermark can operate, paired with concrete deployment guardrails:
+
+1.
+
+Zero-Entropy Deterministic Shannon Floor:
+ Zero-knowledge proofs certify 
+detector computation integrity
+, not 
+entropy creation
+. On strictly deterministic spans where conditional token entropy vanishes (
+, such as unique multi-digit arithmetic answers on 
+GSM8K
+ with 
+ nats/tok or canonical code boilerplate), any distortion-free sampler satisfies 
+, forcing detection power toward 
+ once 
+ drops below the 
+ floor (Theorem 
+3.1
+.3). On heavily sharpened 
+–
+ checkpoints, pairing 
+ZK-Bind
+ with single-checkpoint 
+Frontier-DPO
+ 
+[
+12
+]
+ (
+) restores phrasing capacity without blunting deterministic math or code accuracy.
+
+2.
+
+Multi-Query Within-Response Co-Occurrence and Epoch Key Rotation:
+ While antithetic reflection cancels first-order single-token uniform bias identically (
+), two distinct 
+-grams emitted within the 
+same
+ response share request slot 
+. This induces a second-order pairwise covariance of amplitude 
+, exploitable only after 
+ co-occurrences (Proposition 
+C.2
+). Production deployments bound total exposure per key by rotating timestamped epoch commitments 
+ periodically on an append-only transparency ledger (Algorithm 
+4
+).
+
+3.
+
+Stateless Neutral-Carrier Padding and Per-Tenant Dispute Quotas:
+ Because VRF threshold dither 
+ is statelessly pinned to transcript digest 
+, an adversary granted 
+unbounded
+ public verification queries could toggle semantically neutral punctuation or whitespace variants around a candidate edit to average out 
+. Production arbitration endpoints must therefore enforce authenticated per-tenant query quotas 
+ and MinHash near-duplicate throttling alongside VRF dithering (Algorithm 
+4
+).
+
+4.
+
+Whole-Document Generative Paraphrasing Boundary:
+ Like all lexical 
+-gram watermarks 
+[
+5
+, 
+6
+, 
+8
+, 
+2
+]
+, 
+ZK-Bind
+ relies on a non-vanishing fraction 
+ of local 
+-grams surviving post-processing. Whole-document rewriting by a secondary LLM that replaces 
+ of bigrams 
+[
+27
+, 
+28
+]
+ erodes lexical 
+-gram sums below threshold; designing sub-second prime-field circuits for compact semantic embedding extractors 
+[
+29
+]
+ remains an open challenge (Appendix 
+G
+, Open Problem 
+2
+).
+
+5.
+
+Trusted-Setup vs. Transparent Backend Selection:
+ Standalone pure 1-round BN254 Groth16 delivers minimal 
+-byte proofs and 
+ ms 
+ verification ideal for on-chain or high-volume arbitration, at the cost of a circuit-specific common reference string (CRS) ceremony 
+[
+20
+]
+. Where universal or transparent setup is required, our 
+-gate Plonkish+
+LogUp
+ circuit compiles directly onto universal KZG Plonk/Halo2 (
+ KB proof, 
+ ms verification) or Nova folding 
+[
+30
+]
+ with zero changes to online LLM decoding.
+
+6
+  Conclusion
+
+We formulated and resolved the Stealing–Grinding–Repudiation Trilemma in zero-knowledge watermarking of large language models. By stripping prior symmetric watermarks, public-key text signatures, and zero-knowledge wrappers down to a three-scalar provenance quotient 
+, we showed that static committed keys fail under black-box API watermark stealing while unbound ephemeral witnesses collapse under millisecond provider grinding and exponential exoneration circuits. 
+ZK-Bind
+ bridges this divide through self-extracting antithetic ephemeral subspaces smoothed by a monotone Gaussian copula, Huber influence capping, 
+-scaled content-committed VRF threshold dithering, and hardened 
+-bit 
+ limb packing over BN254. Across nine open-weight post-trained models from 
+ to 
+ and wire-verified BN254 pure R1CS courtroom dispute traces, 
+ZK-Bind
+ sustains 
+–
+ of native decoding speed with zero online ZKP overhead while certifying both attribution and exoneration in 
+ s on GPU in standalone 
+-byte Groth16 (
+ s with lookup commitments, 
+ ms 
+ verification), establishing a practical foundation for trustless AI content provenance.
+
+References
+
+[1]
+
+Xuandong Zhao, Sam Gunn, Miranda Christ, Jaiden Fairoze, Andrés
+Fábrega, Nicholas Carlini, Sanjam Garg, Sanghyun Hong, Milad Nasr,
+Florian Tramèr, Somesh Jha, Lei Li, Yu-Xiang Wang, and Dawn Song.
+
+SoK: Watermarking for AI-generated content.
+
+In 
+IEEE Symposium on Security and Privacy (SP)
+,
+2025a.
+
+[2]
+
+Haohua Duan, Liyao Xiang, Xin Zhang, Baochun Li, and Bo Li.
+
+PVMark: Enabling public verifiability for LLM watermarking
+schemes.
+
+In 
+35th USENIX Security Symposium (USENIX Security 26)
+, 2026.
+
+arXiv:2510.26274.
+
+[3]
+
+Nikola Jovanović, Robin Staab, and Martin Vechev.
+
+Watermark stealing in large language models.
+
+In 
+Proceedings of the 41st International Conference on Machine
+Learning (ICML)
+, volume 235 of 
+Proceedings of Machine Learning
+Research
+. PMLR, 2024.
+
+[4]
+
+Qi Pang, Shengyuan Hu, Wenting Zheng, and Virginia Smith.
+
+No free lunch in LLM watermarking: Trade-offs in watermarking
+design choices.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, volume 37, 2024.
+
+[5]
+
+John Kirchenbauer, Jonas Geiping, Yuxin Wen, Jonathan Katz, Ian Miers, and Tom
+Goldstein.
+
+A watermark for large language models.
+
+In 
+Proceedings of the 40th International Conference on Machine
+Learning (ICML)
+, volume 202 of 
+Proceedings of Machine Learning
+Research
+, pages 17061–17084. PMLR, 2023.
+
+[6]
+
+Scott Aaronson.
+
+My AI safety lecture for UT effective altruism.
+
+Shtetl-Optimized, 
+https://scottaaronson.blog/?p=6823
+, 2022.
+
+[7]
+
+Rohith Kuditipudi, John Thickstun, Tatsunori Hashimoto, and Percy Liang.
+
+Robust distortion-free watermarks for language models.
+
+Transactions on Machine Learning Research
+, 2024.
+
+[8]
+
+Sumanth Dathathri, Abigail See, Sumedh Ghaisas, Po-Sen Huang, Rob McAdam,
+Johannes Welbl, Vandana Bachani, Alex Kaskasoli, Robert Stanforth, Tatiana
+Matejovicova, Jamie Hayes, Nidhi Vyas, Majd Al Merey, Jonah Brown-Cohen, Rudy
+Bunel, Borja Balle, Taylan Cemgil, Zahra Ahmed, Kitty Stacpoole, Ilia
+Shumailov, Ciprian Baetu, Sven Gowal, Demis Hassabis, and Pushmeet Kohli.
+
+Scalable watermarking for identifying large language model outputs.
+
+Nature
+, 634(8035):818–823, 2024.
+
+[9]
+
+Jaiden Fairoze, Sanjam Garg, Somesh Jha, Saeed Mahloujifar, Mohammad Mahmoody,
+and Mingyuan Wang.
+
+Publicly-detectable watermarking for language models.
+
+IACR Communications in Cryptology
+, 1(4), 2025.
+
+arXiv:2310.18491.
+
+[10]
+
+Robert Kirk, Ishita Mediratta, Christoforos Nalmpantis, Jelena Luketina, Eric
+Hambro, Edward Grefenstette, and Roberta Raileanu.
+
+Understanding the effects of RLHF on LLM generalisation and
+diversity.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2024.
+
+[11]
+
+Ganqu Cui, Yuchen Zhang, Jiacheng Chen, Lifan Yuan, Zhi Wang, Yuxin Zuo,
+Haozhan Li, Yuchen Fan, Huayu Chen, Weize Chen, Zhiyuan Liu, Hao Peng, Lei
+Bai, Wanli Ouyang, Yu Cheng, Bowen Zhou, and Ning Ding.
+
+The entropy mechanism of reinforcement learning for reasoning
+language models.
+
+arXiv preprint arXiv:2505.22617
+, 2025.
+
+[12]
+
+Zheng Gao, Xiaoyu Li, Feng Xu, Xun Li, Jiaojiao Jiang, Yulei Sui, and Zhenchang
+Xing.
+
+Watermarking post-trained language models on the entropy frontier.
+
+arXiv preprint arXiv:2612.22262
+, 2026a.
+
+[13]
+
+Haochen Sun, Jason Li, and Hongyang Zhang.
+
+zkLLM: Zero knowledge proofs for large language models.
+
+In 
+Proceedings of the 2024 on ACM SIGSAC Conference on Computer
+and Communications Security (CCS ’24)
+, 2024a.
+
+[14]
+
+Ruisi Zhang, Neusha Javidnia, Nojan Sheybani, Noah Marosok, Ke Huang, and
+Farinaz Koushanfar.
+
+RoSeMary: Robust and secure code watermarking for large language
+models via ML/crypto codesign.
+
+arXiv preprint arXiv:2502.02068
+, 2025.
+
+[15]
+
+Miranda Christ, Sam Gunn, and Or Zamir.
+
+Undetectable watermarks for language models.
+
+In 
+Proceedings of the Thirty Seventh Conference on Learning
+Theory (COLT)
+, volume 247 of 
+Proceedings of Machine Learning
+Research
+, pages 1125–1139. PMLR, 2024.
+
+[16]
+
+Pierre Fernandez, Antoine Chaffin, Karim Tit, Vivien Chappelier, and Teddy
+Furon.
+
+Three bricks to consolidate watermarks for large language models.
+
+In 
+IEEE International Workshop on Information Forensics and
+Security (WIFS)
+, 2023.
+
+[17]
+
+Lorenzo Grassi, Dmitry Khovratovich, and Markus Schofnegger.
+
+Poseidon2: A faster version of the poseidon hash function.
+
+In 
+Progress in Cryptology – AFRICACRYPT 2023
+, volume 14064 of
+
+Lecture Notes in Computer Science
+, pages 177–203. Springer, 2023.
+
+[18]
+
+Xiang Li, Feng Ruan, Huiyuan Wang, Qi Long, and Weijie J. Su.
+
+A statistical framework of watermarks for large language models:
+Pivot, detection efficiency and optimal rules.
+
+The Annals of Statistics
+, 53(1):322–351,
+2025a.
+
+[19]
+
+Shafi Goldwasser, Silvio Micali, and Charles Rackoff.
+
+The knowledge complexity of interactive proof systems.
+
+SIAM Journal on Computing
+, 18(1):186–208,
+1989.
+
+[20]
+
+Jens Groth.
+
+On the size of pairing-based non-interactive arguments.
+
+In 
+Advances in Cryptology – EUROCRYPT 2016
+, volume 9666 of
+
+Lecture Notes in Computer Science
+, pages 305–326. Springer, 2016.
+
+[21]
+
+Ariel Gabizon, Zachary J. Williamson, and Oana Ciobotaru.
+
+PLONK: Permutations over lagrange-bases for oecumenical
+noninteractive arguments of knowledge.
+
+IACR Cryptology ePrint Archive, Paper 2019/953, 2019.
+
+[22]
+
+Ulrich Haböck.
+
+Multivariate lookups based on logarithmic derivatives.
+
+IACR Cryptology ePrint Archive, Paper 2022/1530, 2022.
+
+[23]
+
+Qwen Team.
+
+Qwen2.5 technical report.
+
+arXiv preprint arXiv:2412.15115
+, 2024.
+
+[24]
+
+Team OLMo.
+
+2 OLMo 2 furious.
+
+arXiv preprint arXiv:2501.00656
+, 2025.
+
+[25]
+
+Abhimanyu Dubey, Abhinav Jauhri, Abhinav Pandey, Abhishek Kadian, Ahmad
+Al-Dahle, et al.
+
+The Llama 3 herd of models.
+
+arXiv preprint arXiv:2407.21783
+, 2024.
+
+[26]
+
+Gemma Team.
+
+Gemma 2: Improving open language models at a practical size.
+
+arXiv preprint arXiv:2408.00118
+, 2024.
+
+[27]
+
+Kalpesh Krishna, Yixiao Song, Marzena Karpinska, John Wieting, and Mohit Iyyer.
+
+Paraphrasing evades detectors of AI-generated text, but retrieval
+is an effective defense.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, volume 36, 2023.
+
+[28]
+
+Hanlin Zhang, Benjamin L. Edelman, Danilo Francati, Daniele Venturi, Giuseppe
+Ateniese, and Boaz Barak.
+
+Watermarks in the sand: Impossibility of strong watermarking for
+language models.
+
+In 
+Proceedings of the 41st International Conference on Machine
+Learning (ICML)
+, volume 235 of 
+Proceedings of Machine Learning
+Research
+, pages 58851–58880. PMLR, 2024.
+
+[29]
+
+Abe Bohan Hou, Jingyu Zhang, Tianxing He, Yung-Sung Chuang, Hongwei Wang,
+Lingfeng Shen, Benjamin Van Durme, Daniel Khashabi, and Yulia Tsvetkov.
+
+SemStamp: A semantic watermark with paraphrastic robustness for
+text generation.
+
+In 
+Proceedings of the 2024 Conference of the North American
+Chapter of the Association for Computational Linguistics (NAACL)
+, pages
+4067–4082, 2024.
+
+[30]
+
+Abhiram Kothapalli, Srinath Setty, and Ioanna Tzialla.
+
+Nova: Recursive zero-knowledge arguments from folding schemes.
+
+In 
+Advances in Cryptology – CRYPTO 2022
+, volume 13510 of
+
+Lecture Notes in Computer Science
+, pages 359–388. Springer, 2022.
+
+[31]
+
+Tom Sander, Pierre Fernandez, Itai Gat, Haiming Bao, Jiaxin Shi, Jason Park,
+Valeriu Lacatusu, Sylvestre-Alvise Rebuffi, Hongyan Chang, Hady Elsahar,
+Tomáš Souček, Tuan Tran, Surya Parimi, and Alexandre
+Mourachko.
+
+TextSeal2: Distortion-free LLM watermarking with copula mixing
+and memoryless races.
+
+arXiv preprint arXiv:2610.40613
+, 2026a.
+
+[32]
+
+Weiqing He, Xiang Li, Tianqi Shang, Li Shen, Weijie Su, and Qi Long.
+
+On the empirical power of goodness-of-fit tests in watermark
+detection.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, 2025a.
+
+[33]
+
+Weijie Su, Ruodu Wang, and Zinan Zhao.
+
+Online LLM watermark detection via e-processes.
+
+arXiv preprint arXiv:2602.14286
+, 2026.
+
+[34]
+
+Xiaoyu Li, Zheng Gao, Xiaoyan Feng, Jiaojiao Jiang, Yulei Sui, and Jiankun Hu.
+
+Watermark forensics for generative models: An information-theoretic
+perspective.
+
+arXiv preprint arXiv:2607.13003
+, 2026a.
+
+[35]
+
+Xiang Li, Garrett Wen, Weiqing He, Jiayuan Wu, Qi Long, and Weijie J. Su.
+
+Optimal estimation of watermark proportions in hybrid AI-human
+texts.
+
+arXiv preprint arXiv:2506.22343
+, 2025b.
+
+[36]
+
+Jose H. Blanchet, T. Tony Cai, Xiang Li, Hao Liu, Qi Long, and Weijie J. Su.
+
+Optimal watermark localization in mixed-source large language model
+texts.
+
+arXiv preprint arXiv:2608.14906
+, 2026.
+
+[37]
+
+Miranda Christ and Sam Gunn.
+
+Pseudorandom error-correcting codes.
+
+In 
+Advances in Cryptology – CRYPTO 2024
+, 2024.
+
+[38]
+
+Atefeh Gilani, Sajani Vithana, Carol Xuan Long, Oliver Kosut, Lalitha Sankar,
+and Flavio P. Calmon.
+
+ArcMark: Distortion-free multi-byte LLM watermark via optimal
+transport.
+
+arXiv preprint arXiv:2602.07235
+, 2026.
+
+[39]
+
+Xuehao Cui, Ruibo Chen, Yihan Wu, and Heng Huang.
+
+MC
+2
+Mark: Distortion-free multi-bit watermarking for long
+messages.
+
+arXiv preprint arXiv:2602.14030
+, 2026.
+
+[40]
+
+Taehyun Lee, Seokhee Hong, Jaewoo Ahn, Ilgee Hong, Hwaran Lee, Sangdoo Yun,
+Jamin Shin, and Gunhee Kim.
+
+Who wrote this code? watermarking for code generation.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association
+for Computational Linguistics (ACL)
+, 2024.
+
+[41]
+
+Yijian Lu, Aiwei Liu, Dianzhi Yu, Jingjing Li, and Irwin King.
+
+An entropy-based text watermarking detection method.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association
+for Computational Linguistics (ACL)
+, 2024.
+
+[42]
+
+Xiang Li, Garrett Wen, Xiaohong Chen, Qi Long, Jiayu Bai, Arzav Jain, Florent
+Joly, Mike Lam, Victor Snyder-Graf, Qingquan Song, Minglei Zhu, and Weijie
+Su.
+
+textGrain: Entropy-calibrated watermarking for language model text.
+
+arXiv preprint arXiv:2612.12290
+, 2026b.
+
+[43]
+
+Weiqing He, Xiang Li, Li Shen, Weijie Su, and Qi Long.
+
+Improving the trade-off between watermark strength and speculative
+sampling efficiency for language models.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2026a.
+
+[44]
+
+Yanxiao Liu, Sicheng Wan, Zhan Gao, and Deniz Gündüz.
+
+Watermarkable multi-draft speculative sampling via poisson processes.
+
+arXiv preprint arXiv:2609.21858
+, 2026.
+
+[45]
+
+Elise L. Han and Tatsunori Hashimoto.
+
+Reconciling privacy with provenance for language model watermarks.
+
+arXiv preprint arXiv:2611.06100
+, 2026.
+
+[46]
+
+Tianyi Liu, Xiang Xie, and Yupeng Zhang.
+
+zkCNN: Zero knowledge proofs for convolutional neural network
+predictions and accuracy.
+
+In 
+Proceedings of the 2021 ACM SIGSAC Conference on Computer
+and Communications Security (CCS ’21)
+, pages 2968–2985, 2021.
+
+[47]
+
+Chenkai Weng, Kang Yang, Xiang Xie, Jonathan Katz, and Xiao Wang.
+
+Mystique: Efficient conversions for zero-knowledge proofs with
+applications to machine learning.
+
+In 
+30th USENIX Security Symposium (USENIX Security 21)
+, pages
+501–518, 2021.
+
+[48]
+
+Bing-Jyue Chen, Suppakit Waiwitlikhit, Ion Stoica, and Daniel Kang.
+
+ZKML: An optimizing system for ML inference in zero-knowledge
+proofs.
+
+In 
+Proceedings of the Nineteenth European Conference on
+Computer Systems (EuroSys ’24)
+, pages 560–574, 2024.
+
+[49]
+
+Mina Namazi, Alexander Nemecek, and Erman Ayday.
+
+ZKPROV: A zero-knowledge approach to dataset provenance for large
+language models.
+
+arXiv preprint arXiv:2506.20915
+, 2025.
+
+[50]
+
+Tom Sander, Hongyan Chang, Tomáš Souček, Tuan Tran, Valeriu
+Lacatusu, Sylvestre-Alvise Rebuffi, Alexandre Mourachko, Surya Parimi,
+Christophe Ropers, Rashel Moritz, Vanessa Stark, Hady Elsahar, and Pierre
+Fernandez.
+
+TextSeal: A localized LLM watermark for provenance &
+distillation protection.
+
+arXiv preprint arXiv:2605.12456
+, 2026b.
+
+[51]
+
+Hongyan Chang, Hady Elsahar, Tom Sander, Pierre Fernandez, Saeed Mahloujifar,
+Sylvestre-Alvise Rebuffi, Tomáš Souček, Tuan Tran, Valeriu
+Lacatusu, Surya Parimi, Rashel Moritz, Vanessa Stark, and Alexandre
+Mourachko.
+
+Watermark basins: Black-box detection of distilled LLMs.
+
+arXiv preprint arXiv:2610.37266
+, 2026.
+
+[52]
+
+Jiahao Huo, Shuliang Liu, Bin Wang, Junyan Zhang, Yibo Yan, Aiwei Liu, Xuming
+Hu, and Mingxun Zhou.
+
+PMark: Towards robust and distortion-free semantic-level
+watermarking with channel constraints.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2026.
+
+[53]
+
+Zheng Gao, Xiaoyu Li, Zhicheng Bao, Xiaoyan Feng, and Jiaojiao Jiang.
+
+Breaking semantic-aware watermarks via LLM-guided
+coherence-preserving semantic injection.
+
+In 
+Proceedings of the ACM Web Conference 2026 (WWW ’26)
+, pages
+8569–8572, 2026b.
+
+[54]
+
+Zheng Gao, Xiaoyu Li, Xiaoyan Feng, Jiaojiao Jiang, Yang Song, Yulei Sui,
+Zhenchang Xing, and Liming Zhu.
+
+TRACE: A two-channel robust attribution watermark via complementary
+embeddings for LLM-agent trajectories.
+
+arXiv preprint arXiv:2607.08400
+, 2026c.
+
+[55]
+
+Bokang Zeng, Zheng Gao, Xiaoyu Li, Xiaoyan Feng, and Jiaojiao Jiang.
+
+TrajMark: Ownership attribution and segment-level tamper
+localization for coding-agent trajectories.
+
+arXiv preprint arXiv:2609.10416
+, 2026a.
+
+[56]
+
+Feng Xu, Zhenchang Xing, and Yulei Sui.
+
+Dual-channel watermarking for agentic HSE workflows.
+
+In 
+33rd Asia-Pacific Software Engineering Conference (APSEC),
+Tutorials Track
+, 2026.
+
+[57]
+
+Xuandong Zhao, Prabhanjan Vijendra Ananth, Lei Li, and Yu-Xiang Wang.
+
+Provable robust watermarking for AI-generated text.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2024.
+
+[58]
+
+Yangxinyu Xie, Xiang Li, Tanwi Mallick, Weijie J. Su, and Ruixun Zhang.
+
+Debiasing watermarks for large language models via maximal coupling.
+
+Journal of the American Statistical Association
+,
+2025a.
+
+arXiv:2411.11203.
+
+[59]
+
+Zhengmian Hu, Lichang Chen, Xidong Wu, Yihan Wu, Hongyang Zhang, and Heng
+Huang.
+
+Unbiased watermark for large language models.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2024.
+
+[60]
+
+Yihan Wu, Zhengmian Hu, Junfeng Guo, Hongyang Zhang, and Heng Huang.
+
+A resilient and accessible distribution-preserving watermark for
+large language models.
+
+In 
+Proceedings of the 41st International Conference on Machine
+Learning (ICML)
+, 2024a.
+
+[61]
+
+Ruibo Chen, Zhengmian Hu, Donghang Lu, Xuehao Cui, Georgios Milis, Yihan Wu,
+Jian Du, and Heng Huang.
+
+TTMark: Pairwise distortion-free watermarking beyond single-token
+entropy.
+
+arXiv preprint arXiv:2609.36372
+, 2026.
+
+[62]
+
+Haiyun He, Yepeng Liu, Ziqiao Wang, Yongyi Mao, and Yuheng Bu.
+
+Theoretically grounded framework for LLM watermarking: A
+distribution-adaptive approach.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, 2025b.
+
+[63]
+
+Dor Tsur, Carol Long, Claudio Mayrink Verdun, Sajani Vithana, Hsiang Hsu,
+Richard Chen, Haim Permuter, and Flavio Calmon.
+
+HeavyWater and SimplexWater: Distortion-free LLM watermarks for
+low-entropy distributions.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, 2025.
+
+[64]
+
+Haiyun He, Yepeng Liu, Zhuoer Shen, Ziqiao Wang, Yongyi Mao, and Yuheng Bu.
+
+Fundamental limits of statistical watermarking for LLMs with fixed
+and optimizable common randomness.
+
+arXiv preprint arXiv:2611.19305
+, 2026b.
+
+[65]
+
+Baihe Huang, Hanlin Zhu, Banghua Zhu, Kannan Ramchandran, Michael I. Jordan,
+Jason D. Lee, and Jiantao Jiao.
+
+Towards optimal statistical watermarking.
+
+arXiv preprint arXiv:2312.07930
+, 2023.
+
+[66]
+
+Dara Bahri and John Wieting.
+
+Improving detection of watermarked language models.
+
+Transactions on Machine Learning Research
+, 2026.
+
+[67]
+
+Xiang Li, Feng Ruan, Huiyuan Wang, Qi Long, and Weijie J. Su.
+
+Robust detection of watermarks for large language models under human
+edits.
+
+Journal of the Royal Statistical Society: Series B (Statistical
+Methodology)
+, 2025c.
+
+arXiv:2411.13868.
+
+[68]
+
+Yangxinyu Xie, Xuyang Chen, Zhimei Ren, and Weijie J. Su.
+
+Watermark in the classroom: A conformal framework for adaptive AI
+usage detection.
+
+arXiv preprint arXiv:2507.23113
+, 2025b.
+
+[69]
+
+Yihan Wu, Ruibo Chen, Zhengmian Hu, Yanshuo Chen, Junfeng Guo, Hongyang Zhang,
+and Heng Huang.
+
+Distortion-free watermarks are not truly distortion-free under
+watermark key collisions.
+
+arXiv preprint arXiv:2406.02603
+, 2024b.
+
+[70]
+
+T. Tony Cai, Xiang Li, Qi Long, Weijie J. Su, and Garrett G. Wen.
+
+Optimal detection for language watermarks with pseudorandom
+collision.
+
+arXiv preprint arXiv:2510.22007
+, 2025.
+
+[71]
+
+Noah Golowich and Ankur Moitra.
+
+Edit distance robust watermarks via indexing pseudorandom codes.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, volume 37, 2024.
+
+[72]
+
+Peter J. Huber.
+
+A robust version of the probability ratio test.
+
+The Annals of Mathematical Statistics
+, 36(6):1753–1758, 1965.
+
+[73]
+
+Long Ouyang, Jeff Wu, Xu Jiang, Diogo Almeida, Carroll L. Wainwright, Pamela
+Mishkin, Chong Zhang, Sandhini Agarwal, Katarina Slama, Alex Ray, John
+Schulman, Jacob Hilton, Fraser Kelton, Luke Miller, Maddie Simens, Amanda
+Askell, Peter Welinder, Paul Christiano, Jan Leike, and Ryan Lowe.
+
+Training language models to follow instructions with human feedback.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, volume 35, pages 27730–27744, 2022.
+
+[74]
+
+Rafael Rafailov, Archit Sharma, Eric Mitchell, Christopher D. Manning, Stefano
+Ermon, and Chelsea Finn.
+
+Direct preference optimization: Your language model is secretly a
+reward model.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, volume 36, 2023.
+
+[75]
+
+Zhihong Shao, Peiyi Wang, Qihao Zhu, Runxin Xu, Junxiao Song, Mingchuan Zhang,
+Y. K. Li, Y. Wu, and Daya Guo.
+
+DeepSeekMath: Pushing the limits of mathematical reasoning in open
+language models.
+
+arXiv preprint arXiv:2402.03300
+, 2024.
+
+[76]
+
+Apurv Verma, NhatHai Phan, and Shubhendu Trivedi.
+
+Watermarking degrades alignment in language models: Analysis and
+mitigation.
+
+Transactions on Machine Learning Research
+, 2026.
+
+[77]
+
+Yepeng Liu and Yuheng Bu.
+
+Adaptive text watermark for large language models.
+
+In 
+Proceedings of the 41st International Conference on Machine
+Learning (ICML)
+, 2024.
+
+[78]
+
+Nghia T. Le, Alan Ritter, and Kartik Goyal.
+
+Semantic differentiation for tackling challenges in watermarking
+low-entropy constrained generation outputs.
+
+In 
+Conference on Language Modeling (COLM)
+, 2026.
+
+[79]
+
+Ziming Zhang, Li Li, Guorui Feng, Hanzhou Wu, and Xinpeng Zhang.
+
+R-CoT: A reasoning-layer watermark via redundant chain-of-thought
+in large language models.
+
+arXiv preprint arXiv:2604.25247
+, 2026.
+
+[80]
+
+Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean
+Wang, Lu Wang, and Weizhu Chen.
+
+LoRA: Low-rank adaptation of large language models.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2022.
+
+[81]
+
+Tri Dao, Dan Fu, Stefano Ermon, Atri Rudra, and Christopher Ré.
+
+FlashAttention: Fast and memory-efficient exact attention with
+IO-awareness.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, volume 35, pages 16344–16359, 2022.
+
+[82]
+
+Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu,
+Joseph E. Gonzalez, Hao Zhang, and Ion Stoica.
+
+Efficient memory management for large language model serving with
+PagedAttention.
+
+In 
+Proceedings of the 29th Symposium on Operating Systems
+Principles (SOSP)
+, pages 611–626, 2023.
+
+[83]
+
+Leyi Pan, Aiwei Liu, Zhiwei He, Zitian Gao, Xuandong Zhao, Yijian Lu, Binglin
+Zhou, Shuliang Liu, Xuming Hu, Lijie Wen, Irwin King, and Philip S. Yu.
+
+MarkLLM: An open-source toolkit for LLM watermarking.
+
+In 
+Proceedings of the 2024 Conference on Empirical Methods in
+Natural Language Processing: System Demonstrations (EMNLP)
+, 2024.
+
+[84]
+
+Zhengmian Hu and Heng Huang.
+
+Inevitable trade-off between watermark strength and speculative
+sampling efficiency for language models.
+
+arXiv preprint arXiv:2410.20418
+, 2024.
+
+[85]
+
+Torben Pryds Pedersen.
+
+Non-interactive and information-theoretic secure verifiable secret
+sharing.
+
+In 
+Advances in Cryptology – CRYPTO ’91
+, volume 576 of
+
+Lecture Notes in Computer Science
+, pages 129–140. Springer, 1991.
+
+[86]
+
+Silvio Micali, Michael Rabin, and Salil Vadhan.
+
+Verifiable random functions.
+
+In 
+40th Annual Symposium on Foundations of Computer Science
+(FOCS)
+, pages 120–130. IEEE, 1999.
+
+[87]
+
+Eli Ben-Sasson, Alessandro Chiesa, Eran Tromer, and Madars Virza.
+
+Succinct non-interactive zero knowledge for a von neumann
+architecture.
+
+In 
+23rd USENIX Security Symposium (USENIX Security 14)
+, pages
+781–796, 2014.
+
+[88]
+
+Benedikt Bünz, Jonathan Bootle, Dan Boneh, Andrew Poelstra, Pieter Wuille,
+and Greg Maxwell.
+
+Bulletproofs: Short proofs for confidential transactions and more.
+
+In 
+IEEE Symposium on Security and Privacy (SP)
+, pages
+315–334, 2018.
+
+[89]
+
+Eli Ben-Sasson, Iddo Bentov, Yinon Horesh, and Michael Riabzev.
+
+Scalable, transparent, and post-quantum secure computational
+integrity.
+
+IACR Cryptology ePrint Archive, Paper 2018/046, 2018.
+
+[90]
+
+Srinath Setty.
+
+Spartan: Efficient and general-purpose zkSNARKs without trusted
+setup.
+
+In 
+Advances in Cryptology – CRYPTO 2020
+, volume 12172 of
+
+Lecture Notes in Computer Science
+, pages 704–737. Springer, 2020.
+
+[91]
+
+Sean Bowe, Jack Grigg, and Daira Hopwood.
+
+Recursive proof composition without a trusted setup.
+
+IACR Cryptology ePrint Archive, Paper 2019/1021, 2019.
+
+[92]
+
+Matteo Campanelli, Dario Fiore, and Anaïs Querol.
+
+LegoSNARK: Modular design and composition of succinct
+zero-knowledge proofs.
+
+In 
+Proceedings of the 2019 ACM SIGSAC Conference on Computer
+and Communications Security (CCS ’19)
+, pages 2075–2092, 2019.
+
+[93]
+
+Ariel Gabizon and Zachary J. Williamson.
+
+plookup: A simplified polynomial protocol for lookup tables.
+
+IACR Cryptology ePrint Archive, Paper 2020/315, 2020.
+
+[94]
+
+Srinath Setty, Justin Thaler, and Riad S. Wahby.
+
+Unlocking the lookup singularity with Lasso.
+
+In 
+Advances in Cryptology – EUROCRYPT 2024
+, volume 14656 of
+
+Lecture Notes in Computer Science
+, pages 180–209. Springer, 2024.
+
+[95]
+
+Martin Albrecht, Lorenzo Grassi, Christian Rechberger, Arnab Roy, and Tyge
+Tiessen.
+
+MiMC: Efficient encryption and cryptographic hashing with minimal
+multiplicative complexity.
+
+In 
+Advances in Cryptology – ASIACRYPT 2016
+, volume 10031 of
+
+Lecture Notes in Computer Science
+, pages 191–219. Springer, 2016.
+
+[96]
+
+Lorenzo Grassi, Dmitry Khovratovich, Christian Rechberger, Arnab Roy, and
+Markus Schofnegger.
+
+Poseidon: A new hash function for zero-knowledge proof systems.
+
+In 
+30th USENIX Security Symposium (USENIX Security 21)
+, pages
+519–535, 2021.
+
+[97]
+
+Haochen Sun, Tonghe Bai, Jason Li, and Hongyang Zhang.
+
+zkDL: Efficient zero-knowledge proofs of deep learning training.
+
+IEEE Transactions on Information Forensics and Security
+,
+2024b.
+
+arXiv:2307.16273.
+
+[98]
+
+Chenchen Gu, Xiang Lisa Li, Percy Liang, and Tatsunori Hashimoto.
+
+On the learnability of watermarks for language models.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2024.
+
+[99]
+
+Tom Sander, Pierre Fernandez, Alain Durmus, Matthijs Douze, and Teddy Furon.
+
+Watermarking makes language models radioactive.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, volume 37, 2024.
+
+[100]
+
+Shayleen Reynolds, Hengzhi He, Dung Daniel T. Ngo, Saheed Obitayo, Niccolò
+Dalmasso, Guang Cheng, Vamsi K. Potluru, and Manuela Veloso.
+
+Breaking distortion-free watermarks in large language models.
+
+arXiv preprint arXiv:2502.18608
+, 2025.
+
+[101]
+
+Aiwei Liu, Leyi Pan, Xuming Hu, Shiao Meng, and Lijie Wen.
+
+A semantic invariant robust watermark for large language models.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2024.
+
+[102]
+
+Eva Giboulot and Teddy Furon.
+
+WaterMax: Breaking the LLM watermark
+detectability-robustness-quality trade-off.
+
+arXiv preprint arXiv:2403.04808
+, 2024.
+
+[103]
+
+Zheng Gao, Xiaoyu Li, Zhicheng Bao, and Jiaojiao Jiang.
+
+Rethinking visual provenance: Detection and watermarking across
+direct visual generation and LLM-driven code rendering.
+
+arXiv preprint arXiv:2610.08137
+, 2026d.
+
+[104]
+
+Rui Bao, Zheng Gao, Xiaoyu Li, Xiaoyan Feng, Yang Song, and Jiaojiao Jiang.
+
+SHIFT: Stochastic hidden-trajectory deflection for removing
+diffusion-based watermark.
+
+In 
+NeurIPS 2026 Workshop on AI for Stochastic Dynamics
+(STODY)
+, 2026a.
+
+[105]
+
+Rui Bao, Zheng Gao, Xiaoyu Li, Xiaoyan Feng, Yang Song, and Jiaojiao Jiang.
+
+DRIFT: Removing diffusion watermarks by deflecting the generative
+trajectory.
+
+arXiv preprint arXiv:2609.08213
+, 2026b.
+
+[106]
+
+Zheng Gao, Yifan Yang, Xiaoyu Li, Xiaoyan Feng, Haoran Fan, Yang Song, and
+Jiaojiao Jiang.
+
+SLICE: Semantic latent injection via compartmentalized embedding
+for image watermarking.
+
+In 
+Proceedings of the British Machine Vision Conference
+(BMVC)
+, 2026e.
+
+[107]
+
+Bokang Zeng, Zheng Gao, Xiaoyu Li, Xiaoyan Feng, and Jiaojiao Jiang.
+
+LAVA: Layered audio-visual anti-tampering watermarking for robust
+deepfake detection and localization.
+
+In 
+Proceedings of the 34th ACM International Conference on
+Multimedia (ACM MM)
+, 2026b.
+
+[108]
+
+Yizhou Zhao, Xiang Li, Peter Song, Qi Long, and Weijie Su.
+
+Robust spectral watermark for synthetic tabular data.
+
+arXiv preprint arXiv:2511.21600
+, 2025b.
+
+Appendix
+
+The appendix is organized in reader-first order from master notation, planar proof dependencies, and baseline quotient derivations to complete mathematical proofs, production BN254 circuit and TorchScript algorithms, multi-scale 
+–
+ empirical matrices, extended security and cryptographic related work, and formalized open problems. Table 
+4
+ provides a section-by-section guide across Appendices 
+A
+–
+G
+, followed by our Reproducibility, Cryptographic Verification, and Compute Statement.
+
+Table 4: 
+Reader’s guide to the appendix.
+
+Section
+
+Topic
+
+Contents
+
+Appendix 
+A
+
+Notation, Proof DAG & Table 
+1
+ Derivations
+
+Four-stage planar proof-dependency DAG (Figure 
+6
+), master bijective notation (Table 
+5
+), algebraic derivations of all seven Table 
+1
+ mechanisms (Section 
+A.2
+), and numerical BN254 trace wa

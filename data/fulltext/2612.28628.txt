@@ -1,0 +1,4097 @@
+TRACE: Temporal Relevance Attribution for Clinical Explanations
+https://arxiv.org/abs/2612.28628
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+TRACE: Temporal Relevance Attribution for Clinical Explanations
+
+He-Kai Cheng
+
+Affiliation: 
+Department of Electrical Engineering
+
+Affiliation: 
+National Taiwan University
+
+Email: 
+b12901170@ntu.edu.tw
+
+  
+
+Joyce Tzu-Yu Liu
+
+Affiliation: 
+Department of Electrical Engineering
+
+Affiliation: 
+National Taiwan University
+
+Email: 
+joyliu@ntu.edu.tw
+
+Abstract
+
+Irregularly sampled multivariate clinical time series are central to intensive care unit (ICU) risk prediction, yet deployable models must be both highly accurate and faithfully interpretable. Practitioners currently face a sharp trade-off: inherently interpretable architectures often rely on heuristic attention mechanisms without strict faithfulness guarantees, while rigorous post-hoc methods such as Integrated Gradients incur prohibitive computational costs. We introduce Temporal Relevance Attribution for Clinical Explanations (TRACE), a framework that resolves this tension through architecture-attribution co-design, achieving top predictive performance together with single-pass, mathematically exact attribution. TRACE structurally reduces to an affine map for any fixed input, enabling a single backward pass to exactly decompose the prediction logit into signed per-variable, per-timestep contributions with a completeness gap at floating-point round-off; its temporal coefficients are unique, with no reference input or linearization rule to choose. On PhysioNet-2012, PhysioNet-2019, and MIMIC-III, TRACE achieves the best AUROC and AUPRC among interpretable models and the highest AUPRC of all baselines. Under a graded remove-and-retrain evaluation (gROAR) that sweeps retention budgets with trend and equivalence testing, TRACE is the only interpretable model whose ranking beats a random mask at every budget, and perturbation tests without retraining confirm its ranking. Its top-
+ degradation is comparable to that of Integrated Gradients, yet it runs 49–78
+ faster and preserves machine-precision faithfulness, with a mean relative completeness gap below 
+ in double precision. Together, these results show that predictive accuracy, attribution faithfulness, and computational efficiency need not be traded off in clinical time-series modeling.
+
+1 
+Introduction
+
+Intensive care units (ICUs) produce continuous, high-frequency streams of
+physiological measurements that clinicians must integrate, under time pressure,
+into decisions with life-or-death consequences. Predicting adverse outcomes such
+as in-hospital mortality or the early onset of sepsis from these streams is of
+direct clinical value 
+(
+Rajkomar et al., 2018
+; 
+Komorowski et al., 2018
+; 
+Moor et al., 2021
+; 
+Sendak et al., 2020
+)
+, and a series of public ICU benchmarks has
+standardized its study 
+(
+Silva et al., 2012
+; 
+Reyna et al., 2019
+; 
+Johnson et al., 2016
+; 
+Harutyunyan et al., 2019
+)
+.
+Because deterioration usually manifests as a diffuse pattern across many
+weakly informative variables and time points, a risk score is actionable only if
+clinicians can identify 
+which
+ observations drive it and in 
+which
+direction
+.
+
+Modeling these signals is challenging for two reasons. Clinical time series are
+
+irregularly sampled
+, variables are measured at different,
+condition-dependent rates, so the data do not form a regular tensor. They are
+also 
+missing-not-at-random
+, an absent laboratory value is not a normal
+one, and the decision to measure carries information. GRU-D first showed that
+modeling elapsed time and informative missingness explicitly is essential
+
+(
+Che et al., 2018
+)
+, and much subsequent work has treated irregularity as
+a first-class modeling target 
+(
+Cao et al., 2018
+; 
+Shukla and Marlin, 2019
+; 
+Shukla and Marlin, 2021
+; 
+Rubanova et al., 2019
+; 
+Sun et al., 2026
+)
+.
+
+Transparency is an equally important requirement. Predictions in high-stakes
+clinical settings must be inspectable and challengeable, and several authors
+have argued that such decisions should favor models that are interpretable by
+design rather than relying on post-hoc explanations 
+(
+Rudin, 2019
+; 
+Caruana et al., 2015
+)
+. Clinicians need explanations they can act on 
+(
+Tonekaboni et al., 2019
+)
+. We ask for one that
+is 
+signed
+ (which direction an observation pushes the risk),
+
+deterministic
+ (free of sampling and discretization variance), and 
+inexpensive
+ enough for
+bedside use; few existing methods satisfy all
+three.
+
+Existing approaches address only subsets of these requirements. Attention-based
+interpretable models are inexpensive, but the attention weights themselves are
+non-negative and carry no direction 
+(
+Guo et al., 2019
+)
+, and their
+faithfulness is debated 
+(
+Jain and Wallace, 2019
+; 
+Wiegreffe and Pinter, 2019
+)
+;
+RETAIN obtains signed contributions by keeping its prediction linear in the
+input embeddings 
+(
+Choi et al., 2016
+)
+, at a cost in capacity
+(Table 
+1
+). Post-hoc methods are signed, but Integrated
+Gradients and SHAP need many forward passes for path integration or sampling
+
+(
+Sundararajan et al., 2017
+; 
+Lundberg and Lee, 2017
+)
+, DeepLIFT is single-pass
+yet relies on a reference input 
+(
+Shrikumar et al., 2017
+)
+, and such attributions can be
+fragile to perturbations and to the evaluation protocol
+
+(
+Ghorbani et al., 2019
+; 
+Adebayo et al., 2018
+; 
+Hooker et al., 2019
+)
+. Interpretable-by-construction networks such as SENN and
+B-cos 
+(
+Alvarez Melis and Jaakkola, 2018
+; 
+Böhle et al., 2022
+)
+ are signed and inexpensive, but
+their linear coefficients are input-dependent outputs of the network itself,
+and neither addresses irregular sampling (Appendix 
+L.3
+).
+
+We present TRACE (Temporal Relevance Attribution for Clinical Explanations), a
+clinical time-series framework co-designed for prediction and attribution. The
+design principle is deliberately minimal. Identify the few mechanisms that make
+exact credit assignment ill-posed, and replace only those. TRACE therefore keeps
+a high-capacity front end for irregular multivariate data (decay-aware
+imputation, per-variable encoding, and a learnable inter-variable graph) and
+replaces only the temporal core with a softmax-free retentive encoder
+
+(
+Sun et al., 2023
+)
+, whose input-independent causal weighting makes the
+contribution of any past state to a future output a single closed-form
+coefficient (Section 
+3.3
+). For any fixed input, TRACE thus reduces
+to an affine map whose logit decomposes exactly into signed per-variable,
+per-timestep contributions in a single backward pass. To our knowledge, TRACE is the first model for irregular clinical time series that offers an attribution that is signed, single-pass and exact at this level of predictive power.
+
+Our contributions are threefold:
+
+•
+
+First exact attribution at top accuracy.
+ We need one backward pass to decompose each prediction logit exactly into signed per-variable, per-timestep contributions, with a completeness gap at round-off (Table 
+2
+). We achieve it without sacrificing predictive power. TRACE has the best AUROC and AUPRC among interpretable models and the highest AUPRC of all baselines on three ICU benchmarks (Table 
+1
+).
+
+•
+
+An architecture built for exactness.
+ We design the architecture so that the decomposition is exact by construction rather than by a post-hoc rule. Softmax-free retention mixes time steps without a pointwise nonlinearity, which makes its temporal coefficients reference-free and unique (Proposition 
+1
+). We verify the design on trained models. Gradient
+Input and Integrated Gradients leave a completeness gap on the same checkpoints (Table 
+2
+), and an exact frozen-gate decomposition of a GRU changes with the linearization rule, whereas TRACE’s ranking does not (Appendix 
+J
+).
+
+•
+
+A validated faithfulness test.
+ We show that the single-budget test of prior work fails. At a 50% budget, its Top-50 arm cannot separate rankings and its Bottom-50 arm drives variables extinct. To better evaluate attribution rankings, we propose graded ROAR (gROAR), which scores every ranking against a random mask at each budget. We further validate the test with a mask-preserving control and with perturbation tests without retraining (Section 
+4.4
+, Appendices 
+G
+ and 
+H
+).
+
+2 
+Related Work
+
+We summarize the four threads TRACE builds on; a fuller discussion of each is
+given in Appendix 
+L
+.
+
+Irregular clinical time series.
+
+GRU-D established that elapsed-time decay and missingness masks are essential
+for ICU prediction 
+(
+Che et al., 2018
+)
+; later work pursued learned
+imputation 
+(
+Cao et al., 2018
+)
+, interpolation and multi-time attention
+
+(
+Shukla and Marlin, 2019
+; 
+Shukla and Marlin, 2021
+)
+, and continuous-time dynamics
+
+(
+Rubanova et al., 2019
+; 
+Kidger et al., 2020
+)
+. TRACE adopts GRU-D’s decay-aware
+imputation but factors it out as a standalone input-linear step whose
+coefficients depend only on elapsed time, so that for a fixed observation
+pattern the map from observed to imputed inputs is linear and does not entangle
+the attribution path.
+
+Relational and Transformer models.
+
+Graph-based models learn dependencies among physiological variables
+
+(
+Zhang et al., 2021
+; 
+Piao et al., 2025
+)
+; GARLIC 
+(
+Wang et al., 2026
+)
+ combines
+graph message passing with sequential attention, but its explanations are
+unsigned attention weights. Transformers adapted to time series
+
+(
+Nie et al., 2022
+; 
+Liu et al., 2024
+)
+ require an
+imputation or binning front-end for irregular data; we equip our transformer baselines with the same
+decay imputation for a paired comparison. TRACE keeps GARLIC’s relational
+front-end and replaces only its temporal core.
+
+Interpretability of clinical sequence models.
+
+Intrinsically interpretable predictors expose attention-style importances
+
+(
+Choi et al., 2016
+; 
+Guo et al., 2019
+)
+ whose faithfulness remains debated
+
+(
+Jain and Wallace, 2019
+; 
+Wiegreffe and Pinter, 2019
+)
+. Post-hoc methods such as Integrated Gradients and SHAP 
+(
+Sundararajan et al., 2017
+; 
+Lundberg and Lee, 2017
+)
+ and sequence-specific explainers
+
+(
+Tonekaboni et al., 2020
+; 
+Crabbé and van der Schaar, 2021
+; 
+Bento et al., 2021
+)
+
+rely on path integration, perturbation, or sampling, whose cost grows with
+sequence length, whereas DeepLIFT 
+(
+Shrikumar et al., 2017
+)
+ is single-pass
+but relies on a reference input, and FullGrad 
+(
+Srinivas and Fleuret, 2019
+; 
+Wang et al., 2024
+)
+ establishes a complete decomposition for ReLU networks, a class that excludes attention and gated models; their rankings can be fragile and
+protocol-dependent 
+(
+Ghorbani et al., 2019
+; 
+Adebayo et al., 2018
+; 
+Hooker et al., 2019
+)
+; attention-LRP rules
+
+(
+Chefer et al., 2021
+)
+ conserve relevance once
+attention is frozen 
+(
+Ali et al., 2022
+)
+. Interpretable-by-construction networks such as SENN and
+B-cos 
+(
+Alvarez Melis and Jaakkola, 2018
+; 
+Böhle et al., 2022
+)
+ obtain a local linear summary through
+input-dependent coefficients; TRACE instead fixes its temporal coefficients by
+architecture and confines the remaining input dependence to attention scores
+frozen at evaluation, so that the temporal coefficients are closed-form and
+need no reference point (Proposition 
+1
+).
+
+Linear state-space and retentive models.
+
+S4, Mamba, and RetNet 
+(
+Gu et al., 2021
+; 
+Gu and Dao, 2023
+; 
+Sun et al., 2023
+)
+
+replace gated recurrence with structured linear mixing. S4 uses
+input-independent temporal coefficients and RetNet an input-independent causal decay, whereas Mamba’s selectivity
+re-introduces input-dependent transition matrices, so that even when frozen
+the temporal coefficients are products of 
+ input-dependent factors rather than
+a single closed-form scalar. TRACE therefore adopts RetNet’s input-independent causal
+weighting; to our knowledge this interpretability property of the RetNet family
+has not been exploited. More broadly, the co-design principle is to diagnose
+which mechanisms make exact credit assignment ill-posed (here, the gated nonlinear recurrence along time) and to replace
+only those; the diagnosis is not specific to retention or to healthcare.
+
+3 
+Methods
+
+3.1 
+Problem Setup and Notation
+
+We consider binary outcome prediction, such as in-hospital mortality or early
+sepsis, from irregularly sampled, multivariate ICU time series. For each patient,
+we observe a time series 
+ over 
+ clinical variables
+and 
+ (binned) time steps, together with a binary observation mask
+
+, where 
+ if variable 
+ is observed at time
+
+, the corresponding observation timestamps, and a binary outcome label
+
+. Our objectives are twofold: (i) estimate the outcome probability
+
+ through a scalar logit 
+, and
+(ii) produce an attribution matrix 
+ that
+
+exactly
+ reconstructs the logit,
+
+, where each 
+ is the signed contribution
+of variable 
+ at time 
+ (Appendix 
+A.2
+). Throughout,
+we use 
+ to denote the per-variable embedding dimension, 
+ the temporal
+hidden dimension, 
+ the sliding-window length, and 
+ the number of retention
+layers.
+
+3.2 
+TRACE Architecture
+
+Figure 1
+: 
+TRACE prediction and attribution.
+(a) Seven stages map irregular inputs, observation masks, and elapsed times to
+the logit 
+ and probability 
+. Colored rows identify variables;
+the dashed decoder branch supplies reconstruction supervision outside the
+prediction path. Time-lag, signal, and temporal attention retain softmax.
+(b) Each retention block contains pre-LayerNorm, multi-head softmax-free
+mixing, GroupNorm, an output projection, and a residual GELU FFN; a final
+LayerNorm follows the 
+ blocks; 
+ is the input-independent causal
+weighting (Appendix 
+A.1
+).
+(c) With attention and retention maps cached, one reverse sweep through
+stages 7–2 ends at the imputed input 
+, yielding signed contributions
+
+, which are then passed on to the measurements (Section 
+3.3
+). The independently accumulated affine terms complete
+
+.
+
+TRACE retains the strong irregular time-series feature extractor of recent graph-attention
+ICU models while replacing the component that prevents a unique exact attribution.
+Figure 
+1
+ provides an overview of the architecture; full equations are in
+Appendix 
+A.1
+. The architecture comprises seven stages:
+(1) input-linear decay imputation;
+(2) per-variable encoders;
+(3) per-variable time-lag attention for local temporal patterns;
+(4) linear graph message passing via a learnable adjacency matrix 
+;
+(5) cross-variable signal attention that fuses 
+ channels into one vector per position;
+(6) stacked multi-head softmax-free retention layers with input-independent
+causal weighting, GroupNorm, and residual FFN;
+(7) temporal attention pooling followed by a classifier.
+
+TRACE is intentionally modular. The decay imputation follows GRU-D’s
+input-decay principle 
+(
+Che et al., 2018
+)
+, factored into a standalone
+input-linear step (Appendix 
+L.1
+); the learnable variable
+graph follows Raindrop 
+(
+Zhang et al., 2021
+)
+; and the relational front end as
+a whole (stages 1–5) is inherited from GARLIC 
+(
+Wang et al., 2026
+)
+.
+TRACE departs from GARLIC at the temporal core. The GRU is replaced by
+stacked 
+softmax-free
+ retention adapted from RetNet
+
+(
+Sun et al., 2023
+)
+ (stage 6), with GroupNorm taking over the stabilizing
+role of the softmax. Section 
+3.3
+ explains why this single
+replacement is what makes the temporal part of the exact attribution unique. Empirically it costs no
+accuracy: TRACE exceeds GARLIC on all six dataset
+metric cells (Table 
+1
+) while upgrading its attention-weight
+explanations to an exact, signed decomposition of the logit.
+
+3.3 
+Exact Attribution Via One-Pass Decomposition
+
+For every prediction we seek signed, logit-scale contributions 
+ for each
+variable 
+ and time 
+ satisfying
+
+(1)
+
+Here, 
+ collects the network’s additive constants (layer
+biases, positional encodings, mask-path terms, and normalization intercepts), and the whole decomposition is computed in a
+single backward pass.
+
+Once a forward pass is complete, all intermediate activations and dynamic
+coefficients, including attention weights and retention maps, are fixed at
+their operating-point values. The linearization tools themselves are classical 
+(
+Shrikumar et al., 2017
+; 
+Srinivas and Fleuret, 2019
+)
+; what is new is the architectural choice that makes them compose to an exact decomposition end-to-end with reference-free temporal coefficients, and the falsifiable protocol that verifies it. We construct an equivalent local linear representation of the network by
+treating each attention or retention map as a fixed linear operator and
+replacing each elementwise nonlinearity 
+ by its effective slope
+
+(
+Shrikumar et al., 2017
+; 
+Ancona et al., 2017
+)
+,
+
+(2)
+
+Unlike the ordinary derivative, which defines only a tangent approximation, this representation reproduces the activation exactly at the operating point. The primary obstacle in standard sequence
+models is the 
+temporal mixing
+. Consider a GRU, which updates its state as
+
+. Even with the gates frozen, a measurement at step 
+ reaches step 
+ through a product of 
+ factors, each containing a 
+. Each of them has to be linearized, and the result depends on the reference point chosen for that linearization. A GRU can therefore be decomposed completely, but not uniquely (Proposition 
+1
+, Appendix 
+J
+).
+
+TRACE constructs its temporal core so that the backward computation is a sequence of fixed linear operations. Throughout, 
+ with a subscript denotes the effective gradient of the logit 
+ with respect to the intermediate quantity indicated by the subscript. Retention mixes time steps as
+
+, in which 
+ is
+the retention coefficient from time step 
+ to time step 
+ and 
+ is
+the value representation of time step 
+ for head 
+
+(Appendix 
+A.1
+). Once the retention coefficients have been evaluated, the corresponding backward
+operation is a single matrix transpose:
+
+(3)
+
+Because the causal weighting
+
+ is input-independent and no gate multiplies the value stream, the
+coefficient of step 
+ is a single closed-form scalar.
+The graph operator is likewise linear, and its backward operation is the transposed adjacency (Appendix 
+A.1
+). Chaining these frozen operators from the classifier back
+to the imputed input (stages 7
+2) yields the effective gradients
+
+ and the signed contributions 
+ (positive =
+risk-increasing, negative = protective) at a computational cost of the same
+order as a forward evaluation (Appendix 
+B
+). The imputation step is linear for a fixed observation pattern, so the same sweep passes through it and assigns the credit of every imputed entry to the measurements it was computed from. Each variable’s total credit and the completeness identity stay unchanged. All experiments report this measurement-level credit. The full per-layer derivation is in
+Appendix 
+A.2
+.
+
+TRACE does 
+not
+ remove every nonlinearity. The three attention blocks
+(time-lag, signal, temporal) keep their softmax; at attribution time their
+weights are treated as constants and only the value path is attributed, as in
+conservative attention propagation 
+(
+Ali et al., 2022
+)
+; 
+why
+ the attention weights take their
+values is not itself attributed. Perturbation tests on the trained model show that the value path carries the decision (Appendix 
+H
+). What TRACE
+removes is the obstruction in the temporal core. The retention mixing has no pointwise nonlinearity between time steps. The contribution of step 
+ to step 
+ is the single scalar 
+, so no reference has to be chosen for it. The rescale identity of Eq. (
+2
+) is needed only for the pointwise activations inside each layer. For a fixed input the network is therefore an affine function of 
+. The decomposition is exact, and its temporal coefficients are unique (Proposition 
+1
+).
+
+Completeness is tested as a 
+falsifiable
+ identity: the constant
+
+ is accumulated independently by propagating every additive
+term of the frozen network (layer biases, positional encodings, normalization
+intercepts) through the same frozen operators, so a bug in any single operator
+produces a visible gap between the two sides of
+Eq. (
+1
+). An approximation that drops part of the computation
+would likewise manifest as a nonzero completeness gap between the two sides of
+the equation (Appendix 
+A.2
+).
+In practice, on held-out test samples TRACE yields a relative completeness gap at
+single-precision round-off (
+ on P12 and 
+ on P19,
+Table 
+2
+) that falls below 
+ when the same
+computation is run in double precision, i.e., within machine precision: the
+residual scales with machine epsilon, not with any approximation term,
+confirming that the decomposition is numerically exact. An approximation term,
+such as the Riemann discretization error of Integrated Gradients, is
+precision-independent and would remain at its 
+ level in double
+precision.
+
+3.4 
+Training Procedure
+
+TRACE is trained with a three-term objective
+
+(4)
+
+where 
+ is the binary cross-entropy on the outcome
+label, 
+ is the masked reconstruction MSE from the
+message-passing branch (its weight fixed to 
+), and the 
+ penalty on
+the learnable adjacency 
+ encourages a sparse, interpretable variable
+graph. The reconstruction/graph and classification pathways are optimized by an
+alternating optimization schedule with separate Adam parameter groups; the
+warm-up and early-stopping schedule are detailed in
+Appendix 
+D
+.
+
+4 
+Experiments
+
+4.1 
+Setup
+
+We evaluate on three public ICU benchmarks: PhysioNet-2012 (P12, in-hospital
+mortality) 
+(
+Silva et al., 2012
+)
+, PhysioNet-2019 (P19, sepsis)
+
+(
+Reyna et al., 2019
+)
+, and MIMIC-III (ICU cohort, in-hospital
+mortality) 
+(
+Johnson et al., 2016
+)
+. The data are
+divided once into a stratified 80/10/10 train/validation/test split that is
+fixed and shared across every method; only the training seed varies, and each
+model is trained with five different seeds (Appendix 
+D
+).
+We compare against nine baseline
+models spanning several families: models for irregular series (GRU-D
+
+(
+Che et al., 2018
+)
+, Raindrop 
+(
+Zhang et al., 2021
+)
+, mTAND
+
+(
+Shukla and Marlin, 2021
+)
+, and MTSFormer 
+(
+Zheng et al., 2024
+)
+), regular-series transformers with a decay
+front-end (PatchTST 
+(
+Nie et al., 2022
+)
+ and iTransformer
+
+(
+Liu et al., 2024
+)
+), and intrinsically interpretable models (IMV-LSTM
+
+(
+Guo et al., 2019
+)
+, RETAIN 
+(
+Choi et al., 2016
+)
+, and GARLIC
+
+(
+Wang et al., 2026
+)
+). Reproduction details and selected
+configurations are in Appendix 
+F
+. We report
+AUROC and AUPRC, given the strong positive-class
+imbalance; all values are 5-seed mean 
+ sample standard deviation. Attribution timings are measured on a single NVIDIA RTX 5090 (Appendix 
+E
+).
+
+4.2 
+Prediction
+
+Table 
+1
+ demonstrates that TRACE achieves the strongest
+predictive performance overall. We achieve the highest AUPRC on all three datasets and the highest AUROC on P19 and MIMIC-III, while being the 
+only
+ model in the comparison that
+combines this with an exact, complete attribution. Against the strongest interpretable baseline, TRACE improves AUPRC by 5.1 percentage points on P12, 1.2 points on P19, and 2.3 points on MIMIC-III. All models, baselines included, are tuned on the same split (Appendix 
+F
+). Ablations and hyperparameter sensitivity are in Appendices 
+D
+ and 
+M
+.
+
+Table 1
+: 
+Predictive performance on the three ICU benchmarks. Values are the mean 
+ sample standard deviation over five random seeds. The best result in each column is shown in bold.
+
+P12
+
+P19
+
+MIMIC-III
+
+Models
+
+AUROC
+
+AUPRC
+
+AUROC
+
+AUPRC
+
+AUROC
+
+AUPRC
+
+GRU-D
+
+86.36 
+ 0.22
+
+56.21 
+ 0.57
+
+89.46 
+ 0.31
+
+54.75 
+ 1.16
+
+90.09 
+ 0.29
+
+65.77 
+ 0.50
+
+mTAND
+
+87.33 
+ 0.39
+
+58.28 
+ 1.62
+
+83.97 
+ 0.56
+
+35.75 
+ 1.26
+
+90.03 
+ 0.23
+
+66.14 
+ 0.66
+
+RAINDROP
+
+83.43 
+ 0.80
+
+46.91 
+ 2.95
+
+88.05 
+ 1.06
+
+51.33 
+ 2.33
+
+89.12 
+ 0.34
+
+62.29 
+ 1.24
+
+MTSFormer
+
+85.80 
+ 0.24
+
+56.44 
+ 0.79
+
+90.37 
+ 0.63
+
+57.12 
+ 1.74
+
+90.15 
+ 0.29
+
+64.02 
+ 1.41
+
+PatchTST
+
+86.24 
+ 0.48
+
+56.63 
+ 1.89
+
+86.93 
+ 0.49
+
+47.01 
+ 1.60
+
+89.82 
+ 0.32
+
+65.80 
+ 0.53
+
+iTransformer
+
+86.60 
+ 0.38
+
+57.21 
+ 1.35
+
+87.60 
+ 0.43
+
+50.32 
+ 1.43
+
+90.33 
+ 0.13
+
+67.41 
+ 0.41
+
+IMV-LSTM
+
+80.21 
+ 1.24
+
+43.58 
+ 2.43
+
+88.20 
+ 0.83
+
+48.34 
+ 1.11
+
+86.81 
+ 1.31
+
+58.11 
+ 2.52
+
+RETAIN
+
+83.45 
+ 1.28
+
+48.40 
+ 2.21
+
+86.23 
+ 0.74
+
+45.45 
+ 1.91
+
+88.90 
+ 0.43
+
+62.67 
+ 1.16
+
+GARLIC
+
+84.87 
+ 1.01
+
+53.82 
+ 3.26
+
+91.34 
+ 0.36
+
+57.73 
+ 1.59
+
+90.30 
+ 0.74
+
+65.74 
+ 1.52
+
+TRACE (Ours)
+
+86.83 
+ 0.90
+
+58.87 
+ 1.97
+
+91.54 
+ 0.47
+
+58.93 
+ 2.64
+
+91.02 
+ 0.22
+
+68.08 
+ 0.55
+
+4.3 
+Attribution Fidelity and Efficiency
+
+We compare against Gradient
+Input 
+(
+Shrikumar et al., 2017
+; 
+Ancona et al., 2017
+)
+ and
+Integrated Gradients 
+(
+Sundararajan et al., 2017
+)
+ (IG, 
+ steps). IG is a standard post-hoc method with a completeness guarantee in the continuous-path limit
+
+(
+Sundararajan et al., 2017
+)
+.
+We omit SHAP: kernel-based SHAP is computationally intractable for inputs of
+dimensionality 
+ in our test. The comparison thus spans
+the practical spectrum from fast-but-unfaithful to slow-but-faithful.
+We measure the relative completeness gap:
+
+. For Gradient
+Input and IG, which have no bias term, the target is the logit difference to their baseline.
+In Table 
+2
+, Gradient
+Input leaves a relative gap above 
+, reflecting its lack of any completeness guarantee; IG reduces this to 
+–
+ but requires 
+ forward–backward passes; TRACE’s exact decomposition leaves only floating-point round-off (measured with the independently accumulated bias of Section 
+3.3
+) in a single backward pass, running
+
+–
+ faster than IG.
+
+Table 2: 
+Faithfulness (relative completeness gap, lower is better) and efficiency
+(ms per test sample; speedup vs. IG 
+) on the same TRACE checkpoint.
+Cross-seed mean over 5 seeds.
+
+Dataset
+
+Method
+
+gap
+
+ms/sample
+
+speedup
+
+P12
+
+Gradient
+Input
+
+P12
+
+IG (
+)
+
+P12
+
+TRACE (exact)
+
+P19
+
+Gradient
+Input
+
+P19
+
+IG (
+)
+
+P19
+
+TRACE (exact)
+
+4.4 
+Attribution Faithfulness: Comparison with Intrinsic Baselines
+
+Figure 2
+: 
+gROAR sweeps on P12 and P19. We report the test AUPRC over five seeds after retraining on the top-
+% of observed cells.
+
+We assess attribution faithfulness with 
+graded ROAR
+ (gROAR), which applies the remove-and-retrain protocol of
+
+Hooker et al. (2019)
+ to the observed cells of irregular series: inputs are ranked by attribution magnitude, the top 
+% are retained, a 
+fresh model is retrained
+ on the masked data, and we measure
+the performance retained.
+1
+1
+
+1
+
+Hooker et al. (2019)
+ call the removal variant ROAR and the
+retention variant KAR; gROAR uses retention (Appendix 
+H
+
+explains why) and keeps the ROAR name for the retrain-based family.
+ Rather than judging a single retention budget, as prior interpretable-ICU work does 
+(
+Wang et al., 2026
+)
+, gROAR
+sweeps 
+ and evaluates the sweep with two tests, Page’s 
+
+for a monotone degradation trend and TOST for Top-50/Full equivalence. We compare against the other intrinsically
+interpretable models (IMV-LSTM, RETAIN, GARLIC), each using its own native
+importance. The retraining sweeps are run on P12 and P19; every cell retrains a
+model from scratch, over 
+ runs per dataset across models, budgets,
+rankings, and seeds. This is computationally prohibitive on MIMIC-III’s
+
+-variable, 
+ grid, so MIMIC-III is evaluated on prediction
+(Table 
+1
+) only. We use the full sweep rather than the prior single-point
+Top-/Bottom-
+ protocol, which is confounded by variable extinction (Appendix 
+H
+).
+Figure 
+2
+ (top; Table 
+8
+, Appendix 
+G
+) shows that TRACE’s exact decomposition degrades the
+most gracefully: at the 
+ budget its AUROC/AUPRC are 
+/
+ higher than the next-best method on P12 and 
+/
+ higher on P19. Page’s 
+ test confirms a significant monotone trend for all methods. On P12 TRACE retains AUROC 
+ / AUPRC 
+ at a 
+ budget and its Top-
+ model is statistically equivalent to the full model by a paired TOST 
+(
+Schuirmann, 1987
+)
+. On P19 it leads every baseline at the 
+ and 
+ budgets. TRACE is also the only model whose ranking beats a random mask of equal size at every budget (Table 
+13
+), which exposes a failure of existing attributions. TRACE’s margin over random holds with the observation mask fixed and without retraining (Appendices 
+G
+ and 
+H
+). Here each model is explained by its own method, so a difference may come from the model as well as from the explanation. Section 
+4.5
+ removes this factor by comparing explanations on the same TRACE checkpoint.
+
+Figure 3
+: 
+Exact attribution on two P12 patients. (a, b) The logit is the bias plus the signed credit of each variable. (c, d) Glasgow Coma Scale (GCS) measurements and the credit of each measurement.
+
+4.5 
+Same-Model Attribution Comparison
+
+To isolate attribution quality from model quality, we run four attribution
+strategies on the 
+same
+ TRACE checkpoint and compare under the gROAR
+protocol: random, GARLIC-style attention-based attribution computed from TRACE’s own attention weights, TRACE’s exact attribution, and IG
+(
+; the sweep’s cost is dominated by retraining, and IG here serves only
+to rank inputs, so fewer steps suffice than in the faithfulness benchmark of
+Section 
+4.3
+). Figure 
+2
+ (bottom) summarizes the sweep; Table 
+9
+ in Appendix 
+G
+ reports it in full. Both
+TRACE exact and IG outperform the random baseline at every budget and the attention-based ranking up to the 
+ budget. At the 
+ budget TRACE’s AUROC/AUPRC are 
+/
+ higher than the attention-based ranking on P12 and 
+/
+ higher on P19. TRACE’s attribution matches or exceeds IG in AUROC on P19 at every budget and is within seed noise of IG elsewhere, while being 49–78
+ faster
+(Table 
+2
+). The attention-based method performs at or
+below random at low retention on P12, consistent with findings that attention
+weights are unreliable importance indicators 
+(
+Jain and Wallace, 2019
+)
+.
+
+4.6 
+Case Study
+
+Figure 
+3
+ shows what an exact attribution looks like for two P12 patients. The predicted logit equals the bias plus one signed credit per variable, so the explanation can be read like an account. For the non-survivor (a), the logit of 
+ (
+) comes mostly from the Glasgow Coma Scale (GCS, 
+) and lactate (
+), which reflect neurological state and perfusion. For the survivor (b), urine output, GCS and temperature lower the logit further from an already low baseline. Panels (c) and (d) look inside the GCS credit of each patient. A normal score lowers the risk and a depressed score raises it, and when the survivor’s GCS recovers, its credit turns protective again. Attention weights are non-negative, so they can show neither the direction of an effect nor how the effects add up.
+
+5 
+Conclusion
+
+We presented TRACE, built on the principle of 
+architecture–attribution co-design
+. The
+architecture is chosen so that, for any fixed input, one backward pass
+decomposes the logit exactly into signed per-variable, per-timestep
+contributions. This exactness is achieved without compromising predictive accuracy. TRACE has the best AUROC and AUPRC among interpretable models and the highest AUPRC of all baselines on three ICU benchmarks, its completeness gap is at floating-point round-off, and its attribution runs 49–78
+ faster than Integrated Gradients. These guarantees arise directly from the architecture: Retention mixes time steps without a pointwise nonlinearity, so its temporal coefficients need no linearization rule, and the ranking stays the same under either linearization rule, unlike that of a gated recurrence. We also
+introduced gROAR, a graded remove-and-retrain protocol that sweeps retention
+budgets and tests the sweep for a monotone trend and for equivalence to the
+full model. Under gROAR, TRACE is the only interpretable model whose ranking beats a random mask at every budget, and with only 10% of the inputs kept it leads every interpretable baseline. TRACE’s margin over random holds with the observation mask fixed and without retraining. On the same checkpoint, its exact attribution matches Integrated Gradients, while the attention-based ranking falls to random level on P12. Faithful
+interpretability and strong prediction are therefore not mutually exclusive.
+
+Some limitations remain. Attention weights are held fixed rather than
+attributed, so the attribution explains the value path only. The current experiments consider binary outcomes over 48-hour ICU windows, and the computationally intensive gROAR sweeps are limited to P12 and P19. Moreover, the evaluation is retrospective and based on public benchmarks; it does not establish clinical utility or safety in prospective practice.
+
+Three directions follow. First, the same model can be applied more widely:
+multi-site cohorts, multi-class and continuous targets, and static covariates
+brought into the decomposition. Second, the co-design principle can be tested
+beyond this instance, by replacing retention with other sequence cores whose
+dynamic coefficients are input-independent, such as structured state-space
+models, and by moving to domains outside healthcare. Third, the clinical
+setting itself can be taken further. Attribution can be updated incrementally
+as new measurements arrive, and its effect on clinician decisions can be
+measured in human-in-the-loop studies. This would help connect mathematical faithfulness to clinician understanding and decision quality.
+
+Reproducibility Statement
+
+All datasets are public: PhysioNet-2012 and PhysioNet-2019 are freely
+available, and MIMIC-III is available under a credentialed data-use agreement;
+the stratified split (
+random_state
+) and
+seeds are fixed and shared across every method (Appendix 
+C
+).
+Architecture and training hyperparameters, including the selected
+configurations for every baseline, are listed in Appendices 
+D
+
+and 
+F
+. The full forward and backward derivations underlying
+the exact decomposition are given in Appendix 
+A
+, and the
+independent-bias completeness check that validates them is released as a
+standalone script together with the training and attribution code
+(Appendix 
+E
+).
+
+References
+
+Adebayo et al. [2018]
+
+Julius Adebayo, Justin Gilmer, Michael Muelly, Ian Goodfellow, Moritz Hardt,
+and Been Kim.
+
+Sanity checks for saliency maps.
+
+Advances in neural information processing systems
+, 31, 2018.
+
+Ali et al. [2022]
+
+Ameen Ali, Thomas Schnake, Oliver Eberle, Grégoire Montavon, Klaus-Robert
+Müller, and Lior Wolf.
+
+XAI for transformers: Better explanations through conservative
+propagation.
+
+In Kamalika Chaudhuri, Stefanie Jegelka, Le Song, Csaba Szepesvari,
+Gang Niu, and Sivan Sabato, editors, 
+Proceedings of the 39th
+International Conference on Machine Learning
+, volume 162 of
+
+Proceedings of Machine Learning Research
+, pages 435–451. PMLR, 17–23
+Jul 2022.
+
+URL 
+https://proceedings.mlr.press/v162/ali22a.html
+.
+
+Alvarez Melis and Jaakkola [2018]
+
+David Alvarez Melis and Tommi Jaakkola.
+
+Towards robust interpretability with self-explaining neural networks.
+
+Advances in neural information processing systems
+, 31, 2018.
+
+Ancona et al. [2017]
+
+Marco Ancona, Enea Ceolini, Cengiz Öztireli, and Markus Gross.
+
+Towards better understanding of gradient-based attribution methods
+for deep neural networks.
+
+arXiv preprint arXiv:1711.06104
+, 2017.
+
+Bento et al. [2021]
+
+João Bento, Pedro Saleiro, André F. Cruz, Mário A.T. Figueiredo,
+and Pedro Bizarro.
+
+Timeshap: Explaining recurrent models through sequence perturbations.
+
+In 
+Proceedings of the 27th ACM SIGKDD Conference on Knowledge
+Discovery & Data Mining
+, KDD ’21, page 2565–2573, New York, NY, USA,
+2021. Association for Computing Machinery.
+
+ISBN 9781450383325.
+
+doi: 
+10.1145/3447548.3467166
+.
+
+URL 
+https://doi.org/10.1145/3447548.3467166
+.
+
+Böhle et al. [2022]
+
+Moritz Böhle, Mario Fritz, and Bernt Schiele.
+
+B-cos networks: Alignment is all we need for interpretability.
+
+In 
+2022 IEEE/CVF Conference on Computer Vision and Pattern
+Recognition (CVPR)
+, pages 10319–10328, 2022.
+
+doi: 
+10.1109/CVPR52688.2022.01008
+.
+
+Cao et al. [2018]
+
+Wei Cao, Dong Wang, Jian Li, Hao Zhou, Lei Li, and Yitan Li.
+
+BRITS: Bidirectional recurrent imputation for time series.
+
+Advances in neural information processing systems
+, 31, 2018.
+
+Caruana et al. [2015]
+
+Rich Caruana, Yin Lou, Johannes Gehrke, Paul Koch, Marc Sturm, and Noemie
+Elhadad.
+
+Intelligible models for healthcare: Predicting pneumonia risk and
+hospital 30-day readmission.
+
+In 
+Proceedings of the 21th ACM SIGKDD international conference
+on knowledge discovery and data mining
+, pages 1721–1730, 2015.
+
+Che et al. [2018]
+
+Zhengping Che, Sanjay Purushotham, Kyunghyun Cho, David Sontag, and Yan Liu.
+
+Recurrent neural networks for multivariate time series with missing
+values.
+
+Scientific reports
+, 8(1):6085, 2018.
+
+Chefer et al. [2021]
+
+Hila Chefer, Shir Gur, and Lior Wolf.
+
+Transformer interpretability beyond attention visualization.
+
+In 
+2021 IEEE/CVF Conference on Computer Vision and Pattern
+Recognition (CVPR)
+, pages 782–791. IEEE, 2021.
+
+Choi et al. [2016]
+
+Edward Choi, Mohammad Taha Bahadori, Jimeng Sun, Joshua Kulas, Andy Schuetz,
+and Walter Stewart.
+
+RETAIN: An interpretable predictive model for healthcare using
+reverse time attention mechanism.
+
+Advances in neural information processing systems
+, 29, 2016.
+
+Crabbé and van der Schaar [2021]
+
+Jonathan Crabbé and Mihaela van der Schaar.
+
+Explaining time series predictions with dynamic masks.
+
+In Marina Meila and Tong Zhang, editors, 
+Proceedings of the
+38th International Conference on Machine Learning
+, volume 139 of
+
+Proceedings of Machine Learning Research
+, pages 2166–2177. PMLR,
+18–24 Jul 2021.
+
+URL 
+https://proceedings.mlr.press/v139/crabbe21a.html
+.
+
+DeYoung et al. [2020]
+
+Jay DeYoung, Sarthak Jain, Nazneen Fatema Rajani, Eric Lehman, Caiming Xiong,
+Richard Socher, and Byron C Wallace.
+
+Eraser: A benchmark to evaluate rationalized nlp models.
+
+In 
+Proceedings of the 58th annual meeting of the association
+for computational linguistics
+, pages 4443–4458, 2020.
+
+Ghorbani et al. [2019]
+
+Amirata Ghorbani, Abubakar Abid, and James Zou.
+
+Interpretation of neural networks is fragile.
+
+In 
+Proceedings of the AAAI conference on artificial
+intelligence
+, volume 33, pages 3681–3688, 2019.
+
+Gu and Dao [2023]
+
+Albert Gu and Tri Dao.
+
+Mamba: Linear-time sequence modeling with selective state spaces.
+
+arXiv preprint arXiv:2312.00752
+, 2023.
+
+Gu et al. [2021]
+
+Albert Gu, Karan Goel, and Christopher Ré.
+
+Efficiently modeling long sequences with structured state spaces.
+
+arXiv preprint arXiv:2111.00396
+, 2021.
+
+Guo et al. [2019]
+
+Tian Guo, Tao Lin, and Nino Antulov-Fantulin.
+
+Exploring interpretable LSTM neural networks over multi-variable
+data.
+
+In 
+International conference on machine learning
+, pages
+2494–2504. PMLR, 2019.
+
+Harutyunyan et al. [2019]
+
+Hrayr Harutyunyan, Hrant Khachatrian, David C Kale, Greg Ver Steeg, and Aram
+Galstyan.
+
+Multitask learning and benchmarking with clinical time series data.
+
+Scientific data
+, 6(1):96, 2019.
+
+Hooker et al. [2019]
+
+Sara Hooker, Dumitru Erhan, Pieter-Jan Kindermans, and Been Kim.
+
+A benchmark for interpretability methods in deep neural networks.
+
+Advances in neural information processing systems
+, 32, 2019.
+
+Jain and Wallace [2019]
+
+Sarthak Jain and Byron C Wallace.
+
+Attention is not explanation.
+
+In 
+Proceedings of the 2019 Conference of the North American
+Chapter of the Association for Computational Linguistics: Human Language
+Technologies, Volume 1 (Long and Short Papers)
+, pages 3543–3556, 2019.
+
+Johnson et al. [2016]
+
+Alistair EW Johnson, Tom J Pollard, Lu Shen, Li-wei H Lehman, Mengling Feng,
+Mohammad Ghassemi, Benjamin Moody, Peter Szolovits, Leo Anthony Celi, and
+Roger G Mark.
+
+MIMIC-III, a freely accessible critical care database.
+
+Scientific data
+, 3(1):1–9, 2016.
+
+Kidger et al. [2020]
+
+Patrick Kidger, James Morrill, James Foster, and Terry Lyons.
+
+Neural controlled differential equations for irregular time series.
+
+Advances in neural information processing systems
+,
+33:6696–6707, 2020.
+
+Komorowski et al. [2018]
+
+Matthieu Komorowski, Leo A Celi, Omar Badawi, Anthony C Gordon, and A Aldo
+Faisal.
+
+The artificial intelligence clinician learns optimal treatment
+strategies for sepsis in intensive care.
+
+Nature medicine
+, 24(11):1716–1720, 2018.
+
+Krishna et al. [2024]
+
+Satyapriya Krishna, Tessa Han, Alex Gu, Steven Wu, Shahin Jabbari, and
+Himabindu Lakkaraju.
+
+The disagreement problem in explainable machine learning: A
+practitioner’s perspective.
+
+Transactions on Machine Learning Research
+, 2024.
+
+URL 
+https://arxiv.org/abs/2202.01602
+.
+
+Lipton [2018]
+
+Zachary C Lipton.
+
+The mythos of model interpretability: In machine learning, the
+concept of interpretability is both important and slippery.
+
+Queue
+, 16(3):31–57, 2018.
+
+Liu et al. [2024]
+
+Yong Liu, Tengge Hu, Haoran Zhang, Haixu Wu, Shiyu Wang, Lintao Ma, and
+Mingsheng Long.
+
+iTransformer: Inverted transformers are effective for time series
+forecasting.
+
+In 
+International conference on learning representations
+, 2024.
+
+Lundberg and Lee [2017]
+
+Scott M Lundberg and Su-In Lee.
+
+A unified approach to interpreting model predictions.
+
+Advances in neural information processing systems
+, 30, 2017.
+
+Montavon et al. [2018]
+
+Grégoire Montavon, Wojciech Samek, and Klaus-Robert Müller.
+
+Methods for interpreting and understanding deep neural networks.
+
+Digital signal processing
+, 73:1–15, 2018.
+
+Moor et al. [2021]
+
+Michael Moor, Bastian Rieck, Max Horn, Catherine R Jutzeler, and Karsten
+Borgwardt.
+
+Early prediction of sepsis in the ICU using machine learning: a
+systematic review.
+
+Frontiers in medicine
+, 8:607952, 2021.
+
+Neil et al. [2016]
+
+Daniel Neil, Michael Pfeiffer, and Shih-Chii Liu.
+
+Phased LSTM: Accelerating recurrent network training for long or
+event-based sequences.
+
+Advances in neural information processing systems
+, 29, 2016.
+
+Nie et al. [2022]
+
+Yuqi Nie, Nam H Nguyen, Phanwadee Sinthong, and Jayant Kalagnanam.
+
+A time series is worth 64 words: Long-term forecasting with
+transformers.
+
+arXiv preprint arXiv:2211.14730
+, 2022.
+
+Page [1963]
+
+Ellis Batten Page.
+
+Ordered hypotheses for multiple treatments: a significance test for
+linear ranks.
+
+Journal of the American Statistical Association
+, 58(301):216–230, 1963.
+
+Petsiuk et al. [2018]
+
+Vitali Petsiuk, Abir Das, and Kate Saenko.
+
+Rise: Randomized input sampling for explanation of black-box models.
+
+arXiv preprint arXiv:1806.07421
+, 2018.
+
+Piao et al. [2025]
+
+Chengzhe Piao, Taiyu Zhu, Stephanie E Baldeweg, Paul Taylor, Pantelis Georgiou,
+Jiahao Sun, Jun Wang, and Kezhi Li.
+
+GARNN: an interpretable graph attentive recurrent neural network
+for predicting blood glucose levels via multivariate time series.
+
+Neural Networks
+, 185:107229, 2025.
+
+Rajkomar et al. [2018]
+
+Alvin Rajkomar, Eyal Oren, Kai Chen, Andrew M Dai, Nissan Hajaj, Michaela
+Hardt, Peter J Liu, Xiaobing Liu, Jake Marcus, Mimi Sun, et al.
+
+Scalable and accurate deep learning with electronic health records.
+
+NPJ digital medicine
+, 1(1):18, 2018.
+
+Reyna et al. [2019]
+
+Matthew Reyna, Chris Josef, Russell Jeter, Supreeth Shashikumar, Benjamin
+Moody, M. Brandon Westover, Ashish Sharma, Shamim Nemati, and Gari D.
+Clifford.
+
+Early Prediction of Sepsis from Clinical Data: The
+PhysioNet/Computing in Cardiology Challenge 2019.
+
+PhysioNet
+, August 2019.
+
+doi: 
+10.13026/v64v-d857
+.
+
+URL 
+https://doi.org/10.13026/v64v-d857
+.
+
+Version 1.0.0.
+
+Rubanova et al. [2019]
+
+Yulia Rubanova, Ricky TQ Chen, and David K Duvenaud.
+
+Latent ordinary differential equations for irregularly-sampled time
+series.
+
+Advances in neural information processing systems
+, 32, 2019.
+
+Rudin [2019]
+
+Cynthia Rudin.
+
+Stop explaining black box machine learning models for high stakes
+decisions and use interpretable models instead.
+
+Nature machine intelligence
+, 1(5):206–215, 2019.
+
+Sadeghi et al. [2024]
+
+Zahra Sadeghi, Roohallah Alizadehsani, Mehmet Akif Cifci, Samina Kausar, Rizwan
+Rehman, Priyakshi Mahanta, Pranjal Kumar Bora, Ammar Almasri, Rami S
+Alkhawaldeh, Sadiq Hussain, et al.
+
+A review of explainable artificial intelligence in healthcare.
+
+Computers and Electrical Engineering
+, 118:109370,
+2024.
+
+Schuirmann [1987]
+
+Donald J Schuirmann.
+
+A comparison of the two one-sided tests procedure and the power
+approach for assessing the equivalence of average bioavailability.
+
+Journal of pharmacokinetics and biopharmaceutics
+, 15(6):657–680, 1987.
+
+Sendak et al. [2020]
+
+Mark Sendak, Madeleine Clare Elish, Michael Gao, Joseph Futoma, William
+Ratliff, Marshall Nichols, Armando Bedoya, Suresh Balu, and Cara O’Brien.
+
+“the human body is a black box”: Supporting clinical
+decision-making with deep learning.
+
+In 
+Proceedings of the 2020 conference on fairness,
+accountability, and transparency
+, pages 99–109, 2020.
+
+Shrikumar et al. [2017]
+
+Avanti Shrikumar, Peyton Greenside, and Anshul Kundaje.
+
+Learning important features through propagating activation
+differences.
+
+In 
+International conference on machine learning
+, pages
+3145–3153. PMLR, 2017.
+
+Shukla and Marlin [2019]
+
+Satya Narayan Shukla and Benjamin M Marlin.
+
+Interpolation-prediction networks for irregularly sampled time
+series.
+
+arXiv preprint arXiv:1909.07782
+, 2019.
+
+Shukla and Marlin [2021]
+
+Satya Narayan Shukla and Benjamin M Marlin.
+
+Multi-time attention networks for irregularly sampled time series.
+
+arXiv preprint arXiv:2101.10318
+, 2021.
+
+Silva et al. [2012]
+
+Ikaro Silva, George Moody, Daniel J Scott, Leo A Celi, and Roger G Mark.
+
+Predicting in-hospital mortality of ICU patients: The
+PhysioNet/computing in cardiology challenge 2012.
+
+In 
+2012 computing in cardiology
+, pages 245–248. IEEE, 2012.
+
+Srinivas and Fleuret [2019]
+
+Suraj Srinivas and François Fleuret.
+
+Full-gradient representation for neural network visualization.
+
+Advances in neural information processing systems
+, 32, 2019.
+
+Sun et al. [2026]
+
+Chenxi Sun, Moxian Song, Derun Cai, Baofeng Zhang, Hongyan Li, and Shenda Hong.
+
+A review of deep learning methods for irregularly sampled medical
+time series data.
+
+Health Data Science
+, 6:0456, 2026.
+
+Sun et al. [2023]
+
+Yutao Sun, Li Dong, Shaohan Huang, Shuming Ma, Yuqing Xia, Jilong Xue, Jianyong
+Wang, and Furu Wei.
+
+Retentive network: A successor to transformer for large language
+models.
+
+arXiv preprint arXiv:2307.08621
+, 2023.
+
+Sundararajan et al. [2017]
+
+Mukund Sundararajan, Ankur Taly, and Qiqi Yan.
+
+Axiomatic attribution for deep networks.
+
+In 
+International conference on machine learning
+, pages
+3319–3328. PMLR, 2017.
+
+Theissler et al. [2022]
+
+Andreas Theissler, Francesco Spinnato, Udo Schlegel, and Riccardo Guidotti.
+
+Explainable AI for time series classification: a review, taxonomy
+and research directions.
+
+IEEE Access
+, 10:100700–100724, 2022.
+
+Tonekaboni et al. [2019]
+
+Sana Tonekaboni, Shalmali Joshi, Melissa D McCradden, and Anna Goldenberg.
+
+What clinicians want: contextualizing explainable machine learning
+for clinical end use.
+
+In 
+Machine learning for healthcare conference
+, pages 359–380.
+PMLR, 2019.
+
+Tonekaboni et al. [2020]
+
+Sana Tonekaboni, Shalmali Joshi, Kieran Campbell, David K Duvenaud, and Anna
+Goldenberg.
+
+What went wrong and when? instance-wise feature importance for
+time-series black-box models.
+
+In H. Larochelle, M. Ranzato, R. Hadsell, M.F. Balcan, and H. Lin,
+editors, 
+Advances in Neural Information Processing Systems
+, volume 33,
+pages 799–809. Curran Associates, Inc., 2020.
+
+URL
+
+https://proceedings.neurips.cc/paper_files/paper/2020/file/08fa43588c2571ade19bc0fa5936e028-Paper.pdf
+.
+
+Vaswani et al. [2017]
+
+Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones,
+Aidan N Gomez, Łukasz Kaiser, and Illia Polosukhin.
+
+Attention is all you need.
+
+Advances in neural information processing systems
+, 30, 2017.
+
+Wang et al. [2026]
+
+Ruirui Wang, Yanke Li, Manuel Günther, and Diego Paez-Granados.
+
+GARLIC: Graph attention-based relational learning of multivariate
+time series in intensive care.
+
+In 
+The Fourteenth International Conference on Learning
+Representations
+, 2026.
+
+URL 
+https://openreview.net/forum?id=4ZAwmIaA9y
+.
+
+Wang et al. [2024]
+
+Yongjie Wang, Tong Zhang, Xu Guo, and Zhiqi Shen.
+
+Gradient based feature attribution in explainable ai: A technical
+review.
+
+arXiv preprint arXiv:2403.10415
+, 2024.
+
+Wiegreffe and Pinter [2019]
+
+Sarah Wiegreffe and Yuval Pinter.
+
+Attention is not not explanation.
+
+In 
+Proceedings of the 2019 conference on empirical methods in
+natural language processing and the 9th international joint conference on
+natural language processing (EMNLP-IJCNLP)
+, pages 11–20, 2019.
+
+Zeng et al. [2023]
+
+Ailing Zeng, Muxi Chen, Lei Zhang, and Qiang Xu.
+
+Are transformers effective for time series forecasting?
+
+In 
+Proceedings of the AAAI conference on artificial
+intelligence
+, volume 37, pages 11121–11128, 2023.
+
+Zhang et al. [2023]
+
+Jiawen Zhang, Shun Zheng, Wei Cao, Jiang Bian, and Jia Li.
+
+Warpformer: A multi-scale modeling approach for irregular clinical
+time series.
+
+In 
+Proceedings of the 29th ACM SIGKDD Conference on Knowledge
+Discovery and Data Mining
+, pages 3273–3285, 2023.
+
+Zhang et al. [2021]
+
+Xiang Zhang, Marko Zeman, Theodoros Tsiligkaridis, and Marinka Zitnik.
+
+Graph-guided network for irregularly sampled multivariate time
+series.
+
+arXiv preprint arXiv:2110.05357
+, 2021.
+
+Zheng et al. [2024]
+
+Liangwei Nathan Zheng, Zhengyang Li, Chang George Dong, Wei Emma Zhang, Lin
+Yue, Miao Xu, Olaf Maennel, and Weitong Chen.
+
+Irregularity-informed time series analysis: Adaptive modelling of
+spatial and temporal dynamics.
+
+In 
+Proceedings of the 33rd ACM international conference on
+information and knowledge management
+, pages 3405–3414, 2024.
+
+Zhou et al. [2026]
+
+Xiao-Hua Zhou, Jiarui Sun, Gene A. Pennello, Nancy A. Obuchowski, and Donna K.
+McClish.
+
+Statistical Methods in Diagnostic Medicine
+.
+
+Wiley Series in Probability and Statistics. Wiley, 3rd edition, 2026.
+
+ISBN 9781394220212.
+
+Appendix
+
+Appendix A 
+Full Derivation
+
+A.1 
+Forward Pass
+
+Notation and backward convention.
+
+Throughout the backward pass, 
+ with a subscript denotes the gradient of the
+scalar logit 
+ with respect to the intermediate quantity indicated by
+the subscript, written as a 
+column vector
+ (one such vector per time step
+and, where applicable, per variable). For a linear layer 
+ with 
+
+stored in the standard implementation layout
+
+, the gradient therefore
+back-propagates as 
+. For a mixing along the time or variable
+axis, 
+, the gradient of each value 
+ collects
+
+, i.e., 
+ when the
+per-step gradients are stacked as rows. All transposes below follow these two
+rules, and the derivation matches the reference implementation.
+
+Input Decay Imputation:
+
+Clinical time series in the ICU are inherently irregularly sampled and
+characterized by pervasive missing values. Naive imputation strategies (e.g. static zero-filling or pure forward-filling) often distort the underlying
+physiological dynamics. While GRU-D 
+[
+Che et al., 2018
+]
+ pioneered decay-based
+modeling of informative missingness, it applies elapsed-time decay both to the
+input and to the hidden state inside the gated recurrent transition. The decay
+rates themselves depend only on elapsed time, but the hidden-state decay path
+passes through the gates, so its effect on the prediction is not a closed-form
+per-feature quantity. TRACE keeps only the input decay, as a standalone
+pre-encoding step whose coefficients depend on the elapsed time and on
+input-independent parameters. As a result the imputation is a 
+linear
+
+operator on the input values (for a fixed observation pattern), which is what
+keeps the attribution path closed-form and residual-free (Section 
+3.3
+).
+
+Let 
+ denote the multivariate input for a patient,
+with 
+ clinical variables and 
+ time steps, and 
+
+the binary observation mask (
+ iff variable 
+ is observed at time
+
+). For missing entries we accumulate the elapsed time,
+
+ with 
+ the time stamp of step 
+. As the gap grows, confidence in the last observed
+value decays and the estimate reverts to the empirical mean 
+. We model
+this with a decay factor 
+ parameterized by
+variable-specific learnable scalars 
+:
+
+(5)
+
+As in the official implementation of Latent ODE 
+[
+Rubanova et al., 2019
+]
+, 
+ is divided by its largest value in the batch, the span of the observation window, a rescaling of the time unit.
+Crucially 
+ does 
+not
+ depend on the input values 
+; it is a
+fixed coefficient once 
+ and the mask are given. The imputed value is the
+convex combination
+
+(6)
+
+Both 
+ (a forward-fill) and 
+ (a temporal mean)
+are linear in 
+, and 
+ is input-independent; hence
+
+ is a linear map. The
+completed tensor 
+ is passed downstream. Because the map is linear, the attribution computed on 
+ is passed on exactly to the measurements (Appendix 
+A.2
+).
+
+Variable-Wise Feature Encoding:
+
+Each variable 
+ is processed by its own 2-layer MLP, keeping the initial feature
+extraction strictly decoupled across variables. For each 
+ we
+form the 2-vector 
+ and compute
+
+(7)
+
+with 
+ the ReLU activation (we reserve plain 
+ for the logistic sigmoid; 
+ and the GroupNorm scale 
+ carry explicit marks), 
+,
+
+ with 
+ denoting the hidden layer dimension and the parameters are not shared across variables. This yields
+
+; each 
+ depends only on variable 
+.
+
+Time-Lag Attention (intra-variable temporal alignment):
+
+We apply self-attention independently within each variable’s sliding window of
+size 
+. Windows are indexed by their starting time step
+
+, 
+; from this stage on, the sequence axis
+runs over windows rather than time steps. For window position
+
+ we add a sinusoidal positional encoding,
+
+. The resulting vectors are projected through variable-specific query, key, and value transformations 
+, 
+, and 
+. For window 
+, the attention weights are
+
+;
+they are computed separately for every window and therefore depend on 
+. The
+output for variable 
+ and window 
+ is:
+
+(8)
+
+i.e. each value 
+ is weighted by the total attention it
+receives from all query positions, 
+. Collecting the window representations across variables and windows gives
+
+Inter-Variable Spatial Correlation:
+
+We model cross-variable dependencies with a learnable adjacency matrix
+
+. At each window 
+, we apply
+a single linear message-passing operation along the variable axis:
+
+(9)
+
+Equivalently, we write
+
+, with the multiplication understood
+to act on the variable dimension. The resulting tensor satisfies
+
+.
+We initialize
+
+to emphasize self-loops
+while allowing initial cross-talk. A separate 2-layer MLP branch (off the
+prediction path) decodes each latent vector 
+ (the
+entry of 
+ for variable 
+ and window 
+) into a
+reconstruction 
+ of the observed value at the last time step of
+that window, 
+, which serves as a self-supervised regularizer:
+
+(10)
+
+As in GARLIC’s implementation, the code divides this error by the observation rate of the batch, a positive rescaling of 
+.
+This reconstruction branch does not contribute to the prediction logit 
+. Its ReLU therefore lies outside the attribution path. The predictive path uses only the linear graph operator 
+,
+whose exact backward operation is 
+.
+
+Signal Attention (cross-variable aggregation):
+
+Signal attention operates along the variable axis and compresses the 
+ message-passed representations into a single vector.
+Each token first receives a sinusoidal encoding of its variable index, omitted from the equations below.
+For query variable 
+ and key/value variable 
+, define
+
+(11)
+
+The cross-variable representation is then
+
+(12)
+
+A linear projection 
+ then maps
+
+ to the hidden width 
+, giving the fused state
+
+. The sequence
+
+ is the input to the temporal core; stages 6–7
+operate on this length-
+ sequence, and we index its positions by
+
+ there (so 
+ for 
+).
+
+Explainable Temporal Dynamics via Stacked Retention:
+
+Conventional recurrent units (GRU/LSTM, 
+Che et al., 2018
+) couple time steps through
+
+input-dependent multiplicative gates
+ (e.g. 
+ with
+
+): a frozen-gate linearization still exists, but every step adds a 
+ whose
+linearization depends on a reference point, so the decomposition is not unique
+(Appendix 
+J
+). TRACE instead adapts RetNet 
+[
+Sun et al., 2023
+]
+, whose temporal coupling is governed by an input-independent causal weighting. The temporal contribution is then a single closed-form
+coefficient. For each of the 
+ retention heads 
+ we project 
+, 
+,
+and form a causal weighting matrix 
+ (superscripted to distinguish it
+from the embedding width 
+) with 
+ for 
+.
+RetNet’s general form is 
+ with a per-head rate
+
+; we learn 
+ for each head, and any
+input-independent choice of 
+ leaves the derivation below unchanged. The retention coefficient is
+
+(13)
+
+The output is a direct linear combination of the value stream, weighted by retention coefficients cached at their forward-pass values:
+
+(14)
+
+Each retention sub-layer applies a LayerNorm to its input, computes the
+retention output above, applies Group Normalization within each head over its
+channels and all 
+ positions (which replaces the softmax for numerical
+stability) and an output projection 
+,
+and adds the residual; a residual FFN sub-layer with a GELU activation follows.
+After the 
+ residual blocks, a final LayerNorm 
+ is applied to the
+stack output 
+. We denote its output by
+
+. Replacing recurrent
+gates with this softmax-free linear causal mixing keeps long-range
+temporal modeling and makes the temporal coefficients closed-form.
+
+Temporal Attention (global aggregation):
+
+A global Temporal Attention condenses the sequence
+
+ into a single global representation. After adding temporal positional encodings, we construct query, key, and value representations and compute 
+,
+then sum over the query positions 
+:
+
+(15)
+
+where 
+ is the retention output at step 
+ after positional encoding. During the backward pass 
+ is held at its evaluated value (a frozen
+coefficient), so attribution propagates through the value path exactly.
+
+Classification Head:
+
+The classifier produces the scalar logit
+
+(16)
+
+trained to minimize binary cross-entropy. The predicted probability is 
+.
+
+Summary.
+
+Every operator above is either (i) linear, (ii) an elementwise activation
+(ReLU, GELU) with an exact rescale multiplier, (iii) a normalization
+with an exact Jacobian and affine intercept, or (iv) a dynamic coefficient
+(attention or retention map) frozen at its evaluated value. The linear maps carry bias terms, omitted from the equations for brevity and accumulated in 
+. Consequently, for a
+fixed input the map 
+ is affine and reproduces 
+
+exactly, which is the starting point for the decomposition of
+Appendix 
+A.2
+.
+
+A.2 
+Backward Pass (Proof of Exactness)
+
+Exact additive decomposition.
+
+Fix an input 
+ and cache every activation and dynamic weight at its evaluated
+operating point. Each element-wise activation 
+ is replaced by its
+
+rescale
+ multiplier (the DeepLIFT rule with a zero reference,
+
+Shrikumar et al., 2017
+, 
+Ancona et al., 2017
+), also known as the effective slope,
+
+(17)
+
+with the removable singularity at 
+ taken as the limit
+(
+ for GELU, 
+ for the identity, and
+
+ for ReLU, which coincides with its derivative). Unlike the raw
+gradient, the rescale multiplier reproduces the activation exactly at the
+operating point, including for non-homogeneous activations such as GELU. For attention and retention operations, we hold the coefficient-generating branches fixed at their evaluated values and propagate attribution through the corresponding value paths. The composition of these frozen maps is
+affine, so there exist effective gradient coefficients 
+ and a constant
+
+ (absorbing all layer biases and positional-encoding
+contributions) with
+
+(18)
+
+We define the signed contribution of input 
+ as 
+,
+so that 
+.
+The coefficients 
+ are computed in two phases: (1) a forward pass caching all
+pre-activations and dynamic weights; (2) a backward pass that propagates 
+
+using the cached rescale multipliers and exact normalization Jacobians in place of
+autograd derivatives. The constant 
+ is accumulated 
+independently
+ during
+the same backward sweep. Every additive constant of the frozen network (a
+layer bias, a positional encoding, the mask-path term of the per-variable
+encoder, or the affine intercept 
+ of a normalization
+layer) is a fixed vector 
+ injected at some site 
+
+of the computation graph. Because the frozen network is affine, the effect of
+
+ on the logit is the inner product of 
+ with the gradient of 
+
+with respect to the quantity at that site, 
+, which the
+backward sweep has already computed when it reaches 
+. Hence
+
+(19)
+
+This choice is what makes Eq. (
+1
+) a testable identity.
+The left-hand side 
+ comes from an ordinary forward pass. The
+right-hand side is assembled entirely from the backward sweep:
+
+ uses the gradients 
+ at the input, and
+
+ uses the gradients 
+ at every bias site. If any
+backward operator were implemented incorrectly, the gradients downstream of it
+would be wrong in both terms, and the two sides would no longer agree. The
+alternative of defining the constant as the residual
+
+ would make the identity hold by
+construction, whether or not the gradients are correct; it is convenient at
+deployment but cannot detect an error. All reported completeness gaps use the
+independent accumulation of Eq. (
+19
+).
+
+Classifier backward.
+
+Recall that the classification head is
+
+With ReLU mask 
+, the gradient with respect to 
+ is
+
+(20)
+
+Temporal Attention backward.
+
+Holding 
+ fixed, the value at step 
+ receives the summed query attention
+
+, so
+
+(21)
+
+the gradient with respect to the 
+-th output of the retention stack (the
+positional encoding is an additive constant and does not change the gradient).
+
+Final LayerNorm backward.
+
+The retention stack ends with the LayerNorm 
+ whose input is 
+
+(Appendix 
+A.1
+). With its exact Jacobian 
+,
+
+(22)
+
+and the affine intercept of 
+ is accumulated into 
+.
+
+The stack of 
+ retention layers is then traversed from the last layer to the
+first. Each layer consists of a retention sub-layer followed by an FFN
+sub-layer; for each sub-layer we write 
+ and 
+ for
+the gradients with respect to its output and its input. The traversal starts
+from 
+ at the top and ends with
+
+, the gradient with respect to the fused state 
+ (position 
+).
+
+FFN sub-layer backward.
+
+For 
+,
+with GELU rescale 
+ and the exact LayerNorm Jacobian 
+,
+
+(23)
+
+Retention sub-layer backward (temporal mixing).
+
+The sub-layer computes
+
+.
+Project the incoming gradient through the output weight and the GroupNorm
+Jacobian 
+, 
+,
+and split the result into heads to obtain 
+, the gradient with
+respect to the retention output 
+ of Eq. (
+14
+)
+(stacked over time steps). Applying the transpose of the (frozen) retention
+matrix gives the gradient with respect
+to the values:
+
+(24)
+
+i.e. step 
+ collects 
+.
+Each head is then passed through the transpose of its value weight,
+
+, the heads are summed, the input
+LayerNorm Jacobian is applied, and the residual path is added:
+
+.
+
+The GroupNorm operates on the 
+ layout, so its statistics pool over
+all 
+ entries of a head; its Jacobian therefore 
+couples
+time steps
+ and is block-diagonal per (sample, head) with blocks of size
+
+, not per-timestep. Writing 
+
+within a group 
+ (mean and standard deviation of that group) and 
+, the exact VJP is applied in closed form
+without materializing the block:
+
+(25)
+
+where 
+ averages over the 
+ entries of the group and
+
+ enters on the 
+output
+ index. (The per-position LayerNorm
+Jacobians take the analogous form with statistics over the feature axis only.)
+
+Predictor projection backward.
+
+The fused state is 
+, a linear
+
+ map, so 
+.
+
+Signal Attention backward.
+
+Undo the query-summation by expanding over the variable axis with the frozen
+cross-variable map 
+, where 
+ is the
+value projection of Eq. (
+12
+):
+
+(26)
+
+one gradient in 
+ for every variable 
+ and window 
+; stacking
+over 
+ gives 
+.
+
+Graph message passing backward.
+
+The forward step is 
+, so the exact backward
+is the transpose of the (asymmetric) adjacency:
+
+(27)
+
+whose rows are the gradients 
+ with respect to the
+time-lag attention outputs.
+
+Time-Lag Attention backward.
+
+For each variable 
+ and window 
+, with frozen attention weights
+
+ (where 
+ is the query position and 
+ the key/value
+position within the window),
+
+(28)
+
+Because the sliding windows overlap, the backward is a scatter-add that
+accumulates the window-position gradients onto the full timeline, expanding
+
+ windows to 
+ time steps: since 
+ and the
+positional encoding is constant, 
+ for every variable 
+ and time step 
+.
+
+Per-variable encoder backward.
+
+With ReLU mask
+
+,
+
+(29)
+
+The first entry is the gradient with respect to the physiological value and
+defines 
+; the second multiplies the mask
+indicator, a constant, and is therefore booked into 
+ as one
+of the sites in Eq. (
+19
+).
+
+Final attribution coefficients.
+
+Collecting 
+ over all 
+ gives the effective gradient of
+
+ with respect to the imputed input 
+. The signed contribution is
+
+(30)
+
+Measurement-level credit.
+
+For a fixed observation pattern the imputation of Appendix 
+A.1
+ is a linear map of the measurements with no constant term, so the sweep continues through its transpose. A measurement 
+ receives its own gradient, the gradient of every later missing entry that carries it forward, and its share of the mean term:
+
+(31)
+
+Here 
+ is the last step at or before 
+ at which variable 
+ was measured. The credit is zero where nothing was measured, and 
+ for every variable, so Eq. (
+1
+) and 
+ are unchanged. All experiments report 
+.
+
+Completeness verification.
+
+Correctness of the backward is validated by two independent checks:
+
+1.
+
+Falsifiable completeness.
+ With 
+ accumulated
+independently as above, we compare
+
+ against 
+ from a
+standard forward pass. A mismatch between any backward operator and the
+frozen forward is directly visible as a gap, which a bias recovered as the
+residual 
+ cannot detect.
+
+2.
+
+Precision scaling.
+ In single precision the relative gap is at the
+accumulated round-off level of the seven-stage chain
+(
+ on P12, 
+ on P19, 5-seed means over the test split;
+Table 
+2
+); re-running the identical computation in
+double precision drives it below 
+ (
+ on P12,
+
+ on P19). The gap scales with machine epsilon rather
+than with any approximation term, confirming that the decomposition is exact
+up to floating-point round-off.
+
+Appendix B 
+Time Complexity
+
+Notation.
+ 
+: batch size; 
+: sequence length; 
+:
+sliding windows; 
+: clinical variables; 
+: embedding width; 
+: retention
+hidden width; 
+: window size; 
+: retention layers; 
+: heads.
+
+Forward pass.
+
+We list each component’s cost (omitting lower-order terms):
+
+Component
+
+Cost
+
+Source
+
+Encoder (
+ MLPs)
+
+Time-Lag Attention
+
+Q/K/V proj + 
+ scores
+
+Message Passing
+
+ matmul
+
+Signal Attention
+
+Q/K/V proj + 
+ scores
+
+Predictor Proj
+
+Retention (
+)
+
+4 proj + scores + FFN
+
+Temporal Attention
+
+Q/K/V proj + 
+ scores
+
+Classifier
+
+Attribution backward.
+
+The backward reuses all attention/retention weights cached during the forward and
+propagates a single effective gradient 
+. Crucially, Q/K projections and
+score computations are 
+not
+ re-executed. Only 
+ projections and cached
+weight transposes are needed:
+
+Component
+
+Backward cost
+
+Saving vs. forward
+
+Encoder
+
+ (same)
+
+Time-Lag Attn
+
+ less expensive
+
+Message Passing
+
+ (same)
+
+Signal Attn
+
+ less expensive
+
+Retention (
+)
+
+ (+ Jacobian overhead)
+
+Temporal Attn
+
+ less expensive
+
+Comparison with IG.
+
+Integrated Gradients requires 
+ forward–backward passes under autograd, so the speedup is of order 
+ (
+ on P12 and 
+ on P19 at 
+, Table 
+2
+). It can exceed 
+ because TRACE’s cached-weight backward is less expensive
+than a standard backward.
+
+Memory.
+
+Peak activation memory is dominated by: retention coefficients
+(
+ floats), time-lag weights (
+),
+signal/temporal attention maps (
+), and the single largest
+tensor: one normalization Jacobian 
+.
+
+Appendix C 
+Dataset Details
+
+PhysioNet-2012 (P12).
+
+The PhysioNet/Computing in Cardiology Challenge 2012 
+[
+Silva et al., 2012
+]
+
+targets in-hospital mortality prediction from the first 48 hours of an ICU stay.
+The three public sets (a, b, and c) contain 12,000 ICU stays; after excluding 12
+corrupted records, as in prior work 
+[
+Zhang et al., 2021
+, 
+Wang et al., 2026
+]
+, 11,988
+patients remain, with 36 irregularly sampled clinical variables (vital signs,
+laboratory tests, and the Glasgow Coma Scale) and a binary mortality label (positive rate
+
+). Each variable is observed at highly variable
+rates (median observation count per variable ranges from 
+ to 
+
+across the 48-hour window), making missingness a dominant structural feature.
+
+PhysioNet-2019 (P19).
+
+The PhysioNet/Computing in Cardiology Challenge 2019
+
+[
+Reyna et al., 2019
+]
+ targets early prediction of sepsis, defined
+by Sepsis-3 criteria. We use both public training sets (A and B; 40,336 patients,
+34 variables) with hourly-binned observations over the first 48 hours; after
+excluding records without any valid observation in that window, 40,331 patients
+remain, each with a binary patient-level sepsis label (positive rate 
+). The extreme class imbalance and delayed label onset make AUPRC
+the primary metric.
+
+MIMIC-III.
+
+The Medical Information Mart for Intensive Care III 
+[
+Johnson et al., 2016
+]
+ provides
+de-identified ICU records from Beth Israel Deaconess Medical Center. Following the
+preprocessing of Warpformer 
+[
+Zhang et al., 2023
+]
+, as adopted by GARLIC
+
+[
+Wang et al., 2026
+]
+, we restrict the cohort to adult ICU patients, use the first 48
+hours of each admission, and target in-hospital mortality (positive rate 
+) across 103
+irregularly sampled variables. All models use the same pre-processed feature set.
+
+Shared protocol.
+
+All three datasets are split into 
+ train/validation/test with a fixed
+stratified random seed (
+random_state
+), shared across every method and
+seed. Class balance is preserved in all splits. Each variable is z-scored with
+per-variable statistics of its observed entries computed over the cohort,
+following the released GARLIC preprocessing 
+[
+Wang et al., 2026
+]
+; these
+statistics are label-free. No patient-level data augmentation is applied. Each benchmark also ships a small set of static covariates (age,
+gender, ICU type; row “Static dim” in Table 
+3
+); TRACE
+operates on the temporal channels and observation masks only, so static
+covariates are outside the attribution scope 
+.
+Table 
+3
+ summarizes the key statistics.
+
+Table 3: 
+Summary statistics of the three clinical benchmarks.
+
+P12
+
+P19
+
+MIMIC-III
+
+Samples
+
+11,988
+
+40,331
+
+49,380
+
+Positive
+
+1,707 (14.2%)
+
+2,931 (7.3%)
+
+5,747 (11.6%)
+
+Negative
+
+10,281 (85.8%)
+
+37,400 (92.7%)
+
+43,633 (88.4%)
+
+ (time steps)
+
+215
+
+49
+
+200
+
+ (variables)
+
+36
+
+34
+
+103
+
+7,740
+
+1,666
+
+20,600
+
+Static dim
+
+9
+
+6
+
+2
+
+Obs. rate
+
+5.2%
+
+14.2%
+
+1.9%
+
+Task
+
+Mortality
+
+Sepsis
+
+Mortality
+
+Appendix D 
+Training Details and Hyperparameters
+
+Objective.
+
+TRACE is trained with a three-term objective: a classification loss, a
+self-supervised reconstruction regularizer (the message-passing branch of
+Section 
+3
+), and an 
+ sparsity penalty on the learned graph adjacency 
+,
+
+(32)
+
+where 
+ is the binary cross-entropy on the mortality /
+sepsis label, 
+ is the masked MSE reconstruction of the
+observed inputs (its weight 
+ is fixed to 
+), and 
+ encourages a
+sparse, clinically interpretable inter-variable graph.
+
+Decoupled alternating optimization.
+
+The reconstruction/graph pathway and the classification pathway are optimized in an
+alternating curriculum with two Adam parameter groups (separate learning rates
+
+, 
+ and weight decays
+
+, 
+). Training begins in a
+
+reconstruction
+ stage minimizing
+
+; when validation has not improved
+for more than 
+patience
+ epochs the model reloads its best checkpoint and switches to a
+
+prediction
+ stage minimizing 
+
+with only the signal attention, the projection, the retention stack, the temporal attention and the classifier trainable; later reconstruction stages update only the remaining parameters. The two stages alternate
+until early stopping.
+
+Protocol.
+
+All models use a 
+-seed protocol with seeds 
+ on a
+single fixed stratified split (
+random_state
+, shared across every method and seed
+to enable paired comparison). Within a run, the retained checkpoint is the one with
+the lowest validation 
+classification
+ loss
+(
+); the learning rate follows
+
+ReduceLROnPlateau
+ (factor 
+, patience 
+), and early stopping triggers,
+after a warm-up, once the validation classification loss has not improved for more than
+
+early_stopping
+ epochs.
+2
+2
+
+2
+
+              
+              
+              
+            All five seeds reuse a single frozen
+configuration per dataset; no per-seed tuning is performed.
+
+Hyperparameter search.
+
+For a fair comparison with GARLIC, on P12 and P19 TRACE keeps GARLIC’s architecture and training schedule and tunes only three settings, the classifier learning rate, its weight decay and the number of retention layers, on an 18-point grid (Table 
+5
+). The point with the highest validation AUPRC on seed 100 is then trained with five seeds. GARLIC is tuned on a grid of the same size and axes (Appendix 
+F
+). On MIMIC-III, TRACE uses one retention layer, with a learning rate of 
+ and weight decay of 
+ for the classifier. The selected configuration per dataset is in
+Table 
+5
+.
+
+Table 4
+: 
+TRACE hyperparameter search space (P12, P19)
+
+Hyperparameter
+
+Range
+
+window, feature, hidden size
+
+fixed (GARLIC)
+
+batch size, 
+, 
+, 
+
+fixed (GARLIC)
+
+heads, 
+
+fixed (
+, 
+)
+
+layers
+
+ P12; 
+ P19
+
+ P12; 
+ P19
+
+grid
+
+ points
+
+Table 5
+: 
+Selected TRACE configuration
+
+Hyperparameter
+
+P12
+
+P19
+
+MIMIC-III
+
+heads
+
+8
+
+8
+
+8
+
+layers
+
+2
+
+1
+
+1
+
+hidden_size
+
+128
+
+512
+
+128
+
+feature_dim
+
+16
+
+32
+
+32
+
+window_size
+
+3
+
+9
+
+7
+
+batch_size
+
+64
+
+256
+
+64
+
+5
+
+5
+
+20
+
+0.01
+
+0.01
+
+0.01
+
+epochs (cap)
+
+100
+
+100
+
+100
+
+warm-up / early stop
+
+40 / 10
+
+40 / 10
+
+40 / 10
+
+stage patience
+
+3
+
+3
+
+5
+
+Sensitivity.
+
+Figure 
+4
+ shows how far the mean test AUPRC moves when one setting is varied. The three tuned settings vary over the 18-point grid, the three architecture settings over a 32-point grid (window 
+, feature size 
+, hidden size 
+), and the decay and the two auxiliary losses over the ablations of Appendix 
+M
+. Seventeen of the eighteen swings are smaller than the seed-to-seed standard deviation of the final model. The exception is the hidden size on P12, which TRACE does not tune and takes from GARLIC’s configuration.
+
+Figure 4
+: 
+Swing of the mean test AUPRC when one setting is varied. Dashed: seed standard deviation of the final model.
+
+Appendix E 
+Reproduction Details
+
+Code and data.
+
+Code is available at 
+https://github.com/kcheng0407/trace
+.
+The repository
+is organized as follows:
+
+trace/
+|-- data/                       # Preprocessing
+|-- ours/
+|   |-- model.py                # TRACE architecture
+|   |-- attribution.py          # Exact decomposition and IG
+|   |-- verify_completeness.py  # Independent-bias completeness check
+|   |-- train.py                # Alternating optimization training loop
+|   |-- utils.py                # Loading, split, normalization
+|   ‘-- scripts/train.sh        # Per-dataset training launcher
+|-- tests/                      # Numerical tests
+|-- requirements.txt
+‘-- README.md
+
+We evaluate on PhysioNet-2012 (P12), PhysioNet-2019 (P19), and MIMIC-III. P12 and
+P19 are publicly available from 
+https://physionet.org
+; MIMIC-III requires
+credentialed access 
+[
+Johnson et al., 2016
+]
+.
+
+Reproducing results.
+
+To train TRACE on P12 with the paper’s 5-seed protocol:
+
+pip install -r requirements.txt
+for seed in 100 101 102 103 104; do
+  bash ours/scripts/train.sh "$seed"
+done
+
+The number of heads and layers is set through environment variables and the other
+hyperparameters through command-line flags (Table 
+5
+).
+Checkpoints are saved to 
+models/
+ and reused by all downstream evaluations.
+The gROAR sweep retrains from scratch on masked data as required by the protocol.
+
+Environment.
+
+Python 3.12 and PyTorch 2.11. Models were trained on NVIDIA H100/H200 and RTX 5090 GPUs, and attribution timings are measured on the RTX 5090 (32 GB). Minimum dependency versions
+are listed in 
+requirements.txt
+.
+
+Appendix F 
+Baseline Reproduction and Hyperparameter Search
+
+Shared protocol.
+
+We run the non-GARLIC baselines on the same stratified 
+ split (
+random_state=0
+) and the same five seeds, to keep the comparison paired. Each baseline is tuned on the validation split over the grid of Table 
+7
+, and Table 
+6
+ lists the selected configurations.
+
+Table 6: 
+Selected baseline configurations
+
+Model
+
+P12
+
+P19
+
+MIMIC-III
+
+GRU-D
+
+hid 
+, lat 
+
+hid 
+, lat 
+
+hid 
+, lat 
+
+Raindrop
+
+d_ob 
+, nh 
+, lr 
+
+d_ob 
+, nh 
+, lr 
+
+d_ob 
+, nh 
+, lr 
+
+mTAND
+
+heads 
+, 
+, lr 
+
+heads 
+, 
+, lr 
+
+heads 
+, 
+, lr 
+
+MTSFormer
+
+, nh 
+, lr 
+
+, nh 
+, lr 
+
+, nh 
+, lr 
+
+PatchTST
+
+, 
+, pl 
+, lr 
+
+, 
+, pl 
+, lr 
+
+, 
+, pl 
+, lr 
+
+iTransformer
+
+, 
+, lr 
+, wd 
+
+, 
+, lr 
+, wd 
+
+, 
+, lr 
+, wd 
+
+IMV-LSTM
+
+, lr 
+, bs 
+
+, lr 
+, bs 
+
+, lr 
+, bs 
+
+RETAIN
+
+, 
+, lr 
+
+, 
+, lr 
+
+, 
+, lr 
+
+GARLIC
+
+lr 
+, wd 
+, 
+
+lr 
+, wd 
+, 
+
+hid 
+, feat 
+, win 
+
+TRACE (ours)
+
+lr 
+, wd 
+, 
+
+lr 
+, wd 
+, 
+
+heads 
+, layers 
+, win 
+
+Table 7: 
+Baseline hyperparameter grids
+
+Model
+
+Axes (fixed settings omitted)
+
+#cfg
+
+GRU-D
+
+hidden 
+, latent 
+; lr 
+
+Raindrop
+
+d 
+, nhead 
+, lr 
+; nlayers 
+
+mTAND
+
+heads 
+, hidden 
+, lr 
+
+MTSFormer
+
+n_layers 
+, n_head 
+, lr 
+
+PatchTST
+
+d 
+, e 
+, patch_len 
+, lr 
+
+iTransformer
+
+d / e same as above, wd 
+, lr 
+
+IMV-LSTM
+
+h / b 
+, lr 
+, wd 
+
+RETAIN
+
+, 
+, lr 
+
+GARLIC
+
+lr 
+, wd 
+, GRU layers 
+
+TRACE (ours)
+
+lr 
+, wd 
+, layers 
+
+GARLIC.
+
+TRACE shares GARLIC’s front end, with the signal attention grouped per time step in both models. For a fair comparison, on P12 and P19 we adopt GARLIC’s architecture hyperparameters as they are and do not retune them. Both models are tuned only on an 18-point grid over the same three axes (classifier learning rate, its weight decay and the number of layers), selected by validation AUPRC. On MIMIC-III GARLIC keeps its published configuration.
+
+Appendix G 
+Full gROAR Tables
+
+Tables 
+8
+ and 
+9
+ give the full data behind Figure 
+2
+.
+
+Table 8
+: 
+Interpretability assessment via gROAR on P12 and P19. Page’s 
+ tests the monotone trend full 
+ Top-50 
+ …
+ Top-10 
+[
+Page, 1963
+]
+; TOST tests equivalence between Top-50 and Full with margins 
+/
+ for AUROC/AUPRC 
+[
+Schuirmann, 1987
+]
+; margin rationale in Appendix 
+K
+. (
+∗
+: 
+; 
+∗∗
+: 
+)
+
+(a)
+ 
+P12 AUROC/AUPRC (mean 
+ std)
+
+IMV-LSTM
+
+RETAIN
+
+GARLIC
+
+Ours
+
+Retain
+
+AUROC
+
+AUPRC
+
+AUROC
+
+AUPRC
+
+AUROC
+
+AUPRC
+
+AUROC
+
+AUPRC
+
+Top 10
+
+64.50 
+ 2.91
+
+26.54 
+ 3.75
+
+79.93 
+ 0.69
+
+41.54 
+ 1.67
+
+71.02 
+ 2.34
+
+32.54 
+ 3.32
+
+85.76 
+ 0.82
+
+53.55 
+ 2.65
+
+Top 20
+
+71.56 
+ 6.89
+
+32.37 
+ 7.73
+
+81.76 
+ 1.46
+
+42.82 
+ 3.81
+
+77.04 
+ 1.90
+
+39.61 
+ 2.81
+
+85.61 
+ 0.44
+
+55.76 
+ 0.98
+
+Top 30
+
+76.04 
+ 2.85
+
+37.73 
+ 3.35
+
+82.00 
+ 1.38
+
+43.86 
+ 1.56
+
+80.33 
+ 2.93
+
+45.77 
+ 5.48
+
+85.65 
+ 0.76
+
+55.55 
+ 2.09
+
+Top 40
+
+72.49 
+ 5.22
+
+33.22 
+ 7.41
+
+83.02 
+ 0.83
+
+46.05 
+ 2.80
+
+83.85 
+ 0.82
+
+52.22 
+ 2.07
+
+86.51 
+ 0.48
+
+57.73 
+ 1.46
+
+Top 50
+
+74.88 
+ 2.69
+
+36.76 
+ 3.07
+
+83.71 
+ 0.94
+
+46.49 
+ 3.80
+
+83.44 
+ 2.02
+
+51.05 
+ 4.29
+
+85.52 
+ 0.40
+
+55.67 
+ 0.63
+
+Full
+
+80.21 
+ 1.24
+
+43.58 
+ 2.43
+
+83.45 
+ 1.28
+
+48.40 
+ 2.21
+
+84.87 
+ 1.01
+
+53.82 
+ 3.26
+
+86.83 
+ 0.90
+
+58.87 
+ 1.97
+
+Page’s 
+ 
+
+ **
+
+ **
+
+ **
+
+ **
+
+ **
+
+ **
+
+0.041 *
+
+ **
+
+TOST 
+
+0.818 X
+
+0.251 X
+
+ **
+
+0.025 *
+
+0.022 *
+
+0.018 *
+
+ **
+
+ **
+
+(b)
+ 
+P19 AUROC/AUPRC (mean 
+ std)
+
+IMV-LSTM
+
+RETAIN
+
+GARLIC
+
+Ours
+
+Retain
+
+AUROC
+
+AUPRC
+
+AUROC
+
+AUPRC
+
+AUROC
+
+AUPRC
+
+AUROC
+
+AUPRC
+
+Top 10
+
+73.19 
+ 6.85
+
+20.79 
+ 5.69
+
+76.54 
+ 1.74
+
+23.98 
+ 1.96
+
+82.65 
+ 2.74
+
+34.93 
+ 6.92
+
+87.15 
+ 2.07
+
+45.90 
+ 6.81
+
+Top 20
+
+76.46 
+ 7.52
+
+26.50 
+ 6.22
+
+80.39 
+ 0.61
+
+28.53 
+ 2.56
+
+89.25 
+ 0.72
+
+46.56 
+ 3.30
+
+89.63 
+ 1.47
+
+53.19 
+ 2.58
+
+Top 30
+
+80.42 
+ 4.55
+
+34.27 
+ 7.99
+
+80.62 
+ 0.81
+
+28.96 
+ 4.80
+
+90.75 
+ 0.89
+
+52.88 
+ 2.31
+
+90.57 
+ 0.87
+
+54.49 
+ 3.08
+
+Top 40
+
+83.68 
+ 2.95
+
+39.83 
+ 5.79
+
+81.55 
+ 0.40
+
+31.15 
+ 2.71
+
+91.26 
+ 0.37
+
+56.47 
+ 1.41
+
+91.01 
+ 0.42
+
+55.53 
+ 1.27
+
+Top 50
+
+82.05 
+ 4.80
+
+36.08 
+ 8.99
+
+81.70 
+ 1.76
+
+30.84 
+ 3.54
+
+91.43 
+ 0.66
+
+57.60 
+ 1.75
+
+91.22 
+ 0.46
+
+56.44 
+ 0.58
+
+Full
+
+88.20 
+ 0.83
+
+48.34 
+ 1.11
+
+86.23 
+ 0.74
+
+45.45 
+ 1.91
+
+91.34 
+ 0.36
+
+57.73 
+ 1.59
+
+91.54 
+ 0.47
+
+58.93 
+ 2.64
+
+Page’s 
+ 
+
+ **
+
+ **
+
+ **
+
+ **
+
+ **
+
+ **
+
+ **
+
+ **
+
+TOST 
+
+0.850 X
+
+0.841 X
+
+0.842 X
+
+0.997 X
+
+ **
+
+ **
+
+ **
+
+ **
+
+Table 9
+: 
+Attribution comparison on the TRACE checkpoint. Four attribution
+methods rank the Top-
+% and retrain on retained Top-
+% data (the gROAR protocol). Page’s 
+ tests the monotone trend; TOST tests equivalence between Top-50 and Full, margins 
+/
+ for AUROC/AUPRC (rationale: Appendix 
+K
+). (
+∗
+: 
+; 
+∗∗
+: 
+)
+
+(a)
+ 
+P12 AUROC/AUPRC (mean 
+ std)
+
+Random
+
+Attention-based
+
+IG (
+)
+
+TRACE
+
+Retain
+
+AUROC
+
+AUPRC
+
+AUROC
+
+AUPRC
+
+AUROC
+
+AUPRC
+
+AUROC
+
+AUPRC
+
+Top 10
+
+77.26 

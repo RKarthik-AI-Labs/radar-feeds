@@ -1,0 +1,2666 @@
+Consensus-Anchored Expansion for Noise-Resilient Re-ranking
+https://arxiv.org/abs/2612.27849
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Consensus-Anchored Expansion for Noise-Resilient Re-ranking
+Note: 
+Extended version of the paper published in the Proceedings of SIGIR ’26 (
+https://doi.org/10.1145/3805712.3809634
+). This version adds a statistical analysis of sparse and dense agreement (Section 
+6
+) and supplementary appendices.
+
+CCS: 
+Information systems Retrieval models and ranking
+CCS: 
+Information systems Query reformulation
+
+Nischal Subedi
+
+email: 
+nsubedi@udel.edu
+
+Affiliation: 
+University of Delaware
+, 
+Newark
+, 
+USA
+
+ and 
+
+Cencheng Shen
+
+email: 
+c.shen@microsoft.com
+
+Affiliation: 
+Microsoft
+, 
+Redmond
+, 
+USA
+
+Abstract.
+
+Dense retrievers bridge vocabulary gaps but suffer from semantic drift, ranking topically similar passages that are not actually relevant to the query. Sparse retrievers like BM25 are generally less prone to such false positives but miss paraphrases. We observe that these failure modes are complementary, with relevant passages concentrated in regions where both retrievers score highly, while single-retriever confidence proves unreliable. Building on this insight, we propose AgreRank, a re-ranking method that leverages sparse-dense consensus for query expansion. AgreRank identifies anchor documents where both retrievers agree, expands the query through these verified anchors, and applies geometric gating to suppress drift from the original intent. On TREC Deep Learning 2021 and 2022, AgreRank improves over Dense+CE by 3.4–5.7% and over RRF+CE by 3.7–5.6% with the same retrieval and reranking models, achieving nDCG@10 of 0.706 and 0.627 with a lightweight 33M-parameter cross-encoder. These gains require no additional parameters or training, demonstrating that more effective use of retrieval signals offers a practical alternative to model scaling. This extended version adds a statistical analysis of sparse and dense agreement. We express consensus seeding as a joint upper-tail event of the empirical copula of the two retrievers and show that its enrichment for relevance factors into two likelihood ratios and a ratio of class-conditional dependences. We prove that selecting the candidate pool with one retriever attenuates the evidence that retriever carries within the pool, which accounts for the weaker enrichment observed on TREC than on a diagnostic corpus. We also bound the enrichment under the non-random missingness of TREC relevance judgments, and we relate the expansion and fusion steps to contaminated-mean estimation, von Mises–Fisher shrinkage and forecast combination.
+
+Keywords: 
+hybrid retrieval, query expansion, neural re-ranking, empirical copula, selection bias, partial identification, pseudo-relevance feedback
+
+1. 
+Introduction
+
+Neural cross-encoders have established themselves as the standard for passage re-ranking in ad-hoc search. By modeling the deep interaction between query and document terms through full self-attention, these architectures achieve state-of-the-art precision 
+(
+Nogueira and Cho, 2019
+)
+. However, this effectiveness is bound by a trade-off between recall and noise tolerance. While retrieving deeper candidate pools theoretically increases the ceiling for recall, it also introduces a significant volume of noise in the form of documents that are topically related but not actually relevant to the query. This phenomenon, known as semantic drift, frequently causes neural re-rankers to saturate or degrade when processing deep lists.
+
+Prior work has attempted to manage this trade-off through fusion heuristics or monolithic modeling. Techniques like Reciprocal Rank Fusion 
+(
+Cormack et al., 2009
+)
+ aggregate scores from multiple retrievers but treat all signals as equally reliable votes, failing to distinguish between high-confidence matches and retrieval errors. Alternatively, relying solely on the cross-encoder to filter a deep candidate pool is computationally inefficient and prone to noise saturation, where the model wastes capacity on obvious negatives.
+
+To address this, we propose AgreRank, a retrieval framework that integrates geometric constraints directly into the retrieval pipeline. The key insight is that sparse and dense retrievers exhibit complementary failure modes. Sparse models like BM25 suffer from vocabulary mismatch but are generally less prone to semantically induced false positives, while dense models bridge semantic gaps but are more susceptible to drift. When both modalities assign high scores to the same document, this agreement provides stronger evidence of genuine relevance than either signal alone, as we empirically verify in Section 
+5.3
+.
+
+Diverging from standard fusion methods that simply aggregate scores, AgreRank exploits this consensus to identify reliable anchor documents. These anchors are then used to expand the query, while a geometric gating mechanism filters candidates that diverge from the query’s original vector alignment. This approach improves the candidate pool before the expensive re-ranking stage without requiring additional training data.
+
+Figure 1
+. 
+The AgreRank pipeline operates in four stages. First, Consensus Seeding identifies high-agreement candidates. Second, Anchor-Guided Expansion improves recall. Third, Geometric Gating applies penalties to divergent candidates. Fourth, Neural Refinement focuses the cross-encoder on the filtered list.
+A pipeline diagram with four stages. Stage 1, Consensus Seeding, selects documents that score highly under both sparse and dense retrieval. Stage 2, Anchor-Guided Expansion, uses those agreed-upon documents to expand the query representation and re-score the candidate pool. Stage 3, Geometric Gating, downweights candidates that are poorly aligned with the original query vector. Stage 4, Neural Refinement, applies a cross-encoder to the filtered candidate set for final reranking.
+
+As illustrated in Figure 
+1
+, our approach operates through four stages. In the first stage, Consensus Seeding, we identify candidates where sparse and dense retrievers mutually agree, establishing a high-precision set of anchor documents. This filtering step deliberately sacrifices shallow recall to obtain anchors that are unlikely to introduce noise during expansion. In the second stage, Anchor-Guided Expansion, we expand the query representation using these anchors to capture latent terms, minimizing the risk of drift common in standard pseudo-relevance feedback. The expanded query is then used to re-score the candidate pool (Section 
+4.5
+). In the third stage, Geometric Gating, we apply a penalty to candidates that reside in vector spaces orthogonal to the original query, ensuring that expanded recall does not compromise semantic alignment. In the fourth stage, Neural Refinement, we apply the cross-encoder only to this filtered pool, allowing the model to focus on subtle relevance distinctions. This cascaded design ensures that each stage receives progressively cleaner input, preventing noise from propagating through the pipeline.
+
+We evaluate AgreRank on the TREC Deep Learning 2021 and 2022 tracks. Our contributions are as follows:
+
+•
+
+Consensus-anchored expansion with geometric gating, fused with a cross-encoder, improves neural re-ranking pipelines without additional parameters or training. On TREC DL 2022, AgreRank achieves nDCG@10 of 0.627, a 5.7% improvement over the Dense+CE baseline.
+
+•
+
+The approach achieves competitive performance with a lightweight 33M-parameter cross-encoder, matching systems that use 3–100
+ more parameters.
+
+•
+
+On a diagnostic corpus of 100 queries, the consensus region contains 97% of relevant passages, providing empirical justification for consensus-based seeding.
+
+•
+
+A statistical analysis of when agreement identifies relevance (Section 
+6
+ and Appendices 
+B
+–
+H
+). Consensus seeding is a joint upper-tail event of the empirical copula of the two retrievers, and its enrichment factors into two likelihood ratios and a dependence ratio (Proposition 
+B.2
+). Selecting the candidate pool with one retriever attenuates the evidence that retriever carries within the pool (Theorem 
+C.1
+), which accounts for the difference between the 97% observed on the diagnostic corpus and about one third on TREC. Because TREC judgments are missing not at random, the enrichment on TREC is partially identified, and we give sharp bounds and a breakdown analysis (Proposition 
+E.2
+). For the evaluation, we report multiplicity-adjusted randomization tests, a mixed model across topic sets and a design analysis of topic-set size, and we give the expectation of gain-based measures under random tie-breaking in closed form (Proposition 
+H.2
+).
+
+The remainder of the paper is organized as follows. Section 
+2
+ discusses related work. Section 
+3
+ details the AgreRank pipeline. Section 
+4
+ describes the evaluation setup. Section 
+5
+ presents empirical results and ablations. Section 
+6
+ summarizes the statistical analysis, which is developed in Appendices 
+A
+–
+I
+. Section 
+7
+ concludes.
+
+2. 
+Related Work
+
+We review prior work through the lens of signal reliability and computational efficiency, distinguishing between hybrid fusion, query expansion mechanisms, and generative re-rankers.
+
+2.1. 
+Sparse-Dense Complementarity
+
+The dichotomy between sparse and dense retrieval is well-established. Sparse models like BM25 
+(
+Robertson et al., 1995
+)
+ excel at exact lexical matching but fail to capture semantic paraphrases. Dense bi-encoders 
+(
+Karpukhin et al., 2020
+; 
+Izacard et al., 2021
+)
+ overcome this by mapping queries and documents into latent spaces. While our primary evaluation uses 
+text-embedding-3-large
+, we verify in Section 
+5.7
+ that AgreRank achieves comparable gains (+11–15%) with open-source encoders BGE 
+(
+Xiao et al., 2023
+)
+ and E5 
+(
+Wang et al., 2022
+)
+, confirming backbone-agnostic operation.
+
+However, dense models introduce semantic drift (also referred to as topical hallucination in recent literature 
+(
+Chen et al., 2024
+)
+), retrieving passages that are topologically close in vector space but factually irrelevant 
+(
+Thakur et al., 2021
+)
+. This issue is exacerbated in large corpora like MS MARCO v2, where vector space density leads to false positives in the top ranks. While learned sparse architectures like SPLADE 
+(
+Formal et al., 2021
+)
+ attempt to bridge this gap via learned term weighting, they require specialized indexing infrastructure. AgreRank instead optimizes the fusion of standard dense and sparse signals available in existing systems.
+
+2.2. 
+Fusion and Signal Alignment
+
+The standard approach for combining sparse and dense signals is Reciprocal Rank Fusion 
+(
+Cormack et al., 2009
+)
+, which treats all retriever outputs as equally reliable votes. While robust, RRF lacks a mechanism to detect conflict. If a dense retriever returns a cluster of irrelevant but semantically coherent documents, RRF elevates them based on rank density alone.
+
+Recent advances have attempted to resolve this through learned mechanisms. Methods like learned hybridization 
+(
+Lin et al., 2021a
+)
+ or post-hoc calibration 
+(
+Cohen et al., 2019
+)
+ optimize score combinations but generally operate on the output distribution. Production hybrid systems in Elasticsearch and Vespa 
+(
+Bergum, 2023
+)
+ typically employ weighted combinations or RRF but lack principled mechanisms for detecting retrieval conflicts. In contrast, AgreRank operates on the input candidates, using geometric consensus to filter the list before neural re-ranking via lightweight vector operations without constructing explicit neighbor graphs.
+
+2.3. 
+Safe Query Expansion
+
+Pseudo-Relevance Feedback is a standard technique for improving recall, but it is notoriously unstable in noisy environments. Dense retrieval methods like ANCE 
+(
+Xiong et al., 2021
+)
+ introduced contrastive learning with hard negatives. ANCE-PRF extends this by integrating expansion into the training loop, requiring the query encoder to be retrained. This increases training complexity and ties expansion logic to a specific checkpoint.
+
+Recent work has explored LLM-based query expansion. Query2Doc 
+(
+Wang et al., 2023
+)
+ and HyDE 
+(
+Gao et al., 2023
+)
+ use language models to generate synthetic documents or expanded queries, achieving strong results on semantic matching. However, these methods require expensive LLM inference at query time, adding significant latency. AgreRank instead relies on zero-shot geometric operations without LLM inference, making it suitable for latency-sensitive applications.
+
+AgreRank adopts a zero-shot, inference-time approach. By identifying anchor documents through multi-modal consensus rather than naive top-
+ selection, we perform query expansion without retraining the encoder. This allows the framework to be applied on top of any existing embedding model without modification.
+
+2.4. 
+Neural Re-ranking Efficiency
+
+The landscape of neural re-ranking is defined by a trade-off between effectiveness and computational cost.
+
+Standard cross-encoders such as BERT 
+(
+Nogueira and Cho, 2019
+)
+ and MiniLM 
+(
+Wang et al., 2020
+)
+ achieve high precision by modeling full query-document interaction. However, their computational cost typically restricts use to shallow candidate pools in production. Processing deeper pools without pre-filtering requires evaluating the model on large volumes of obvious negatives, creating an efficiency bottleneck. Efficient architectures like ColBERT 
+(
+Khattab and Zaharia, 2020
+)
+ mitigate this via late interaction.
+
+Recent systems utilize Large Language Models for listwise ranking. Methods like MonoT5 
+(
+Nogueira et al., 2020
+)
+, RankT5 
+(
+Zhuang et al., 2023
+)
+, RankGPT 
+(
+Sun et al., 2023
+)
+, and RankZephyr 
+(
+Pradeep et al., 2023
+)
+ are effective but typically require 7B to 70B parameters, incurring inference latencies orders of magnitude higher than standard encoders.
+
+AgreRank targets this efficiency gap. Rather than scaling model size, we scale signal quality via geometric filtering. By removing semantic drift before re-ranking, we enable a lightweight model with 33M parameters to process deeper pools effectively, rivaling complex architectures with significantly lower computational overhead.
+
+3. 
+Methodology
+
+Standard hybrid retrieval faces a structural bottleneck. Expanding the candidate pool theoretically improves recall but quickly saturates the re-ranker with semantic drift. The AgreRank method addresses this by introducing a filtering and expansion stage between initial retrieval and final re-ranking. The core idea is that improved seed selection, based on document agreement between sparse and dense retrievers, enables safer query expansion, mitigating the drift that typically plagues pseudo-relevance feedback.
+
+3.1. 
+Preliminaries and Normalization
+
+Given corpus 
+ and query 
+, we obtain two initial signals. The sparse signal 
+ comes from BM25 and the dense signal 
+ comes from vector cosine similarity.
+
+To directly fuse the unbounded BM25 scores with the bounded cosine similarities, we must first address scale misalignment. We apply rank-based percentile normalization independently to each signal:
+
+(1)
+
+where 
+ is the ascending rank within the respective modality’s score set 
+. We chose percentile normalization over z-score normalization because it is non-parametric and robust to the heavy-tailed score distributions typical of retrieval systems, providing a more stable basis for consensus calculation. In statistical terms, 
+ is the empirical distribution function of the scores in the candidate pool, so the pair 
+ is a pseudo-observation from the empirical copula of the two retrievers 
+(
+Deheuvels, 1979
+)
+, which removes the marginal distributions and retains their dependence (Appendix 
+B
+).
+
+3.2. 
+Stage 1: Consensus Seeding
+
+Standard pseudo-relevance feedback expands the query using the top-
+ retrieved documents. In noisy corpora, these early ranks often include passages that are semantically adjacent to the query but not actually relevant, causing expansion vectors to drift toward topical distractors.
+
+We define the high-confidence seed set 
+ as documents that exceed a fixed percentile threshold 
+ in 
+both
+ sparse and dense modalities:
+
+(2)
+
+We set 
+ based on the empirical analysis in Section 
+5.3
+, which shows that on the diagnostic corpus documents meeting this criterion are far more likely to be relevant than dense-only documents. Equation (2) defines a joint exceedance event, and Proposition 
+B.2
+ gives the condition under which it raises the posterior odds of relevance relative to the dense retriever alone. Sparse models typically miss paraphrases, while dense models can over-generalize and surface semantically similar but irrelevant passages; their intersection provides substantially stronger evidence of relevance than either signal alone. Section 
+5.7
+ shows stable performance across 
+.
+
+If the consensus threshold yields fewer than five seeds, the system falls back to the top-10 documents retrieved by Reciprocal Rank Fusion. This ensures a sufficient support set for stable centroid computation in Stage 2, as omitting expansion entirely would negate the recall benefits enabled by consensus filtering.
+
+3.3. 
+Stage 2: Query Expansion via Weighted Centroid
+
+This stage performs vector pseudo-relevance feedback using the high-confidence consensus seeds rather than noisy top-
+ results. We compute an expanded query embedding 
+ as a weighted centroid:
+
+(3)
+
+where 
+ weights documents by their geometric mean of normalized consensus strength, and 
+ controls the balance between the original query intent and the expansion vector. We prioritize query intent with 
+. Section 
+5.7
+ shows this is a non-critical choice with stable performance across 
+. Equation (3) is the posterior mean direction of a von Mises–Fisher model in which the query acts as a prior worth 
+ pseudo-seeds; with 15 seeds, 
+ corresponds to about 28 pseudo-seeds (Proposition 
+F.2
+). In the experiments reported here, 
+ re-scores the candidate pool (Section 
+4.5
+); re-querying the full index with 
+ is a possible variant.
+
+3.4. 
+Stage 3: Geometric Gating
+
+While query expansion improves recall, it risks introducing semantic drift. We apply a geometric penalty based on alignment with the original query vector:
+
+(4)
+
+with the floor parameter 
+. The final gated score for the expanded query is:
+
+(5)
+
+The floor 
+ ensures that documents orthogonal to the original query retain half their expanded score. Ablation analysis shows removing the gating mechanism degrades performance by 1.2% (Table 
+5
+). To prepare this signal for fusion with the cross-encoder in Stage 4, the 
+ scores are also normalized using the percentile function 
+ defined in Equation (1).
+
+3.5. 
+Stage 4: Neural Refinement
+
+We select the top 
+ candidates from Stage 3 for final cross-encoder re-ranking. The choice of 
+ is motivated by Figure 
+5
+, which shows that performance increases only slowly with 
+ up to this depth.
+
+The final score for ranking combines the neural re-ranker output with the gated geometric signal:
+
+(6)
+
+with 
+. We use equal weighting for simplicity and to maintain a balanced score. Equation (6) is a forecast combination of two noisy relevance scores; the Bates–Granger weight estimated from their error covariance on TREC lies between 0.47 and 0.57, close to this choice (Proposition 
+G.1
+). The percentile normalization 
+ applied to 
+ ensures the geometric signal is on the same 
+ scale as the cross-encoder output.
+
+4. 
+Experimental Setup
+
+We design our evaluation to answer three research questions.
+
+RQ1 (Effectiveness)
+ Does AgreRank achieve robust gains over strong baselines on large-scale retrieval benchmarks, particularly in high-noise regimes?
+
+RQ2 (Scalability)
+ Does AgreRank’s filtering advantage persist as retrieval depth increases to 
+?
+
+RQ3 (Mechanism)
+ Which components drive performance? Does the consensus-based architecture operate as hypothesized?
+
+Figure 2
+. 
+Evaluation strategy. We assess AgreRank through two lenses. Study 1 uses controlled diagnostic probing to isolate performance on complex query topologies. Study 2 performs large-scale benchmarking on TREC DL to test robustness against semantic drift in MS MARCO v2.
+A two-part evaluation overview. One branch shows a controlled diagnostic study designed to analyze behavior on different query topologies in a smaller research-paper corpus with injected distractors. The other branch shows large-scale benchmarking on TREC Deep Learning datasets over MS MARCO v2 to evaluate effectiveness and robustness under realistic retrieval noise.
+
+4.1. 
+Datasets and Evaluation Strategy
+
+Our evaluation employs a two-layer strategy combining realistic scale with diagnostic precision.
+
+We evaluate on TREC DL 2021 with 53 queries and TREC DL 2022 with 76 queries. DL 2021 serves as a standard difficulty baseline, while DL 2022 features increased ambiguity and lower inter-assessor agreement 
+(
+Craswell et al., 2022
+)
+, serving as a stress-test for semantic drift handling. Both datasets search MS MARCO v2 with 138M passages, providing massive scale and authentic noise. We focus our primary evaluation on these benchmarks because they directly reflect the large-scale, high-noise retrieval setting in which semantic drift is most consequential.
+
+To provide supplementary insight into performance across different information needs, we constructed 100 diagnostic queries against a specialized corpus of research papers in statistical machine learning. Queries were manually classified by answer topology: 50 single-chunk factoid queries requiring a single passage, and 50 multi-chunk synthesis queries requiring aggregation across passages. While this diagnostic corpus is limited in scale (1,249 passages), it offers controlled conditions to isolate precision–recall trade-offs that may be obscured in large-scale benchmarks. We use this corpus for mechanism analysis rather than as a standalone benchmark.
+
+To stress-test noise resilience, we expand this diagnostic corpus by injecting 10,000 distractor passages from orthogonal domains including sports, finance, weather, and entertainment. This 9
+ corpus expansion (1,249 → 11,249 passages) simulates the semantic drift conditions prevalent in large-scale retrieval, enabling controlled measurement of each method’s robustness to topical distractors.
+
+4.2. 
+Baseline Systems
+
+All systems utilize identical underlying models to isolate performance gains to the filtering strategy, not model capacity. We use Pyserini BM25 for sparse retrieval, 
+text-embedding-3-large
+ for dense retrieval, and 
+MiniLM-L-12
+ for re-ranking. We use BM25 as the sparse component because it is the most standard lexical baseline in hybrid retrieval pipelines.
+
+Sparse Baseline
+
+Okapi BM25 via Pyserini 0.19.0 with standard parameters (
+). This represents the vocabulary-matching ceiling.
+
+Dense Baseline
+
+text-embedding-3-large
+ with 3072 dimensions. This establishes the semantic-matching ceiling but is prone to drift.
+
+Hybrid Fusion Baseline
+
+Reciprocal Rank Fusion with 
+ combines ranked lists from BM25 and dense retrieval by summing reciprocal rank positions. We evaluate RRF both standalone and followed by cross-encoder reranking (RRF+CE).
+
+Dense with Cross-Encoder
+
+This baseline applies the cross-encoder directly to the top-
+ candidates from dense retrieval alone, testing whether dense retrieval provides sufficient quality seeds for neural re-ranking.
+
+BM25 with Cross-Encoder
+
+This baseline applies the cross-encoder directly to the top-
+ candidates from BM25 alone, testing the value of sparse retrieval for neural re-ranking.
+
+RRF with Cross-Encoder
+
+This represents the industry-standard neural re-ranking pipeline. It takes the top-
+ candidates from the Hybrid Fusion baseline and re-scores them using the cross-encoder. We evaluate this system at the same retrieval depth used by AgreRank to directly assess the impact of our filtering stages.
+
+4.3. 
+Hyperparameter Configuration
+
+We use a single fixed hyperparameter configuration applied uniformly to both TREC DL 2021 and 2022 without per-dataset optimization. The threshold values were chosen based on the empirical analysis in Section 
+5.3
+, which demonstrates that on the diagnostic corpus 
+ corresponds to a regime where consensus documents are far more likely to be relevant than dense-only documents. The interpolation weight 
+ and floor 
+ represent intuitive choices that prioritize query intent while allowing expansion, with Section 
+5.7
+ confirming that performance is stable across reasonable ranges. Table 
+1
+ summarizes the configuration.
+
+Table 1
+. 
+AgreRank hyperparameter configuration. The evaluated implementation applies the cross-encoder to the top 
+ candidates (Section 
+4.5
+).
+
+Stage
+
+Parameter
+
+Value
+
+Stage 1
+
+Consensus Threshold 
+
+0.8
+
+Stage 2
+
+Anchor Count
+
+15 (fallback if 
+5)
+
+Stage 2
+
+Interpolation 
+
+0.65
+
+Stage 3
+
+Drift Floor 
+
+0.5
+
+Stage 4
+
+Re-rank Depth 
+
+200
+
+Stage 4
+
+Fusion Weight 
+
+0.5
+
+4.4. 
+Evaluation Metrics
+
+We use nDCG@10 as the official TREC metric, along with MAP and MRR over the full ranking to assess overall ranking quality on TREC DL benchmarks. For diagnostic evaluation, we report MRR@10 and R@10. MRR@10 measures how quickly the system surfaces a relevant passage:
+
+(7)
+
+where 
+ is the rank of the first relevant passage. R@10 measures retrieval success rate:
+
+(8)
+
+These metrics together provide insight into both the quality of ranking (MRR@10) and top-k recall behavior (R@10), which is especially informative under large-scale corpus expansion settings.
+
+4.5. 
+Implementation Details
+
+Sparse retrieval used Pyserini 0.19.0 with Lucene 8.11.0 indexing MS MARCO v2 passages. Query encoding used 
+text-embedding-3-large
+. On TREC DL, all systems share one candidate pool per query, the Pyserini BM25 top-
+ (
+ unless stated); dense scores are exact inner products between the query and candidate embeddings, so “Dense” denotes dense re-ranking of this pool. On the diagnostic corpus the pool is the union of the BM25 and dense (FAISS, exact inner product) top-500 lists.
+
+Implementation as evaluated.
+
+The released implementation that produced Table 
+2
+ differs from Section 
+3
+ in five details: (i) within the pool, the sparse percentile is computed from BM25 re-scored with pool-local statistics, and percentiles are 
+ rather than Eq. (1); (ii) the stage-1 score is a z-score of reciprocal rank fusion plus a bonus of 0.5 for consensus candidates, clipped at 
+; because the bonus is large relative to RRF scores, every consensus candidate is clipped to the same value, and the 15 seeds are the first consensus candidates in the order returned by the sort routine (followed by the highest-ranked RRF candidates when fewer than 15 are in consensus); (iii) the seed centroid is unweighted; (iv) the stage-3 score is 
+; and (v) the cross-encoder scores the top 
+ stage-3 candidates and is min–max rescaled before the 50/50 blend, whereas the CE baselines score the top 
+. Appendix 
+A
+ re-implements both pipelines from the cached pools, reproduces every system in Table 
+2
+ exactly, and shows that the improvement persists at matched depth 
+. The 
+cross-encoder/ms-marco-MiniLM-L-12-v2
+ model via Transformers 4.28.0 was used with maximum sequence length of 512 tokens and dynamic padding. The diagnostic corpus, query sets, and evaluation scripts are available at 
+https://github.com/Nischal1011/agrerank-retrieval
+.
+
+5. 
+Results and Analysis
+
+We organize our evaluation around three questions. Does consensus-based filtering improve retrieval effectiveness? (§
+5.1
+–
+5.2
+) What mechanisms drive the observed gains? (§
+5.3
+–
+5.5
+) How robust is the approach across queries, parameters, and architectures? (§
+5.6
+–
+5.9
+)
+
+5.1. 
+Main Results
+
+Table 
+2
+ presents our primary evaluation on TREC Deep Learning 2021 and 2022. All systems share identical components, including the same BM25 index, the same dense encoder, and the same 33M-parameter cross-encoder. The systems differ only in reranking depth (400 candidates for AgreRank and 200 for the CE baselines), and Appendix 
+A
+ shows that this difference does not account for the gain. This controlled setup isolates the contribution of consensus-based filtering from confounding factors such as model capacity or training data.
+
+Table 2
+. 
+Results on TREC DL 2021 and 2022 at 
+. All methods use identical retrieval and reranking models. Superscripts 
+ and 
+ mark improvements over Dense+CE and RRF+CE that are significant at the 0.05 level (paired randomization test, Holm-adjusted within each measure over both years and both baselines); all marked improvements except DL’21 nDCG@10 over RRF+CE (
+) also have 
+. AgreRank applies the cross-encoder to 400 candidates and the CE baselines to 200; at matched depth the improvements are unchanged (Table 
+16
+). Intervals and further tests are given in Table 
+17
+.
+
+DL 2021
+
+DL 2022
+
+Method
+
+nDCG@10
+
+MAP
+
+MRR
+
+nDCG@10
+
+MAP
+
+MRR
+
+BM25
+
+.254
+
+.132
+
+.567
+
+.132
+
+.045
+
+.378
+
+Dense
+
+.666
+
+.394
+
+.962
+
+.551
+
+.179
+
+.898
+
+RRF
+
+.518
+
+.307
+
+.891
+
+.373
+
+.126
+
+.765
+
+BM25+CE
+
+.576
+
+.223
+
+.937
+
+.404
+
+.085
+
+.768
+
+Dense+CE
+
+.683
+
+.406
+
+.959
+
+.593
+
+.186
+
+.908
+
+RRF+CE
+
+.681
+
+.396
+
+.959
+
+.594
+
+.183
+
+.912
+
+AgreRank
+
+.706
+r
+
+.426
+dr
+
+.981
+
+.627
+dr
+
+.198
+dr
+
+.941
+
+The first-stage retrieval results reveal an important pattern. Dense retrieval alone achieves strong performance (0.666 nDCG@10 on DL’21, 0.551 on DL’22), while BM25 lags substantially behind (0.254 and 0.132). Notably, RRF fusion performs worse than Dense alone on both datasets because it dilutes the strong dense signal with weak lexical scores. This suggests that naive score fusion harms performance when retriever quality is imbalanced.
+
+Adding a cross-encoder improves all pipelines, but the gains vary. BM25+CE more than doubles BM25’s effectiveness, confirming that neural reranking compensates for weak first-stage retrieval. However, Dense+CE shows modest improvement over Dense alone (+2.5% on DL’21, +7.6% on DL’22), suggesting the dense retriever already surfaces high-quality candidates. Dense+CE and RRF+CE perform nearly identically, indicating that RRF’s contribution is effectively overridden by the cross-encoder.
+
+AgreRank achieves 0.706 nDCG@10 on DL’21 and 0.627 on DL’22, improving over Dense+CE by +3.4% and +5.7% respectively. On DL’22 the improvement over both CE baselines is significant (
+). On DL’21 it is significant over RRF+CE (
+) and borderline over Dense+CE (
+), a topic set of 53 queries being too small to detect differences below about 0.03 with high power (Appendix 
+H
+). Pooling both years in a mixed model with a query random effect gives an advantage of 0.029 nDCG@10 over Dense+CE (95% CI 
+). The gains in MAP are larger relative to their variability: AgreRank improves MAP over both CE baselines in both years (
+), on 40 to 64 queries against 10 to 13 losses, which indicates that it raises relevant passages throughout the ranking and not only at the top. Unlike RRF, which fuses scores indiscriminately, AgreRank uses BM25 selectively as a consensus filter. Documents must rank highly under both retrievers to seed query expansion, allowing the method to leverage lexical precision without inheriting BM25’s recall limitations. Appendix 
+G
+ decomposes this improvement on TREC: the largest component is the interpolation of the cross-encoder with the first-stage score, and the contribution of the seed rule is small once the cross-encoder is applied.
+
+5.2. 
+Scaling with Retrieval Depth
+
+Figure 3
+. 
+Scaling with retrieval depth on DL’22. AgreRank maintains a consistent 3–4 point nDCG advantage from 
+ to 
+. The gap neither closes nor widens, indicating that the advantage of AgreRank is not specific to a particular pool depth.
+A line chart showing nDCG at 10 on TREC Deep Learning 2022 as retrieval depth increases from 200 to 1000 candidates. AgreRank and the RRF plus cross-encoder baseline both improve with greater depth, but AgreRank remains consistently higher by about 0.03 to 0.04 nDCG across the full range. This indicates that the advantage of AgreRank persists as more candidates are retrieved.
+
+Modern retrieval systems increasingly operate over deep candidate pools. Production deployments routinely rerank thousands of candidates to maximize recall 
+(
+Lin et al., 2021b
+)
+. However, deep pools present a fundamental trade-off: they increase the recall ceiling but introduce noise that can overwhelm the reranker. Prior work has observed that cross-encoder effectiveness can plateau or degrade beyond certain pool depths as the model expends capacity distinguishing among low-quality candidates 
+(
+Nogueira et al., 2020
+)
+. Figure 
+3
+ examines whether AgreRank’s advantage persists as pools deepen on DL’22.
+
+Both AgreRank and RRF+CE improve by approximately 14% as 
+ increases from 200 to 1000. However, AgreRank maintains its advantage throughout. The gap neither closes, which would suggest AgreRank merely front-loads easy wins from shallow pools, nor widens, which would suggest compounding benefits at depth. The advantage is instead preserved proportionally across depths.
+
+At 
+, AgreRank achieves its peak relative gain of +6.9% (0.602 vs 0.563), a depth that balances recall opportunity against noise accumulation. This operating point is practically relevant as it matches typical production configurations where computational constraints limit reranking to hundreds rather than thousands of candidates. RRF without neural reranking shows weak scaling (about +8%), indicating that fusion alone does not exploit deeper pools.
+
+5.3. 
+Why Consensus Works
+
+The motivation for AgreRank rests on the hypothesis that sparse and dense retrievers fail in complementary ways. BM25 misses paraphrases but rarely hallucinates relevance, so its failures are primarily false negatives. Dense models bridge vocabulary gaps but drift toward topically similar distractors, producing both false negatives and false positives. When both retrievers assign high scores to the same document, their independent failure modes become unlikely to co-occur, and the intersection should be enriched for true relevance.
+
+This intuition connects to classical results on ensemble diversity 
+(
+Dietterich, 2000
+)
+. Diverse models that make uncorrelated errors can be combined to achieve accuracy beyond any individual member. Sparse and dense retrieval represent fundamentally different inductive biases, namely lexical matching versus semantic similarity, and their disagreement regions identify candidates where one paradigm may be hallucinating relevance.
+
+Table 3
+. 
+Retriever agreement predicts relevance on the diagnostic corpus. Single-retriever confidence is unreliable, with documents ranked highly by only one retriever rarely proving relevant. Consensus (both retrievers in top 20%) captures 97% of manually labeled relevant passages. Appendix 
+B
+ gives the likelihood-ratio decomposition of this table and the corresponding TREC estimates.
+
+Agreement Region
+
+Relevant Found
+
+Interpretation
+
+Both high (consensus)
+
+141 / 145 (97%)
+
+Reliable signal
+
+Dense high only
+
+1 / 145 (0.7%)
+
+Semantic drift
+
+BM25 high only
+
+2 / 145 (1.4%)
+
+Lexical trap
+
+Neither high
+
+1 / 145 (0.7%)
+
+No signal
+
+High
+ = top 20% (above 80th percentile) within each query’s candidate pool.
+
+Table 
+3
+ validates this hypothesis on a diagnostic corpus of 100 queries with 145 manually labeled relevant passages. Of these, 141 (97%) fall in the consensus region where both retrievers rank the document highly. Documents ranked highly by only one retriever almost never appear in the relevant set. Dense-only confidence yields just 1 relevant passage, and BM25-only confidence yields just 2. This confirms that single-signal confidence is insufficient and provides empirical justification for the consensus threshold 
+.
+
+This result validates two design choices. First, it justifies 
+ as the agreement threshold, since relaxing this threshold would admit more single-retriever candidates with dramatically lower reliability. Fewer than five consensus candidates occurred for only 8 of 76 queries (10.5%) on DL’22 at 
+, so consensus seeds are available for most queries at this threshold and the fallback of Section 
+3
+ is rarely needed. Second, it explains why consensus seeds enable safe expansion. Starting from high-precision anchors, the query can be expanded aggressively without amplifying false positives, a problem that has historically limited pseudo-relevance feedback 
+(
+Lavrenko and Croft, 2001
+)
+.
+
+Scope of Table 
+3
+.
+
+Two properties of the diagnostic set favor consensus. Its candidate pool is the union of the BM25 and dense top-500 lists, so neither retriever selects the pool alone, and every candidate is labeled, with relevant passages defined as those from which each question was written. On TREC, the pool is the BM25 top 1000 and judgments are pooled from submitted runs. Section 
+6
+ shows that this difference is anticipated by theory: within a pool selected by one retriever, the percentile of that retriever carries attenuated evidence (Theorem 
+C.1
+), and the consensus region contains about one third of the judged relevant TREC passages rather than 97%. The degree of enrichment on TREC is only partially identified from the pooled judgments (Proposition 
+E.2
+).
+
+5.4. 
+Noise Resilience
+
+Table 4
+. 
+Noise resilience under 9
+ corpus expansion (1,249 → 11,249 passages), single-chunk queries of the 100-query diagnostic set. Distractor passages simulate semantic drift at scale. AgreRank is the most effective system in both conditions and remains stable, while the lexical and fusion baselines degrade. All systems are evaluated on the same 50 single-chunk queries with a single protocol (Appendix 
+A
+).
+
+MRR@10
+
+R@10
+
+Method
+
+Clean
+
++Noise
+
+Clean
+
++Noise
+
+BM25
+
+0.487
+
+0.353
+
+28%
+
+0.80
+
+0.68
+
+15%
+
+Dense
+
+0.422
+
+0.422
+
+0%
+
+0.84
+
+0.84
+
+0%
+
+RRF
+
+0.525
+
+0.472
+
+10%
+
+0.92
+
+0.84
+
+9%
+
+RRF+CE
+
+0.523
+
+0.523
+
+0%
+
+0.90
+
+0.90
+
+0%
+
+AgreRank
+
+0.556
+
+0.546
+
+2%
+
+0.92
+
+0.92
+
+0%
+
+The previous analysis establishes that consensus regions concentrate relevance. But does this translate to robustness under realistic noise conditions? To isolate the effect of semantic drift, we expand the diagnostic corpus 9
+ by injecting 10,000 distractor passages from diverse orthogonal domains unrelated to machine learning research. Table 
+4
+ presents the results.
+
+AgreRank achieves the highest MRR@10 in both conditions (0.556 on the clean corpus and 0.546 with distractors) and keeps its R@10 of 0.92. Lexical retrieval degrades substantially (BM25 
+28%), and fusion inherits part of this degradation (RRF 
+10%). The cross-encoder baseline is stable under noise (0.523 in both conditions) but trails AgreRank in both. The paired differences are 0.033 on the clean corpus (95% bootstrap CI 
+) and 0.023 with distractors (
+), with 
+ in both conditions (paired randomization test); AgreRank ranks the relevant chunk higher than RRF+CE for 10 queries and lower for one. The advantage of AgreRank therefore does not depend on the presence of distractors. Dense retrieval alone is stable but achieves lower absolute performance.
+
+The divergent behavior of BM25 and Dense under noise is instructive. BM25’s vocabulary-based matching treats injected distractors as potential matches whenever surface terms overlap, explaining its dramatic degradation. Dense retrieval, operating in a learned semantic space, is less susceptible to lexical distractors but also less precise overall. RRF inherits vulnerabilities from both components. AgreRank’s consensus requirement filters candidates that only one retriever finds plausible, suppressing the distractors that affect the lexical and fusion baselines.
+
+The experiment therefore separates two properties: robustness to distractors, which AgreRank shares with the dense retriever and the cross-encoder baseline, and an advantage in effectiveness over the cross-encoder baseline, which persists in both conditions. The TREC results show an advantage of the same size at the scale of MS MARCO v2 (Section 
+5.1
+).
+
+5.5. 
+Ablation Study
+
+Table 5
+. 
+Ablation on DL’22 (
+) with the released implementation. In the consensus-seeding row all consensus candidates share the same clipped stage-1 score, so their order is determined by tie-breaking; the row describes the input to Stage 2 rather than a usable ranking (expected value under random tie-breaking: 0.253).
+
+Stepwise Addition
+
+Configuration
+
+nDCG@10
+
+RRF Baseline
+
+0.363
+
+–
+
+   + Consensus Seeding
+
+0.256
+
+29%
+
+   + Anchor Expansion
+
+0.532
+
++108%
+
+   + Geometric Gating
+
+0.536
+
++0.8%
+
+   + Neural Refinement
+
+0.602
+
++12%
+
+Leave-One-Out Removal
+
+Full AgreRank
+
+0.602
+
+–
+
+   
+ Consensus (use RRF seeds)
+
+0.599
+
+0.5%
+
+   
+ Geometric Gating
+
+0.595
+
+1.2%
+
+Table 
+5
+ isolates the contribution of each pipeline stage through stepwise addition and leave-one-out removal on DL’22 at 
+. This analysis reveals the design principles underlying AgreRank.
+
+The stepwise results show that expansion and gating raise the first-stage ranking from 0.363 to 0.536 before the cross-encoder is applied, and that the cross-encoder raises it to 0.602. The consensus-seeding row requires care. In the released implementation the stage-1 score is a z-score clipped at 
+, under which all consensus candidates tie; the value 0.256 therefore depends on the order in which tied candidates are evaluated. Its expectation under a uniformly random order of tied candidates has a closed form (Proposition 
+H.2
+) and equals 0.253; ordering the consensus candidates by their RRF score instead gives 0.329. Either way, Stage 1 is not meant to be a ranking: its role is to supply the seeds for Stage 2. The rationale for this design is 
+purify-then-expand
+. Proposition 
+F.1
+ states it formally: the error of a seed centroid is the sum of a squared contamination bias and a variance term, so filtering is beneficial when it reduces contamination enough to offset the smaller seed set.
+
+This pattern explains why standard pseudo-relevance feedback often fails in neural pipelines 
+(
+Yu et al., 2021
+)
+. PRF assumes top-ranked documents are relevant and expands toward their neighborhoods. When initial rankings contain false positives, expansion amplifies drift rather than recovering evidence. AgreRank addresses this by drawing seeds from the consensus region, which on the diagnostic corpus is far purer than the single-retriever regions (Table 
+3
+). The design principle is that safe expansion requires clean seeds.
+
+In the leave-one-out comparison, removing geometric gating lowers nDCG@10 by 1.2%. Replacing consensus seeds with RRF seeds lowers it by 0.5% (0.599), and paired tests over both years at 
+ show that the seed rule changes nDCG@10 by at most 0.005 once the cross-encoder is applied (Appendix 
+G
+). This is the outcome predicted by Theorem 
+C.1
+: in a pool selected by BM25, the BM25 percentile carries little evidence within the pool, so consensus seeds are not purer than RRF or dense seeds, and the effectiveness of AgreRank on TREC rests on gating and fusion rather than on the seed rule. The simulation study in Appendix 
+D
+ identifies the settings, such as pools not selected by a single retriever, in which consensus seeds do improve expansion.
+
+5.6. 
+Per-Query Robustness
+
+Figure 4
+. 
+Per-query improvement distribution on DL’22 (
+), relative to the first-stage RRF ranking. AgreRank matches or exceeds RRF on 93.4% of queries, with median relative gain of 69.8%. Per-query comparisons with the CE baselines are given in the text and in Table 
+17
+.
+A per-query improvement plot comparing AgreRank against the RRF baseline without cross-encoder reranking on TREC Deep Learning 2022. Most queries show positive or neutral relative improvement, with only a small minority showing degradation. The distribution is concentrated on the positive side, and the median gain is approximately 69.8 percent, indicating that improvements are broad rather than driven by only a few outlier queries.
+
+Aggregate metrics can mask instability across individual queries. A method that dramatically improves some queries while harming others may show positive average gains but cause unpredictable behavior in production. Figure 
+4
+ examines the distribution of per-query improvements on DL’22.
+
+AgreRank improves or matches the RRF baseline (no cross-encoder) on 93.4% of queries, with 57.9% showing gains exceeding 50%. The median improvement is 69.8%, indicating substantial rather than marginal gains when the method helps. Only 5 of 76 queries exhibit degradation. Against the stronger CE baselines the per-query gains are smaller, as expected when both systems share the cross-encoder, but they remain consistent in direction. In nDCG@10, AgreRank improves on 44 DL’22 queries and degrades on 28 relative to Dense+CE, and on 32 against 14 DL’21 queries relative to RRF+CE (sign test, 
+). In MAP it improves on 64 of 76 DL’22 queries relative to either CE baseline and degrades on 11 (sign test, 
+). Section 
+5.8
+ examines a representative failure case.
+
+5.7. 
+Sensitivity Analysis
+
+Figure 5
+. 
+Parameter sensitivity on DL’22. Left panel shows performance remains stable across expansion weights 
+. Aggressive expansion (
+), which typically destabilizes PRF pipelines, remains effective here. Right panel shows a small, steady increase with reranking depth up to 
+; the evaluated implementation applies the cross-encoder to 
+ candidates.
+A two-panel sensitivity analysis on TREC Deep Learning 2022. The left panel plots effectiveness as the expansion weight alpha varies from 0.5 to 0.8 and shows only small changes, indicating stable performance across a broad range of expansion strengths. The right panel plots effectiveness against reranking depth M for 50, 100 and 200 and shows a small, steady increase.
+
+Table 6
+. 
+Sensitivity analysis. (a) Filtering thresholds on DL’22 (
+), stage-3 ranking before the cross-encoder; variation is minimal. (b) Expansion weight by query type on the 100-query diagnostic set (factoid MRR@10; synthesis recall: share of multi-chunk queries with a relevant chunk in the top 10). (c) Gains generalize across encoder architectures (DL’22, 
+). 
+‡
+ indicates 
+ (paired 
+-test).
+
+(a) Filtering Thresholds
+
+Parameter
+
+Range
+
+nDCG@10
+
+Var.
+
+Consensus 
+
+0.7, 0.8, 0.9
+
+0.529–0.536
+
+1.4%
+
+Drift floor 
+
+0.4, 0.5, 0.6
+
+0.535–0.538
+
+0.6%
+
+(b) Expansion Weight vs Query Type
+
+Setting
+
+Fact. MRR
+
+Synth. Rec
+
+ (none)
+
+0.555
+
+0.90
+
+ (default)
+
+0.556
+
+0.90
+
+ (aggressive)
+
+0.547
+
+0.90
+
+(c) Encoder Generalization
+
+Encoder
+
+RRF+CE
+
+AgreRank
+
+Gain
+
+text-embedding-3-large
+
+0.563
+
+0.602
+
++6.9%
+‡
+
+BGE-large-en-v1.5
+
+0.505
+
+0.579
+
++14.7%
+‡
+
+E5-large-v2
+
+0.521
+
+0.582
+
++11.6%
+‡
+
+Practical deployment requires methods that do not demand extensive hyperparameter tuning. Figure 
+5
+ analyzes sensitivity to expansion weight 
+ and reranking depth 
+, while Table 
+6
+ provides comprehensive results across thresholds, query types, and encoder architectures.
+
+The results indicate that AgreRank does not require careful tuning. Filtering thresholds (Table 
+6
+a) show under 1.5% variance across tested ranges. Expansion weight 
+ is similarly forgiving, with stable performance from 0.5 to 0.8 (Figure 
+5
+, left panel). This stability is notable because aggressive expansion (
+) typically destabilizes standard PRF pipelines. It is consistent with the geometric gate and the fusion with the cross-encoder bounding the influence of the expanded query on the final ranking.
+
+The diagnostic set leads to the same conclusion across query types (Table 
+6
+b): factoid MRR@10 varies only between 0.547 and 0.556, and synthesis recall, the fraction of multi-chunk queries with at least one relevant chunk in the top 10, is 0.90 for every setting. The default 
+ can therefore be used without tuning for the query type.
+
+Encoder choice has less impact than method (Table 
+6
+c). AgreRank improves over RRF+CE across all three architectures tested. Open-source models such as BGE and E5 show larger gains than text-embedding-3-large (+14.7% and +11.6% versus +6.9%), suggesting that AgreRank benefits weaker encoders more. This indicates that AgreRank operates on normalized ranks rather than encoder-specific geometry, making it applicable as a drop-in improvement for existing systems without encoder modifications.
+
+5.8. 
+Qualitative Examples
+
+Table 7
+. 
+Qualitative examples showing drift correction and a failure case.
+
+Q1:
+ “what does london breed stand for”
+
+BM25+CE:
+ “What does the R stand for in Queen Elizabeth’s crest… trip to London…”
+
+Matches “London” and “stand for” separately; misses the person
+
+AgreRank:
+ “London Breed… is an American politician… 45th mayor of San Francisco.”
+
+Dense identifies the entity; consensus validates
+
+Q2:
+ “what is the name of a baby nurse”
+
+RRF+CE:
+ “…nurses who care for newborn babies are called pediatric nurses, maternity nurses…”
+
+Lists nurse types but buries the direct answer
+
+AgreRank:
+ “…nurses who work with newborn babies… are called neonatal nurses.”
+
+Promotes passage with direct answer at rank 1
+
+Q3:
+ “how to trim blank space in excel”
+
+RRF+CE:
+ “…entering the formula =TRIM(A1) into a blank cell will remove spaces…”
+
+Direct answer with concrete formula
+
+AgreRank:
+ “…the Excel TRIM function can help you delete them all in one go…”
+
+Correct topic but less specific; no formula example
+
+Table 
+7
+ illustrates representative success and failure cases.
+
+Q1
+
+shows entity disambiguation. BM25+CE matches “London” and “stand for” as separate terms, surfacing a passage about Queen Elizabeth’s crest rather than the San Francisco mayor. Dense retrieval correctly identifies “London Breed” as a named entity, and AgreRank’s consensus filtering validates this interpretation.
+
+Q2
+
+shows answer promotion. Both RRF+CE and AgreRank retrieve relevant passages about nurses who care for newborns. However, RRF+CE ranks a passage listing multiple nurse types at position 1, while AgreRank promotes a passage that directly states “neonatal nurses” as the answer.
+
+Q3
+
+illustrates a failure case. Both methods retrieve passages about Excel’s TRIM function, but RRF+CE surfaces a more actionable answer with a concrete formula. AgreRank’s top passage describes the function correctly but lacks the specific syntax. This represents the typical failure pattern, ranking among correct responses rather than surfacing off-topic content.
+
+5.9. 
+Effectiveness in Context
+
+Table 8
+. 
+TREC DL effectiveness by architecture class. Our results are post-hoc evaluations on released benchmarks; direct comparison with official submissions is limited by differences in retrieval pipelines, training resources, and evaluation protocols. Official scores are from the TREC overviews 
+(
+Craswell et al., 2021
+; 
+Craswell et al., 2022
+)
+; rows identify the specific run, which for srchvrs and UoGTr is a representative run of the listed architecture rather than the best run of the group.
+
+System
+
+Architecture
+
+Params
+
+nDCG@10
+
+TREC DL 2021
+
+PASH (pash_f1)
+
+Large Ensemble
+
+3B
+
+0.749
+
+NLE (NLE_P_v1)
+
+Large Ensemble
+
+3B
+
+0.735
+
+PASH (pash_r2)
+
+Rerank Ensemble
+
+3B
+
+0.708
+
+AgreRank (Ours)
+
+Single Cross-Encoder
+
+33M
+
+0.706
+
+TREC DL 2022
+
+Alibaba (pass3)
+
+Large Ensemble
+
+10B
+
+0.718
+
+srchvrs (ptn1_lcn_colb2)
+
+ColBERTv2
+
+110M
+
+0.637
+
+AgreRank (Ours)
+
+Single Cross-Encoder
+
+33M
+
+0.627
+
+UoGTr (e_cprf_t5)
+
+Generative T5
+
+220M
+
+0.618
+
+Table 
+8
+ situates our results within the broader TREC Deep Learning landscape. Direct comparison with official submissions is limited by substantial differences in experimental conditions, as top systems employ multi-model ensembles with task-specific fine-tuning while our setup uses off-the-shelf components in a post-hoc evaluation.
+
+The table highlights the computational investment typically required for top-tier effectiveness on these benchmarks. Leading systems exceed 3B parameters. Our contribution operates in a different regime, demonstrating that consensus-based filtering can improve a lightweight 33M-parameter pipeline by 3.7–5.6% (Table 
+2
+) without additional training. This suggests that signal utilization and model scaling may offer complementary paths to improved retrieval.
+
+6. 
+A Statistical View of Consensus
+
+The design of AgreRank rests on the premise that sparse and dense retrievers fail in complementary ways, so that their agreement is enriched for relevance. This section states the premise formally and examines it on both evaluation settings. Proofs, estimation details, a simulation study and further analyses are given in Appendices 
+A
+–
+I
+.
+
+Consensus as a tail event of an empirical copula.
+
+Because 
+ in Eq. (1) is the empirical distribution function within the candidate pool, the pair 
+ has uniform margins, and Eq. (2) selects the joint upper tail 
+. Let 
+ and 
+ denote the likelihood ratios of the events 
+ and 
+ for relevant versus non-relevant candidates, and let 
+ be the dependence ratio in class 
+. Proposition 
+B.2
+ shows that
+
+(9)
+
+so that requiring sparse agreement in addition to dense confidence multiplies the posterior odds of relevance by 
+. The result parallels serial testing with two diagnostic tests 
+(
+Vacek, 1985
+)
+: agreement is useful when the second test is informative (
+) and when the two tests do not make strongly correlated errors on negatives (
+ not substantially larger than 
+).
+
+Table 9
+. 
+Components of the odds multiplier 
+ at 
+. Diagnostic corpus: union pool with every candidate labeled. TREC: BM25 top-1000 pool with the pool-local BM25 percentile used by the released code; the two TREC columns per year correspond to the two labeling conventions that bracket the missing judgments (Appendix 
+E
+). Brackets give 95% query-bootstrap intervals.
+
+Diagnostic
+
+DL’21
+
+DL’22
+
+Judged only
+
+Unjudged non-relevant
+
+Judged only
+
+Unjudged non-relevant
+
+ (BM25)
+
+4.96
+
+0.98
+
+1.98
+
+1.10
+
+1.82
+
+ (dense)
+
+4.92
+
+1.30
+
+4.91
+
+1.46
+
+4.48
+
+ / 
+
+1.01 / 2.28
+
+1.08 / 0.98
+
+1.08 / 1.29
+
+1.08 / 1.04
+
+1.08 / 1.17
+
+Odds multiplier 
+
+2.19 [2.16, 2.21]
+
+1.08 [0.92, 1.27]
+
+1.66 [1.39, 1.97]
+
+1.14 [0.99, 1.32]
+
+1.68 [1.45, 1.92]
+
+Share of relevant in 
+
+0.97
+
+0.36 of judged relevant
+
+0.32 of judged relevant
+
+The diagnostic corpus and TREC.
+
+Table 
+9
+ compares the two settings. On the diagnostic corpus the BM25 percentile is close to its maximal informativeness (
+), and consensus more than doubles the odds of relevance relative to dense confidence alone, even though errors on non-relevant chunks are strongly dependent (
+). On TREC the multiplier is 1.1 among judged passages and 1.7 when unjudged passages are treated as non-relevant. Theorem 
+C.1
+ accounts for the lower value of 
+. When the pool consists of the top-ranked candidates under a score 
+, the within-pool likelihood ratio of the upper tail of 
+ equals 
+, where 
+ are the class-conditional hazard functions. As the pool becomes more selective, this ratio tends to 1 whenever the two classes differ by a location shift, as in Gaussian, logistic or Gumbel score models, and remains above 1 only when they differ in the shape of the tail. Selecting the pool with BM25 therefore uses most of the discriminative information in the BM25 score before consensus is computed. Consistent with this result, the estimated 
+ on TREC increases steadily as the BM25 pool deepens from 50 to 1000 candidates (from 1.9 to 3.4 on DL’21 for the global BM25 rank, with unjudged passages treated as non-relevant; Figure 
+6
+). Re-scoring BM25 with pool-local statistics, as in the released code, removes a further part of the signal. A simulation study (Appendix 
+D
+) that varies sparse informativeness, shared topicality and pool selection shows that the multiplier predicts when consensus seeds are purer than dense seeds and how much expansion gains from them.
+
+Missing judgments.
+
+TREC labels are missing not at random: 54% of consensus candidates are judged, compared with 31% of dense-only candidates and 3% of the remaining candidates. Under the assumption that unjudged candidates are no more likely to be relevant than judged candidates in the same region, Proposition 
+E.2
+ gives sharp bounds. The precision ratio of consensus to the dense rule is identified only up to 
+ on DL’21 and 
+ on DL’22. If unjudged passages are discounted by a common factor in every region, the ratio lies in 
+ and 
+, respectively. The pooled judgments therefore support enrichment under a common discount, but do not exclude its absence without that assumption (Figure 
+8
+).
+
+Expansion and fusion.
+
+A seed centroid is a contaminated mean, so its error decomposes into a squared contamination bias and a variance term (Proposition 
+F.1
+). On TREC, the alignment of the centroid with held-out relevant passages decreases with measured contamination, as predicted (slope 
+, 
+). The interpolation in Eq. (3) is the posterior mean direction of a von Mises–Fisher model (Proposition 
+F.2
+), and the fusion in Eq. (6) is a forecast combination whose optimal weight is close to the value 
+ used in the paper (Proposition 
+G.1
+). A decomposition of the gain (Appendix 
+G
+) shows that it is not attributable to the deeper reranking of AgreRank: at matched depth, AgreRank improves over Dense+CE by 0.025 on DL’21 (
+) and by 0.033 on DL’22 (
+). The largest single component is the interpolation of the cross-encoder with a first-stage score.
+
+Evaluation statistics.
+
+Paired randomization tests with Holm correction, query-bootstrap intervals, sign tests and a linear mixed model with a query random intercept (Appendix 
+H
+) support the improvements. Over both CE baselines, AgreRank improves nDCG@10 on DL’22 and MAP in both years with 
+, and nDCG@10 on DL’21 over RRF+CE with 
+. Pooled over both years, the mixed model estimates the advantage over Dense+CE at 0.029 nDCG@10 (95% CI 
+). The one comparison that does not reach the 0.05 level, nDCG@10 over Dense+CE on DL’21 (
+), is a question of design rather than effect: with 53 queries the minimum detectable effect at 80% power is 0.033, above the observed 0.023, and detecting a gain of 0.02 would require about 150 queries. Finally, rank-based measures of rankings with tied scores depend on the tie-breaking rule; Proposition 
+H.2
+ gives their expectation under random tie-breaking in closed form, which we use for the stage-1 row of the ablation.
+
+7. 
+Conclusion
+
+Standard score fusion via RRF provides no measurable benefit when followed by cross-encoder reranking, with Dense+CE and RRF+CE performing nearly identically across both TREC Deep Learning benchmarks. Consensus-anchored expansion tells a different story. Combining consensus seeding, geometric gating and fusion of the cross-encoder with the first-stage score, AgreRank improves final rankings by 3.7–5.6% without additional parameters or training. On the diagnostic corpus, the agreement structure between sparse and dense retrievers carries signal that score fusion discards, which points to an underexplored dimension in retrieval system design. The statistical analysis in this version makes the claim more precise. Agreement multiplies the posterior odds of relevance by the factor 
+ relative to the dense retriever alone. This factor is large when neither retriever selects the candidate pool and the errors of the two retrievers on non-relevant passages are not positively dependent; it is attenuated when one retriever selects the pool, as Theorem 
+C.1
+ establishes for location-shift score models. Pooled relevance judgments identify the enrichment on TREC only up to bounds. With respect to effectiveness, the gain over the cross-encoder baselines holds at matched reranking depth, and the largest single component is the interpolation of the cross-encoder with a first-stage score, which is consistent with forecast-combination theory. Future work could extend consensus filtering to learned sparse representations such as SPLADE, evaluate on broader heterogeneous benchmarks such as BEIR, explore learned combination weights, or study recall-oriented applications such as RAG pipelines where evidence completeness outweighs single-answer precision. Statistically, the most direct extensions are a data-driven threshold 
+ with false-discovery-rate control on the seed set, union pools that avoid the selection effect of Theorem 
+C.1
+, and unsupervised estimation of retriever accuracies from their agreement pattern (Appendix 
+I
+).
+
+References
+
+Banerjee et al
+.
+ (2005)
+
+Arindam Banerjee,
+Inderjit S. Dhillon, Joydeep Ghosh, and
+Suvrit Sra. 2005.
+
+Clustering on the Unit Hypersphere using von
+Mises-Fisher Distributions.
+
+Journal of Machine Learning Research
+
+6 (2005), 1345–1382.
+
+Bates and Granger (1969)
+
+J. M. Bates and C. W. J.
+Granger. 1969.
+
+The Combination of Forecasts.
+
+Operational Research Quarterly
+
+20, 4 (1969),
+451–468.
+
+Bergum (2023)
+
+Jo Kristian Bergum.
+2023.
+
+Hybrid Search with Vespa
+.
+
+https://blog.vespa.ai/hybrid-search-pt1/
+
+Accessed: 2024-12-01.
+
+Berkson (1946)
+
+Joseph Berkson.
+1946.
+
+Limitations of the Application of Fourfold Table
+Analysis to Hospital Data.
+
+Biometrics Bulletin
+ 2,
+3 (1946), 47–53.
+
+Buckley and Voorhees (2004)
+
+Chris Buckley and
+Ellen M. Voorhees. 2004.
+
+Retrieval Evaluation with Incomplete Information.
+In 
+Proceedings of the 27th Annual International ACM
+SIGIR Conference on Research and Development in Information Retrieval
+.
+25–32.
+
+Carterette (2011)
+
+Ben Carterette.
+2011.
+
+Model-Based Inference about IR Systems. In
+
+Advances in Information Retrieval Theory (ICTIR
+2011)
+ 
+(Lecture Notes in Computer Science,
+Vol. 6931)
+. Springer,
+101–112.
+
+Chen et al
+.
+ (2024)
+
+Jiawei Chen, Hongyu Lin,
+Xianpei Han, and Le Sun.
+2024.
+
+Benchmarking Large Language Models in
+Retrieval-Augmented Generation. In 
+Proceedings of
+the AAAI Conference on Artificial Intelligence
+, Vol. 38.
+17754–17762.
+
+Cohen et al
+.
+ (2019)
+
+Daniel Cohen, John Foley,
+Hamed Zamani, James Allan, and
+W. Bruce Croft. 2019.
+
+Empirical Analysis of the Relationship between
+Variance and Relevance in Retrieval. In
+
+Proceedings of the 2019 ACM SIGIR International
+Conference on the Theory of Information Retrieval (ICTIR)
+.
+
+Cormack et al
+.
+ (2009)
+
+Gordon V. Cormack, Charles
+L. A. Clarke, and Stefan Buettcher.
+2009.
+
+Reciprocal Rank Fusion Outperforms Condorcet and
+Individual Rank Learning Methods. In 
+Proceedings
+of the 32nd International ACM SIGIR Conference on Research and Development in
+Information Retrieval
+. 758–759.
+
+Craswell et al
+.
+ (2021)
+
+Nick Craswell, Bhaskar
+Mitra, Emine Yilmaz, Daniel Campos,
+and Jimmy Lin. 2021.
+
+Overview of the TREC 2021 Deep Learning Track. In
+
+Proceedings of the Thirtieth Text REtrieval
+Conference (TREC 2021)
+.
+
+Craswell et al
+.
+ (2022)
+
+Nick Craswell, Bhaskar
+Mitra, Emine Yilmaz, Daniel Campos,
+Jimmy Lin, Ellen M. Voorhees, and
+Ian Soboroff. 2022.
+
+Overview of the TREC 2022 Deep Learning Track. In
+
+Proceedings of the Thirty-First Text REtrieval
+Conference (TREC 2022)
+.
+
+Deheuvels (1979)
+
+Paul Deheuvels.
+1979.
+
+La fonction de dépendance empirique et ses
+propriétés. Un test non paramétrique d’indépendance.
+
+Bulletins de l’Académie Royale de
+Belgique
+ 65 (1979),
+274–292.
+
+Dietterich (2000)
+
+Thomas G. Dietterich.
+2000.
+
+Ensemble Methods in Machine Learning. In
+
+Multiple Classifier Systems
+
+(Lecture Notes in Computer Science,
+Vol. 1857)
+, Josef
+Kittler and Fabio Roli (Eds.).
+Springer, Berlin, Heidelberg,
+1–15.
+
+Eickhoff et al
+.
+ (2013)
+
+Carsten Eickhoff, Arjen P.
+de Vries, and Kevyn Collins-Thompson.
+2013.
+
+Copulas for Information Retrieval. In
+
+Proceedings of the 36th International ACM SIGIR
+Conference on Research and Development in Information Retrieval
+.
+663–672.
+
+doi:
+10.1145/2484028.2484066
+
+Formal et al
+.
+ (2021)
+
+Thibault Formal, Benjamin
+Piwowarski, and Stéphane Clinchant.
+2021.
+
+SPLADE: Sparse Lexical and Expansion Model for
+First Stage Ranking. In 
+Proceedings of the 44th
+International ACM SIGIR Conference on Research and Development in Information
+Retrieval
+. 2288–2292.
+
+Gao et al
+.
+ (2023)
+
+Luyu Gao, Xueguang Ma,
+Jimmy Lin, and Jamie Callan.
+2023.
+
+Precise Zero-Shot Dense Retrieval without Relevance
+Labels. In 
+Proceedings of the 61st Annual Meeting
+of the Association for Computational Linguistics (ACL)
+.
+1762–1777.
+
+Good (2005)
+
+Phillip Good.
+2005.
+
+Permutation, Parametric, and Bootstrap
+Tests of Hypotheses
+ (3rd ed.).
+
+Springer, New York.
+
+Holm (1979)
+
+Sture Holm.
+1979.
+
+A Simple Sequentially Rejective Multiple Test
+Procedure.
+
+Scandinavian Journal of Statistics
+
+6, 2 (1979),
+65–70.
+
+Huber (1964)
+
+Peter J. Huber.
+1964.
+
+Robust Estimation of a Location Parameter.
+
+The Annals of Mathematical Statistics
+
+35, 1 (1964),
+73–101.
+
+Imbens and Manski (2004)
+
+Guido W. Imbens and
+Charles F. Manski. 2004.
+
+Confidence Intervals for Partially Identified
+Parameters.
+
+Econometrica
+ 72,
+6 (2004), 1845–1857.
+
+Izacard et al
+.
+ (2021)
+
+Gautier Izacard, Mathilde
+Caron, Lucas Hosseini, Sebastian Riedel,
+Piotr Bojanowski, Armand Joulin, and
+Edouard Grave. 2021.
+
+Unsupervised Dense Information Retrieval with
+Contrastive Learning.
+
+arXiv preprint arXiv:2112.09118
+
+(2021).
+
+Jin and Candès (2023)
+
+Ying Jin and Emmanuel J.
+Candès. 2023.
+
+Selection by Prediction with Conformal p-values.
+
+Journal of Machine Learning Research
+
+24, 244 (2023),
+1–41.
+
+Karpukhin et al
+.
+ (2020)
+
+Vladimir Karpukhin, Barlas
+Oguz, Sewon Min, Patrick Lewis,
+Ledell Wu, Sergey Edunov,
+Danqi Chen, and Wen-tau Yih.
+2020.
+
+Dense Passage Retrieval for Open-Domain Question
+Answering. In 
+Proceedings of the 2020 Conference
+on Empirical Methods in Natural Language Processing (EMNLP)
+.
+6769–6781.
+
+Khattab and Zaharia (2020)
+
+Omar Khattab and Matei
+Zaharia. 2020.
+
+ColBERT: Efficient and Effective Passage Search via
+Contextualized Late Interaction over BERT. In
+
+Proceedings of the 43rd International ACM SIGIR
+Conference on Research and Development in Information Retrieval
+.
+39–48.
+
+Lavrenko and Croft (2001)
+
+Victor Lavrenko and
+W. Bruce Croft. 2001.
+
+Relevance-based Language Models. In
+
+Proceedings of the 24th Annual International ACM
+SIGIR Conference on Research and Development in Information Retrieval
+.
+120–127.
+
+Lin et al
+.
+ (2021a)
+
+Jimmy Lin, Xueguang Ma,
+Sheng-Chieh Lin, Jheng-Hong Yang,
+Ronak Pradeep, and Rodrigo Nogueira.
+2021a.
+
+Pyserini: A Python Toolkit for Reproducible
+Information Retrieval Research with Sparse and Dense Representations. In
+
+Proceedings of the 44th International ACM SIGIR
+Conference on Research and Development in Information Retrieval
+.
+2356–2362.
+
+Lin et al
+.
+ (2021b)
+
+Jimmy Lin, Rodrigo
+Nogueira, and Andrew Yates.
+2021b.
+
+Pretrained Transformers for Text Ranking:
+BERT and Beyond
+.
+
+Morgan & Claypool Publishers.
+
+Manmatha et al
+.
+ (2001)
+
+R. Manmatha, T. Rath,
+and F. Feng. 2001.
+
+Modeling Score Distributions for Combining the
+Outputs of Search Engines. In 
+Proceedings of the
+24th Annual International ACM SIGIR Conference on Research and Development in
+Information Retrieval
+. 267–275.
+
+Manski (2003)
+
+Charles F. Manski.
+2003.
+
+Partial Identification of Probability
+Distributions
+.
+
+Springer.
+
+Mardia and Jupp (2000)
+
+Kanti V. Mardia and
+Peter E. Jupp. 2000.
+
+Directional Statistics
+.
+
+Wiley, Chichester.
+
+Masten and Poirier (2020)
+
+Matthew A. Masten and
+Alexandre Poirier. 2020.
+
+Inference on Breakdown Frontiers.
+
+Quantitative Economics
+
+11, 1 (2020),
+41–111.
+
+McSherry and Najork (2008)
+
+Frank McSherry and Marc
+Najork. 2008.
+
+Computing Information Retrieval Performance
+Measures Efficiently in the Presence of Tied Scores. In
+
+Advances in Information Retrieval: 30th European
+Conference on IR Research (ECIR)
+ 
+(Lecture Notes in
+Computer Science, Vol. 4956)
+.
+Springer, 414–421.
+
+Nogueira and Cho (2019)
+
+Rodrigo Nogueira and
+Kyunghyun Cho. 2019.
+
+Passage Re-ranking with BERT.
+
+arXiv preprint arXiv:1901.04085
+
+(2019).
+
+Nogueira et al
+.
+ (2020)
+
+Rodrigo Nogueira, Zhiying
+Jiang, and Jimmy Lin. 2020.
+
+Document Ranking with a Pretrained
+Sequence-to-Sequence Model. In 
+Findings of the
+Association for Computational Linguistics: EMNLP 2020
+.
+708–718.
+
+Parisi et al
+.
+ (2014)
+
+Fabio Parisi, Francesco
+Strino, Boaz Nadler, and Yuval
+Kluger. 2014.
+
+Ranking and Combining Multiple Predictors without
+Labeled Data.
+
+Proceedings of the National Academy of
+Sciences
+ 111, 4 (2014),
+1253–1258.
+
+Pradeep et al
+.
+ (2023)
+
+Ronak Pradeep, Sahel
+Sharifymoghaddam, and Jimmy Lin.
+2023.
+
+RankZephyr: Effective and Robust Zero-Shot Listwise
+Reranking is a Breeze!
+
+arXiv preprint arXiv:2312.02724
+
+(2023).
+
+Robertson et al
+.
+ (1995)
+
+Stephen E. Robertson,
+Steve Walker, Susan Jones,
+Micheline M. Hancock-Beaulieu, and Mike
+Gatford. 1995.
+
+Okapi at TREC-3. In
+
+Overview of the Third Text REtrieval Conference
+(TREC-3)
+, Donna K. Harman (Ed.).
+NIST, Gaithersburg, MD, 109–126.
+
+Shaked and Shanthikumar (2007)
+
+Moshe Shaked and
+J. George Shanthikumar. 2007.
+
+Stochastic Orders
+.
+
+Springer, New York.
+
+Smucker et al
+.
+ (2007)
+
+Mark D. Smucker, James
+Allan, and Ben Carterette.
+2007.
+
+A Comparison of Statistical Significance Tests for
+Information Retrieval Evaluation. In 
+Proceedings
+of the 16th ACM Conference on Information and Knowledge Management (CIKM)
+.
+623–632.
+
+Sun et al
+.
+ (2023)
+
+Weiwei Sun, Lingyong Yan,
+Xinyu Ma, Shuaiqiang Wang,
+Pengjie Ren, Zhumin Chen,
+Dawei Yin, and Zhaochun Ren.
+2023.
+
+Is ChatGPT Good at Search? Investigating Large
+Language Models as Re-Ranking Agents. In
+
+Proceedings of the 2023 Conference on Empirical
+Methods in Natural Language Processing (EMNLP)
+.
+14918–14937.
+
+Tao and Zhai (2006)
+
+Tao Tao and ChengXiang
+Zhai. 2006.
+
+Regularized Estimation of Mixture Models for Robust
+Pseudo-Relevance Feedback. In 
+Proceedings of the
+29th Annual International ACM SIGIR Conference on Research and Development in
+Information Retrieval
+. 162–169.
+
+Thakur et al
+.
+ (2021)
+
+Nandan Thakur, Nils
+Reimers, Andreas Rücklé, Abhishek
+Srivastava, and Iryna Gurevych.
+2021.
+
+BEIR: A Heterogeneous Benchmark for Zero-shot
+Evaluation of Information Retrieval Models. In
+
+NeurIPS 2021: Datasets and Benchmarks
+.
+
+Urbano et al
+.
+ (2019)
+
+Julián Urbano, Harlley
+Lima, and Alan Hanjalic.
+2019.
+
+Statistical Significance Testing in Information
+Retrieval: An Empirical Analysis of Type I, Type II and Type III
+Errors. In 
+Proceedings of the 42nd International
+ACM SIGIR Conference on Research and Development in Information Retrieval
+.
+505–514.
+
+doi:
+10.1145/3331184.3331259
+
+Vacek (1985)
+
+Pamela M. Vacek.
+1985.
+
+The Effect of Conditional Dependence on the
+Evaluation of Diagnostic Tests.
+
+Biometrics
+ 41,
+4 (1985), 959–968.
+
+Wang et al
+.
+ (2022)
+
+Liang Wang, Nan Yang,
+Xiaojiang Huang, Binxing Jiao,
+Linjun Yang, Daxin Jiang,
+Rangan Majumder, and Furu Wei.
+2022.
+
+Text Embeddings by Weakly-Supervised Contrastive
+Pre-training.
+
+arXiv preprint arXiv:2212.03511
+
+(2022).
+
+Wang et al
+.
+ (2023)
+
+Liang Wang, Nan Yang,
+and Furu Wei. 2023.
+
+Query2Doc: Query Expansion with Large Language
+Models. In 
+Proceedings of the 2023 Conference on
+Empirical Methods in Natural Language Processing (EMNLP)
+.
+9414–9423.
+
+Wang et al
+.
+ (2020)
+
+Wenhui Wang, Furu Wei,
+Li Dong, Hangbo Bao, Nan
+Yang, and Ming Zhou. 2020.
+
+MiniLM: Deep Self-Attention Distillation for
+Task-Agnostic Compression of Pre-Trained Transformers. In
+
+Advances in Neural Information Processing
+Systems
+, Vol. 33.
+
+Webber et al
+.
+ (2008)
+
+William Webber, Alistair
+Moffat, and Justin Zobel.
+2008.
+
+Statistical Power in Retrieval Experimentation. In
+
+Proceedings of the 17th ACM Conference on
+Information and Knowledge Management
+. 571–580.
+
+Xiao et al
+.
+ (2023)
+
+Shitao Xiao, Zheng Liu,
+Peitian Zhang, and Niklas Muennighoff.
+2023.
+
+C-Pack: Packaged Resources To Advance General
+Chinese Embedding.
+
+arXiv preprint arXiv:2309.07597
+
+(2023).
+
+Xiong et al
+.
+ (2021)
+
+Lee Xiong, Chenyan Xiong,
+Ye Li, Kwok-Fung Tang,
+Jialin Liu, Paul Bennett,
+Junaid Ahmed, and Arnold Overwijk.
+2021.
+
+Approximate Nearest Neighbor Negative Contrastive
+Learning for Dense Text Retrieval. In 
+Proceedings
+of the International Conference on Learning Representations (ICLR)
+.
+
+Yilmaz and Aslam (2006)
+
+Emine Yilmaz and
+Javed A. Aslam. 2006.
+
+Estimating Average Precision with Incomplete and
+Imperfect Judgments. In 
+Proceedings of the 15th
+ACM International Conference on Information and Knowledge Management
+.
+102–111.
+
+Yu et al
+.
+ (2021)
+
+HongChien Yu, Chenyan
+Xiong, and Jamie Callan.
+2021.
+
+Pseudo-Relevance Feedback for Multiple
+Representation Dense Retrieval. In 
+Proceedings of
+the 2021 ACM SIGIR International Conference on the Theory of Information
+Retrieval (ICTIR)
+. 297–306.
+
+Zhuang et al
+.
+ (2023)
+
+Honglei Zhuang, Zhen Qin,
+Rolf Jagerman, Kai Hui,
+Ji Ma, and Xuanhui Zhang.
+2023.
+
+RankT5: Fine-Tuning T5 for Text Ranking with
+Ranking Loss. In 
+Proceedings of the 46th
+International ACM SIGIR Conference on Research and Development in Information
+Retrieval
+. 2308–2313.
+
+Zobel (1998)
+
+Justin Zobel.
+1998.
+
+How Reliable Are the Results of Large-Scale
+Information Retrieval Experiments?. In 
+Proceedings
+of the 21st Annual International ACM SIGIR Conference on Research and
+Development in Information Retrieval
+. 307–314.
+
+Appendix A 
+Overview and Implementation
+
+These appendices develop the results summarized in Section 
+6
+. Appendix 
+B
+ gives the likelihood-ratio structure of consensus seeding, Appendix 
+C
+ the effect of selecting the candidate pool, Appendix 
+D
+ a simulation study, and Appendix 
+E
+ inference under missing relevance judgments. Appendices 
+F
+ and 
+G
+ treat expansion and fusion, Appendix 
+H
+ the evaluation statistics, and Appendix 
+I
+ open problems.
+
+Notation.
+
+For a query 
+ with candidate pool 
+, 
+ and 
+ denote the within-pool percentiles of Eq. (1), 
+ denotes relevance, 
+ is the prevalence of relevant candidates in the pool, and 
+ is the consensus region of Eq. (2). On TREC, a passage is treated as relevant if its grade is at least 2, the convention of TREC DL for binary measures. Population statements refer to a candidate drawn at random from the pool of a random query; estimates pool candidates across queries, and uncertainty is assessed by resampling queries.
+
+Pipelines as evaluated.
+
+Section 
+4.5
+ lists the five respects in which the released implementation differs from the description in Section 
+3
+. We re-implemented AgreRank and the cross-encoder baselines from the cached TREC candidate pools, scoring each query–passage pair with the cross-encoder once and reusing these scores across configurations. Two details of the released code determine the results exactly. The percentile transform is 
+ with average ranks for ties, and the stage-1 score is a z-score clipped at 
+. Because the consensus bonus of 0.5 is large relative to RRF scores (at most 
+), every consensus candidate is clipped to the same value, and the seeds are the first 15 consensus candidates in the order returned by the sort routine. With these details the re-implementation reproduces every row of Table 
+2
+ exactly. All analyses use the cached pools and the official TREC relevance judgments; no system was re-tuned.
+
+Reranking depth.
+
+AgreRank applies the cross-encoder to 
+ candidates and the CE baselines to 
+. Table 
+16
+ (Appendix 
+G
+) shows that this difference does not account for the gain. Giving the baselines 400 candidates slightly lowers their nDCG@10, and AgreRank restricted to 
+ improves over Dense+CE by 0.025 on DL’21 (randomization test, 
+) and by 0.033 on DL’22 (
+).
+
+Differences from the conference version.
+
+The main results of the conference version are unchanged: every entry of Table 
+2
+ is reproduced exactly, as are the scaling, sensitivity and encoder results. This version differs in four respects. First, significance in Table 
+2
+ is assessed with randomization tests adjusted for multiplicity and reported separately for each CE baseline and for MAP; on DL’21 the nDCG@10 improvement over Dense+CE has 
+, whereas the conference version marked 
+, and the MAP improvements are significant in both years. Second, the baseline of Figure 
+4
+ is the first-stage RRF ranking, and Section 
+5.6
+ adds the per-query comparison with the CE baselines. Third, Section 
+4.5
+ describes the implementation as evaluated. Fourth, three values in Tables 
+4
+–
+6
+ are replaced by values computed with the final query set and a single protocol (next paragraph). None of these changes affects a conclusion, and the recomputed diagnostic comparison is more favorable to AgreRank, which is now the most effective system with and without distractors.
+
+Reproduction of the conference results.
+
+Every result of the conference version for which the inputs are available was recomputed (Table 
+10
+). TREC results were recomputed from the cached candidate pools with the released implementation; the only pool that is not cached is 
+, which we obtain as the first 200 candidates of the 
+ pool (the BM25 top 200) with BM25 re-scored within the truncated pool. Truncating the 
+ pool to 500 candidates in the same way changes AgreRank by less than 0.001 relative to the cached 
+ pool. Diagnostic-corpus results were recomputed with the search functions of the original scripts, replacing only the query encoder by the cached 
+text-embedding-3-large
+ query embeddings of the 100-query set; the original runs encoded queries at run time, which explains small differences for the dense retriever. Three values of the conference version were not produced by the final protocol. The clean-corpus RRF and RRF+CE values of Table 
+4
+ and the expansion trade-off of Table 
+6
+(b) were computed on an earlier version of the query set; the trade-off comes from a 41-query development subset with 16 multi-chunk queries, on which a synthesis recall of 0.938 corresponds to 15 of 16 queries, and the clean RRF+CE value was produced by the script that reranks the BM25 candidates only. With the final query set both cross-encoder baselines, RRF+CE and the BM25-only reranker of the original script, attain MRR@10 of 0.523 in both conditions. For the leave-one-out value with RRF seeds no run file was retained, and the definitions of RRF seeds we tried give 0.594 to 0.599. The main text reports the values from the final protocol.
+
+Table 10
+. 
+Reproduction of the conference results. TREC values are nDCG@10 on DL’22 unless stated; diagnostic values are MRR@10 on single-chunk queries.
+
+Result
+
+Conference
+
+Reproduced
+
+Note
+
+Table 
+2
+, all systems, DL’21 and DL’22
+
+as published
+
+identical
+
+run files and re-implementation
+
+Figure 
+3
+, RRF / RRF+CE / AgreRank, 
+
+.345 / .521 / .551
+
+.344 / .521 / .549
+
+pool truncated from 
+
+Figure 
+3
+, 
+ and 
+
+as published
+
+identical
+
+cached pools
+
+Table 
+5
+, stepwise rows
+
+.363 / .257 / .532 / .536 / .602
+
+.363 / .256 / .532 / .536 / .602
+
+consensus-seeding row reflects ties
+
+Table 
+5
+, without gating
+
+.595
+
+.595
+
+Table 
+5
+, RRF seeds
+
+.590
+
+.599
+
+no run file retained; .594 to .599 for other seed definitions
+
+Figure 
+4
+, share improved, median gain
+
+93.4%, 69.8%
+
+identical
+
+saved per-query results
+
+Figure 
+5
+, 
+
+.602 / .603 / .596 / .586
+
+.602 / .602 / .596 / .586
+
+Figure 
+5
+, 
+
+.597 / .599 / .603
+
+.597 / .599 / .602
+
+Table 
+6
+(a), 
+ and 
+ ranges
+
+.529–.536, .535–.538
+
+.529–.536, .535–.538
+
+stage 3, before the cross-encoder
+
+Table 
+6
+(c), gains over RRF+CE
+
++6.9 / +14.7 / +11.6%
+
++6.9 / +14.6 / +11.6%
+
+run files, 
+
+Table 
+6
+(b), factoid MRR, 
+ / .65
+
+.610 / .546
+
+.555 / .556
+
+conference value from 41-query subset
+
+Table 
+4
+, BM25 and AgreRank, clean and noise
+
+.487/.353, .556/.546
+
+identical
+
+Table 
+4
+, Dense, clean and noise
+
+.417 / .419
+
+.422 / .422
+
+query encoding
+
+Table 
+4
+, RRF, clean and noise
+
+.513 / .442
+
+.525 / .472
+
+conference clean value from earlier query set; query encoding
+
+Table 
+4
+, RRF+CE, clean and noise
+
+.581 / .523
+
+.523 / .523
+
+conference clean value from earlier query set
+
+Table 
+7
+, rank-1 passages
+
+as published
+
+identical
+
+official run files
+
+Table 
+8
+, official TREC scores
+
+as published
+
+identical
+
+TREC overviews
+
+Code.
+
+Table 
+11
+ lists the scripts that produce the numbers and figures in these appendices. They are available, with their outputs, in the folder 
+paper_arxiv/analysis
+ of 
+https://github.com/Nischal1011/agrerank-retrieval
+.
+
+Table 11
+. 
+Analysis scripts and the results they produce.
+
+Script
+
+Output
+
+eval_stats.py
+
+Table 
+17
+, mixed model
+
+copula_analysis.py
+, 
+diagnostic_copula.py
+
+Table 
+12
+
+theory_selection.py
+, 
+selection_depth.py
+
+Table 
+13
+, Figure 
+6
+
+simulation.py
+
+Figure 
+7
+
+partial_id.py
+
+Table 
+14
+, Figure 
+8
+
+seed_contamination.py
+
+Table 
+1
