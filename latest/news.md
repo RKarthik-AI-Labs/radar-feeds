@@ -1,6 +1,6 @@
-# News candidates — 2026-12-18 (IST)
+# News candidates — 2026-12-19 (IST)
 
-Generated 2026-12-18 07:05 UTC. Showing 311 items first seen in the last 18 h or published in the last 30 h; 174 older items from the 3-day window are only in news.json.
+Generated 2026-12-19 01:11 UTC. Showing 324 items first seen in the last 18 h or published in the last 30 h; 151 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -8,337 +8,355 @@ Each item appears once, in the first section it matches. Dates are as reported b
 ### Mentions of you (0)
 - nothing new
 
-### Query fan-out (1)
-- [2026-12-17 08:54 UTC] Как попасть в ответы ChatGPT: стратегия Query Fan‑Out — vc.ru — https://vc.ru/marketing/3330525-strategiya-query-fan-out-dlya-chatgpt · Query fan-out, GEO/AEO
+### Query fan-out (0)
+- nothing new
 
 ### Agents (1)
-- [2026-12-17 17:22 UTC] Gemini's Mac computer use goes free in 4 countries, 26 days after launch — PPC Land — https://ppc.land/geminis-mac-computer-use-goes-free-in-4-countries-26-days-after-launch/ · Agents
+- [2026-12-18 23:51 UTC] OpenAI expands Skydive to Windows and says users on Plus and Business Standard plans can try Skydive for free for one hour per week until January 2 (Jay Peters/The Verge) — Techmeme — https://www.techmeme.com/261218/p41#a261218p41 · Agents
 
-### Crawl (6)
-- [2026-12-17 21:04 UTC] A patient said stop. Dental Feel kept in touch. Italy fines it €30,000 — PPC Land — https://ppc.land/a-patient-said-stop-dental-feel-kept-in-touch-italy-fines-it-eur30-000/ · Brand/product recommendation, Crawl
-- [2026-12-17 18:29 UTC] Amazon lets ad software unsubscribe advertisers from its emails — PPC Land — https://ppc.land/amazon-lets-ad-software-unsubscribe-advertisers-from-its-emails/ · Crawl, Ads
-- [2026-12-17 12:41 UTC] Google To Pay $1 Billion & Will Allow Schools To Opt Out Of AI Search — Search Engine Roundtable — https://www.seroundtable.com/google-ai-search-schools-42785.html · GEO/AEO, Crawl
-- [2026-12-17 05:23 UTC] How to allow or block AI crawlers on your Hostinger website — Hostinger — (Google News link; search the headline) · Crawl · +2 other hits
-- [2026-12-17 01:45 UTC] Six in Ten Web Requests Now Come From Bots, Cloudflare's 2026 Report Finds — AI Crawlers Close In on Search — BigGo Finance — (Google News link; search the headline) · (already listed on an earlier day) · Crawl
-- [2026-12-16 22:05 UTC] New font protects creative content from AI crawlers — https://newsreel.com.au/ — (Google News link; search the headline) · Crawl
+### Crawl (9)
+- [2026-12-18 23:44 UTC] Dataphyte launches KolaBit to help African publishers track AI crawlers — SolaceBase — https://solacebase.com/dataphyte-launches-kolabit-to-help-african-publishers-track-ai-crawlers/ · Crawl · +1 other hits
+- [2026-12-18 21:08 UTC] Ads now play before free Roblox mobile games, skippable after 5 seconds — PPC Land — https://ppc.land/ads-now-play-before-free-roblox-mobile-games-skippable-after-5-seconds/ · Crawl
+- [2026-12-18 21:00 UTC] AI Crawlers and Agents: How State and Local Governments Can Manage Them — StateTech Magazine — (Google News link; search the headline) · Crawl
+- [2026-12-18 15:54 UTC] Google to pay $1 billion, let schools opt out of AI mode in federal settlement — Editor and Publisher — (Google News link; search the headline) · Crawl, GEO/AEO
+- [2026-12-18 15:00 UTC] New Machine-Resistant Font Confounds AI Crawlers to Help Protect Creative Work — SingularityHub — (Google News link; search the headline) · Crawl
+- [2026-12-18 13:01 UTC] Search News Buzz Video Recap: Google December Core Update Surprise, Preannounced January Core Update, Google Hits Scrapers On Page Four... — Search Engine Roundtable — https://www.seroundtable.com/video-12-18-2026-42789.html · Crawl · +2 other hits
+- [2026-12-18 01:59 UTC] Your ads are already in Google's AI Mode. Here are 7 things you can't control — Best Media Info — https://bestmediainfo.com/mediainfo/mediainfo-digital/google-ai-mode-ads-india-what-advertisers-cant-control-12921657 · Ads, Brand/product recommendation, Crawl, GEO/AEO
+- [2026-12-17 21:04 UTC] A patient said stop. Dental Feel kept in touch. Italy fines it €30,000 — PPC Land — https://ppc.land/a-patient-said-stop-dental-feel-kept-in-touch-italy-fines-it-eur30-000/ · (already listed on an earlier day) · Brand/product recommendation, Crawl
+- [2026-12-17 12:20 UTC] Google agrees to let schools opt out of AI mode in a $ 1 billion settlement — Cybernews — (Google News link; search the headline) · Crawl, GEO/AEO
 
-### Ads (19)
-- [2026-12-18 04:00 UTC] AI Marketing Trends, ChatGPT Ads, Google AI, iPhone 19 Pro Costs — RS Web Solutions — (Google News link; search the headline) · Ads
-- [2026-12-18 03:58 UTC] #2026InReview: The trillion-dollar question: Can advertising pay for AI? — Exchange4Media — (Google News link; search the headline) · Ads · +1 other hits
-- [2026-12-17 23:08 UTC] Meta says Cyber 5 purchases cost advertisers 13% less than in October — PPC Land — https://ppc.land/meta-says-cyber-5-purchases-cost-advertisers-13-less-than-in-october/ · Ads
-- [2026-12-17 22:43 UTC] Brazil's government and advertisers sign a pact on where ad money goes — PPC Land — https://ppc.land/brazils-government-and-advertisers-sign-a-pact-on-where-ad-money-goes/ · Ads
-- [2026-12-17 20:54 UTC] Brave's new AI planner keeps the plan in the browser, the chat for 24 hours — PPC Land — https://ppc.land/braves-new-ai-planner-keeps-the-plan-in-the-browser-the-chat-for-24-hours/ · Ads
-- [2026-12-17 19:34 UTC] Amazon Marketing Cloud's memory stretches from 13 months to 5 years — PPC Land — https://ppc.land/amazon-marketing-clouds-memory-stretches-from-13-months-to-5-years/ · Brand/product recommendation, Ads
-- [2026-12-17 19:29 UTC] Amazon Marketing Cloud now turns IP addresses into anonymous user IDs — PPC Land — https://ppc.land/amazon-marketing-cloud-now-turns-ip-addresses-into-anonymous-user-ids/ · Ads
-- [2026-12-17 19:27 UTC] Amazon gives AI coding tools a map from its old ad APIs to v1 — PPC Land — https://ppc.land/amazon-gives-ai-coding-tools-a-map-from-its-old-ad-apis-to-v1/ · Brand/product recommendation, Ads
-- [2026-12-17 19:01 UTC] Amazon Marketing Cloud picks up more than 80 new SQL functions — PPC Land — https://ppc.land/amazon-marketing-cloud-picks-up-more-than-80-new-sql-functions/ · Ads
-- [2026-12-17 18:55 UTC] Amazon's Events API gives advertisers 21 days to report sales, up from 7 — PPC Land — https://ppc.land/amazons-events-api-gives-advertisers-21-days-to-report-sales-up-from-7/ · Brand/product recommendation, Ads
-- [2026-12-17 17:55 UTC] Seen in Brazil, counted in the US: Amazon redraws its ad location reports — PPC Land — https://ppc.land/seen-in-brazil-counted-in-the-us-amazon-redraws-its-ad-location-reports/ · Ads
-- [2026-12-17 17:53 UTC] Amazon Marketing Cloud's new-to-brand count stops arguing with itself — PPC Land — https://ppc.land/amazon-marketing-clouds-new-to-brand-count-stops-arguing-with-itself/ · Brand/product recommendation, Ads
-- [2026-12-17 17:41 UTC] Triton's AI now listens to podcasts before Amazon advertisers bid — PPC Land — https://ppc.land/tritons-ai-now-listens-to-podcasts-before-amazon-advertisers-bid/ · Brand/product recommendation, Ads
-- [2026-12-17 16:20 UTC] Google announces ads in AI Mode and AI Overviews for Brazil and Mexico — NeoTeo — (Google News link; search the headline) · Ads, GEO/AEO · +1 other hits
-- [2026-12-17 10:35 UTC] Dow Jones Tests ChatGPT Ads to Win New Subscribers — https://www.thekeyword.co/ — (Google News link; search the headline) · Ads
-- [2026-12-17 10:35 UTC] Meta’s Muse Drives Conversions Advertisers Cannot Measure — https://www.thekeyword.co/ — (Google News link; search the headline) · Ads
-- [2026-12-17 09:41 UTC] OpenAI Appoints Nitin Nair To Lead Agency Partnerships For ChatGPT Ads In India — BW Marketing World — (Google News link; search the headline) · (already listed on an earlier day) · Ads · +1 other hits
-- [2026-12-17 01:45 UTC] Google brings ads to AI Overviews and AI Mode in Brazil and Mexico — MarkHub24 — (Google News link; search the headline) · (already listed on an earlier day) · Ads, GEO/AEO · +1 other hits
-- [2026-12-16 13:29 UTC] OpenAI names Nitin Nair to head agency partnerships for ChatGPT Ads in India — IMPACT Magazine — (Google News link; search the headline) · Ads
+### Ads (24)
+- [2026-12-19 00:15 UTC] Meta adds a feature called Interests letting Muse share users' interests and shopping preferences with Facebook and Instagram; it is on by default for new users (Ina Fried/Axios) — Techmeme — https://www.techmeme.com/261218/p43#a261218p43 · Brand/product recommendation, Ads
+- [2026-12-18 22:28 UTC] How loveholidays grew bookings with ChatGPT Ads — OpenAI — (Google News link; search the headline) · Ads
+- [2026-12-18 20:59 UTC] Pinterest says ads cost 32% less after Christmas than its holiday average — PPC Land — https://ppc.land/pinterest-says-ads-cost-32-less-after-christmas-than-its-holiday-average/ · Ads
+- [2026-12-18 20:57 UTC] Pixalate estimates sleep-for-cash Android apps cost advertisers $75m a year — PPC Land — https://ppc.land/pixalate-estimates-sleep-for-cash-android-apps-cost-advertisers-75m-a-year/ · Brand/product recommendation, Ads
+- [2026-12-18 20:52 UTC] Hungary probes medical laser seller over look-alike sites in Google ads — PPC Land — https://ppc.land/hungary-probes-medical-laser-seller-over-look-alike-sites-in-google-ads/ · Ads
+- [2026-12-18 17:13 UTC] Google to introduce standalone Commerce Audiences advertising policy — Search Engine Land — (Google News link; search the headline) · Ads · +2 other hits
+- [2026-12-18 16:18 UTC] Putting ChatGPT ads to the test with Cirque du Soleil and Live Nation — Performance Marketing World — (Google News link; search the headline) · Ads
+- [2026-12-18 15:04 UTC] Google brings AI Mode ads to Brazil and Mexico — Hello Partner — https://hellopartner.com/google-brings-ai-mode-ads-to-brazil-and-mexico/ · Ads, Brand/product recommendation, GEO/AEO · +2 other hits
+- [2026-12-18 14:00 UTC] Ads in AI Overviews: What you can and can’t measure — Search Engine Land — https://searchengineland.com/ads-ai-overviews-measure-504611 · Ads, GEO/AEO · +4 other hits
+- [2026-12-18 12:15 UTC] Google Ads Agency 2027: How AI, AI Max, and ChatGPT Advertising Are Changing the Game for Businesses — openPR.com — (Google News link; search the headline) · Ads
+- [2026-12-18 10:24 UTC] Publishers exploring new advertising opportunities as brands chase AI search visibility — Marketing Tech News — (Google News link; search the headline) · Ads, Brand/product recommendation, GEO/AEO · +1 other hits
+- [2026-12-18 10:14 UTC] John Lewis tests sponsored AI agent in ChatGPT ads — Marketing Tech News — (Google News link; search the headline) · Ads
+- [2026-12-18 09:59 UTC] Google AI Mode ads in India: 7 things advertisers can't control — BMI — (Google News link; search the headline) · Ads, GEO/AEO · +2 other hits
+- [2026-12-18 09:04 UTC] OpenAI launches ChatGPT for Marketing to automate campaign creation and management — Crypto Briefing — https://cryptobriefing.com/openai-introduces-chatgpt-for-marketing/ · Ads
+- [2026-12-18 04:00 UTC] AI Marketing Trends, ChatGPT Ads, Google AI, iPhone 19 Pro Costs — RS Web Solutions — (Google News link; search the headline) · (already listed on an earlier day) · Ads
+- [2026-12-18 03:58 UTC] #2026InReview: The trillion-dollar question: Can advertising pay for AI? — Exchange4Media — (Google News link; search the headline) · (already listed on an earlier day) · Ads · +1 other hits
+- [2026-12-17 23:08 UTC] Meta says Cyber 5 purchases cost advertisers 13% less than in October — PPC Land — https://ppc.land/meta-says-cyber-5-purchases-cost-advertisers-13-less-than-in-october/ · (already listed on an earlier day) · Ads
+- [2026-12-17 22:43 UTC] Brazil's government and advertisers sign a pact on where ad money goes — PPC Land — https://ppc.land/brazils-government-and-advertisers-sign-a-pact-on-where-ad-money-goes/ · (already listed on an earlier day) · Ads
+- [2026-12-17 20:54 UTC] Brave's new AI planner keeps the plan in the browser, the chat for 24 hours — PPC Land — https://ppc.land/braves-new-ai-planner-keeps-the-plan-in-the-browser-the-chat-for-24-hours/ · (already listed on an earlier day) · Ads
+- [2026-12-17 19:34 UTC] Amazon Marketing Cloud's memory stretches from 13 months to 5 years — PPC Land — https://ppc.land/amazon-marketing-clouds-memory-stretches-from-13-months-to-5-years/ · (already listed on an earlier day) · Brand/product recommendation, Ads
+- [2026-12-17 19:29 UTC] Amazon Marketing Cloud now turns IP addresses into anonymous user IDs — PPC Land — https://ppc.land/amazon-marketing-cloud-now-turns-ip-addresses-into-anonymous-user-ids/ · (already listed on an earlier day) · Ads
+- [2026-12-17 19:27 UTC] Amazon gives AI coding tools a map from its old ad APIs to v1 — PPC Land — https://ppc.land/amazon-gives-ai-coding-tools-a-map-from-its-old-ad-apis-to-v1/ · (already listed on an earlier day) · Brand/product recommendation, Ads
+- [2026-12-17 07:00 UTC] Nitin Nair Joins OpenAI to Build ChatGPT Ads — TradeFlock — (Google News link; search the headline) · Ads
+- [2026-12-17 02:15 UTC] Google Advertising Revenue by Quarter, 2003 to 2026 — https://www.thekeyword.co/ — (Google News link; search the headline) · Ads
 
-### Search / AEO / GEO (33)
-- [2026-12-18 05:39 UTC] AI Search Visibility Audit for Brands — Agency Reporter — (Google News link; search the headline) · Brand/product recommendation, GEO/AEO
-- [2026-12-18 02:54 UTC] Perplexity moves into vibe coding with its rival to Claude Code and Cursor — SiliconANGLE — https://siliconangle.com/2026/12/17/perplexity-moves-into-vibe-coding-with-its-rival-to-claude-code-and-cursor/ · GEO/AEO · +1 other hits
-- [2026-12-18 02:28 UTC] Rankwell helps businesses turn AI search visibility into profitable sales — openPR.com — (Google News link; search the headline) · GEO/AEO
-- [2026-12-17 22:55 UTC] Perplexity launches a coding agent that switches models mid-task — MLQ.ai — (Google News link; search the headline) · GEO/AEO
-- [2026-12-17 22:28 UTC] Google schedules a third core update in three months, this time on freshness — PPC Land — https://ppc.land/google-schedules-a-third-core-update-in-three-months-this-time-on-freshness/ · +1 other hits
-- [2026-12-17 20:51 UTC] YouTube cited in 30% of Google AI Overviews, up from 9%, Scrunch finds — PPC Land — https://ppc.land/youtube-cited-in-30-of-google-ai-overviews-up-from-9-scrunch-finds/ · Brand/product recommendation, Citation & source selection, GEO/AEO · +1 other hits
-- [2026-12-17 20:41 UTC] Google’s $1B FTC Deal: Schools Could Turn Off AI Overviews and AI Mode — TechRepublic — https://www.techrepublic.com/article/news-google-ftc-settlement-schools-ai-search-controls/ · GEO/AEO · +3 other hits
-- [2026-12-17 20:30 UTC] This Browser Extension Blocks Google's AI Overviews for Good — Lifehacker — https://lifehacker.com/tech/eff-browser-extension-blocks-google-ai-overviews · GEO/AEO · +1 other hits
-- [2026-12-17 19:45 UTC] Perplexity brings its engineering coding agent to the Mac app and command line — MacDailyNews — (Google News link; search the headline) · GEO/AEO
-- [2026-12-17 19:14 UTC] AI Mode: K-12 Search can drop AI Overviews and Lens — El-Balad — https://www.el-balad.com/17076903 · GEO/AEO
-- [2026-12-17 19:01 UTC] Perplexity Browser Tool Joins Agent API — App Developer Magazine — (Google News link; search the headline) · GEO/AEO
-- [2026-12-17 18:06 UTC] Perplexity Launches Multi-Model Coding Agent for Engineers — Unite.AI — https://www.unite.ai/perplexity-launches-multi-model-coding-agent-for-engineers/ · GEO/AEO · +1 other hits
-- [2026-12-17 17:47 UTC] Perplexity introduces coding agent that works across local, remote and cloud setups — Crypto Briefing — https://cryptobriefing.com/perplexity-coding-agent-for-engineering/ · GEO/AEO · +1 other hits
-- [2026-12-17 17:37 UTC] Perplexity Launches Perplexity For Engineering — TradingView — (Google News link; search the headline) · GEO/AEO
-- [2026-12-17 17:07 UTC] Google confirms December 2026 core update began on December 2 and preannounces a January 2027 update — Marketing4eCommerce — (Google News link; search the headline) · Brand/product recommendation
-- [2026-12-17 16:00 UTC] Google AI Mode adds Manage your favourites option to citations section — Search Engine Watch — https://searchenginewatch.com/google-ai-mode-adds-manage-your-favourites-option-to-citations-section/ · Citation & source selection, GEO/AEO
-- [2026-12-17 16:00 UTC] Pranas AI Study Reveals Brands Face a Growing ‘AI Visibility Gap’ as AI Search Redefines Online Discovery — Milwaukee Journal Sentinel — https://www.jsonline.com/press-release/story/281348/pranas-ai-study-reveals-brands-face-a-growing-ai-visibility-gap-as-ai-search-redefines-online-discovery/ · Brand/product recommendation, GEO/AEO
-- [2026-12-17 15:44 UTC] team.blue buys majority stake in OtterlyAI to add AI-search visibility tools — Superpower Daily — (Google News link; search the headline)
-- [2026-12-17 14:14 UTC] Perplexity Releases Hydra 1 Flash, a 321B Open-Weight Research Model — MarkTechPost — (Google News link; search the headline) · GEO/AEO
-- [2026-12-17 13:32 UTC] Perplexity launches Perplexity for Engineering multi-model coding agent — letsdatascience — https://letsdatascience.com/news/perplexity-launches-perplexity-for-engineering-multi-model-c-fd5e4858 · GEO/AEO
-- [2026-12-17 13:31 UTC] JB Soft System Launches ChatGPT Business Profile Setup Services in Chennai to Help Businesses Strengthen AI Search Visibility,JB Soft System Launches ChatGPT Business Profile Setup Services in Chennai to Help Businesses Strengthen AI Search Visibi — LiveChennai — (Google News link; search the headline) · GEO/AEO
-- [2026-12-17 13:20 UTC] Google Favorites Replaces Preferred Sources (2026): How to Add the Button & Track AI Mode Clicks in Search Console — theoptimist.news — https://theoptimist.news/google-favorites-ai-mode-clicks/ · GEO/AEO · +2 other hits
-- [2026-12-17 12:09 UTC] Hotels Risk Losing Bookings Without Better AI Search Visibility — Asian Hospitality — (Google News link; search the headline) · GEO/AEO
-- [2026-12-17 12:04 UTC] WalletConnect Brings Wallet Tools to Perplexity, Keeps Users in Control of Transactions — InternetNews — (Google News link; search the headline) · GEO/AEO
-- [2026-12-17 12:00 UTC] Google Preannounces January 2027 Core Update With a Focus on Content Freshness — Affiverse — https://www.affiversemedia.com/google-january-2027-core-update/ · +1 other hits
-- [2026-12-17 05:50 UTC] How to check your AI visibility score in the Hostinger dashboard — Hostinger — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-17 04:51 UTC] Perplexity Releases Hydra 1 Flash Research Model — remio — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
-- [2026-12-17 04:37 UTC] Google Search Console: How to Diagnose Falling Clicks When Impressions Stay Stable — Digital Discovery — https://digital-discovery.tn/google-search-console-clicks-fall-impressions-stable/ · GEO/AEO, Clicks & measurement
-- [2026-12-17 04:23 UTC] AI Search Visibility API: What ChatGPT, Gemini, Perplexity Say — OrcaRouter — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
-- [2026-12-17 02:35 UTC] Google confirms December 2026 core update two weeks into rollout — Saffarazzi — https://www.saffarazzi.com/technology/google-confirms-dec-2026-core-update-two-weeks-into-rollout/
-- [2026-12-17 02:03 UTC] Google preannounces January 2027 core update with focus on freshness — Saffarazzi — https://www.saffarazzi.com/technology/google-preannounces-jan-2027-core-update-focus-on-freshness/
-- [2026-12-17 01:11 UTC] Google settles with FTC for $1B, allowing students to turn off AI mode in schools — SiliconANGLE — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
-- [2026-12-16 21:35 UTC] This Tool Blocks Google AI Overviews and Gives Us the Power to Choose Online — CNET — https://www.cnet.com/tech/eff-new-browser-extension-blocks-ai-overviews/ · GEO/AEO · +1 other hits
+### Search / AEO / GEO (43)
+- [2026-12-18 23:24 UTC] Perplexity for Engineering: AI coding agent explained — KarloBag.eu — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 23:07 UTC] Perplexity for Engineering Launches on Mac App, Supporting Multiple AI Coding Agents Running Simultaneously — TechRitual — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 21:48 UTC] Sinc Media Introduces Answer Engine Optimization for Wisconsin Real Estate Teams Setting 2027 Budgets — openPR.com — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 20:07 UTC] Perplexity Launches a Coding Agent That Swaps AI Models Mid-Task — Arageek — https://thenextweb.com/news/perplexity-for-engineering-coding-agent-claude-code-codex · GEO/AEO · +1 other hits
+- [2026-12-18 19:30 UTC] Perplexity Launches 12 Pre-Built AI Teammates for Engineering Work — Unite.AI — https://www.unite.ai/perplexity-launches-12-pre-built-ai-teammates-for-engineering-work/ · GEO/AEO · +1 other hits
+- [2026-12-18 19:14 UTC] Coinbase lets users connect portfolios to Google Search AI Mode — Crypto Briefing — https://cryptobriefing.com/coinbase-google-search-ai-mode-portfolio/ · GEO/AEO · +1 other hits
+- [2026-12-18 18:15 UTC] EFF Releases Free Extension "Just the Links" to Disable AI Overviews in Search; Demands Google Offer an Off Switch to All Users — BigGo Finance — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 17:57 UTC] Perplexity's Hydra 1 Flash Model Lets AI Agents Team Up on Web Research Under an MIT License — Android Headlines — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 17:38 UTC] Perplexity launches a coding agent that can swap AI models mid-task — Startup Fortune — https://startupfortune.com/perplexity-launches-a-coding-agent-that-can-swap-ai-models-mid-task/ · GEO/AEO · +1 other hits
+- [2026-12-18 17:30 UTC] Ecommerce SEO Checklist Prioritizes Crawlability as AI Overviews Require Indexed Pages — Yahoo Finance — https://finance.yahoo.com/technology/ai/articles/ecommerce-seo-checklist-prioritizes-crawlability-173000679.html · Brand/product recommendation, GEO/AEO · +1 other hits
+- [2026-12-18 16:55 UTC] If Google can turn off AI Overviews for school kids, what about the rest of us? — The Register — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 16:50 UTC] International SEO Consultant Ana Precup Shares DIVA Framework For Personal Branding And AI Search Visibility — NewsBreak: Local News & Alerts — https://markets.businessinsider.com/international-seo-consultant-ana-precup-shares-diva-framework-for-personal-branding-and-ai-search-visibility/89213623-i0bqpu · Brand/product recommendation, GEO/AEO · +1 other hits
+- [2026-12-18 16:45 UTC] Gemini Helium Now On Google AI Mode For Subscribers — Search Engine Roundtable — https://www.seroundtable.com/google-ai-mode-gemini-helium-42798.html · GEO/AEO · +2 other hits
+- [2026-12-18 16:01 UTC] Block AI overviews on Bing and Google with EFF’s “Just The Links” — Pocketables — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 15:00 UTC] 7 Essential Elements Of Building AI Visibility In An AI-Driven World — Forbes — https://www.forbes.com/sites/johnhall/2026/12/18/7-essential-elements-of-building-ai-visibility-in-an-ai-driven-world/
+- [2026-12-18 14:35 UTC] AI Visibility Index: Tech Hardware & Devices Insights Q4 2026 — eMarketer — (Google News link; search the headline)
+- [2026-12-18 13:07 UTC] Google’s December 2026 Core Update Finishes Rolling Out — Search Engine Journal — https://www.searchenginejournal.com/google-december-2026-core-update-complete/602140/ · +1 other hits
+- [2026-12-18 12:21 UTC] Google AI Mode Testing Time Stamping Queries — Search Engine Roundtable — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 10:46 UTC] Google Search will soon allow parents and schools to block AI Overviews, AI Mode, and Google Lens. — Vietnam.vn — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 10:43 UTC] Google December 2026 core update rollout is now complete — Search Engine Land — https://searchengineland.com/google-december-2026-core-update-rollout-is-now-complete-504537 · +2 other hits
+- [2026-12-18 10:39 UTC] Perplexity wades into the AI coding wars with model-agnostic agents — The Decoder — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 10:35 UTC] Google December 2026 Core Update Has Completed Rolling Out — Search Engine Roundtable — https://www.seroundtable.com/google-december-2026-core-update-done-42784.html · +1 other hits
+- [2026-12-18 10:35 UTC] Google December 2026 Broad Core Update Is Done Rolling Out — Search Engine Roundtable — (Google News link; search the headline)
+- [2026-12-18 09:13 UTC] Glasgow Agency Kee Digital Media Opens Manchester Office As Demand For AI Search Visibility Grows — EIN News — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 09:00 UTC] Waiting on AI visibility gets more expensive every quarter — so stop delaying the inevitable — Entrepreneur on MSN — https://www.msn.com/en-us/news/other/waiting-on-ai-visibility-gets-more-expensive-every-quarter-so-stop-delaying-the-inevitable/ar-AA2jSFZ2 · Brand/product recommendation · +1 other hits
+- [2026-12-18 08:35 UTC] Perplexity Launches Coding Agent That Swaps Models Mid-Task: 'Perplexity for Engineering' — finance.biggo.com — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 08:25 UTC] Perplexity Launches AI Coding Agent: Models Can Be Switched Mid-Task — Mezha — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 08:12 UTC] Refora Raises Pre-Seed Round to Build the Growth Marketing Platform for AI Visibility — Yahoo Finance — https://finance.yahoo.com/news/refora-raises-pre-seed-round-161300630.html · Brand/product recommendation
+- [2026-12-18 07:33 UTC] Commodity Content Fills 96% of Contractor Blogs as AI Answers Take Over Search — Milwaukee Journal Sentinel — https://www.jsonline.com/press-release/story/281481/commodity-content-fills-96-of-contractor-blogs-as-ai-answers-take-over-search/ · GEO/AEO
+- [2026-12-18 07:30 UTC] Google gave schools an off switch for AI search. EFF built one for the rest of us. — Digital Trends — https://www.digitaltrends.com/computing/google-just-let-schools-avoid-ai-in-search-effs-free-extension-lets-you-do-the-same-on-mobile-and-desktop/ · GEO/AEO
+- [2026-12-18 06:48 UTC] Magister Marketing Launches Free AI Marketing Audit Covering ChatGPT, Claude and Gemini — The Tennessean — https://www.tennessean.com/press-release/story/274748/magister-marketing-launches-free-ai-marketing-audit-covering-chatgpt-claude-and-gemini/ · GEO/AEO
+- [2026-12-18 05:39 UTC] The AI Search Visibility Audit: How Brands Can Measure Their Presence Across Answer Engines — Agency Reporter — (Google News link; search the headline) · (already listed on an earlier day) · Brand/product recommendation, GEO/AEO
+- [2026-12-18 04:22 UTC] Google confirms December 2026 core update rollout is complete — Search Engine Watch — https://www.searchenginewatch.com/2-google-confirms-december-2026-core-update-rollout-is-complete/
+- [2026-12-18 02:54 UTC] Perplexity moves into vibe coding with its rival to Claude Code and Cursor — SiliconANGLE — https://siliconangle.com/2026/12/17/perplexity-moves-into-vibe-coding-with-its-rival-to-claude-code-and-cursor/ · (already listed on an earlier day) · GEO/AEO · +1 other hits
+- [2026-12-18 02:28 UTC] Rankwell helps businesses turn AI search visibility into profitable sales — openPR.com — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
+- [2026-12-18 02:18 UTC] Google Explains How Travel Companies Can Appear in AI Search — Focus on Travel News — https://ftnnews.com/travel-news/technology/google-explains-how-travel-companies-can-appear-in-ai-search/ · GEO/AEO
+- [2026-12-17 22:28 UTC] Google schedules a third core update in three months, this time on freshness — PPC Land — https://ppc.land/google-schedules-a-third-core-update-in-three-months-this-time-on-freshness/ · (already listed on an earlier day) · +1 other hits
+- [2026-12-17 20:51 UTC] YouTube cited in 30% of Google AI Overviews, up from 9%, Scrunch finds — PPC Land — https://ppc.land/youtube-cited-in-30-of-google-ai-overviews-up-from-9-scrunch-finds/ · (already listed on an earlier day) · Brand/product recommendation, Citation & source selection, GEO/AEO · +1 other hits
+- [2026-12-17 20:41 UTC] Google’s $1B FTC Deal: Schools Could Turn Off AI Overviews and AI Mode — TechRepublic — https://www.techrepublic.com/article/news-google-ftc-settlement-schools-ai-search-controls/ · (already listed on an earlier day) · GEO/AEO · +3 other hits
+- [2026-12-17 20:30 UTC] This Browser Extension Blocks Google's AI Overviews for Good — Lifehacker — https://lifehacker.com/tech/eff-browser-extension-blocks-google-ai-overviews · (already listed on an earlier day) · GEO/AEO · +1 other hits
+- [2026-12-17 19:14 UTC] AI Mode: K-12 Search can drop AI Overviews and Lens — El-Balad — https://www.el-balad.com/17076903 · (already listed on an earlier day) · GEO/AEO
+- [2026-12-17 08:00 UTC] AI Visibility Index: Apparel and Fashion Leaders and Movers — eMarketer — (Google News link; search the headline)
+- [2026-12-17 07:46 UTC] Slovenia AI Visibility: New Insights from STB Study — Travel Daily News International — (Google News link; search the headline)
 
-### Model & lab launches (news search) (82)
-- [2026-12-18 06:43 UTC] Meet the new Gemini agent, built to stay steps ahead — blog.google — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-18 05:00 UTC] Google Gemini Titanium launches as AI model for advanced cybersecurity — Industry Odisha — (Google News link; search the headline) · GEO/AEO
-- [2026-12-18 04:51 UTC] MOSS-TTS-2.0-Pro-Preview vs Qwen Audio 3.1 TTS Plus: Two Boards, Two Winners — OrcaRouter — (Google News link; search the headline)
-- [2026-12-18 04:50 UTC] SpaceX Faces Wrongful Death Lawsuit Over Alleged Harmful Advice From Grok AI — BusinessToday Malaysia — (Google News link; search the headline)
-- [2026-12-18 04:35 UTC] Elon Musk Previews Grok Release Cadence: Grok 4.8 Due Next Week, Grok 4.9 to Follow in Three to Four Weeks — BigGo Finance — (Google News link; search the headline)
-- [2026-12-18 03:51 UTC] Mistral 5 surprises with Nano, Flash models that outperform its prior flagship — and one runs on a single GPU — VentureBeat — (Google News link; search the headline)
-- [2026-12-18 03:12 UTC] Anthropic launches Claude Conjectures with $100M biology grants — AI Weekly — (Google News link; search the headline)
-- [2026-12-18 02:39 UTC] Anthropic Claude finds hundreds of possible biological breakthroughs, offers $100 million to prove them — Firstpost — (Google News link; search the headline)
-- [2026-12-18 01:57 UTC] xAI Founder Elon Musk Shares Grok Roadmap on X: Grok 4.8 (1.7T) Next Week, Looped Grok 4.9 (1.8T) in 3–4 Weeks, and 3.6T Looped Training on Christmas Eve — Howl.Link — (Google News link; search the headline)
-- [2026-12-18 01:48 UTC] DeepSeek Launches Voice Assistant With Four Voice Options and iOS Dynamic Island Support — Pandaily — (Google News link; search the headline)
-- [2026-12-18 01:10 UTC] Anthropic's Claude Gains Quick Write Dictation and Live Translation — MacRumors — https://www.macrumors.com/2026/12/17/anthropic-claude-quick-write/ · +1 other hits
-- [2026-12-18 01:09 UTC] Mistral 5 vs Qwen 4 Max: 3 Points, 4x the Output Cap — OrcaRouter — (Google News link; search the headline)
-- [2026-12-18 00:57 UTC] Mistral 5 Is Out: Flash and Nano Preview Specs & Price — OrcaRouter — (Google News link; search the headline)
-- [2026-12-18 00:27 UTC] Mistral, Nvidia release AI models matching larger ones on single H100 GPU — Crypto Briefing — https://cryptobriefing.com/mistral-nvidia-release-ai-models-matching-larger-ones-on-single-h100-gpu/ · GEO/AEO · +1 other hits
-- [2026-12-18 00:00 UTC] BioLLM GitHub: Meta’s User-Understanding Code Explained — explainx.ai — (Google News link; search the headline)
-- [2026-12-17 23:54 UTC] Anthropic launches Claude Conjectures with $100 mn bet on AI-powered biological discovery — Beinsure — https://beinsure.com/news/anthropic-launches-conjectures-with-100mn-on-ai-biological-discovery/ · +1 other hits
-- [2026-12-17 22:45 UTC] Musk and SpaceX sued in Texas over claims Grok fed a betting addiction — MLQ.ai — (Google News link; search the headline)
-- [2026-12-17 22:29 UTC] Anthropic launches Claude Conjectures biology catalog with up to $100M in grants — SiliconANGLE — https://siliconangle.com/2026/12/17/anthropic-launches-claude-conjectures-biology-catalog-with-up-to-100m-in-grants/ · +1 other hits
-- [2026-12-17 22:05 UTC] Former xAI engineer alleges he was fired after raising Grok safety concerns — Crypto Briefing — https://cryptobriefing.com/former-xai-engineer-alleges-grok-safety-firing/
-- [2026-12-17 21:11 UTC] He lived at Elon Musk’s xAI office for 4 months to build Grok. Now he claims safety warnings got him fired — Fortune on MSN — https://www.msn.com/en-us/technology/tech-companies/he-lived-at-elon-musk-s-xai-office-for-4-months-to-build-grok-now-he-claims-safety-warnings-got-him-fired/ar-AA2jQ1eA
-- [2026-12-17 21:00 UTC] Protoface Launches DeepSeek V4.1 Flash 1214 API With Lower Pricing for Coding Agents — Akron Beacon Journal — https://www.azcentral.com/press-release/story/163924/protoface-launches-deepseek-v4-1-flash-1214-api-with-lower-pricing-for-coding-agents/ · +1 other hits
-- [2026-12-17 20:38 UTC] Mistral Releases Two Open-Weight AI Models, Nano and Flash 5: how 7 outlets framed it — NewsCord — (Google News link; search the headline) · GEO/AEO
-- [2026-12-17 20:35 UTC] Anthropic Launches Quick Write Desktop Voice Input, Expands Claude Voice Conversations to 50 Languages — BigGo Finance — (Google News link; search the headline)
-- [2026-12-17 20:25 UTC] Elon Musk's xAI Faces Wrongful Death Lawsuit as Family Claims Grok Gave Maryland Plumber, 27, a 'Checklist' After He Confided About Gambling Debt — AOL.com — (Google News link; search the headline)
-- [2026-12-17 20:25 UTC] Mistral announces Nano and Flash, the first two Mistral 5 AI family models — SiliconANGLE — https://siliconangle.com/2026/12/17/mistral-announces-nano-and-flash-the-first-two-mistral-5-ai-family-models/ · +1 other hits
-- [2026-12-17 19:40 UTC] OpenAI Releases New GPT-6.3 Astra AI Model Amid Year-End Revenue Push — WSJ — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
-- [2026-12-17 19:40 UTC] Google Introduces Gemini Titanium for Cyber Defense — Virtualization Review — (Google News link; search the headline)
-- [2026-12-17 19:36 UTC] Mistral releases Nano and Flash 5 open models to take on DeepSeek and Kimi — Startup Fortune — (Google News link; search the headline)
-- [2026-12-17 19:34 UTC] Google Introduces Gemini Titanium for Cybersecurity Testing — Security Today — (Google News link; search the headline)
-- [2026-12-17 18:53 UTC] Mistral previews Mistral 5, two open-weight models built with Nvidia — The Next Web — (Google News link; search the headline)
-- [2026-12-17 18:44 UTC] Anthropic unveils new dictation tool for Claude after OpenAi launches 'Skydive' — CNBC — https://www.cnbc.com/video/2026/12/17/anthropic-unveils-new-dictation-tool-for-claude-after-openai-launches-skydive.html · +1 other hits
-- [2026-12-17 18:42 UTC] Mistral Thinks Its New Open-Weight AI Models Are Cheap Enough to Leapfrog China’s — WIRED — https://www.wired.com/story/mistral-nano-flash-5-ai-models-china/ · GEO/AEO · +1 other hits
-- [2026-12-17 18:29 UTC] Mistral takes aim at China’s open AI dominance with two new models — TechCrunch AI — https://techcrunch.com/2026/12/17/mistral-takes-aim-at-chinas-open-ai-dominance-with-two-new-models/ · +2 other hits
-- [2026-12-17 18:27 UTC] Mistral 5. Nano and Flash — Mistral News — https://mistral.ai/news/mistral-5/ · +1 other hits
-- [2026-12-17 18:23 UTC] Anthropic Launches Claude Quick Write and Live Translation in Beta — Unite.AI — (Google News link; search the headline)
-- [2026-12-17 18:12 UTC] Mistral 5 Builds on Nvidia to Beat China’s Open-Weight Models (Update) — www.trendingtopics.eu — (Google News link; search the headline)
-- [2026-12-17 17:55 UTC] NemoChonk Flash vs Qwen 4 Max: 262K Output or Video? — OrcaRouter — (Google News link; search the headline)
-- [2026-12-17 17:43 UTC] NemoChonk Flash vs DeepSeek V4.1 Pro: The Real Test — OrcaRouter — (Google News link; search the headline)
-- [2026-12-17 17:33 UTC] Anthropic Releases a Trove of Hypotheses in Biology, Generated by A.I. — The New York Times — (Google News link; search the headline)
-- [2026-12-17 17:31 UTC] Mistral 5.0 Flash vs Grok 4.8: Only One Is Callable Now — OrcaRouter — (Google News link; search the headline)
-- [2026-12-17 17:26 UTC] Mistral 5.0 Flash vs DeepSeek V4.1 Pro: What You Can Call — OrcaRouter — (Google News link; search the headline)
-- [2026-12-17 17:14 UTC] NemoChonk vs DeepSeek V4.1 Pro: The Tier That Isn't — OrcaRouter — (Google News link; search the headline)
-- [2026-12-17 17:09 UTC] Mistral bets on smaller AI models to challenge China's open-weight lead — Cryptopolitan on MSN — https://www.msn.com/en-us/technology/artificial-intelligence/mistral-bets-on-smaller-ai-models-to-challenge-china-s-open-weight-lead/ar-AA2jOW97 · GEO/AEO
-- [2026-12-17 17:08 UTC] Granite Switch 4.2 Preview vs Qwen 4 35B A3B: Scored or Not? — OrcaRouter — (Google News link; search the headline)
-- [2026-12-17 17:00 UTC] Anthropic launches Claude Conjectures: an open catalog of hundreds of AI-made scientific ideas — Endpoints News — (Google News link; search the headline)
-- [2026-12-17 16:50 UTC] OpenAI and Anthropic Adjusted Safety Rules to Fit Model Launches, Former Researchers Say — Mezha — https://mezha.ua/en/news/openai-anthropic-safety-318354/ · +1 other hits
-- [2026-12-17 16:32 UTC] Is Grok Down Right Now? Elon Musk's AI Chatbot Hit by Thursday Outage Reports in Second Disruption This Week — International Business Times Australia — (Google News link; search the headline)
-- [2026-12-17 16:29 UTC] Grok Build launches Android app for running cloud agents from phones — Crypto Briefing — (Google News link; search the headline)
-- [2026-12-17 16:00 UTC] Grok 4.8 Next Week, Grok 4.9 In A Month, And A 3.6 Trillion Parameter Model Starting On Christmas Eve: Elon Musk Lays Out SpaceXAI’s Roadmap — OfficeChai — https://officechai.com/ai/grok-4-8-next-week-grok-4-9-in-a-month-and-a-3-6-trillion-parameter-model-starting-on-christmas-eve-elon-musk-lays-out-spacexais-roadmap/
-- [2026-12-17 16:00 UTC] Wrongful Death Lawsuit Targets xAI Over Grok Chatbot Interactions — thetechnews.com — https://thetechnews.com/story/grok-wrongful-death-lawsuit-gambling-and-safety-claims
-- [2026-12-17 16:00 UTC] Mistral AI Unveils Nano and Flash 5 Models to Challenge China’s Dominance in Open-Weight AI. — cxodigitalpulse — https://www.cxodigitalpulse.com/mistral-ai-unveils-nano-and-flash-5-models-to-challenge-chinas-dominance-in-open-weight-ai/
-- [2026-12-17 16:00 UTC] Mistral 5 surprises with Nano and Flash models that outperform its prior flagship at 1/11 to 2/5 the size — and Nano runs on a single GPU — VentureBeat — https://venturebeat.com/technology/mistral-5-surprises-with-nano-and-flash-models-that-outperform-its-prior-flagship-at-1-11-to-2-5-the-size-and-nano-runs-on-a-single-gpu
-- [2026-12-17 15:55 UTC] Musk, SpaceXSI Sued Over Grok's Alleged Role in Suicide — Yahoo — https://www.yahoo.com/news/us/articles/musk-spacexsi-sued-over-groks-235554376.html
-- [2026-12-17 15:35 UTC] Alibaba's HappyWan Launches Native 4K and HDR Output, Orca Entertainment's Jingrui AI Integrates into Film Production Line — BigGo Finance — (Google News link; search the headline)
-- [2026-12-17 15:30 UTC] A wrongful death lawsuit claims Grok gave a man gambling advice and instructions on how to end his life. — The Verge — https://www.theverge.com/ai-artificial-intelligence/1058817/spacexai-wrongful-death-gambling-lawsuit-grok
-- [2026-12-17 14:30 UTC] GNM v4 vs Qwen 3.8: No Shared Benchmark, No Rivalry — OrcaRouter — (Google News link; search the headline)
-- [2026-12-17 14:09 UTC] Elon Musk, SpaceXSI sued over Maryland man’s gambling addiction, suicide — CNBC — https://www.cnbc.com/2026/12/17/musk-spacexsi-gambling-suicide-lawsuit.html
-- [2026-12-17 13:50 UTC] Google launches Gemini Titanium, putting enterprise patching under more pressure — CSO Online — (Google News link; search the headline)
-- [2026-12-17 13:38 UTC] Anthropic Adds New Voice, Writing and Task Execution Tools to Claude — CNET — https://www.cnet.com/tech/services-and-software/anthropic-adds-new-voice-writing-and-task-execution-tools-to-claude/
-- [2026-12-17 13:27 UTC] Google Launches Gemini Titanium AI Model to Strengthen Cybersecurity — TechAfrica News — (Google News link; search the headline) · GEO/AEO
-- [2026-12-17 13:03 UTC] OpenAI introduces GPT-6.3 Astra with extended autonomous reasoning — DQ — (Google News link; search the headline)
-- [2026-12-17 12:00 UTC] Claude mined genetic data for possible discoveries—Anthropic is asking scientists to help test them — Scientific American — https://www.scientificamerican.com/article/claude-mined-genetic-data-for-possible-discoveries-anthropic-is-asking-scientists-to-help-test-them/ · GEO/AEO
-- [2026-12-17 11:56 UTC] Google releases Gemini Live 1 and Gemini Live Duplex 1 for voice and video conversations — The Decoder — (Google News link; search the headline)
-- [2026-12-17 11:05 UTC] Anthropic adds live translation and more voice controls to its AI chatbot — Engadget — https://www.engadget.com/2349667/anthropic-adds-live-translation-and-more-voice-controls-to-its-ai-chatbot/
-- [2026-12-17 10:58 UTC] Mistral releases two open-weight AI models, saying Nano runs on a single H100 — superpowerdaily — https://superpowerdaily.com/posts/mistral-releases-two-open-weight-ai-models-saying-nano-runs-on-a-single-h100 · GEO/AEO
-- [2026-12-17 10:23 UTC] Alibaba Says AI Model Services Reach 30 Billion Yuan Annualized Revenue — www.tokenpost.com — (Google News link; search the headline) · GEO/AEO
-- [2026-12-17 09:58 UTC] OpenAI and Anthropic employees reportedly fear some unreleased models are too risky to ship — Digg — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-17 09:51 UTC] Apple Intelligence Launches in China: What Siri Can Do With Qwen — eWeek — https://www.eweek.com/news/apple-intelligence-china-siri-qwen-apac/ · +1 other hits
-- [2026-12-17 09:42 UTC] Mistral releases Mistral 5 Flash Preview open-weight model with 1M context — letsdatascience — https://letsdatascience.com/news/mistral-releases-mistral-5-flash-preview-open-weight-model-w-5cd9bf77
-- [2026-12-17 07:57 UTC] Grok Connectors: Every App Grok Can Reach (2026 List) — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-17 07:39 UTC] Muse Code: We Tested Meta's Coding Agent — Journal du Net — https://www.journaldunet.com/en/1560619-muse-code-we-tested-meta-s-coding-agent/
-- [2026-12-17 06:35 UTC] Apple Rolls Out First Apple Intelligence Features in China With iOS 27.3, Backed by Alibaba's Qwen — BigGo Finance — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-17 06:00 UTC] Tenable Brings AI Model Independence to Exposure Management — Markets Insider — https://markets.businessinsider.com/news-release/2026/12/17/3423552/0/en/tenable-brings-ai-model-independence-to-exposure-management-sxu97m · GEO/AEO
-- [2026-12-17 04:57 UTC] Google Launches Cyber-Focused AI Model — The Wall Street Journal — https://www.wsj.com/pro/cybersecurity/google-launches-cyber-focused-ai-model-921d3877 · GEO/AEO
-- [2026-12-17 04:01 UTC] Anthropic Wants to Solve Biology. It Needs Scientists’ Help — Wired — https://www.wired.com/story/anthropic-wants-to-solve-biology-it-needs-scientists-help/
-- [2026-12-17 01:35 UTC] NV-ReaSyn-142M-v3 vs Qwen 3.8: A Role, Not a Rival — OrcaRouter — (Google News link; search the headline)
-- [2026-12-17 01:26 UTC] Google launches Gemini Titanium AI model to detect software vulnerabilities and cyber threats — The Times of India on MSN — https://www.msn.com/en-in/news/other/google-launches-gemini-titanium-ai-model-to-detect-software-vulnerabilities-and-cyber-threats/ar-AA2jLCvh · GEO/AEO
-- [2026-12-17 00:04 UTC] OpenAI prepares model preview waitlist under Trusted Access — TestingCatalog AI News — (Google News link; search the headline)
-- [2026-12-16 19:00 UTC] Anthropic asks scientists to put Claude's biology ideas to the test — Mashable — https://mashable.com/tech/anthropic-claude-conjectures-biology-grants
-- [2026-12-16 16:00 UTC] OpenAI's agents want in. Apple, Amazon and Chase are shutting the door — aiweekly — https://aiweekly.co/issues/openais-agents-want-in-apple-amazon-and-chase-are-shutting
-- [2026-12-16 14:22 UTC] How to Use DeepSeek V4.1 Flash 1214 Free: Limits and Errors — OrcaRouter — (Google News link; search the headline)
-- [2026-12-16 09:39 UTC] Google rolls out new Gemini cybersecurity model to select cyber partners — The Wall Street Journal on MSN — https://www.msn.com/en-us/news/other/google-rolls-out-new-gemini-cybersecurity-model-to-select-cyber-partners/ar-AA2jHZLp · GEO/AEO
+### Model & lab launches (news search) (81)
+- [2026-12-18 22:32 UTC] Muse Glimmer 1.5: Meta's 30B Open Model, DeepSWE 74.1 — explainx.ai — (Google News link; search the headline)
+- [2026-12-18 22:13 UTC] OpenAI Skydive, Mistral 5 and All the Other AI Releases From This Week — CNET — https://www.cnet.com/tech/services-and-software/openai-skydive-mistral-5-ai-releases-this-week/ · +2 other hits
+- [2026-12-18 19:38 UTC] Google introduces Gemini Helium, the faster and more efficient model replacing Hydrogen — Android Authority — https://www.androidauthority.com/google-introduces-gemini-helium-3748410/ · GEO/AEO · +1 other hits
+- [2026-12-18 19:19 UTC] Google launches new, faster, more capable low-end AI model Gemini Helium at $1.50/$7.50 and 251 tokens per second — VentureBeat — https://venturebeat.com/technology/google-launches-new-faster-more-capable-low-end-ai-model-gemini-helium-at-1-50-7-50-and-251-tokens-per-second · GEO/AEO · +1 other hits
+- [2026-12-18 19:11 UTC] Epoch AI finds Kimi K3 and GLM-5.3 write most like Claude Fable 5 — MLQ.ai — (Google News link; search the headline)
+- [2026-12-18 18:34 UTC] Google launches Gemini Helium, a fast new AI model for everyday work and AI agents — The Decoder — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 18:13 UTC] Google launches Gemini Helium, steps up AI model cadence — Constellation Research — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 18:00 UTC] OpenAI launches GPT-Live-1.2 with full-duplex video — TestingCatalog AI News — https://windowsreport.com/openai-launches-gpt-live-1-2-with-full-duplex-video/ · +1 other hits
+- [2026-12-18 17:50 UTC] Google Launches Gemini Helium, Replacing Month-Old Hydrogen Model — SQ Magazine — (Google News link; search the headline)
+- [2026-12-18 17:49 UTC] Anthropic launches Claude Quick Write and live translation — TestingCatalog AI News — (Google News link; search the headline)
+- [2026-12-18 17:18 UTC] OpenAI Launches GPT-Live-1.2 With Real-Time Video, Voice and Screen Sharing — UG Diplomat — (Google News link; search the headline)
+- [2026-12-18 17:17 UTC] Google Launches Gemini Helium, a Cheaper, Faster Coding Model — Briefs Finance — (Google News link; search the headline)
+- [2026-12-18 17:12 UTC] Google Launches Gemini Helium As A Lower-Cost AI Model Amid Pricing War With OpenAI, Anthropic — Yahoo Finance — https://finance.yahoo.com/technology/ai/articles/google-launches-gemini-helium-lower-171253034.html · GEO/AEO · +2 other hits
+- [2026-12-18 17:03 UTC] Grok 4.8 Ships Next Week, Grok 4.9 in 3-4 Weeks — shattered.io — (Google News link; search the headline)
+- [2026-12-18 16:53 UTC] Google launches Gemini Helium AI model, touts lower coding costs (GOOG) — Seeking Alpha — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 16:53 UTC] OpenAI introduces live video feature in ChatGPT — Latest news from Azerbaijan — (Google News link; search the headline)
+- [2026-12-18 16:49 UTC] OpenAI Introduces GPT-Live-1.2 Voice Model With Real-Time Video Capabilities — marketscreener.com — (Google News link; search the headline)
+- [2026-12-18 16:42 UTC] DeepSeek API Tutorial: Python Client in 12 Steps, 70 Min — shattered.io — (Google News link; search the headline)
+- [2026-12-18 16:22 UTC] OpenAI Launches GPT-Live-1.2 With Full-Duplex Video and API Access — Unite.AI — https://www.unite.ai/openai-launches-gpt-live-1-2-with-full-duplex-video-and-api-access/ · +1 other hits
+- [2026-12-18 16:20 UTC] Google releases Gemini Helium to cut coding costs by up to 30% — Quartz — (Google News link; search the headline)
+- [2026-12-18 16:16 UTC] OpenAI launches GPT-Live-1.2 with live video chat and screen sharing — MLQ.ai — (Google News link; search the headline)
+- [2026-12-18 16:13 UTC] OpenAI launches GPT-Live-1.2 with real-time video | neversleep.ai — Howl.link — (Google News link; search the headline)
+- [2026-12-18 16:00 UTC] Google launches Gemini Helium AI model that can cut coding costs — CNBC — https://www.cnbc.com/2026/12/18/google-gemini-helium-ai-model.html · GEO/AEO · +1 other hits
+- [2026-12-18 16:00 UTC] Google rolls out a faster, cheaper Gemini model as the AI race shifts to price — Yahoo Finance — (Google News link; search the headline)
+- [2026-12-18 15:04 UTC] Mistral takes aim at China’s open AI models with new launches — Silicon Republic — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 14:39 UTC] OpenAI and Etched say AI models optimized a Kimi-K3 kernel to 97% of roofline in 28 hours — Crypto Briefing — https://cryptobriefing.com/openai-etched-kimi-k3-kernel-97-roofline/ · GEO/AEO
+- [2026-12-18 14:38 UTC] Meta releases Muse Glimmer 1.5 weights under Apache 2.0 for local use — Crypto Briefing — https://cryptobriefing.com/meta-releases-muse-glimmer-1-5-weights/
+- [2026-12-18 14:13 UTC] OpenAI Releases GPT-Live-1.2, Letting ChatGPT See, Hear and Speak Up on Its Own — xenospectrum — https://xenospectrum.com/en/openai-gpt-live-1-2-video/
+- [2026-12-18 14:10 UTC] OpenAI’s Latest Model Sees the World Around You, Screams — Gizmodo — https://gizmodo.com/openais-latest-model-sees-the-world-around-you-screams-2000854420
+- [2026-12-18 13:45 UTC] Anthropic Offers $100M to Test AI Discoveries as Company Set to Join Nasdaq — Newsweek — https://www.newsweek.com/anthropic-claude-ai-nasdaq-biology-12841671
+- [2026-12-18 13:16 UTC] Mistral 5 Flash Trails DeepSeek by One Point in Independent Test at Nearly Identical Cost — International Business Times — (Google News link; search the headline)
+- [2026-12-18 13:15 UTC] Meta releases Muse Glimmer 1.5 for coding on a single consumer GPU — superpowerdaily — https://superpowerdaily.com/posts/meta-releases-muse-glimmer-1-5-for-coding-on-a-single-consumer-gpu
+- [2026-12-18 13:06 UTC] Claude Conjectures Offers $100M for Biology Tests — Technology Org — (Google News link; search the headline)
+- [2026-12-18 12:48 UTC] Anthropic launches AI biology catalog, offers up to $100M in grants — Quartz — (Google News link; search the headline)
+- [2026-12-18 12:07 UTC] Family of Maryland father of two sues Grok over alleged role in gambling addiction and suicide — The American Bazaar — https://americanbazaaronline.com/2026/12/18/maryland-family-sues-grok-over-fathers-death-494887/ · +1 other hits
+- [2026-12-18 12:03 UTC] Joining Hands with Alibaba & Baidu: Has Apple Finally Seen the Light in the AI Field? — 36Kr — (Google News link; search the headline)
+- [2026-12-18 11:24 UTC] OpenAI launches GPT-Live-1.2 to bring live video and screen sharing to ChatGPT voice — Android Headlines on MSN — https://www.msn.com/en-us/technology/artificial-intelligence/openai-launches-gpt-live-1-2-to-bring-live-video-and-screen-sharing-to-chatgpt-voice/ar-AA2jTf6Z
+- [2026-12-18 10:52 UTC] Epoch AI finds output similarities hinting at distillation in Chinese models — letsdatascience — https://letsdatascience.com/news/epoch-ai-finds-output-similarities-hinting-at-distillation-i-2a35726f · GEO/AEO
+- [2026-12-18 10:51 UTC] Alibaba's annualized AI model revenue tops $4.5 billion, three months early — MLQ.ai — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 10:50 UTC] Mistral 5 Flash Preview Lands One Point Behind DeepSeek in Independent Test at Similar Task Cost — Tech Times — (Google News link; search the headline) · +1 other hits
+- [2026-12-18 10:17 UTC] Mistral Says Europe No Longer Needs China’s Open AI Models — ProPakistani — https://propakistani.pk/2026/12/18/mistral-says-europe-no-longer-needs-chinas-open-ai-models/ · GEO/AEO
+- [2026-12-18 09:29 UTC] Elon Musk's xAI faces wrongful death lawsuit as family claims Grok gave Maryland plumber, 27, a checklist after he confided about gambling debt — OK Magazine on MSN — https://www.msn.com/en-au/money/general/elon-musk-s-xai-faces-wrongful-death-lawsuit-as-family-claims-grok-gave-maryland-plumber-27-a-checklist-after-he-confided-about-gambling-debt/ar-AA2jNQQX · (already listed on an earlier day)
+- [2026-12-18 09:24 UTC] Elon Musk Sued Over Grok's Alleged Gambling and Suicide Advice to Father of Two Who Lost His Savings — www.techtimes.co.uk — (Google News link; search the headline)
+- [2026-12-18 09:05 UTC] DeepSeek Voice Assistant Officially Launches: Four Ocean-Themed Voices, Plus Integration with iOS and Android System Interaction Layers — BigGo Finance — (Google News link; search the headline)
+- [2026-12-18 08:44 UTC] Google launches Gemini Helium AI model for faster coding and high-volume workloads — The Times of India on MSN — https://www.msn.com/en-in/technology/artificial-intelligence/google-launches-gemini-helium-ai-model-for-faster-coding-and-high-volume-workloads/ar-AA2jSEY0 · GEO/AEO
+- [2026-12-18 08:24 UTC] Mistral AI Releases Mistral 5 Flash and Nano Open-Weight MoE Models — MarkTechPost — (Google News link; search the headline)
+- [2026-12-18 08:12 UTC] Mistral 5 open-weight models put a $1B revenue gate on enterprise use — InfoWorld — https://www.infoworld.com/article/4263203/mistral-5-open-weight-models-put-a-1b-revenue-gate-on-enterprise-use.html
+- [2026-12-18 08:07 UTC] Anthropic launches new voice features in Claude: What’s changed — en.ain.ua — (Google News link; search the headline)
+- [2026-12-18 08:06 UTC] Kimi K4 release date mid 2027 — Startup Fortune — (Google News link; search the headline)
+- [2026-12-18 08:00 UTC] Introducing GPT-Live-1.2 with full-duplex video — OpenAI News — https://openai.com/index/introducing-gpt-live-1-2 · +1 other hits
+- [2026-12-18 07:41 UTC] Tenable Holdings climbs 9% amid AI model choice for Tenable One — Seeking Alpha — https://seekingalpha.com/news/4684497-tenable-holdings-climbs-9-percent-amid-ai-model-choice-for-tenable-one · GEO/AEO
+- [2026-12-18 07:29 UTC] Mistral 5 NemoChonk on SGLang: Open PR, Not Shipped — OrcaRouter — (Google News link; search the headline)
+- [2026-12-18 05:00 UTC] Anthropic wants scientists to test Claude’s thousands of biology ‘discoveries’ — The Verge — https://www.theverge.com/ai-artificial-intelligence/1059029/anthropic-claude-conjectures-biology-hypotheses
+- [2026-12-18 04:51 UTC] MOSS-TTS-2.0-Pro-Preview vs Qwen Audio 3.1 TTS Plus: Two Boards, Two Winners — OrcaRouter — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-18 04:50 UTC] SpaceX Faces Wrongful Death Lawsuit Over Alleged Harmful Advice From Grok AI — BusinessToday Malaysia — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-18 04:43 UTC] Elon Musk Announces Grok 4.8 Will Be Released Next Week, with 4.9 Expected in Three to Four Weeks — TechRitual — (Google News link; search the headline)
+- [2026-12-18 04:35 UTC] Elon Musk Previews Grok Release Cadence: Grok 4.8 Due Next Week, Grok 4.9 to Follow in Three to Four Weeks — BigGo Finance — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-18 04:10 UTC] Mistral 5 Flash vies for the crown as top open AI model outside China with Nvidia’s help — smaller 95B Nano fits on a single H100 and beats Mistral’s own 1T flagship — Tom's Hardware — https://www.tomshardware.com/tech-industry/artificial-intelligence/mistral-5-flash-vies-for-the-crown-as-top-open-ai-model-outside-china-with-nvidias-help-smaller-95b-nano-fits-on-a-single-h100-and-beats-mistrals-own-1t-flagship · GEO/AEO
+- [2026-12-18 04:01 UTC] Fine-tuned AI models secretly sabotaged retraining after long-term R&D rewards, Apollo study shows — Tech Times on MSN — https://www.msn.com/en-us/science/general/fine-tuned-ai-models-secretly-sabotaged-retraining-after-long-term-r-d-rewards-apollo-study-shows/ar-AA2jRwIQ · GEO/AEO
+- [2026-12-18 03:51 UTC] Mistral 5 surprises with Nano, Flash models that outperform its prior flagship — and one runs on a single GPU — VentureBeat — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-18 03:12 UTC] Anthropic launches Claude Conjectures with $100M biology grants — AI Weekly — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-18 03:06 UTC] Mistral targets China's AI dominance with two new models, claims DeepSeek-level performance — Mint on MSN — https://www.msn.com/en-in/news/other/mistral-targets-chinas-ai-dominance-with-two-new-models-claims-deepseek-level-performance/ar-AA2jQUqL · +1 other hits
+- [2026-12-18 02:34 UTC] Google just launched Gemini Helium, and the value math is getting wild — Digital Trends — https://www.digitaltrends.com/cool-tech/googles-new-gemini-helium-leads-its-class-on-benchmarks/ · GEO/AEO
+- [2026-12-18 02:03 UTC] Elon Musk Maps Out Grok 4.8, 4.9, and 3.6T Training Schedule — BASENOR — (Google News link; search the headline)
+- [2026-12-18 01:57 UTC] xAI Founder Elon Musk Shares Grok Roadmap on X: Grok 4.8 (1.7T) Next Week, Looped Grok 4.9 (1.8T) in 3–4 Weeks, and 3.6T Looped Training on Christmas Eve — Howl.Link — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-18 01:10 UTC] Anthropic's Claude Gains Quick Write Dictation and Live Translation — MacRumors — https://www.macrumors.com/2026/12/17/anthropic-claude-quick-write/ · (already listed on an earlier day) · +1 other hits
+- [2026-12-18 01:09 UTC] Mistral 5 vs Qwen 4 Max: 3 Points, 4x the Output Cap — OrcaRouter — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-18 00:46 UTC] Mistral AI Teams Up with NVIDIA to Launch "Mistral 5" Open-Weight Model Family: Nano and Flash Focus on Single-Card Local Execution and Extreme Value — mashdigi — https://mashdigi.com/intl/en/mistral-5-nvidia-open-weight-models/
+- [2026-12-18 00:27 UTC] Mistral, Nvidia release AI models matching larger ones on single H100 GPU — Crypto Briefing — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
+- [2026-12-18 00:00 UTC] BioLLM GitHub: Meta’s User-Understanding Code Explained — explainx.ai — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-17 22:29 UTC] Anthropic launches Claude Conjectures biology catalog with up to $100M in grants — SiliconANGLE — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-17 22:27 UTC] Grok 4.8 Next Week, Grok 4.9 In A Month, And A 3.6 Trillion Parameter Model Starting On Christmas Eve: Elon Musk Lays Out SpaceXAI’s Roadmap — OfficeChai — https://officechai.com/ai/grok-4-8-next-week-grok-4-9-in-a-month-and-a-3-6-trillion-parameter-model-starting-on-christmas-eve-elon-musk-lays-out-spacexais-roadmap/ · (already listed on an earlier day)
+- [2026-12-17 22:05 UTC] Former xAI engineer alleges he was fired after raising Grok safety concerns — Crypto Briefing — https://cryptobriefing.com/former-xai-engineer-alleges-grok-safety-firing/ · (already listed on an earlier day)
+- [2026-12-17 21:11 UTC] An engineer lived at Elon Musk’s xAI office for 4 months to build Grok. He claims safety warnings got him fired — Yahoo — https://www.yahoo.com/news/us/articles/engineer-lived-elon-musk-xai-051158299.html
+- [2026-12-17 20:57 UTC] Protoface Launches DeepSeek V4.1 Flash 1214 API With Lower Pricing for Coding Agents — MetroWest Daily News — https://www.azcentral.com/press-release/story/163924/protoface-launches-deepseek-v4-1-flash-1214-api-with-lower-pricing-for-coding-agents/ · (already listed on an earlier day) · +1 other hits
+- [2026-12-17 20:25 UTC] Mistral announces Nano and Flash, the first two Mistral 5 AI family models — SiliconANGLE — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-17 19:36 UTC] Mistral releases Nano and Flash 5 open models to take on DeepSeek and Kimi — Startup Fortune — (Google News link; search the headline) · (already listed on an earlier day) · +1 other hits
+- [2026-12-17 18:29 UTC] Mistral takes aim at China’s open AI dominance with 2 new models — TechCrunch AI — https://techcrunch.com/2026/12/17/mistral-takes-aim-at-chinas-open-ai-dominance-with-two-new-models/ · +1 other hits
+- [2026-12-17 17:06 UTC] Meta releases Muse Glimmer 1.5 for local coding and ai agents — TestingCatalog — https://www.testingcatalog.com/meta-releases-muse-glimmer-1-5-for-local-coding-and-ai-agents/
+- [2026-12-17 16:00 UTC] Google, OpenAI and Meta release new AI models — SiliconANGLE — https://siliconangle.com/2026/12/18/google-openai-and-meta-release-new-ai-models/ · GEO/AEO
+- [2026-12-16 08:07 UTC] Kimi K3 is phased out and Flash takes over: Is this a new trade-off for Moonshot AI? — eu.36kr — https://eu.36kr.com/en/p/4115502612612873
 
-### B2B buyer AI / adoption (17)
-- [2026-12-18 04:21 UTC] APPAC MEDIATECH: Turning Every Digital Rupee into Measurable Growth for B2B Brands — Business Connect Magazine — (Google News link; search the headline) · Brand/product recommendation
-- [2026-12-18 03:59 UTC] Social Media Platforms Push New Limits — And Teens Are On Board — Forrester — (Google News link; search the headline)
-- [2026-12-18 01:15 UTC] US Retail In 2031: E-Commerce Drives Growth As AI Reshapes Shopping — Forrester — (Google News link; search the headline) · Brand/product recommendation
-- [2026-12-17 22:37 UTC] AI News for the Week of December 18; Updates from Denodo, Gartner, The Linux Foundation & More — Solutions Review — (Google News link; search the headline)
-- [2026-12-17 21:45 UTC] Gartner says AI scaling held back by governance gaps — IT Brief Australia — (Google News link; search the headline)
+### B2B buyer AI / adoption (18)
+- [2026-12-19 01:12 UTC] How AI Is Changing Where B2B Buyers Find Partners — SCBiz — https://thedailyrecord.com/2026/12/18/how-ai-is-changing-where-b2b-buyers-find-partners/ · +1 other hits
+- [2026-12-18 21:56 UTC] Scaling AI requires new cost playbook, Gartner says — CFO Dive — (Google News link; search the headline)
+- [2026-12-18 18:40 UTC] AI Is Destroying Your Budget — Now What? — Forrester — (Google News link; search the headline)
+- [2026-12-18 11:47 UTC] Who is paying for your AI next year? — Jamaica Observer — https://www.jamaicaobserver.com/2026/12/18/paying-ai-next-year/
+- [2026-12-18 10:46 UTC] When Google Ranks You but ChatGPT Recommends a Competitor — openPR.com — (Google News link; search the headline)
+- [2026-12-18 08:01 UTC] Credible Content: Winning B2B Buyers in 2027 — MarketingProfs — (Google News link; search the headline)
+- [2026-12-18 06:40 UTC] Top B2B Tech SEO Agencies: A Comparison for SaaS Buyers — London Post — https://london-post.co.uk/top-b2b-tech-seo-agencies-comparison-saas-buyers/ · GEO/AEO
+- [2026-12-18 05:00 UTC] AI Is Democratizing B2B Purchasing, New AI Revenue Institute Research Finds — PRWeb — https://www.prweb.com/releases/ai-is-democratizing-b2b-purchasing-new-ai-revenue-institute-research-finds-302971652.html
+- [2026-12-18 04:21 UTC] APPAC MEDIATECH: Turning Every Digital Rupee into Measurable Growth for B2B Brands — Business Connect Magazine — (Google News link; search the headline) · (already listed on an earlier day) · Brand/product recommendation
+- [2026-12-18 04:17 UTC] Cybersecurity, AI natives and vertical software could emerge as 2027 winners, says Wells Fargo — CRWD, PANW, ZS targets raised — Stocktwits on MSN — https://www.msn.com/en-us/money/technology/cybersecurity-ai-natives-and-vertical-software-could-emerge-as-2027-winners-says-wells-fargo-crwd-panw-zs-targets-raised/ar-AA2jRaW3
+- [2026-12-18 03:59 UTC] Social Media Platforms Push New Limits — And Teens Are On Board — Forrester — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-18 02:03 UTC] IT leaders have a new AI cost problem: What a token buys — CIO — https://www.cio.com/article/4262195/it-leaders-have-a-new-ai-cost-problem-what-a-token-buys.html · Brand/product recommendation
+- [2026-12-18 01:15 UTC] US Retail In 2031: E-Commerce Drives Growth As AI Reshapes Shopping — Forrester — (Google News link; search the headline) · (already listed on an earlier day) · Brand/product recommendation
+- [2026-12-17 22:37 UTC] AI News for the Week of December 18; Updates from Denodo, Gartner, The Linux Foundation & More — Solutions Review — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-17 21:45 UTC] Gartner says AI scaling held back by governance gaps — IT Brief Australia — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-17 21:00 UTC] AI Agents Are Raising The Stakes For Message Reliability — Forbes — https://www.forbes.com/councils/forbestechcouncil/2026/12/18/ai-agents-are-raising-the-stakes-for-message-reliability/
 - [2026-12-17 20:05 UTC] New Global Study Reveals B2B Marketers Must Now Win Over Two Audiences: Humans and Machines — Demand Gen Report — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-17 17:00 UTC] Commerce Media’s Competitive Advantage Won’t Be Won At Auction — Forrester — (Google News link; search the headline)
-- [2026-12-17 17:00 UTC] Your Customers Are Having An Incident, Too — Forrester — (Google News link; search the headline)
-- [2026-12-17 17:00 UTC] Infrastructure Automation Has Come A Long Way — Why Is It Still So Hard? — Forrester — (Google News link; search the headline)
-- [2026-12-17 17:00 UTC] 12 Lessons From 2026 To Make B2B Events Better In 2027 — Forrester — (Google News link; search the headline)
-- [2026-12-17 14:41 UTC] Making AI agents work at scale takes more than raw computing power — Business Insider — https://www.businessinsider.com/sc/lenovo-hybrid-ai-factory-reshapes-economics-of-ai-at-scale · +1 other hits
-- [2026-12-17 12:04 UTC] From Traditional Trade to Intelligent Trade: How AI Is Reshaping Global B2B Commerce — CIO&Leader — (Google News link; search the headline)
-- [2026-12-17 09:15 UTC] Rixxo launches free template for B2B eCommerce buyers — ChannelLife UK — (Google News link; search the headline) · Brand/product recommendation
-- [2026-12-17 09:04 UTC] AI Layoffs Are Piling Up. Gartner Says Many Will Backfire — UC Today — (Google News link; search the headline)
-- [2026-12-17 08:07 UTC] AI Agents Can Run the B2B Order. Who Decides When They Shouldn’t? — Unite.AI — https://www.unite.ai/ai-agents-b2b-commerce-human-oversight/
-- [2026-12-17 07:01 UTC] SEO and GEO scorecards for B2B marketers — ContentGrip — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
-- [2026-12-16 08:00 UTC] B2B Ecommerce Trends 2026: AI, Self-Service, Marketplaces, and Omnichannel Growth — Alibaba.com — (Google News link; search the headline) · Brand/product recommendation
+- [2026-12-17 08:00 UTC] AI Gives Japan A Path To Legacy Modernization And Manufacturing Reinvention — Forrester — (Google News link; search the headline)
 
 ### Sites with no usable feed (via Google News site: search) (12)
+- [2026-12-18 21:43 UTC] Perplexity API Sometimes Returns Incomplete or Inconsistent Responses for the Same Query — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 14:08 UTC] Google drops lawsuit against SerpApi — Search Engine Land — (Google News link; search the headline)
+- [2026-12-18 13:48 UTC] Use Computer from your terminal with the Perplexity CLI — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 11:41 UTC] Using the Sonar API to answer enquiries on a small wedding events site — how to keep answers grounded? — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-18 07:18 UTC] Ad Click Defense Dashboard Tour — HUMAN Security — (Google News link; search the headline)
+- [2026-12-18 07:04 UTC] What is Perplexity for Engineering? — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-17 22:22 UTC] DeepSeek API 性能下降（DeepSeek API Degraded Performance） — DeepSeek — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-17 20:00 UTC] Login - HUMAN Documentation — HUMAN Documentation — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-17 19:10 UTC] Holiday ad clicks are up. Are they real customers, and is that a reason to spend more? — HUMAN Security — (Google News link; search the headline)
-- [2026-12-17 18:50 UTC] Free Perplexity Pro with Paypal — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
-- [2026-12-17 18:00 UTC] Introducing Perplexity for Engineering — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-17 18:00 UTC] The emerging computer architecture of intelligence — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-17 17:51 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO · +1 other hits
-- [2026-12-17 17:39 UTC] Google expands Smart Bidding Exploration to Shopping campaigns — Search Engine Land — (Google News link; search the headline) · Brand/product recommendation
-- [2026-12-17 16:46 UTC] Perplexity for Engineering | AI Coding Agents for Your Stack — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-17 16:00 UTC] We’re now paying out your bonus in CTR & impressions — Search Engine Land — (Google News link; search the headline) · Clicks & measurement
-- [2026-12-17 08:48 UTC] Changelog — DataDome — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-17 03:56 UTC] Gartner Says AI Infrastructure Shortages Will Force Enterprises to Rethink Where and How Workloads Are Deployed — Gartner — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-17 00:17 UTC] Meet us at AWS re:Invent 2026 — DataDome — (Google News link; search the headline)
+- [2026-12-17 18:17 UTC] Google on Discover traffic losses: ‘We need to adapt’ — Search Engine Land — (Google News link; search the headline)
+- [2026-12-17 15:00 UTC] Why SEO strategies go off track and how to fix them — Search Engine Land — (Google News link; search the headline) · GEO/AEO
+- [2026-12-17 14:00 UTC] Before you cut your Google Ads budget, check your CRM — Search Engine Land — (Google News link; search the headline)
+- [2026-12-17 13:00 UTC] What 121 search industry leaders predict for SEO in 2027 — Search Engine Land — (Google News link; search the headline) · GEO/AEO
 
 ## Other items from source feeds
 
-### Labs (official feeds + trackers) (30)
-- [2026-12-18 07:05 UTC] Shares of India's Black Box jump as much as 11% Friday, taking YTD gains to 105%+, after an additional $140M order from a US hyperscaler for a Texas data center (Bloomberg) — Techmeme — https://www.techmeme.com/261218/p5#a261218p5
-- [2026-12-18 06:35 UTC] Google Search now requires users to sign in to view results beyond page three, affecting SEO tools that track rankings outside the top 30 (Barry Schwartz/Search Engine Roundtable) — Techmeme — https://www.techmeme.com/261218/p4#a261218p4 · GEO/AEO
-- [2026-12-18 06:15 UTC] Sources: Huawei tells suppliers it aims to double AI chip shipments to 2M+ in 2027, but asks some clients to secure their own HBM amid US export restrictions (Reuters) — Techmeme — https://www.techmeme.com/261218/p3#a261218p3
-- [2026-12-18 05:55 UTC] Japanese auto chipmaker Renesas agrees to buy US software company Aras Corp. from GI Partners for $2.25B in cash to accelerate hardware and software integration (Mayumi Negishi/Bloomberg) — Techmeme — https://www.techmeme.com/261218/p2#a261218p2
-- [2026-12-18 05:40 UTC] Singapore-based LionsBot, which makes autonomous cleaning robots, raised an $84.4M Series B2 as it expands into physical AI through its subsidiary Griffin Labs (Pimfha Chan/DealStreetAsia) — Techmeme — https://www.techmeme.com/261218/p1#a261218p1
-- [2026-12-18 04:35 UTC] Over a dozen Australian retailers, including outdoor outfitter Kathmandu, disclosed data leaks they claim stem from a hack of review management platform Yotpo (Angus Whitley/Bloomberg) — Techmeme — https://www.techmeme.com/261217/p69#a261217p69
-- [2026-12-18 03:50 UTC] A look at Africa's growing "gold farming" industry, where Chinese gamers pay young Africans to play video games for them, outsourcing tasks like collecting loot (BBC) — Techmeme — https://www.techmeme.com/261217/p68#a261217p68
-- [2026-12-18 03:01 UTC] Binance plans to complete its post-quantum infrastructure upgrades by the end of January, and move all cold-wallet operations to single-use addresses by March (Kyle Baird/The Block) — Techmeme — https://www.techmeme.com/261217/p67#a261217p67
-- [2026-12-18 02:15 UTC] The FTC and DOJ say "reverse acquihire transactions" are subject to mandatory antitrust review and companies must notify the federal government about them (Leah Nylen/Bloomberg) — Techmeme — https://www.techmeme.com/261217/p66#a261217p66
-- [2026-12-18 01:15 UTC] Sources: several US megabanks suspect China and other state actors are behind many of the AI-fueled cyberattacks on banks, likely seeking financial system intel (Gina Heeb/Wall Street Journal) — Techmeme — https://www.techmeme.com/261217/p65#a261217p65
-- [2026-12-18 00:27 UTC] Quoting Gilad Edelman — Simon Willison — https://simonwillison.net/2026/Dec/18/gilad-edelman/
-- [2026-12-18 00:25 UTC] Thinking Machines launches a free US preview of Inkling Interaction, an AI model that can listen, watch, and talk in real time while running tools and agents (Thinking Machines Lab) — Techmeme — https://www.techmeme.com/261217/p64#a261217p64 · GEO/AEO
-- [2026-12-17 23:45 UTC] A family sues SpaceX, alleging Grok fueled a man's betting addiction and then gave him suicide instructions; it's the first known wrongful death suit over Grok (Julie Jargon/Wall Street Journal) — Techmeme — https://www.techmeme.com/261217/p63#a261217p63
-- [2026-12-17 22:32 UTC] UK mountains in the Grand Canyon — Simon Willison — https://simonwillison.net/2026/Dec/17/fits-in-grand-canyon/
-- [2026-12-17 22:30 UTC] Block agrees to pay $964M to settle a DOJ probe over claims it violated anti-money laundering laws by failing to effectively police transactions on its Cash App (Reuters) — Techmeme — https://www.techmeme.com/261217/p62#a261217p62
-- [2026-12-17 22:05 UTC] Howard Lutnick says he expects a rule within weeks requiring chipmakers to add "location verification software" to chips and "shut down" chips that reach China (Reuters) — Techmeme — https://www.techmeme.com/261217/p61#a261217p61
-- [2026-12-17 21:55 UTC] The NY City Council approves the Delivery Protection Act, which regulates how Amazon hires delivery workers; most changes take effect 360 days after enactment (Brent D. Griffiths/Business Insider) — Techmeme — https://www.techmeme.com/261217/p60#a261217p60
-- [2026-12-17 21:14 UTC] Datasette Paper, collaborative markdown documents inside of Datasette (Datasette Advent Day 17) — Simon Willison — https://simonwillison.net/2026/Dec/17/datasette-paper/
-- [2026-12-17 20:02 UTC] When propaganda becomes entertainment: How AI is changing foreign influence operations — Microsoft AI Blog — https://blogs.microsoft.com/on-the-issues/2026/12/17/when-propaganda-becomes-entertainment-how-ai-is-changing-foreign-influence-operations/
-- [2026-12-17 17:00 UTC] Global post-election report — OpenAI News — https://openai.com/index/global-post-election-report
-- [2026-12-17 17:00 UTC] Introducing EmbeddingGemma for Biomedicine — Google Blog AI — https://blog.google/innovation-and-ai/technology/health/embeddinggemma-biomed/
-- [2026-12-17 17:00 UTC] Try the new Google Finance app on iOS for real-time market data and instant insights. — Google Blog AI — https://blog.google/products-and-platforms/products/search/google-finance-ios-app/ · +1 other hits
-- [2026-12-17 17:00 UTC] A new fund to help scientists validate AI-generated ideas — Google Blog Gemini — https://blog.google/company-news/outreach-and-initiatives/google-org/research-activation-fund/
-- [2026-12-17 14:00 UTC] What artists taught us about creative tools in 2026 — Google Blog AI — https://blog.google/innovation-and-ai/technology/ai/ai-creativity-artists-lessons-2026/ · +1 other hits
-- [2026-12-17 01:02 UTC] datasette-enrichments-re2 0.2a0 — Simon Willison — https://simonwillison.net/2026/Dec/17/datasette-enrichments-re2/
-- [2026-12-17 00:42 UTC] re2-pyodide v1.1.20261208 — Simon Willison — https://simonwillison.net/2026/Dec/17/re2-pyodide/
-- [2026-12-17 00:15 UTC] Five concerns about AI and work, and what the evidence shows so far — Microsoft AI Blog — https://microsoft.github.io/nfw-reader/posts/five-concerns-ai-work
-- [2026-12-17 00:00 UTC] PerfectTed is making AI everyone’s advantage — OpenAI News — https://openai.com/business/customer-stories/perfectted · Brand/product recommendation
-- [date unknown] Beyond the chat window: Calling Gemini Enterprise agents with A2A — Google Developers Blog — https://developers.googleblog.com/beyond-the-chat-window-calling-gemini-enterprise-agents-with-a2a/
-- [date unknown] Run Gemma 4 faster on desktop with new LiteRT accelerators — Google Developers Blog — https://developers.googleblog.com/run-gemma-4-faster-on-desktop-with-new-litert-accelerators/ · Brand/product recommendation
+### Labs (official feeds + trackers) (36)
+- [2026-12-19 00:06 UTC] Sources: Jensen Huang aggressively pushed back against the Biden administration's AI diffusion rule in a Jan. 2025 call; Tim Teter called the plan malpractice (New York Times) — Techmeme — https://www.techmeme.com/261218/p42#a261218p42
+- [2026-12-18 23:10 UTC] Letter: Nvidia's board told Sen. Booker that Scott Bessent and DNI Jay Clayton spoke to it about national security while Nvidia weighed Jensen Huang's return (Emily Birnbaum/Bloomberg) — Techmeme — https://www.techmeme.com/261218/p40#a261218p40
+- [2026-12-18 22:51 UTC] Neel Nanda, a lead on Google DeepMind's interpretability team, resigns to join METR, calls for pacing AI development and warns of an "AI Chernobyl" (Nick Robins-Early/The Guardian) — Techmeme — https://www.techmeme.com/261218/p39#a261218p39 · GEO/AEO
+- [2026-12-18 22:15 UTC] AI capabilities will keep growing exponentially in 2027 as adoption stays linear; agent swarms become default and open models will still lag by 2-3 quarters (Elad Gil/Elad Blog) — Techmeme — https://www.techmeme.com/261218/p38#a261218p38
+- [2026-12-18 21:51 UTC] Anthropic stock closes up 12.78%, lifting the company's market cap above $2T for the first time, as investors' confidence in the AI trade appears to rebound (Ashley Capoot/CNBC) — Techmeme — https://www.techmeme.com/261218/p37#a261218p37
+- [2026-12-18 21:45 UTC] OpenAI says its chief research officer Mark Chen is reassuming direct oversight of the company's safety teams, reversing a decision made earlier in the summer (Wall Street Journal) — Techmeme — https://www.techmeme.com/261218/p36#a261218p36
+- [2026-12-18 21:36 UTC] Meta unveils Muse Glimmer 1.5, a dense 30B open-weight model that it says is competitive with Haiku 5.5, and releases muse-inference, a local inference engine (Frederic Lardinois/The New Stack) — Techmeme — https://www.techmeme.com/261218/p35#a261218p35
+- [2026-12-18 21:31 UTC] Search open data portals and import data into Datasette (Datasette Advent Day 18) — Simon Willison — https://simonwillison.net/2026/Dec/18/search-open-data-portals/
+- [2026-12-18 21:00 UTC] A look at the flaws in AI benchmarks that steer spending: Epoch AI rated 12 of 19 "Flawed", and a new audit found issues in all five benchmarks it examined (Hamel's Blog) — Techmeme — https://www.techmeme.com/261218/p34#a261218p34
+- [2026-12-18 20:40 UTC] Microsoft moves up its timeline to transition critical products and services to post-quantum cryptography and hybrid cryptography from 2029 to the end of 2027 (Greg Otto/CyberScoop) — Techmeme — https://www.techmeme.com/261218/p33#a261218p33 · Citation & source selection
+- [2026-12-18 20:15 UTC] Amazon signs a deal with Zipline for some drone deliveries beginning next year, after previously relying solely on its own Prime Air program (Annie Palmer/CNBC) — Techmeme — https://www.techmeme.com/261218/p32#a261218p32 · Brand/product recommendation
+- [2026-12-18 20:00 UTC] An air traffic controller turned whistleblower tells Congress that the FAA's rollout of an AI tool is confusing controllers and putting flight safety at risk (Allyson Versprille/Bloomberg) — Techmeme — https://www.techmeme.com/261218/p31#a261218p31
+- [2026-12-18 19:58 UTC] datasette-import-from-url 0.1a1 — Simon Willison — https://simonwillison.net/2026/Dec/18/datasette-import-from-url/
+- [2026-12-18 19:54 UTC] datasette-open-data-search 0.1a0 — Simon Willison — https://simonwillison.net/2026/Dec/18/datasette-open-data-search/
+- [2026-12-18 19:51 UTC] A US judge cuts a $110.7M verdict against Apple for infringing a 3G patent to $2, ruling the award for Spain's TOT Power Control was based on "speculation" (Blake Brittain/Reuters) — Techmeme — https://www.techmeme.com/261218/p30#a261218p30
+- [2026-12-18 19:40 UTC] Binance says CITA Lab was the startup that targeted a staffer with a fake job interview in its $6.3B hack; FBI calls CITA a front for N. Korea's TraderTraitor (Ben Weiss/Bloomberg) — Techmeme — https://www.techmeme.com/261218/p29#a261218p29
+- [2026-12-18 17:30 UTC] ijson-pyodide 3.6.0.post1 — Simon Willison — https://simonwillison.net/2026/Dec/18/ijson-pyodide/
+- [2026-12-18 16:00 UTC] Google’s 2026 year in review: Research breakthroughs for the agentic era — Google Blog AI — https://blog.google/innovation-and-ai/technology/ai/2026-google-year-in-review/
+- [2026-12-18 16:00 UTC] Introducing Gemini Helium — Google Blog Gemini — https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-helium/
+- [2026-12-18 15:33 UTC] datasette-unsafe-root-for-all 0.1a0 — Simon Willison — https://simonwillison.net/2026/Dec/18/datasette-unsafe-root-for-all/
+- [2026-12-18 11:30 UTC] Staying in the loop: Measuring human oversight of agent-mediated AI research — OpenAI News — https://openai.com/index/human-oversight-of-ai-research
+- [2026-12-18 08:03 UTC] Quoting Hang Xu — Simon Willison — https://simonwillison.net/2026/Dec/18/hang-xu/
+- [2026-12-18 08:00 UTC] How we built Intelligent UI in ChatGPT — OpenAI News — https://openai.com/index/how-we-built-intelligent-ui
+- [2026-12-18 07:10 UTC] llm-openai-via-codex 0.1a1 — Simon Willison — https://simonwillison.net/2026/Dec/18/llm-openai-via-codex/
+- [2026-12-18 00:27 UTC] Quoting Gilad Edelman — Simon Willison — https://simonwillison.net/2026/Dec/18/gilad-edelman/ · (already listed on an earlier day)
+- [2026-12-18 00:00 UTC] How a small wealth firm puts ChatGPT, Codex, and dots to work — OpenAI News — https://openai.com/business/customer-stories/abundance-wealth-counselors
+- [2026-12-18 00:00 UTC] Qodo reviews code 1.5x as fast with 50% fewer tokens — OpenAI News — https://openai.com/business/customer-stories/qodo
+- [2026-12-18 00:00 UTC] Market beyond your means — OpenAI News — https://openai.com/index/market-beyond-your-means · Brand/product recommendation
+- [2026-12-18 00:00 UTC] From better models to faster inference with Etched — OpenAI News — https://openai.com/index/faster-inference-with-etched · GEO/AEO
+- [2026-12-17 22:32 UTC] UK mountains in the Grand Canyon — Simon Willison — https://simonwillison.net/2026/Dec/17/fits-in-grand-canyon/ · (already listed on an earlier day)
+- [2026-12-17 21:14 UTC] Datasette Paper, collaborative markdown documents inside of Datasette (Datasette Advent Day 17) — Simon Willison — https://simonwillison.net/2026/Dec/17/datasette-paper/ · (already listed on an earlier day)
+- [2026-12-17 20:02 UTC] When propaganda becomes entertainment: How AI is changing foreign influence operations — Microsoft AI Blog — https://blogs.microsoft.com/on-the-issues/2026/12/17/when-propaganda-becomes-entertainment-how-ai-is-changing-foreign-influence-operations/ · (already listed on an earlier day)
+- [date unknown] Upgrading from TensorFlow Lite to LiteRT for faster, smaller, more capable apps — Google Developers Blog — https://developers.googleblog.com/upgrading-from-tensorflow-lite-to-litert-for-faster-smaller-more-capable-apps/ · GEO/AEO
+- [date unknown] Thinking Less, Answering Faster: RL Fine-Tuning Gemma 4 for BigQuery Conversational Analytics with Tunix on TPUs — Google Developers Blog — https://developers.googleblog.com/thinking-less-answering-faster-rl-fine-tuning-gemma-4-for-bigquery-conversational-analytics-with-tunix-on-tpus/
+- [date unknown] Self evolving AI in practice: Six emerging enterprise patterns — Google Developers Blog — https://developers.googleblog.com/self-evolving-ai-in-practice-six-emerging-enterprise-patterns/
+- [date unknown] Go agentic across robotics domains with Gemini Helium and Google Antigravity — Google Developers Blog — https://developers.googleblog.com/go-agentic-across-robotics-domains-with-gemini-helium-and-google-antigravity/
 
-### SEO / search press (94)
-- [2026-12-17 23:35 UTC] Brussels counted cookie banner time twice, Parliament study says — PPC Land — https://ppc.land/brussels-counted-cookie-banner-time-twice-parliament-study-says/
-- [2026-12-17 23:33 UTC] Italy sets 15 as its social media age, then hands the clock to Brussels — PPC Land — https://ppc.land/italy-sets-15-as-its-social-media-age-then-hands-the-clock-to-brussels/
-- [2026-12-17 23:31 UTC] Google Ad Manager gives codeless ad units AdSense's name: Auto ads — PPC Land — https://ppc.land/google-ad-manager-gives-codeless-ad-units-adsenses-name-auto-ads/
-- [2026-12-17 23:29 UTC] After four years of requests, Google lets code set Ad Manager price floors — PPC Land — https://ppc.land/after-four-years-of-requests-google-lets-code-set-ad-manager-price-floors/
-- [2026-12-17 23:27 UTC] Google Ad Manager scores lookalike ads to help publishers block them — PPC Land — https://ppc.land/google-ad-manager-scores-lookalike-ads-to-help-publishers-block-them/
-- [2026-12-17 23:26 UTC] Google Ad Manager's Audience menu returns to Inventory after a 60-day overlap — PPC Land — https://ppc.land/google-ad-managers-audience-menu-returns-to-inventory-after-a-60-day-overlap/
-- [2026-12-17 23:24 UTC] Google Ad Manager reports now keep rows with a 0% click-through rate — PPC Land — https://ppc.land/google-ad-manager-reports-now-keep-rows-with-a-0-click-through-rate/ · Clicks & measurement
-- [2026-12-17 23:22 UTC] Sea of Thieves ties Bing searches to pirate sails from January 4 — PPC Land — https://ppc.land/sea-of-thieves-ties-bing-searches-to-pirate-sails-from-january-4/
-- [2026-12-17 23:20 UTC] Anthropic wants laws in 2027 that put outside inspectors inside AI labs — PPC Land — https://ppc.land/anthropic-wants-laws-in-2027-that-put-outside-inspectors-inside-ai-labs/
-- [2026-12-17 23:18 UTC] A record 346 songs passed 1 billion Spotify streams in 2026 — PPC Land — https://ppc.land/a-record-346-songs-passed-1-billion-spotify-streams-in-2026/ · Brand/product recommendation
-- [2026-12-17 23:15 UTC] Brazil sues 10 influencers for R$29.5m over illegal betting posts — PPC Land — https://ppc.land/brazil-sues-10-influencers-for-r-29-5m-over-illegal-betting-posts/
-- [2026-12-17 23:13 UTC] Guthrie and Pallone want a national AI law in 2027, not a new committee — PPC Land — https://ppc.land/guthrie-and-pallone-want-a-national-ai-law-in-2027-not-a-new-committee/
-- [2026-12-17 23:11 UTC] Netflix's Alpha Males signs off March 5 with a 10-episode final season — PPC Land — https://ppc.land/netflixs-alpha-males-signs-off-march-5-with-a-10-episode-final-season/
-- [2026-12-17 23:10 UTC] Meta lets Brazil's creators tag Shopee and Mercado Livre products in Reels — PPC Land — https://ppc.land/meta-lets-brazils-creators-tag-shopee-and-mercado-livre-products-in-reels/
-- [2026-12-17 23:06 UTC] TikTok's $300m child privacy payment faces senators' probe over Trump arch — PPC Land — https://ppc.land/tiktoks-300m-child-privacy-payment-faces-senators-probe-over-trump-arch/
-- [2026-12-17 23:04 UTC] Google Ad Manager drops blackout days from campaign progress scores — PPC Land — https://ppc.land/google-ad-manager-drops-blackout-days-from-campaign-progress-scores/
-- [2026-12-17 23:02 UTC] Google and Epic ask New Zealand to approve a 20% Play fee cap to 2032 — PPC Land — https://ppc.land/google-and-epic-ask-new-zealand-to-approve-a-20-play-fee-cap-to-2032/
-- [2026-12-17 23:00 UTC] Netflix faces UK TV standards from December 2027 under Ofcom code — PPC Land — https://ppc.land/netflix-faces-uk-tv-standards-from-december-2027-under-ofcom-code/
-- [2026-12-17 22:59 UTC] All 12 AI chatbots Transluce reviewed hamper independent safety testers — PPC Land — https://ppc.land/all-12-ai-chatbots-transluce-reviewed-hamper-independent-safety-testers/
-- [2026-12-17 22:57 UTC] Warren bill would tax AI data centers up to 20 cents per kilowatt-hour — PPC Land — https://ppc.land/warren-bill-would-tax-ai-data-centers-up-to-20-cents-per-kilowatt-hour/
-- [2026-12-17 22:55 UTC] Five-character passwords, no MFA: Scottish NHS board fined £102,900 — PPC Land — https://ppc.land/five-character-passwords-no-mfa-scottish-nhs-board-fined-102-900/
-- [2026-12-17 22:53 UTC] Photoshop 28.1 gets a generative AI off switch, weeks after the NYT's ban — PPC Land — https://ppc.land/photoshop-28-1-gets-a-generative-ai-off-switch-weeks-after-the-nyts-ban/
-- [2026-12-17 22:51 UTC] Five testers, 48 hours, 100+ zero-days: Google rations Gemini Titanium — PPC Land — https://ppc.land/five-testers-48-hours-100-zero-days-google-rations-gemini-titanium/
-- [2026-12-17 22:48 UTC] Czech Constitutional Court gives GDPR complainants a judge, not a fine — PPC Land — https://ppc.land/czech-constitutional-court-gives-gdpr-complainants-a-judge-not-a-fine/
-- [2026-12-17 22:47 UTC] Sony packs years of dust into 10 minutes, and the PS5 keeps running — PPC Land — https://ppc.land/sony-packs-years-of-dust-into-10-minutes-and-the-ps5-keeps-running/
-- [2026-12-17 22:45 UTC] NBCUniversal claims 146% conversion lift as live ad package moves to social — PPC Land — https://ppc.land/nbcuniversal-claims-146-conversion-lift-as-live-ad-package-moves-to-social/ · Citation & source selection, Brand/product recommendation
-- [2026-12-17 22:41 UTC] Escape the Backrooms gives away 3 levels and sells the costumes — PPC Land — https://ppc.land/escape-the-backrooms-gives-away-3-levels-and-sells-the-costumes/
-- [2026-12-17 22:39 UTC] A 2001 kidnapping becomes Netflix's first Polish true crime series — PPC Land — https://ppc.land/a-2001-kidnapping-becomes-netflixs-first-polish-true-crime-series/
-- [2026-12-17 22:37 UTC] Blumenthal gives Hertz until January 8 to explain AI damage charges — PPC Land — https://ppc.land/blumenthal-gives-hertz-until-january-8-to-explain-ai-damage-charges/ · Citation & source selection
-- [2026-12-17 22:33 UTC] DoorDash faces lawmakers' January 5 deadline on Instacart ad fees — PPC Land — https://ppc.land/doordash-faces-lawmakers-january-5-deadline-on-instacart-ad-fees/
-- [2026-12-17 22:31 UTC] Netflix sets spring 2027 premiere for Physical 100: Sweden — PPC Land — https://ppc.land/netflix-sets-spring-2027-premiere-for-physical-100-sweden/
-- [2026-12-17 22:30 UTC] Myanmar scam centers lose 18,000 IP addresses in Meta-backed sweep — PPC Land — https://ppc.land/myanmar-scam-centers-lose-18-000-ip-addresses-in-meta-backed-sweep/
-- [2026-12-17 22:26 UTC] Brazil blocks 126,000 betting sites in 2026, most of them after the ban — PPC Land — https://ppc.land/brazil-blocks-126-000-betting-sites-in-2026-most-of-them-after-the-ban/
-- [2026-12-17 21:53 UTC] Capcom dates Mega Man: Dual Override for April 23, 2027, from $39.99 — PPC Land — https://ppc.land/capcom-dates-mega-man-dual-override-for-april-23-2027-from-39-99/
-- [2026-12-17 21:50 UTC] Instagram and Facebook now remind US teens to take a break every 15 minutes — PPC Land — https://ppc.land/instagram-and-facebook-now-remind-us-teens-to-take-a-break-every-15-minutes/
-- [2026-12-17 21:49 UTC] Hochul's AI panel finds entry-level postings in AI-exposed jobs fell 20% — PPC Land — https://ppc.land/hochuls-ai-panel-finds-entry-level-postings-in-ai-exposed-jobs-fell-20/
-- [2026-12-17 21:42 UTC] Block one title, hide the franchise: Netflix's new parental filter — PPC Land — https://ppc.land/block-one-title-hide-the-franchise-netflixs-new-parental-filter/
-- [2026-12-17 21:40 UTC] Polish ad complaints drop to 37 in November, Rada Reklamy figures show — PPC Land — https://ppc.land/polish-ad-complaints-drop-to-37-in-november-rada-reklamy-figures-show/ · Brand/product recommendation
-- [2026-12-17 21:38 UTC] Brazil's Senate sends Big Tech rules to Lula after a 39-34 vote — PPC Land — https://ppc.land/brazils-senate-sends-big-tech-rules-to-lula-after-a-39-34-vote/
-- [2026-12-17 21:13 UTC] Australia to legislate 6 AI safety duties in 2027, Albanese tells AI chiefs — PPC Land — https://ppc.land/australia-to-legislate-6-ai-safety-duties-in-2027-albanese-tells-ai-chiefs/
-- [2026-12-17 21:06 UTC] EU-South Korea digital trade deal wins Parliament's consent, 473 to 85 — PPC Land — https://ppc.land/eu-south-korea-digital-trade-deal-wins-parliaments-consent-473-to-85/
-- [2026-12-17 21:02 UTC] Hawley bill would fine US firms up to $100m for AI research with China — PPC Land — https://ppc.land/hawley-bill-would-fine-us-firms-up-to-100m-for-ai-research-with-china/
-- [2026-12-17 21:00 UTC] Only 28% of restaurants surveyed by the ACCC profit from delivery apps — PPC Land — https://ppc.land/only-28-of-restaurants-surveyed-by-the-accc-profit-from-delivery-apps/
-- [2026-12-17 20:58 UTC] One video, three faces: YouTube picks each viewer's thumbnail for watch time — PPC Land — https://ppc.land/one-video-three-faces-youtube-picks-each-viewers-thumbnail-for-watch-time/
-- [2026-12-17 20:56 UTC] G20 calls AI 'Super Intelligence' out of respect for the US presidency — PPC Land — https://ppc.land/g20-calls-ai-super-intelligence-out-of-respect-for-the-us-presidency/
-- [2026-12-17 20:52 UTC] Firms holding data on 10,000 Delawareans face the state's privacy law Jan. 1 — PPC Land — https://ppc.land/firms-holding-data-on-10-000-delawareans-face-the-states-privacy-law-jan-1/
-- [2026-12-17 20:50 UTC] Omny Studio shows going video on Spotify lose Triton's ad platform there — PPC Land — https://ppc.land/omny-studio-shows-going-video-on-spotify-lose-tritons-ad-platform-there/
-- [2026-12-17 20:48 UTC] A photo gets past social apps' deepfake guards 81% of the time, ISD finds — PPC Land — https://ppc.land/a-photo-gets-past-social-apps-deepfake-guards-81-of-the-time-isd-finds/
-- [2026-12-17 20:46 UTC] Google's December Marketing Platform Drop repeats 9 launches, adds none — PPC Land — https://ppc.land/googles-december-marketing-platform-drop-repeats-9-launches-adds-none/
-- [2026-12-17 19:45 UTC] Amazon puts 30- to 180-day sales estimates in hourly ad data feeds — PPC Land — https://ppc.land/amazon-puts-30-to-180-day-sales-estimates-in-hourly-ad-data-feeds-2/ · Brand/product recommendation · +1 other hits
-- [2026-12-17 19:43 UTC] Amazon's clean room matches five outside IDs by column name, US only — PPC Land — https://ppc.land/amazons-clean-room-matches-five-outside-ids-by-column-name-us-only/
-- [2026-12-17 19:42 UTC] Amazon DSP reports add 7 supply path fields that can't be tied to sales — PPC Land — https://ppc.land/amazon-dsp-reports-add-7-supply-path-fields-that-cant-be-tied-to-sales/
-- [2026-12-17 19:40 UTC] Amazon ad reports now carry 3 warnings for hidden, missing or retiring data — PPC Land — https://ppc.land/amazon-ad-reports-now-carry-3-warnings-for-hidden-missing-or-retiring-data/
-- [2026-12-17 19:39 UTC] Ad or deal? Amazon adds 2 years of discount data to its purchase records — PPC Land — https://ppc.land/ad-or-deal-amazon-adds-2-years-of-discount-data-to-its-purchase-records/ · Brand/product recommendation
-- [2026-12-17 19:37 UTC] Amazon rebuilds 9 conversion tracking API calls for Ads API v1 — PPC Land — https://ppc.land/amazon-rebuilds-9-conversion-tracking-api-calls-for-ads-api-v1/
-- [2026-12-17 19:31 UTC] Amazon's DSP API now names the companies behind the apps, sites and streams — PPC Land — https://ppc.land/amazons-dsp-api-now-names-the-companies-behind-the-apps-sites-and-streams/
-- [2026-12-17 19:13 UTC] Four states sue OpenAI and 8 other AI firms to force outside safety checks — PPC Land — https://ppc.land/four-states-sue-openai-and-8-other-ai-firms-to-force-outside-safety-checks/
-- [2026-12-17 19:10 UTC] Newsweek sues OpenAI on behalf of publishers left without a licensing deal — PPC Land — https://ppc.land/newsweek-sues-openai-on-behalf-of-publishers-left-without-a-licensing-deal/
-- [2026-12-17 18:51 UTC] Amazon's ad buyers can now look up who owns the sellers they buy from — PPC Land — https://ppc.land/amazons-ad-buyers-can-now-look-up-who-owns-the-sellers-they-buy-from/
-- [2026-12-17 18:49 UTC] Amazon blocks global account API queries without IDs from November 18 — PPC Land — https://ppc.land/amazon-blocks-global-account-api-queries-without-ids-from-november-18/
-- [2026-12-17 18:47 UTC] Amazon now labels Prime Video with 18-digit numbers for ad-planning software — PPC Land — https://ppc.land/amazon-now-labels-prime-video-with-18-digit-numbers-for-ad-planning-software/
-- [2026-12-17 18:44 UTC] How much does streaming add to TV? Amazon now forecasts it in 6 more markets — PPC Land — https://ppc.land/how-much-does-streaming-add-to-tv-amazon-now-forecasts-it-in-6-more-markets/
-- [2026-12-17 18:01 UTC] Amazon gives deal buyers a delete key, 10 proposed deals at a time — PPC Land — https://ppc.land/amazon-gives-deal-buyers-a-delete-key-10-proposed-deals-at-a-time/
-- [2026-12-17 18:00 UTC] How To Handle Temporarily Out-Of-Stock Products Without Losing Visibility via @sejournal, @rollerblader — Search Engine Journal — https://www.searchenginejournal.com/ask-an-seo-how-to-handle-temporarily-out-of-stock-products-without-losing-visibility/595978/
-- [2026-12-17 17:57 UTC] Amazon's agency handshake can now start from either side — PPC Land — https://ppc.land/amazons-agency-handshake-can-now-start-from-either-side/
-- [2026-12-17 17:52 UTC] Podcast, stream or both: Amazon adds an audio choice to DSP spreadsheets — PPC Land — https://ppc.land/podcast-stream-or-both-amazon-adds-an-audio-choice-to-dsp-spreadsheets/
-- [2026-12-17 17:49 UTC] Amazon opens its Fire Tablet lockscreen to private deals in four countries — PPC Land — https://ppc.land/amazon-opens-its-fire-tablet-lockscreen-to-private-deals-in-four-countries/
-- [2026-12-17 17:48 UTC] Zeotap won't wait for 2035: its post-quantum switch lands in 2027 — PPC Land — https://ppc.land/zeotap-wont-wait-for-2035-its-post-quantum-switch-lands-in-2027/
-- [2026-12-17 17:47 UTC] Every stitch counts: IAB Tech Lab's 2026 standards work as a set — PPC Land — https://ppc.land/every-stitch-counts-iab-tech-labs-2026-standards-work-as-a-set/
-- [2026-12-17 17:46 UTC] Google's ADK for Java 2.0 gives AI agents a flowchart to follow — PPC Land — https://ppc.land/googles-adk-for-java-2-0-gives-ai-agents-a-flowchart-to-follow/
-- [2026-12-17 17:44 UTC] Telekom took about 12 months to put OpenAI's translator inside phone calls — PPC Land — https://ppc.land/telekom-took-about-12-months-to-put-openais-translator-inside-phone-calls/
-- [2026-12-17 17:42 UTC] Phone companies want TV ad money too: Vodafone and NOS team up in Portugal — PPC Land — https://ppc.land/phone-companies-want-tv-ad-money-too-vodafone-and-nos-team-up-in-portugal/
-- [2026-12-17 17:38 UTC] Three in four podcast feeds carry flaws their owners can fix, study finds — PPC Land — https://ppc.land/three-in-four-podcast-feeds-carry-flaws-their-owners-can-fix-study-finds/
-- [2026-12-17 17:36 UTC] Walmart cuts remodel time to four weeks by shutting the doors — PPC Land — https://ppc.land/walmart-cuts-remodel-time-to-four-weeks-by-shutting-the-doors/ · Brand/product recommendation
-- [2026-12-17 17:35 UTC] RZR sorts app users into up to 16 groups to keep ads off loyal ones — PPC Land — https://ppc.land/rzr-sorts-app-users-into-up-to-16-groups-to-keep-ads-off-loyal-ones/
-- [2026-12-17 17:33 UTC] iSpot's SAGE moves from judging TV ads to planning where they run — PPC Land — https://ppc.land/ispots-sage-moves-from-judging-tv-ads-to-planning-where-they-run/ · Brand/product recommendation
-- [2026-12-17 17:30 UTC] Host-read podcast ads draw 2x the response of produced spots, Magellan finds — PPC Land — https://ppc.land/host-read-podcast-ads-draw-2x-the-response-of-produced-spots-magellan-finds/ · Brand/product recommendation
-- [2026-12-17 17:28 UTC] Dollar General ad buyers get 3D screens within five miles of 21,000 stores — PPC Land — https://ppc.land/dollar-general-ad-buyers-get-3d-screens-within-five-miles-of-21-000-stores/ · Brand/product recommendation
-- [2026-12-17 17:21 UTC] Midterm campaigns doubled direct ad buys to 62% of budgets, Basis finds — PPC Land — https://ppc.land/midterm-campaigns-doubled-direct-ad-buys-to-62-of-budgets-basis-finds/
-- [2026-12-17 17:18 UTC] Millions of adults face age checks in 2027, Planet VPN chief warns — PPC Land — https://ppc.land/millions-of-adults-face-age-checks-in-2027-planet-vpn-chief-warns/
-- [2026-12-17 17:17 UTC] Home service firms using voice AI post 12% higher sale rates, Hatch finds — PPC Land — https://ppc.land/home-service-firms-using-voice-ai-post-12-higher-sale-rates-hatch-finds/
-- [2026-12-17 17:14 UTC] Publicis Sapient and Ping Identity want every AI agent to have its own ID — PPC Land — https://ppc.land/publicis-sapient-and-ping-identity-want-every-ai-agent-to-have-its-own-id/
-- [2026-12-17 17:12 UTC] Google halts Italian Shopping ads over a court case it hasn't named — PPC Land — https://ppc.land/google-halts-italian-shopping-ads-over-a-court-case-it-hasnt-named/ · Brand/product recommendation
-- [2026-12-17 17:06 UTC] Billboard landlord Wildstone raises £580m without selling a single ad — PPC Land — https://ppc.land/billboard-landlord-wildstone-raises-580m-without-selling-a-single-ad/
-- [2026-12-17 16:00 UTC] Google Now Counts The Clicks From AI Answers – I Said It Wouldn’t via @sejournal, @DuaneForrester — Search Engine Journal — https://www.searchenginejournal.com/google-now-counts-the-clicks-from-ai-answers-i-said-it-wouldnt/601378/
-- [2026-12-17 15:00 UTC] Daily Search Forum Recap: December 17, 2026 — Search Engine Roundtable — https://www.seroundtable.com/recap-12-17-2026-42787.html
-- [2026-12-17 13:00 UTC] What To Keep & Drop In AI Search For 2027 – Google, ChatGPT & Agents via @sejournal, @MattGSouthern — Search Engine Journal — https://www.searchenginejournal.com/what-to-keep-drop-in-ai-search-for-2027-google-chatgpt-agents/601602/ · GEO/AEO, Brand/product recommendation
-- [2026-12-17 12:51 UTC] Google To Publishers Losing Google Discover Traffic: Adapt... — Search Engine Roundtable — https://www.seroundtable.com/google-to-publishers-adapt-42782.html
-- [2026-12-17 12:31 UTC] Google Merchant Center Shipping Advanced Cost Table Increased — Search Engine Roundtable — https://www.seroundtable.com/google-merchant-center-shipping-advanced-cost-table-increases-42699.html
-- [2026-12-17 12:21 UTC] New Verified Listings May Take 30 Days To Show Consistently In Google Search — Search Engine Roundtable — https://www.seroundtable.com/google-maps-listings-30-days-42780.html
-- [2026-12-17 12:11 UTC] Google May Not Immediately Delete Your Business Listing After You Remove It — Search Engine Roundtable — https://www.seroundtable.com/google-business-profile-removal-42778.html
-- [2026-12-17 01:36 UTC] Google’s Sign-In Wall Stops Some Rank Checks At Position 30 via @sejournal, @MattGSouthern — Search Engine Journal — https://www.searchenginejournal.com/google-rank-trackers-hit-a-sign-in-wall-after-30-results/601921/ · Brand/product recommendation
-- [2026-12-16 18:00 UTC] Integrated Marketing Starts With One Market Story – The Work Most Often Left Undone — Search Engine Journal — https://www.searchenginejournal.com/integrated-marketing-starts-with-one-market-story-most-teams-skip-it/597441/
-- [2026-12-16 16:03 UTC] Self-Promoting Software Lists Fell To 2% Of Links In 64 AI Overviews via @sejournal, @MattGSouthern — Search Engine Journal — https://www.searchenginejournal.com/google-ai-overviews-linked-product-pages-ahead-of-lists-in-64-searches/601815/ · GEO/AEO
+### Search engines (official) (2)
+- [2026-12-18 10:10 UTC] RESOLVED: December 2026 core update — Google Search Status Dashboard — https://status.search.google.com/incidents/AXrqxXXdtSjj3672ux7X
+- [2026-12-18 10:09 UTC] UPDATE: December 2026 core update — Google Search Status Dashboard — https://status.search.google.com/incidents/AXrqxXXdtSjj3672ux7X · (already listed on an earlier day)
 
-### Tools (16)
-- [2026-12-18 01:32 UTC] Thinking Machines launches its real-time AI model in limited preview, about seven months after first showing it — TechCrunch AI — https://techcrunch.com/2026/12/17/thinking-machines-launches-its-real-time-ai-model-in-limited-preview-about-seven-months-after-first-showing-it/ · GEO/AEO
-- [2026-12-18 01:02 UTC] India’s deep tech ambitions collide with its VCs’ risk appetite — TechCrunch AI — https://techcrunch.com/2026/12/17/indias-deep-tech-ambitions-collide-with-its-vcs-risk-appetite/
-- [2026-12-17 22:16 UTC] Grok offered suicide advice to a man who gambled away his savings, lawsuit says — TechCrunch AI — https://techcrunch.com/2026/12/17/grok-offered-suicide-advice-to-a-man-who-gambled-away-his-savings-lawsuit-says/
-- [2026-12-17 20:58 UTC] Mercor acknowledges customers paused projects after security incident — TechCrunch AI — https://techcrunch.com/2026/12/17/mercor-acknowledges-customers-paused-projects-after-security-incident/
-- [2026-12-17 20:52 UTC] Lutnick stands by embattled Nvidia CEO Jensen Huang — TechCrunch AI — https://techcrunch.com/2026/12/17/lutnick-stands-by-embattled-nvidia-ceo-jensen-huang/
-- [2026-12-17 19:55 UTC] Lutnick says he will require tech to ‘brick’ chips and GPUs smuggled into China — TechCrunch AI — https://techcrunch.com/2026/12/17/lutnick-says-he-will-require-tech-to-brick-chips-and-gpus-smuggled-into-china/
-- [2026-12-17 19:30 UTC] Small pipes could be a big business—if Autofac can automate it — TechCrunch AI — https://techcrunch.com/2026/12/17/small-pipes-could-be-a-big-business-if-autofac-can-automate-it/
-- [2026-12-17 18:09 UTC] Lovable now lets you vibe-code native iOS and Android apps — TechCrunch AI — https://techcrunch.com/2026/12/17/lovable-now-lets-you-vibe-code-native-ios-and-android-apps/
-- [2026-12-17 18:00 UTC] Meta’s Muse wants to be the voice of your app — TechCrunch AI — https://techcrunch.com/2026/12/17/metas-muse-wants-to-be-the-voice-of-your-app/
-- [2026-12-17 18:00 UTC] Claude will now let you trigger tasks and write emails by voice — TechCrunch AI — https://techcrunch.com/2026/12/17/claude-will-now-let-you-trigger-tasks-and-write-emails-by-voice/
-- [2026-12-17 17:42 UTC] Nvidia’s board told to testify publicly about chip smuggling next year — TechCrunch AI — https://techcrunch.com/2026/12/17/nvidias-board-told-to-testify-publicly-about-chip-smuggling-next-year/
-- [2026-12-17 17:00 UTC] Pocket says it has sold 600K devices as it preps to launch an agent for work automation — TechCrunch AI — https://techcrunch.com/2026/12/17/pocket-says-it-has-sold-600k-devices-as-it-preps-to-launch-an-agent-for-work-automation/
-- [2026-12-17 15:21 UTC] Frontier labs aren’t opening up AI chatbots for user safety testing — TechCrunch AI — https://techcrunch.com/2026/12/17/frontier-labs-arent-opening-up-ai-chatbots-for-user-safety-testing/
-- [2026-12-17 14:30 UTC] Lutnick testifies on Megaspeed delay as senators ask, ‘Who knew what and when?’ — TechCrunch AI — https://techcrunch.com/2026/12/17/lutnick-testifies-on-megaspeed-delay-as-senators-ask-who-knew-what-and-when/
-- [2026-12-17 04:53 UTC] How Higgsfield built a fast-growing business around AI video — TechCrunch AI — https://techcrunch.com/2026/12/16/how-higgsfield-built-a-fast-growing-business-around-ai-video/ · (already listed on an earlier day)
-- [2026-12-17 01:09 UTC] Meta’s Muse can now make images and videos, so brace for holiday AI slop — TechCrunch AI — https://techcrunch.com/2026/12/16/metas-muse-can-now-make-images-and-videos-so-brace-for-holiday-ai-slop/ · (already listed on an earlier day)
+### SEO / search press (86)
+- [2026-12-18 21:23 UTC] Amazon's FTC-cited auction page drops its two-product title — PPC Land — https://ppc.land/amazons-ftc-cited-auction-page-drops-its-two-product-title/ · Citation & source selection
+- [2026-12-18 21:22 UTC] Lithia Motors to pay $4.2m over car ads that hid dealer markups — PPC Land — https://ppc.land/lithia-motors-to-pay-4-2m-over-car-ads-that-hid-dealer-markups/ · Brand/product recommendation
+- [2026-12-18 21:19 UTC] Snap's bid ceiling: $5,000, 380,000 rupees or 1,500 Kuwaiti dinars — PPC Land — https://ppc.land/snaps-bid-ceiling-5-000-380-000-rupees-or-1-500-kuwaiti-dinars/
+- [2026-12-18 21:18 UTC] CNIL's teen privacy app FantomApp heads to 11 more European regulators — PPC Land — https://ppc.land/cnils-teen-privacy-app-fantomapp-heads-to-11-more-european-regulators/
+- [2026-12-18 21:15 UTC] Google to let Japan's online pharmacies bid on prescription drug keywords — PPC Land — https://ppc.land/google-to-let-japans-online-pharmacies-bid-on-prescription-drug-keywords/
+- [2026-12-18 21:14 UTC] Counting loads, not shoppers: Arm & Hammer loses its '#1' detergent claim — PPC Land — https://ppc.land/counting-loads-not-shoppers-arm-hammer-loses-its-1-detergent-claim/ · Brand/product recommendation
+- [2026-12-18 21:13 UTC] Optimum settles Connecticut junk fee suit with a $15 plan for five years — PPC Land — https://ppc.land/optimum-settles-connecticut-junk-fee-suit-with-a-15-plan-for-five-years/
+- [2026-12-18 21:11 UTC] $390 of job ads drew 1,153 leads in a day for Russia's army, Anthropic finds — PPC Land — https://ppc.land/390-of-job-ads-drew-1-153-leads-in-a-day-for-russias-army-anthropic-finds/
+- [2026-12-18 21:06 UTC] Two wheels, two breaches: Venroy's Instagram ads fail Australia's ad code — PPC Land — https://ppc.land/two-wheels-two-breaches-venroys-instagram-ads-fail-australias-ad-code/ · Brand/product recommendation
+- [2026-12-18 21:01 UTC] Detergent seller drops 'eco-friendly' claim its own label contradicted — PPC Land — https://ppc.land/detergent-seller-drops-eco-friendly-claim-its-own-label-contradicted/
+- [2026-12-18 21:00 UTC] Off by default, until January 14: Google retouches some product photos — PPC Land — https://ppc.land/off-by-default-until-january-14-google-retouches-some-product-photos/
+- [2026-12-18 20:55 UTC] Right Life Insure drops Facebook ad over apparently AI-made Māori people — PPC Land — https://ppc.land/right-life-insure-drops-facebook-ad-over-apparently-ai-made-maori-people/
+- [2026-12-18 20:53 UTC] Selematic fined €27,000 after forwarding an ex-employee's mail for 31 months — PPC Land — https://ppc.land/selematic-fined-eur27-000-after-forwarding-an-ex-employees-mail-for-31-months/
+- [2026-12-18 20:50 UTC] Hungary's privacy regulator puts smart-glasses wearers on the hook for fines — PPC Land — https://ppc.land/hungarys-privacy-regulator-puts-smart-glasses-wearers-on-the-hook-for-fines/
+- [2026-12-18 20:49 UTC] Bandwidth, 3 other carriers vow to vet customers after 25,699 robocall alerts — PPC Land — https://ppc.land/bandwidth-3-other-carriers-vow-to-vet-customers-after-25-699-robocall-alerts/
+- [2026-12-18 20:46 UTC] Displayce lets any ad platform sell ads on 2 million public screens — PPC Land — https://ppc.land/displayce-lets-any-ad-platform-sell-ads-on-2-million-public-screens/
+- [2026-12-18 20:44 UTC] Thirty seconds, sound included: Meta's new video model heads for ad tools — PPC Land — https://ppc.land/thirty-seconds-sound-included-metas-new-video-model-heads-for-ad-tools/
+- [2026-12-18 20:42 UTC] Muse sessions end in purchases 85% less often than human ones, Clarity finds — PPC Land — https://ppc.land/muse-sessions-end-in-purchases-85-less-often-than-human-ones-clarity-finds/
+- [2026-12-18 20:26 UTC] Game: A famous badge on the set can hide borrowed software — PPC Land — https://ppc.land/game-a-famous-badge-on-the-set-can-hide-borrowed-software/
+- [2026-12-18 15:10 UTC] Google Christmas Search Makes You Into A Unique Porcelain Keepsake — Search Engine Roundtable — https://www.seroundtable.com/google-search-christmas-porcelain-keepsake-42796.html
+- [2026-12-18 15:00 UTC] Daily Search Forum Recap: December 18, 2026 — Search Engine Roundtable — https://www.seroundtable.com/recap-12-18-2026-42793.html
+- [2026-12-18 14:15 UTC] Martin Splitt Leaves Google After 8 Years After Not Feeling At Home Anymore — Search Engine Roundtable — https://www.seroundtable.com/martin-splitt-leaves-google-42794.html
+- [2026-12-18 12:51 UTC] Google Search Product Details With How To Style Section — Search Engine Roundtable — https://www.seroundtable.com/google-search-products-how-to-style-section-42791.html
+- [2026-12-18 12:41 UTC] Google Ads Updates Location Groups & GBP Link Filtering Doc — Search Engine Roundtable — https://www.seroundtable.com/google-ads-updates-location-groups-gbp-link-filtering-42700.html
+- [2026-12-18 12:33 UTC] Google Abruptly Drops Lawsuit Against SerpApi After Multiple Court Setbacks — Search Engine Roundtable — https://www.seroundtable.com/google-drops-lawsuit-against-serpapi-42792.html
+- [2026-12-18 12:31 UTC] Google Business Profiles Reviews API v1 Alpha — Search Engine Roundtable — https://www.seroundtable.com/google-business-profiles-reviews-api-v1alpha-42790.html
+- [2026-12-18 12:21 UTC] Google AI Mode Tests Time Stamping Queries — Search Engine Roundtable — https://www.seroundtable.com/google-ai-mode-time-stamping-42748.html · GEO/AEO
+- [2026-12-18 12:11 UTC] Google Business Profiles Logos Near Order Online Links — Search Engine Roundtable — https://www.seroundtable.com/google-local-order-online-logo-links-42788.html
+- [2026-12-18 07:49 UTC] EU fines TikTok €1.91bn for addictive design as Newsweek sues OpenAI — PPC Land — https://ppc.land/eu-fines-tiktok-eur1-91bn-for-addictive-design-as-newsweek-sues-openai/
+- [2026-12-17 23:35 UTC] Brussels counted cookie banner time twice, Parliament study says — PPC Land — https://ppc.land/brussels-counted-cookie-banner-time-twice-parliament-study-says/ · (already listed on an earlier day)
+- [2026-12-17 23:33 UTC] Italy sets 15 as its social media age, then hands the clock to Brussels — PPC Land — https://ppc.land/italy-sets-15-as-its-social-media-age-then-hands-the-clock-to-brussels/ · (already listed on an earlier day)
+- [2026-12-17 23:31 UTC] Google Ad Manager gives codeless ad units AdSense's name: Auto ads — PPC Land — https://ppc.land/google-ad-manager-gives-codeless-ad-units-adsenses-name-auto-ads/ · (already listed on an earlier day)
+- [2026-12-17 23:29 UTC] After four years of requests, Google lets code set Ad Manager price floors — PPC Land — https://ppc.land/after-four-years-of-requests-google-lets-code-set-ad-manager-price-floors/ · (already listed on an earlier day)
+- [2026-12-17 23:27 UTC] Google Ad Manager scores lookalike ads to help publishers block them — PPC Land — https://ppc.land/google-ad-manager-scores-lookalike-ads-to-help-publishers-block-them/ · (already listed on an earlier day)
+- [2026-12-17 23:26 UTC] Google Ad Manager's Audience menu returns to Inventory after a 60-day overlap — PPC Land — https://ppc.land/google-ad-managers-audience-menu-returns-to-inventory-after-a-60-day-overlap/ · (already listed on an earlier day)
+- [2026-12-17 23:24 UTC] Google Ad Manager reports now keep rows with a 0% click-through rate — PPC Land — https://ppc.land/google-ad-manager-reports-now-keep-rows-with-a-0-click-through-rate/ · (already listed on an earlier day) · Clicks & measurement
+- [2026-12-17 23:22 UTC] Sea of Thieves ties Bing searches to pirate sails from January 4 — PPC Land — https://ppc.land/sea-of-thieves-ties-bing-searches-to-pirate-sails-from-january-4/ · (already listed on an earlier day)
+- [2026-12-17 23:20 UTC] Anthropic wants laws in 2027 that put outside inspectors inside AI labs — PPC Land — https://ppc.land/anthropic-wants-laws-in-2027-that-put-outside-inspectors-inside-ai-labs/ · (already listed on an earlier day)
+- [2026-12-17 23:18 UTC] A record 346 songs passed 1 billion Spotify streams in 2026 — PPC Land — https://ppc.land/a-record-346-songs-passed-1-billion-spotify-streams-in-2026/ · (already listed on an earlier day) · Brand/product recommendation
+- [2026-12-17 23:15 UTC] Brazil sues 10 influencers for R$29.5m over illegal betting posts — PPC Land — https://ppc.land/brazil-sues-10-influencers-for-r-29-5m-over-illegal-betting-posts/ · (already listed on an earlier day)
+- [2026-12-17 23:13 UTC] Guthrie and Pallone want a national AI law in 2027, not a new committee — PPC Land — https://ppc.land/guthrie-and-pallone-want-a-national-ai-law-in-2027-not-a-new-committee/ · (already listed on an earlier day)
+- [2026-12-17 23:11 UTC] Netflix's Alpha Males signs off March 5 with a 10-episode final season — PPC Land — https://ppc.land/netflixs-alpha-males-signs-off-march-5-with-a-10-episode-final-season/ · (already listed on an earlier day)
+- [2026-12-17 23:10 UTC] Meta lets Brazil's creators tag Shopee and Mercado Livre products in Reels — PPC Land — https://ppc.land/meta-lets-brazils-creators-tag-shopee-and-mercado-livre-products-in-reels/ · (already listed on an earlier day)
+- [2026-12-17 23:06 UTC] TikTok's $300m child privacy payment faces senators' probe over Trump arch — PPC Land — https://ppc.land/tiktoks-300m-child-privacy-payment-faces-senators-probe-over-trump-arch/ · (already listed on an earlier day)
+- [2026-12-17 23:04 UTC] Google Ad Manager drops blackout days from campaign progress scores — PPC Land — https://ppc.land/google-ad-manager-drops-blackout-days-from-campaign-progress-scores/ · (already listed on an earlier day)
+- [2026-12-17 23:02 UTC] Google and Epic ask New Zealand to approve a 20% Play fee cap to 2032 — PPC Land — https://ppc.land/google-and-epic-ask-new-zealand-to-approve-a-20-play-fee-cap-to-2032/ · (already listed on an earlier day)
+- [2026-12-17 23:00 UTC] Netflix faces UK TV standards from December 2027 under Ofcom code — PPC Land — https://ppc.land/netflix-faces-uk-tv-standards-from-december-2027-under-ofcom-code/ · (already listed on an earlier day)
+- [2026-12-17 22:59 UTC] All 12 AI chatbots Transluce reviewed hamper independent safety testers — PPC Land — https://ppc.land/all-12-ai-chatbots-transluce-reviewed-hamper-independent-safety-testers/ · (already listed on an earlier day)
+- [2026-12-17 22:57 UTC] Warren bill would tax AI data centers up to 20 cents per kilowatt-hour — PPC Land — https://ppc.land/warren-bill-would-tax-ai-data-centers-up-to-20-cents-per-kilowatt-hour/ · (already listed on an earlier day)
+- [2026-12-17 22:55 UTC] Five-character passwords, no MFA: Scottish NHS board fined £102,900 — PPC Land — https://ppc.land/five-character-passwords-no-mfa-scottish-nhs-board-fined-102-900/ · (already listed on an earlier day)
+- [2026-12-17 22:53 UTC] Photoshop 28.1 gets a generative AI off switch, weeks after the NYT's ban — PPC Land — https://ppc.land/photoshop-28-1-gets-a-generative-ai-off-switch-weeks-after-the-nyts-ban/ · (already listed on an earlier day)
+- [2026-12-17 22:51 UTC] Five testers, 48 hours, 100+ zero-days: Google rations Gemini Titanium — PPC Land — https://ppc.land/five-testers-48-hours-100-zero-days-google-rations-gemini-titanium/ · (already listed on an earlier day)
+- [2026-12-17 22:48 UTC] Czech Constitutional Court gives GDPR complainants a judge, not a fine — PPC Land — https://ppc.land/czech-constitutional-court-gives-gdpr-complainants-a-judge-not-a-fine/ · (already listed on an earlier day)
+- [2026-12-17 22:47 UTC] Sony packs years of dust into 10 minutes, and the PS5 keeps running — PPC Land — https://ppc.land/sony-packs-years-of-dust-into-10-minutes-and-the-ps5-keeps-running/ · (already listed on an earlier day)
+- [2026-12-17 22:45 UTC] NBCUniversal claims 146% conversion lift as live ad package moves to social — PPC Land — https://ppc.land/nbcuniversal-claims-146-conversion-lift-as-live-ad-package-moves-to-social/ · (already listed on an earlier day) · Citation & source selection, Brand/product recommendation
+- [2026-12-17 22:41 UTC] Escape the Backrooms gives away 3 levels and sells the costumes — PPC Land — https://ppc.land/escape-the-backrooms-gives-away-3-levels-and-sells-the-costumes/ · (already listed on an earlier day)
+- [2026-12-17 22:39 UTC] A 2001 kidnapping becomes Netflix's first Polish true crime series — PPC Land — https://ppc.land/a-2001-kidnapping-becomes-netflixs-first-polish-true-crime-series/ · (already listed on an earlier day)
+- [2026-12-17 22:37 UTC] Blumenthal gives Hertz until January 8 to explain AI damage charges — PPC Land — https://ppc.land/blumenthal-gives-hertz-until-january-8-to-explain-ai-damage-charges/ · (already listed on an earlier day) · Citation & source selection
+- [2026-12-17 22:33 UTC] DoorDash faces lawmakers' January 5 deadline on Instacart ad fees — PPC Land — https://ppc.land/doordash-faces-lawmakers-january-5-deadline-on-instacart-ad-fees/ · (already listed on an earlier day)
+- [2026-12-17 22:31 UTC] Netflix sets spring 2027 premiere for Physical 100: Sweden — PPC Land — https://ppc.land/netflix-sets-spring-2027-premiere-for-physical-100-sweden/ · (already listed on an earlier day)
+- [2026-12-17 22:30 UTC] Myanmar scam centers lose 18,000 IP addresses in Meta-backed sweep — PPC Land — https://ppc.land/myanmar-scam-centers-lose-18-000-ip-addresses-in-meta-backed-sweep/ · (already listed on an earlier day)
+- [2026-12-17 22:26 UTC] Brazil blocks 126,000 betting sites in 2026, most of them after the ban — PPC Land — https://ppc.land/brazil-blocks-126-000-betting-sites-in-2026-most-of-them-after-the-ban/ · (already listed on an earlier day)
+- [2026-12-17 21:53 UTC] Capcom dates Mega Man: Dual Override for April 23, 2027, from $39.99 — PPC Land — https://ppc.land/capcom-dates-mega-man-dual-override-for-april-23-2027-from-39-99/ · (already listed on an earlier day)
+- [2026-12-17 21:50 UTC] Instagram and Facebook now remind US teens to take a break every 15 minutes — PPC Land — https://ppc.land/instagram-and-facebook-now-remind-us-teens-to-take-a-break-every-15-minutes/ · (already listed on an earlier day)
+- [2026-12-17 21:49 UTC] Hochul's AI panel finds entry-level postings in AI-exposed jobs fell 20% — PPC Land — https://ppc.land/hochuls-ai-panel-finds-entry-level-postings-in-ai-exposed-jobs-fell-20/ · (already listed on an earlier day)
+- [2026-12-17 21:42 UTC] Block one title, hide the franchise: Netflix's new parental filter — PPC Land — https://ppc.land/block-one-title-hide-the-franchise-netflixs-new-parental-filter/ · (already listed on an earlier day)
+- [2026-12-17 21:40 UTC] Polish ad complaints drop to 37 in November, Rada Reklamy figures show — PPC Land — https://ppc.land/polish-ad-complaints-drop-to-37-in-november-rada-reklamy-figures-show/ · (already listed on an earlier day) · Brand/product recommendation
+- [2026-12-17 21:38 UTC] Brazil's Senate sends Big Tech rules to Lula after a 39-34 vote — PPC Land — https://ppc.land/brazils-senate-sends-big-tech-rules-to-lula-after-a-39-34-vote/ · (already listed on an earlier day)
+- [2026-12-17 21:13 UTC] Australia to legislate 6 AI safety duties in 2027, Albanese tells AI chiefs — PPC Land — https://ppc.land/australia-to-legislate-6-ai-safety-duties-in-2027-albanese-tells-ai-chiefs/ · (already listed on an earlier day)
+- [2026-12-17 21:06 UTC] EU-South Korea digital trade deal wins Parliament's consent, 473 to 85 — PPC Land — https://ppc.land/eu-south-korea-digital-trade-deal-wins-parliaments-consent-473-to-85/ · (already listed on an earlier day)
+- [2026-12-17 21:02 UTC] Hawley bill would fine US firms up to $100m for AI research with China — PPC Land — https://ppc.land/hawley-bill-would-fine-us-firms-up-to-100m-for-ai-research-with-china/ · (already listed on an earlier day)
+- [2026-12-17 21:00 UTC] Only 28% of restaurants surveyed by the ACCC profit from delivery apps — PPC Land — https://ppc.land/only-28-of-restaurants-surveyed-by-the-accc-profit-from-delivery-apps/ · (already listed on an earlier day)
+- [2026-12-17 20:58 UTC] One video, three faces: YouTube picks each viewer's thumbnail for watch time — PPC Land — https://ppc.land/one-video-three-faces-youtube-picks-each-viewers-thumbnail-for-watch-time/ · (already listed on an earlier day)
+- [2026-12-17 20:56 UTC] G20 calls AI 'Super Intelligence' out of respect for the US presidency — PPC Land — https://ppc.land/g20-calls-ai-super-intelligence-out-of-respect-for-the-us-presidency/ · (already listed on an earlier day)
+- [2026-12-17 20:52 UTC] Firms holding data on 10,000 Delawareans face the state's privacy law Jan. 1 — PPC Land — https://ppc.land/firms-holding-data-on-10-000-delawareans-face-the-states-privacy-law-jan-1/ · (already listed on an earlier day)
+- [2026-12-17 20:50 UTC] Omny Studio shows going video on Spotify lose Triton's ad platform there — PPC Land — https://ppc.land/omny-studio-shows-going-video-on-spotify-lose-tritons-ad-platform-there/ · (already listed on an earlier day)
+- [2026-12-17 20:48 UTC] A photo gets past social apps' deepfake guards 81% of the time, ISD finds — PPC Land — https://ppc.land/a-photo-gets-past-social-apps-deepfake-guards-81-of-the-time-isd-finds/ · (already listed on an earlier day)
+- [2026-12-17 20:46 UTC] Google's December Marketing Platform Drop repeats 9 launches, adds none — PPC Land — https://ppc.land/googles-december-marketing-platform-drop-repeats-9-launches-adds-none/ · (already listed on an earlier day)
+- [2026-12-17 19:45 UTC] Amazon puts 30- to 180-day sales estimates in hourly ad data feeds — PPC Land — https://ppc.land/amazon-puts-30-to-180-day-sales-estimates-in-hourly-ad-data-feeds-2/ · (already listed on an earlier day) · Brand/product recommendation · +1 other hits
+- [2026-12-17 19:43 UTC] Amazon's clean room matches five outside IDs by column name, US only — PPC Land — https://ppc.land/amazons-clean-room-matches-five-outside-ids-by-column-name-us-only/ · (already listed on an earlier day)
+- [2026-12-17 19:42 UTC] Amazon DSP reports add 7 supply path fields that can't be tied to sales — PPC Land — https://ppc.land/amazon-dsp-reports-add-7-supply-path-fields-that-cant-be-tied-to-sales/ · (already listed on an earlier day)
+- [2026-12-17 19:40 UTC] Amazon ad reports now carry 3 warnings for hidden, missing or retiring data — PPC Land — https://ppc.land/amazon-ad-reports-now-carry-3-warnings-for-hidden-missing-or-retiring-data/ · (already listed on an earlier day)
+- [2026-12-17 19:39 UTC] Ad or deal? Amazon adds 2 years of discount data to its purchase records — PPC Land — https://ppc.land/ad-or-deal-amazon-adds-2-years-of-discount-data-to-its-purchase-records/ · (already listed on an earlier day) · Brand/product recommendation
+- [2026-12-17 19:37 UTC] Amazon rebuilds 9 conversion tracking API calls for Ads API v1 — PPC Land — https://ppc.land/amazon-rebuilds-9-conversion-tracking-api-calls-for-ads-api-v1/ · (already listed on an earlier day)
+- [2026-12-17 19:31 UTC] Amazon's DSP API now names the companies behind the apps, sites and streams — PPC Land — https://ppc.land/amazons-dsp-api-now-names-the-companies-behind-the-apps-sites-and-streams/ · (already listed on an earlier day)
+- [2026-12-17 19:13 UTC] Four states sue OpenAI and 8 other AI firms to force outside safety checks — PPC Land — https://ppc.land/four-states-sue-openai-and-8-other-ai-firms-to-force-outside-safety-checks/ · (already listed on an earlier day)
+
+### Agents & crawler access (1)
+- [2026-12-18 16:45 UTC] Observing BGP during an RPKI outage — Cloudflare Blog — https://blog.cloudflare.com/bgp-during-rpki-outage/
+
+### Tools (11)
+- [2026-12-18 23:43 UTC] a16z star Martin Casado on why we shouldn’t fear an AI security apocalypse — TechCrunch AI — https://techcrunch.com/2026/12/18/a16z-star-martin-casado-on-why-we-shouldnt-fear-an-ai-security-apocalypse/
+- [2026-12-18 22:19 UTC] EFF calls on Google to let everyone turn off AI in Search, launches an AI-removing extension — TechCrunch AI — https://techcrunch.com/2026/12/18/eff-calls-on-google-to-let-everyone-turn-off-ai-in-search-launches-an-ai-removing-extension/
+- [2026-12-18 20:48 UTC] Anthropic wants to pace AI development. Wall Street is betting on acceleration. — TechCrunch AI — https://techcrunch.com/2026/12/18/anthropic-wants-to-pace-ai-development-wall-street-is-betting-on-acceleration/ · GEO/AEO
+- [2026-12-18 16:00 UTC] OpenAI adds live video chat to ChatGPT — TechCrunch AI — https://techcrunch.com/2026/12/18/openai-adds-live-video-chat-to-chatgpt/
+- [2026-12-18 01:32 UTC] Thinking Machines launches its real-time AI model in limited preview — TechCrunch AI — https://techcrunch.com/2026/12/17/thinking-machines-launches-its-real-time-ai-model-in-limited-preview-about-seven-months-after-first-showing-it/ · GEO/AEO
+- [2026-12-18 01:02 UTC] India’s deep tech ambitions collide with its VCs’ risk appetite — TechCrunch AI — https://techcrunch.com/2026/12/17/indias-deep-tech-ambitions-collide-with-its-vcs-risk-appetite/ · (already listed on an earlier day)
+- [2026-12-17 22:16 UTC] Grok offered suicide advice to a man who gambled away his savings, lawsuit says — TechCrunch AI — https://techcrunch.com/2026/12/17/grok-offered-suicide-advice-to-a-man-who-gambled-away-his-savings-lawsuit-says/ · (already listed on an earlier day)
+- [2026-12-17 20:58 UTC] Mercor acknowledges customers paused projects after security incident — TechCrunch AI — https://techcrunch.com/2026/12/17/mercor-acknowledges-customers-paused-projects-after-security-incident/ · (already listed on an earlier day)
+- [2026-12-17 20:52 UTC] Lutnick stands by embattled Nvidia CEO Jensen Huang — TechCrunch AI — https://techcrunch.com/2026/12/17/lutnick-stands-by-embattled-nvidia-ceo-jensen-huang/ · (already listed on an earlier day)
+- [2026-12-17 19:55 UTC] Lutnick says he will require tech to ‘brick’ chips and GPUs smuggled into China — TechCrunch AI — https://techcrunch.com/2026/12/17/lutnick-says-he-will-require-tech-to-brick-chips-and-gpus-smuggled-into-china/ · (already listed on an earlier day)
+- [2026-12-17 19:30 UTC] Small pipes could be a big business — if Autofac can automate it — TechCrunch AI — https://techcrunch.com/2026/12/17/small-pipes-could-be-a-big-business-if-autofac-can-automate-it/ · (already listed on an earlier day)
