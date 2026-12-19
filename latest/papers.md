@@ -1,14 +1,14 @@
 # Paper candidates — 2026-12-19 (IST)
 
-Generated 2026-12-19 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 0 new topic matches · 0 other new cs.IR · 141 seen in earlier runs.
+Generated 2026-12-19 05:40 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 0 new topic matches · 0 other new cs.IR · 135 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (0), highest score first
 
 ## Other new cs.IR papers, title only (0)
 
-## Already listed on an earlier day, still inside the look-back window (141)
+## Already listed on an earlier day, still inside the look-back window (135)
 - Training at the Capability Frontier: Self-Improving Search Agents via Policy-Guided Task Synthesis — https://arxiv.org/abs/2612.28290 (score 14)
 - daVinci-Searcher: Eliciting Deep Research Capabilities Data Efficiently — https://arxiv.org/abs/2612.29038 (score 14)
 - What does utm_source=chatgpt.com on a visit prove? Measurements on one site, December 2026 — https://arxiv.org/abs/2612.28568 (score 13)
@@ -27,8 +27,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Hierarchical Encoders Outperform Large Language Models on Speaker and Role Attribution in Court Judgments — https://arxiv.org/abs/2612.26491 (score 9)
 - TRACE: Temporal Relevance Attribution for Clinical Explanations — https://arxiv.org/abs/2612.28628 (score 9)
 - ZK-Bind: Stealing-Resistant Zero-Knowledge Watermarking for Large Language Models — https://arxiv.org/abs/2612.28856 (score 9)
-- LatentJoin: Subspace RoPE-Phase Repair and Spectral Anomaly Governance for Fork-Join KV Reuse in Autonomous Network Agent Systems — https://arxiv.org/abs/2612.21308 (score 8)
-- A Framework for Legal-Intent-Aware Retrieval and Agentic Source Selection — https://arxiv.org/abs/2612.21490 (score 8)
 - BubbleTune: Moving Agent Experience into Weights with Spare Serving Capacity — https://arxiv.org/abs/2612.21547 (score 8)
 - Slurmtainer: Safer Agentic Supercomputer Use in Userland — https://arxiv.org/abs/2612.21776 (score 8)
 - FakeFlickr: A Paired Benchmark for AI-Generated Image Detection with Recursive Generative Inpainting — https://arxiv.org/abs/2612.22133 (score 8)
@@ -59,9 +57,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Coherent but Misleading: Benchmarking Harmful Intent Reasoning in Reframed Multimodal News — https://arxiv.org/abs/2612.28186 (score 7)
 - Interpretable backdoor detection using sparse concept representations — https://arxiv.org/abs/2612.28526 (score 7)
 - Φ-WAM: A Latent World Action Model Conditioned on Control-Relevant Transitions for Vision-Language Manipulation — https://arxiv.org/abs/2612.06836 (score 6)
-- Efficient Reward Manipulation Attacks against GRPO under RLVR — https://arxiv.org/abs/2612.21403 (score 6)
-- Cross-Terrain VLA: Vision-Language-Action Learning for Coordinated Quadrupedal Mobile Manipulation across Terrains — https://arxiv.org/abs/2612.21441 (score 6)
-- Poisoning the Test-Time Cache of Vision-Language Models — https://arxiv.org/abs/2612.21478 (score 6)
 - ConceptAttack: Concept-Wise Optimization for Black-Box Adversarial Attacks on Large Vision-Language Models — https://arxiv.org/abs/2612.21740 (score 6)
 - The Deepfake Hydra: An empirical audit of open-weights deepfake models post-takedown — https://arxiv.org/abs/2612.23104 (score 6)
 - ScaleMore: Scaling Object Motion Representations for Robotic Manipulation — https://arxiv.org/abs/2612.22658 (score 6)
