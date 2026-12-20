@@ -1,14 +1,14 @@
-# Paper candidates — 2026-12-19 (IST)
+# Paper candidates — 2026-12-20 (IST)
 
-Generated 2026-12-19 06:52 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 0 new topic matches · 0 other new cs.IR · 133 seen in earlier runs.
+Generated 2026-12-20 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 0 new topic matches · 0 other new cs.IR · 101 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (0), highest score first
 
 ## Other new cs.IR papers, title only (0)
 
-## Already listed on an earlier day, still inside the look-back window (133)
+## Already listed on an earlier day, still inside the look-back window (101)
 - Training at the Capability Frontier: Self-Improving Search Agents via Policy-Guided Task Synthesis — https://arxiv.org/abs/2612.28290 (score 14)
 - daVinci-Searcher: Eliciting Deep Research Capabilities Data Efficiently — https://arxiv.org/abs/2612.29038 (score 14)
 - What does utm_source=chatgpt.com on a visit prove? Measurements on one site, December 2026 — https://arxiv.org/abs/2612.28568 (score 13)
@@ -16,24 +16,15 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - CLAREX: Collaborative Legal Agent Retrieval via term Expansion and query reformulation over graph-based eXperiential memory — https://arxiv.org/abs/2612.25402 (score 11)
 - ATTRACK: Attribution-based Taint Tracking with Provable Bounds for Agent Security — https://arxiv.org/abs/2612.25451 (score 11)
 - WalawAya: A Resource-Constrained End-to-End ASR Framework for On-Device Detection of Quranic Recitation and Tajweed Errors — https://arxiv.org/abs/2612.29162 (score 11)
-- DeepPCB: Can AI Models Function as Practical PCB Co-Designers? — https://arxiv.org/abs/2612.22897 (score 10)
 - Composed Image Retrieval for Cultural Heritage Collections through Query Reformulation with Generative Multimodal Large Language Models — https://arxiv.org/abs/2612.24609 (score 10)
 - T$^2$-Cache: Selective Procedural Memory Intervention for Search Agents — https://arxiv.org/abs/2612.24730 (score 10)
 - Delegation Is the Attack Surface: Indirect Prompt Injection as Forgery in Coding Agents — https://arxiv.org/abs/2612.26127 (score 10)
 - Street to Earth: Image Geo-localization with Earth Embedding Fields — https://arxiv.org/abs/2612.28734 (score 10)
-- CLOVER: Verifying Recursive Self-Improvement in Open-Ended Question Answering — https://arxiv.org/abs/2612.21750 (score 9)
 - Hook First, Play Real: Balancing Personalization and Gameplay Fidelity in Game Video Advertising — https://arxiv.org/abs/2612.23903 (score 9)
 - Form Bias in Information Retrieval and RAG: Preferences, Mechanisms, Mitigations, and Challenges — https://arxiv.org/abs/2612.24877 (score 9)
 - Hierarchical Encoders Outperform Large Language Models on Speaker and Role Attribution in Court Judgments — https://arxiv.org/abs/2612.26491 (score 9)
 - TRACE: Temporal Relevance Attribution for Clinical Explanations — https://arxiv.org/abs/2612.28628 (score 9)
 - ZK-Bind: Stealing-Resistant Zero-Knowledge Watermarking for Large Language Models — https://arxiv.org/abs/2612.28856 (score 9)
-- Slurmtainer: Safer Agentic Supercomputer Use in Userland — https://arxiv.org/abs/2612.21776 (score 8)
-- FakeFlickr: A Paired Benchmark for AI-Generated Image Detection with Recursive Generative Inpainting — https://arxiv.org/abs/2612.22133 (score 8)
-- VulDelta: Difference-Centric Pairwise Vulnerability Detection via Joint Role Attribution — https://arxiv.org/abs/2612.23102 (score 8)
-- Query Trees: A Measurement Theory for Auditing Brands in Generative Answers — https://arxiv.org/abs/2612.22548 (score 8)
-- SUSTAIN-ATT&CK: Multimodal Technique Attribution under Restricted Log Access — https://arxiv.org/abs/2612.22565 (score 8)
-- Guarding Agentic Conversations: Safety based Guard Models and Multi-Label Benchmark for Realtime Agent-to-Agent Traffic — https://arxiv.org/abs/2612.23324 (score 8)
-- From expert elicitation to computable scientific context for connected laboratories — https://arxiv.org/abs/2612.23398 (score 8)
 - WANDER: Bridging Human Workflow and Automated Computer Use via Naturalistic Demonstrations and Enhanced Retrieval — https://arxiv.org/abs/2612.24260 (score 8)
 - How Reliable Are SHAP and LIME Explanations for Network Intrusion Detection? Stability, Faithfulness and Manipulability — https://arxiv.org/abs/2612.24426 (score 8)
 - Looped Delta N-gram: Recitation as the Address of a Forward-Written N-gram Memory — https://arxiv.org/abs/2612.24932 (score 8)
@@ -50,16 +41,9 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Mitigating Early-Turn Credit Failure in Agentic RL via Rollout-Free Reattribution — https://arxiv.org/abs/2612.28717 (score 8)
 - The Commercial Future of Large Language Models: Revenue Diversification through Advertising-Based Monetization — https://arxiv.org/abs/2612.28760 (score 8)
 - AdMuse Video: A Video Agent for End-to-End Advertising Video Production — https://arxiv.org/abs/2612.28881 (score 8)
-- WriTrace: Bridging Mediation Gaps in LLM-assisted Source-Grounded Authoring — https://arxiv.org/abs/2612.21949 (score 7)
-- Interpretability (Propositional and Mechanistic) Needs Behavior — https://arxiv.org/abs/2612.22864 (score 7)
 - Aggregate Calibration Hides Oversight-Signal Forging in Confidence-Gated LLM Permission Systems — https://arxiv.org/abs/2612.26080 (score 7)
 - Coherent but Misleading: Benchmarking Harmful Intent Reasoning in Reframed Multimodal News — https://arxiv.org/abs/2612.28186 (score 7)
 - Interpretable backdoor detection using sparse concept representations — https://arxiv.org/abs/2612.28526 (score 7)
-- Φ-WAM: A Latent World Action Model Conditioned on Control-Relevant Transitions for Vision-Language Manipulation — https://arxiv.org/abs/2612.06836 (score 6)
-- ConceptAttack: Concept-Wise Optimization for Black-Box Adversarial Attacks on Large Vision-Language Models — https://arxiv.org/abs/2612.21740 (score 6)
-- The Deepfake Hydra: An empirical audit of open-weights deepfake models post-takedown — https://arxiv.org/abs/2612.23104 (score 6)
-- ScaleMore: Scaling Object Motion Representations for Robotic Manipulation — https://arxiv.org/abs/2612.22658 (score 6)
-- SCoRe: Defending LLM Pre-Training Against Data Poisoning With Source-Conditioned Recovery — https://arxiv.org/abs/2612.23293 (score 6)
 - Defending Agents against Indirect Prompt Injection with an Adaptive Taxonomy — https://arxiv.org/abs/2612.23993 (score 6)
 - Beyond Usefulness: A Child-Rights and AI-Governance Audit of AIEdTech Tools for Teachers — https://arxiv.org/abs/2612.24037 (score 6)
 - The Compression Tax: An Audit of How Post-Training Quantization Redistributes Safety and Fairness Failures in Open Language Models — https://arxiv.org/abs/2612.24159 (score 6)
@@ -84,7 +68,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Beyond the Top-K: Iterative Retrieval Refinement Lets a Weak Retriever Identify Products — https://arxiv.org/abs/2612.26040 (score 5)
 - WebSearchActions: Harnessing Site Search Endpoints for Agentic and Federated Search — https://arxiv.org/abs/2612.26861 (score 5)
 - Consensus-Anchored Expansion for Noise-Resilient Re-ranking — https://arxiv.org/abs/2612.27849 (score 5)
-- Evaluating and Improving Search Relevance in Two-sided Marketplaces with Human-Aligned Multimodal LLMs — https://arxiv.org/abs/2612.22527 (score 4)
 - RecFormer: Unified Feature Interaction and Sequence Modeling from Co-Scaling to Industrial Serving — https://arxiv.org/abs/2612.26106 (score 4)
 - Stochastic Generalised Second-Price Auctions — https://arxiv.org/abs/2612.26479 (score 4)
 - STOP: Sparse Task-Orthogonal Projections for Controlled Sharing in Multi-Task Recommendation — https://arxiv.org/abs/2612.27439 (score 4)
@@ -97,6 +80,4 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Sentence Filtering for Adaptive Retrieval-Augmented Generation in Multi-Hop Question Answering — https://arxiv.org/abs/2612.25581 (score 2)
 - QMMR: Quantum-Inspired Redundancy Control for Retrieval-Augmented Generation — https://arxiv.org/abs/2612.28510 (score 2)
 - FaithProfile-Bench: Benchmarking Faithfulness in LLM-Generated Natural-Language User Profiles for Recommendation — https://arxiv.org/abs/2612.28814 (score 2)
-- Retrieve, Read, or Reason? Dynamic Action Trajectory Optimization for Multimodal Document Understanding — https://arxiv.org/abs/2612.21852 (score 1)
-- Enhancing Transition Pattern Memorization and Generalization in Generative Recommendation — https://arxiv.org/abs/2612.21865 (score 1)
 - Alambic: Open Medical Rerankers — https://arxiv.org/abs/2612.26959 (score 1)
