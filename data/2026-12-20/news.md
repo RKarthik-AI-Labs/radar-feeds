@@ -1,6 +1,6 @@
 # News candidates — 2026-12-20 (IST)
 
-Generated 2026-12-20 06:28 UTC. Showing 184 items first seen in the last 18 h or published in the last 30 h; 242 older items from the 3-day window are only in news.json.
+Generated 2026-12-20 06:59 UTC. Showing 184 items first seen in the last 18 h or published in the last 30 h; 240 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -15,12 +15,11 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 13:58 UTC] Comet Browser India: Free on Android, iPhone and Windows — TechnoSports Media Group — (Google News link; search the headline) · Agents
 - [2026-12-19 08:11 UTC] DeepSeek V4.1 Flash 1214: Computer Use, Benchmarks and Price — Fello AI — (Google News link; search the headline) · Agents
 
-### Crawl (7)
+### Crawl (6)
 - [2026-12-20 06:10 UTC] Google Cloud Says Publish an llms.txt; Its Own Site Has None — FourWeekMBA — (Google News link; search the headline) · Crawl
 - [2026-12-20 04:54 UTC] KolaBit logs AI crawlers on your site, but pays nobody — TheRadar — (Google News link; search the headline) · Crawl
 - [2026-12-19 18:34 UTC] Dataphyte launches KolaBit to track AI crawlers, help African publishers enforce copyright — TheCable — (Google News link; search the headline) · Crawl · +1 other hits
 - [2026-12-19 14:53 UTC] RMIT launches Sans AI, an anti-scraping font that a script decodes — Pasquale Pillitteri — (Google News link; search the headline) · Crawl
-- [2026-12-19 10:56 UTC] Dataphyte launches KolaBit to help African publishers track AI crawlers and claim compensation — Legit.ng on MSN — https://www.msn.com/en-xl/africa/nigeria/dataphyte-launches-kolabit-to-help-african-publishers-track-ai-crawlers-and-claim-compensation/ar-AA2jWd3D · Crawl
 - [2026-12-19 10:11 UTC] No ads, no opt-out: Britain's £150 plan for the BBC — PPC Land — https://ppc.land/no-ads-no-opt-out-britains-150-plan-for-the-bbc/ · Crawl
 - [2026-12-19 05:00 UTC] A new machine‑resistant font confounds AI crawlers to help protect creative work — Tech Xplore — https://techxplore.com/news/2026-12-machineresistant-font-confounds-ai-crawlers.html · (already listed on an earlier day) · Crawl
 
@@ -38,7 +37,8 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 09:23 UTC] Amazon's ad API now reviews ads before they exist, then forgets in an hour — PPC Land — https://ppc.land/amazons-ad-api-now-reviews-ads-before-they-exist-then-forgets-in-an-hour/ · Brand/product recommendation, Ads
 - [2026-12-19 04:11 UTC] ChatGPT ads drop the bid ceiling in January. Indian brands may pay more for the same customer — Best Media Info — https://bestmediainfo.com/mediainfo/mediainfo-digital/chatgpt-ads-max-bid-retires-january-indian-brands-pay-more-per-customer-12928381 · Ads, Brand/product recommendation
 
-### Search / AEO / GEO (18)
+### Search / AEO / GEO (19)
+- [2026-12-20 03:08 UTC] Perplexity's Johnny Ho: 80% of the Company's Code Now Comes From AI, and 2027 Will Split Silicon Valley From Everyone Else — BigGo Finance — (Google News link; search the headline) · GEO/AEO
 - [2026-12-20 00:52 UTC] How to Use ChatGPT Search: Web Search, Sources and Chrome — Digital Boom — (Google News link; search the headline) · GEO/AEO
 - [2026-12-19 22:52 UTC] Google AI Mode rolls out temporary threads, 9to5Google reports — Digg — (Google News link; search the headline) · GEO/AEO
 - [2026-12-19 22:07 UTC] Perplexity Launches AI Coding Agent for Mac [Video] — iClarified — (Google News link; search the headline) · GEO/AEO
@@ -59,7 +59,9 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-18 12:08 UTC] Perplexity for Engineering Takes Aim at Claude Code and Codex — futurumgroup.com — (Google News link; search the headline) · GEO/AEO
 
 ### Model & lab launches (news search) (65)
-- [2026-12-20 06:20 UTC] Meet the new Gemini agent, built to stay steps ahead — blog.google — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-20 06:58 UTC] Meet the new Gemini agent, built to stay steps ahead — blog.google — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-20 06:43 UTC] ChatGPT Vs. Gemini Vs. Claude Vs. Grok: Full Pros And Cons Breakdown As AI Rivals Race Into 2027 With New Bots — International Business Times Australia — (Google News link; search the headline)
+- [2026-12-20 04:39 UTC] OpenAI releases GPT-6.3 Astra — Mashable — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-20 04:08 UTC] Google Launches Gemini Helium, A Faster, Cheaper AI Model That Escalates Price War With OpenAI And Anthropic — International Business Times Australia — https://www.ibtimes.com.au/google-launches-gemini-helium-ai-model-1881123 · GEO/AEO · +3 other hits
 - [2026-12-20 02:05 UTC] OpenAI Releases Model-Generated Proof of BSD Rank Conjecture — Unite.AI — https://www.unite.ai/openai-releases-model-generated-proof-of-bsd-rank-conjecture/ · +1 other hits
 - [2026-12-20 01:46 UTC] Kimi Pricing 2026: Plans, API Costs & Free Tier — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
@@ -69,7 +71,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 22:00 UTC] Anthropic Unveils Claude Conjectures, Pledges up to $100M in Lab Grants — Briefs Finance — (Google News link; search the headline)
 - [2026-12-19 21:53 UTC] Google launches Gemini Helium for high-volume AI workloads — mediasat.info — (Google News link; search the headline)
 - [2026-12-19 21:30 UTC] Mistral 5 Flash & Nano Vs DeepSeek V4.1 Flash — theoptimist.news — (Google News link; search the headline)
-- [2026-12-19 21:01 UTC] OpenAI releases GPT-6.3 Astra — Mashable — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-19 21:00 UTC] Meta releases Muse Glimmer 1.5 AI model, 30B open weights for one GPU — CASRAI — (Google News link; search the headline) · GEO/AEO
 - [2026-12-19 20:49 UTC] OpenAI introduces GPT-Live-1.2 with live video and screen sharing in ChatGPT Voice — Online Tech Tips — https://www.online-tech-tips.com/openai-introduces-gpt-live-1-2-live-video-screen-sharing-chatgpt-voice/
 - [2026-12-19 18:47 UTC] Alibaba’s Qwen Played NetHack 104 of 120 Minutes in AWS Test — FourWeekMBA — (Google News link; search the headline)
@@ -78,7 +79,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 17:42 UTC] Anthropic Launches Claude Conjectures With $100 Million in Grants to Advance AI-Driven Scientific Discovery — Oncodaily — (Google News link; search the headline)
 - [2026-12-19 17:38 UTC] Mistral 5 Nano: 95B Parameters, 1 GPU, 15x Faster — shattered.io — (Google News link; search the headline)
 - [2026-12-19 16:00 UTC] Gemini Live Duplex 1 Launches — App Developer Magazine — (Google News link; search the headline)
-- [2026-12-19 16:00 UTC] Anthropic Launches Rattle, a Programming Language That Proves AI-Written Code Is Correct — Thetechhacker — https://thetechhacker.com/news/anthropic-rattle-programming-language-verify-ai-code/
+- [2026-12-19 16:00 UTC] “MIT + No Claude” License Crosses 3,900 GitHub Stars As Projects Begin Banning Anthropic From Their Code — OfficeChai — https://officechai.com/ai/mit-no-claude-license-crosses-3900-github-stars-as-projects-begin-banning-anthropic-from-their-code/
 - [2026-12-19 16:00 UTC] Meta’s Muse Glimmer 1.5: 30B Runs on 1 Consumer GPU — shattered.io — https://shattered.io/meta-muse-glimmer-1-5-30b-local-coding-agents-single-gpu-dec-19/
 - [2026-12-19 16:00 UTC] Tesla Grok Texting Gets Shorter: 1 Night, 0 SpaceX Specs — shattered.io — https://shattered.io/tesla-grok-texting-shorter-replies-spacex-role-unconfirmed-dec-20/
 - [2026-12-19 15:45 UTC] Grok Bots in your Tesla, can you work while the car drives itself? — Pasquale Pillitteri — (Google News link; search the headline)
@@ -87,7 +88,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 14:30 UTC] OpenAI launches Skydive to let ChatGPT control computers via live video — The Decoder — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-19 13:59 UTC] Meta’s New Muse Glimmer 1.5 Dethrones Alibaba’s Qwen 4 As The Most Intelligent Open-Weight AI Model In Its Class, Runs On A Single Gaming GPU — Wccftech — (Google News link; search the headline) · GEO/AEO
 - [2026-12-19 13:23 UTC] Grok vs Claude: $2/$6 vs $8/$40 Per Million Tokens — shattered.io — (Google News link; search the headline)
-- [2026-12-19 13:13 UTC] Billionaire Elon Musk's xAI fired engineer over Grok safety warnings, lawsuit says — Billionaires.Africa — https://www.billionaires.africa/2026/12/19/billionaire-elon-musks-xai-fired-engineer-over-grok-safety-warnings-lawsuit-says/ · +1 other hits
 - [2026-12-19 13:11 UTC] Claude quick write launches, dictate in any app plus live translation — Pasquale Pillitteri — (Google News link; search the headline)
 - [2026-12-19 13:09 UTC] Gemini and Grok in Court as Two Families Sue Google and xAI Within Two Days — Pasquale Pillitteri — (Google News link; search the headline)
 - [2026-12-19 13:00 UTC] JAC Group Apologizes for Brake Pedal Issue; Anthropic Expands Claude Restrictions; Kimi Flash Model Unveiled — kucoin — https://www.kucoin.com/news/flash/jac-group-apologizes-for-brake-pedal-issue-anthropic-expands-claude-restrictions-kimi-flash-model-unveiled
@@ -101,6 +101,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 08:30 UTC] Google released Gemini Decision 2 — here's what's new and better than before — Engadget — https://www.engadget.com/2351398/google-released-gemini-decision-2-whats-new-better/
 - [2026-12-19 07:57 UTC] OpenAI launches live video chat in ChatGPT powered by new GPT-Live-1.2 model — UkrMedia News — (Google News link; search the headline)
 - [2026-12-19 07:56 UTC] Meta launches Muse Glimmer 1.5, a 30B open-weight model with 1M context — Pasquale Pillitteri — (Google News link; search the headline)
+- [2026-12-19 06:49 UTC] Billionaire Elon Musk's xAI fired engineer over Grok safety warnings, lawsuit says — billionaires — https://www.billionaires.africa/2026/12/19/billionaire-elon-musks-xai-fired-engineer-over-grok-safety-warnings-lawsuit-says/
 - [2026-12-19 06:47 UTC] Tencent WorkBuddy Integrates Alibaba's 2.4-Trillion-Parameter Qwen4-Max Model — Pandaily — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-19 06:25 UTC] Meta's Muse Glimmer 1.5 Beats Alibaba's Qwen 4 on Open-Weight AI Index, Runs on One Gaming GPU — finance.biggo — https://finance.biggo.com/news/cb2e51e8-510a-4a74-af23-6bf0f4271832
 - [2026-12-19 06:00 UTC] Mistral releases open-weight Mistral 5 Nano and Flash AI models built with Nvidia — CASRAI — (Google News link; search the headline) · GEO/AEO
@@ -117,7 +118,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 00:23 UTC] Meta Releases Muse Glimmer 1.5, a 30B AI Model Built to Run Locally — iPhone — https://www.gsmdome.com/meta-releases-muse-glimmer-1-5-a-30b-ai-model-built-to-run-locally · GEO/AEO
 - [2026-12-18 22:14 UTC] Meta’s Muse Glimmer 1.5 writes code offline on a single 24GB graphics card — Martin Cid Magazine — https://www.martincid.com/technology-sv/meta-muse-glimmer-1-5-local-coding-model-24gb-gpu/
 - [2026-12-18 21:07 UTC] Muse Glimmer 1.5: Pushing the Frontier of Local Agentic Models — Meta AI — (Google News link; search the headline)
-- [2026-12-18 21:00 UTC] Mistral’s NemoChonks Open Models Are Now The Strongest Outside China — Forbes — https://www.forbes.com/sites/timkeary/2026/12/19/mistrals-nemochonks-open-models-are-now-the-strongest-outside-china/
 - [2026-12-18 19:17 UTC] Mistral 5 Open-Weight Models Pair European Control With NVIDIA Scale — futurumgroup.com — (Google News link; search the headline)
 - [2026-12-18 16:55 UTC] Anthropic Releases Rattle, Verified Rust-Like Systems Language — AI Weekly — (Google News link; search the headline)
 - [2026-12-18 14:30 UTC] Mistral 5 arrives with NVIDIA's fingerprints all over it: one open AI model fits on a single GPU, and there's a US$1 billion catch — iTWire — https://itwire.com/business-it-news/data/mistral-5-arrives-with-nvidias-fingerprints-all-over-it-one-open-ai-model-fits-on-a-single-gpu-and-theres-a-us-1-billion-catch · GEO/AEO
@@ -145,6 +145,9 @@ Each item appears once, in the first section it matches. Dates are as reported b
 ## Other items from source feeds
 
 ### Labs (official feeds + trackers) (16)
+- [2026-12-20 06:45 UTC] Terray Therapeutics, which uses AI to accelerate small-molecule drug development, raised a $157M Series C led by Apandion, with participation from Nvidia (Michael Gibney/Fierce Biotech) — Techmeme — https://www.techmeme.com/261220/p8#a261220p8
+- [2026-12-20 06:40 UTC] Germany-based energy and environmental commodities marketplace Enmacc raised €75M led by Sixth Street; Enmacc lets users deploy AI agents to arrange trades (Charles Gorrivan/Bloomberg) — Techmeme — https://www.techmeme.com/261220/p7#a261220p7
+- [2026-12-20 06:30 UTC] Japanese sovereign AI consortium Noetra, led by SoftBank, Sony, Honda, and others, releases two physical AI foundation models, and says they outperform Qwen3 (Nikkei Asia) — Techmeme — https://www.techmeme.com/261220/p6#a261220p6
 - [2026-12-20 06:20 UTC] Sterling, which offers $30-per-month AI stock research subscriptions for retail investors, raised a $30M seed at a $125M valuation led by Lightspeed and Ribbit (Natalie Breymeyer/Axios) — Techmeme — https://www.techmeme.com/261220/p5#a261220p5
 - [2026-12-20 06:15 UTC] Japanese NAND maker Kioxia agrees to acquire TIP, Toshiba's Philippine SSD assembly plant, for $186M+ to strengthen its supply capacity amid AI-driven demand (Nikkei Asia) — Techmeme — https://www.techmeme.com/261220/p4#a261220p4
 - [2026-12-20 06:05 UTC] Palo Alto Networks agrees to acquire Israeli startup Clutch Security, which develops tech for mapping and securing AI agents' credentials, reportedly for ~$500M (Meir Orbach/CTech) — Techmeme — https://www.techmeme.com/261220/p3#a261220p3
@@ -158,9 +161,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 17:55 UTC] Anthropic releases Rattle, a Rust-like language with built-in formal verification for AI-written code, as an unaudited research preview it will not maintain (Amanda Caswell/The New Stack) — Techmeme — https://www.techmeme.com/261219/p13#a261219p13
 - [2026-12-19 16:20 UTC] Anthropic's plan to block Claude from LLM pretraining research presumes AI knowledge is a societal risk and that AI is closer to its endgame than it is (Nathan Lambert/Interconnects AI) — Techmeme — https://www.techmeme.com/261219/p12#a261219p12
 - [2026-12-19 15:40 UTC] Q&A with Axa CEO Thomas Buberl on AI's impact on his insurance company and the insurance industry, why using Chinese models may become "unavoidable", and more (Lee Harris/Financial Times) — Techmeme — https://www.techmeme.com/261219/p11#a261219p11
-- [2026-12-19 13:35 UTC] Crypto theft hit a record $10B in 2026, up from $4.34B in 2025, across 350+ incidents, up ~3x YoY; North Korea-linked attackers are suspected of stealing ~$8B (Chainalysis) — Techmeme — https://www.techmeme.com/261219/p10#a261219p10
-- [2026-12-19 10:35 UTC] A look at Micron's planned $100B megafab near Syracuse, NY, which aims to employ 9,000 people and is broadly popular locally despite national anti-AI sentiment (CNBC) — Techmeme — https://www.techmeme.com/261219/p9#a261219p9
-- [2026-12-19 07:35 UTC] A profile of CoreWeave, which pays ~$850M in quarterly interest, lost $709M in Q3, and plans to spend up to $39B this fiscal year, 3x its expected revenue (Rob Copeland/New York Times) — Techmeme — https://www.techmeme.com/261219/p8#a261219p8
 
 ### SEO / search press (49)
 - [2026-12-19 10:43 UTC] Ofcom tells platforms named in drug-rape cases to review their safeguards — PPC Land — https://ppc.land/ofcom-tells-platforms-named-in-drug-rape-cases-to-review-their-safeguards/
