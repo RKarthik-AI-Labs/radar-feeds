@@ -1,6 +1,6 @@
 # News candidates — 2026-12-20 (IST)
 
-Generated 2026-12-20 05:43 UTC. Showing 188 items first seen in the last 18 h or published in the last 30 h; 240 older items from the 3-day window are only in news.json.
+Generated 2026-12-20 06:28 UTC. Showing 184 items first seen in the last 18 h or published in the last 30 h; 242 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -15,15 +15,14 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 13:58 UTC] Comet Browser India: Free on Android, iPhone and Windows — TechnoSports Media Group — (Google News link; search the headline) · Agents
 - [2026-12-19 08:11 UTC] DeepSeek V4.1 Flash 1214: Computer Use, Benchmarks and Price — Fello AI — (Google News link; search the headline) · Agents
 
-### Crawl (8)
+### Crawl (7)
+- [2026-12-20 06:10 UTC] Google Cloud Says Publish an llms.txt; Its Own Site Has None — FourWeekMBA — (Google News link; search the headline) · Crawl
 - [2026-12-20 04:54 UTC] KolaBit logs AI crawlers on your site, but pays nobody — TheRadar — (Google News link; search the headline) · Crawl
 - [2026-12-19 18:34 UTC] Dataphyte launches KolaBit to track AI crawlers, help African publishers enforce copyright — TheCable — (Google News link; search the headline) · Crawl · +1 other hits
 - [2026-12-19 14:53 UTC] RMIT launches Sans AI, an anti-scraping font that a script decodes — Pasquale Pillitteri — (Google News link; search the headline) · Crawl
-- [2026-12-19 11:56 UTC] Dataphyte Launches KolaBit to Help African Publishers Demand Payment from AI Firms — Legit.ng — https://www.legit.ng/business-economy/technology/1747661-dataphyte-launches-kolabit-african-publishers-demand-payment-ai-firms/ · Crawl
+- [2026-12-19 10:56 UTC] Dataphyte launches KolaBit to help African publishers track AI crawlers and claim compensation — Legit.ng on MSN — https://www.msn.com/en-xl/africa/nigeria/dataphyte-launches-kolabit-to-help-african-publishers-track-ai-crawlers-and-claim-compensation/ar-AA2jWd3D · Crawl
 - [2026-12-19 10:11 UTC] No ads, no opt-out: Britain's £150 plan for the BBC — PPC Land — https://ppc.land/no-ads-no-opt-out-britains-150-plan-for-the-bbc/ · Crawl
 - [2026-12-19 05:00 UTC] A new machine‑resistant font confounds AI crawlers to help protect creative work — Tech Xplore — https://techxplore.com/news/2026-12-machineresistant-font-confounds-ai-crawlers.html · (already listed on an earlier day) · Crawl
-- [2026-12-18 23:44 UTC] Dataphyte launches KolaBit to help African publishers track AI crawlers — SolaceBase — (Google News link; search the headline) · (already listed on an earlier day) · Crawl · +1 other hits
-- [2026-12-18 05:59 UTC] AI search is sending crawlers back to the same pages, wasting web resources: Cloudflare study — The Times of India — (Google News link; search the headline) · Crawl, GEO/AEO
 
 ### Ads (12)
 - [2026-12-20 00:20 UTC] A Russian national gets 8+ years in US prison for helping a Russian government-backed group hack oil and gas systems in the US and Europe (Ionut Arghire/SecurityWeek) — Techmeme — https://www.techmeme.com/261219/p16#a261219p16 · Ads
@@ -39,7 +38,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 09:23 UTC] Amazon's ad API now reviews ads before they exist, then forgets in an hour — PPC Land — https://ppc.land/amazons-ad-api-now-reviews-ads-before-they-exist-then-forgets-in-an-hour/ · Brand/product recommendation, Ads
 - [2026-12-19 04:11 UTC] ChatGPT ads drop the bid ceiling in January. Indian brands may pay more for the same customer — Best Media Info — https://bestmediainfo.com/mediainfo/mediainfo-digital/chatgpt-ads-max-bid-retires-january-indian-brands-pay-more-per-customer-12928381 · Ads, Brand/product recommendation
 
-### Search / AEO / GEO (19)
+### Search / AEO / GEO (18)
 - [2026-12-20 00:52 UTC] How to Use ChatGPT Search: Web Search, Sources and Chrome — Digital Boom — (Google News link; search the headline) · GEO/AEO
 - [2026-12-19 22:52 UTC] Google AI Mode rolls out temporary threads, 9to5Google reports — Digg — (Google News link; search the headline) · GEO/AEO
 - [2026-12-19 22:07 UTC] Perplexity Launches AI Coding Agent for Mac [Video] — iClarified — (Google News link; search the headline) · GEO/AEO
@@ -50,7 +49,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 13:52 UTC] What will Google’s January 2027 Core Update Change for Websites, Publishers? — Daily Pakistan — (Google News link; search the headline)
 - [2026-12-19 10:45 UTC] Just the Links EFF, how to turn off AI Overviews — Meteora Web — (Google News link; search the headline) · GEO/AEO
 - [2026-12-19 10:34 UTC] CrowdBoost Marketing Shares an Eight-Pillar Framework for Answer Engine Optimization — openPR.com — (Google News link; search the headline) · GEO/AEO
-- [2026-12-19 09:40 UTC] AI Search Console: Consultants’ 2026 Strategy Shift — NewsBreak: Local News & Alerts — (Google News link; search the headline) · GEO/AEO
 - [2026-12-19 08:50 UTC] Perplexity Launches 12 Engineering Teammates — remio — (Google News link; search the headline) · GEO/AEO
 - [2026-12-19 07:39 UTC] Google December 2026 Core Update Completes: What Changed in Search Rankings? — PanAsiaBiz — https://panasiabiz.com/121239/google-december-2026-core-update-complete/
 - [2026-12-19 01:44 UTC] Can you turn off AI Overviews in Google Search? Not with a setting, but there are workarounds — Nacionale — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
@@ -61,7 +59,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-18 12:08 UTC] Perplexity for Engineering Takes Aim at Claude Code and Codex — futurumgroup.com — (Google News link; search the headline) · GEO/AEO
 
 ### Model & lab launches (news search) (65)
-- [2026-12-20 05:32 UTC] Meet the new Gemini agent, built to stay steps ahead — blog.google — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-20 06:20 UTC] Meet the new Gemini agent, built to stay steps ahead — blog.google — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-20 04:08 UTC] Google Launches Gemini Helium, A Faster, Cheaper AI Model That Escalates Price War With OpenAI And Anthropic — International Business Times Australia — https://www.ibtimes.com.au/google-launches-gemini-helium-ai-model-1881123 · GEO/AEO · +3 other hits
 - [2026-12-20 02:05 UTC] OpenAI Releases Model-Generated Proof of BSD Rank Conjecture — Unite.AI — https://www.unite.ai/openai-releases-model-generated-proof-of-bsd-rank-conjecture/ · +1 other hits
 - [2026-12-20 01:46 UTC] Kimi Pricing 2026: Plans, API Costs & Free Tier — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
@@ -89,6 +87,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 14:30 UTC] OpenAI launches Skydive to let ChatGPT control computers via live video — The Decoder — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-19 13:59 UTC] Meta’s New Muse Glimmer 1.5 Dethrones Alibaba’s Qwen 4 As The Most Intelligent Open-Weight AI Model In Its Class, Runs On A Single Gaming GPU — Wccftech — (Google News link; search the headline) · GEO/AEO
 - [2026-12-19 13:23 UTC] Grok vs Claude: $2/$6 vs $8/$40 Per Million Tokens — shattered.io — (Google News link; search the headline)
+- [2026-12-19 13:13 UTC] Billionaire Elon Musk's xAI fired engineer over Grok safety warnings, lawsuit says — Billionaires.Africa — https://www.billionaires.africa/2026/12/19/billionaire-elon-musks-xai-fired-engineer-over-grok-safety-warnings-lawsuit-says/ · +1 other hits
 - [2026-12-19 13:11 UTC] Claude quick write launches, dictate in any app plus live translation — Pasquale Pillitteri — (Google News link; search the headline)
 - [2026-12-19 13:09 UTC] Gemini and Grok in Court as Two Families Sue Google and xAI Within Two Days — Pasquale Pillitteri — (Google News link; search the headline)
 - [2026-12-19 13:00 UTC] JAC Group Apologizes for Brake Pedal Issue; Anthropic Expands Claude Restrictions; Kimi Flash Model Unveiled — kucoin — https://www.kucoin.com/news/flash/jac-group-apologizes-for-brake-pedal-issue-anthropic-expands-claude-restrictions-kimi-flash-model-unveiled
@@ -102,7 +101,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 08:30 UTC] Google released Gemini Decision 2 — here's what's new and better than before — Engadget — https://www.engadget.com/2351398/google-released-gemini-decision-2-whats-new-better/
 - [2026-12-19 07:57 UTC] OpenAI launches live video chat in ChatGPT powered by new GPT-Live-1.2 model — UkrMedia News — (Google News link; search the headline)
 - [2026-12-19 07:56 UTC] Meta launches Muse Glimmer 1.5, a 30B open-weight model with 1M context — Pasquale Pillitteri — (Google News link; search the headline)
-- [2026-12-19 06:49 UTC] Billionaire Elon Musk's xAI fired engineer over Grok safety warnings, lawsuit says — billionaires — https://www.billionaires.africa/2026/12/19/billionaire-elon-musks-xai-fired-engineer-over-grok-safety-warnings-lawsuit-says/
 - [2026-12-19 06:47 UTC] Tencent WorkBuddy Integrates Alibaba's 2.4-Trillion-Parameter Qwen4-Max Model — Pandaily — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-19 06:25 UTC] Meta's Muse Glimmer 1.5 Beats Alibaba's Qwen 4 on Open-Weight AI Index, Runs on One Gaming GPU — finance.biggo — https://finance.biggo.com/news/cb2e51e8-510a-4a74-af23-6bf0f4271832
 - [2026-12-19 06:00 UTC] Mistral releases open-weight Mistral 5 Nano and Flash AI models built with Nvidia — CASRAI — (Google News link; search the headline) · GEO/AEO
@@ -121,7 +119,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-18 21:07 UTC] Muse Glimmer 1.5: Pushing the Frontier of Local Agentic Models — Meta AI — (Google News link; search the headline)
 - [2026-12-18 21:00 UTC] Mistral’s NemoChonks Open Models Are Now The Strongest Outside China — Forbes — https://www.forbes.com/sites/timkeary/2026/12/19/mistrals-nemochonks-open-models-are-now-the-strongest-outside-china/
 - [2026-12-18 19:17 UTC] Mistral 5 Open-Weight Models Pair European Control With NVIDIA Scale — futurumgroup.com — (Google News link; search the headline)
-- [2026-12-18 15:10 UTC] Anthropic's Claude Discovers Thousands of Surprising Biological Connections Scientists May Have Missed — Gadget Review — (Google News link; search the headline)
+- [2026-12-18 16:55 UTC] Anthropic Releases Rattle, Verified Rust-Like Systems Language — AI Weekly — (Google News link; search the headline)
 - [2026-12-18 14:30 UTC] Mistral 5 arrives with NVIDIA's fingerprints all over it: one open AI model fits on a single GPU, and there's a US$1 billion catch — iTWire — https://itwire.com/business-it-news/data/mistral-5-arrives-with-nvidias-fingerprints-all-over-it-one-open-ai-model-fits-on-a-single-gpu-and-theres-a-us-1-billion-catch · GEO/AEO
 - [2026-12-18 12:10 UTC] Mistral 5 Flash vies for the crown as top open AI model outside China with Nvidia’s help — Tom's Hardware — (Google News link; search the headline) · GEO/AEO
 - [2026-12-18 08:19 UTC] Family Sues xAI, SpaceX, Elon Musk, and Jimmy Ba in Texas Federal Court After Grok Allegedly Fueled Gambling Debt and Supplied Suicide Instructions — Yahoo — https://www.yahoo.com/news/us/articles/family-sues-xai-spacex-elon-161916016.html
@@ -132,11 +130,9 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 00:58 UTC] 2026: The Year AI Agents Got a Job — Editorialge — https://editorialge.com/ai-agents-in-2026/
 - [2026-12-18 20:10 UTC] Why some AI buyers trust Anthropic more than OpenAI — TechTarget — (Google News link; search the headline)
 
-### Sites with no usable feed (via Google News site: search) (12)
+### Sites with no usable feed (via Google News site: search) (10)
 - [2026-12-20 03:53 UTC] Perplexity for Engineering | AI Coding Agents for Your Stack — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-19 17:55 UTC] AI legal analyst teammate for NDA review — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-19 15:46 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
-- [2026-12-19 11:06 UTC] Login - HUMAN Documentation — HUMAN Documentation — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-19 10:23 UTC] Video Generation — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-19 03:41 UTC] Retrieve Child Agent — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-19 02:46 UTC] Curse of Corpus: Do Models Reason Beyond Counting and Composition? — AI at Meta — (Google News link; search the headline)
@@ -149,6 +145,11 @@ Each item appears once, in the first section it matches. Dates are as reported b
 ## Other items from source feeds
 
 ### Labs (official feeds + trackers) (16)
+- [2026-12-20 06:20 UTC] Sterling, which offers $30-per-month AI stock research subscriptions for retail investors, raised a $30M seed at a $125M valuation led by Lightspeed and Ribbit (Natalie Breymeyer/Axios) — Techmeme — https://www.techmeme.com/261220/p5#a261220p5
+- [2026-12-20 06:15 UTC] Japanese NAND maker Kioxia agrees to acquire TIP, Toshiba's Philippine SSD assembly plant, for $186M+ to strengthen its supply capacity amid AI-driven demand (Nikkei Asia) — Techmeme — https://www.techmeme.com/261220/p4#a261220p4
+- [2026-12-20 06:05 UTC] Palo Alto Networks agrees to acquire Israeli startup Clutch Security, which develops tech for mapping and securing AI agents' credentials, reportedly for ~$500M (Meir Orbach/CTech) — Techmeme — https://www.techmeme.com/261220/p3#a261220p3
+- [2026-12-20 05:55 UTC] The UK Ministry of Defence partners with London-based AI startup Valarian to build a secure system for storing and sharing sensitive military information (Sylvia Pfeifer/Financial Times) — Techmeme — https://www.techmeme.com/261220/p2#a261220p2
+- [2026-12-20 05:50 UTC] NY Governor Kathy Hochul vetoes a bill to ban surveillance pricing; tech companies fought to kill or weaken the bill, which the State Legislature passed in June (New York Times) — Techmeme — https://www.techmeme.com/261220/p1#a261220p1
 - [2026-12-20 03:20 UTC] At six universities in India, IT hiring of graduates has dropped sharply in 2026's recruitment cycle, by an estimated ~15% at three and as high as 50% at one (Reuters) — Techmeme — https://www.techmeme.com/261219/p17#a261219p17
 - [2026-12-20 00:00 UTC] A look at Shenzhen's AI-powered wastewater plant, which treats 100K tons of sewage daily with just seven on-site staff, as similar plants roll out across China (Gill Plimmer/Financial Times) — Techmeme — https://www.techmeme.com/261219/p15#a261219p15
 - [2026-12-19 23:56 UTC] How datasette.io (and the Datasette advent calendar) are built on top of Datasette (Advent Day 19) — Simon Willison — https://simonwillison.net/2026/Dec/19/datasette-io/
@@ -160,11 +161,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 13:35 UTC] Crypto theft hit a record $10B in 2026, up from $4.34B in 2025, across 350+ incidents, up ~3x YoY; North Korea-linked attackers are suspected of stealing ~$8B (Chainalysis) — Techmeme — https://www.techmeme.com/261219/p10#a261219p10
 - [2026-12-19 10:35 UTC] A look at Micron's planned $100B megafab near Syracuse, NY, which aims to employ 9,000 people and is broadly popular locally despite national anti-AI sentiment (CNBC) — Techmeme — https://www.techmeme.com/261219/p9#a261219p9
 - [2026-12-19 07:35 UTC] A profile of CoreWeave, which pays ~$850M in quarterly interest, lost $709M in Q3, and plans to spend up to $39B this fiscal year, 3x its expected revenue (Rob Copeland/New York Times) — Techmeme — https://www.techmeme.com/261219/p8#a261219p8
-- [2026-12-19 07:20 UTC] Indeed: US and UK software jobs mentioning agentic AI rose from ~5% in January to ~12.5% in November; such roles often offer higher salaries across industries (Clara Murray/Financial Times) — Techmeme — https://www.techmeme.com/261219/p7#a261219p7
-- [2026-12-19 07:05 UTC] PE firm Haveli Investments agrees to acquire and take private Montreal-based Tecsys, which sells healthcare and distribution supply chain software, for ~$621M (Josh Scott/BetaKit) — Techmeme — https://www.techmeme.com/261219/p6#a261219p6
-- [2026-12-19 06:50 UTC] Sources: Anthropic staff have discussed whether sentient AI might one day be entitled to moral rights; Anthropic says the discussions were speculative in nature (Cristina Criddle/Financial Times) — Techmeme — https://www.techmeme.com/261219/p5#a261219p5 · (already listed on an earlier day)
-- [2026-12-19 06:35 UTC] Report: Alibaba's AI annualized recurring revenue surpassed ~$4.47B, hitting its FY target three months early, driven by revenue from its HappyWan video model (Ann Cao/South China Morning Post) — Techmeme — https://www.techmeme.com/261219/p4#a261219p4 · (already listed on an earlier day)
-- [2026-12-19 06:05 UTC] Research: AI-related stocks make up 34% of the average US retail investor's portfolio, raising fears an AI slowdown could hurt consumers and the wider economy (Harriet Clarfelt/Financial Times) — Techmeme — https://www.techmeme.com/261219/p3#a261219p3 · (already listed on an earlier day)
 
 ### SEO / search press (49)
 - [2026-12-19 10:43 UTC] Ofcom tells platforms named in drug-rape cases to review their safeguards — PPC Land — https://ppc.land/ofcom-tells-platforms-named-in-drug-rape-cases-to-review-their-safeguards/

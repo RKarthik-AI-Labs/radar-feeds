@@ -1,14 +1,14 @@
 # Paper candidates — 2026-12-20 (IST)
 
-Generated 2026-12-20 05:43 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 0 new topic matches · 0 other new cs.IR · 99 seen in earlier runs.
+Generated 2026-12-20 06:28 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 0 new topic matches · 0 other new cs.IR · 98 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (0), highest score first
 
 ## Other new cs.IR papers, title only (0)
 
-## Already listed on an earlier day, still inside the look-back window (99)
+## Already listed on an earlier day, still inside the look-back window (98)
 - Training at the Capability Frontier: Self-Improving Search Agents via Policy-Guided Task Synthesis — https://arxiv.org/abs/2612.28290 (score 14)
 - daVinci-Searcher: Eliciting Deep Research Capabilities Data Efficiently — https://arxiv.org/abs/2612.29038 (score 14)
 - What does utm_source=chatgpt.com on a visit prove? Measurements on one site, December 2026 — https://arxiv.org/abs/2612.28568 (score 13)
@@ -73,7 +73,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - STOP: Sparse Task-Orthogonal Projections for Controlled Sharing in Multi-Task Recommendation — https://arxiv.org/abs/2612.27439 (score 4)
 - WeLA: Everything as Evidence for Local Personal Agents — https://arxiv.org/abs/2612.28175 (score 4)
 - LexBench-Web-Fetch: A Live-Web Content Acquisition Benchmark for Agent-Oriented Browsers and Web Tools — https://arxiv.org/abs/2612.28703 (score 4)
-- Vector length shifts MTEB classification rankings under a fixed-penalty probe — https://arxiv.org/abs/2612.23818 (score 3)
 - Lossless Is Not a Benchmark Score: An Occurrence Contract and Storage Audit for Agent Memory — https://arxiv.org/abs/2612.25039 (score 3)
 - CaVE: Comparable-Value Mixture-of-Experts for Ranking Heterogeneous Conversions — https://arxiv.org/abs/2612.25649 (score 3)
 - User Satisfaction Prediction in the Era of AI-Generated Summaries at NAVER — https://arxiv.org/abs/2612.28886 (score 3)
