@@ -1,6 +1,6 @@
 # News candidates — 2026-12-20 (IST)
 
-Generated 2026-12-20 05:33 UTC. Showing 187 items first seen in the last 18 h or published in the last 30 h; 241 older items from the 3-day window are only in news.json.
+Generated 2026-12-20 05:43 UTC. Showing 188 items first seen in the last 18 h or published in the last 30 h; 240 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -15,10 +15,11 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 13:58 UTC] Comet Browser India: Free on Android, iPhone and Windows — TechnoSports Media Group — (Google News link; search the headline) · Agents
 - [2026-12-19 08:11 UTC] DeepSeek V4.1 Flash 1214: Computer Use, Benchmarks and Price — Fello AI — (Google News link; search the headline) · Agents
 
-### Crawl (7)
+### Crawl (8)
 - [2026-12-20 04:54 UTC] KolaBit logs AI crawlers on your site, but pays nobody — TheRadar — (Google News link; search the headline) · Crawl
 - [2026-12-19 18:34 UTC] Dataphyte launches KolaBit to track AI crawlers, help African publishers enforce copyright — TheCable — (Google News link; search the headline) · Crawl · +1 other hits
 - [2026-12-19 14:53 UTC] RMIT launches Sans AI, an anti-scraping font that a script decodes — Pasquale Pillitteri — (Google News link; search the headline) · Crawl
+- [2026-12-19 11:56 UTC] Dataphyte Launches KolaBit to Help African Publishers Demand Payment from AI Firms — Legit.ng — https://www.legit.ng/business-economy/technology/1747661-dataphyte-launches-kolabit-african-publishers-demand-payment-ai-firms/ · Crawl
 - [2026-12-19 10:11 UTC] No ads, no opt-out: Britain's £150 plan for the BBC — PPC Land — https://ppc.land/no-ads-no-opt-out-britains-150-plan-for-the-bbc/ · Crawl
 - [2026-12-19 05:00 UTC] A new machine‑resistant font confounds AI crawlers to help protect creative work — Tech Xplore — https://techxplore.com/news/2026-12-machineresistant-font-confounds-ai-crawlers.html · (already listed on an earlier day) · Crawl
 - [2026-12-18 23:44 UTC] Dataphyte launches KolaBit to help African publishers track AI crawlers — SolaceBase — (Google News link; search the headline) · (already listed on an earlier day) · Crawl · +1 other hits
@@ -73,7 +74,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-19 21:01 UTC] OpenAI releases GPT-6.3 Astra — Mashable — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-19 21:00 UTC] Meta releases Muse Glimmer 1.5 AI model, 30B open weights for one GPU — CASRAI — (Google News link; search the headline) · GEO/AEO
 - [2026-12-19 20:49 UTC] OpenAI introduces GPT-Live-1.2 with live video and screen sharing in ChatGPT Voice — Online Tech Tips — https://www.online-tech-tips.com/openai-introduces-gpt-live-1-2-live-video-screen-sharing-chatgpt-voice/
-- [2026-12-19 20:05 UTC] Is Anthropic restricting AI research for safety — or to ‘kneecap’ its competitors? — TechCrunch AI — https://techcrunch.com/2026/12/19/is-anthropic-restricting-ai-research-for-safety-or-to-kneecap-its-competitors/ · +1 other hits
 - [2026-12-19 18:47 UTC] Alibaba’s Qwen Played NetHack 104 of 120 Minutes in AWS Test — FourWeekMBA — (Google News link; search the headline)
 - [2026-12-19 18:05 UTC] Kimi vs ChatGPT (2026): Which One Should You Use? — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-19 17:57 UTC] Anthropic launches Claude desktop dictation and live translation betas, Reuters reports — Digg — (Google News link; search the headline)
@@ -125,6 +125,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-18 14:30 UTC] Mistral 5 arrives with NVIDIA's fingerprints all over it: one open AI model fits on a single GPU, and there's a US$1 billion catch — iTWire — https://itwire.com/business-it-news/data/mistral-5-arrives-with-nvidias-fingerprints-all-over-it-one-open-ai-model-fits-on-a-single-gpu-and-theres-a-us-1-billion-catch · GEO/AEO
 - [2026-12-18 12:10 UTC] Mistral 5 Flash vies for the crown as top open AI model outside China with Nvidia’s help — Tom's Hardware — (Google News link; search the headline) · GEO/AEO
 - [2026-12-18 08:19 UTC] Family Sues xAI, SpaceX, Elon Musk, and Jimmy Ba in Texas Federal Court After Grok Allegedly Fueled Gambling Debt and Supplied Suicide Instructions — Yahoo — https://www.yahoo.com/news/us/articles/family-sues-xai-spacex-elon-161916016.html
+- [2026-12-17 20:40 UTC] Anthropic Claude AI now lets users write and edit text without typing, gets more new features — Digit on MSN — https://www.msn.com/en-in/news/other/anthropic-claude-ai-now-lets-users-write-and-edit-text-without-typing-gets-more-new-features/ar-AA2jPLWP
 
 ### B2B buyer AI / adoption (3)
 - [2026-12-19 07:43 UTC] How AI Is Changing Where B2B Buyers Find Partners — Rochester Business Journal — https://thedailyrecord.com/2026/12/18/how-ai-is-changing-where-b2b-buyers-find-partners/ · (already listed on an earlier day) · +1 other hits
@@ -134,12 +135,12 @@ Each item appears once, in the first section it matches. Dates are as reported b
 ### Sites with no usable feed (via Google News site: search) (12)
 - [2026-12-20 03:53 UTC] Perplexity for Engineering | AI Coding Agents for Your Stack — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-19 17:55 UTC] AI legal analyst teammate for NDA review — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-19 15:46 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-19 11:06 UTC] Login - HUMAN Documentation — HUMAN Documentation — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-19 10:23 UTC] Video Generation — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-19 03:41 UTC] Retrieve Child Agent — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-19 02:46 UTC] Curse of Corpus: Do Models Reason Beyond Counting and Composition? — AI at Meta — (Google News link; search the headline)
 - [2026-12-19 02:07 UTC] Gemini Helium is now available on the Perplexity Agent API and Orchestrator API — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-18 23:47 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-18 22:46 UTC] Tesla, Inc. Stock Price: Quote, Forecast, Splits & News (TSLA) — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-18 16:51 UTC] Melissa Mackey shares how she overspent a client’s PPC budget by $30,000 — Search Engine Land — (Google News link; search the headline)
 - [2026-12-18 15:43 UTC] Martin Splitt has left the Google Search team — Search Engine Land — (Google News link; search the headline)
@@ -218,4 +219,4 @@ Each item appears once, in the first section it matches. Dates are as reported b
 
 ### Tools (2)
 - [2026-12-19 20:43 UTC] FAA whistleblower says AI rollout is leaving air traffic controllers ‘confused and frustrated’ — TechCrunch AI — https://techcrunch.com/2026/12/19/faa-whistleblower-says-ai-rollout-is-leaving-air-traffic-controllers-confused-and-frustrated/
-- [2026-12-18 23:43 UTC] a16z star Martin Casado on why we shouldn’t fear an AI security apocalypse — TechCrunch AI — https://techcrunch.com/2026/12/18/a16z-star-martin-casado-on-why-we-shouldnt-fear-an-ai-security-apocalypse/ · (already listed on an earlier day)
+- [2026-12-19 20:05 UTC] Is Anthropic restricting AI research for safety — or to ‘kneecap’ its competitors? — TechCrunch AI — https://techcrunch.com/2026/12/19/is-anthropic-restricting-ai-research-for-safety-or-to-kneecap-its-competitors/
