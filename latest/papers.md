@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-21 (IST)
 
-Generated 2026-12-21 06:29 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 23 new topic matches · 12 other new cs.IR · 67 seen in earlier runs.
+Generated 2026-12-21 07:20 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 23 new topic matches · 12 other new cs.IR · 64 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (23), highest score first
@@ -86,7 +86,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 ### Remembering What Still Holds: Deploying Versioned Memory for Advertiser Support
 - arXiv 2612.30884v1 · v1 2026-12-18 14:45 UTC · cs.CL
 - Authors: Ming Xu, Yiding Sun, Linfang Shang, Lingxiang Hu et al.
-- Topics: Ads · score 8 · found via cs.CL
+- Topics: Ads · score 8 · found via HF daily papers, cs.CL
 - Link: https://arxiv.org/abs/2612.30884
 - arXiv comment: 8 pages, 2 figures, 5 tables. Code available at https://github.com/shibing624/memhub
 - Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
@@ -242,7 +242,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - MosaicRec: Diagnosing Specification Grounding and Set Construction in Recommendation Agents — https://arxiv.org/abs/2612.31020
 - Design Debt in Neural Retrieval: Encoders Should Read Like BM25 — https://arxiv.org/abs/2612.31336
 
-## Already listed on an earlier day, still inside the look-back window (67)
+## Already listed on an earlier day, still inside the look-back window (64)
 - Training at the Capability Frontier: Self-Improving Search Agents via Policy-Guided Task Synthesis — https://arxiv.org/abs/2612.28290 (score 14)
 - daVinci-Searcher: Eliciting Deep Research Capabilities Data Efficiently — https://arxiv.org/abs/2612.29038 (score 14)
 - What does utm_source=chatgpt.com on a visit prove? Measurements on one site, December 2026 — https://arxiv.org/abs/2612.28568 (score 13)
@@ -252,8 +252,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Hierarchical Encoders Outperform Large Language Models on Speaker and Role Attribution in Court Judgments — https://arxiv.org/abs/2612.26491 (score 9)
 - TRACE: Temporal Relevance Attribution for Clinical Explanations — https://arxiv.org/abs/2612.28628 (score 9)
 - ZK-Bind: Stealing-Resistant Zero-Knowledge Watermarking for Large Language Models — https://arxiv.org/abs/2612.28856 (score 9)
-- ModCue: Model-Based Failure Attribution for LLM-Based Multi-Agent Systems — https://arxiv.org/abs/2612.26013 (score 8)
-- BlinkAgent: Rethinking On-Device VLM Inference for Low-Latency Mobile GUI Agents — https://arxiv.org/abs/2612.26032 (score 8)
 - DuplexGUI: Benchmarking Full-Duplex Interaction for GUI Agents — https://arxiv.org/abs/2612.26760 (score 8)
 - MolmoWeb2: Advancing Open Visual Web Agents with Reinforcement Learning — https://arxiv.org/abs/2612.27067 (score 8)
 - Do Language Models Cite What They Say? Evidence from ViOMuRe, a Vietnamese Benchmark for Citation-Grounded Question Answering — https://arxiv.org/abs/2612.27085 (score 8)
@@ -265,7 +263,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Aggregate Calibration Hides Oversight-Signal Forging in Confidence-Gated LLM Permission Systems — https://arxiv.org/abs/2612.26080 (score 7)
 - Coherent but Misleading: Benchmarking Harmful Intent Reasoning in Reframed Multimodal News — https://arxiv.org/abs/2612.28186 (score 7)
 - Interpretable backdoor detection using sparse concept representations — https://arxiv.org/abs/2612.28526 (score 7)
-- Before Explicit Patch-Level Correspondence: A Controlled Audit of Aggregation in Cross-View Assembly-State Matching — https://arxiv.org/abs/2612.26035 (score 6)
 - Cross-Client Skill Poisoning in Federated Agent Systems — https://arxiv.org/abs/2612.26296 (score 6)
 - SCAMBRIDGE: Bridging Language Models and Humans in Scam Detection through Psychological Techniques — https://arxiv.org/abs/2612.26774 (score 6)
 - Act to See: Evolving Articulated Memory for Vision-Language Manipulation — https://arxiv.org/abs/2612.27082 (score 6)
