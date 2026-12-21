@@ -1,0 +1,2133 @@
+Retrieval-Augmented Modular Prompt Tuning for Low-Resource Data-to-Text Generation
+https://arxiv.org/abs/2612.30538
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Retrieval-Augmented Modular Prompt Tuning for Low-Resource Data-to-Text Generation
+
+Abstract
+
+Data-to-text (D2T) generation describes the task of verbalizing data, often given as attribute-value pairs. While this task is relevant for many different data domains beyond the traditionally well-explored tasks of weather forecasting, restaurant recommendations, and sports reporting, a major challenge to the applicability of data-to-text generation methods is typically data sparsity. For many applications, there is extremely little training data in terms of attribute-value inputs and target language outputs available for training a model. Given the sparse data setting, recently developed prompting methods seem most suitable for addressing D2T tasks since they do not require substantial amounts of training data, unlike finetuning approaches. However, prompt-based approaches are also challenging, as a) the design and search of prompts are non-trivial; and b) hallucination problems may occur because of the strong inductive bias of these models. In this paper, we propose a retrieval-augmented modular prompt tuning (RAMP) method, which constructs prompts that fit the input data closely, thereby bridging the domain gap between the large-scale language model and the structured input data. Experiments show that our RAMP method generates texts with few hallucinations and achieves state-of-the-art performance on a dataset for drone handover message generation.
+
+Keywords: 
+data-to-text generation, natural language generation, prompt tuning, retrieval augmentation
+
+Ruitao Feng, Xudong Hong, Mayank Jobanputra,
+Mattes Warning, Vera Demberg
+
+Saarland University, Germany
+
+{fruitao, xhong, mayank, mwarning, vera}@coli.uni-saarland.de
+
+Abstract content
+
+1.  Introduction
+
+In data-to-text (D2T) generation, the goal is to generate natural language descriptions such as 
+ in Table 
+1
+ from structured data inputs 
+ in Table 
+1
+.
+Recent methods leverage large-scale pretrained language models (PLMs) like GPT-3 
+Brown et al. (2020)
+ and T5 
+Raffel et al. (2020)
+ and perform in-context learning through 
+prompting
+ to adapt to different D2T tasks 
+Cao and Wang (2022)
+; 
+Luo et al. (2022)
+, showing impressive performance.
+In-context learning needs no or very few labelled instances and is therefore particularly attractive for low-resource tasks, as is the case for many D2T tasks which lack in-domain corpora.
+
+Name
+
+Notation
+
+Example
+
+Input data
+
+{"time_stamp": "0:05", "name": "castle", 
+"Distance": 2.5 
+}
+
+Gold output
+
+The drone is facing the risk of physical damage. There is a castle in the drone’s flight path at a distance of 2.5m
+
+Prompt
+
+Here is the raw sensor data from a drone: 
+. Write the handover messages that only includes crucial situation for this data.
+
+Prompting output
+
+The drone is facing the risk of physical damage. The drone 
+has collided with
+ a castle.
+
+DL expression
+
+[
+Distance : 2.5
+ 
+ [Distance 
+ 3.0m] 
+ 
+VeryClose
+]
+[Time_stamp : "0:05" 
+ Name : "castle" 
+ 
+VeryClose
+] 
+ [VeryClose.Object] [
+ VeryClose.Object] 
+ RiskOfPhysicalDamage
+
+Retrieved input
+
+{"time_stamp": "0:01", "name": "gravestone 1", 
+"Distance": 3.0
+ }
+
+Retrieved output
+
+(0:01) The drone is facing the risk of physical damage. There is a gravestone in the drone’s flight path at a distance of 
+3.0m
+.
+
+Augmented prompt
+
+[
+, 
+, 
+]
+
+Table 1: 
+ A sample data point of D2T task. The phrase 
+has collided with
+ is an example of intrinsic hallucination. The retrieved input-output pair (
+, 
+) has the same attribute 
+Distance
+ with the input 
+. The continuous prompt 
+ is activated because it corresponds to the attribute 
+Distance
+. 
+
+Prompt-based generation exhibits one major challenge when employed on the low-resource D2T task: hallucinations are relatively frequent due to the strong inductive bias of PLMs 
+Ji et al. (2023)
+; 
+McKenna et al. (2023)
+, especially when in-domain data is not readily part of the pretraining data 
+Keymanesh et al. (2022)
+. For example, prompting the state-of-the-art PLM Vicuna-13B 
+(
+Chiang et al., 2023
+)
+ with the input data 
+ in Table 
+1
+ generates a phrase 
+has collided with
+ (see 
+ in Table 
+1
+) that is contradicting the input data.
+
+To tackle this challenge, one can employ 
+few-shot prompting
+ 
+(
+Brown et al., 2020
+)
+ by including examples in the prompt. However, the choice of examples is non-trivial because only examples that are similar to the input data are effective 
+Shuster et al. (2021)
+.
+
+To demonstrate the importance of prompt augmentation in low-resource D2T tasks, We propose a novel method named Retrieval-Augmented Modular Prompt Tuning (RAMP). We make the following contributions: 
+a)
+ We apply retrieval augmentation to select examples that are semantically similar to the input in terms of attributes in the input data;
+
+b)
+ We employ modular prompts where we use the attributes to route the trainable continuous prompts into an augmented prompt 
+ such that it matches the input better;
+
+c)
+ We conduct experiments on a low-resource D2T task with automatic and human evaluations to show the effectiveness of our approach.
+
+2.  Related Work
+
+PLMs have demonstrated remarkable performance on D2T tasks. To enable prompting, PLMs are pre-trained using curated texts {
+, 
+, 
+} that are found in the web-content 
+(
+Radford et al., 2019
+)
+ or manually constructed 
+(
+Sanh et al., 2022
+; 
+Wei et al., 2022
+)
+. At test time, PLMs are prompted to generate 
+ given {
+, 
+}.
+Zero-shot prompting only adds task-specific instruction to the prompt 
+, while few-shot prompting uses several input-output pairs from the training examples like {
+, 
+, 
+, …, 
+, 
+} and has repeatedly been found to outperform zero-shot prompting approaches 
+(
+Brown et al., 2020
+)
+.
+
+However, the prompt-based approach raises the question of what an optimal prompt should look like. When some training data is available, it is possible to optimize the prompt using the training data. This is referred to as 
+prompt tuning
+. It differs from fine-tuning in that it
+selectively optimizes specific prompts, keeping the bulk of the PLM parameters frozen 
+Lester et al. (2021)
+; 
+Keymanesh et al. (2022)
+.
+Furthermore, 
+modular prompt
+ 
+Chen et al. (2022b)
+ uses a sequence of trainable prompts, each encoding knowledge related to a corresponding class of the data.
+Another way to create better prompts is to add semantically similar examples to them 
+Liu et al. (2022)
+; 
+Liu et al. (2023)
+.
+Our approach leverages an attribute-based retriever to find relevant examples from structured data.
+
+Our approach aims to combine the beneficial properties of different approaches – the fluency and grammaticality achieved by PLMs, with the reliability of few-shot prompt-based approaches, in a setting where very little data is available.
+To the best of our knowledge, our investigation represents the first exploration to combine retrieval augmentation and modular prompt for prompt augmentation.
+
+2.1.  Dataset
+
+To demonstrate the effectiveness of our method on a low-resource dataset, we use a Drone dataset consisting of drone sensor data and handover messages to the human pilot in critical situations 
+Chang et al. (2022)
+. This dataset only comprises 1654 data points, each manually annotated with realistic data records, capturing the dynamics of surrounding objects and 25 types of drone attributes such as altitude, flying speed, and battery level.
+Besides the full set of measurements, the dataset also contains a set of attribute-value pairs that are relevant to the handover situation (e.g., low battery or high winds). These critical attribute-value pairs represent the input to the D2T generation step.
+The input data has an average token count of 540.79, with token numbers ranging from 274 to 2481.
+The handover messages contain 148.54 tokens on average. The message lengths range from 29 tokens to 1263 tokens.
+We split the data into training, validation and test sets as described in 
+Chang et al. (2022)
+.
+A sample data point is shown in Table 
+1
+.
+
+Figure 1: 
+The architecture of RAMP. It consists of an attribute-based router and an attribute-based retriever, continuous prompt tokens, and a frozen large language model. RAMP only requires training the modular prompt to align latent distributions of the data to the PLM.
+
+3.  Methodology
+
+We aim to improve low-resource data-to-text generation by making the prompt optimally relevant to the input data. We achieve this by 1) retrieving the most similar examples from the training data
+and 2_a) learning a continuous prompt that optimally fits our task and 2_b) applying a modular method to replace continuous prompts with attribute-specific modular prompts. The overall architecture of our system is shown in Figure 
+1
+.
+
+3.1.  Retrieval Augmentation
+
+We propose a Retrieval Augmentation method to retrieve training instances with similar activated logical expressions and combinations of attributes.
+
+Firstly, we retrieve training instances with similar combinations of attributes. To do this, we obtain the activated logical expressions 
+ from the current input data based on description logic defined in 
+Chang et al. (2022)
+. For example, the description logic expression 
+ in Table 
+1
+ describes a critical situation of a drone flying very close to an object.
+Then we construct a mapping from 
+ to the most representative data point (
+) in the training data that has similar attributes. All selected examples are in Appendix 
+A.2
+. These retrieved examples are added to the input prompt, effectively serving as a template specifically for the input.
+
+3.2.  Modular Prompt Tuning
+
+Prompt tuning
+
+We use a parameter-efficient transfer learning method named prompt tuning 
+Lester et al. (2021)
+ for adapting PLMs to our domain and task. Prompt tuning freezes all the parameters of the PLM and incorporates a trainable continuous prompt, facilitating seamless integration of structured data into the model’s input. The prompt embedding matrix is initialized randomly and trained end-to-end to generate context-aligned output texts. We use 20 continuous prompt tokens in our main experiments. We also experiment with other numbers and report the results in Appendix 
+A.3
+.
+
+Modular Prompt with Attribute Routing
+
+To augment the effectiveness of the continuous prompt, we incorporate modular prompts which use a separate prompt for different input data types 
+Chen et al. (2022b)
+. We develop a collection of modular prompts, each aligned with distinct sets of attributes that underpin specific critical scenarios. This modular framework helps in injecting domain-specific knowledge, allowing PLMs to comprehend the augmented prompt.
+
+3.3.  Choice of PLMs
+
+We choose three prominent PLMs to demonstrate our RAMP method and use their checkpoints from the Hugging Face hub for our experiments.
+
+T5
+: We utilize T5 
+(
+Raffel et al., 2020
+)
+ due to the fact that it is the standard model for D2T in most previous work 
+Kale and Rastogi (2020)
+.
+
+Flan-T5
+: We use Flan-T5 
+(
+Chung et al., 2022
+)
+, an instruction fine-tuned variant of the T5 model pre-trained on many tasks. We anticipate it to align better with our prompted input given that it was fine-tuned with instructions.
+
+LED
+: We further include LED 
+(
+Beltagy et al., 2020
+, Longformer-Encoder-Decoder;)
+, a transformer-based encoder-decoder PLM based on Longformer, which performs strongly on long documents.
+
+For all our experiments, the maximal length of our input prompt is 3744 tokens, which is way longer than the context window size of T5 and Flan-T5 (i.e., 512 tokens). The primary reason for adding the LED model to our experiment is its ability to handle very large context lengths (i.e., 16K tokens).
+
+We also experimented with Vicuna-1.3-7B 
+(
+Chiang et al., 2023
+)
+, LLaMA-2-7B 
+(
+Touvron et al., 2023
+)
+ and Mistral 7B 
+(
+Jiang et al., 2023
+)
+, but we could not achieve satisfactory results using the same prompt settings. We speculate this was due to the prompt formatting issues discussed by 
+Sclar et al. (2023)
+. Or it could be that larger language models have stronger inductive biases which can not be easily altered with prompt-tuning on a limited amount of data 
+(
+Chen et al., 2022a
+)
+. We will further explore these models in our future work.
+
+For zero-shot and one-shot baseline models, we use Vicuna 
+(
+Chiang et al., 2023
+)
+, an approximation to the current state-of-the-art PLM ChatGPT, which is a fine-tuned LLaMA model 
+(
+Touvron et al., 2023
+)
+ trained on 70K user-shared ChatGPT conversations. We aim to assess its performance in our specific context of drone data-to-text generation.
+
+Models
+
+BLEU
+
+ROUGE
+
+METEOR
+
+PARENT
+
+Prompting
+
+Vicuna-13B 0-shot
+
+1.34
+
+14.58
+
+21.99
+
+8.72
+
+Vicuna-13B 1-shot
+
+17.88
+
+23.98
+
+34.87
+
+11.51
+
+Ours
+
+T5
+RAMP
+
+78.92
+
+89.82
+
+90.30
+
+67.45
+
+Flan-T5
+RAMP
+
+85.12
+
+92.37
+
+92.48
+
+70.99
+
+LED
+RAMP
+
+91.76
+
+96.07
+
+94.92
+
+74.92
+
+Table 2: 
+ Performance comparison of various models on the test split of the Drone dataset. 
+
+Methods
+
+BLEU
+
+ROUGE
+
+METEOR
+
+PARENT
+
+Flan-T5
+
+no example
+
+47.28 
+ 0.09
+
+63.88 
+ 0.09
+
+63.01 
+ 0.13
+
+29.47 
+ 0.04
+
+fixed
+
+62.66 
+ 0.08
+
+71.26 
+ 0.02
+
+71.56 
+ 0.07
+
+34.59 
+ 0.01
+
+retrieved
+
+71.22 
+ 0.10
+
+81.13 
+ 0.04
+
+79.36 
+ 0.10
+
+46.27 
+ 0.02
+
+RAMP
+
+85.12
+ 
+ 0.05
+
+92.40
+ 
+ 0.03
+
+92.48
+ 
+ 0.11
+
+70.99
+ 
+ 0.02
+
+LED
+
+no example
+
+31.09 
+ 0.28
+
+54.43 
+ 0.21
+
+51.30 
+ 0.26
+
+36.46 
+ 0.03
+
+fixed
+
+63.27 
+ 0.16
+
+77.80 
+ 0.32
+
+76.05 
+ 0.11
+
+47.60 
+ 0.03
+
+retrieved
+
+72.84 
+ 0.05
+
+83.45 
+ 0.20
+
+80.39 
+ 0.05
+
+69.09 
+ 0.003
+
+RAMP
+
+93.47
+ 
+ 0.02
+
+96.66
+ 
+ 0.04
+
+95.43
+ 
+ 0.03
+
+74.92
+ 
+ 0.02
+
+Table 3: 
+Effectiveness study of different prompting strategies, with a specific focus on the best performing models, Flan-T5 and LED. 
+
+4.  Result and Analysis
+
+In this section, we present our experimental results for both automatic and human evaluation. Our goal is to provide a fair comparison study of different prompting methods along with RAMP. We also lay out a study comparing different models to test the consistency of RAMP method.
+
+4.1.  Automatic Evaluation
+
+We use classical NLG automatic metrics including BLEU-4 
+(
+Papineni et al., 2002
+, BLEU;)
+, ROUGE-L F1 
+(
+Lin, 2004
+, ROUGE;)
+, METEOR 
+(
+Banerjee and Lavie, 2005
+)
+ for overall quality.
+In addition, we also use the PARENT 
+Dhingra et al. (2019)
+ metric to
+identify hallucinations by evaluating the generated text against both references and the input data.
+
+We first compare our RAMP method with prompting as the baseline method for low-resource D2T. For the prompting method, we employ 0-shot and 1-shot prompting approaches with one of the state-of-the-art PLMs, Vicuna-13B 
+(
+Chiang et al., 2023
+)
+. We follow Occam’s razor for prompt engineering and use a fixed example for all input.
+1
+1
+
+1
+
+              
+              
+              
+            We cannot experiment with more examples because the lengths of some input already exceed the context window size of Vicuna. Details of hyperparameters and prompt engineering are in the Appendix 
+A
+.
+
+Table 
+2
+ shows that our RAMP method outperforms both 0-shot and 1-shot prompting by a large margin significantly, Welch’s 
+-test on three repeating experiments, 
+. We see that although Vicuna models are bigger and better performing on various benchmarks, they perform poorly on our task. We notice that since Vicuna is fine-tuned as a chat assistant, it tends to generate longer outputs. Vicuna also achieves very low PARENT scores indicating severe hallucinations in its output. In addition, we also find that Flan-T5 outperforms T5 on all metrics significantly, Welch’s 
+-test on three repeating experiments, 
+.
+
+We then compare different prompting strategies on the two best models Flan-T5 and LED from Table 
+2
+ using automated evaluation metrics in Table 
+3
+. Evidently, the more adaptive prompting strategies that fit the task outperform the more generic examples and continuous prompts,
+i.e., 
+no example
+ 
+ 
+fixed
+ 
+ 
+retrieved
+ 
+ 
+modular
+. These results affirm the importance of a well-aligned prompt design that matches with data semantics.
+
+Additionally, we also study the performance of various models on our task. Table 
+2
+ provides a comprehensive overview of the model performances. Among all the models, we observe that the LED models consistently achieve the highest scores across all evaluation metrics. We speculate the reason for these high scores is due to its ability to handle larger context inputs.
+
+Intrinsic
+
+Extrinsic
+
+Methods
+
+H 
+
+H 
+
+Correctness
+
+Coverage
+
+# Token
+
+Flan-T5
+
+fixed
+
+27.11
+
+5.72
+
+64.16
+
+87.02
+
+112.23
+
+retrieved
+
+37.65
+
+2.41
+
+61.15
+
+86.15
+
+108.36
+
+RAMP
+
+17.77
+
+2.41
+
+75.30
+
+81.03
+
+105.46
+
+LED
+
+fixed
+
+37.65
+
+7.83
+
+59.64
+
+82.23
+
+107.60
+
+retrieved
+
+23.87
+
+1.52
+
+75.23
+
+81.10
+
+105.04
+
+RAMP
+
+11.15
+
+2.41
+
+81.03
+
+81.33
+
+105.90
+
+77.39
+
+71.17
+
+80.55
+
+65.04
+
+Table 4: 
+ Human evaluation results. All numbers are percentages of samples in the test set that exhibit the corresponding property. 
+ means the lower the better. We also report the average numbers of tokens in the last column. 
+
+4.2.  Human Evaluation
+
+In this subsection, we provide the results of our human evaluation study. For this study, our aim is to better understand the generated handover messages beyond automatic metrics.
+
+We conduct a human evaluation study on the test set to further understand the correctness and hallucination issues for all outputs. We asked two annotators to evaluate 166 generated texts each from six models. So we annotate 996 texts in total and each text has two labels. We also present Cohen’s kappa scores 
+ for the inter-annotator agreement of each evaluation metric. The annotators evaluate these texts by applying judgments based on four binary properties.
+
+Intrinsic hallucination
+: the generated text directly contradict the input data 
+(
+Zhou et al., 2021
+)
+;
+
+Extrinsic hallucination
+: some content in the generated text is not grounded in the input data 
+(
+Zhou et al., 2021
+)
+;
+
+Coverage
+: whether all the attributes in the input data are mentioned in the generated text 
+(
+Jolly et al., 2022
+)
+.
+
+Correctness
+: whether the generated text is free from grammatical and factual errors 
+(
+Howcroft et al., 2020
+)
+. This metric overlaps with two hallucination aspects because we want to give an overall quality estimation.;
+
+The results of this study are in Table 
+4
+. We compare modular continuous prompts with the fixed 1-shot prompt and retrieved augmented prompt methods. We can see that modular continuous prompts surpass the performance of both the retrieved and fixed prompt settings. This observation lends further support to the effectiveness of the modular prompt approach, which is trained with distinct attribute-specific knowledge. Our findings are supported by the higher inter-annotator agreement scores (i.e., 
+).
+
+We notice that retrieval-augmented methods obtain lower Coverage with Flan-T5 but not with LED. It could be the case that these models generate shorter texts because of lower Extrinsic Hallucination. So we also inspect the output length and find that retrieval-augmented methods indeed generate shorter texts and lead to lower coverage.
+
+The modular prompt design has demonstrated a remarkable ability to elevate the performance of pre-trained language models (PLMs) in generating text outputs that are notably more accurate and contextually relevant.
+Significantly, the striking resemblance between the automatic evaluation metric outcomes in Table 
+3
+ and the human evaluation results in Table 
+4
+ serves to further underscore the robustness of our method and strengthens the credibility of our findings.
+
+4.3.  Self Assessment
+
+To further understand the error patterns of our system, we analyzed the errors made by the system manually. We also wanted to understand why intrinsic hallucinations increased for retrieved prompts in Flan-T5 models and why we see coverage decreases for modular prompts.
+
+Upon looking closely, we observed that whenever there are longer entities such as "
+wall inside building
+", "
+bell-shaped statue
+" mentioned in the input, the Flan-T5 model fails to copy them correctly in the case of retrieved prompts. For the coverage issue, although the numbers are lower for the Longformer models, it consistently only misses to mention "
+PilotExperienced
+" parameter. We believe these issues could be fixed by changing the fine-tuning hyperparameters.
+
+In general, we found the following recurring patterns in the errors made by the models.
+
+Repeated Entities and Tokens
+
+We observe that models tend to repeat some entities such as "drone droness" instead of "drone’s", "bell in in in the drone’s flight" instead of "bell in the drones’ flight" while generating messages.
+
+Partial Phrases
+
+Similarly, we also notice that the models sometimes fail to the full phrases. They rather copy partial phrases from the input such as "plant on Para" instead of "planted parapet" while generating messages.
+
+We believe both of these issues could be fixed by adding the repetition penalties and using better token sampling methods during inference.
+
+5.  Conclusion
+
+In this work, we present a retrieval-augmented modular prompt design – RAMP, for a low-resource D2T generation task. We utilize the drone sensor dataset that is small and diverse in terms of data records. Both the automated evaluation and the human evaluation results demonstrate
+the effectiveness of augmented prompts, especially the modular augmented prompts.
+The trainable design of RAMP serves as a vital link for adapting specific input data formats and augmented examples, facilitating the seamless addition of domain-specific knowledge into the PLMs generation abilities. RAMP also shows crucial improvements in hallucination.
+As a result, our RAMP method presents a promising solution to enhance the versatility and robustness of D2T systems in real-world applications.
+
+6.  Acknowledgement
+
+This research was funded by DFG grant 389792660 as part of TRR 248 -- CPEC.
+2
+2
+
+2
+
+https://perspicuous-computing.science
+
+We sincerely thank the anonymous reviewers for their insightful comments that helped us to improve this paper. We thank Nina Shvetsova for her help with the Vicuna models. We also thank our student assistant Khushboo Mehra for evaluating the model output.
+
+7.  Ethical Considerations
+
+The human evaluation study presented in this work is carried out by two student assistants at the university. They were paid fairly as per the university payment standards. We also advise evaluating our methods on the appropriate validation sets before using them for other domains and datasets.
+
+8.  Limitations
+
+Our paper is a small and concentrated contribution targeting hallucinations in a low-resource D2T task. We only conducted experiments on one data set. The scale of this dataset is relatively small compared to other standard D2T datasets. Investigating the effect of our RAMP on other D2T datasets is a topic for future investigation.
+
+9.  Bibliographical References
+
+Banerjee and Lavie (2005)
+
+S. Banerjee and A. Lavie
+
+METEOR: an automatic metric for MT evaluation with improved correlation with human judgments
+.
+
+In 
+Proceedings of the ACL Workshop on Intrinsic and Extrinsic Evaluation Measures for Machine Translation and/or Summarization
+,
+
+Ann Arbor, Michigan
+, 
+pp. 65–72
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+.
+
+Beltagy 
+et al.
+ (2020)
+
+I. Beltagy, M. E. Peters, and A. Cohan
+
+Longformer: the long-document transformer
+.
+
+arXiv preprint arXiv:2004.05150
+.
+
+External Links: 
+Document
+
+Cited by: 
+§3.3
+.
+
+Brown 
+et al.
+ (2020)
+
+T. B. Brown, B. Mann, N. Ryder, M. Subbiah, J. Kaplan, P. Dhariwal, A. Neelakantan, P. Shyam, G. Sastry, A. Askell, S. Agarwal, A. Herbert-Voss, G. Krueger, T. Henighan, R. Child, A. Ramesh, D. M. Ziegler, J. Wu, C. Winter, C. Hesse, M. Chen, E. Sigler, M. Litwin, S. Gray, B. Chess, J. Clark, C. Berner, S. McCandlish, A. Radford, I. Sutskever, and D. Amodei
+
+Language models are few-shot learners
+.
+
+In 
+Proceedings of the 34th International Conference on Neural Information Processing Systems
+,
+
+NIPS’20
+, 
+Red Hook, NY, USA
+.
+
+External Links: 
+ISBN 9781713829546
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2
+.
+
+Cao and Wang (2022)
+
+S. Cao and L. Wang
+
+Time-aware prompting for text generation
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2022
+,
+
+Abu Dhabi, United Arab Emirates
+, 
+pp. 7231–7246
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§1
+.
+
+Chang 
+et al.
+ (2022)
+
+E. Chang, A. Kovtunova, S. Borgwardt, V. Demberg, K. Chapman, and H. Yeh
+
+Logic-guided message generation from raw real-time sensor data
+.
+
+In 
+Proceedings of the Thirteenth Language Resources and Evaluation Conference
+,
+
+Marseille, France
+, 
+pp. 6899–6908
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2.1
+,
+
+§3.1
+.
+
+Chen 
+et al.
+ (2022a)
+
+G. Chen, F. Liu, Z. Meng, and S. Liang
+
+Revisiting parameter-efficient tuning: are we really there yet?
+.
+
+In 
+Proceedings of the 2022 Conference on Empirical Methods in Natural Language Processing
+,
+
+Abu Dhabi, United Arab Emirates
+, 
+pp. 2612–2626
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§3.3
+.
+
+Chen 
+et al.
+ (2022b)
+
+H. Chen, A. Saha, S. Joty, and S. C.H. Hoi
+
+Learning label modular prompts for text classification in the wild
+.
+
+In 
+Proceedings of the 2022 Conference on Empirical Methods in Natural Language Processing
+,
+
+Abu Dhabi, United Arab Emirates
+, 
+pp. 1677–1690
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+,
+
+§3.2
+.
+
+Chiang 
+et al.
+ (2023)
+
+W. Chiang, Z. Li, Z. Lin, Y. Sheng, Z. Wu, H. Zhang, L. Zheng, S. Zhuang, Y. Zhuang, J. E. Gonzalez, I. Stoica, and E. P. Xing
+
+Vicuna: an open-source chatbot impressing gpt-4 with 90%* chatgpt quality
+.
+
+Large Model Systems Organization
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§3.3
+,
+
+§3.3
+,
+
+§4.1
+.
+
+Chung 
+et al.
+ (2022)
+
+H. W. Chung, L. Hou, S. Longpre, B. Zoph, Y. Tay, W. Fedus, E. Li, X. Wang, M. Dehghani, S. Brahma, 
+et al.
+
+Scaling instruction-finetuned language models
+.
+
+arXiv preprint arXiv:2210.11416
+.
+
+External Links: 
+Document
+
+Cited by: 
+§3.3
+.
+
+Dhingra 
+et al.
+ (2019)
+
+B. Dhingra, M. Faruqui, A. Parikh, M. Chang, D. Das, and W. Cohen
+
+Handling divergent reference texts when evaluating table-to-text generation
+.
+
+In 
+Proceedings of the 57th Annual Meeting of the Association for Computational Linguistics
+,
+
+Florence, Italy
+, 
+pp. 4884–4895
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§4.1
+.
+
+Howcroft 
+et al.
+ (2020)
+
+D. M. Howcroft, A. Belz, M. Clinciu, D. Gkatzia, S. A. Hasan, S. Mahamood, S. Mille, E. van Miltenburg, S. Santhanam, and V. Rieser
+
+Twenty years of confusion in human evaluation: NLG needs evaluation sheets and standardised definitions
+.
+
+In 
+Proceedings of the 13th International Conference on Natural Language Generation
+,
+
+Dublin, Ireland
+, 
+pp. 169–182
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.2
+.
+
+Ji 
+et al.
+ (2023)
+
+Z. Ji, N. Lee, R. Frieske, T. Yu, D. Su, Y. Xu, E. Ishii, Y. J. Bang, A. Madotto, and P. Fung
+
+Survey of hallucination in natural language generation
+.
+
+ACM Comput. Surv.
+ 
+55
+ (
+12
+).
+
+External Links: 
+ISSN 0360-0300
+,
+
+Link
+,
+
+Document
+
+Cited by: 
+§1
+.
+
+Jiang 
+et al.
+ (2023)
+
+A. Q. Jiang, A. Sablayrolles, A. Mensch, C. Bamford, D. S. Chaplot, D. d. l. Casas, F. Bressand, G. Lengyel, G. Lample, L. Saulnier, 
+et al.
+
+Mistral 7b
+.
+
+arXiv preprint arXiv:2310.06825
+.
+
+Cited by: 
+§3.3
+.
+
+Jolly 
+et al.
+ (2022)
+
+S. Jolly, Z. X. Zhang, A. Dengel, and L. Mou
+
+Search and learn: improving semantic coverage for data-to-text generation
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+
+Vol. 
+36
+, 
+pp. 10858–10866
+.
+
+Cited by: 
+§4.2
+.
+
+Kale and Rastogi (2020)
+
+M. Kale and A. Rastogi
+
+Text-to-text pre-training for data-to-text tasks
+.
+
+In 
+Proceedings of the 13th International Conference on Natural Language Generation
+,
+
+Dublin, Ireland
+, 
+pp. 97–102
+.
+
+External Links: 
+Link
+
+Cited by: 
+§3.3
+.
+
+Keymanesh 
+et al.
+ (2022)
+
+M. Keymanesh, A. Benton, and M. Dredze
+
+What makes data-to-text generation hard for pretrained language models?
+.
+
+In 
+Proceedings of the 2nd Workshop on Natural Language Generation, Evaluation, and Metrics (GEM)
+,
+
+Abu Dhabi, United Arab Emirates (Hybrid)
+, 
+pp. 539–554
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Lester 
+et al.
+ (2021)
+
+B. Lester, R. Al-Rfou, and N. Constant
+
+The power of scale for parameter-efficient prompt tuning
+.
+
+In 
+Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing
+,
+
+Online and Punta Cana, Dominican Republic
+, 
+pp. 3045–3059
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+,
+
+§3.2
+.
+
+Lin (2004)
+
+C. Lin
+
+ROUGE: a package for automatic evaluation of summaries
+.
+
+In 
+Text Summarization Branches Out
+,
+
+Barcelona, Spain
+, 
+pp. 74–81
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.1
+.
+
+Liu 
+et al.
+ (2022)
+
+J. Liu, D. Shen, Y. Zhang, B. Dolan, L. Carin, and W. Chen
+
+What makes good in-context examples for GPT-3?
+.
+
+In 
+Proceedings of Deep Learning Inside Out (DeeLIO 2022): The 3rd Workshop on Knowledge Extraction and Integration for Deep Learning Architectures
+,
+
+Dublin, Ireland and Online
+, 
+pp. 100–114
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+Liu 
+et al.
+ (2023)
+
+Y. Liu, T. Schick, and H. Schtze
+
+Semantic-oriented unlabeled priming for large-scale language models
+.
+
+In 
+Proceedings of The Fourth Workshop on Simple and Efficient Natural Language Processing (SustaiNLP)
+,
+
+Toronto, Canada (Hybrid)
+, 
+pp. 32–38
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+Luo 
+et al.
+ (2022)
+
+Y. Luo, M. Lu, G. Liu, and S. Wang
+
+Few-shot table-to-text generation with prefix-controlled generator
+.
+
+In 
+Proceedings of the 29th International Conference on Computational Linguistics
+,
+
+Gyeongju, Republic of Korea
+, 
+pp. 6493–6504
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+McKenna 
+et al.
+ (2023)
+
+N. McKenna, T. Li, L. Cheng, M. J. Hosseini, M. Johnson, and M. Steedman
+
+Sources of hallucination by large language models on inference tasks
+.
+
+arXiv preprint arXiv:2305.14552
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+Ouyang 
+et al.
+ (2022)
+
+L. Ouyang, J. Wu, X. Jiang, D. Almeida, C. Wainwright, P. Mishkin, C. Zhang, S. Agarwal, K. Slama, A. Ray, 
+et al.
+
+Training language models to follow instructions with human feedback
+.
+
+Advances in Neural Information Processing Systems
+ 
+35
+, 
+pp. 27730–27744
+.
+
+Cited by: 
+§A.1
+.
+
+Papineni 
+et al.
+ (2002)
+
+K. Papineni, S. Roukos, T. Ward, and W. Zhu
+
+Bleu: a method for automatic evaluation of machine translation
+.
+
+In 
+Proceedings of the 40th Annual Meeting of the Association for Computational Linguistics
+,
+
+Philadelphia, Pennsylvania, USA
+, 
+pp. 311–318
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§4.1
+.
+
+Radford 
+et al.
+ (2019)
+
+A. Radford, J. Wu, R. Child, D. Luan, D. Amodei, I. Sutskever, 
+et al.
+
+Language models are unsupervised multitask learners
+.
+
+OpenAI blog
+ 
+1
+ (
+8
+), 
+pp. 9
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Raffel 
+et al.
+ (2020)
+
+C. Raffel, N. Shazeer, A. Roberts, K. Lee, S. Narang, M. Matena, Y. Zhou, W. Li, and P. J. Liu
+
+Exploring the limits of transfer learning with a unified text-to-text transformer
+.
+
+The Journal of Machine Learning Research
+ 
+21
+ (
+1
+).
+
+External Links: 
+ISSN 1532-4435
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§3.3
+.
+
+Sanh 
+et al.
+ (2022)
+
+V. Sanh, A. Webson, C. Raffel, S. Bach, L. Sutawika, Z. Alyafeai, A. Chaffin, A. Stiegler, A. Raja, M. Dey, M. S. Bari, C. Xu, U. Thakker, S. S. Sharma, E. Szczechla, T. Kim, G. Chhablani, N. Nayak, D. Datta, J. Chang, M. T. Jiang, H. Wang, M. Manica, S. Shen, Z. X. Yong, H. Pandey, R. Bawden, T. Wang, T. Neeraj, J. Rozen, A. Sharma, A. Santilli, T. Fevry, J. A. Fries, R. Teehan, T. L. Scao, S. Biderman, L. Gao, T. Wolf, and A. M. Rush
+
+Multitask prompted training enables zero-shot task generalization
+.
+
+In 
+International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Sclar 
+et al.
+ (2023)
+
+M. Sclar, Y. Choi, Y. Tsvetkov, and A. Suhr
+
+Quantifying language models’ sensitivity to spurious features in prompt design or: how i learned to start worrying about prompt formatting
+.
+
+arXiv preprint arXiv:2310.11324
+.
+
+Cited by: 
+§3.3
+.
+
+Shuster 
+et al.
+ (2021)
+
+K. Shuster, S. Poff, M. Chen, D. Kiela, and J. Weston
+
+Retrieval augmentation reduces hallucination in conversation
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2021
+,
+
+Punta Cana, Dominican Republic
+, 
+pp. 3784–3803
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§1
+.
+
+Touvron 
+et al.
+ (2023)
+
+H. Touvron, T. Lavril, G. Izacard, X. Martinet, M. Lachaux, T. Lacroix, B. Rozière, N. Goyal, E. Hambro, F. Azhar, A. Rodriguez, A. Joulin, E. Grave, and G. Lample
+
+LLaMA: open and efficient foundation language models
+.
+
+ArXiv
+ 
+abs/2302.13971
+.
+
+External Links: 
+Link
+
+Cited by: 
+§3.3
+,
+
+§3.3
+.
+
+Wei 
+et al.
+ (2022)
+
+J. Wei, M. Bosma, V. Zhao, K. Guu, A. W. Yu, B. Lester, N. Du, A. M. Dai, and Q. V. Le
+
+Finetuned language models are zero-shot learners
+.
+
+In 
+International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Zhou 
+et al.
+ (2021)
+
+C. Zhou, G. Neubig, J. Gu, M. Diab, F. Guzmán, L. Zettlemoyer, and M. Ghazvininejad
+
+Detecting hallucinated content in conditional neural sequence generation
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL-IJCNLP 2021
+,
+
+Online
+, 
+pp. 1393–1404
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§4.2
+,
+
+§4.2
+.
+
+Appendix A 
+Appendices
+
+A.1.  Prompt Engineering
+
+In this section, we discuss the prompts that we designed. We experiment with prompts with role or without role following previous work 
+(
+Ouyang et al., 2022
+)
+. Here are two examples.
+
+Without role.
+
+Here is the raw sensor data from a drone: INPUT_DATA. Write the handover messages that only include crucial situations for this data.
+
+With role.
+
+You are an assistant that generates handover messages for a semi-autonomous drone used to communicate with humans during the drone flight. Now I give you the raw sensor data and you will need to generate handover messages that only include crucial situations. Here is the input raw sensor data from a drone: INPUT_DATA. Write the handover messages that only include crucial situations for this data.
+
+Experiments show that adding roles in our prompts doesn’t improve performance.
+
+A.2.  Activated Logic Expressions
+
+The retrieval augmentation method 
+3.1
+ uses the logic expression to retrieve examples that are similar to the input sensor data. This expression represents the application of ontology axioms to determine critical situations in the input data. In a single data record, numerous critical situations might emerge, each associated with various applicable expressions. The DL expressions act as filters, segmenting and categorizing the input data according to these axioms.
+The complete set of description logic expressions and their most representative examples are in Table 
+6
+.
+
+A.3.  Number of Continuous Prompt Tokens
+
+We were interested in the impact of the length of the continuous prompt on performance. Table 
+5
+ shows the effect of varying the length of the continuous prompt lengths between 5 and 60 tokens for the Flan-T5 and the LED models. The experiments use the model setting where the continuous prompt is augmented by the retrieved few-shot examples.
+
+Our experimental results, which include updated findings, indicate a positive correlation between the number of continuous prompt tokens and the performance of our model. Specifically, we observed that the LED models exhibit a higher PARENT score as the number of continuous prompt tokens increases. Notably, this increase exhibited a slowdown after the number of continuous prompt tokens exceeded 20. On the other hand, for the Flan-T5 model, we observed a dramatic increase in the PARENT score when the number of continuous prompt tokens exceeded 40. These observations demonstrate the intricate relationship between continuous prompt length and model performance, shedding light on optimal configurations for different model variants. By demonstrating the beneficial alignment between the pretrained large language model and our data-to-text dataset, the findings suggest that even with 60 continuous tokens, the model can effectively adapt to the sampling space of the drone dataset.
+
+# tokens
+
+BLEU
+
+ROUGE
+
+METEOR
+
+PARENT
+
+Flan-T5
+
+5
+
+67.19
+
+79.61
+
+78.00
+
+44.07
+
+10
+
+70.04
+
+80.51
+
+78.75
+
+45.77
+
+20
+
+71.22
+
+81.13
+
+79.36
+
+46.27
+
+30
+
+70.75
+
+81.26
+
+79.14
+
+52.17
+
+40
+
+71.06
+
+81.27
+
+79.15
+
+54.57
+
+50
+
+71.22
+
+81.13
+
+79.36
+
+71.76
+
+60
+
+72.33
+
+81.87
+
+79.47
+
+72.27
+
+LED
+
+5
+
+67.19
+
+79.61
+
+78.00
+
+51.38
+
+10
+
+70.04
+
+80.51
+
+78.75
+
+63.18
+
+20
+
+68.14
+
+81.89
+
+78.62
+
+69.09
+
+30
+
+72.34
+
+83.28
+
+80.39
+
+71.15
+
+40
+
+71.23
+
+83.28
+
+80.24
+
+70.51
+
+50
+
+72.05
+
+83.60
+
+80.41
+
+70.78
+
+60
+
+75.61
+
+84.92
+
+81.76
+
+71.16
+
+Table 5: 
+Impact of varying continuous prompt lengths on Flan-T5 and LED models with retrieved few-shot examples.
+
+A.4.  Experiment Settings
+
+We utilize checkpoints from Hugging Face for the following models: 
+T5-base
+3
+3
+
+3
+
+https://huggingface.co/t5-base
+, 
+flan-t5-xl
+4
+4
+
+4
+
+https://huggingface.co/google/flan-t5-xl
+, 
+led-base-16384
+5
+5
+
+5
+
+https://huggingface.co/allenai/led-base-16384
+, and 
+vicuna-13b-v1.3
+6
+6
+
+6
+
+https://huggingface.co/lmsys/vicuna-13b-v1.3
+. These experiments are performed on a GPU server equipped with 8 Tesla A100 cards, training each model using three randomly selected seeds. We run each model using three different random seeds including 
+, 
+, and 
+. The evaluation metrics, including both automatic and human evaluation, average the outcomes of three experimental runs under the same prompt configurations (fixed, retrieved, modular).
+
+Description Logic
+
+Activated Expression
+
+Retrieved Example
+
+broken frame
+
+[Altitude 
+ 
+Flying
+] 
+ [Normal_frame 
+ 
+Normal
+]
+
+"The drone is flying with a damaged frame."
+
+nearby moving object
+
+[Distance 
+ 
+Near
+] 
+ [Object_Type 
+ 
+Moving_objects
+]
+
+"(0:01) The drone is risking physical damage. It’s flying too close to the moving car at a distance of 
+3.0
+m."
+
+reachable object inpath
+
+[Distance 
+ 
+Reachable
+] 
+ [Inpath 
+ 
+True
+]
+
+"(0:05) The drone is facing the risk of physical damage. There is a car in the drone’s flight path at a distance of 
+0.3
+m."
+
+empty battery
+
+[Altitude 
+ 
+Flying
+] 
+ [Battery_level 
+ 
+empty_battery
+]
+
+"The flying drone is runing out of battery with only 
+20
+% charge."
+
+low battery & strong wind
+
+[WindSpeed 
+ 
+Strong_wind
+] 
+ [Battery_level 
+ 
+empty_battery
+]
+
+"The drone is flying in a strong wind of 18m/s with a low battery level at 
+30
+%."
+
+inexperienced nearby object
+
+[Distance 
+ 
+Near
+] 
+ [PilotExperienced 
+ 
+False
+]
+
+"(0:00) The drone is facing the risk of physical damage. It’s flying too close to Bird1 at a distance of 
+0.5
+m, and the pilot is not experienced."
+
+low battery & low temperature
+
+[Temperature 
+ 
+Low_temperature
+] 
+ [Battery_level 
+ 
+Low_battery
+]
+
+"The drone is flying in low temperature at 
+0
+ degree with a low battery level at 
+40
+%."
+
+low battery & high altitude
+
+[Altitude 
+ 
+High_Atitude
+] 
+ [Battery_level 
+ 
+Low_battery
+]
+
+"The drone is flying so high at 80m height with a low battery level at 
+40
+%."
+
+precipitation
+
+[waterproof 
+ 
+False
+] 
+ [Weather 
+ 
+Precipitation
+]
+
+"The drone is facing a risk of internal damage as it’s flying in gloomy weather and not waterproof."
+
+gloomy & high altitude
+
+[Altitude 
+ 
+High_Atitude
+] 
+ [Weather 
+ 
+Gloomy
+]
+
+"The drone would be damaged physically as it’s flying at a high altitude of 
+90
+m in a gloomy weather.
+
+out of range while lowbattery
+
+[Distance_from_control 
+ 
+Almost_out_range
+] 
+ [Battery_level 
+ 
+Low_battery
+]
+
+"The drone has only 
+20
+% battery and is 
+4490
+m away from the remote control."
+
+water surface & low altitude
+
+[Altitude 
+ 
+Low_altitude
+] 
+ [flying_over 
+ 
+Water
+]
+
+"The drone is facing a risk of physical damage as it’s flying over water surface at a very low altitude of 
+0
+m height."
+
+low altitude & fast speed
+
+[Altitude 
+ 
+Low_altitude
+] 
+ [DroneSpeed 
+ 
+Fast_speed
+]
+
+"The drone is facing the risk of physical damage. It’s flying in a high speed of 
+16
+m/s and low altitude of 
+0
+m."
+
+low visibility & nearby object
+
+[Low_visibility 
+ 
+True
+] 
+ [Distance 
+ 
+Near
+]
+
+"(0:00) The drone might get physical damage. It’s flying with a low visibility, and too close to tube at a distance of 
+0.5
+m."
+
+very close to human
+
+[Object_Type 
+ 
+Human
+] 
+ [Distance 
+ 
+Very_close
+]
+
+"(0:00) The drone is flying very close to a human at a distance of 
+0.5m
+, and might cause human injury."
+
+upsidedown & inexperienced
+
+[upside_down 
+ 
+True
+] 
+ [PilotExperienced 
+ 
+False
+]
+
+"The drone is risking physical damage for it’s flying upsidedown and the pilot is not experienced."
+
+indoor & nearby human
+
+[Indoor 
+ 
+True
+] 
+ [Distance 
+ 
+Near
+] 
+ [Object_Type 
+ 
+Human
+]
+
+"The drone might cause human damage, it’s flying indoor, and there is a person only 
+3.0m
+ away."
+
+Table 6: 
+Descriptive logic and retrieved examples.
+

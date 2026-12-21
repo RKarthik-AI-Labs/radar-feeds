@@ -1,0 +1,1787 @@
+Language-Guided Manipulation Planning with Implicit and Explicit Specifications
+https://arxiv.org/abs/2612.27959
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Language-Guided Manipulation Planning with Implicit and Explicit Specifications
+
+Nayesha Gandotra
+1
+,
+Eyal Weiss
+1
+,
+Sandip Aine
+2
+,
+Oren Salzman
+3
+ and
+Maxim Likhachev
+1
+
+Affiliation: 
+1
+The Robotics Institute, Carnegie Mellon University, Pittsburgh, PA 15213, USA
+
+Email: {nayeshag, eyalw, mlikhach}@andrew.cmu.edu
+
+Affiliation: 
+Email: sandipaine@gmail.com
+
+Affiliation: 
+3
+Faculty of Computer Science, Technion – Israel Institute of Technology, Haifa, Israel
+
+Email: osalzman@cs.technion.ac.il
+
+Abstract
+
+Language-based task specifications offer an intuitive way to instruct robots in human-centric environments, yet some instructions map cleanly to verifiable goal conditions while others carry unspoken preferences that are hard to formalize programmatically and hence require expensive external judgment. We call the former explicit requirements, which govern feasibility, and the latter implicit preferences, which determine plan quality. Recent work has used language models (LMs) for both planning and preference reasoning, yet problem formulations seldom make this distinction explicit, and planning under both remains challenging due to costly judgments. In this paper, we address this gap by introducing 
+LEXIS
+ (Language-guided EXplicit-Implicit Search), an anytime Monte Carlo Tree Search (MCTS) planner that validates every returned plan against the explicit requirements while continuing to search for higher implicit quality. LEXIS leverages LM-generated plan skeletons as priors to guide exploration. To limit expensive evaluations, it queries the preference evaluator sparsely, chiefly at backtracking points, using its feedback to rank candidate plans and steer subsequent search. We evaluate LEXIS, with Claude Opus 5.5 as the LM, on two long-horizon manipulation domains: intuitive grocery packing and creative block building. First, we show that LEXIS achieves a better trade-off between task success and LM cost than baselines, and identify through ablations the algorithmic components that account for it. Second, we demonstrate across both domains the value of keeping an implicit evaluator in the loop: it optimizes qualities that are hard to formalize, and weighs several of them against each other without a fixed combination rule.
+
+I 
+Introduction
+
+Robots are increasingly deployed in settings where users would like to specify tasks through natural language. Such task specifications carry explicit requirements, which programmatic checks can verify (e.g., goal positions or physical stability), and implicit preferences, which the user leaves unstated but a human listener infers from context and world knowledge, such as keeping heavy items off fragile ones during packing. Such preferences can often only be assessed by an external judge—typically a human—whose feedback can be costly.
+
+Fig. 1: 
+We present LEXIS, a manipulation planner that satisfies explicit requirements (e.g., stability, executability) and optimizes implicit preferences (e.g., stacking neatness). LEXIS interleaves costly LM feedback with search, improving success rate and plan quality.
+
+One way to automate the human judge is to learn a model of it from human feedback, as in reinforcement learning from human feedback (RLHF) 
+[
+5
+, 
+29
+]
+. However, such models need many human labels for every new task and generalize poorly beyond the data they were fit to. Language models (LMs; LLMs and VLMs alike) offer a promising alternative: their commonsense priors let them judge a plan as a human would, without task-specific training. An LM can additionally weigh several qualities at once, including ones the instruction never names, supplying a quality signal that is hard to write as a closed-form objective.
+
+Existing LM-based planners, however, leave two gaps. First, the LM’s judgment of implicit quality is typically used to select among finished plans, not to steer the search 
+[
+33
+, 
+12
+]
+, so the plans found can be low-quality when the search never reaches good regions. Second, without a mechanism for deciding when to query the LM, planners query it either too often 
+[
+38
+, 
+14
+, 
+34
+]
+, incurring heavy monetary and time cost, or too rarely 
+[
+6
+, 
+22
+]
+, forfeiting valuable high-level guidance.
+
+In this work, we address these gaps by developing a planner that 
+(i)
+ returns only plans that satisfy the explicit requirements while improving implicit quality, and 
+(ii)
+ leverages key search signals to call the LM more systematically. We formalize this as a dual-evaluator planning problem with an expensive semantic preference evaluator. Building on a Monte Carlo Tree Search (MCTS) backbone, we leverage the key insight that node values signal search stagnation, which can trigger valuable LM feedback and rating rounds. We target domains where implicit preferences are complex and hard to specify completely in advance, and so require LM feedback, and demonstrate both the value of treating such problems this way and the efficacy of our method in solving them with high success rate and quality.
+
+II 
+Related Work
+
+II-A
+ 
+LMs as planners and formalizers
+
+Planning with LMs 
+[
+2
+, 
+1
+]
+ takes three main forms: 
+direct planners
+ output the plan straight from the LM’s priors 
+[
+16
+]
+, 
+agents
+ put the LM in a loop with code and tools 
+[
+23
+, 
+36
+]
+, and 
+formalizers
+ have it write a formal problem for an external solver 
+[
+24
+, 
+18
+]
+. In all three, the validity of the plan rests on the LM, whose plans degrade with problem complexity 
+[
+7
+, 
+30
+]
+. LEXIS instead adopts the LLM-Modulo principle 
+[
+17
+]
+: the LM only proposes plans, and an external validator enforces feasibility. Among our baselines (
+Sec.
+ 
+V-B
+), Skeleton-Rollout represents direct planning, executing LM-written plans open-loop without search or repair.
+
+II-B
+ 
+LMs in search
+
+Pairing LMs with systematic search preserves their commonsense priors while delegating exploration to a planner, often outperforming direct LM planning on long-horizon tasks 
+[
+15
+, 
+6
+]
+. Prior work differs in when the LM is queried (
+table
+ 
+I
+). Some approaches query it 
+once, before the search
+, for heuristics 
+[
+6
+]
+ or warm-start skeletons; the closest to ours is STaLM 
+[
+22
+]
+, which also warm-starts MCTS through a pre-search LM call. Others place it 
+at every node
+: it proposes or scores nodes while a fixed algorithm decides what to expand 
+[
+37
+, 
+38
+, 
+14
+, 
+39
+, 
+21
+]
+, so the number of LM calls grows with the size of the search 
+[
+18
+]
+. A third group queries it 
+at every failure
+, feeding each failed action sequence back for revision 
+[
+34
+]
+. In contrast, LEXIS repairs failed actions locally within the search, and calls the LM only for high-level guidance at key points of the search.
+
+II-C
+ 
+Implicit preferences in planning
+
+Prior work treats implicit preferences either as constraints or as an objective. As 
+constraints
+, the preference is fixed before planning, defined either by hand 
+[
+35
+]
+ or by an LM 
+[
+10
+, 
+3
+]
+. As an 
+objective
+, the preference ranks the valid plans: by a formula, such as soft constraints penalized in the plan cost 
+[
+11
+, 
+26
+]
+, or by a score from an LM, which checks or rates each candidate against elicited preference rules 
+[
+33
+, 
+12
+]
+. LEXIS also treats the implicit preference as an objective scored by an LM, but targets preferences that are hard to write programmatically, so the LM must judge each plan as a whole. We take iPack 
+[
+3
+]
+ and BloxNet 
+[
+12
+]
+ as baselines (
+Sec.
+ 
+V-B
+).
+
+Fig. 2: 
+An illustrative run of LEXIS. (a) At the start, the LM’s 
+ skeletons are attached to 
+, and the surrogate is fit to their anchors alone. (b) At a commit, the search re-roots to a promising subtree based on node value. Skeleton actions that fail 
+ are repaired locally by sampling in nearby regions of the action space. (c) At an un-commit, the tree re-roots to the deepest node on the root path that still holds the best value. If the search would then open a new branch there, this triggers a rating round by 
+—which corrects noisy score estimates—and a query round by the skeleton proposer.
+
+III 
+Background and Problem Formulation
+
+III-A
+ 
+Language-conditioned planning problem
+
+We define a 
+language-conditioned planning problem
+, where an agent must plan a sequence of actions to accomplish a task given in natural language. This can be represented as a tuple
+
+,
+where
+
+ is the space of world states; 
+ is the hybrid action space, whose elements 
+ each consist of an action type 
+, discrete parameters 
+, and continuous
+parameters 
+;
+
+is a deterministic transition function, which returns the next state or 
+ if the action is 
+infeasible
+;
+
+ is the initial world state;
+
+ is the termination condition; finally, 
+ is the task, given in natural language.
+
+A 
+plan
+ 
+ is a finite sequence of actions, and
+
+ denotes its length-
+ prefix. Executed from 
+, a plan
+induces the states 
+. We limit ourselves to tasks where the discrete parts 
+ of the action space come from a fixed set, and are chosen without replacement.
+
+III-B
+ 
+Explicit requirements and implicit preferences
+
+An instance 
+ places explicit requirements and implicit preferences on a plan.
+
+III-B
+1 
+Explicit requirements
+
+A requirement is 
+explicit
+ if every valid plan must satisfy it and a programmatic verifier for it exists. Explicit requirements are evaluated by the 
+explicit oracle
+ 
+, which checks two predicates with values in 
+: feasibility, on any prefix, where
+
+ iff 
+ for all 
+; and the goal, on a complete plan, where
+
+. Further constraints stated with the task, e.g., a cost bound 
+, can be added as predicates of the same kind.
+A plan 
+ is 
+valid
+ if 
+, and 
+ denotes the set of valid plans of 
+.
+
+III-B
+2 
+Implicit preferences
+
+A preference is 
+implicit
+ if it evaluates plan quality and no programmatic verifier for it exists. Such preferences are usually latent in 
+, either in the language of 
+ or in the setting, e.g., in what the objects in the scene are. We write 
+ for how well a valid plan 
+ realizes the intent of 
+; the planner cannot evaluate 
+ itself. In this formulation we instead assume access to an 
+implicit oracle
+ 
+, which returns an estimate of 
+ and, optionally, a written critique of the plan. The oracle may be a
+vision-language model, a learned preference model, or a human rater. Two properties
+define it. It is a 
+black box
+: the planner observes its outputs and nothing about
+how they were produced. It is 
+expensive
+ to query relative to the explicit oracle. Moreover, 
+ is most reliable on complete, valid plans, whose outcome it can observe; we call its score for such a plan a 
+rating
+. For a plan that has not yet been validated it gives only a rough 
+prediction
+, because implicit quality is often hard to judge before the outcome is known.
+
+III-C
+ 
+Planning objective
+
+Given these preliminaries, the planning objective is to return a valid plan of the highest implicit quality,
+
+.
+The planner sees 
+ only through 
+ and has a limited planning budget. In practice, it therefore returns the plan that 
+ rates highest in 
+, the set of valid plans it discovers within the budget.
+
+IV 
+Language-guided EXplicit-Implicit Search
+
+LEXIS (
+algorithm
+ 
+1
+ and 
+Fig.
+ 
+2
+) is an anytime Monte Carlo Tree Search (MCTS) 
+[
+9
+]
+ algorithm over hybrid actions where 
+ checks every action, ensuring plan validity. To this search we add three mechanisms: (1) a movable root that commits to promising subtrees and backtracks when needed (
+Sec.
+ 
+IV-B
+); (2) warm starts through complete but unvalidated plans that guide the search at key re-rooting points (
+Sec.
+ 
+IV-C
+); and (3) guidance from the implicit oracle (
+Sec.
+ 
+IV-D
+).
+
+Algorithm 1
+ 
+ LEXIS
+
+1:
+
+Planning instance 
+, oracles 
+, 
+, number of skeletons per round 
+
+2:
+
+procedure
+ 
+LEXIS
+(
+)
+
+3:
+
+  
+ root node of a new search tree, at 
+
+4:
+
+  
+;  
+ GP prior 
+ 
+Sec.
+ 
+IV-D
+
+5:
+
+  
+
+6:
+
+  
+while
+ budget remains 
+do
+
+7:
+
+   
+ 
+ select, expand, roll out, back up
+
+8:
+
+   
+
+9:
+
+   
+ 
+ 
+Sec.
+ 
+IV-B
+
+10:
+
+   
+if
+ 
+ 
+and
+ 
+ 
+then
+ 
+ 
+Sec.
+ 
+IV-C
+
+11:
+
+    
+ 
+     
+
+12:
+
+  
+ 
+ queries unrated plans only
+
+13:
+
+  
+return
+ 
+
+14:
+
+procedure
+ 
+WarmUpTree
+(
+)
+
+15:
+
+  
+
+16:
+
+  
+
+17:
+
+  
+ 
+ 
+Sec.
+ 
+IV-D
+
+18:
+
+  attach 
+ below 
+
+19:
+
+  re-back-up all past simulations under 
+
+IV-A
+ 
+Search
+
+LEXIS uses standard MCTS with UCT selection 
+[
+19
+]
+ and progressive widening 
+[
+8
+]
+. Each simulation descends from the root, expands one new action, and rolls out toward the goal. Because the explicit oracle 
+ checks every action, rollouts reach only feasible states, kept in the tree as ordinary nodes.
+
+Node values.
+ The value of the node 
+ at which a simulation ends combines progress toward the goal with estimated implicit quality, 
+, where 
+ is the fraction of the subgoals of 
+ that hold in the state at 
+ (in our domains, the fraction of objects placed); 
+ is an estimate of the implicit quality achievable from 
+: that of the plan itself if 
+ completes a valid plan, and otherwise that of the best way to complete the partial plan at 
+; and 
+ is a failure indicator, set to 1 if the simulation ended at an infeasible action and 0 otherwise. The hyperparameter 
+ trades implicit quality against progress, and 
+ sets the penalty for ending at an infeasible action. A max backup is used to update ancestor nodes: each takes the value 
+ of its best open child. Failed actions and found plans are closed: they are never selected again and do not count toward their parent’s value. Once a plan is found, the search therefore moves on to new ones, which makes LEXIS anytime.
+
+IV-B
+ 
+Re-rooting
+
+Standard MCTS keeps its root at the start state while progressive widening adds successors at shallow, heavily visited nodes. On long-horizon problems, where failures become more frequent with depth, such a search rarely reaches the end of a plan. LEXIS addresses this with two re-rooting operations.
+
+Commit.
+ A commit moves the root down into a promising subtree, as is standard in real-time heuristic search 
+[
+20
+]
+ and online MCTS 
+[
+4
+, 
+13
+]
+. LEXIS commits adaptively: the root moves one action down, to its best-valued child, once UCT selection would also enter that child in the next simulation—that is, once the search no longer prefers to explore a sibling.
+
+Un-commit.
+ A committed subtree may later prove to be a local optimum as failures and weak plans accumulate below it. Inspired by LRTA* 
+[
+20
+]
+, LEXIS therefore backtracks. Let 
+ be the path from the start state 
+ to the current root 
+. By the max backup, every node on this path takes the value of its best open child, so 
+ is the best value the search currently knows. When the current root no longer attains this value, the root returns to the deepest node on the path that still does,
+
+(1)
+
+A single un-commit can thus ascend several levels. Since both operations follow the node values, the search’s own estimates set the balance between depth and breadth, not a fixed schedule.
+
+IV-C
+ 
+Skeleton warm starts
+
+Because 
+ is hybrid, successors cannot be enumerated, and uninformed search wastes effort on infeasible or low-quality regions. Following prior work 
+[
+22
+]
+, we warm-start the search by attaching 
+ 
+skeletons
+ below the root: complete, unvalidated action sequences 
+ with 
+, which propose both the discrete and the continuous parameters of every step. 
+ProposeSkeletons
+ (line 
+15
+) can be any plan generator; in our implementation it is an LM.
+
+Skeleton guidance.
+ In the spirit of PUCT 
+[
+28
+, 
+31
+]
+, a bias on the UCT score favors children lying on a skeleton. When a skeleton action fails 
+, LEXIS repairs it locally by sampling new continuous parameters for the same discrete action, starting nearest the skeleton’s parameters. A valid repair inherits the rest of the skeleton without an LM call. The bias decays with visits, eventually dropping persistently failing skeletons.
+
+Warm starts during the search.
+ The initial skeletons are proposed before anything is executed and can trap the search in local optima. LEXIS therefore queries the skeleton proposer again during the search, passing the plans found so far as feedback and obtaining new skeletons from the current root 
+. We call such a warm start a 
+query round
+. Because un-commits already flag local optima (
+eq.
+ 
+1
+), a query round runs when, after an un-commit, UCT selection at 
+ would open a new branch (
+NewBranch
+).
+
+IV-D
+ 
+Guidance from the implicit oracle
+
+LEXIS seeks plans that are not only feasible but of high implicit quality. Since calls to 
+ are expensive, we batch them with the calls to the skeleton proposer: at the start, 
+ predicts a score for each unvalidated skeleton, and in every query round it also rates the plans found since the last one, in a 
+rating round
+. In our implementation the proposer and 
+ are the same LM and each batch is a single call; with separate components, the two could instead be called in parallel.
+
+Surrogate.
+ Between these calls, the search should still be directed toward high-quality regions. We exploit the fact that in continuous spaces most found plans are small perturbations of one another: given a measure of similarity between plans, a surrogate 
+ can estimate the score of an unrated plan from the scored plans it resembles. We call these scored plans 
+anchors
+. Pre-execution skeleton predictions are treated as noisy anchors, whereas rated found plans are low-noise anchors. In our implementation, 
+ is a Gaussian process (GP) 
+[
+27
+]
+ over a plan’s continuous parameters; it is fit offline on plans from earlier runs on tasks disjoint from the evaluation tasks, and updated online with new anchors (
+AddAnchors
+). Between calls to 
+, 
+ supplies the score 
+ for every newly found plan—its estimate plus an uncertainty term.
+
+Returned plan.
+ LEXIS sets aside the last 
+ of its budget 
+ as a rating budget. In it, 
+ rates every plan still unrated, with no cap on their number, and LEXIS returns the best (lines 
+12
+–
+13
+).
+
+V 
+Experiments
+
+We organize evaluation around two families of hypotheses:
+
+H1
+
+LEXIS achieves a better trade-off between task success and LM cost
+ than planners that query the LM at every failed action or only before the search, owing to re-rooting and to skeletons proposed during the search.
+
+H2
+
+The implicit oracle optimizes over things that no single closed-form check represents
+, weighing several measures of quality, including ones the prompt never names, with no formula that balances them.
+
+Planner
+
+Search
+
+LM calls
+
+Feedback
+
+Skeleton-Rollout
+
+no
+
+at start only
+
+no
+
+iPack
+†
+ 
+[
+3
+]
+
+no
+
+at start only
+
+no
+
+Anytime STaLM
+†
+ 
+[
+22
+]
+
+yes
+
+at start only
+
+no
+
+BloxNet
+‡
+ 
+[
+12
+]
+
+no
+
+once per design
+
+per design
+
+Anytime-DFS
+†
+
+yes
+
+every failed action
+
+yes
+
+Anytime-MHA
+†
+
+yes
+
+every failed action
+
+yes
+
+Table I: 
+Planners compared with LEXIS.
+ 
+†
+ Grocery only. 
+‡
+ Blocks only.
+
+(g) Block building
+
+BloxNet
+
+LEXIS
+
+Tasks built 
+
+7/7
+
+6/7
+
+LM calls 
+
+503
+
+46
+
+LM cost 
+
+$20.29
+
+$4.91
+
+Avg. rating 
+
+3.5
+
+3.2
+
+(h) Re-rooting
+
+Variant
+
+10 items
+
+5 items
+
+LEXIS w/o re-rooting
+
+47/99
+
+87/98
+
+LEXIS commit-only
+
+47/99
+
+63/98
+
+LEXIS
+
+55/99
+
+79/98
+
+(i) Quality of the returned packing
+
+10 items
+
+5 items
+
+LEXIS
+
+LEXIS-C
+
+LEXIS
+
+LEXIS-C
+
+Shaken 
+
+1.82
+
+1.93
+
+0.64
+
+0.59
+
+Height 
+
+42.0
+
+47.5
+
+47.0
+
+57.6
+
+(j) What the LM reasons about
+
+Factor
+
+%
+
+Factor
+
+%
+
+Height over rim
+∗
+
+47
+
+Crushing, damage
+
+24
+
+Upright or tilted
+
+39
+
+Neatness
+∗
+
+16
+
+Stability in transit
+∗
+
+35
+
+Other
+
+6
+
+Weight order
+
+31
+
+Plans rated
+
+2,852
+
+Fig. 3: 
+Results on grocery packing and block building.
+ (a, b) Fraction of problems with valid plans found vs. planning time. (c, d) Success rate vs. % of time spent on LM calls; bars are 95% intervals. Problems whose initial LM response was invalid are dropped. (e, f) Representative examples from the block building domain, showing the value added by intermediate LM calls. (g) Block building, LEXIS against BloxNet: totals over seven tasks; rating over shared successes. (h) Re-rooting: grocery problems solved by each variant, at each size. (i) Quality of the returned grocery packing on shared successes along three metrics (height in mm): LEXIS against LEXIS-C. (j) What the LM reasons about when it rates a packing. 
+∗
+: factors that the rating prompt never names; the others are touched on by its scale or examples. Other: “use of space”, “leaks or hygiene”, and “grouping”, pooled.
+
+V-A
+ 
+Domains
+
+We evaluate our planner on two tabletop manipulation domains in simulation: grocery packing and block building. Both instantiate the formulation of 
+Sec.
+ 
+III
+ in the same way. A world state is the pose of each of the 
+ objects, 
+. The action type 
+ is a single skill, 
+PickPlace
+; its discrete parameters 
+ are the object and its orientation, and its continuous parameters 
+ are the placement position. 
+ is the physics simulator together with a motion planner: an action is infeasible when no grasp or collision-free motion exists, or when the object does not come to rest where it was placed. The goal 
+ holds when every object is placed: in the box for grocery packing, and in the build area for block building. The explicit oracle 
+ is 
+, implemented here with ManiSkill3 
+[
+32
+]
+ for physics simulation. The implicit oracle 
+ is Claude Opus 5.5, which scores a complete plan from 0 to 1 in grocery packing and from 1 to 5 in block building.
+
+V-B
+ 
+Planners compared
+
+Table
+ 
+I
+ lists the planners. All use the same motion planner, the same skill and a budget of 900 s of planning per problem, except BloxNet, which runs to completion. The LM is Claude Opus 5.5 in every planner, for skeletons, repairs and ratings alike. On grocery packing, all except iPack start from the same cached LM skeletons, three per problem, so the calls that produce them are not counted for any planner; LEXIS asks for three more per query round. On block building, LEXIS starts from ten skeletons and asks for ten more per round.
+
+Skeleton-Rollout
+ executes the skeletons open-loop, one after another, and returns the first that is valid. 
+iPack
+ 
+[
+3
+]
+ uses no skeletons: an LM judges which items may rest on which, a mixed-integer program finds a layout that respects those judgments, and the layout is executed open-loop. 
+Anytime STaLM
+ is STaLM 
+[
+22
+]
+ modified to keep searching after its first valid plan and to return its best plan at the deadline.
+
+Anytime-DFS
+ follows one skeleton depth-first; when an action fails, it asks the LM for a repaired next action, and it restarts after each plan found, until the timeout. 
+Anytime-MHA
+ (Multi-Heuristic A*) treats the skeletons as arms of a bandit and uses Dynamic Thompson Sampling 
+[
+25
+]
+ to expand the most promising one; it repairs failed actions like Anytime-DFS.
+
+V-C
+ 
+H1: Task success against LM cost
+
+Fig.
+ 
+3
+a–d and g compare LEXIS with the baselines on success and LM cost. We measure LM cost as the share of planning time spent waiting on LM calls in grocery packing, and as the number and price of LM calls in block building, where BloxNet has no time budget. On grocery packing, LEXIS solves the most problems at both problem sizes. On block building, its builds are of comparable quality to BloxNet’s, as rated by the same LM that serves as 
+, at a small fraction of the LM calls and cost (
+Fig.
+ 
+3
+g). On grocery packing, too, LEXIS spends a small fraction of the LM time, and so of the calls, of the most expensive planners (
+Fig.
+ 
+3
+c, d). We read this as a difference in what the LM is used for. Anytime-DFS and Anytime-MHA ask the LM to repair each failed action—a local fix—and spend much of their planning time waiting on it. LEXIS leaves local repair to the search, and calls the LM only to propose new plans in regions the search has not covered.
+
+V-C
+1 
+Re-rooting
+
+Protocol.
+ 
+Fig.
+ 
+3
+h compares three variants of LEXIS that differ only in their re-rooting strategy: (1) no re-rooting, (2) commit only, and (3) the full commit and un-commit procedure.
+
+Results.
+ 
+Fig.
+ 
+3
+h shows opposite effects at the two sizes. With 10 items, re-rooting raises success, but only when the search can un-commit. With 5 items the order reverses, and the fixed root solves the most. We read this as a trade-off between depth and breadth. On short horizons, committing gives up breadth for depth the search does not need, and confines it to a subtree that exhausts its options quickly. On longer horizons, committing concentrates the search deep enough to reach complete plans, and un-committing lets it back out of dead-end subtrees.
+
+V-C
+2 
+Adding skeletons during the search
+
+Protocol.
+ We perform a qualitative analysis of LEXIS’s performance on the “seesaw” and “duck” tasks, and evaluate the progression of plan scores over the course of the search.
+
+Results.
+ In both tasks the best build appears only after a query round and matches none of the start skeletons (
+Fig.
+ 
+3
+e, f). Additionally, we see that the start skeletons fail to capture adequate semantic information, requiring mid-search feedback. Over all block tasks, the returned build comes from a skeleton proposed during the search on 3/6 of the tasks LEXIS builds; on the others, a start skeleton already gives the best build.
+
+V-D
+ 
+H2: What the implicit oracle optimizes
+
+Protocol.
+ We ask whether 
+ scores plans along axes that no single formula captures. In block building this holds by construction: whether a build resembles its target cannot be checked programmatically, and many different builds can satisfy it, so only 
+ can supply the signal behind 
+Fig.
+ 
+3
+e–g. In grocery packing, we compare LEXIS with LEXIS-C, which replaces the LM’s rating with the survey score 
+ of iPack 
+[
+3
+]
+. This 
+ score penalizes plans that stack items in an order humans do not prefer, based on a survey of human preferences. We also compare on held-out aspects of 
+, which neither the planners nor 
+ are told about (
+Fig.
+ 
+3
+i): a shake test, which moves the box and counts the items it displaces, and the height of the highest item above the rim of the box. Finally, we code the reasons the LM gives with each rating by keyword, for the factors they name (
+Fig.
+ 
+3
+j). The rating prompt gives a scale and four example judgments, and no rule.
+
+Results.
+ These experiments indicate that the LM weighs more than one factor when it rates a plan, including factors its prompt never names, and that it trades these factors off without being given a fixed rule. The stated reasons agree with the returned packings: height above the rim is the factor the LM names most often, and it is where the packings of LEXIS differ from those of LEXIS-C (
+Fig.
+ 
+3
+i, j).
+
+References
+
+[1]
+
+M. Aghzal 
+et al.
+ (2025)
+
+A survey on large language models for automated planning
+.
+
+Note: 
+arXiv:2502.12435
+
+External Links: 
+2502.12435
+
+Cited by: 
+§II-A
+.
+
+[2]
+
+S. Bian 
+et al.
+ (2026)
+
+Large language model-based task planning for service robots: a review
+.
+
+Biomimetic Intelligence and Robotics
+ 
+6
+, 
+pp. 100274
+.
+
+Cited by: 
+§II-A
+.
+
+[3]
+
+Y. Blei 
+et al.
+ (2025)
+
+iPack: intuitive bin packing with large language models
+.
+
+Note: 
+arXiv:2503.08445
+
+External Links: 
+2503.08445
+
+Cited by: 
+§II-C
+,
+
+§V-B
+,
+
+§V-D
+,
+
+Table I
+.
+
+[4]
+
+C. B. Browne 
+et al.
+ (2012)
+
+A survey of Monte Carlo tree search methods
+.
+
+IEEE Transactions on Computational Intelligence and AI in Games
+ 
+4
+, 
+pp. 1–43
+.
+
+Cited by: 
+§IV-B
+.
+
+[5]
+
+P. F. Christiano 
+et al.
+ (2017)
+
+Deep reinforcement learning from human preferences
+.
+
+In 
+NeurIPS
+,
+
+Cited by: 
+§I
+.
+
+[6]
+
+A. B. Corrêa 
+et al.
+ (2025)
+
+Classical planning with LLM-generated heuristics: challenging the state of the art with Python code
+.
+
+In 
+NeurIPS
+,
+
+Cited by: 
+§I
+,
+
+§II-B
+.
+
+[7]
+
+A. B. Corrêa 
+et al.
+ (2026)
+
+Frontier large language models rival state-of-the-art planners
+.
+
+Note: 
+arXiv:2511.09378
+
+External Links: 
+2511.09378
+
+Cited by: 
+§II-A
+.
+
+[8]
+
+A. Couëtoux 
+et al.
+ (2011)
+
+Continuous upper confidence trees
+.
+
+In 
+LION
+,
+
+Cited by: 
+§IV-A
+.
+
+[9]
+
+R. Coulom
+ (2006)
+
+Efficient selectivity and backup operators in Monte-Carlo tree search
+.
+
+In 
+International Conference on Computers and Games
+,
+
+pp. 72–83
+.
+
+Cited by: 
+§IV
+.
+
+[10]
+
+Y. Ding 
+et al.
+ (2023)
+
+Task and motion planning with large language models for object rearrangement
+.
+
+In 
+IROS
+,
+
+Cited by: 
+§II-C
+.
+
+[11]
+
+A. E. Gerevini 
+et al.
+ (2009)
+
+Deterministic planning in the fifth international planning competition: PDDL3 and experimental evaluation of the planners
+.
+
+Artificial Intelligence
+ 
+173
+, 
+pp. 619–668
+.
+
+Cited by: 
+§II-C
+.
+
+[12]
+
+A. Goldberg 
+et al.
+ (2025)
+
+Blox-Net: generative design-for-robot-assembly using VLM supervision, physics simulation, and a robot with reset
+.
+
+In 
+ICRA
+,
+
+Cited by: 
+§I
+,
+
+§II-C
+,
+
+Table I
+.
+
+[13]
+
+T. Gu 
+et al.
+ (2022)
+
+When to commit to an action in online planning and search
+.
+
+In 
+SoCS
+,
+
+Cited by: 
+§IV-B
+.
+
+[14]
+
+S. Hao 
+et al.
+ (2023)
+
+Reasoning with language model is planning with world model
+.
+
+In 
+EMNLP
+,
+
+Cited by: 
+§I
+,
+
+§II-B
+.
+
+[15]
+
+C. Huang and L. Zhang
+ (2025)
+
+On the limit of language models as planning formalizers
+.
+
+In 
+ACL
+,
+
+Cited by: 
+§II-B
+.
+
+[16]
+
+W. Huang 
+et al.
+ (2022)
+
+Language models as zero-shot planners: extracting actionable knowledge for embodied agents
+.
+
+In 
+ICML
+,
+
+Cited by: 
+§II-A
+.
+
+[17]
+
+S. Kambhampati 
+et al.
+ (2024)
+
+Position: LLMs can’t plan, but can help planning in LLM-Modulo frameworks
+.
+
+In 
+ICML
+,
+
+Cited by: 
+§II-A
+.
+
+[18]
+
+M. Katz 
+et al.
+ (2024)
+
+Thought of search: planning with language models through the lens of efficiency
+.
+
+In 
+NeurIPS
+,
+
+Cited by: 
+§II-A
+,
+
+§II-B
+.
+
+[19]
+
+L. Kocsis and C. Szepesvári
+ (2006)
+
+Bandit based Monte-Carlo planning
+.
+
+In 
+ECML
+,
+
+Cited by: 
+§IV-A
+.
+
+[20]
+
+R. E. Korf
+ (1990)
+
+Real-time heuristic search
+.
+
+Artificial Intelligence
+ 
+42
+, 
+pp. 189–211
+.
+
+Cited by: 
+§IV-B
+,
+
+§IV-B
+.
+
+[21]
+
+M. Kwon and Y. J. Kim
+ (2026)
+
+Kinodynamic task and motion planning using VLM-guided and interleaved sampling
+.
+
+In 
+ICRA
+,
+
+Cited by: 
+§II-B
+.
+
+[22]
+
+D. Lee 
+et al.
+ (2025)
+
+Prime the search: using large language models for guiding geometric task and motion planning by warm-starting tree search
+.
+
+International Journal of Robotics Research
+.
+
+Cited by: 
+§I
+,
+
+§II-B
+,
+
+§IV-C
+,
+
+§V-B
+,
+
+Table I
+.
+
+[23]
+
+J. Liang 
+et al.
+ (2023)
+
+Code as policies: language model programs for embodied control
+.
+
+In 
+ICRA
+,
+
+Cited by: 
+§II-A
+.
+
+[24]
+
+B. Liu 
+et al.
+ (2023)
+
+LLM+P: empowering large language models with optimal planning proficiency
+.
+
+Note: 
+arXiv:2304.11477
+
+External Links: 
+2304.11477
+
+Cited by: 
+§II-A
+.
+
+[25]
+
+M. Phillips 
+et al.
+ (2015)
+
+Efficient search with an ensemble of heuristics
+.
+
+In 
+IJCAI
+,
+
+pp. 784–791
+.
+
+Cited by: 
+§V-B
+.
+
+[26]
+
+T. Qin 
+et al.
+ (2025)
+
+COMPASS: benchmarking constrained optimization in LLM agents
+.
+
+Note: 
+arXiv:2510.07043
+
+Cited by: 
+§II-C
+.
+
+[27]
+
+C. E. Rasmussen and C. K. I. Williams
+ (2006)
+
+Gaussian processes for machine learning
+.
+
+ 
+MIT Press
+.
+
+Cited by: 
+§IV-D
+.
+
+[28]
+
+C. D. Rosin
+ (2011)
+
+Multi-armed bandits with episode context
+.
+
+Annals of Mathematics and Artificial Intelligence
+ 
+61
+, 
+pp. 203–230
+.
+
+Cited by: 
+§IV-C
+.
+
+[29]
+
+D. Sadigh 
+et al.
+ (2017)
+
+Active preference-based learning of reward functions
+.
+
+In 
+RSS
+,
+
+Cited by: 
+§I
+.
+
+[30]
+
+P. Shojaee 
+et al.
+ (2025)
+
+The illusion of thinking: understanding the strengths and limitations of reasoning models via the lens of problem complexity
+.
+
+In 
+NeurIPS
+,
+
+Cited by: 
+§II-A
+.
+
+[31]
+
+D. Silver 
+et al.
+ (2017)
+
+Mastering the game of Go without human knowledge
+.
+
+Nature
+ 
+550
+, 
+pp. 354–359
+.
+
+Cited by: 
+§IV-C
+.
+
+[32]
+
+S. Tao 
+et al.
+ (2025)
+
+ManiSkill3: GPU parallelized robotics simulation and rendering for generalizable embodied AI
+.
+
+In 
+RSS
+,
+
+Cited by: 
+§V-A
+.
+
+[33]
+
+H. Wang 
+et al.
+ (2024)
+
+APRICOT: active preference learning and constraint-aware task planning with LLMs
+.
+
+In 
+CoRL
+,
+
+Cited by: 
+§I
+,
+
+§II-C
+.
+
+[34]
+
+S. Wang 
+et al.
+ (2024)
+
+LLM
+: large language model-based task and motion planning with motion failure reasoning
+.
+
+In 
+IROS
+,
+
+Cited by: 
+§I
+,
+
+§II-B
+.
+
+[35]
+
+J. Xie 
+et al.
+ (2024)
+
+TravelPlanner: a benchmark for real-world planning with language agents
+.
+
+In 
+ICML
+,
+
+Cited by: 
+§II-C
+.
+
+[36]
+
+S. Yao 
+et al.
+ (2023)
+
+ReAct: synergizing reasoning and acting in language models
+.
+
+In 
+ICLR
+,
+
+Cited by: 
+§II-A
+.
+
+[37]
+
+S. Yao 
+et al.
+ (2023)
+
+Tree of thoughts: deliberate problem solving with large language models
+.
+
+In 
+NeurIPS
+,
+
+Cited by: 
+§II-B
+.
+
+[38]
+
+Z. Zhao 
+et al.
+ (2023)
+
+Large language models as commonsense knowledge for large-scale task planning
+.
+
+In 
+NeurIPS
+,
+
+Cited by: 
+§I
+,
+
+§II-B
+.
+
+[39]
+
+A. Zhou 
+et al.
+ (2024)
+
+Language agent tree search unifies reasoning, acting, and planning in language models
+.
+
+In 
+ICML
+,
+
+Cited by: 
+§II-B
+.
+

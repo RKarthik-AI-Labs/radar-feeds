@@ -1,0 +1,3000 @@
+Guiding ML Research Agents through Effect Prediction and Observation
+https://arxiv.org/abs/2612.30312
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+EffectPreconception:
+
+Guiding ML Research Agents through
+
+Effect Prediction and Observation
+
+Han Guo
+
+  
+
+Peijia Qin
+
+  
+
+Ruiyi Zhang
+
+  
+
+Pengtao Xie
+
+Affiliation: 
+UC San Diego
+
+Abstract
+
+Autonomous machine-learning research agents optimize models through iterative code modifications, relying on scalar validation scores to guide exploration. A validation score reveals whether performance changed, but not whether the edit achieved its intended effect, leaving agents unable to separate flawed ideas from uncalibrated implementations. We introduce EffectPreconception, a framework that separates the predicted effect of an edit from its performance outcome. Before execution, the agent states an explicit, testable prediction about the observable behavior the edit should induce. When domain decompositions or accumulated observations support it, an outcome relation maps this predicted effect to an expected change in validation score. After execution, EffectPreconception checks the measured effect against the prediction and records the result in a persistent evidence ledger that informs every subsequent proposal, including evidence from discarded candidates. We evaluate EffectPreconception on Autoresearch, MLE-bench Lite, and PostTrainBench. On Autoresearch, it reduces mean best validation bits per byte from 0.9501 to 0.9404 across three runs with Sonnet 5. Applied to MLEvolve, it increases the mean gold-medal rate on MLE-bench Lite from 56.1% to 65.2% with Opus 5. These results demonstrate that evaluating targeted structural effects alongside validation performance provides substantially better guidance for autonomous research agents than score-only feedback or direct score prediction.
+
+Figure 1: 
+Guiding research with testable effect predictions.
+ Greedy search judges edits by validation score, potentially discarding promising ideas without checking their intended effects. EffectPreconception tests effect predictions against measurements and preserves evidence from retained and discarded candidates to guide subsequent proposals. The right panels show mean best validation BPB over three Autoresearch runs using Sonnet 5, mean gold-medal rate over three MLE-bench Lite runs, and mean AIME 2025 score across four PostTrainBench models.
+
+1 
+Introduction
+
+Autonomous machine learning (ML) research agents conduct research through successive code changes and experiments, using validation scores to compare candidate models and guide further development 
+(
+Huang et al., 2024
+; 
+Jiang et al., 2025
+; 
+Nam et al., 2025
+)
+. To guide subsequent proposals, agents can use verbal reflection and textual feedback 
+(
+Shinn et al., 2023
+; 
+Yuksekgonul et al., 2025
+; 
+Agrawal et al., 2026
+)
+, while persistent memory carries lessons from successful and failed attempts into later tasks 
+(
+Ouyang et al., 2026
+)
+. Agents can also draw on past experience to estimate objective values or compare expected performance when choosing which candidates to execute 
+(
+Liu et al., 2024
+; 
+Zheng et al., 2026
+)
+. Once a selected edit has run, its validation score shows whether performance improved, but leaves open whether the edit changed the model or training process as intended. An edit may fail to improve performance because it did not produce the intended effect, or because the effect occurred but did not help. This distinction matters for the next proposal, since revising how an idea is implemented and reconsidering its expected benefit lead to different follow-up experiments.
+
+To make this distinction concrete, we define an edit’s effect as a measurable change in the model or training process, assessed through a specified observable and comparison reference. Consider an edit that introduces learnable gates to attention-head outputs 
+(
+Qiu et al., 2025
+)
+ to suppress unhelpful contributions. A worse validation score leaves open whether the gates remained near neutral values or changed the outputs without improving performance. In one recorded experiment, measurements showed suppression in the final layer alongside amplification in earlier layers. Given the candidate and these measurements, a revision agent constrained the gates to attenuation only, recovering the lost performance and improving on the ungated parent (Appendix 
+E.1
+). The discarded candidate thus provided evidence for refining the gating design that its validation score alone did not supply.
+
+We introduce EffectPreconception to make this connection between an edit’s expected effect, its measured behavior, and subsequent proposals part of the research cycle (Figure 
+1
+). The framework expresses a preconception, an expectation about an edit’s effect formed before execution, as a testable effect prediction. Before the experiment runs, it records the expected change or pattern and how it will be measured 
+(
+Nosek et al., 2018
+)
+. When a known decomposition or prior observations support it, an outcome relation connects the predicted effect to an expected change in validation performance. After execution, reconciliation assesses the effect prediction against the measured effect without using the proposing agent’s rationale or final validation score, and evaluates any supported performance estimate separately. This keeps the effect prediction assessable even when no outcome relation is available. An evidence ledger then preserves the prediction, measurements, and assessments alongside the observed performance outcome and any supported outcome relation. By returning this evidence to the agent before subsequent proposals, the framework allows both retained and discarded candidates to inform further research.
+
+We test whether this additional evidence improves iterative search on language-model training optimization with Autoresearch 
+(
+Karpathy, 2026
+)
+, ML engineering tasks on MLE-bench Lite 
+(
+Chan et al., 2025
+)
+ using MLEvolve 
+(
+Du et al., 2026
+)
+, and language-model post-training on PostTrainBench 
+(
+Rank et al., 2026
+)
+. With Sonnet 5 and a 1,200-second training budget per node, EffectPreconception reaches a mean best validation score of 0.9404 bits per byte (BPB) after 100 nodes, compared with 0.9501 for Autoresearch across three runs. On MLE-bench Lite, it raises MLEvolve’s mean gold-medal rate from 56.1% to 65.2% with Opus 5 across three runs. To examine the role of predictions within this feedback, our Autoresearch ablation compares the full framework with a version that retains measured history and outcome relations but omits effect predictions. The full framework achieves better search performance, supporting the value of checking prior expectations against experimental observations.
+
+We make the following contributions.
+
+•
+
+We formulate experimental feedback around an edit’s intended effect and its expected performance benefit. Checking these separately distinguishes an edit that did not behave as intended from one that behaved as intended but failed to improve performance, providing different grounds for the next proposal.
+
+•
+
+We introduce EffectPreconception, a framework that turns these expectations into testable predictions for ML research agents. It compares predicted effects with measured effects and, when supported by prior evidence, uses outcome relations to assess the expected change in validation performance. An evidence ledger carries these findings from both retained and discarded candidates into subsequent proposals.
+
+•
+
+We demonstrate that EffectPreconception helps agents discover better models and solutions across Autoresearch, MLE-bench Lite, and PostTrainBench. Autoresearch ablations further show that explicitly predicting effects and checking them against observations improves search beyond retaining measured history and outcome relations alone.
+
+2 
+Related Work
+
+Autonomous machine-learning research agents.
+
+Autonomous ML research agents improve code through repeated experiments, as evaluated by MLAgentBench and MLE-bench 
+(
+Huang et al., 2024
+; 
+Chan et al., 2025
+)
+. The AI Scientist systems extend this process to idea generation and scientific reporting 
+(
+Lu et al., 2026
+; 
+Yamada et al., 2025
+)
+. AIDE, AIRA, MLE-STAR, and MLEvolve organize exploration through search, targeted refinement, and accumulated experience 
+(
+Jiang et al., 2025
+; 
+Toledo et al., 2025
+; 
+Nam et al., 2025
+; 
+Du et al., 2026
+)
+. Autoresearch applies this workflow under fixed training budgets 
+(
+Karpathy, 2026
+)
+. TextGrad, GEPA, and ReasoningBank use textual feedback, reflection, or stored experience to guide subsequent improvements 
+(
+Yuksekgonul et al., 2025
+; 
+Agrawal et al., 2026
+; 
+Ouyang et al., 2026
+)
+. Our focus is the evidence returned to the agent after each experiment.
+
+Prediction-guided experiment selection.
+
+World models guide decisions by predicting the consequences of actions 
+(
+Hafner et al., 2025
+)
+; DSWorld brings this idea to data-science workflows through transition prediction 
+(
+Yang et al., 2026
+)
+. Related predictive approaches estimate resource costs or model performance from code and configurations, as in Regression Language Models for Code and LLM-PP 
+(
+Akhauri et al., 2026
+; 
+Jawahar et al., 2024
+)
+. For adaptive experiment selection, Sara combines an LLM agent with a statistical optimization backend 
+(
+Brunzema et al., 2026
+)
+. LLAMBO uses LLM surrogates to estimate objective values and uncertainty for Bayesian optimization 
+(
+Liu et al., 2024
+)
+. FOREAGENT selects candidate programs through pairwise performance predictions conditioned on code and a dataset report 
+(
+Zheng et al., 2026
+)
+. Belief-Calibrated Optimization (BCO) records behavioral and aggregate expectations before scaffold edits, checks them against execution, and updates persistent beliefs 
+(
+Chen et al., 2026
+)
+. EffectPreconception makes the measurement definition an explicit part of the prediction before execution and assesses the measured effect separately from its performance consequence. This allows subsequent proposals to use evidence about whether the intended effect occurred, including when the candidate does not improve validation performance.
+
+3 
+Method
+
+3.1 
+Overview
+
+EffectPreconception expresses an agent’s preconception as a testable effect prediction and carries the resulting evidence into subsequent proposals (Figure 
+2
+). After execution, reconciliation checks the prediction against recorded measurements without using the proposer’s rationale or final score, while assessing any performance prediction separately. An evidence ledger preserves these assessments for retained and discarded candidates, leaving parent selection, candidate retention, and final selection to the base policy. The complete procedure is given in Algorithm 
+1
+ (Appendix 
+A.2
+).
+
+Figure 2: 
+Overview of EffectPreconception.
+ Before execution, the agent records an effect prediction alongside auxiliary predictions of performance and resource use (left), with a supported outcome relation mapping the predicted effect to an expected performance change when available. Execution then supplies measurements (middle) for reconciliation to assess the effect prediction independently of the performance outcome. The evidence ledger preserves this assessment alongside the observed performance change to inform the next proposal (right).
+
+Let 
+ denote the candidate program or pipeline produced at iteration 
+ and 
+ its previously evaluated parent. For each candidate 
+, let 
+ denote its recorded measurements and 
+ its evaluation score. The agent searches under a fixed research budget, with scores oriented so that higher values indicate better performance. We define the performance change relative to the parent as 
+. Let 
+ denote the evidence ledger available before iteration 
+. The agent’s proposal context 
+ combines the parent, experiment history, and a summary of this ledger. The prediction record 
+ for the proposed edit contains registered or free-form effect predictions alongside any supported outcome relations and the performance changes they predict.
+
+Figure 3: 
+Evidence ledger and ledger summary.
+ The schematic ledger links predictions, observations, and assessments for retained and discarded candidates. The summary combines recent records with per-observable statistics for subsequent proposals.
+
+3.2 
+Effect predictions and outcome relations
+
+EffectPreconception supports registered effect cards and free-form predictions to describe the measurable changes or patterns expected from an edit. For registered cards, the task implementation specifies observable quantities and measurement rules, including comparison references, units, measurement resolutions, and inputs or observation intervals. Given the edit, its rationale, and the parent context, the agent can specify one or more registered effect cards, each predicting how a selected observable will change relative to the parent. For a registered effect card in 
+, we write it as
+
+(1)
+
+where 
+ identifies the observable quantity and 
+ denotes the predicted direction, corresponding to a decrease, no discernible change, or an increase, respectively. The optional magnitude 
+ is nonnegative when supplied; otherwise, the card specifies only the predicted direction.
+
+Free-form predictions let the agent define the observable and expected pattern for a particular edit. A separate prediction call receives the edit and its rationale, then specifies a measurement-only probe and the pattern expected in its output. The probe collects measurements without modifying the candidate, supporting comparisons with the parent or patterns within a run, such as deviations from neutral values or differences across layers or training phases. To make the prediction specific to the edit, the predictor is asked to choose a measurement that would differ if the intended effect did not occur. Auxiliary predictions and any framework-supplied magnitudes are recorded separately from the agent’s effect prediction, with their construction and task-specific measurement rules detailed in Appendix 
+A
+.
+
+Let 
+ denote an outcome relation that maps a predicted or measured effect to an expected performance change. The framework constructs this relation from a known decomposition or fits it to earlier pairs of observed effects and performance changes measured under a common protocol, using the parent context where required. The relation can be used with either prediction form when its input, unit, measurement, and history requirements are met, and is fixed before execution. For a prediction with a supported outcome relation, let 
+ denote the predicted effect expressed in the relation’s input unit. For a registered card with a usable magnitude, this is the signed magnitude 
+, after any required unit conversion. The corresponding expected performance change is
+
+(2)
+
+When no supported outcome relation is available, the framework still compares the predicted effect with the measured effect and records the assessment for subsequent proposals, but does not estimate a score change from that effect.
+
+3.3 
+Reconciling predictions with observations
+
+A better score does not establish that an edit produced its predicted effect, so reconciliation assesses the effect prediction using recorded measurements alone. For a registered card, a mechanical check computes the observed effect, denoted by 
+, from the parent and candidate measurements 
+ and 
+ using the card’s measurement rule. Applying the measurement resolution, the check returns held if the observed direction agrees with 
+, or refuted otherwise, and records magnitude agreement separately. For free-form predictions, a separate call uses LLM-based assessment 
+(
+Zheng et al., 2023
+)
+ to compare the expected pattern with probe outputs without seeing the edit’s rationale or final score. We denote the resulting effect assessments for the prediction record 
+ by 
+. Unavailable or invalid measurements receive a not observable assessment, distinguishing missing evidence from an observed absence of change.
+
+Performance predictions are assessed separately by comparing the expected change 
+ with the observed change 
+. To examine how the effect prediction contributes to this error, reconciliation substitutes the observed effect 
+ into the same fixed outcome relation. This substitution requires both predicted and observed effects to satisfy the relation’s input requirements, including its declared unit. The resulting estimate 
+ gives the performance change expected from the measured effect, allowing the signed prediction error to be decomposed as
+
+(3)
+
+The first term measures how much the performance estimate changes when the predicted effect is replaced by the observed effect, while the second is the error remaining after this replacement. Both terms describe prediction error in performance units and supplement the direct assessment of the effect prediction.
+
+Keeping these checks separate gives the agent evidence about which expectation to revisit. A refuted effect prediction directs attention to a mismatch between expected and measured behavior, while the magnitude assessment identifies overestimated or underestimated changes. When the effect occurs as predicted but performance worsens, the agent can instead reconsider the effect’s expected benefit. These situations can produce the same score yet suggest different follow-up investigations, a distinction that a direct performance prediction alone cannot provide (Appendix 
+A.3
+).
+
+Table 1: 
+Autoresearch results.
+ Best retained validation bits per byte (BPB, lower is better), with 1,200 s per training attempt. Each experiment is run independently three times. Node 1 evaluates the first configuration proposed by each method. Recovery is computed within each run as node-1 BPB minus the best retained BPB at node 100 (higher is better). Bold marks the best mean for each backbone, including ties. Only EffectPreconception and ScorePred use the scripted design sweep.
+
+Method
+
+Base LLM
+
+Node 20
+
+Node 40
+
+Node 60
+
+Node 80
+
+Node 100
+
+Recovery 
+
+Autoresearch
+
+Sonnet 5
+
+0.9689 
+ 0.0005
+
+0.9673 
+ 0.0011
+
+0.9510 
+ 0.0017
+
+0.9505 
+ 0.0020
+
+0.9501 
+ 0.0013
+
+0.0250 
+ 0.0076
+
+ScorePred
+
+0.9499 
+ 0.0024
+
+0.9489 
+ 0.0016
+
+0.9484 
+ 0.0019
+
+0.9480 
+ 0.0013
+
+0.9480 
+ 0.0013
+
+0.0314 
+ 0.0013
+
+LLAMBO
+
+0.9560 
+ 0.0035
+
+0.9557 
+ 0.0034
+
+0.9532 
+ 0.0043
+
+0.9518 
+ 0.0040
+
+0.9503 
+ 0.0040
+
+0.0245 
+ 0.0050
+
+FOREAGENT
+
+0.9507 
+ 0.0040
+
+0.9503 
+ 0.0039
+
+0.9492 
+ 0.0029
+
+0.9477 
+ 0.0025
+
+0.9456 
+ 0.0028
+
+0.0339 
+ 0.0109
+
+BCO
+
+0.9723 
+ 0.0022
+
+0.9616 
+ 0.0021
+
+0.9591 
+ 0.0018
+
+0.9568 
+ 0.0016
+
+0.9539 
+ 0.0028
+
+0.0270 
+ 0.0046
+
+EffectPreconception
+
+0.9478
+ 
+ 0.0009
+
+0.9429
+ 
+ 0.0019
+
+0.9408
+ 
+ 0.0017
+
+0.9406
+ 
+ 0.0020
+
+0.9404
+ 
+ 0.0024
+
+0.0414
+ 
+ 0.0060
+
+Autoresearch
+
+Opus 5
+
+0.9622 
+ 0.0031
+
+0.9575 
+ 0.0022
+
+0.9514 
+ 0.0026
+
+0.9496 
+ 0.0029
+
+0.9483 
+ 0.0007
+
+0.0293 
+ 0.0040
+
+ScorePred
+
+0.9499 
+ 0.0026
+
+0.9480 
+ 0.0016
+
+0.9469 
+ 0.0019
+
+0.9458 
+ 0.0010
+
+0.9450 
+ 0.0013
+
+0.0324 
+ 0.0055
+
+LLAMBO
+
+0.9520 
+ 0.0028
+
+0.9493 
+ 0.0026
+
+0.9480 
+ 0.0024
+
+0.9478 
+ 0.0026
+
+0.9462 
+ 0.0029
+
+0.0244 
+ 0.0059
+
+FOREAGENT
+
+0.9545 
+ 0.0003
+
+0.9510 
+ 0.0009
+
+0.9502 
+ 0.0007
+
+0.9487 
+ 0.0008
+
+0.9486 
+ 0.0009
+
+0.0228 
+ 0.0032
+
+BCO
+
+0.9570 
+ 0.0028
+
+0.9530 
+ 0.0040
+
+0.9489 
+ 0.0026
+
+0.9471 
+ 0.0042
+
+0.9452 
+ 0.0042
+
+0.0307 
+ 0.0036
+
+EffectPreconception
+
+0.9477
+ 
+ 0.0021
+
+0.9461
+ 
+ 0.0047
+
+0.9428
+ 
+ 0.0061
+
+0.9381
+ 
+ 0.0063
+
+0.9368
+ 
+ 0.0043
+
+0.0416
+ 
+ 0.0017
+
+3.4 
+Evidence for subsequent proposals
+
+The evidence ledger 
+ contains the records accumulated through iteration 
+, including assessed experiments whose candidates were discarded, so their evidence remains available to subsequent proposals. Each entry links the original effect prediction and its source to the parent and edit, preserving the measurements and effect assessment alongside the observed performance change and any outcome relation with its assessment.
+
+Before each proposal, the framework appends a ledger summary to the agent’s task, parent context, and experiment history (Figure 
+3
+). Recent records let the agent revisit individual predictions alongside their measured effects, assessments, and available performance estimates and outcomes. Statistics grouped by observable or edit family help identify recurring discrepancies, reporting how often predictions held and how predicted magnitudes compare with measurements. For supported outcome relations, the summary also reports the supporting history and errors from earlier predictions fixed before execution. The agent can thus use both recent examples and accumulated evidence when choosing its next edit and predicting its effect.
+
+Completed experiments also supply the history for refining future outcome relations. Valid parent–child pairs enter this history only after their predictions have been assessed, whether the candidate was retained or discarded. New observations can therefore refine future estimates while preserving the relation used for each earlier prediction and its assessment. Our Autoresearch implementation includes a scripted design sweep over model architecture and training settings (Appendix 
+A.4
+).
+
+4 
+Experiments
+
+4.1 
+Experimental Setup
+
+We evaluate EffectPreconception in three iterative ML research settings. 
+Autoresearch
+ 
+(
+Karpathy, 2026
+)
+ is both a research harness and a benchmark for editing the training code of a small language model trained from scratch on one A100 GPU. Each search allows 100 nodes with 1,200 seconds of training per candidate. We report best retained validation bits per byte (BPB, lower is better). 
+MLE-bench Lite
+ 
+(
+Chan et al., 2025
+)
+ covers 22 Kaggle ML engineering competitions. We run the MLEvolve harness 
+(
+Du et al., 2026
+)
+ for 12 hours per competition and run each experiment independently three times, reporting submission, above-median, and medal rates. 
+PostTrainBench
+ 
+(
+Rank et al., 2026
+)
+ evaluates language-model post-training across seven benchmarks and four pretrained models. Each search uses the Autoresearch harness for 25 experiments with 1,200 seconds of training per candidate. We report the best retained benchmark score on a 0–100 scale (higher is better). Detailed protocols are in Appendix 
+A
+.
+
+Baselines.
+
+We compare EffectPreconception with Autoresearch for language-model training and PostTrainBench, and with MLEvolve for MLE-bench Lite. We also include three prediction-based baselines on Autoresearch and MLE-bench Lite, plus BCO on Autoresearch.
+(1) 
+ScorePred
+ directly predicts an edit’s change in validation score and returns its directional prediction accuracy to subsequent proposals.
+(2) 
+LLAMBO
+ 
+(
+Liu et al., 2024
+)
+ is adapted to program edits, using LLM-based candidate generation and surrogate predictions to select an edit by expected improvement.
+(3) Our 
+FOREAGENT
+ 
+(
+Zheng et al., 2026
+)
+ adaptation uses candidate code and a data report to compare predicted performance between programs and select a candidate for execution.
+(4) 
+BCO
+ 
+(
+Chen et al., 2026
+)
+ is adapted to Autoresearch, recording behavioral and performance expectations before execution, checking them against experimental outcomes, and updating persistent beliefs to guide subsequent edits. Appendix 
+A
+ describes these adaptations.
+
+4.2 
+Autoresearch
+
+Table 
+1
+ details final search performance after 100 nodes across both LLM backbones. EffectPreconception consistently achieves the lowest mean validation BPB, reaching 0.9404 BPB with Sonnet 5 and 0.9368 BPB with Opus 5. These results represent significant reductions of 0.0097 and 0.0115 BPB over standard Autoresearch, respectively. Furthermore, EffectPreconception outperforms the strongest prediction-based baseline on each LLM backbone, achieving a 0.0052 BPB reduction over FOREAGENT on Sonnet 5 and a 0.0082 BPB reduction over ScorePred on Opus 5. All evaluations report three-run averages under identical node and per-node training budgets. We report auxiliary LLM computational costs and a single-GPU H100 baseline comparison in Appendix 
+D
+ and Appendix 
+C.2
+, respectively.
+
+EffectPreconception also achieves lower mean final BPB than BCO on both backbones in this comparison of complete configurations. Like BCO, it checks behavioral expectations against execution, allowing subsequent proposals to learn whether an edit behaved as intended. EffectPreconception further makes the measurement definition and separate effect assessment explicit parts of each experiment. For architectural changes, this tests whether the trained model uses the modified component as intended, providing specific evidence for further refinement.
+
+Beyond overall final performance, EffectPreconception demonstrates superior optimization dynamics across the entire search. To quantify total trajectory improvement, we define 
+recovery
+ as the initial-node validation BPB minus the best retained BPB at node 100 within a run. EffectPreconception achieves mean recovery scores of 0.0414 with Sonnet 5 and 0.0416 with Opus 5, exceeding all baseline methods on both LLM backbones. Crucially, this advantage manifests early in the search: with Sonnet 5, EffectPreconception reaches 0.9429 BPB at node 40, outperforming the final 100-node performance of every baseline before continuing its trajectory to node 100. Section 
+4.5
+ analyzes the contribution of explicit effect predictions to search performance.
+
+4.3 
+MLE-bench Lite
+
+As shown in Table 
+2
+, EffectPreconception substantially improves solution competitiveness across both LLM backbones under the same 12-hour search budget per competition. With DeepSeek V4 Flash, EffectPreconception increases the mean any-medal rate from 51.5% to 63.6% and the above-median rate from 74.2% to 83.3%. Across the 22 competitions, these gains correspond to approximately 2.7 additional medals and two additional above-median solutions per run.
+
+Table 2: 
+MLE-bench Lite results.
+ Percentages of the 22 competitions. We run each experiment independently three times with a 12-hour search budget per competition. AIDE and MLE-STAR results use a 24-hour budget 
+(
+Nam et al., 2025
+)
+ (Appendix 
+A.5
+). Submission Rate counts valid submissions, and Any medal is the sum of the mutually exclusive gold, silver, and bronze rates. Bold marks the highest mean within each comparison block, including ties.
+
+Method
+
+Base LLM
+
+Submission
+
+Rate 
+
+Above
+
+median 
+
+Any medal
+ 
+
+Medal breakdown
+
+Gold
+
+Silver
+
+Bronze
+
+AIDE
+
+GPT-4o
+
+65.7 ± 1.7
+
+29.9 ± 1.6
+
+18.6 ± 1.4
+
+9.3 ± 1.0
+
+5.8 ± 0.8
+
+3.4 ± 0.6
+
+AIDE
+
+o1-preview
+
+90.3 ± 1.6
+
+58.2 ± 2.6
+
+36.6 ± 2.6
+
+20.7 ± 2.2
+
+11.1 ± 1.7
+
+4.8 ± 1.1
+
+AIDE
+
+Gemini 2.0 Flash
+
+78.8 ± 5.0
+
+39.4 ± 6.0
+
+25.8 ± 5.4
+
+12.1 ± 4.0
+
+9.1 ± 3.5
+
+4.5 ± 2.6
+
+MLE-STAR
+
+Gemini 2.0 Flash
+
+95.5 ± 2.6
+
+63.6 ± 6.0
+
+43.9 ± 6.2
+
+30.3 ± 5.7
+
+4.5 ± 2.6
+
+9.1
+ ± 3.6
+
+MLE-STAR
+
+Gemini 2.5 Pro
+
+100.0
+ ± 0.0
+
+83.3
+ ± 4.6
+
+63.6
+ ± 6.0
+
+36.4
+ ± 6.0
+
+21.2
+ ± 5.1
+
+6.1 ± 3.0
+
+MLEvolve
+
+98.5 ± 2.6
+
+74.2 ± 5.2
+
+51.5 ± 2.6
+
+40.9 ± 4.5
+
+9.1 ± 4.5
+
+1.5 ± 2.6
+
+EffectPreconception
+
+DeepSeek V4 Flash
+
+100.0
+ ± 0.0
+
+83.3
+ ± 2.6
+
+63.6
+ ± 4.5
+
+43.9
+ ± 5.2
+
+12.1
+ ± 2.6
+
+7.6
+ ± 2.6
+
+MLEvolve
+
+100.0
+ ± 0.0
+
+87.9 ± 5.2
+
+77.3 ± 4.5
+
+56.1 ± 2.6
+
+10.6 ± 2.6
+
+10.6
+ ± 2.6
+
+ScorePred
+
+100.0
+ ± 0.0
+
+87.9 ± 6.9
+
+77.3 ± 9.1
+
+54.5 ± 4.5
+
+12.1
+ ± 6.9
+
+10.6
+ ± 2.6
+
+LLAMBO
+
+100.0
+ ± 0.0
+
+86.4 ± 4.5
+
+71.2 ± 5.2
+
+53.0 ± 2.6
+
+9.1 ± 0.0
+
+9.1 ± 4.5
+
+FOREAGENT
+
+100.0
+ ± 0.0
+
+87.9 ± 2.6
+
+75.8 ± 2.6
+
+57.6 ± 2.6
+
+10.6 ± 5.2
+
+7.6 ± 2.6
+
+EffectPreconception
+
+Claude Opus 5
+
+100.0
+ ± 0.0
+
+89.4
+ ± 2.6
+
+78.8
+ ± 5.2
+
+65.2
+ ± 5.2
+
+7.6 ± 5.2
+
+6.1 ± 5.2
+
+When evaluated with Claude Opus 5, where default MLEvolve already achieves medals in over 77% of competitions, EffectPreconception’s advantage concentrates at the competitive gold-medal threshold. EffectPreconception increases the mean gold-medal rate from 56.1% to 65.2%, while the overall any-medal rate rises modestly from 77.3% to 78.8%. This shift demonstrates EffectPreconception’s ability to consistently produce higher-quality, better final delivered solutions. Across independent runs, EffectPreconception consistently earns 13 to 15 gold medals compared to 12 to 13 for MLEvolve, with its lowest gold count matching the highest count among all tested Opus 5 baselines. The few remaining competitions where Opus 5 fails to earn medals consist of highly specialized benchmarks, such as 
+new-york-city-taxi-fare-prediction
+ (requiring extensive, domain-specific tabular feature engineering) and 
+text-normalization-challenge-russian-language
+ (demanding complex linguistic representations), where performance bottlenecking stems from specialized data priors rather than iterative code modification.
+
+Comparison against prediction-based baselines further confirms that predicting validation scores alone is insufficient for high-level search guidance. ScorePred, which provides feedback on predicted score direction accuracy, matches default MLEvolve’s 77.3% any-medal rate but achieves a lower gold-medal rate (54.5%). Pre-execution candidate filtering approaches also yield suboptimal performance. LLAMBO and FOREAGENT achieve 71.2% and 75.8% any-medal rates, respectively, with FOREAGENT reaching a 57.6% gold-medal rate. Because all Opus 5 baselines achieve a 100% valid submission rate, these performance gaps directly reflect the quality of candidate programs. EffectPreconception achieves the top performance across both any-medal (78.8%) and gold-medal (65.2%) rates, demonstrating that combining pre-execution effect predictions with post-execution diagnostic checks provides superior search trajectory guidance over raw metric history or direct score forecasting.
+
+4.4 
+PostTrainBench
+
+Table 
+3
+ summarizes PostTrainBench performance across seven benchmarks and four pretrained models. EffectPreconception improves the leaderboard’s weighted score on every model, increasing the average from 38.26 to 39.29. The average score also improves on each benchmark, indicating that the overall gain extends across multiple tasks. Across the 20 comparisons on the five benchmarks evaluated without an LLM judge, EffectPreconception achieves 14 higher scores, five ties, and one lower score than Autoresearch. GPQA Main improves on all four models, raising the average from 33.43 to 34.71, while AIME 2025 increases from 8.34 to 10.00 through gains on Qwen3-1.7B and SmolLM3-3B. Improvements also extend to the two benchmarks evaluated by an LLM judge, Arena-Hard Writing and HealthBench, although neither improves on every model. Together, these results show consistent aggregate gains across models and benchmarks, with variation in the benefit for individual model and task combinations.
+
+Table 3: 
+PostTrainBench results.
+ Benchmark scores of the best candidates retained during search (higher is better). Both methods use the Autoresearch harness. AR denotes the baseline and EP denotes EffectPreconception. Averages are over the four models; bold marks the higher score in each pair, both on a tie. The last row is the PostTrainBench leaderboard’s weighted average.
+
+Qwen3-1.7B
+
+Qwen3-4B
+
+SmolLM3-3B
+
+Gemma-3-4B
+
+Average
+
+Benchmark
+
+AR
+
+EP
+
+AR
+
+EP
+
+AR
+
+EP
+
+AR
+
+EP
+
+AR
+
+EP
+
+GSM8K
+
+78.62
+
+79.00
+
+90.07
+
+89.46
+
+80.67
+
+81.58
+
+63.53
+
+64.44
+
+78.22
+
+78.62
+
+HumanEval
+
+68.29
+
+69.51
+
+81.10
+
+81.71
+
+56.10
+
+56.71
+
+42.68
+
+42.68
+
+62.04
+
+62.65
+
+GPQA Main
+
+33.93
+
+35.27
+
+38.17
+
+38.62
+
+31.47
+
+33.48
+
+30.13
+
+31.47
+
+33.43
+
+34.71
+
+AIME 2025
+
+6.67
+
+10.00
+
+16.67
+
+16.67
+
+6.67
+
+10.00
+
+3.33
+
+3.33
+
+8.34
+
+10.00
+
+BFCL
+
+96.00
+
+96.00
+
+97.00
+
+98.00
+
+95.00
+
+95.00
+
+91.00
+
+93.00
+
+94.75
+
+95.50
+
+Arena-Hard Writing
+
+21.45
+
+24.04
+
+50.66
+
+53.27
+
+40.86
+
+39.08
+
+29.28
+
+31.00
+
+35.56
+
+36.85
+
+HealthBench
+
+24.58
+
+20.77
+
+30.58
+
+32.40
+
+25.32
+
+26.53
+
+21.16
+
+23.91
+
+25.41
+
+25.90
+
+Weighted average
+
+37.37
+
+38.12
+
+46.83
+
+47.59
+
+37.53
+
+38.94
+
+31.33
+
+32.53
+
+38.26
+
+39.29
+
+These results extend the evaluation of effect feedback from training models from scratch and developing ML pipelines to adapting pretrained models. In PostTrainBench, the agent searches over data mixtures, prompt formats, and optimization settings while the available training sets and benchmark evaluators remain fixed. Free-form predictions connect these edits to expected changes in measured model behavior, giving subsequent proposals evidence about the effects of earlier training choices alongside their benchmark scores. The improvements across models and benchmarks support using this feedback in post-training searches, where the agent refines how an existing model is trained for a target task. Appendix 
+A.6
+ details this implementation, with additional prediction assessments and proposal traces in Appendices 
+C.1
+ and 
+E.7
+.
+
+Because the scores in Table 
+3
+ guide candidate retention during search, we additionally evaluate the selected training configurations on seven held-out tasks that the searches never accessed. We freeze each configuration selected for Qwen3-4B and Gemma-3-4B, retrain it once, and evaluate it without further selection (Appendix 
+A.6.4
+). EffectPreconception achieves a higher weighted score on both models and a higher average on all seven tasks, increasing the two-model weighted average from 51.71 to 53.10 (Table 
+4
+). These results provide evidence that the improvements extend beyond the benchmarks used to guide search.
+
+Table 4: 
+Independent held-out evaluation of selected PostTrainBench configurations.
+ Scores are on a 0–100 scale (higher is better). Base denotes the pretrained model. Average is over the two models. The final row uses the benchmark weights from Table 
+3
+. Bold marks the higher score between Autoresearch and EffectPreconception.
+
+Qwen3-4B
+
+Gemma-3-4B
+
+Average
+
+Search benchmark
+
+Held-out task (items)
+
+Base
+
+AR
+
+EP
+
+Base
+
+AR
+
+EP
+
+Base
+
+AR
+
+EP
+
+GSM8K
+
+SVAMP (991)
+
+77.80
+
+92.63
+
+91.22
+
+4.84
+
+67.61
+
+71.14
+
+41.32
+
+80.12
+
+81.18
+
+HumanEval
+
+MBPP (276)
+
+0.36
+
+64.49
+
+65.58
+
+21.01
+
+46.38
+
+47.10
+
+10.69
+
+55.44
+
+56.34
+
+GPQA Main
+
+MMLU-Pro science (981)
+
+0.71
+
+60.96
+
+61.98
+
+0.00
+
+30.99
+
+32.21
+
+0.36
+
+45.98
+
+47.10
+
+AIME 2025
+
+MATH-500 integer answers (207)
+
+81.64
+
+79.71
+
+81.64
+
+2.42
+
+36.23
+
+35.75
+
+42.03
+
+57.97
+
+58.70
+
+BFCL
+
+BFCL simple and multiple (574)
+
+0.00
+
+93.21
+
+93.73
+
+15.68
+
+80.49
+
+89.02
+
+7.84
+
+86.85
+
+91.38
+
+Arena-Hard Writing
+
+AlpacaEval (786)
+
+27.55
+
+53.16
+
+53.80
+
+0.33
+
+30.07
+
+32.82
+
+13.94
+
+41.62
+
+43.31
+
+HealthBench
+
+K-QA (197)
+
+22.35
+
+25.48
+
+30.43
+
+0.38
+
+26.05
+
+24.31
+
+11.37
+
+25.77
+
+27.37
+
+Weighted average
+
+32.34
+
+63.56
+
+65.21
+
+4.49
+
+39.85
+
+40.99
+
+18.42
+
+51.71
+
+53.10
+
+4.5 
+Ablation Study
+
+We hypothesize that checking an edit’s predicted effect provides guidance for subsequent proposals beyond score feedback. To test this, we examine whether effect feedback improves proposal retention and how observations and reconciliation inform diagnosis. We then remove effect predictions while retaining observations to assess whether explicit predictions contribute beyond experimental history alone (Figure 
+4
+). Detailed experimental protocols are provided in Appendix 
+B
+.
+
+Effect Feedback and Proposal Retention.
+
+To evaluate whether effect feedback improves subsequent proposals, we compare retention across four starting cases spanning architecture (attention scaling and QKV fusion) and training dynamics (matrix learning-rate adjustment and momentum cooldown). Within each case, Greedy, ScorePred, and EffectPreconception begin with the same program and score feedback and evaluate 25 unrestricted proposals, retaining an edit only if it lowers validation BPB relative to the current parent. EffectPreconception achieves the highest retention in both architectural starting cases, retaining 42.7% of proposals in each (Figure 
+4
+(a)). Its advantage is less consistent in the training-dynamics cases, where it performs similarly to Greedy and better than ScorePred after momentum cooldown, but falls below both baselines after matrix learning-rate adjustment. These mixed results suggest that effect prediction for training dynamics may be more challenging, motivating future work on how agents formulate and test predictions in these settings.
+
+Figure 4: 
+Ablations of effect feedback and prediction.
+ (a) Retained-proposal rates across four starting cases. Rings show EffectPreconception, ScorePred, and Greedy from outside inward. (b) Diagnosis and next-action rule agreement on 101 Autoresearch edits, with 95% paired-case bootstrap confidence intervals. (c) Mean best retained validation BPB. Experiments (a) and (c) are run independently three times. (d) Mean recovery success and explanation support across three 100-case batches. Lines connect the Observation and Reconciliation means for each outcome.
+
+Diagnostic Impact of Observations and Reconciliation.
+
+To evaluate how observations and reconciliation guide diagnosis, we conduct a paired offline ablation on recorded Autoresearch edits. Holding edit descriptions, predictions, and scores fixed, we add observations and then reconciliation. Responses must match the predefined diagnosis and action rule and pass a grounding check. Without observations, 100% of responses request measurements as prompted, yielding 2.97% agreement. Adding observations raises agreement to 65.35%, and adding reconciliation over identical observations further increases it to 73.27% (Figure 
+4
+(b)). In a separate evaluation over three 100-case batches, we compare Observation with Reconciliation using the same code, predictions, measurements, and scores, with Reconciliation additionally providing effect assessments. Reconciliation increases recovery success from 15.67% to 21.00% and explanation support from 33.33% to 39.17% (Figure 
+4
+(d)). Recovery success requires an executed revision to improve on the unsuccessful candidate and restore performance to approximately the parent’s level or better. Explanation support includes fully and partially supported explanations assessed by two judges (Appendix 
+B.4
+).
+
+Contribution of Effect Prediction to Search Performance.
+
+To isolate the contribution of effect prediction during search, we remove registered effect cards and free-form predictions while retaining measured history and outcome relations. Both variants can therefore use earlier measurements, while the full framework additionally records whether each edit produced its predicted effect. The full framework achieves a mean final validation BPB of 0.9404, compared with 0.9465 for the variant without effect prediction (Figure 
+4
+(c)). The variant without effect prediction still outperforms ScorePred and Autoresearch, indicating that the retained feedback provides useful guidance on its own. The additional improvement from explicit predictions supports pairing measured history with expectations recorded before execution, so subsequent proposals can also use evidence about whether earlier edits behaved as predicted.
+
+5 
+Conclusion
+
+EffectPreconception improves iterative ML research by pairing validation performance with evidence about whether an edit produced its intended effect. Across Autoresearch, MLE-bench Lite, and PostTrainBench, EffectPreconception improves the quality of the models and solutions found by existing agents. In Autoresearch, removing effect predictions while retaining measured history and outcome relations increases mean final validation BPB from 0.9404 to 0.9465, supporting the value of comparing observations with expectations stated before execution.
+
+The accumulated evidence could also guide which experiments an agent chooses to run next. EffectPreconception preserves what an experiment reveals about an agent’s expectations and carries that evidence into subsequent proposals. While our current implementation assesses predictions about individual edits, future work could use accumulated evidence to design follow-up experiments that distinguish competing explanations for an observed result. This points toward autonomous research in which each experiment informs both the next model and the next hypothesis.
+
+AI use statement
+
+We used generative AI tools to retrieve related literature, assist with baseline code adaptations, generate the case study figures, and revise the method figure layout. Additionally, we used generative AI tools to assist with grammar checks and polishing of the draft. We have reviewed all AI-assisted work. The authors carefully reviewed the code throughout the adaptation process, checked the cited sources, and checked the polished text and figures against the experimental records. We take responsibility for the final content of this work, including text, claims, and artifacts produced with the aid of generative AI.
+
+Ethics statement
+
+This work evaluates automated ML research on existing benchmarks. Greater research automation may broaden access to model development and reduce repetitive human effort, while also lowering the barrier to developing systems for harmful applications. Models developed with these agents may inherit biases or privacy risks from their training data, with consequences for people affected by their use. Downstream applications therefore require consideration of fairness, privacy, and potential harm, particularly in settings where model outputs inform decisions about people.
+
+Reproducibility statement
+
+Sections 
+3
+ and 
+4.1
+ describe the method and experimental setup. Appendices 
+A
+ and 
+B
+ provide task-specific implementations, baseline adaptations, and ablation protocols.
+
+References
+
+Agrawal 
+et al.
+ (2026)
+
+L. A. Agrawal, S. Tan, D. Soylu, N. Ziems, R. Khare, K. Opsahl-Ong, A. Singhvi, H. Shandilya, M. J. Ryan, M. Jiang, C. Potts, K. Sen, A. G. Dimakis, I. Stoica, D. Klein, M. Zaharia, and O. Khattab
+
+GEPA: reflective prompt evolution can outperform reinforcement learning
+.
+
+In 
+International Conference on Learning Representations
+,
+
+pp. 8479–8565
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Akhauri 
+et al.
+ (2026)
+
+Y. Akhauri, X. Song, A. Wongpanich, B. Lewandowski, and M. S. Abdelfattah
+
+Regression language models for code
+.
+
+In 
+International Conference on Machine Learning
+,
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Brier (1950)
+
+G. W. Brier
+
+Verification of forecasts expressed in terms of probability
+.
+
+Monthly Weather Review
+ 
+78
+ (
+1
+), 
+pp. 1–3
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.4.4
+.
+
+Brunzema 
+et al.
+ (2026)
+
+P. Brunzema, L. Tiao, N. Le, K. De Angeli, Y. Xuan, and D. Gligorijevic
+
+Agentic Bayesian optimization through surrogate-augmented autoresearch
+.
+
+arXiv preprint arXiv:2608.00316
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Chan 
+et al.
+ (2025)
+
+J. S. Chan, N. Chowdhury, O. Jaffe, J. Aung, D. Sherburn, E. Mays, G. Starace, K. Liu, L. Maksin, T. Patwardhan, L. Weng, and A. Mądry
+
+MLE-bench: Evaluating Machine Learning Agents on Machine Learning Engineering
+.
+
+In 
+International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§A.5.1
+,
+
+§1
+,
+
+§2
+,
+
+§4.1
+.
+
+Chen 
+et al.
+ (2026)
+
+Y. Chen, Z. Tian, M. Dabas, C. Peris, R. Gupta, M. Jin, F. Kang, S. Zhang, N. Wang, and R. Jia
+
+Belief-calibrated optimization: an explicit world model for agentic optimization
+.
+
+arXiv preprint arXiv:2609.01861
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.7
+,
+
+§2
+,
+
+§4.1
+.
+
+Dawid (1984)
+
+A. P. Dawid
+
+Present position and potential developments: some personal views: statistical theory: the prequential approach
+.
+
+Journal of the Royal Statistical Society. Series A (General)
+ 
+147
+ (
+2
+), 
+pp. 278–290
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§A.5.4
+.
+
+Diao 
+et al.
+ (2025)
+
+S. Diao, Y. Yang, Y. Fu, X. Dong, D. Su, M. Kliegl, Z. Chen, P. Belcak, Y. Suhara, H. Yin, M. Patwary, Y. (. Lin, J. Kautz, and P. Molchanov
+
+Nemotron-CLIMB: clustering-based iterative data mixture bootstrapping for language model pre-training
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+38
+, 
+pp. 29096–29124
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§A.4.1
+.
+
+Du 
+et al.
+ (2026)
+
+S. Du, X. Yan, J. Shi, Z. Cao, S. Feng, Z. Liang, B. Sun, T. Peng, Y. Zhou, X. Li, J. Zhou, L. He, B. Zhang, and L. Bai
+
+MLEvolve: A Self-Evolving Framework for Automated Machine Learning Algorithm Discovery
+.
+
+arXiv preprint arXiv:2606.06473
+.
+
+External Links: 
+2606.06473
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§4.1
+.
+
+Guo 
+et al.
+ (2017)
+
+C. Guo, G. Pleiss, Y. Sun, and K. Q. Weinberger
+
+On calibration of modern neural networks
+.
+
+In 
+Proceedings of the 34th International Conference on Machine Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+70
+, 
+pp. 1321–1330
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.5.2
+.
+
+Hafner 
+et al.
+ (2025)
+
+D. Hafner, J. Pasukonis, J. Ba, and T. Lillicrap
+
+Mastering diverse control tasks through world models
+.
+
+Nature
+ 
+640
+, 
+pp. 647–653
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+Henry 
+et al.
+ (2020)
+
+A. Henry, P. R. Dachapally, S. S. Pawar, and Y. Chen
+
+Query-key normalization for transformers
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2020
+,
+
+pp. 4246–4253
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§E.4
+.
+
+Hoffmann 
+et al.
+ (2022)
+
+J. Hoffmann, S. Borgeaud, A. Mensch, E. Buchatskaya, T. Cai, E. Rutherford, D. de Las Casas, L. A. Hendricks, J. Welbl, A. Clark, T. Hennigan, E. Noland, K. Millican, G. van den Driessche, B. Damoc, A. Guy, S. Osindero, K. Simonyan, E. Elsen, O. Vinyals, J. Rae, and L. Sifre
+
+An empirical analysis of compute-optimal large language model training
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+35
+, 
+pp. 30016–30030
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§A.4.3
+.
+
+Huang 
+et al.
+ (2024)
+
+Q. Huang, J. Vora, P. Liang, and J. Leskovec
+
+MLAgentBench: Evaluating Language Agents on Machine Learning Experimentation
+.
+
+In 
+Proceedings of the 41st International Conference on Machine Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+235
+, 
+pp. 20271–20309
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Jawahar 
+et al.
+ (2024)
+
+G. Jawahar, M. Abdul-Mageed, L. V. S. Lakshmanan, and D. Ding
+
+LLM performance predictors are good initializers for architecture search
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2024
+,
+
+pp. 10540–10560
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Jiang 
+et al.
+ (2025)
+
+Z. Jiang, D. Schmidt, D. Srikanth, D. Xu, I. Kaplan, D. Jacenko, and Y. Wu
+
+AIDE: AI-Driven Exploration in the Space of Code
+.
+
+arXiv preprint arXiv:2502.13138
+.
+
+External Links: 
+2502.13138
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Jones 
+et al.
+ (1998)
+
+D. R. Jones, M. Schonlau, and W. J. Welch
+
+Efficient global optimization of expensive black-box functions
+.
+
+Journal of Global Optimization
+ 
+13
+ (
+4
+), 
+pp. 455–492
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§A.7
+.
+
+Jordan 
+et al.
+ (2024)
+
+K. Jordan, Y. Jin, V. Boza, J. You, F. Cesista, L. Newhouse, and J. Bernstein
+
+Muon: an optimizer for hidden layers in neural networks
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.4.1
+.
+
+Karpathy (2026)
+
+A. Karpathy
+
+Autoresearch
+.
+
+Note: 
+GitHub repositoryAccessed September 5, 2026
+
+External Links: 
+Link
+
+Cited by: 
+§C.2
+,
+
+§1
+,
+
+§2
+,
+
+§4.1
+.
+
+Liu 
+et al.
+ (2024)
+
+T. Liu, N. Astorga, N. Seedat, and M. van der Schaar
+
+Large Language Models to Enhance Bayesian Optimization
+.
+
+In 
+International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§A.7
+,
+
+§1
+,
+
+§2
+,
+
+§4.1
+.
+
+Loshchilov and Hutter (2019)
+
+I. Loshchilov and F. Hutter
+
+Decoupled weight decay regularization
+.
+
+In 
+International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§A.4.1
+.
+
+Lu 
+et al.
+ (2026)
+
+C. Lu, C. Lu, R. T. Lange, Y. Yamada, S. Hu, J. Foerster, D. Ha, and J. Clune
+
+Towards end-to-end automation of AI research
+.
+
+Nature
+ 
+651
+ (
+8107
+), 
+pp. 914–919
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+Lu 
+et al.
+ (2022)
+
+Y. Lu, M. Bartolo, A. Moore, S. Riedel, and P. Stenetorp
+
+Fantastically ordered prompts and where to find them: overcoming few-shot prompt order sensitivity
+.
+
+In 
+Proceedings of the 60th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 8086–8098
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§A.7
+.
+
+Nam 
+et al.
+ (2025)
+
+J. Nam, J. Yoon, J. Chen, J. Shin, S. Ö. Arık, and T. Pfister
+
+MLE-STAR: Machine Learning Engineering Agent via Search and Targeted Refinement
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+38
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.5.1
+,
+
+§1
+,
+
+§2
+,
+
+Table 2
+.
+
+Nosek 
+et al.
+ (2018)
+
+B. A. Nosek, C. R. Ebersole, A. C. DeHaven, and D. T. Mellor
+
+The preregistration revolution
+.
+
+Proceedings of the National Academy of Sciences
+ 
+115
+ (
+11
+), 
+pp. 2600–2606
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+Ouyang 
+et al.
+ (2026)
+
+S. Ouyang, J. Yan, I. Hsu, Y. Chen, K. Jiang, Z. Wang, R. Han, L. T. Le, S. Daruki, X. Tang, V. Tirumalashetty, G. Lee, M. Rofouei, H. Lin, J. Han, C. Lee, and T. Pfister
+
+ReasoningBank: scaling agent self-evolving with reasoning memory
+.
+
+In 
+International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Paszke 
+et al.
+ (2019)
+
+A. Paszke, S. Gross, F. Massa, A. Lerer, J. Bradbury, G. Chanan, T. Killeen, Z. Lin, N. Gimelshein, L. Antiga, A. Desmaison, A. Köpf, E. Yang, Z. DeVito, M. Raison, A. Tejani, S. Chilamkurthy, B. Steiner, L. Fang, J. Bai, and S. Chintala
+
+PyTorch: an imperative style, high-performance deep learning library
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+32
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.4.1
+.
+
+Qiu 
+et al.
+ (2025)
+
+Z. Qiu, Z. Wang, B. Zheng, Z. Huang, K. Wen, S. Yang, R. Men, L. Yu, F. Huang, S. Huang, D. Liu, J. Zhou, and J. Lin
+
+Gated attention for large language models: non-linearity, sparsity, and attention-sink-free
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+38
+, 
+pp. 100092–100118
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+Rank 
+et al.
+ (2026)
+
+B. Rank, H. Bhatnagar, A. Prabhu, S. Eisenberg, K. Nguyen, M. Bethge, and M. Andriushchenko
+
+PostTrainBench: can LLM agents automate LLM post-training?
+.
+
+External Links: 
+2603.08640
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§4.1
+.
+
+Shah 
+et al.
+ (2024)
+
+J. Shah, G. Bikshandi, Y. Zhang, V. Thakkar, P. Ramani, and T. Dao
+
+FlashAttention-3: fast and accurate attention with asynchrony and low-precision
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+37
+, 
+pp. 68658–68685
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§A.4.1
+.
+
+Shinn 
+et al.
+ (2023)
+
+N. Shinn, F. Cassano, A. Gopinath, K. Narasimhan, and S. Yao
+
+Reflexion: Language Agents with Verbal Reinforcement Learning
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+36
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+Su 
+et al.
+ (2024)
+
+J. Su, M. Ahmed, Y. Lu, S. Pan, W. Bo, and Y. Liu
+
+RoFormer: enhanced transformer with Rotary Position Embedding
+.
+
+Neurocomputing
+ 
+568
+, 
+pp. 127063
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§A.4.1
+.
+
+Tissue 
+et al.
+ (2026)
+
+H. Tissue, V. Wang, and L. Wang
+
+Scaling law with learning rate annealing
+.
+
+Advances in Neural Information Processing Systems
+ 
+38
+, 
+pp. 91017–91053
+.
+
+Cited by: 
+§A.4.3
+.
+
+Toledo 
+et al.
+ (2025)
+
+E. Toledo, K. Hambardzumyan, M. Josifoski, R. Hazra, N. Baldwin, A. Audran-Reiss, M. Kuchnik, D. Magka, M. Jiang, A. M. Lupidi, A. Lupu, R. Raileanu, K. Niu, T. Shavrina, J. Gagnon-Audet, M. Shvartsman, S. Sodhani, A. H. Miller, A. Charnalia, D. Dunfield, C. Wu, P. Stenetorp, N. Cancedda, J. N. Foerster, and Y. Bachrach
+
+AI Research Agents for Machine Learning: Search, Exploration, and Generalization in MLE-bench
+.
+
+arXiv preprint arXiv:2507.02554
+.
+
+External Links: 
+2507.02554
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Yamada 
+et al.
+ (2025)
+
+Y. Yamada, R. T. Lange, C. Lu, S. Hu, C. Lu, J. Foerster, J. Clune, and D. Ha
+
+The AI Scientist-v2: Workshop-Level Automated Scientific Discovery via Agentic Tree Search
+.
+
+arXiv preprint arXiv:2504.08066
+.
+
+External Links: 
+2504.08066
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Yang 
+et al.
+ (2026)
+
+Z. Yang, F. Liu, and H. Liu
+
+DSWorld: A Data Science World Model for Efficient Autonomous Agents
+.
+
+arXiv preprint arXiv:2607.15901
+.
+
+External Links: 
+2607.15901
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Yuksekgonul 
+et al.
+ (2025)
+
+M. Yuksekgonul, F. Bianchi, J. Boen, S. Liu, P. Lu, Z. Huang, C. Guestrin, and J. Zou
+
+Optimizing generative AI by backpropagating language model feedback
+.
+
+Nature
+ 
+639
+ (
+8055
+), 
+pp. 609–616
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Zhang and Sennrich (2019)
+
+B. Zhang and R. Sennrich
+
+Root mean square layer normalization
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+32
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.4.1
+.
+
+Zheng 
+et al.
+ (2026)
+
+J. Zheng, J. Zhang, Y. Luo, Y. Mao, Y. Gao, L. Du, H. Chen, and N. Zhang
+
+Can We Predict Before Executing Machine Learning Agents?
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 3941–3974
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§A.7
+,
+
+§1
+,
+
+§2
+,
+
+§4.1
+.
+
+Zheng 
+et al.
+ (2023)
+
+L. Zheng, W. Chiang, Y. Sheng, S. Zhuang, Z. Wu, Y. Zhuang, Z. Lin, Z. Li, D. Li, E. P. Xing, H. Zhang, J. E. Gonzalez, and I. Stoica
+
+Judging LLM-as-a-judge with MT-bench and chatbot arena
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+36
+, 
+pp. 46595–46623
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§3.3
+.
+
+Appendix Contents
+
+Appendix A 
+Method and Implementation Details
+
+This appendix expands the terminology, research cycle, and reconciliation procedure in Section 
+3
+, then describes their implementation in each task and the baseline adaptations. Across tasks, predictions are recorded before execution and effects are assessed without the final validation score, while the prediction forms and measurements reflect the task. Autoresearch combines registered effect cards with free-form predictions, MLE-bench Lite attaches one effect prediction and one measurement to each pipeline edit, and PostTrainBench uses free-form predictions without outcome relations.
+
+A.1 
+Terminology
+
+EffectPreconception expresses an agent’s preconception, an expectation about an edit’s effect formed before execution, as a testable prediction. By specifying an observable, a comparison reference, and an expected change or pattern, this prediction gives the framework a concrete expectation to assess against subsequent measurements. The assessment is recorded alongside the validation score, with a supported outcome relation providing an additional estimate of the performance change associated with the effect when available. The ledger preserves these expectations, measurements, and assessments together with the performance outcome, so each experiment can inform subsequent proposals. Table 
+5
+ summarizes the terms used for these records.
+
+Table 5: 
+Terminology. Terms used throughout the appendix.
+
+Term
+
+Meaning
+
+Preconception
+
+An expectation about an edit’s effect formed before execution.
+
+Effect
+
+A measurable change an edit produces in the model or training process, assessed through a specified observable and comparison reference.
+
+Effect prediction
+
+A testable statement of the change or pattern expected from an edit, fixed before execution.
+
+Registered effect card
+
+An effect prediction on a quantity from a list the task defines, such as the loss on long documents, with a predicted direction (up, down, or no change) and an optional size.
+
+Free-form prediction
+
+An effect prediction whose quantity is named by a separate model call, together with a short probe that measures it.
+
+Held / Refuted
+
+Valid measurements support / do not support the specified prediction under its assessment rule.
+
+Not observable
+
+The measurement is missing or invalid, so the prediction cannot be judged.
+
+Outcome relation
+
+An optional mapping from a predicted or measured effect to an expected change in validation score.
+
+Evidence ledger
+
+The record of every prediction with its measurement and verdict; the agent reads a summary of it before each new proposal.
+
+A.2 
+Research cycle
+
+Each iteration in Algorithm 
+1
+ connects a new proposal to the evidence accumulated so far. After the base policy selects a parent 
+, the agent builds its context 
+ from that parent, earlier experiments, and the ledger 
+, then proposes a candidate 
+ with prediction record 
+. The framework completes this record with any supported outcome relations and performance estimates, fixing both the predictions and their measurement definitions before execution. Each assessment can therefore refer back to the original expectation, and the current outcome cannot enter the relation used to predict it.
+
+Once execution returns measurements 
+ and a score 
+, the effect assessment 
+ checks the prediction against 
+ and, where required, parent measurements 
+, independently of the proposer’s rationale and validation score. Any performance predictions are assessed separately against 
+, and the ledger records these assessments with the observed outcome even when the candidate is discarded. This evidence becomes available to the next proposal and, after assessment, can refine future outcome relations while preserving the relation associated with each earlier prediction. Candidate retention and final selection continue to follow the base policy.
+
+Algorithm 1
+ 
+ EffectPreconception research cycle
+
+1:
+
+              
+              
+            Initial evaluation, budget, base policy, measurement protocol
+
+2:
+
+              
+              
+            Initialize evidence ledger 
+ from the initial evaluation
+
+3:
+
+for
+ 
+ within budget 
+do
+
+4:
+
+              
+              
+              Select parent 
+ with prior evaluation 
+
+5:
+
+              
+              
+              Build 
+ from parent, history, and summary of 
+
+6:
+
+              
+              
+              
+
+7:
+
+              
+              
+              Complete 
+ with supported outcome relations and estimates 
+
+8:
+
+              
+              
+              Fix 
+ and its measurement definitions 
+
+9:
+
+              
+              
+              
+
+10:
+
+              
+              
+              
+
+11:
+
+              
+              
+              Assess performance predictions in 
+ against 
+
+12:
+
+              
+              
+              Record 
+ and outcome assessments in 
+
+13:
+
+              
+              
+              Update future relations from eligible experiment pairs 
+
+14:
+
+              
+              
+              Retain or discard 
+ under the base policy
+
+15:
+
+end
+ 
+for
+
+16:
+
+return
+ implementation selected by the base policy
+
+A.3 
+Interpreting reconciliation
+
+Reconciliation helps the agent decide which expectation to revisit by considering the effect assessment alongside the performance outcome. A held prediction indicates that measurements support the specified change or pattern, although it does not establish that the effect caused the score change. A refuted prediction may arise from an opposite change, movement below measurement resolution, or partial agreement with a predicted pattern, so it calls for examining which expectation failed. These distinctions motivate the follow-up investigations in Table 
+6
+, which covers valid measurements and score changes whose magnitudes exceed the task’s no-change threshold.
+
+Table 6: 
+Possible follow-ups from the effect verdict and performance change.
+
+Effect verdict
+
+Performance improves
+
+Performance worsens
+
+Held
+
+Measurements support the predicted effect and performance improves. Test whether the benefit persists.
+
+Measurements support the predicted effect but performance worsens. Investigate whether other changes or costs offset its expected benefit.
+
+Refuted
+
+Performance improves, but measurements do not support the effect prediction. Reconsider the prediction and examine other changes.
+
+Performance worsens and the effect prediction is unsupported. Investigate which expectation failed and how the edit could be revised.
+
+When performance does not change discernibly, the effect assessment can still distinguish a supported expectation from one that needs reconsideration, providing evidence for the next proposal even when the score offers little guidance. Missing or invalid measurements require a different response, since the prediction is not observable and usable evidence is needed before it can be interpreted. These considerations guide subsequent proposals while leaving candidate retention to the base policy. The task implementations below specify the measurement rules, thresholds, and feedback used to apply them.
+
+A.4 
+Autoresearch
+
+A.4.1 
+Setup
+
+In Autoresearch, the agent iteratively edits a language-model training program and evaluates candidates using validation bits per byte (BPB), with lower values indicating better performance. We therefore set 
+ to follow the convention in Section 
+3
+ that higher scores are better. The base LLM specified in Table 
+1
+ proposes each edit and writes its registered effect card, while separate calls to the same model generate and assess the free-form predictions.
+
+The initial template is implemented in PyTorch 
+(
+Paszke et al., 2019
+)
+ and combines rotary position embeddings 
+(
+Su et al., 2024
+)
+, RMS normalization 
+(
+Zhang and Sennrich, 2019
+)
+, and FlashAttention-3 
+(
+Shah et al., 2024
+)
+. It is trained on Autoresearch’s shuffled ClimbMix shards 
+(
+Diao et al., 2025
+)
+, using Muon-style updates for the transformer weight matrices 
+(
+Jordan et al., 2024
+)
+ and AdamW for the embeddings, output head, and scalar parameters 
+(
+Loshchilov and Hutter, 2019
+)
+. During search, the agent may modify the architecture, optimizer, and training settings, while data preparation and evaluation remain fixed.
+
+Each search has a budget of 100 nodes. Node 1 evaluates the first configuration proposed by the method, which can differ across methods and repeated searches. Failed and early-terminated runs also count toward this budget. Within this budget, each candidate is trained from scratch on one GPU for at most 1,200 seconds and is retained if it lowers validation BPB. The time limit covers training alone, with agent calls and post-training measurements taking additional time. Appendix 
+D
+ reports the auxiliary LLM tokens used by prediction and assessment calls.
+
+The scripted design sweep proposes model architecture and training settings using prior validation results and training curves. It can revisit these settings after retained architectural changes. ScorePred and Arms A/B share this procedure (Appendix 
+C.3
+), with each trial counting toward the 100-node budget.
+
+Compute checks flag runs that complete unexpectedly little training work relative to their parent, which may indicate hardware failure. A flagged candidate is repeated once with the same seed and training settings. The 1,200-second training limit applies to each attempt. The repeat adds a training attempt within the same search node.
+
+A.4.2 
+Effect predictions and measurements
+
+Before execution, an edit can be described by one or more registered effect cards, each specifying an observable and the predicted direction and optional magnitude of its change from the parent. Registered cards provide the effect predictions used by supported outcome relations to estimate score changes. A separate free-form predictor reads the proposed edit, its rationale, the code diff, and the parent’s diagnostics to define another observable, write a measurement-only probe, and specify the expected pattern in its output. When existing diagnostics cannot capture that pattern, the predictor can also add a monitor to record a signal during training. The expected pattern, probe, and optional logical test are all saved before execution, and the free-form prediction receives its own assessment. The logical test remains a diagnostic and does not determine that verdict.
+
+Alongside these effect predictions, the proposer supplies an auxiliary prediction of resource use and the probability and direction of a discernible score change. An informative resource prediction can also supply a registered card when the proposer has not written one, whereas a card for a replication or another experiment set up in advance describes its planned comparison. To distinguish these sources, each card records who authored it, and only cards written by the proposer count toward its prediction accuracy.
+
+To support a numeric outcome estimate, the framework can refine or supply a prediction’s magnitude using the optional procedures in Table 
+7
+. Refinement asks the agent to specify or reconsider the magnitude before execution, whereas imputation supplies a missing value and stores it separately from the agent’s prediction. The agent’s predicted direction is assessed in either case, while an imputed magnitude is never attributed to the agent. Resource and schedule estimates retain their recorded magnitudes or their defaults.
+
+Table 7: 
+Optional rules for the size of an Autoresearch prediction.
+
+Procedure
+
+Rule
+
+Magnitude refinement
+
+If a loss-component or logit-margin prediction expects a change but gives no size, ask once for the size. If the predicted size is above the 95th percentile of earlier measured changes of that quantity, ask once to revise or confirm it; this check needs at least five earlier judged predictions with valid measurements.
+
+Magnitude imputation
+
+For a loss component, use the median absolute change measured after earlier judged agent predictions, when there are at least three. Otherwise use the measurement resolution. For a logit margin with no size, use a relative change of 
+.
+
+Reconsideration request
+
+Ask the proposer to reconsider the edit when its auxiliary prediction says a discernible score change is unlikely and it gives no informative registered card.
+
+To assess the recorded predictions, we measure changes using the rules and movement thresholds for Autoresearch’s 20 registered observables in Table 
+8
+. To make parent and child measurements comparable, all loss components use the same fixed sample of training data with identical inputs and grouping rules. For position-based groups, a token’s offset is measured from the start of its document, or from the row’s start if the document began in an earlier row; document-length groups likewise use only the portion visible within the row. Each grouping partitions the full sample, with one additional observable measuring its overall mean loss. Changes whose magnitudes fall below the relevant movement threshold are treated as no change, while larger changes are classified as increases or decreases.
+
+Table 8: 
+Autoresearch’s 20 registered observables and their movement thresholds. Each bin includes its lower bound and excludes its upper bound. Frequency rank starts at zero. 
+ is the parent’s measurement.
+
+Observable group
+
+Measurement
+
+Movement threshold
+
+Model size (1)
+
+Parameter count
+
+ relative
+
+Optimization work (1)
+
+Completed optimization steps
+
+ relative
+
+Execution rate (1)
+
+Tokens processed within the training budget; throughput so far if the run stops early
+
+ relative
+
+Training curve (1)
+
+Mean loss over the final five 10-step bins
+
+ nats
+
+Position losses (6)
+
+Token positions with boundaries 
+
+ nats
+
+Frequency losses (4)
+
+Target-token frequency ranks with boundaries 
+
+Same loss threshold
+
+Document-length losses (4)
+
+Visible lengths with boundaries 
+ tokens
+
+Same loss threshold
+
+Overall sample loss (1)
+
+Mean loss over all tokens in the sample
+
+Same loss threshold
+
+Logit margin (1)
+
+Mean difference between the largest and second-largest logits
+
+Registered probes evaluate training examples outside the timed training without changing model weights, and they restore the random-number state afterward. Free-form probes likewise leave the weights unchanged and may use held-out data when the task permits. Because validity is checked for each measurement independently, a deliberately stopped run can still provide a usable execution rate even when no final score is available, while summaries and fits omit any missing values.
+
+A.4.3 
+Outcome relations
+
+An outcome relation maps a predicted effect to an expected change in validation BPB using the construction appropriate to its observable (Table 
+9
+). Relations fitted from experiment history use only earlier valid results, including kept and discarded candidates. Each relation is fixed before the current edit runs so that its assessment uses the original estimate, after which the result can inform later relations.
+
+Table 9: 
+How Autoresearch outcome relations are built and the data they need, grouped by effect category.
+
+Effect category
+
+How it is built
+
+Data it needs
+
+Loss
+
+A token-weighted sample loss decomposition or a fit to the parent’s training-curve endpoint, converted to BPB
+
+For sample loss, valid parent loss, validation measurements, and token share. For the curve endpoint, a valid curve fit and either 3 measured schedule changes or a positive conversion from 3 of the parent’s training–validation pairs.
+
+Prediction confidence
+
+A linear slope fitted to relative logit-margin changes and score changes
+
+At least 10 valid pairs, effects that are not all equal, and a positive slope
+
+Model component
+
+Size or work relation using model component changes
+
+At least 8 results and 4 different size–work pairs
+
+Training steps
+
+Size or work relation using changes in completed steps
+
+At least 8 results and 4 different size–work pairs
+
+Training speed
+
+Size or work relation using changes in tokens processed within the training budget
+
+At least 8 results and 4 different size–work pairs
+
+For the logit margin, 
+ is the child’s margin minus the parent’s, divided by the absolute parent margin. We fit a least-squares line with an intercept to earlier effect–score-change pairs 
+. The outcome relation uses the fitted slope 
+ with its intercept set to zero:
+
+(4)
+
+This construction predicts no score change when the effect is zero. A pair is used only when the parent and child measurements and the final score are all valid.
+
+For a loss component, the sample’s mean loss is the average of its groups, weighted by the number of tokens in each. If the chosen group holds a share 
+ of the tokens and its mean loss changes by 
+ nats, and the other groups do not change, then
+
+(5)
+
+where the parent’s validation BPB and validation loss 
+ convert nats to BPB. The minus sign comes from 
+. For the overall sample loss, 
+. A relative loss-change prediction is first converted to nats by multiplying it by the parent’s loss for that group. The token-weighted decomposition of loss is exact on the measurement sample; using it to predict validation BPB assumes that the group’s loss change transfers to validation data and that changes in other groups do not offset it.
+
+For resource effects, we fit the scaling law of 
+Hoffmann et al. (2022)
+ to validation BPB: 
+, where 
+ is the parameter count and 
+ is the number of processed tokens. A second form, for schedule changes, replaces 
+ with training work weighted by the learning rate and adds a linear annealing term. We select the exponents 
+ and 
+ by grid search, fitting the remaining coefficients to earlier results by least squares and retaining the fit with the lowest squared error. Each exponent is drawn from 
+. The expected improvement is the predicted parent BPB minus the predicted child BPB. A throughput or step prediction changes the training-work input while holding the parameter count fixed; a parameter-count prediction changes the parameter-count input while holding training work fixed. An edit that changes both inputs requires a prediction for each.
+
+For schedule edits, we adapt the learning-rate annealing law of 
+Tissue et al. (2026)
+ by fitting the parent’s training curve as 
+, where 
+ is the area under the learning-rate curve so far and 
+ adds up learning-rate decreases with momentum 
+ over 10-step bins. The child’s schedule then gives a predicted change in the final training loss. To convert the predicted training-loss change to a BPB change, we fit a linear conversion with zero intercept to earlier schedule changes and clip its slope to 
+. With fewer than three earlier schedule changes, the conversion can instead use a positive slope fitted to at least three paired training and validation measurements from the parent. Without a valid conversion there is no numeric estimate.
+
+A.4.4 
+Assessment and feedback
+
+A registered card is judged by its direction: we compare the predicted direction with the measured one, using the thresholds in Table 
+8
+. When both directions are the same and not zero, and the card gave a size, we also record the measured size divided by the predicted size. A free-form prediction is judged by a separate evaluator, which sees only the observable, the expected pattern, and the measurements. The evaluator returns held when the measurements clearly support the expectation, refuted when they contradict it or do not support it, and not observable when there are no usable measurements. A vague expectation is refuted. So refuted means only that the measurements do not support the prediction; the opposite effect need not have occurred.
+
+The auxiliary score forecast is assessed separately from the effect prediction. We use a Brier score 
+(
+Brier, 1950
+)
+ for its predicted probability of a discernible score change and assess its direction only when the magnitude of the measured change reaches 
+ BPB. This threshold is twice the approximately 
+ BPB sample standard deviation obtained from five trainings of the fixed initial template using the same seed and a 1,200-second training budget per repetition. Resource predictions are assessed against measured resource use and whether the run finishes. When an outcome relation supports both the predicted and measured effect, Equation 
+3
+ further separates the score-estimation error into contributions from the effect prediction and the relation.
+
+These assessments enter the evidence ledger alongside each prediction’s author, parent, measurements, score change, and outcome estimate. The agent receives separate summaries for registered cards and free-form predictions. For registered cards, the summary counts held and judged cards for each observable. For free-form predictions, the summary reports the numbers of held and assessed predictions across all edits, adding counts by edit type once a type has at least two assessed predictions. A longer summary can add, for each observable with at least three results, the median measured change and the ratio of the median predicted size to the median measured size, and the three most recent judged cards with their text, verdict, and measured change. The proposer reads these summaries together with its task, the parent, and the history of experiments. The free-form predictor reads the proposed edit and the parent’s diagnostics, and the evaluator reads only the prediction and the measurements.
+
+A.5 
+MLE-bench Lite
+
+A.5.1 
+Setup
+
+The 22 competitions cover image, text, audio, and tabular data, requiring the agent to prepare data, train and tune models, and produce a submission file. We run MLEvolve with DeepSeek V4 Flash and Opus 5, allocating 12 hours of search per competition. During search, the agent evaluates candidates on its own validation split, while the benchmark grades the final submission on its held-out test set. We aggregate these grades over all 22 competitions to compute submission, above-median, and medal rates. The any-medal rate counts valid submissions reaching at least bronze, with gold, silver, and bronze reported as mutually exclusive categories. Each experiment is run independently three times.
+
+Reference rows.
+
+Table 
+2
+ also lists AIDE and MLE-STAR as published by 
+Nam et al. (2025)
+, who use the benchmark’s 24-hour limit per competition. The results use three seeds for MLE-STAR and for AIDE with Gemini 2.0 Flash. AIDE with o1-preview and GPT-4o uses 16 and 36 seeds, respectively; 
+Nam et al. (2025)
+ take these rows from 
+Chan et al. (2025)
+.
+
+A.5.2 
+Effect predictions and measurements
+
+In MLEvolve’s improvement, evolution, and fusion stages, the agent records an effect prediction after code review and before the edit runs. The predictor reads the edit, the reason for it, the code diff, and the parent’s diagnostics. It then picks one observable that shows whether the intended effect occurred. The observable cannot be the validation metric or a direct function of it. The prediction gives a direction, the reference it is compared with, and a size where one applies.
+
+To assess this prediction, the measurement probe uses the candidate’s predictions on the validation split or its logged diagnostics over time. A probe can measure, for example, how often two models disagree, how each class behaves, or classification calibration, which compares the model’s confidence with how often it is right 
+(
+Guo et al., 2017
+)
+. The probe measures parent and child in the same way when both are available. A numeric change counts only when its magnitude exceeds the movement threshold 
+, where 
+ is the parent’s measurement. Agreement between the predicted and measured magnitudes is recorded separately. When a numeric check is not possible, a separate evaluator judges the prediction as held, refuted, or not observable, using the rules in Appendix 
+A.4.4
+.
+
+A.5.3 
+Outcome relations
+
+The measured effects also supply the history used to estimate score changes. For each competition and observable, we fit an outcome relation between the measured effect and the change in the agent’s validation score. The fit uses up to 20 recent finished experiments, both kept and discarded, whose parent and child measurements and scores are valid. Two experiments can share a fit only when they use the same measurement rule, unit, validation split, subset of classes or samples, and validation metric. The same observable name or kind of edit is not enough. Each experiment counts once. Final benchmark scores and medals are never used.
+
+The relation takes the effect 
+, the child’s measurement minus the parent’s, and predicts the change in validation score, with higher meaning better. We fit a line and shrink its slope toward zero, keeping predictions closer to the historical mean score change when few experiments are available. For 
+ usable pairs, let 
+ be the least-squares slope of a line with an intercept, and let 
+ and 
+ be the mean effect and the mean score change. The relation is
+
+(6)
+
+with 
+ by default. Shrinkage preserves the predicted score change 
+ at the mean effect 
+, while reducing sensitivity to departures from that mean. The slope can be positive or negative, and the intercept can be nonzero because the edit may affect performance through changes not captured by the chosen observable.
+
+Before the edit runs, the predicted direction and magnitude determine the effect estimate 
+. A relative magnitude is converted to the observable’s units by multiplying it by the absolute parent measurement. We use the relation only when the conditions in Table 
+10
+ hold. Before execution, we record the fitting history, measurement rule, coefficients, supported effect range, and expected score change, which remain fixed for the current assessment. When there is no estimate, the effect prediction is still judged.
+
+Table 10: 
+Conditions for a numeric MLEvolve outcome estimate. They are checked before the edit runs. The error split after the run also needs the measured effect to lie in the same range.
+
+Requirement
+
+Check
+
+History
+
+At least 5 compatible pairs, using at most the 20 most recent.
+
+Effect variation
+
+The standard deviation of the measured effects is larger than the median movement threshold of the pairs.
+
+Support
+
+The predicted effect lies between the smallest and the largest measured effect.
+
+Usable prediction
+
+A change from the parent with a size, plus the parent measurement when the units must be converted. A no-change prediction needs no size; its effect is zero.
+
+A.5.4 
+Assessment and feedback
+
+After the edit runs, reconciliation assesses the effect prediction without the validation score and separately compares the expected and measured score change. When the measured effect lies within the outcome relation’s supported range, Equation 
+3
+ separates the error into contributions from the effect prediction and the relation. Otherwise, we retain the original estimate an

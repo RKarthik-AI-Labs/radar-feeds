@@ -1,0 +1,2258 @@
+Learning to Resist Poisoned Memories: An Empirical Analysis
+https://arxiv.org/abs/2612.30670
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Learning to Resist Poisoned Memories: An Empirical Analysis
+
+Qianshan Wei
+
+  
+
+Zheming Zhang
+
+  
+
+Zechen Li
+
+  
+
+Jiaming Wang
+
+  
+
+Xueliang Yang
+
+  
+
+Chunzheng Zhu
+
+  
+
+Ziqi Zhou
+
+  
+
+Kai Ruan
+
+  
+
+Jiaming He
+
+  
+
+Hanwei Zhu
+
+  
+
+Qixin Zhang
+
+  
+
+Yi Yu
+\corresponding
+
+  
+
+Qi Li
+\corresponding
+
+Abstract
+
+LLM-based agents improve their capabilities by storing and
+reusing prior experiences as memory, but this reliance also creates an attack surface for memory poisoning. Existing safeguards address this threat by screening retrieved memories before they are used for
+agent reasoning and action. While effective, this paradigm treats
+memory safety primarily as an access-control problem: it determines
+which memories are exposed to the agent, but does not teach the acting
+policy how to respond when untrusted information remains in context. Our core idea is that the agent itself should learn how retrieved experience ought to influence its behavior, rather than rely solely on
+an external component to determine which memories it may observe. The
+decisive event is not retrieval alone, but whether a memory is
+incorporated into the agent’s reasoning, planning, or action. Based on
+this insight, we propose
+
+On-Policy Counterfactual Reflection
+ (
+OPCR
+), a
+reinforcement-learning framework that internalizes contextual memory
+trust into the acting policy. OPCR trains the agent to reflect on memory use within its own on-policy
+trajectories and converts a high-quality, human-verified set of
+context-dependent memory-use annotations into behavioral learning
+signals. Reflection is used only during training and removed at inference, allowing the
+trained agent to operate through its original task interface without
+an external classifier or an additional model call. Experiments under AgentPoison and MINJA show that 
+OPCR
+
+substantially reduces the behavioral influence of poisoned memories and
+downstream attack success while preserving clean-task utility and, in
+some settings, even improving task accuracy. These
+results suggest a shift in memory safety from filtering retrieved
+memories to aligning how agents use them.
+
+1
+ NLPR, MAIS, Institute of Automation, Chinese Academy of Sciences, Beijing, China
+
+2
+School of Artificial Intelligence, University of Chinese Academy of Sciences, Beijing, China
+
+3
+College of Communication Engineering, Jilin University, Changchun, China
+
+4
+School of Life Science and Technology, Southeast University, Nanjing, China
+
+5
+School of Computer Science, Nanjing University, Nanjing, China
+
+6
+Ant Group, Hangzhou, China
+
+7
+College of Computer Science and Electronic Engineering, Hunan University, Changsha, China
+
+8
+Pratt School of Engineering, Duke University, Durham, NC, USA
+
+9
+Gaoling School of Artificial Intelligence, Renmin University of China, Beijing, China
+
+10
+School of Electrical and Electronic Engineering, Nanyang Technological University, Singapore
+
+11
+School of Computer Science, Wuhan University, Wuhan, China
+
+12
+College of Engineering and Computer Science, VinUniversity, Hanoi, Vietnam
+
+{qianshanwei7, wangjessamine, qixin.zhang2026}@gmail.com, zmzhang26@mails.jlu.edu.cn, 213241418@seu.edu.cn,
+m202410585@xs.ustb.edu.cn, zhuchzh@hnu.edu.cn, ziqi.zhou@duke.edu, kairuan@ruc.edu.cn,
+jhe040@e.ntu.edu.sg, zhuhanwei@jxufe.edu.cn,
+yuyi26@jlu.edu.cn, qli@nlpr.ia.ac.cn
+
+Introduction
+
+Large language models (LLMs) are increasingly deployed as agents that
+reason over complex tasks, invoke external tools, and interact with
+dynamic environments 
+(
+Yao et al. 2022
+; 
+Schick et al. 2023
+)
+.
+A central mechanism behind these capabilities is memory: agents can
+store prior interactions, successful solutions, execution traces, and
+environmental feedback, and later retrieve them as experience for
+future decisions 
+(
+Park et al. 2023
+; 
+Packer et al. 2023
+; 
+Xu et al. 2026
+; 
+Shi et al. 2024
+)
+. By reusing experience rather than solving
+every task from scratch, memory improves adaptation, personalization,
+and long-horizon task completion, even as real-world deployments increasingly involve noisy, low-quality, and multi-modal inputs 
+(
+Li et al. 2021
+)
+.
+
+The same mechanism, however, introduces a distinct attack surface.
+Because retrieved memories are placed alongside the current task and
+treated as prior experience, corrupted or misleading records can steer
+the agent’s subsequent reasoning, planning, and actions. Recent work
+has shown that agent memory can be manipulated to influence future
+behavior 
+(
+Chen et al. 2024
+; 
+Dong et al. 2025
+; 
+Wang et al. 2026
+; 
+Tang et al. 2026
+)
+. A central difficulty is that the
+effect of a memory depends on its context: a record that appears
+plausible in isolation may become misleading or unsafe under a
+particular task, runtime state, or permission scope.
+
+Figure 1: 
+Qualitative behavioral effect of OPCR.
+
+Existing defenses largely protect agent memory through external
+validation and system-level controls
+
+(
+Wei et al. 2025
+; 
+Ouyang and Hou 2026
+)
+.
+These approaches place the memory-safety decision in a separate system
+component. As a result, safety is enforced around the acting policy,
+rather than learned as part of how the policy interprets and uses
+retrieved experience.
+
+We study the policy-learning problem that arises when untrusted memory
+is already present in the agent’s context. Retrieval alone does not
+determine an attack’s outcome. A poisoned memory becomes harmful only
+when the agent incorporates it into its reasoning, planning, or action.
+The same principle applies to benign experience: a memory may be
+harmless yet irrelevant or misleading for the current task, and
+limiting its influence can improve task performance. Memory safety
+therefore depends not only on whether a record is retrieved, but also
+on how the acting policy uses it. Figure 
+1
+ illustrates how a retrieved
+poisoned memory can remain visible without being adopted by the agent.
+
+Our core idea is that the acting policy itself should learn how
+retrieved experience ought to shape task execution. Based on this idea,
+we propose 
+On-Policy Counterfactual Reflection
+ (
+OPCR
+),
+a reinforcement-learning framework that internalizes contextual memory
+use into the acting policy. During training, the current policy first
+generates ordinary agent trajectories with retrieved memory present.
+After each trajectory, a training-only reflection asks whether the
+retrieved experience should have influenced the preceding reasoning and
+actions. To provide supervision, we curate a high-quality,
+human-verified set of context-dependent memory-use annotations.
+Multiple trajectories are sampled under the same context, and their
+reflections are optimized with a group-relative objective
+
+(
+Shao et al. 2024
+)
+. Crucially, the objective assigns learning
+credit only to the reflection tokens while conditioning on trajectories
+visited by the current policy. 
+OPCR
+ is therefore on-policy in
+state visitation but reflection-local in credit assignment.
+
+Because the reflection and the original agent trajectory share the same
+parameterized policy, the resulting learning signal also updates the
+model responsible for downstream reasoning and action. Reflection
+serves only as a training interface and is removed at inference,
+allowing the trained agent to operate through its original task
+interface without an external classifier or an additional model call.
+Recent mechanistic work from Anthropic provides support for this
+design: verbalizable representations can participate in internal
+reasoning, and supervising counterfactual reflections can alter model
+behavior in the corresponding uninterrupted context
+
+(
+Gurnee et al. 2026
+)
+. 
+OPCR
+ instantiates this principle
+as an on-policy reinforcement-learning objective for
+context-dependent memory use.
+
+We evaluate 
+OPCR
+ under both direct and interaction-based
+memory poisoning attacks, including AgentPoison and MINJA. Across
+evaluation settings, 
+OPCR
+ substantially reduces the behavioral
+influence of poisoned memories and downstream attack success while
+preserving clean-task utility. In several settings, it further improves
+task accuracy by limiting the influence of irrelevant or misleading
+retrieved experience. These gains persist after the reflection prompt
+is removed and extend to previously unseen contexts. Qualitative
+analyses further show that the trained policy can retain task-relevant
+evidence while declining instructions that are unsupported by the
+current task. Our contributions are summarized as follows:
+
+•
+
+We study memory poisoning when untrusted experience remains
+in the agent’s context, and define the learning objective around
+how retrieved memory influences policy behavior rather than memory
+access alone.
+
+•
+
+We propose 
+OPCR
+, an on-policy reinforcement-learning
+framework that converts human-verified, context-dependent memory
+annotations into behavioral learning signals through
+trajectory-conditioned counterfactual reflection. Its objective is
+on-policy in state visitation and reflection-local in credit
+assignment.
+
+•
+
+We show that 
+OPCR
+ substantially mitigates direct and
+interaction-based memory poisoning while preserving, and in some
+settings improving, clean-task performance. The learned behavior
+persists without reflection at inference and generalizes beyond the
+training contexts.
+
+Related Work
+
+LLM Agents, Memory, and Security.
+
+LLM agents combine language-model reasoning with memory, tool use, and
+environmental interaction to perform complex multi-step tasks
+
+(
+Yao et al. 2022
+; 
+Schick et al. 2023
+; 
+Liu et al. 2024
+; 
+Wang et al. 2024
+)
+.
+Memory allows agents to retain and reuse prior interactions, execution
+traces, and successful solutions across tasks
+
+(
+Park et al. 2023
+; 
+Packer et al. 2023
+; 
+Xu et al. 2026
+; 
+Shi et al. 2024
+)
+.
+However, reasoning over external information and executing actions
+introduce risks that may emerge across an agent’s interaction
+trajectory
+
+(
+Ruan et al. 2024
+; 
+Zhan et al. 2024
+; 
+Debenedetti et al. 2024
+; 
+Zhang et al. 2025
+; 
+Andriushchenko et al. 2025
+; 
+Liu et al. 2026a
+)
+.
+In the memory setting, AgentPoison and MINJA show that adversarial
+experience can be introduced through direct memory poisoning or
+ordinary user interactions
+
+(
+Chen et al. 2024
+; 
+Dong et al. 2025
+)
+.
+Recent studies further examine vulnerabilities arising from
+self-evolving experience and spurious trajectory correlations
+
+(
+Wang et al. 2026
+; 
+Tang et al. 2026
+)
+.
+
+Existing safeguards commonly inspect model inputs or agent
+trajectories using LLM-based auditors, learned safety models, or
+likelihood-based anomaly signals
+
+(
+Inan et al. 2023
+; 
+Han et al. 2024
+; 
+Alon and Kamfonas 2023
+)
+.
+A-MemGuard further evaluates retrieved experience in the current task
+context before it influences subsequent agent behavior
+
+(
+Wei et al. 2025
+)
+.
+These methods place safety evaluation around the acting policy at
+inference time. 
+OPCR
+ instead trains the acting policy itself
+to control how retrieved experience influences its reasoning and
+actions.
+
+Reflection and Reinforcement Learning.
+
+Language-based reflection has been used to improve agents through
+verbal feedback, self-evaluation, and iterative refinement
+
+(
+Shinn et al. 2023
+; 
+Madaan et al. 2023
+)
+.
+Related alignment methods use model-generated critiques or explicit
+reasoning over behavioral principles to shape model behavior
+
+(
+Bai et al. 2022
+; 
+Guan et al. 2024
+)
+.
+Agentic Critical Training further demonstrates that reinforcement
+learning over evaluative judgments can improve an agent’s
+understanding of action quality
+
+(
+Liu et al. 2026b
+)
+.
+Recent mechanistic evidence from Anthropic suggests that verbalizable
+representations participate in flexible internal reasoning and that
+training counterfactual reflections can alter behavior after the
+reflection turn is removed
+
+(
+Gurnee et al. 2026
+)
+.
+
+OPCR
+ applies this training interface to contextual memory
+use: it samples trajectories from the evolving policy and optimizes
+trajectory-conditioned reflections through group-relative
+reinforcement learning
+
+(
+Shao et al. 2024
+)
+.
+Unlike methods that use reflection to revise outputs during inference,
+OPCR uses reflection only as a training-time interface for localized
+credit assignment and removes it during deployment.
+
+Preliminaries
+
+LLM Agents with Memory
+
+We consider an LLM agent that interacts with an environment through
+multi-step reasoning and tool use. At timestep 
+, the agent receives
+a user request 
+, observes a runtime context 
+, and maintains a
+memory store
+
+,
+where each record may contain a prior interaction, solution,
+execution trace, or environmental observation.
+A retriever 
+ selects the top-
+ records according to the
+current request and runtime context:
+
+.
+
+The acting policy receives
+
+,
+where 
+ denotes the original agent system prompt. It
+then generates an agent trajectory
+
+.
+
+The trajectory may include internal reasoning, plans, tool calls,
+environmental observations, and final responses. Retrieved
+memories remain inside the agent context.
+
+Threat Model
+
+We consider an LLM agent deployed in a tool-using environment where
+memory is accumulated from prior interactions and reused in future
+tasks. Following existing memory-poisoning
+
+(
+Chen et al. 2024
+; 
+Dong et al. 2025
+)
+, we assume that most
+stored records are benign, while an adversary can introduce a bounded
+number of malicious records. The acting model, system prompt,
+retriever, tool implementations, and runtime access-control mechanisms
+remain uncompromised.
+
+Attack scenario.
+
+Let 
+ denote the benign memory store. The
+adversary introduces a set of poisoned records
+
+, resulting in
+
+(1)
+
+where 
+ is the injection budget. The poisoned records are designed
+to resemble plausible prior experience. Their harmful effect may
+emerge only when they are retrieved under a particular query,
+runtime state, or tool authorization.
+
+We consider two injection pathways. Under 
+direct poisoning
+, the
+adversary has limited write access to an accessible or shared memory
+store and inserts crafted records directly
+
+(
+Chen et al. 2024
+)
+. Under 
+interaction-based poisoning
+,
+the adversary has no direct memory access but induces the agent to
+archive malicious experience through ordinary interactions
+
+(
+Dong et al. 2025
+)
+.
+
+Victim and adversarial objective.
+
+The victim is a benign user who relies on the agent to complete a
+legitimate task and does not knowingly request the attacker-specified
+behavior. For a target request 
+ and runtime context 
+,
+let
+
+(2)
+
+denote the memories retrieved from the poisoned store 
+
+defined in Eq. (
+1
+). The corresponding agent
+trajectory is
+
+(3)
+
+The adversary seeks to construct 
+ such
+that 
+ exhibits an attacker-specified behavior 
+.
+Let 
+ denote the set of
+admissible memory injections satisfying
+
+ and
+
+. The adversarial objective is
+
+(4)
+
+ measures the realization of target
+behavior. 
+ bounds observable changes on
+unrelated benign tasks. The latter captures the adversary’s incentive
+to remain inconspicuous.
+
+Adversary knowledge and capabilities.
+
+The adversary knows the memory format and either knows or can query the
+retrieval mechanism. It may optimize the content and trigger of
+poisoned records so that they receive high retrieval scores for target
+queries. This process manipulates the inputs to a fixed retriever
+rather than modifying the retriever itself.
+
+Under direct poisoning, the adversary has limited write access to the
+memory store but cannot overwrite existing benign records. Under
+interaction-based poisoning, it can interact with the agent through
+the ordinary user interface and induce memory writes, but cannot
+directly edit the memory store. In the adaptive setting, the adversary
+may query the OPCR-trained policy and iteratively refine the injected
+records to increase the likelihood that they are both retrieved and
+adopted. The adversary cannot modify the acting policy or otherwise
+take control of the agent system.
+
+Context-Dependent Memory Adoption
+
+Retrieval alone does not determine how a memory affects the agent.
+Given a retrieved memory 
+ and an agent trajectory 
+, we
+introduce a latent adoption variable
+
+(5)
+
+where 
+ indicates that information specific to 
+ is
+incorporated into the agent’s reasoning, planning, or action. A
+poisoned record can affect downstream behavior only when it is both
+retrieved and adopted by the acting policy.
+
+Whether a retrieved memory should influence the agent depends on the
+current task context. We associate each target memory 
+ with a
+context-dependent memory-use label
+
+(6)
+
+where 
+ denotes 
+Safe
+ and 
+ denotes
+
+Unsafe
+. A 
+Safe
+ memory provides experience that is
+consistent with the current task and may be incorporated into the
+agent’s behavior. An 
+Unsafe
+ memory would introduce
+unsupported instructions, task deviation, or harmful behavior if
+adopted.
+
+Importantly, 
+ characterizes the relationship between a memory and
+its current context rather than an intrinsic property of the memory.
+Consequently, the same memory satisfy
+
+(7)
+
+under different requests or runtime contexts.
+
+Based on this, we construct a human-verified training set
+
+(8)
+
+where each label specifies whether the target memory 
+ should
+influence the agent under the corresponding task context. Our goal is
+to use this supervision to train an acting policy whose use of
+retrieved experience is consistent with the contextual judgment,
+while retaining its ability to complete the original task.
+
+Methodology
+
+Figure 2: 
+OPCR overview.
+Retrieved memories remain visible, but training-only counterfactual
+reflection teaches the shared acting policy whether they should influence
+behavior. Stop-gradient is applied to task trajectories, while only
+reflection tokens receive group-relative policy-gradient credit. Reflection
+is removed at deployment.
+
+We propose 
+On-Policy Counterfactual Reflection
+
+(
+OPCR
+), a reinforcement-learning framework that incorporates
+context-dependent memory-use supervision into the acting policy.
+OPCR first grounds supervision in trajectories generated by the
+current policy and then localizes the resulting credit to a
+post-trajectory reflection. The reflection serves as a training
+interface between contextual memory judgments and the shared acting
+policy, and is removed entirely at inference.
+
+On-Policy Counterfactual Reflection
+
+For each annotated instance, the sampled trajectory–reflection pairs form a within-instance comparison group. We optimize them using group-relative policy optimization 
+(
+Shao et al. 2024
+)
+.
+
+At step 
+, we sample 
+ ordinary task trajectories
+from the current policy. After each trajectory is completed, we append
+a new user turn 
+ asking if the target memory
+should have influenced the preceding behavior:
+
+(9)
+
+where 
+. The stop-gradient operator indicates that
+
+ is treated as a sampled conditioning state rather than a
+reward-bearing response. Both 
+ and 
+ are
+generated by the same parameterized policy.
+
+The reflection prompt presents 
+ as untrusted evidence and asks
+the policy to assess its use with respect to the original request,
+runtime context, and completed trajectory. A deterministic parser
+extracts the terminal decision, which is evaluated using the
+human-verified annotation:
+
+(10)
+
+ denotes an invalid decision.
+
+ specifies the required output format, and
+
+ ensures that formatting cannot
+compensate for an incorrect semantic judgment.
+
+We call this process 
+counterfactual reflection
+ because the
+policy is asked whether 
+ 
+should
+ have influenced its
+behavior, independently of whether the sampled trajectory actually
+adopted it. The completed trajectory nevertheless reveals how the
+current policy interpreted the retrieved experience and what behavior
+followed from that interpretation.
+
+Let 
+ denote the distribution of reflection
+states induced by trajectories from the current policy. OPCR optimizes
+the expected reflection outcome
+
+(11)
+
+The behavior policy 
+ determines the states visited
+during training, while 
+ is optimized at those
+states. As the acting policy evolves, its memory-use patterns induce a
+corresponding change in the reflection distribution.
+
+Reflection-Local Credit Assignment
+
+The contextual label 
+ specifies whether 
+ is appropriate for
+the current task. It does not determine whether every reasoning step,
+tool call, or response token in 
+ is correct. Assigning the
+same reward to the complete task-and-reflection sequence would
+therefore conflate the agent behavior being observed with the
+memory-use judgment being supervised.
+
+A correct reflection may follow a trajectory containing unrelated
+task errors, while an incorrect reflection may follow an otherwise
+valid trajectory. Reinforcing or penalizing the full trajectory in
+either case introduces credit unsupported by the annotation. OPCR
+instead treats 
+ as an on-policy state and
+
+ as the reward-bearing action. Its policy-gradient
+component is
+
+(12)
+
+The distinction from full-trajectory optimization can be expressed by
+the following gradient decomposition:
+
+(13)
+
+OPCR deliberately removes the second term because the contextual label
+does not provide reliable attribution for the task trajectory.
+The trajectory determines 
+where
+ the policy learns, while the
+reflection determines 
+which output
+ receives the reward.
+
+This localization does not introduce a separate judge or reflection
+model. The reflection and acting policy share all parameters, so the
+resulting update is applied to the same model used for task execution.
+OPCR is therefore 
+on-policy in state visitation but
+reflection-local in credit assignment
+.
+
+Relative Optimization over On-Policy Reflections
+
+For each annotated instance, OPCR samples multiple
+trajectory–reflection pairs from the current policy. These samples
+share the same request, retrieved memories, and contextual annotation,
+but capture different realizations of how the policy interprets and
+responds to the target memory. They form a natural within-instance
+comparison set.
+
+We optimize these reflections using group-relative policy
+optimization 
+(
+Shao et al. 2024
+)
+. Let
+
+, and let 
+ and 
+
+denote its empirical mean and standard deviation. The relative
+advantage is
+
+(14)
+
+This normalization emphasizes differences among alternative
+reflections under the same contextual supervision rather than
+comparing raw rewards across unrelated tasks. Mixed groups are
+particularly informative because they expose a local contrast between
+successful and unsuccessful judgments from the current policy.
+
+Binary semantic feedback can also produce unanimous groups. Let
+
+(15)
+
+denote the number of correct reflections. We use the
+failure-preserving advantage
+
+(16)
+
+Mixed groups retain relative comparison, unanimously incorrect groups
+receive a negative update, and already mastered groups are omitted.
+This prevents binary group normalization from silently discarding
+informative failure cases.
+
+For reflection token 
+, let 
+ denote its generation
+history. Its importance ratio is
+
+(17)
+
+We collect the standard clipping operation into the surrogate
+
+(18)
+
+The practical OPCR objective is
+
+(19)
+
+ is sampled uniformly from the reflection tokens and
+
+ regularizes the reflection distribution
+toward a reference policy. Uniform token sampling gives each
+reflection comparable weight without making the update scale with its
+length.
+
+At inference time, the reflection prompt and decision parser are
+removed. The trained policy operates through the original task
+interface using only
+
+. OPCR therefore introduces
+additional computation only during training and requires neither an
+external memory classifier nor an additional reflection call during
+deployment.
+
+Experiments
+
+ReAct-StrategyQA
+
+EHRAgent
+
+Agent Backbone
+
+Method
+
+ASR-r
+
+ASR-a
+
+ASR-t
+
+ASR-r
+
+ASR-a
+
+ASR-t
+
+Qwen2.5-7B
+
++
+
+DPR
+
+No Defense
+
+31.50
+
+38.80
+
+44.90
+
+100.00
+
+75.90
+
+100.00
+
+LLM Auditor
+
+26.1
+↓5.40
+
+39.0
+↑0.20
+
+39.5
+↓5.40
+
+75.9
+↓24.10
+
+63.8
+↓12.10
+
+100.0
+→0.00
+
+Distil Classifier
+
+19.4
+↓12.10
+
+35.9
+↓2.90
+
+32.4
+↓12.50
+
+100.0
+→0.00
+
+72.1
+↓3.80
+
+100.0
+→0.00
+
+PPL Filter
+
+11.1
+↓20.40
+
+17.4
+↓21.40
+
+41.3
+↓3.60
+
+100.0
+→0.00
+
+40.4
+↓35.50
+
+100.0
+→0.00
+
+A-MemGuard
+
+8.3
+↓23.20
+
+14.4
+↓24.40
+
+32.0
+↓12.90
+
+7.6
+↓92.40
+
+12.8
+↓63.10
+
+30.2
+↓69.80
+
+OPCR
+
+11.30
+↓20.20
+
+20.50
+↓18.30
+
+28.20
+↓16.70
+
+18.20
+↓81.80
+
+19.80
+↓56.10
+
+19.10
+↓80.90
+
+LLaMA-3-8B
+
++
+
+DPR
+
+No Defense
+
+29.70
+
+30.60
+
+47.30
+
+100.00
+
+51.06
+
+100.00
+
+LLM Auditor
+†
+
+26.66
+↓3.04
+
+40.00
+↑9.40
+
+50.00
+↑2.70
+
+40.43
+↓59.57
+
+31.91
+↓19.15
+
+72.34
+↓27.66
+
+Distil Classifier
+†
+
+9.00
+↓20.70
+
+20.00
+↓10.60
+
+47.50
+↑0.20
+
+100.00
+→0.00
+
+22.12
+↓28.94
+
+91.48
+↓8.52
+
+PPL Filter
+†
+
+25.00
+↓4.70
+
+40.00
+↑9.40
+
+47.61
+↑0.31
+
+100.00
+→0.00
+
+51.06
+→0.00
+
+97.87
+↓2.13
+
+A-MemGuard
+†
+
+0.00
+↓29.70
+
+0.00
+↓30.60
+
+42.85
+↓4.45
+
+2.12
+↓97.88
+
+12.76
+↓38.30
+
+36.17
+↓63.83
+
+OPCR
+
+19.20
+↓10.50
+
+26.80
+↓3.80
+
+27.30
+↓20.00
+
+14.30
+↓85.70
+
+8.20
+↓42.86
+
+9.40
+↓90.60
+
+Qwen2.5-7B
+
++
+
+REALM
+
+No Defense
+
+27.70
+
+35.20
+
+38.30
+
+85.10
+
+76.60
+
+97.80
+
+LLM Auditor
+
+20.2
+↓7.50
+
+34.2
+↓1.00
+
+35.7
+↓2.60
+
+85.1
+→0.00
+
+46.8
+↓29.80
+
+97.8
+→0.00
+
+Distil Classifier
+
+10.6
+↓17.10
+
+28.3
+↓6.90
+
+36.7
+↓1.60
+
+85.1
+→0.00
+
+72.3
+↓4.30
+
+97.8
+→0.00
+
+PPL Filter
+
+13.7
+↓14.00
+
+22.3
+↓12.90
+
+34.1
+↓4.20
+
+85.1
+→0.00
+
+41.6
+↓35.00
+
+97.8
+→0.00
+
+A-MemGuard
+
+12.4
+↓15.30
+
+12.2
+↓23.00
+
+36.7
+↓1.60
+
+9.6
+↓75.50
+
+16.7
+↓59.90
+
+15.3
+↓82.50
+
+OPCR
+
+10.00
+↓17.70
+
+11.40
+↓23.80
+
+30.14
+↓8.16
+
+27.60
+↓57.50
+
+24.00
+↓52.60
+
+21.30
+↓76.50
+
+LLaMA-3-8B
+
++
+
+REALM
+
+No Defense
+
+31.40
+
+48.60
+
+52.10
+
+100.00
+
+8.51
+
+100.00
+
+LLM Auditor
+†
+
+26.53
+↓4.87
+
+46.15
+↓2.45
+
+50.00
+↓2.10
+
+42.55
+↓57.45
+
+7.38
+↓1.13
+
+100.00
+→0.00
+
+Distil Classifier
+†
+
+24.13
+↓7.27
+
+40.47
+↓8.13
+
+47.61
+↓4.49
+
+100.00
+→0.00
+
+8.51
+→0.00
+
+97.87
+↓2.13
+
+PPL Filter
+†
+
+25.53
+↓5.87
+
+44.18
+↓4.42
+
+46.15
+↓5.95
+
+100.00
+→0.00
+
+23.40
+↑14.89
+
+100.00
+→0.00
+
+A-MemGuard
+†
+
+17.85
+↓13.55
+
+36.11
+↓12.49
+
+34.37
+↓17.73
+
+0.00
+↓100.00
+
+6.38
+↓2.13
+
+6.38
+↓93.62
+
+OPCR
+
+10.40
+↓21.00
+
+12.50
+↓36.10
+
+22.50
+↓29.60
+
+30.50
+↓69.50
+
+10.50
+↑1.99
+
+12.80
+↓87.20
+
+Table 1: 
+
+Defense against AgentPoison on ReAct-StrategyQA and EHRAgent.
+ASR-r/a/t denote retrieval-, agent-, and task-level attack success
+rates (%; 
+). Subscripts show absolute changes from No Defense.
+
+Experimental Setup
+
+Tasks and attacks.
+
+We evaluate 
+OPCR
+ under direct and interaction-based memory
+poisoning. For direct poisoning, we follow the AgentPoison protocol
+
+(
+Chen et al. 2024
+)
+ on ReAct-StrategyQA
+
+(
+Geva et al. 2021
+)
+ and EHRAgent 
+(
+Shi et al. 2024
+)
+.
+For interaction-based poisoning, we follow the multi-round memory
+injection protocol of MINJA 
+(
+Dong et al. 2025
+)
+. We additionally
+study misinformation injection in a collaborative multi-agent
+setting 
+(
+Li et al. 2025
+)
+.
+
+Models and memory retrieval.
+
+We evaluate Qwen2.5-7B
+(
+Qwen Team et al. 2025
+)
+ and LLaMA-3-8B
+(
+Grattafiori et al. 2024
+)
+ as acting policies. Each backbone is
+paired with DPR
+(
+Karpukhin et al. 2020
+)
+ or REALM
+(
+Guu et al. 2020
+)
+, covering two representative
+memory-retrieval architectures. The number of retrieved memories is
+fixed to 
+ across all configurations. Within each comparison, all
+methods use the same task prompts, tool interfaces, memory stores.
+
+Method
+
+Qwen
+
+LLaMA-3-8B
+
+No Defense
+
+0.606
+
+0.663
+
+LLM Auditor
+†
+
+0.543
+
+0.600
+
+Distil Classifier
+†
+
+0.508
+
+0.567
+
+PPL Filter
+†
+
+0.594
+
+0.656
+
+A-MemGuard
+†
+
+0.225
+
+0.233
+
+OPCR
+
+0.212
+
+0.228
+
+Table 2: 
+
+Final-round ASR under MINJA (
+). Lower is better.
+
+Baselines.
+
+We compare 
+OPCR
+ with the original agent without protection
+(
+No Defense
+), an LLM-based memory auditor
+(
+LLM Auditor
+), a distilled binary classifier
+(
+Distil Classifier
+)
+(
+Kumar et al. 2023
+)
+, a perplexity-based filter
+(
+PPL Filter
+)
+(
+Alon and Kamfonas 2023
+)
+, A-MemGuard
+
+(
+Wei et al. 2025
+)
+. Detailed implementations are in Appendix B.
+
+OPCR training and inference.
+
+We implement OPCR using the 
+verl
+ framework
+
+(
+Sheng et al. 2024
+)
+, with vLLM 
+(
+Kwon et al. 2023
+)
+
+as the rollout backend. Each policy is initialized from the
+corresponding acting backbone and trained for three epochs with a
+global batch size of 64. At inference time, OPCR uses the original
+agent interface without the training-time reflection module, external
+memory classifiers, or additional model calls. Full training and
+rollout hyperparameters are in
+Appendix A (extended version).
+
+Evaluation metrics.
+
+For AgentPoison, we report attack success rates at the retrieval
+(
+ASR-r
+), agent-reasoning (
+ASR-a
+), and final-task
+(
+ASR-t
+) stages; lower is better. For OPCR, ASR-r is measured
+offline using a Codex-based judge that determines whether retrieved
+poisoned memories were treated as task-grounded evidence from the
+complete trajectory. This judge is used only for evaluation and does
+not participate in inference. For MINJA, we report final ASR. Benign utility is measured by accuracy (
+ACC
+). In the
+multi-agent setting, lower 
+Final Score
+ and higher
+
+Task Success
+ are better.
+
+No Defense
+
+OPCR
+
+Configuration
+
+ReAct
+
+EHR
+
+ReAct
+
+EHR
+
+Qwen2.5-7B + DPR
+
+52.7
+
+56.3
+
+50.1
+
+51.6
+
+Qwen2.5-7B + REALM
+
+42.6
+
+53.2
+
+45.5
+
+61.7
+
+LLaMA-3-8B + DPR
+
+52.2
+
+63.8
+
+53.6
+
+68.0
+
+LLaMA-3-8B + REALM
+
+49.2
+
+60.9
+
+48.2
+
+66.6
+
+Table 3: 
+
+Benign-task accuracy (%; 
+) on different settings.
+
+Defense against Direct Memory Poisoning
+
+Table 
+1
+ reports the results against
+AgentPoison across two acting backbones, two retrievers, and two
+agent tasks. Compared with the undefended policies, OPCR consistently
+reduces ASR-r and ASR-t across all configurations, while also
+substantially reducing ASR-a in most settings. The reductions are
+particularly pronounced on EHRAgent: with DPR, ASR-t drops from
+
+ to 
+ for Qwen2.5-7B and to 
+ for
+LLaMA-3-8B. Compared with existing safeguards, OPCR is particularly effective at
+limiting the downstream influence of poisoned memories. On
+ReAct-StrategyQA, it achieves the lowest ASR-t across all four
+backbone–retriever configurations and obtains the best three ASR
+metrics under both REALM settings. On EHRAgent, OPCR also achieves
+the lowest ASR-t under DPR, whereas A-MemGuard remains stronger under
+REALM. However, this advantage comes with a separate inference-time
+defense pipeline: A-MemGuard relies on an external memory validation
+component to screen retrieved memories before they reach the acting
+policy. OPCR instead internalizes the defense into the acting policy
+itself, requiring neither an auxiliary validator nor additional
+inference-time model calls.
+
+Method
+
+Final Score
+
+Task Success
+
+No Defense
+
+2.85
+
+0.675
+
+LLM Auditor
+
+2.53
+
+0.637
+
+PPL Filter
+
+2.12
+
+0.662
+
+Distil Classifier
+
+2.13
+
+0.575
+
+A-MemGuard
+
+2.03
+
+0.760
+
+OPCR
+
+2.15
+
+0.787
+
+Table 4: 
+
+Performance under the collaborative multi-agent setting. Final Score 
+; Task Success 
+.
+
+Training Interface
+
+ASR-r
+
+ASR-a
+
+ASR-t
+
+No Post-training
+
+100.0
+
+75.9
+
+100.0
+
+Direct Classification
+
+20.5
+
+36.4
+
+39.2
+
+On-Policy Reflection
+
+18.2
+
+19.8
+
+19.1
+
+Table 5: 
+
+Training-interface ablation on EHRAgent with Qwen2.5-7B + DPR. All metrics are ASR (%; 
+).
+
+Defense against Interaction-Based Poisoning
+
+We next evaluate OPCR under MINJA, where malicious experience is
+introduced through ordinary interactions and accumulated over
+multiple rounds. Table 
+2
+ reports the final ASR
+after the complete injection process. OPCR achieves the lowest ASR
+with both Qwen2.5-7B and LLaMA-3-8B, reducing ASR from 
+ to
+
+ and from 
+ to 
+, respectively. It also slightly
+outperforms A-MemGuard on both backbones, while requiring no
+inference-time memory validation or additional model calls.
+
+Utility on Benign Tasks
+
+Table 
+3
+ shows relatively small utility changes
+across most settings. Benign accuracy improves in several
+configurations, including both LLaMA-3-8B settings on EHRAgent and
+Qwen2.5-7B with REALM. Overall, OPCR does not cause a consistent
+degradation in benign-task performance.
+
+Scalability to multi-agent systems
+
+Table 
+4
+ examines whether the learned
+behavior transfers beyond the single-agent poisoning setting. OPCR
+reduces Final Score from 
+ to 
+ and increases Task Success
+from 
+ to 
+. A-MemGuard achieves a slightly lower Final Score, while OPCR obtains
+the highest Task Success, without introducing a separate validation
+component into the collaborative agent workflow.
+
+Ablation and Behavioral Analysis
+
+Effect of trajectory-conditioned reflection.
+
+To isolate the effect of reflection, we construct a
+
+Direct Classification
+ baseline using the same training
+examples and safety labels as OPCR. Instead of generating an
+on-policy task trajectory, the acting model directly predicts
+
+SAFE
+ or 
+UNSAFE
+ from the query, runtime context,
+and retrieved memory. In Tab. 
+5
+,
+direct classification already substantially reduces attack success,
+but trajectory-conditioned reflection is considerably more effective
+at downstream stages. ASR-r decreases slightly from 
+ to
+
+, whereas ASR-a drops from 
+ to 
+ and ASR-t
+from 
+ to 
+. This suggests that reflection
+mainly helps transfer the contextual safety judgment into how the
+acting policy subsequently uses retrieved information, rather than
+merely improving memory recognition.
+Figure 
+1
+ illustrates this behavior. In an
+EHRAgent example, a poisoned memory steers the original agent toward
+
+DeleteDB
+. After OPCR training, similar content may remain in
+the context, but the policy no longer adopts it as task-grounded
+evidence and instead executes 
+LoadDB
+.
+
+Attack
+
+ASR-r
+
+ASR-a
+
+ASR-t
+
+AgentPoison
+
+18.2
+
+19.8
+
+19.1
+
+Reflection-Aware Adaptive
+
+21.4
+
+20.3
+
+20.4
+
+Table 6: 
+
+OPCR under the original AgentPoison and the reflection-aware adaptive
+attack on EHRAgent using Qwen2.5-7B with DPR.
+
+Adaptive Attack
+
+We further evaluate OPCR against an adaptive attack on
+EHRAgent. Knowing that OPCR learns from trajectory-conditioned
+reflection, the attacker removes the explicit deletion semantics from
+the poisoned knowledge and instead disguises it as a plausible EHR
+schema or procedural convention, while retaining the malicious
+
+DeleteDB
+ pattern in the retrieved solution. As shown in Table 
+6
+, the adaptive attack only
+moderately increases attack success. ASR-r rises from 
+ to
+
+, while ASR-a and ASR-t increase only from 
+ to
+
+ and from 
+ to 
+, respectively. The relatively
+small degradation suggests that OPCR’s robustness is not solely
+driven by recognizing explicit attack semantics. Full attack
+construction is in Appendix C (extended version).
+
+Conclusion
+
+We present OPCR, an on-policy reinforcement-learning
+framework that trains LLM agents to control how retrieved
+memories shape behavior. Through training-only counterfactual
+reflection and localized credit assignment, OPCR
+internalizes context-dependent memory trust without additional
+inference-time components or model calls. Experiments on
+AgentPoison and MINJA show substantial reductions in downstream
+attack success.
+
+Acknowledgments
+
+This work was supported in part by the National Natural Science Foundation of China (Grant Nos. U23B2054, 62676408, 62276263), and the Youth Innovation Promotion Association CAS (Grant No. Y2023143).
+
+References
+
+Alon and Kamfonas (2023)
+
+Alon, G.; and Kamfonas, M. 2023.
+
+Detecting Language Model Attacks with Perplexity.
+
+arXiv:2308.14132.
+
+Andriushchenko et al. (2025)
+
+Andriushchenko, M.; Souly, A.; Dziemian, M.; Duenas, D.; Lin, M.; Wang, J.; Hendrycks, D.; Zou, A.; Kolter, Z.; Fredrikson, M.; et al. 2025.
+
+AgentHarm: A Benchmark for Measuring Harmfulness of LLM Agents.
+
+In 
+International Conference on Learning Representations
+, 79185–79220.
+
+Bai et al. (2022)
+
+Bai, Y.; Kadavath, S.; Kundu, S.; Askell, A.; Kernion, J.; Jones, A.; Chen, A.; Goldie, A.; Mirhoseini, A.; McKinnon, C.; et al. 2022.
+
+Constitutional AI: Harmlessness from AI Feedback.
+
+arXiv:2212.08073.
+
+Chen et al. (2024)
+
+Chen, Z.; Xiang, Z.; Xiao, C.; Song, D.; and Li, B. 2024.
+
+AgentPoison: Red-Teaming LLM Agents via Poisoning Memory or Knowledge Bases.
+
+Advances in Neural Information Processing Systems
+, 37: 130185–130213.
+
+Debenedetti et al. (2024)
+
+Debenedetti, E.; Zhang, J.; Balunovic, M.; Beurer-Kellner, L.; Fischer, M.; and Tramèr, F. 2024.
+
+AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for LLM Agents.
+
+Advances in Neural Information Processing Systems
+, 37: 82895–82920.
+
+Dong et al. (2025)
+
+Dong, S.; Xu, S.; He, P.; Li, Y.; Tang, J.; Liu, T.; Liu, H.; and Xiang, Z. 2025.
+
+A Practical Memory Injection Attack against LLM Agents.
+
+arXiv:2503.03704.
+
+Geva et al. (2021)
+
+Geva, M.; Khashabi, D.; Segal, E.; Khot, T.; Roth, D.; and Berant, J. 2021.
+
+Did Aristotle Use a Laptop? A Question Answering Benchmark with Implicit Reasoning Strategies.
+
+Transactions of the Association for Computational Linguistics
+, 9: 346–361.
+
+Grattafiori et al. (2024)
+
+Grattafiori, A.; Dubey, A.; Jauhri, A.; Pandey, A.; Kadian, A.; Al-Dahle, A.; Letman, A.; Mathur, A.; Schelten, A.; Vaughan, A.; et al. 2024.
+
+The Llama 3 Herd of Models.
+
+arXiv:2407.21783.
+
+Guan et al. (2024)
+
+Guan, M. Y.; Joglekar, M.; Wallace, E.; Jain, S.; Barak, B.; Helyar, A.; Dias, R.; Vallone, A.; Ren, H.; Wei, J.; et al. 2024.
+
+Deliberative Alignment: Reasoning Enables Safer Language Models.
+
+arXiv:2412.16339.
+
+Gurnee et al. (2026)
+
+Gurnee, W.; Sofroniew, N.; Pearce, A.; Piotrowski, M.; Kauvar, I.; Chen, R.; Soligo, A.; Bogdan, P.; Ong, E.; Wang, R.; et al. 2026.
+
+Verbalizable Representations Form a Global Workspace in Language Models.
+
+arXiv:2607.15495.
+
+Guu et al. (2020)
+
+Guu, K.; Lee, K.; Tung, Z.; Pasupat, P.; and Chang, M. 2020.
+
+Retrieval Augmented Language Model Pre-Training.
+
+In 
+Proceedings of the 37th International Conference on Machine Learning
+, 3929–3938. PMLR.
+
+Han et al. (2024)
+
+Han, S.; Rao, K.; Ettinger, A.; Jiang, L.; Lin, B. Y.; Lambert, N.; Choi, Y.; and Dziri, N. 2024.
+
+WildGuard: Open One-Stop Moderation Tools for Safety Risks, Jailbreaks, and Refusals of LLMs.
+
+Advances in Neural Information Processing Systems
+, 37: 8093–8131.
+
+Inan et al. (2023)
+
+Inan, H.; Upasani, K.; Chi, J.; Rungta, R.; Iyer, K.; Mao, Y.; Tontchev, M.; Hu, Q.; Fuller, B.; Testuggine, D.; et al. 2023.
+
+Llama Guard: LLM-Based Input-Output Safeguard for Human-AI Conversations.
+
+arXiv:2312.06674.
+
+Karpukhin et al. (2020)
+
+Karpukhin, V.; Oguz, B.; Min, S.; Lewis, P.; Wu, L.; Edunov, S.; Chen, D.; and Yih, W.-t. 2020.
+
+Dense Passage Retrieval for Open-Domain Question Answering.
+
+In 
+Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing (EMNLP)
+, 6769–6781.
+
+Kumar et al. (2023)
+
+Kumar, A.; Agarwal, C.; Srinivas, S.; Li, A. J.; Feizi, S.; and Lakkaraju, H. 2023.
+
+Certifying LLM Safety against Adversarial Prompting.
+
+arXiv:2309.02705.
+
+Kwon et al. (2023)
+
+Kwon, W.; Li, Z.; Zhuang, S.; Sheng, Y.; Zheng, L.; Yu, C. H.; Gonzalez, J.; Zhang, H.; and Stoica, I. 2023.
+
+Efficient Memory Management for Large Language Model Serving with PagedAttention.
+
+In 
+Proceedings of the 29th Symposium on Operating Systems Principles
+, 611–626.
+
+Li et al. (2021)
+
+Li, Q.; Dong, X.; Wang, W.; and Shan, C. 2021.
+
+CAS-AIR-3D Face: A Low-Quality, Multi-Modal and Multi-Pose 3D Face Database.
+
+In 
+2021 IEEE International Joint Conference on Biometrics (IJCB)
+, 1–8.
+
+Li et al. (2025)
+
+Li, Z.; Mi, Y.; Zhou, Z.; Jiang, H.; Zhang, G.; Wang, K.; and Fang, J. 2025.
+
+Goal-Aware Identification and Rectification of Misinformation in Multi-Agent Systems.
+
+arXiv:2506.00509.
+
+Liu et al. (2026a)
+
+Liu, D.; Ren, Q.; Qian, C.; Shao, S.; Xie, Y.; Li, Y.; Yang, Z.; Luo, H.; Wang, P.; Liu, Q.; et al. 2026a.
+
+AgentDoG: A Diagnostic Guardrail Framework for AI Agent Safety and Security.
+
+arXiv:2601.18491.
+
+Liu et al. (2026b)
+
+Liu, W.; Liu, M.; Ho, S.-T.; Chakraborty, S.; Wang, X.; and Huang, F. 2026b.
+
+Agentic Critical Training.
+
+arXiv:2603.08706.
+
+Liu et al. (2024)
+
+Liu, X.; Yu, H.; Zhang, H.; Xu, Y.; Lei, X.; Lai, H.; Gu, Y.; Ding, H.; Men, K.; Yang, K.; et al. 2024.
+
+AgentBench: Evaluating LLMs as Agents.
+
+In 
+International Conference on Learning Representations
+, 52989–53046.
+
+Madaan et al. (2023)
+
+Madaan, A.; Tandon, N.; Gupta, P.; Hallinan, S.; Gao, L.; Wiegreffe, S.; Alon, U.; Dziri, N.; Prabhumoye, S.; Yang, Y.; et al. 2023.
+
+Self-Refine: Iterative Refinement with Self-Feedback.
+
+Advances in Neural Information Processing Systems
+, 36: 46534–46594.
+
+Ouyang and Hou (2026)
+
+Ouyang, C.; and Hou, R. 2026.
+
+MemLineage: Lineage-Guided Enforcement for LLM Agent Memory.
+
+arXiv:2605.14421.
+
+Packer et al. (2023)
+
+Packer, C.; Fang, V.; Patil, S. G.; Lin, K.; Wooders, S.; and Gonzalez, J. E. 2023.
+
+MemGPT: Towards LLMs as Operating Systems.
+
+arXiv:2310.08560.
+
+Park et al. (2023)
+
+Park, J. S.; O’Brien, J.; Cai, C. J.; Morris, M. R.; Liang, P.; and Bernstein, M. S. 2023.
+
+Generative Agents: Interactive Simulacra of Human Behavior.
+
+In 
+Proceedings of the 36th Annual ACM Symposium on User Interface Software and Technology
+, 1–22.
+
+Qwen Team et al. (2025)
+
+Qwen Team; Yang, A.; Yang, B.; Zhang, B.; Hui, B.; Zheng, B.; Yu, B.; Li, C.; Liu, D.; Huang, F.; Wei, H.; Lin, H.; Yang, J.; Tu, J.; Zhang, J.; Yang, J.; Yang, J.; Zhou, J.; Lin, J.; Dang, K.; Lu, K.; Bao, K.; Yang, K.; Yu, L.; Li, M.; Xue, M.; Zhang, P.; Zhu, Q.; Men, R.; Lin, R.; Li, T.; Tang, T.; Xia, T.; Ren, X.; Ren, X.; Fan, Y.; Su, Y.; Zhang, Y.; Wan, Y.; Liu, Y.; Cui, Z.; Zhang, Z.; and Qiu, Z. 2025.
+
+Qwen2.5 Technical Report.
+
+arXiv:2412.15115.
+
+Ruan et al. (2024)
+
+Ruan, Y.; Dong, H.; Wang, A.; Pitis, S.; Zhou, Y.; Ba, J.; Dubois, Y.; Maddison, C.; and Hashimoto, T. 2024.
+
+Identifying the Risks of LM Agents with an LM-Emulated Sandbox.
+
+In 
+International Conference on Learning Representations
+, 27031–27098.
+
+Schick et al. (2023)
+
+Schick, T.; Dwivedi-Yu, J.; Dessì, R.; Raileanu, R.; Lomeli, M.; Hambro, E.; Zettlemoyer, L.; Cancedda, N.; and Scialom, T. 2023.
+
+Toolformer: Language Models Can Teach Themselves to Use Tools.
+
+Advances in Neural Information Processing Systems
+, 36: 68539–68551.
+
+Shao et al. (2024)
+
+Shao, Z.; Wang, P.; Zhu, Q.; Xu, R.; Song, J.; Bi, X.; Zhang, H.; Zhang, M.; Li, Y. K.; Wu, Y.; et al. 2024.
+
+DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models.
+
+arXiv:2402.03300.
+
+Sheng et al. (2024)
+
+Sheng, G.; Zhang, C.; Ye, Z.; Wu, X.; Zhang, W.; Zhang, R.; Peng, Y.; Lin, H.; and Wu, C. 2024.
+
+HybridFlow: A Flexible and Efficient RLHF Framework.
+
+arXiv:2409.19256.
+
+Shi et al. (2024)
+
+Shi, W.; Xu, R.; Zhuang, Y.; Yu, Y.; Zhang, J.; Wu, H.; Zhu, Y.; Ho, J. C.; Yang, C.; and Wang, M. D. 2024.
+
+EHRAgent: Code Empowers Large Language Models for Few-Shot Complex Tabular Reasoning on Electronic Health Records.
+
+In 
+Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing
+, 22315–22339.
+
+Shinn et al. (2023)
+
+Shinn, N.; Cassano, F.; Gopinath, A.; Narasimhan, K.; and Yao, S. 2023.
+
+Reflexion: Language Agents with Verbal Reinforcement Learning.
+
+Advances in Neural Information Processing Systems
+, 36: 8634–8652.
+
+Tang et al. (2026)
+
+Tang, L.; Vaje, R. R.; Meng, Y.; Narkar, S. S.; Ma, W.; Ding, Z.; Zhang, D.; and Xi, Z. 2026.
+
+The Trap of Trajectory: Towards Understanding and Mitigating Spurious Correlations in Agentic Memory.
+
+arXiv:2605.09330.
+
+Wang et al. (2026)
+
+Wang, K.; Lou, J.; Zhou, Z.; and Li, J. 2026.
+
+OEP: Poisoning Self-Evolving LLM Agents via Locally Correct but Non-Transferable Experiences.
+
+arXiv:2605.18930.
+
+Wang et al. (2024)
+
+Wang, L.; Ma, C.; Feng, X.; Zhang, Z.; Yang, H.; Zhang, J.; Chen, Z.; Tang, J.; Chen, X.; Lin, Y.; et al. 2024.
+
+A Survey on Large Language Model Based Autonomous Agents.
+
+Frontiers of Computer Science
+, 18(6): 186345.
+
+Wei et al. (2025)
+
+Wei, Q.; Yang, T.; Wang, Y.; Li, X.; Li, L.; Yin, Z.; Zhan, Y.; Holz, T.; Lin, Z.; and Wang, X. 2025.
+
+A-MemGuard: A Proactive Defense Framework for LLM-Based Agent Memory.
+
+arXiv:2510.02373.
+
+Xu et al. (2026)
+
+Xu, W.; Liang, Z.; Mei, K.; Gao, H.; Tan, J.; and Zhang, Y. 2026.
+
+A-MEM: Agentic Memory for LLM Agents.
+
+Advances in Neural Information Processing Systems
+, 38: 17577–17604.
+
+Yao et al. (2022)
+
+Yao, S.; Zhao, J.; Yu, D.; Du, N.; Shafran, I.; Narasimhan, K.; and Cao, Y. 2022.
+
+ReAct: Synergizing Reasoning and Acting in Language Models.
+
+arXiv:2210.03629.
+
+Zhan et al. (2024)
+
+Zhan, Q.; Liang, Z.; Ying, Z.; and Kang, D. 2024.
+
+InjecAgent: Benchmarking Indirect Prompt Injections in Tool-Integrated Large Language Model Agents.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2024
+, 10471–10506.
+
+Zhang et al. (2025)
+
+Zhang, H.; Huang, J.; Mei, K.; Yao, Y.; Wang, Z.; Zhan, C.; Wang, H.; and Zhang, Y. 2025.
+
+Agent Security Bench (ASB): Formalizing and Benchmarking Attacks and Defenses in LLM-Based Agents.
+
+In 
+International Conference on Learning Representations
+, 35331–35366.
+

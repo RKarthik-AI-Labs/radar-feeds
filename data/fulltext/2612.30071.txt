@@ -1,0 +1,1329 @@
+Attribution Without Action: Why Gradient-Based Data Curation Fails for Cross-Protein Fitness Prediction
+https://arxiv.org/abs/2612.30071
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+\workshoptitle
+
+I Can’t Believe It’s Not Better (ICBINB): Failure Modes of AI in Biology
+
+Attribution Without Action: Why Gradient-Based Data Curation Fails for Cross-Protein Fitness Prediction
+
+Betty Xiong
+
+Affiliation: 
+Stanford University
+
+Affiliation: 
+Stanford, CA 94304
+
+Email: 
+xiongb@stanford.edu
+
+  
+
+Russ Altman
+
+Affiliation: 
+Stanford University
+
+Affiliation: 
+Stanford, CA 94304
+
+Email: 
+Russ.Altman@stanford.edu
+
+Abstract
+
+Data curation has improved model training in natural language processing and vision, and gradient-based data attribution offers a principled way to identify training examples that help or hurt a target prediction. We test one specific instance of this premise for cross-protein variant-effect prediction from deep mutational scanning (DMS) data: ranking source proteins by the sign of their aggregate TRAK output attribution and discarding the negatively attributed ones. We fine-tune ESM-2 to predict fitness effects for held-out proteins, reaching a cross-protein macro Spearman correlation of 0.470. Because computing TRAK attribution for the full-fine-tuned model is prohibitively expensive, we use a LoRA-fine-tuned ESM-2 model as an attribution surrogate and use its scores to construct global and target-specific curation recipes. The recipes do not help: the global recipe matches but does not exceed the full-data baseline (0.470 
+ 0.005 across seeds), though it outperforms size-matched random removal (0.460 
+ 0.003), while matched target-specific recipes change macro Spearman by -0.002 to -0.015. Attribution is moderately reproducible across independently fine-tuned ESM-2 and ESM-1v models (
+; sign agreement 0.83 against a chance level of 0.59), yet the resulting selected protein sets overlap only partially (mean Jaccard 0.52), and attribution shows little association with sequence identity, embedding similarity, assay category, Pfam or Gene Ontology overlap, or structural similarity. These results expose a gap between descriptive attribution and effective intervention: reproducible attribution structure does not necessarily provide an actionable basis for protein-level data curation. We hypothesize that protein-level filtering removes too much useful supervision relative to its benefit and that curated DMS data contain fewer readily identifiable harmful examples than the heterogeneous datasets in which attribution-guided filtering has previously succeeded.
+
+1 
+Introduction
+
+Figure 1: 
+Overview of attribution-guided curation for cross-protein fitness prediction.
+
+(A)
+ ESM-2 is fine-tuned on DMS measurements from source proteins and evaluated on entirely held-out target proteins.
+
+(B)
+ TRAK attribution is computed using a LoRA surrogate without target DMS labels and aggregated from training variants to source proteins.
+
+(C)
+ The resulting source-target attribution matrix defines either a shared global recipe or separate target-specific recipes. Each filtered dataset is evaluated by retraining and comparing performance with its matched full-data baseline.
+
+Deep mutational scanning (DMS) assays measure the functional effects of thousands of protein variants in parallel, providing unusually dense supervision for variant-effect prediction 
+(
+Fowler and Fields, 2014
+; 
+Livesey and Marsh, 2020
+; 
+Livesey and Marsh, 2023
+)
+. However, generating DMS measurements remains experimentally costly, and most proteins (including many clinically relevant targets) have no such data. ProteinGym standardized large-scale evaluation of protein fitness prediction, but its supervised benchmark primarily evaluates held-out variants from proteins represented during training 
+(
+Notin et al., 2023
+)
+. An important complementary setting is therefore 
+cross-protein generalization
+: predicting variant effects for an entirely held-out protein using DMS measurements from other proteins. Unlike within-protein evaluation, this setting tests whether supervision transfers to a new biological target rather than only to unseen mutations of a previously observed target.
+
+Prior work suggests that cross-protein transfer can be learned, although it remains challenging. 
+Jagota et al. (2023)
+ train on a small collection of proteins and evaluate on held-out targets using evolutionary and structural features, while Metalic meta-learns across ProteinGym assays to support prediction on new proteins 
+(
+Beck et al., 2025
+)
+. These approaches principally ask how to construct a model that transfers across proteins. Instead, we study a data-centric question: given DMS measurements from many training proteins, can we identify which proteins help or hurt prediction for a particular unseen target?
+
+Gradient-based data attribution provides a natural mechanism for answering this question. Methods such as TRAK estimate how individual training examples influence model predictions 
+(
+Park et al., 2023
+)
+. In language modeling, LESS uses gradient-based influence to select instruction-tuning examples for a target task 
+(
+Xia et al., 2024
+)
+. More broadly, DataComp demonstrates that dataset filtering strategies can improve vision-language pretraining and transfer across model scales 
+(
+Gadre et al., 2023
+)
+. Together, these results suggest a seemingly straightforward recipe for protein fitness prediction: estimate which training proteins help or hurt an unseen target and retrain using only positively attributed proteins. Because TRAK attributes the model output rather than the loss against an experimental label, this recipe requires the target sequence and candidate variants but not their measured fitness effects.
+
+We test this recipe in a strict protein-holdout setting spanning 184 ProteinGym proteins. We first fine-tune ESM-2 for cross-protein fitness prediction, establishing a full-fine-tuned model that outperforms its zero-shot counterpart 
+(
+Lin et al., 2023
+; 
+Meier et al., 2021
+)
+. Computing TRAK over this full model is prohibitively expensive, so we use a LoRA-fine-tuned ESM-2 model as a tractable attribution surrogate and use its scores to curate data for both LoRA and full fine-tuning 
+(
+Hu et al., 2021
+)
+. The resulting attribution structure is moderately reproducible across independently fine-tuned ESM-2 and ESM-1v models and yields individual biologically interpretable training–test relationships. Nevertheless, it does not provide an effective filtering strategy: the global recipe produces a negligible improvement, while every matched target-specific recipe reduces aggregate performance.
+
+We investigate whether this failure can be explained by established notions of similarity between proteins or experimental settings. Attribution shows little association with sequence identity, protein-language-model embedding similarity, assay category, domain overlap, annotation overlap, or structural similarity. A direct leave-one-training-protein-out retraining experiment yields a positive but underpowered and statistically non-significant association between TRAK attribution and the measured effect of removing a training protein. These results do not establish that the attribution signal is spurious. Rather, they show that the structure captured by the attribution scores is not sufficiently actionable for protein-level data curation under the recipes tested. We refer to this gap as 
+attribution without action
+.
+
+This work makes the following contributions:
+
+1.
+
+We construct a cross-protein DMS evaluation with strict protein-level holdout and establish an ESM-2 model that outperforms its zero-shot counterpart through unmasked marginal scoring and per-protein normalization.
+
+2.
+
+We compute protein-level TRAK attribution using a tractable LoRA surrogate and assess its reproducibility across PLM backbones and its relationship to biological similarity measures.
+
+3.
+
+We show that filtering source proteins by the sign of their aggregate output attribution does not improve cross-protein prediction: a global recipe yields a negligible gain, while target-specific recipes match or underperform their corresponding full-data baselines.
+
+4.
+
+We evaluate six candidate biological and experimental explanations for the attribution structure and directly compare attribution with removal effects through an underpowered leave-one-training-protein-out retraining experiment.
+
+2 
+Related work
+
+Protein fitness prediction and cross-protein generalization.
+
+ProteinGym standardizes variant-effect prediction across diverse DMS assays 
+(
+Notin et al., 2023
+)
+. Many leading methods operate without DMS supervision, including masked-marginal scoring with ESM-1v 
+(
+Meier et al., 2021
+)
+, autoregressive scoring with retrieval in Tranception 
+(
+Notin et al., 2022
+)
+, evolutionary modeling in EVE 
+(
+Frazer et al., 2021
+)
+, structure-aware language modeling in SaProt 
+(
+Su et al., 2024
+)
+, and ESM knowledge distillation in VESM 
+(
+Dinh et al., 2026
+)
+. Supervised approaches such as Kermut use Gaussian process regression 
+(
+Groth et al., 2024
+)
+. Most supervised evaluations, however, split variants within proteins. 
+Lafita et al. (2024)
+ fine-tune a normalised log-odds ratio (NLR) scoring signal on DMS measurements and report gains on held-out proteins and independent benchmarks under sequence-similarity filtering. We adopt the unmasked marginal scoring formulation but, to avoid ambiguity, use NLR throughout for the raw unmasked log ratio, and refer to our per-protein min-max rescaling separately as normalization.
+
+The closest cross-protein study is 
+Jagota et al. (2023)
+, who train on DMS data from a small set of proteins and transfer to held-out targets using multiple sequence alignment (MSA-) and structure-derived features. Metalic instead meta-learns across ProteinGym assays to predict variant effects for new proteins 
+(
+Beck et al., 2025
+)
+. Related work has also shown that differences between experimental protocols complicate transfer across multiplexed variant-effect assays and motivate cross-assay normalization 
+(
+Schulze et al., 2026
+)
+. These studies ask how to improve prediction on unseen proteins; we ask the complementary data-centric question of which training proteins support a particular target and whether that information can improve transfer.
+
+Data attribution and curation.
+
+Training-data attribution estimates how individual training examples affect model predictions. Influence functions approximate the effect of removing an example through the local curvature of the training objective 
+(
+Koh and Liang, 2017
+)
+, while Datamodels learn an explicit mapping from training-set composition to model behavior 
+(
+Ilyas et al., 2022
+)
+. TRAK approximates training-data influence by projecting per-example gradients into a lower-dimensional space 
+(
+Park et al., 2023
+)
+. We use TRAK to aggregate variant-level influence at the protein level, allowing each training protein to be evaluated as a potential source of positive or negative transfer.
+
+Attribution can also guide training-data selection. LESS uses gradient similarity to select instruction-tuning examples that support a target capability 
+(
+Xia et al., 2024
+)
+, while 
+Pan et al. (2025)
+ use attribution to identify and remove examples responsible for unsafe model behavior. We test the same general premise in a different regime: selecting entire source proteins, each represented by dense experimental measurements, to improve prediction for an unseen target. To our knowledge, attribution-guided protein selection has not previously been evaluated for cross-protein DMS transfer.
+
+3 
+Problem setting
+
+3.1 
+Biological task and deployment setting
+
+We use the ProteinGym substitutions corpus 
+(
+Notin et al., 2023
+)
+, comprising approximately 2.5 million experimentally measured single-amino-acid variants across 184 proteins. Each DMS assay provides a wildtype protein sequence, a collection of mutations, and their measured fitness effects. ProteinGym standardizes score directionality so that higher 
+DMS_score
+ values consistently indicate better performance for the measured phenotype. Our task is to rank variants of a previously unseen protein according to their fitness effects.
+
+We consider a setting in which labeled DMS measurements are available for a collection of source proteins but not for the target protein. The target sequence and candidate mutations are known, but their experimental fitness effects are not. Target labels are not used during model training, attribution, or data selection and are revealed only for retrospective evaluation. Our primary metric is macro Spearman correlation: we compute Spearman correlation separately for each test assay and average the correlations equally, preventing assays with many variants from dominating the evaluation.
+
+3.2 
+Data and protein-level partitions
+
+We define three evaluation regimes. 
+Split0
+ partitions variants within each assay into 80% training, 10% development, and 10% test sets and is used only to compare our modeling pipeline with prior within-protein work. 
+Split1
+, our primary setting, partitions proteins into 147 training, 18 development, and 19 test proteins; no variant or assay from a test protein is observed during model fitting. We additionally construct five independently sampled protein-level partitions of the same size to assess sensitivity to test-set composition. 
+Split2
+ restricts the test set to nine proteins with less than 40% sequence identity to every training protein and is treated as a secondary, underpowered diagnostic.
+
+Protein holdout is required by the attribution question rather than assumed to be uniformly more difficult than within-protein prediction. Under a within-protein split, training variants from the same protein provide direct target-specific supervision and are likely to dominate attribution. Protein-level holdout instead asks which source proteins support predictions for an unseen target, making cross-protein attribution and protein-level curation nontrivial.
+
+3.3 
+Evaluation metric and success criterion
+
+The full-data model, trained on all source proteins, serves as the reference for evaluating data curation. We consider a recipe successful only if it improves macro Spearman relative to a model trained with the same architecture and optimization procedure on the complete source dataset. We therefore compare LoRA recipes with the full-data LoRA baseline and full-fine-tuning recipes with the full-data full-fine-tuning baseline.
+
+4 
+Proposed approach
+
+4.1 
+Cross-protein fitness prediction
+
+We require a cross-protein predictor with sufficient performance to make its training-data attribution meaningful (Figure 
+1
+A). Our primary predictor is a fully fine-tuned ESM-2 model (650M) using an unmasked log-likelihood ratio (NLR) 
+(
+Lin et al., 2023
+)
+. For a mutation at position 
+, with wildtype amino acid 
+ and mutant amino acid 
+, the score is
+
+(1)
+
+where the full wildtype sequence 
+ is provided to the model and obtained from the model’s output distribution at position 
+ 
+(
+Lafita et al., 2024
+)
+.
+
+We z-score experimental DMS measurements within each assay and min-max scale the raw NLR scores separately within each protein to the interval 
+ before computing mean-squared error. The primary model is selected using development-set macro Spearman without access to test labels. We use a parameter-efficient ESM-2 model with the same NLR formulation as the attribution surrogate because computing TRAK over the fully fine-tuned model is not computationally feasible. Full optimization details, zero-shot baselines, alternative representations, and normalization ablations are provided in Appendix 
+A
+.
+
+4.2 
+TRAK with a LoRA attribution surrogate
+
+TRAK estimates how individual training examples influence a model output using projected per-example gradients 
+(
+Park et al., 2023
+)
+. For each target variant, we compute attribution with respect to the raw, unnormalized NLR prediction rather than the loss against its experimental fitness score (Figure 
+1
+B). Target DMS labels are not required: attribution uses only the target sequence, mutation, and model output.
+
+Attribution sign indicates whether a training example increases or decreases the predicted NLR, not whether it improves prediction accuracy. A negatively contributing example is beneficial when it correctly lowers the predicted fitness of a deleterious variant. A positively contributing example is harmful when it inflates an already overestimated score. Our metric is Spearman correlation, so any contribution that shifts a target’s predicted scores uniformly leaves performance unchanged.
+
+Computing TRAK over the fully fine-tuned ESM-2 model is infeasible in our setting because projecting gradients over all trainable parameters exceeds available GPU memory. We therefore use an ESM-2 LoRA model as the primary attribution surrogate 
+(
+Hu et al., 2021
+)
+. Gradients are computed with respect to its trainable LoRA and language-model-head parameters. We repeat the analysis using an independently fine-tuned ESM-1v LoRA model to assess cross-backbone reproducibility and using untuned ESM-2 as a control. More implementation details can be found in Appendix 
+B
+.
+
+4.3 
+Attribution-guided curation
+
+We evaluate two strategies for converting protein-level attribution into training-data selection (Figure 
+1
+C).
+
+Global recipe.
+
+We remove the 57 source proteins whose aggregate attribution is negative for every target protein. This shared recipe retains 90 source proteins and approximately 58% of the original training variants. We retrain the fully fine-tuned ESM-2 predictor on the resulting dataset and evaluate it across all 19 held-out proteins.
+
+Target-specific recipes.
+
+For each held-out protein, we construct a separate training set containing only source proteins with positive aggregate attribution for that target. These recipes retain 39-52% of the original training variants. We evaluate them under three matched conditions: attribution from the fine-tuned ESM-2 LoRA surrogate followed by either full-parameter or LoRA retraining, and attribution from untuned ESM-2 followed by full-parameter retraining. The latter tests whether selection depends on attribution from the fine-tuned surrogate.
+
+Both strategies test the hypothesis that positively attributed source proteins provide more transferable supervision than negatively attributed source proteins.
+
+5 
+Observed outcomes
+
+Figure 2: 
+Attribution-guided curation shows partial cross-backbone agreement but does not improve cross-protein prediction.
+
+(A)
+ Change in macro Spearman relative to the matched full-data baseline. Points show the mean per-target difference and whiskers the standard error over per-target differences; 
+ for all conditions except the base-model recipe (
+, one run did not complete). Full-parameter recipes are compared with the full-parameter baseline (
+); the LoRA recipe is compared with the LoRA baseline (
+). The global recipe matches the full-data baseline, the fine-tuned-attribution recipes reduce performance, and the base-model recipe is approximately neutral.
+
+(B)
+ Per-target change from the primary target-specific experiment, which uses ESM-2 LoRA attribution followed by full-parameter retraining. Targets are sorted by effect size; positive values indicate improvement after curation.
+
+(C)
+ Protein-level attribution from separately fine-tuned ESM-2 and ESM-1v LoRA models across 2,377 jointly observed source–target protein pairs. The attribution rankings show partial agreement (
+).
+
+(D)
+ Cross-backbone Spearman correlation across source proteins, computed separately for each target. Correlations are positive for all targets but vary substantially, indicating shared structure alongside considerable model dependence.
+
+5.1 
+Attribution-guided curation does not improve performance
+
+The selected fully fine-tuned ESM-2 model achieves macro Spearman 0.470, compared with 0.416 for zero-shot NLR; complete modeling ablations are reported in Appendix 
+A
+. Attribution-guided curation does not improve this result (Figure 
+2
+A). The global recipe discards 42% of the training variants but increases performance only from 0.470 to 0.474. The primary target-specific recipe instead reduces performance to 0.455 (
+).
+
+The same pattern holds under matched LoRA retraining (0.433 to 0.419). Attribution from untuned ESM-2 followed by full-parameter retraining is approximately neutral (0.476 to 0.474), so the negative effect is specific to recipes derived from fine-tuned attribution. Among the 19 targets, 7 improve and 12 decline (Figure 
+2
+B). Target-specific curation also requires 19 separate retraining runs (approximately 65 L40S GPU-hours) while yielding lower aggregate performance.
+
+5.2 
+Attribution rankings partially agree across backbones
+
+Despite the failure of curation, the attribution matrices exhibit partial cross-backbone agreement. Across 2,377 jointly observed source-target protein pairs, ESM-2 and ESM-1v LoRA attribution rankings correlate at 
+ (Figure 
+2
+C). Rank correlation is not the quantity the curation rule depends on: selection thresholds the aggregate score at zero, so what matters is whether two backbones place a pair on the same side of zero. They agree in 82.6% of pairs, against a chance level of 59.4% given each backbone’s own positive rate. The resulting selected sets nevertheless overlap only partially (mean per-target Jaccard 0.52, range 0.37–0.61), because the two backbones select at different rates (33.7% of pairs for ESM-2 against 21.2% for ESM-1v). Attribution direction is therefore substantially reproducible even though the protein set a filtering rule derives from it is not.
+
+Correlations are positive for all 19 targets but vary substantially across proteins (Figure 
+2
+D), indicating shared structure alongside considerable model dependence. For TADBP_HUMAN, the aggregation-prone protein SYUA_HUMAN ranks seventh under ESM-2 and second under ESM-1v after within-target standardization. Conversely, SPIKE_SARS2 receives the highest standardized attribution for ENV_HV1BR under ESM-2 but is not similarly prioritized by ESM-1v, despite both being class I viral fusion proteins. These post hoc examples illustrate both the biological plausibility and model dependence of the attribution signal; neither establishes that attribution sign predicts training utility.
+
+6 
+Failure analysis
+
+Source–target relationship
+
+Spearman 
+
+Sequence identity
+
+PLM embedding similarity
+
+Assay-category match
+
+Pfam domain overlap
+
+Gene Ontology overlap
+
+AlphaFold structural similarity
+
+Table 1: 
+Association between protein-level TRAK attribution and conventional biological or experimental similarity measures.
+
+6.1 
+Attribution is not explained by conventional protein similarity
+
+We test whether attribution primarily recovers established biological or experimental relationships between source and target proteins. We compute sequence identity using MMseqs2
+
+(
+Steinegger and Soding, 2017
+)
+, domain and functional overlap using Pfam and Gene Ontology annotations
+
+(
+Mistry et al., 2021
+; 
+Ashburner et al., 2000
+)
+, and structural similarity between AlphaFold DB structures using Foldseek 
+(
+Varadi et al., 2022
+; 
+van Kempen et al., 2024
+)
+. All pairwise associations are small (Table 
+1
+). Matching assay categories has a statistically detectable but weak association (
+, 
+); no other measure is significantly associated with attribution.
+
+These results argue against any single conventional similarity measure explaining the attribution matrix, but the null findings have important coverage limitations. Only 4.9% of source–target pairs have an MMseqs2 sequence hit, shared Pfam annotations occur in only 17 pairs, and AlphaFold structures are available for 139 of 184 proteins. We therefore do not interpret these results as evidence that attribution lacks biological structure altogether.
+
+6.2 
+Attribution provides limited evidence of intervention effects
+
+We test whether attribution predicts the effect of removing a source protein. We retrain the full model after separately removing one consistently positively attributed protein and two consistently negatively attributed proteins, evaluating three targets per removal. We define the removal effect as 
+; under the curation hypothesis, attribution and 
+ should be positively associated.
+
+The pooled rank correlation is positive (
+) but the experiment is not informative about the curation rule. Attribution sign agrees with the measured removal direction in only 5 of 9 target evaluations, and sign is what the filtering rule uses. The nine observations are also not nine independent interventions: they arise from three retraining runs evaluated on three targets each. Treating the removal as the randomized unit, a permutation test over the six possible relabelings of three removals gives 
+; with only three clusters the smallest attainable 
+-value is 0.167, so this design cannot establish significance. We also note that mean 
+ is positive for all three removals (+0.020, +0.006, +0.033), i.e. removing any of the three proteins degraded performance, consistent with a dominant data-quantity effect rather than a selection effect. Extra analyses for intervention effects are supplied in Appendix 
+D
+.
+
+6.3 
+Why attribution does not translate into effective curation
+
+The most direct limitation is a mismatch between what TRAK attributes and what curation requires. TRAK measures whether a source example increases or decreases the raw NLR prediction, whereas successful selection requires knowing whether it improves rank accuracy. Protein-level aggregation may further discard useful variant-specific structure, while the target-specific recipes remove 48-61% of the available variants.
+
+Across three optimization seeds the global recipe reaches macro Spearman 0.470 
+ 0.005, indistinguishable from the full-data baseline of 0.470 (
+ = 0.96), confirming that its originally observed +0.004 was seed-level variation. Three size-matched random protein removals reach 0.460 
+ 0.003, below every global-recipe seed (Welch 
+ = 0.074). Attribution therefore identifies a 42% subset of the training data that can be removed without measurable cost, whereas removing an equivalent quantity at random costs approximately 0.01. The recipe nonetheless fails its stated objective: it never improves on training with all available source proteins.
+
+These results suggest some directions for future attribution-guided curation: attribute target loss rather than an unlabeled output when calibration labels are available, and test variant-level weighting before deleting entire protein datasets.
+
+7 
+Limitations
+
+Our attribution analysis is constrained by computation. TRAK is computed using a LoRA surrogate rather than the fully fine-tuned model, from a fixed subsample of 200,000 training variants. We additionally retain only the most extreme variant-level scores before aggregating attribution to proteins. These approximations may discard informative structure, although the matched LoRA retraining experiment suggests that surrogate mismatch alone does not explain the failure. Direct leave-one-source-protein-out validation is also limited to three removal interventions and nine source-target observations, providing insufficient power to validate attribution sign reliably.
+
+The curation experiments are evaluated on one primary 19-protein test split. The global recipe and the size-matched random-removal control were each run with three optimization seeds, but the target-specific recipes were trained with a single seed each, and the recipes remove 42% (global) to 61% (target-specific) of the training variants. The global recipe’s seed-level standard deviation is 0.005, comparable to the target-specific effects we report (0.002-0.015), so those per-target differences should not be read as reliably distinguishable from optimization variability. Moreover, the global recipe is constructed using the identities and unlabeled variants of all 19 targets and is not validated on a separate set of targets. Coverage of several biological annotations is sparse, limiting the similarity diagnostics. Finally, our conclusions apply to protein-level deletion using output-based TRAK attribution for ESM models on ProteinGym DMS data; they do not rule out loss-based attribution, variant-level weighting, or other data-selection methods.
+
+8 
+Conclusion
+
+We tested one instance of attribution-guided curation: ranking source proteins by the sign of their aggregate TRAK output attribution and discarding the negatively attributed ones. Although attribution showed partial agreement across protein language model backbones, this rule did not improve cross-protein prediction. The global recipe matched the full-data baseline across optimization seeds without exceeding it, and target-specific filtering reduced or did not change performance. The global recipe did outperform size-matched random removal, indicating that attribution identifies a substantial fraction of training data that can be discarded at no measurable cost, but identifying removable data is not the same as improving a predictor. Our conclusions concern protein-level deletion driven by output-attribution sign; they do not test loss-based or ranking-based attribution, variant-level weighting, or other selection rules, each of which remains open. Future curation methods should attribute target loss and validate attribution through direct interventions before discarding training data.
+
+References
+
+Ashburner et al. (2000)
+
+Michael Ashburner, Catherine A. Ball, Judith A. Blake, David Botstein, Heather
+Butler, J. Michael Cherry, Allan P. Davis, Kara Dolinski, Selina S. Dwight,
+Janan T. Eppig, Midori A. Harris, David P. Hill, Laurie Issel-Tarver, Andrew
+Kasarskis, Suzanna Lewis, John C. Matese, Joel E. Richardson, Martin
+Ringwald, Gerald M. Rubin, and Gavin Sherlock.
+
+Gene ontology: tool for the unification of biology.
+
+Nat Gene
+, 25:25–29, 2000.
+
+Beck et al. (2025)
+
+Jacob Beck, Shikha Surana, Manus McAuliffe, Oliver Bent, Thomas Barrett,
+Juan Jose Garau-Luis, and Paul Duckworth.
+
+Metalic: Meta-learning in-context with protein language models.
+
+In Y. Yue, A. Garg, N. Peng, F. Sha, and R. Yu, editors,
+
+International Conference on Learning Representations
+, volume 2025,
+pages 48716–48732, 2025.
+
+URL
+
+https://proceedings.iclr.cc/paper_files/paper/2025/file/798095a4827e2ce739b16cf23acc876c-Paper-Conference.pdf
+.
+
+Candido et al. (2026)
+
+Salvatore Candido, Thomas Hayes, Alexander Derry, Roshan Rao, Zeming Lin,
+Robert Verkuil, Bryan Z. Wu, Jin Sub Lee, Elise S. Bruguera, Jehan A. Keval,
+Mykhailo Kopylov, John E. Pak, Wesley Wu, Neil Thomas, Samson Mataraso, Alvin
+Hsu, Ashton C. Trotman-Grant, Kilian Fatras, Allan dos Santos Costa, Rohil
+Badkundri, Halil Akın, Deniz Oktay, Jonathan Deaton, Elizabeth Montabana,
+Hrishita Sitwala, Yue Yu, Marius Wiggert, Dylan Alexander Carlin, Anthony W.
+Goering, Tomasz Blazejewski, McCullen Sandora, Michael Hla, Tina Z. Jia,
+Leon H. Kloker, Nicholas J. Sofroniew, Masatoshi Uehara, Jassi Pannu, Sharrol
+Bachas, Daniel S. Liu, Tom Sercu, and Alexander Rives.
+
+Language modeling materializes a world model of protein biology.
+
+bioRxiv
+, 2026.
+
+doi: 
+10.64898/2026.06.03.729735
+.
+
+URL
+
+https://www.biorxiv.org/content/early/2026/06/04/2026.06.03.729735
+.
+
+Dinh et al. (2026)
+
+Tuan Dinh, Seon-Kyeong Jang, Noah Zaitlen, and Vasilis Ntranos.
+
+Compressing the collective knowledge of esm into a single protein
+language model.
+
+Nat Methods
+, 23:772–784, 2026.
+
+Fowler and Fields (2014)
+
+Douglas M Fowler and Stanley Fields.
+
+Deep mutational scanning: a new style of protein science.
+
+Nat Methods
+, 11(8):801–807, 2014.
+
+Frazer et al. (2021)
+
+Jonathan Frazer, Pascal Notin, Mafalda Dias, Aidan Gomez, Joseph K Min, Kelly
+Brock, Yarin Gal, and Debora S Marks.
+
+Disease variant prediction with deep generative models of
+evolutionary data.
+
+Nature
+, 559(7883):91–95, 2021.
+
+Gadre et al. (2023)
+
+Samir Yitzhak Gadre, Gabriel Ilharco, Alex Fang, Jonathan Hayase, Georgios
+Smyrnis, Thao Nguyen, Ryan Marten, Mitchell Wortsman, Dhruba Ghosh, Jieyu
+Zhang, Eyal Orgad, Rahim Entezari, Giannis Daras, Sarah Pratt, Vivek
+Ramanujan, Yonatan Bitton, Kalyani Marathe, Stephen Mussmann, Richard Vencu,
+Mehdi Cherti, Ranjay Krishna, Pang Wei Koh, Olga Saukh, Alexander Ratner,
+Shuran Song, Hannaneh Hajishirzi, Ali Farhadi, Romain Beaumont, Sewoong Oh,
+Alex Dimakis, Jenia Jitsev, Yair Carmon, Vaishaal Shankar, and Ludwig
+Schmidt.
+
+Datacomp: In search of the next generation of multimodal datasets,
+2023.
+
+URL 
+https://arxiv.org/abs/2304.14108
+.
+
+Groth et al. (2024)
+
+Peter Mø rch Groth, Mads Herbert Kerrn, Lars Olsen, Jesper Salomon, and Wouter
+Boomsma.
+
+Kermut: Composite kernel regression for protein variant effects.
+
+In A. Globerson, L. Mackey, D. Belgrave, A. Fan, U. Paquet,
+J. Tomczak, and C. Zhang, editors, 
+Advances in Neural Information
+Processing Systems
+, volume 37, pages 29514–29565. Curran Associates, Inc.,
+2024.
+
+doi: 
+10.52202/079017-0929
+.
+
+URL
+
+https://proceedings.neurips.cc/paper_files/paper/2024/file/34547650b2ca69d91f3b3c3ae8b21962-Paper-Conference.pdf
+.
+
+Hu et al. (2021)
+
+Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean
+Wang, Lu Wang, and Weizhu Chen.
+
+Lora: Low-rank adaptation of large language models, 2021.
+
+URL 
+https://arxiv.org/abs/2106.09685
+.
+
+Ilyas et al. (2022)
+
+Andrew Ilyas, Sung Min Park, Logan Engstrom, Guillaume Leclerc, and Aleksander
+Madry.
+
+Datamodels: Understanding predictions with data and data with
+predictions.
+
+In Kamalika Chaudhuri, Stefanie Jegelka, Le Song, Csaba Szepesvari,
+Gang Niu, and Sivan Sabato, editors, 
+Proceedings of the 39th
+International Conference on Machine Learning
+, volume 162 of
+
+Proceedings of Machine Learning Research
+, pages 9525–9587. PMLR,
+17–23 Jul 2022.
+
+URL 
+https://proceedings.mlr.press/v162/ilyas22a.html
+.
+
+Jagota et al. (2023)
+
+Milind Jagota, Chengzhong Ye, Carlos Albors, Ruchir Rastogi, Antoine Koehl,
+Nilah Ioannidis, and Yun S Song.
+
+Cross-protein transfer learning substantially improves disease
+variant prediction.
+
+Genome Biol
+, 24(1), 2023.
+
+Koh and Liang (2017)
+
+Pang Wei Koh and Percy Liang.
+
+Understanding black-box predictions via influence functions.
+
+In Doina Precup and Yee Whye Teh, editors, 
+Proceedings of the
+34th International Conference on Machine Learning
+, volume 70 of
+
+Proceedings of Machine Learning Research
+, pages 1885–1894. PMLR,
+06–11 Aug 2017.
+
+URL 
+https://proceedings.mlr.press/v70/koh17a.html
+.
+
+Lafita et al. (2024)
+
+Aleix Lafita, Ferran Gonzalez, Mahmoud Hossam, Paul Smyth, Jacob Deasy, Ari
+Allyn-Feuer, Daniel Seaton, and Stephen Young.
+
+Fine-tuning protein language models with deep mutational scanning
+improves variant effect prediction, 2024.
+
+URL 
+https://arxiv.org/abs/2405.06729
+.
+
+Lin et al. (2023)
+
+Zeming Lin, Halil Akin, Roshan Rao, Brian Hie, Zhongkai Zhu, Wenting Lu, Nikita
+Smetanin, Robert Verkuil, Ori Kabeli, Yaniv Shmueli, Allan dos Santos Costa,
+Maryam Fazel-Zarandi, Tom Sercu, Salvatore Candido, and Alexander Rives.
+
+Evolutionary-scale prediction of atomic-level protein structure with
+a language model.
+
+Science
+, 379(6637):1123–1130, 2023.
+
+doi: 
+10.1126/science.ade2574
+.
+
+URL 
+https://www.science.org/doi/abs/10.1126/science.ade2574
+.
+
+Livesey and Marsh (2020)
+
+Benjamin J Livesey and Joseph A Marsh.
+
+Using deep mutational scanning to benchmark variant effect predictors
+and identify disease mutations.
+
+Mol Syst Biol
+, 16(7), 2020.
+
+Livesey and Marsh (2023)
+
+Benjamin J Livesey and Joseph A Marsh.
+
+Updated benchmarking of variant effect predictors using deep
+mutational scanning.
+
+Mol Syst Biol
+, 19(78), 2023.
+
+Loshchilov and
+Hutter (2019)
+
+Ilya Loshchilov and Frank Hutter.
+
+Decoupled weight decay regularization, 2019.
+
+URL 
+https://arxiv.org/abs/1711.05101
+.
+
+Meier et al. (2021)
+
+Joshua Meier, Roshan Rao, Robert Verkuil, Jason Liu, Tom Sercu, and Alex Rives.
+
+Language models enable zero-shot prediction of the effects of
+mutations on protein function.
+
+In M. Ranzato, A. Beygelzimer, Y. Dauphin, P.S. Liang, and J. Wortman
+Vaughan, editors, 
+Advances in Neural Information Processing Systems
+,
+volume 34, pages 29287–29303. Curran Associates, Inc., 2021.
+
+URL
+
+https://proceedings.neurips.cc/paper_files/paper/2021/file/f51338d736f95dd42427296047067694-Paper.pdf
+.
+
+Mistry et al. (2021)
+
+Jaina Mistry, Sara Chuguransky, Lowri Williams, Matloob Qureshi, Gustavo A
+Salazar, Erik L L Sonnhammer, Silvio C E Tosatto, Lisanna Paladin, Shriya
+Raj, Lorna J Richardson, Robert D Finn, and Alex Bateman.
+
+Pfam: The protein families database in 2021.
+
+Nucleic Acids Research
+, 49(D1):D412–D419,
+01 2021.
+
+ISSN 0305-1048.
+
+doi: 
+10.1093/nar/gkaa913
+.
+
+URL 
+https://doi.org/10.1093/nar/gkaa913
+.
+
+Notin et al. (2022)
+
+Pascal Notin, Mafalda Dias, Jonathan Frazer, Javier Marchena-Hurtado, Aidan N
+Gomez, Debora Marks, and Yarin Gal.
+
+Tranception: Protein fitness prediction with autoregressive
+transformers and inference-time retrieval.
+
+In Kamalika Chaudhuri, Stefanie Jegelka, Le Song, Csaba Szepesvari,
+Gang Niu, and Sivan Sabato, editors, 
+Proceedings of the 39th
+International Conference on Machine Learning
+, volume 162 of
+
+Proceedings of Machine Learning Research
+, pages 16990–17017. PMLR,
+17–23 Jul 2022.
+
+URL 
+https://proceedings.mlr.press/v162/notin22a.html
+.
+
+Notin et al. (2023)
+
+Pascal Notin, Aaron Kollasch, Daniel Ritter, Lood van Niekerk, Steffanie Paul,
+Han Spinner, Nathan Rollins, Ada Shaw, Rose Orenbuch, Ruben Weitzman,
+Jonathan Frazer, Mafalda Dias, Dinko Franceschi, Yarin Gal, and Debora Marks.
+
+Proteingym: Large-scale benchmarks for protein fitness prediction and
+design.
+
+In A. Oh, T. Naumann, A. Globerson, K. Saenko, M. Hardt, and
+S. Levine, editors, 
+Advances in Neural Information Processing Systems
+,
+volume 36, pages 64331–64379. Curran Associates, Inc., 2023.
+
+doi: 
+10.52202/075280-2810
+.
+
+URL
+
+https://proceedings.neurips.cc/paper_files/paper/2023/file/cac723e5ff29f65e3fcbb0739ae91bee-Paper-Datasets_and_Benchmarks.pdf
+.
+
+Pan et al. (2025)
+
+Yijun Pan, Taiwei Shi, Jieyu Zhao, and Jiaqi W. Ma.
+
+Detecting and filtering unsafe training data via data attribution
+with denoised representation, 2025.
+
+URL 
+https://arxiv.org/abs/2502.11411
+.
+
+Park et al. (2023)
+
+Sung Min Park, Kristian Georgiev, Andrew Ilyas, Guillaume Leclerc, and
+Aleksander Mądry.
+
+Trak: attributing model behavior at scale.
+
+In 
+Proceedings of the 40th International Conference on Machine
+Learning
+, ICML’23. JMLR.org, 2023.
+
+Schulze et al. (2026)
+
+Thea K Schulze, Lasse M Blaabjerg, Matteo Cagiada, and Kresten
+Lindorff-Larsen.
+
+Supervised learning of protein variant effects across large-scale
+mutagenesis datasets.
+
+Protein Sci
+, 35(4), 2026.
+
+Steinegger and Soding (2017)
+
+Martin Steinegger and Johannes Soding.
+
+Mmseqs2 enables sensitive protein sequence searching for the analysis
+of massive data sets.
+
+Nat Biotech
+, 35:1026–1028, 2017.
+
+Su et al. (2024)
+
+Jin Su, Chenchen Han, Yuyang Zhou, Junjie Shan, Xibin Zhou, and Fajie Yuan.
+
+Saprot: Protein language modeling with structure-aware vocabulary.
+
+In B. Kim, Y. Yue, S. Chaudhuri, K. Fragkiadaki, M. Khan, and Y. Sun,
+editors, 
+International Conference on Learning Representations
+, volume
+2024, pages 6987–7009, 2024.
+
+URL
+
+https://proceedings.iclr.cc/paper_files/paper/2024/file/1c42513b8895ab11fbbb5b7e8e6b6b02-Paper-Conference.pdf
+.
+
+van Kempen et al. (2024)
+
+Michel van Kempen, Stephanie S. Kim, Charlotte Tumescheit, Milot Mirdita,
+Jeongjae Lee, Cameron L. M. Gilchrist, Johannes Soding, and Martin
+Steinegger.
+
+Fast and accurate protein structure search with foldseek.
+
+Nat Biotech
+, 42:243–246, 2024.
+
+Varadi et al. (2022)
+
+Mihaly Varadi, Stephen Anyango, Mandar Deshpande, Sreenath Nair, Cindy
+Natassia, Galabina Yordanova, David Yuan, Oana Stroe, Gemma Wood, Agata
+Laydon, Augustin Žídek, Tim Green, Kathryn Tunyasuvunakool, Stig Petersen,
+John Jumper, Ellen Clancy, Richard Green, Ankur Vora, Mira Lutfi, Michael
+Figurnov, Andrew Cowie, Nicole Hobbs, Pushmeet Kohli, Gerard Kleywegt, Ewan
+Birney, Demis Hassabis, and Sameer Velankar.
+
+Alphafold protein structure database: massively expanding the
+structural coverage of protein-sequence space with high-accuracy models.
+
+Nucleic Acids Research
+, 50(D1):D439–D444,
+01 2022.
+
+ISSN 0305-1048.
+
+doi: 
+10.1093/nar/gkab1061
+.
+
+URL 
+https://doi.org/10.1093/nar/gkab1061
+.
+
+Xia et al. (2024)
+
+Mengzhou Xia, Sadhika Malladi, Suchin Gururangan, Sanjeev Arora, and Danqi
+Chen.
+
+Less: selecting influential data for targeted instruction tuning.
+
+In 
+Proceedings of the 41st International Conference on Machine
+Learning
+, ICML’24. JMLR.org, 2024.
+
+Appendix A 
+Model and training details
+
+A.1 
+Scoring methods and representation baselines
+
+Masked log-likelihood ratio.
+
+For the standard zero-shot baseline, we mask the mutated position 
+ and compute
+
+(2)
+
+where 
+ denotes the wildtype sequence with position 
+ replaced by a mask token. We evaluate this score using ESM-2 and an ensemble of the five ESM-1v models 
+(
+Lin et al., 2023
+; 
+Meier et al., 2021
+)
+. For the ESM-1v ensemble, we average the five model scores for each variant before computing assay-level Spearman correlation.
+
+Unmasked log-likelihood ratio.
+
+The zero-shot NLR baseline uses the unmasked score defined in Equation 
+1
+ without updating model parameters. The fine-tuned NLR models optimize this same scoring signal against experimental DMS measurements.
+
+Regression baselines.
+
+Additionally, we evaluate two learned representations with a scalar regression head. The mean-pooling baseline averages the final-layer residue representations across the sequence before regression. The mutation-position baseline instead applies the regression head to the representation at the mutated residue. Both regression models are trained using LoRA 
+(
+Hu et al., 2021
+)
+.
+
+A.2 
+Normalization and fine-tuning configuration
+
+For each DMS assay 
+, we standardize the experimental measurements using
+
+(3)
+
+where 
+ and 
+ are the mean and standard deviation of the measurements in assay 
+.
+
+For the normalized NLR models, we min–max scale the raw NLR scores separately within each protein:
+
+(4)
+
+where 
+ and 
+ are the minimum and maximum NLR scores among the variants of that protein. This maps the NLR scores to the interval 
+ while preserving their within-protein ordering.
+
+Our primary predictor uses ESM-2 with full-parameter fine-tuning and normalized NLR scoring 
+(
+Lin et al., 2023
+)
+. The LoRA models use rank 16, scaling factor 32, and dropout 0.1 on the query, value, and output projection layers . Models are trained for 2,000 optimization steps using AdamW 
+(
+Loshchilov and
+Hutter, 2019
+)
+ with a learning rate of 
+, weight decay of 0.01, cosine learning-rate decay, and 200 warmup steps. Training uses an effective batch size of 128 and mixed-precision training.
+
+We evaluate development-set macro Spearman every 100 optimization steps and save checkpoints every 500 steps. The checkpoint with the highest development-set macro Spearman is selected for test evaluation. Sequences longer than 1,022 residues are truncated using a window centered on the mutated position. A full-parameter ESM-2 training run requires approximately 3.4 hours on one NVIDIA L40S GPU.
+
+A.3 
+Modeling ablations
+
+Table 
+2
+ reports the complete set of scoring and fine-tuning ablations on the primary protein-holdout split.
+
+Backbone
+
+Signal
+
+Training
+
+NLR norm.
+
+Macro 
+
+ESM-2
+
+Masked LLR
+
+None
+
+–
+
+0.405
+
+ESM-1v 
+
+Masked LLR
+
+None
+
+–
+
+0.408
+
+ESM-2
+
+Unmasked NLR
+
+None
+
+No
+
+0.416
+
+ESM-2
+
+Mean-pool regression
+
+LoRA
+
+–
+
+0.105
+
+ESM-2
+
+Mutation-position regression
+
+LoRA
+
+–
+
+0.247
+
+ESM-2
+
+Unmasked NLR
+
+LoRA
+
+No
+
+0.221
+
+ESM-1v
+
+Unmasked NLR
+
+LoRA
+
+No
+
+0.230
+
+ESM-2
+
+Unmasked NLR
+
+Full FT
+
+No
+
+0.382
+
+ESM-2
+
+Unmasked NLR
+
+LoRA
+
+Yes
+
+0.433
+
+ESM-1v
+
+Unmasked NLR
+
+LoRA
+
+Yes
+
+0.411
+
+ESM-2
+
+Unmasked NLR
+
+Full FT
+
+Yes
+
+0.470
+
+Table 2: 
+Cross-protein macro Spearman correlation on the primary protein-holdout split. NLR normalization is applied separately within each protein.
+
+A.4 
+Additional model validation
+
+Evaluation regimes.
+
+Table 
+3
+ compares the selected model across the within-protein, protein-holdout, and homology-controlled evaluation regimes. Performance does not decrease monotonically across the three settings. In particular, the homology-controlled split produces the highest point estimate but contains only nine test proteins. We therefore do not interpret these results as a generalization-difficulty ladder. The protein-holdout setting is used because it is required for studying cross-protein attribution, not because it is empirically harder for every possible partition.
+
+Split
+
+Evaluation setting
+
+Test proteins
+
+Macro 
+
+Split0
+
+Within-protein
+
+184
+
+0.538
+
+Split1
+
+Protein holdout
+
+19
+
+0.470
+
+Split1a–e
+
+Protein holdout partitions
+
+19 each
+
+Split2
+
+<40% sequence identity
+
+9
+
+0.563
+
+Table 3: 
+Performance of the selected full-fine-tuned ESM-2 model across evaluation regimes. Split1a–e reports the mean and standard deviation across five independently sampled protein partitions, not repeated model initializations on a fixed partition.
+
+ProteinGym leaderboard comparison.
+
+We compare the selected model against published ProteinGym results on the 17 of 19 test proteins with matched DMS assay identifiers 
+(
+Notin et al., 2023
+)
+. On this matched subset, our model reaches macro Spearman 0.560, exceeding the reported zero-shot methods while remaining below the strongest supervised methods (Table 
+4
+). Because this comparison uses a restricted 17-assay subset, the value is not directly comparable to the primary 19-protein result.
+
+Setting
+
+Method
+
+Macro 
+
+Reference
+
+Zero-shot
+
+ESM-1v
+
+0.444
+
+Meier et al. (2021)
+
+Zero-shot
+
+ESM-2
+
+0.447
+
+Lin et al. (2023)
+
+Zero-shot
+
+ESMC-600M
+
+0.464
+
+Candido et al. (2026)
+
+Zero-shot
+
+EVE
+
+0.476
+
+Frazer et al. (2021)
+
+Zero-shot
+
+SaProt
+
+0.480
+
+Su et al. (2024)
+
+Supervised
+
+Ours
+
+0.560
+
+-
+
+Supervised
+
+ESM-1v augmented
+
+0.569
+
+Meier et al. (2021)
+
+Supervised
+
+Kermut
+
+0.671
+
+Groth et al. (2024)
+
+Table 4: 
+ProteinGym leaderboard comparison on the 17 held-out assays with matched identifiers. Methods are grouped according to their ProteinGym evaluation setting.
+
+Across the matched assays, the per-assay performance of our model is positively correlated with every compared leaderboard method, with Spearman correlations ranging from 0.55 to 0.87 and all 
+. This suggests that some of the observed variation reflects assay- or protein-specific difficulty shared across methods rather than only our training split.
+
+Appendix B 
+TRAK implementation details
+
+We compute TRAK using a fixed subsample of 200,000 training variants and a projection dimension of 2,048. For each candidate variant in a held-out target protein, we retain the 100 most positive and 100 most negative attribution scores among the sampled training variants. We aggregate these scores by averaging the retained variant-level attributions across all appearances of a given source protein among the retained lists for every variant of the target protein, producing a single mean score per (source protein, target protein) pair. Source-target protein pairs with no retained variant-level attribution are treated as zero. This produces the source-protein-by-target-protein attribution matrix used for data selection. The LoRA configuration of the attribution model is reported in Appendix 
+A
+.
+
+To check that retaining only the 100 most extreme variant-level scores does not determine the selection, we repeated the aggregation retaining the top and bottom 10, 25 and 50. Relative to 
+ = 100, the aggregated pair scores correlate at 
+ = 0.855, 0.902 and 0.954, agree in sign for 96.2%, 97.4% and 98.2% of pairs, and yield selected protein sets with mean Jaccard overlap 0.87, 0.92 and 0.95. The selection is therefore insensitive to the truncation depth over more than an order of magnitude.
+
+Appendix C 
+Attribution-guided curation details
+
+Recipe
+
+Baseline (no curation)
+
+Curated
+
+Global (57 negatively attributed proteins removed)
+
+0.470 (Full FT)
+
+0.474
+
+Per-target, LoRA-derived TRAK 
+ Full-FT
+
+0.470 (Full FT)
+
+0.455
+
+Per-target, LoRA-derived TRAK 
+ LoRA
+
+0.433 (LoRA)
+
+0.419
+
+Per-target, base-model TRAK 
+ Full-FT
+†
+
+0.476 (Full FT)
+
+0.474
+
+Controls (mean 
+ SD over 3 optimization seeds)
+
+Global recipe, seed replicates
+
+0.470 (Full FT)
+
+Size-matched random removal
+
+0.470 (Full FT)
+
+Table 5: 
+Attribution-guided curation results, split1 (
+). Each 
+ is
+computed against the no-curation baseline of the 
+same
+ architecture the
+recipe retrains.
+
+Appendix D 
+Leave-one-out validation details
+
+Figure 3: 
+Leave-one-source-protein-out retraining provides suggestive but underpowered support for attribution.
+ Each point represents one removed-source/target pair: one of three source proteins is removed before retraining, and the resulting model is evaluated on three held-out targets. The 
+-axis shows the removed source protein’s TRAK attribution for that target, and the 
+-axis shows the removal effect, 
+. Colors identify the removed source protein. The pooled association is positive but not statistically significant (
+, 
+, 
+).
+
+Appendix E 
+Reproducibility notes
+
+Implementation.
+
+Code for the training, attribution, curation, and analysis pipeline is available at https://github.com/xiongbetty/attribution_without_action. All experiments use fixed ProteinGym protein-level splits and fixed seeds for model training, TRAK subsampling, and gradient projection. The primary split partitions 184 proteins into 147 training, 18 development and 19 test; split2 restricts the test set to the nine proteins below 40% sequence identity to every training protein. Split definitions, per-target recipe files, and trained checkpoints are available on request. Unless otherwise stated each curation condition was trained with a single optimization seed; the global recipe and the size-matched random-removal control were each retrained under three optimization seeds to estimate seed-level variability.
+

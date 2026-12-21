@@ -1,0 +1,1604 @@
+NVIDIA-Labs Open Computer Agent (NOCA): Secure, Scalable Computer Use
+https://arxiv.org/abs/2612.29645
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+NVIDIA-Labs Open Computer Agent (NOCA)
+
+Secure, Scalable Computer Use
+
+Xuelin Li  Abhishek Pillai  Samir Kumar Nayak  Yuan Chen
+
+Samyak Shrimali  Sanjana Somayajula  Michael Fu  Kris Murphy  Nicola Sessions
+
+ 
+NVIDIA/NOCA
+
+Abstract
+
+Computer-use agents act on a machine through its graphical interface, browser, and shell, which lets them complete workflows that no application API exposes.
+Such an agent acts with a user’s authority while it reads content that anyone may have written.
+The central security question is whether it can complete an authorized task while controls outside the model keep its effects within the task’s scope.
+Much of the research on these agents concerns how models perceive interfaces and choose actions, usually in benchmark environments that are reset after each episode.
+On a persistent machine, further problems arise at the boundary between the model and its environment.
+An agent that reads untrusted content while holding credentials puts their full authority at risk, an action can take effect before its outcome is observed, the interface can change between the observation a model reasons about and the action it issues, and a model’s claim that a task is complete is not evidence that it is.
+We present NVIDIA-Labs Open Computer Agent (NOCA), an open-source research framework for studying secure computer use.
+NOCA separates proposal from authority: models propose plans, actions, and completion assessments, while NOCA’s task runtime, outside the model, decides which proposals take effect, maintains the task state, and determines when the task is complete.
+
+(1) 
+Separation of authority across agent, host, and target
+.
+The agent runs in a sandbox created by OpenShell, an open-source secure runtime that isolates agents under filesystem, network, and process policies; NOCA’s host services keep model-provider and host-managed tool credentials outside the sandbox, and the target is reachable only through authenticated controllers.
+A threat model states what a misled or compromised agent can still reach, and an analysis of the target session identifies the paths to effects that these controls leave to the target account.
+Because each agent is paired with its own target, independent tasks can run in parallel on virtual and physical machines.
+(2) 
+Evidence-grounded completion
+.
+Tasks are decomposed into typed plans with explicit requirements, and a task completes only when each satisfied requirement cites an eligible observation recorded during execution and no action has an unresolved outcome.
+(3) 
+Effect-aware execution and recovery
+.
+Each graphical action is bound to the observation it was chosen from and is refused if that observation has become stale, which closes the gap between observing the interface and acting on it.
+The runtime records in-flight actions before dispatch, binds each human approval to the exact action it authorizes, and, after an interruption, reconciles actions with uncertain effects instead of replaying them.
+We also describe how secure computer use can be measured, with controls and evaluation outside the authority of the agent under test.
+(4) We report 
+state-of-the-art results on OSWorld
+ and evaluate NOCA on three further benchmarks.
+NOCA scores 90.8% on the updated 360-task OSWorld 1.0 suite.
+In our OSWorld 2.1 leaderboard comparison, NOCA ranked first by mean partial score (83.0%) and achieved 44.4% full success on 108 tasks.
+On MyPCBench and WeaveBench, NOCA scored higher than each leaderboard entry that uses the same model with a different harness, and it passed 76.4% of the WebArena-Verified tasks it ran.
+
+1 
+Introduction
+
+A computer-use agent operates a machine through the same desktop, browser, and terminal that a person uses. This lets it complete workflows that no application API exposes, such as reading values from a web page, entering them in a desktop spreadsheet, and checking the saved file. Research on these agents has advanced quickly on the model side: grounding instructions in screenshots, learning action policies from demonstrations, and measuring task success in realistic desktop environments 
+[
+1
+, 
+2
+, 
+3
+, 
+4
+, 
+5
+, 
+6
+]
+. The runtime that connects a model to a machine has received less attention, although it determines what an action means once the environment is persistent, shared, and only partially observable. It also determines what the agent is allowed to do. An agent that operates a user’s computer acts with that user’s authority, while it reads content that anyone may have written. The central security question for computer use is therefore whether an agent can complete an authorized task while controls outside the model keep its effects within the task’s scope.
+
+Benchmark environments are typically reset after each episode, and their evaluators inspect the final state directly. A persistent machine offers neither of these conveniences, and four problems follow. The first concerns authority, and the other three concern the integrity of the task record.
+
+•
+
+Unscoped authority.
+ The agent reads untrusted content, such as web pages and documents, while it holds access to a machine, models, and external tools. If the agent also holds the credentials behind those services, a misled or faulty agent inherits all of their authority. Even without those credentials, the agent acts through a user session on the target, where its reach is set by the account rather than by the task.
+
+•
+
+Side effects without reliable acknowledgment.
+ A click or command can change the machine before its result reaches the agent. If the connection fails mid-action, the agent’s record cannot show whether the change took place. Repeating the action may apply it twice, and skipping it may lose it. Distributed systems face the same ambiguity when a request’s reply is lost.
+
+•
+
+Stale observations.
+ A window can move, a dialog can open, or a person can use the desktop between the observation a model reasons about and the action it issues. The resulting time-of-check-to-time-of-use gap lets a correct decision land on the wrong control.
+
+•
+
+Unverified completion.
+ A model that reports a file as saved has not shown that the file exists or holds the right values. Each interface offers different evidence of progress: a screenshot shows the dialog on screen, a browser response shows the selected page and its elements, and a terminal response shows a command’s output and exit status. Without a common record of that evidence, success reduces to the model’s self-report.
+
+NOCA addresses these problems by separating proposal from authority. Models propose plans, actions, and completion assessments. A task runtime outside the model validates each proposal, maintains the task state, records the evidence each step collects, and decides when the task is complete. Several of its mechanisms borrow from transaction processing: actions are checked against versioned interface state before they execute, in-flight work is recorded before dispatch, and actions with uncertain outcomes are reconciled against the machine rather than replayed. Authority is divided among three domains (Figure 
+1
+): a host, an agent sandbox, and the target machine.
+
+Host
+OpenShell sandbox
+Target
+
+CLI and
+
+OpenShell gateway
+
+Model router
+
+To model providers
+
+Host relay
+
+MCP and file transfer
+
+Agent loop
+
+Native, Codex, or Lite
+
+Task record
+
+Plans, observations,
+
+and artifacts
+
+Computer controller
+
+Desktop
+
+Browser controller
+
+Chromium
+
+Terminal controller
+
+Shell
+
+Credentials:
+ provider keys, tool credentials, SSH logins
+
+Credentials:
+ target CA certificate and bearer token
+
+Credentials:
+ TLS keys and token verifiers
+
+Task control
+Inference
+Relay calls
+HTTPS
+
+Figure 1: 
+The three domains of a deployment and the channels between them. Each domain holds only the credentials listed at its base. The sandbox reaches models and host-managed tools through host services, and it reaches the target only through the controllers.
+
+NOCA builds on OpenShell 
+[
+7
+]
+ and divides the work as follows.
+
+•
+
+OpenShell provides isolation.
+ OpenShell is an open-source secure runtime for autonomous agents. Its gateway creates sandboxes and enforces filesystem, network, and process policies on the code that runs inside them. It determines where the agent’s code runs and what that code can reach.
+
+•
+
+NOCA’s task runtime decides what takes effect.
+ It runs in the sandbox, validates the models’ proposals, keeps the task record, and decides when a task is complete.
+
+•
+
+NOCA’s host services hold the credentials.
+ A model router, a tool relay, and a file-transfer broker on the host check each request from the sandbox and add the credentials it needs, so the agent never receives them.
+
+•
+
+NOCA’s controllers act on the target.
+ Services on the target machine execute desktop, browser, and terminal actions and check each one against the target’s current state.
+
+OpenShell describes itself as a runtime, but in this paper 
+runtime
+ refers only to NOCA’s task runtime. We refer to OpenShell by its parts: the gateway, the sandbox, and its policy.
+
+This paper makes the following contributions.
+
+•
+
+Separation of authority across agent, host, and target
+ (Sections 
+2
+, 
+5
+, and 
+6
+). The agent runs in an OpenShell sandbox under filesystem and network policies. It reaches models and host-managed tools through host services that keep their credentials outside the sandbox, and it reaches the target only through authenticated controllers. A threat model states which resources a misled or compromised agent can still reach, and an analysis of the target session identifies the paths to effects that these controls do not bound (Section 
+6.8
+). We also show which properties hold when the controllers are driven by the native runtime, another agent, or a direct caller (Section 
+6.7
+). Because each agent is paired with its own target, independent tasks can run in parallel on virtual and physical machines without sharing task state.
+
+•
+
+Evidence-grounded completion
+ (Section 
+3
+). A planner decomposes a request into a typed plan of explicit requirements and dependent steps, which the runtime validates and schedules across desktop, browser, and terminal executors. An assessor model judges each requirement, and the runtime accepts success only when every satisfied requirement cites an eligible observation, one recorded during execution by a completed step whose effects have settled, and no action has an unresolved outcome (Section 
+3.4
+).
+
+•
+
+Effect-aware execution and recovery
+ (Sections 
+3.5
+ and 
+4
+). Each graphical action carries the identity and version of the observation it was chosen from, and the target controller refuses the action if it detects that the observed interface has changed. The runtime records in-flight steps before dispatch, binds each human approval to the exact action and arguments it authorizes, and fixes the task’s configuration for its lifetime. After an interruption, it identifies actions with uncertain effects and resolves them by inspecting the machine or asking a person.
+
+•
+
+A method for measuring secure computer use
+ (Section 
+7
+). We describe an experimental arrangement in which the controls and the evaluator lie outside the authority of the agent under test, together with measures that report task completion and unauthorized effects jointly and keep a model’s refusal distinct from a control’s block.
+
+•
+
+An open implementation and evaluation
+ (Sections 
+9
+ and 
+10
+). We release the task runtime, host services, target controllers, and deployment tooling, report OSWorld, WebArena-Verified, MyPCBench, and WeaveBench results with the configuration of each run, and compare NOCA’s design with existing computer-use systems.
+
+NOCA does not train models. Each runtime role can use any model the host can route to, so the runtime can be studied independently of a particular model. The evidence requirement constrains what a success claim must cite, not what the cited observations mean. Whether an observation establishes a requirement remains the assessor model’s judgment.
+
+Section 
+2
+ presents the system architecture, Section 
+3
+ the task runtime, and Section 
+4
+ the target controllers. Section 
+5
+ describes the host services through which the sandbox reaches models, external tools, and the target’s files. Section 
+6
+ defines the threat model, shows how each security property is enforced, and analyzes the authority the agent holds on the target, and Section 
+7
+ describes how secure computer use can be measured. Section 
+8
+ describes how people intervene in and inspect running tasks. Section 
+9
+ reports the evaluation, Section 
+10
+ reviews related work and compares NOCA with existing systems, Section 
+11
+ discusses limitations, and Section 
+12
+ concludes.
+
+2 
+System Architecture
+
+NOCA divides a deployment into three domains, each with its own state, credentials, and failure behavior (Figure 
+1
+). The 
+host
+ manages the deployment and holds the model-provider keys, tool credentials, and SSH logins for targets. The 
+agent sandbox
+ runs the agent loop and keeps the task record.
+1
+1
+
+1
+
+            
+            
+            
+          This paper uses 
+agent sandbox
+ and 
+OpenShell sandbox
+ interchangeably.
+ The 
+target
+ is the machine the agent operates. Controllers on the target execute actions and own the execution state that those actions depend on. Credentials stay with the domain that uses them. The sandbox holds only the credential for its own target, and host services check each request before adding the credentials it needs.
+
+2.1 
+Domains and their authority
+
+Host.
+
+The host runs four components: a command-line interface (CLI) that provisions and links the other domains, the OpenShell gateway, which creates sandboxes and enforces their policies 
+[
+7
+]
+, a model router, and a relay. Sandboxes address models by alias. The router maps each alias to a configured upstream model, adds the provider credential, and forwards the request (Section 
+5.1
+). The relay carries signed requests for host-managed Model Context Protocol (MCP) tools and for file transfers to the target. It records an approval for each call on the host and attaches credentials that the sandbox never receives (Section 
+5.5
+). The host also records which sandbox is linked to which target.
+
+Agent sandbox.
+
+Each agent runs in an OpenShell sandbox, a Linux container where the agent runs as a non-root user under filesystem and network policies that the gateway enforces. A sandbox is created only from an agent image whose signature and digest have been verified (Section 
+6.5
+). It holds the agent loop, the task record and its artifacts, and the credential for its linked target. Its network policy allows connections only to the host router, the controller ports of the linked target, and a short list of other endpoints.
+
+Target.
+
+The target is a virtual machine (VM), a physical machine, or the host itself. Three controllers run on it as HTTPS services, one each for the desktop, a Chromium browser, and a shell (Section 
+4
+). Each controller verifies the sandbox’s bearer token and runs operations with the permissions of the target account. Controllers own their execution state, including observation identities, browser sessions, and asynchronous operations, and they check each action against that state before running it.
+
+Table 
+1
+ summarizes what each domain stores, which credentials it holds, and what survives a restart. This division determines how the system fails. Because the sandbox commits the task record, the record survives a restart of the agent process. Restarting a controller invalidates its in-memory identifiers, but application state and files on the target persist. Intent thus persists in the sandbox and effects persist on the target, but the identifiers that connect the two do not. Recovery after an interruption must therefore reconcile the task record against the target instead of replaying actions (Section 
+3.5
+).
+
+Table 1: 
+State, credentials, and lifetimes in each domain.
+
+Domain
+
+State
+
+Credentials held
+
+Lifetime
+
+Host
+
+Deployment records, sandbox–target links, router routes, approvals for relayed calls
+
+Model-provider keys, host-managed tool credentials, SSH logins for targets, gateway identity
+
+Host operations reconcile owned resources and update local registries.
+
+Agent sandbox
+
+Plans, checkpoints, observations, approvals and responses, session databases, uploaded inputs
+
+Controller CA certificate and bearer token for the linked target
+
+The task record survives an agent restart and is removed when the sandbox is destroyed.
+
+Target
+
+Observation identities, browser sessions, shell and asynchronous operation records
+
+Controller TLS keys and token verifiers
+
+In-memory identifiers are lost when a controller restarts. Application state and files persist.
+
+2.2 
+The sandbox–target pair
+
+A sandbox linked to one target is NOCA’s unit of both isolation and parallelism. Linking writes the controller address, CA certificate, and client token into the sandbox and adds the target’s controller ports to the sandbox’s network policy. Unlinking removes both. The host enforces two invariants: a target is linked to at most one sandbox, and a sandbox runs at most one active task. A task that is paused, interrupted, or waiting keeps its reservation, so it resumes on the same target.
+
+Because pairs share neither task state nor credentials, running more tasks in parallel only requires adding pairs (Figure 
+2
+). Pairs do share capacity, however: the container engine, the model router, and upstream model endpoints limit how many tasks can progress at once.
+
+Host
+
+CLI, OpenShell gateway, and shared model router
+
+OpenShell sandbox A
+
+Task record and evidence
+
+OpenShell sandbox B
+
+Task record and evidence
+
+OpenShell sandbox C
+
+Task record and evidence
+
+Target A
+
+Provisioned VM
+
+Target B
+
+Registered workstation
+
+Target C
+
+Registered VM
+
+Figure 2: 
+Independent sandbox–target pairs on one host. Pairs share no task state or credentials, so tasks run in parallel by adding pairs, but they share the host’s container engine and model router.
+
+These invariants cover the agents that NOCA manages, not every actor that can reach a target. A person at the desktop, another program, or a client outside the host’s registry can change the target during a task. NOCA therefore does not assume exclusive control of a target. Controllers check each action against the target’s current state (Section 
+4
+), and the runtime judges what its actions achieved from fresh observations, not from its own record of what it did (Section 
+3
+).
+
+2.3 
+Agent loops on a common substrate
+
+The sandbox–target pair does not dictate which agent loop runs in it. NOCA supports three loops on the same substrate, and the loop is chosen when the sandbox is created.
+
+•
+
+Native.
+ NOCA’s own runtime, built on Pydantic AI 
+[
+8
+]
+, plans the task, schedules steps across desktop, browser, and terminal executors, and gates completion on recorded evidence (Section 
+3
+).
+
+•
+
+Codex.
+ OpenAI Codex, a third-party coding agent, runs in a dedicated sandbox image and calls the same controllers. It sends model requests through the host router using the Responses API (Section 
+5.1
+). The packaged configuration turns off Codex’s own approval prompts and sandbox (
+approval_policy=never
+, 
+sandbox_mode=danger-full-access
+), so isolation comes from OpenShell instead. The host reads Codex’s results and events and can pause or stop it with the same task commands it uses for the native runtime.
+
+•
+
+Lite.
+ No model runs in the sandbox. An external caller, such as a script, a person, or an agent running its own loop elsewhere, sends one controller request at a time. Lite checks each request against the route catalog of the deployed controllers, records it before sending it, and returns the controller’s response status and body. The caller keeps its own context and chooses each action.
+
+The guarantees that a loop receives depend on where they are enforced. Controllers authenticate every request and bind each desktop action to an observation. OpenShell enforces isolation, and the host router keeps provider credentials out of the sandbox. Because these mechanisms sit below the agent loop, their guarantees hold for every loop. In contrast, evidence-gated completion, approvals, checkpoints, and reconciliation (Section 
+3
+) belong to the native runtime and apply only to it, as does access to the host relay (Section 
+5.5
+). This layering lets NOCA host agent loops that it did not write without weakening the guarantees beneath them. It also allows different loops to be compared with the same targets, controllers, and isolation.
+
+2.4 
+Targets
+
+A target can be a VM provisioned by NOCA, an existing VM or physical machine registered over SSH, or the host itself. Controller packages are built for Linux, macOS, and Windows, so the same agent loops can run on all three operating systems. Desktop control requires a graphical session that the computer controller can access. When NOCA creates a VM by cloning a prepared base image, it rotates the clone’s SSH, desktop, and controller credentials before registering the clone, so clones of the same base do not share credentials. Appendix 
+A
+ describes how the host manages the gateway, sandboxes, and targets, and lists the supported platforms.
+
+3 
+Native Task Runtime
+
+The native runtime applies the separation of proposal from authority to a single task. Three model roles make proposals. The 
+planner
+ turns a request into requirements and a plan of dependent steps, each 
+executor
+ chooses the tool calls that carry out one step, and the 
+assessor
+ judges whether each requirement has been met. The 
+orchestrator
+ is deterministic code that holds authority over the task. It validates each plan, schedules ready steps, admits or holds tool calls, records observations, and decides when the task is complete. No model output changes the task record until the orchestrator has checked it.
+
+Figure 
+3
+ shows the resulting control flow. Once the planner’s plan passes validation, the orchestrator saves a checkpoint and dispatches each batch of ready steps. Each executor works on the linked target through desktop, browser, or terminal tools and returns a result with its observations. A failed step that blocks progress returns the task to the planner. When the required steps finish, the assessor judges the requirements against the recorded evidence, and the orchestrator records success, asks for a corrected assessment, or replans. A request for approval or clarification pauses the task, and after an interruption the runtime reconciles uncertain effects before it continues. The rest of this section describes these mechanisms, and Appendix 
+B
+ lists their default limits.
+
+Task request
+
+Planner
+
+Proposes requirements and a step graph
+
+Orchestrator: validate and dispatch
+
+Checks the plan, checkpoints a ready batch
+
+Executors
+
+Propose tool calls and return step results
+
+Orchestrator: commit results
+
+Records observations and outcomes
+
+Assessor
+
+Judges requirements and cites evidence
+
+Orchestrator: check assessment
+
+Coverage and evidence eligibility
+
+Success recorded
+
+Conclusion, statuses, and citations
+
+Operator
+
+Approval or clarification
+
+Target controllers
+
+Desktop, browser, terminal
+
+Task record
+
+Checkpoints and evidence
+
+Pause or fail
+
+Attended or unattended run
+
+Required steps complete
+Checks pass
+Admitted calls
+Observations
+Commit
+More ready steps
+Step failed
+Work remains
+Replan within budget
+Correct citations
+Evidence gaps persist
+Model role (proposes)
+Orchestrator (decides)
+Recorded state
+
+Figure 3: 
+Native task execution. Model roles propose plans, tool calls, and assessments, and the orchestrator validates each proposal before it changes the task record. Loops return to the scheduler for more ready steps, to the planner when work remains, and to the assessor when citations need correction.
+
+3.1 
+Plan validation and scheduling
+
+A plan is a typed proposal, not a script. Given the task, the current requirements, and descriptions of the relevant tools and skills, the planner returns a plan or asks for clarification. The plan lists the requirements and one or more steps, each with a unique ID, a description, a tool profile, dependency IDs, and optional skills. The orchestrator rejects a plan that contains fields outside the schema, duplicate steps or dependencies, unknown or self-referential dependencies, or a cycle 
+[
+9
+]
+. Only a plan that passes these checks becomes active, and from then on only the orchestrator changes the task state.
+
+Each tool profile gives a step a tool catalog and instructions, and it reserves the target resources that the step may use (Table 
+2
+). The scheduler uses these reservations to decide which ready steps can run together. A batch admits a step only if its resources are disjoint from those of the steps already selected. Under the current profiles, a browser step and a terminal step can run together, while a desktop step reserves the desktop, terminal, and workspace and runs alone. The native runner supports this parallel scheduling, but managed deployments run steps sequentially in plan order. In either mode, independent tasks run concurrently on separate sandbox–target pairs (Section 
+2
+).
+
+Table 2: 
+Native executor profiles. Each step receives the tool catalog and instructions for its profile.
+
+Profile
+
+Reserved resources
+
+Profile-specific operations
+
+computer_use
+
+Desktop, terminal, workspace
+
+Screenshot and accessibility observations, pointer and keyboard input, supported file transfer
+
+browser_use
+
+Desktop
+
+Chromium navigation, tabs, page state, indexed elements, clipboard and downloads
+
+terminal_use
+
+Terminal, workspace
+
+Target shell and file operations, supported file transfer, local task commands and files
+
+Replanning preserves verified work. When a requirement changes, a step fails, or an assessment finds unfinished work, the planner can propose a replacement plan. The current plan stays active until the replacement passes validation. The new plan can carry a completed step forward by its ID with 
+reuse=true
+. The orchestrator then restores the recorded step definition instead of the planner’s restatement of it. It accepts the reuse only if the step completed with cited evidence, left no unresolved calls, operations, or human requests, and its artifacts still exist. Any new attempt needs a fresh ID, so a step that has already run is never re-run under its old identity.
+
+3.2 
+Tool admission and observations
+
+The orchestrator admits each tool call that an executor’s model proposes. It validates the call’s arguments and applies the native approval policy. By default, read-only desktop and terminal calls proceed automatically, such as taking a screenshot, capturing an accessibility snapshot, or running a recognized read-only command. Approval is required for desktop actions that can change state, commands outside the recognized read-only set, unknown tools, and every browser call, because any browser call can open a browser session. Operators can pre-approve ordinary native tools when they create a task. File-transfer overwrites and relayed MCP calls follow separate rules (Section 
+5.5
+).
+
+Each approval is bound to one action. When a call needs approval or a step needs clarification, the runtime saves the request, links it to the plan that produced it, and pauses at a safe point. A response is accepted only if it matches the open request, and the scheduler resumes the executor with the approved call and its exact arguments. An approval granted against an earlier state of the target is invalidated if the target has since changed, and an interrupted action that may have changed the target must be approved again (Section 
+3.5
+). Approvals let a person oversee a runtime that is working correctly. They are not a boundary against a compromised sandbox, which holds the controller credential (Section 
+6.1
+).
+
+Observations are the unit of evidence. Each observation records its own ID, the tool and call IDs, the result, and references to any artifacts. Large binary payloads such as screenshots are stored as separate files. An executor’s structured step result states whether the step completed, cites the observations that support it, describes the state it left on the target, and passes facts to later steps. A controller response confirms only what its service can establish. For example, the terminal controller returns an operation ID for a queued command, which the caller polls for completion. The desktop controller reports that an input was dispatched separately from the screenshot it captures afterward.
+
+3.3 
+Context across steps
+
+Steps share information through the task record, not through a shared conversation. From the saved state, the orchestrator builds each role’s view of the task, which we call the task whiteboard (Figure 
+4
+). For example, a desktop step that exports a report records the file’s path, and a later terminal step that depends on it receives that path in its view.
+
+Persisted task record
+
+Task, plan, step results, observation references, operator input
+
+Planner
+
+Step outcomes, state, facts,
+
+and brief evidence excerpts
+
+Executor
+
+Dependency evidence and
+
+recent tool exchanges
+
+Assessor
+
+Requirements and evidence
+
+from the active plan
+
+Task artifact files
+
+Original context archives and screenshot evidence
+
+Archive older exchanges
+during compaction
+Retrieve archived
+detail when needed
+
+Figure 4: 
+Task context and retained history. Each role receives a view built from the task record. An executor’s compacted history is archived as files that it can retrieve on demand.
+
+Each role receives the context it needs for its proposal. The planner receives step outcomes, the state each step left on the target, recorded facts, and short excerpts of evidence. The assessor receives the full observations of steps in the active plan. An executor receives bounded excerpts of the evidence cited by the steps it depends on, along with brief excerpts of their most recent observations. When an excerpt is not enough, the executor can page through an earlier step’s observations with 
+step_details
+ or reopen a screenshot by its observation ID with 
+inspect_image
+. Bounded views keep the prompt small, and on-demand retrieval keeps all recorded evidence available to the executor.
+
+During a long step, tool exchanges accumulate in the executor’s input. The runtime can compact this history when the estimated input exceeds a configured threshold or when the attached screenshots grow too large. Compaction is off by default. It cuts the history only between complete tool exchanges, so each call stays with its result. The older exchanges are archived and replaced in the prompt by a single handoff. The handoff records the objective, constraints, verified progress, working state, unresolved details, and remaining work, and the prompt keeps the original task and the recent exchanges. When an exact detail matters, the executor can read archived messages with 
+recall_context
+. The runtime keeps a compacted history only if it is valid and smaller than the original.
+
+3.4 
+Completion assessment
+
+A completion claim must cite evidence. The assessor returns a typed assessment with a conclusion and one outcome per requirement. Each outcome gives the requirement ID, a reason, a status (
+satisfied
+, 
+unmet
+, or 
+unknown
+), and citations, each of which pairs a 
+step_id
+ with an 
+observation_id
+. For example, to show that a report was saved, the assessor can cite a terminal observation that shows the file’s path and contents.
+
+The assessor and the orchestrator divide the judgment. The assessor decides what the observations establish. The orchestrator checks only structure and eligibility. Each requirement must appear exactly once, and each satisfied requirement must cite at least one eligible observation. An observation is eligible if it comes from a completed step in the active plan whose external effects have settled, that left no unresolved call, operation, or human request, and whose artifacts are available. Calls that look up skills or tools, or that reread earlier observations, do not count as new evidence.
+
+This division has a limit. The orchestrator verifies that each citation points to real, settled evidence, but not that the evidence supports the claim. An assessor could cite an eligible observation that is irrelevant to the requirement, and the check would still pass. The evidence gate therefore does not prove that a success claim is correct. It makes every claim traceable to recorded observations that a person or a second assessor can audit.
+
+If an assessment’s coverage or citations are invalid, the orchestrator asks the assessor to correct it, up to twice per plan. If a cited observation belongs to a completed step that was dropped during replanning, the orchestrator can restore that step for reuse once per task and request a new assessment. If the evidence is still invalid, the outcome depends on whether a person is available. An 
+attended
+ run, in which a person can answer the runtime’s requests, pauses for inspection. An 
+unattended
+ run, in which no one can, fails. Unmet requirements lead to replanning within the task’s budget. A task succeeds only when the required steps have finished, every requirement is satisfied with eligible evidence, and no effect or request remains unresolved.
+
+3.5 
+Persistence and crash recovery
+
+The runtime records intent before it acts. Before dispatching a batch, the orchestrator commits a checkpoint that lists the in-flight step IDs (Figure 
+5
+). Model and controller calls then run outside any database transaction, and their results are committed afterward. Suppose an application finishes writing a file just before the runner is interrupted. The effect has happened, but its result was never committed, and the checkpoint identifies the step whose effect is uncertain. The task record is a SQLite database with write-ahead logging. Each progress write checks that the caller still owns the task and that the record is at the expected revision, so a stale runner cannot overwrite newer state. Related updates, such as the state change, step results, input requests, and events, are committed together.
+
+Interruption here leaves an uncertain effect
+
+Select ready
+
+steps
+
+Commit in-flight
+
+step IDs
+
+Execute
+
+tool calls
+
+Commit
+
+step results
+
+Figure 5: 
+Native batch checkpoints. Shaded boxes are database commits. An interruption inside the dashed region can leave an effect on the target that the task record does not show, and the in-flight step IDs identify where to reconcile.
+
+An unfinished task is in one of six states: 
+planning
+, 
+running
+, 
+pausing
+, 
+paused
+, 
+awaiting_input
+, or 
+interrupted
+. A finished task ends as 
+succeeded
+, 
+failed
+, or 
+stopped
+. A pause request stops scheduling and lets active work settle, and a stop ends the task cooperatively. Either request is recorded before the runner reaches the requested state. After a crash, the last recorded state can remain visible until a later operation detects that the runner has abandoned its ownership.
+
+A resumed task keeps its task ID and restores its saved plan, evidence, input state, and resource counts. The task’s configuration is fixed for its lifetime, so a resume is refused if the configuration has changed. Limits are the exception and are handled as described in Section 
+3.6
+. The runtime then compares target fingerprints for the active tool profiles. The desktop fingerprint records the controller’s service instance, the root and resource identities with their generation and epoch (counters that the controller advances when a window is replaced or may have changed; Section 
+4
+), the screen geometry, and the focused window. The browser fingerprint records the session, the current page with its URL and title, and the page’s interactive elements. The terminal fingerprint records the working directory. Because a fingerprint covers only selected fields, a match does not show that nothing changed inside an application, and further observations may be needed.
+
+Recovery resolves uncertain effects instead of replaying them. The runtime polls or settles outstanding terminal operations and marks the affected steps as interrupted. A call rejected before dispatch can be corrected, and a lost read can be repeated, because neither changed the target. When a call may have changed the target and its outcome is unknown, the runtime records its ID as an 
+uncertain_call_id
+. In an attended run, the operator is asked what happened on the target, and per-action approval is restored even if ordinary tools were pre-approved. An unattended run replans and inspects the target, up to a fixed number of recoveries per task.
+
+3.6 
+Execution budgets and retries
+
+Budgets bound how much work a task can do, regardless of what the models propose. A task has a limit on the number of steps it attempts across all of its plans, and each step has a limit on the number of model predictions it makes. A single prediction can request several tools. An optional request budget counts every model request, including requests for planning, execution, vision, assessment, and compaction, as well as provider retries. The scheduler reserves capacity so that an assessment can still run when the budget is nearly spent. When a task resumes, its prior usage carries forward and the stricter of the saved and current limits applies.
+
+The runtime retries transient model failures with exponential backoff and jitter within a fixed time window. It honors a numeric 
+Retry-After
+ header if the delay fits within that window. Retries in the provider SDK are disabled, so every attempt appears in the audit log and counts against the request budget. Invalid tool calls have a separate correction limit. A call that may have changed the target is never retried when its outcome is uncertain. The runtime enters recovery instead.
+
+3.7 
+Worked example: exporting a report
+
+Consider the following request, submitted to a native sandbox linked to an Ubuntu target.
+
+Export the April 2026 sales report from the desktop app to 
+/home/analyst/reports/sales-april.pdf
+. Check that the month and total in the PDF match the April entry on the sales dashboard.
+
+The request has two acceptance conditions. The PDF must exist at the requested path, and its month and total must match the dashboard. The runtime keeps the original request as a requirement and adds the distinct requirements returned by the planner, so the assessor judges both the request as a whole and each condition. The planner proposes four steps.
+
+1.
+
+Read the dashboard.
+ A browser step records the April 2026 entry and its sales total of $184,320.
+
+2.
+
+Check the destination.
+ A terminal step checks that the folder exists and that the output path is unused.
+
+3.
+
+Export the report.
+ After the first two steps finish, a desktop step opens the April report and saves it as a PDF through the export dialog.
+
+4.
+
+Check the PDF.
+ Using the dashboard and export results, a terminal step checks that the file is readable and compares its month and total with the dashboard values.
+
+In Figure 
+6
+, each arrow points from a step to a step that waits for it. The dashboard result goes directly to the PDF check, which also waits for the export.
+
+1. Read the dashboard
+
+Browser
+
+April 2026, $184,320
+
+2. Check destination
+
+Terminal
+
+Confirm path is unused
+
+3. Export the report
+
+Desktop
+
+Save 
+sales-april.pdf
+
+4. Check the PDF
+
+Terminal
+
+Verify file and values
+
+Reference month and total
+
+Figure 6: 
+Report export task graph. Arrows point from a step to the steps that wait for it. The PDF check depends on both the export and the dashboard values.
+
+Under parallel scheduling, the dashboard and destination checks can run in the same batch, because the browser step reserves only the desktop and the terminal step reserves only the terminal and workspace (Figure 
+7
+). The export reserves all three resources and runs alone in the next batch, and the PDF check follows. The in-flight step IDs of each batch are committed before the batch starts. A managed deployment runs the same four steps one at a time in plan order.
+
+Batch
+Desktop
+Terminal
+and workspace
+
+Batch 1
+
+Save step IDs 1 and 2
+
+Batch 2
+
+Save step ID 3
+
+Batch 3
+
+Save step ID 4
+
+1. Read dashboard
+
+Browser
+
+2. Check path
+
+Terminal
+
+3. Export the report
+
+Desktop
+
+All resources reserved
+
+4. Check the PDF
+
+Terminal
+
+Figure 7: 
+Parallel batches and resource reservations for the report export. Steps 1 and 2 reserve disjoint resources and share a batch. The export reserves all resources and runs alone. Each batch’s step IDs are committed before dispatch.
+
+Under the default policy, the operator approves the browser calls, each action that changes the desktop, and the command that extracts text from the PDF. Each pending call is saved with its exact arguments, so the executor continues from the approved call when the task resumes.
+
+When the final terminal step runs, its view of the task whiteboard already contains the export path and the expected values. The file check and the extracted text are recorded as new observations. The assessor cites the file check for the first condition, and both the dashboard observation and the PDF text for the second. The orchestrator verifies that each citation names an eligible observation from the active plan and records success.
+
+Now suppose that the application saves the PDF just before the runner stops, so the export result is never committed. On resume, the checkpoint shows that the export step was in flight, so its effect is uncertain. In an attended run, the runtime asks the operator what happened on the target. If the PDF exists, the planner can carry the completed dashboard step forward with 
+reuse=true
+ and add a new terminal step that checks the file. If the file is missing or incomplete, the planner adds a new export step with a fresh ID, and that step needs approval again. Both paths end with a PDF check that gives the assessor fresh evidence (Figure 
+8
+).
+
+Runner stops
+
+Before the export
+
+result is saved
+
+Resume the task
+
+Read the checkpoint
+
+Ask the operator
+
+PDF found
+
+Reuse the
+
+dashboard step
+
+PDF needs export
+
+New step ID
+
+Approve and export
+
+Check the PDF
+
+Record evidence
+
+for the assessor
+
+Figure 8: 
+Recovery after an interrupted report export. The runtime does not replay the export. It establishes what happened on the target, and both outcomes end with a fresh PDF check.
+
+4 
+Target Controllers
+
+A model chooses an action from an observation, but by the time the action reaches the target, the interface may have changed. NOCA places the check at the point of execution. The controller that executes an action also owns the state the action was chosen from, and it refuses the action if that state is no longer current. The approach resembles optimistic concurrency control in databases, where a write carries the version it was computed from and is rejected if the stored version has moved on. Here the versioned objects are windows, accessibility trees, and their positions on screen.
+
+Each target runs three HTTPS controllers: a computer controller for the desktop, a browser controller for Chromium, and a terminal controller for a shell. They differ in how much of their state they can version, and therefore in how strongly they can bind an action to an observation (Table 
+3
+). The computer controller versions every desktop root it exposes, using a generation that changes when a window or other root is replaced and an epoch that advances when it may have changed (Section 
+4.1
+), and it binds each action to an observation. The browser controller tracks sessions and tabs but not versions of the page. The terminal controller tracks a persistent shell and its asynchronous operations. In all three, the client verifies the server certificate and supplies a bearer token. Computer tokens can restrict operations and bind a principal to discovered resources, while browser and terminal tokens grant service-wide access. Session, command, and observation identifiers are local to their service process, so a controller restart invalidates them 
+[
+9
+]
+.
+
+Table 3: 
+How each controller binds a request to its state, what staleness it detects, and what evidence it returns. The ports are the managed defaults.
+
+Controller
+
+Request binding
+
+Staleness check
+
+Evidence returned
+
+Computer (8000)
+
+A retained 
+state_id
+ and a visual or semantic target
+
+Generations and epochs at admission and lease; live preflight before dispatch
+
+Per-action outcome, dispatch and cleanup facts, and a successor observation when available
+
+Browser (8001)
+
+session_id
+, selected tab, and an element index for indexed actions
+
+An index that cannot be resolved is rejected; the page itself is not versioned
+
+Route-specific 
+result
+, a screenshot for state requests, and download status where applicable
+
+Terminal (8002)
+
+Command or file parameters, and an 
+operation_id
+ for asynchronous work
+
+None; each command runs against the shell’s current state
+
+success
+, 
+return_code
+, output, error, working directory, or a pollable operation record
+
+4.1 
+Computer controller
+
+Versioned desktop state.
+
+When the computer controller discovers a desktop, display, process, or window root, it issues an ID bound to the authenticated principal and the service instance. Internally, it tracks each root by a resource key, its native identity, and its generation. A generation identifies one lifetime of a root or worker, and a resource epoch counts the possible mutations that the controller knows about. If an application replaces a window with a new one of the same title, bindings from the old generation become invalid. An observation records the generations and epochs it was taken under, and its 
+state_id
+ names that version of the desktop.
+
+Visual observations.
+
+A screenshot of the selected root is taken under a read lease, and the geometry, focus, media metadata, and resource epoch are recorded with the image. The controller returns the image inline or provides an artifact ID for authenticated retrieval. Scaling, root bounds, and display placement can affect where a point in the capture falls on the desktop, so the action contract specifies both 
+capture_px
+ and 
+desktop_px
+. Model-size metadata describes the coordinate transform, and the returned image bytes are preserved. To find a control, the agent can inspect a crop and then map the chosen point back to the original retained observation before clicking.
+
+Semantic observations.
+
+Platform accessibility objects are owned by a supervised subprocess. It normalizes a bounded set of nodes from the native provider and records their supported actions, bounds, and relationships. A retained snapshot carries native references that can ground actions, while an exported snapshot is for inspection only. Search, expansion, and inspection use the stored tree, and results are paged with cursors bound to the principal, state, and query or reference. To collect more descendants, the client takes another snapshot. If the worker restarts, its earlier native references are invalidated, although some stored data can still be read for inspection.
+
+Three checks before execution.
+
+A caller sends 1–20 ordered actions through 
+POST /actions
+, all tied to one base 
+state_id
+. The pointer, keyboard, and accessibility convenience routes are translated into the same contract. Three checks then run, each closing a different window (Figure 
+9
+). At 
+admission
+, the reconciler checks the caller’s scope, ownership of the observation, root and worker generations, the requested capability, and how each target is grounded in the observation. It also builds the batch’s resource claims and checks the balance of any keys or mouse buttons that the batch holds down. At 
+lease grant
+, after the request has waited for a combined read and write lease, the controller checks the expected epochs again, which catches mutations made by other requests while this one waited. At 
+live preflight
+, immediately before native execution, it checks focus, geometry, and occlusion, which catches changes made outside the controller, for example by a person or another program using the desktop. A semantic operation is dispatched through its native capability using the retained reference.
+
+Observe
+
+Capture a root and issue a 
+state_id
+
+Admit
+
+Scope, ownership, generations, grounding
+
+Lease
+
+Recheck epochs after the wait
+
+Preflight
+
+Live focus, geometry, and occlusion
+
+Dispatch
+
+Record the outcome and advance epochs
+
+Successor observation with a new 
+state_id
+Refused when the observation is stale or out of scope; the client observes again
+
+Figure 9: 
+A computer-controller transaction. Outlined stages are checks that can refuse the action. A refused action has no effect, and the client observes again. A dispatched batch returns a successor observation that grounds the next action.
+
+Partial failure and retries.
+
+An admitted batch runs under the original transaction deadline. Dispatch and cleanup are recorded for each action, and a possible mutation advances the affected epochs. Execution stops at the first failed or uncertain action, and effects of earlier actions in the batch can persist. While the lease is still held, the controller can capture one successor observation in the same execution lane. If that capture fails, the operation record is still available, and the client can take a new observation. To deduplicate retries, a client can attach a JSON 
+idempotency_key
+, which is bound to the principal, route, and canonical request body. A retry that matches the binding joins the running request or retrieves its saved response, and reusing a key with a different binding returns a conflict.
+
+What the checks do not cover.
+
+Epochs and leases track only the activity that the controller process knows about, and live preflight checks focus, geometry, and occlusion rather than application content. A change inside an application that leaves these properties unchanged can therefore pass the checks. Idempotency records are kept in memory, so they expire and are lost when the service restarts. When a result is uncertain after that point, the client must inspect the target before it sends another action that can change it, which is the reconciliation that the native runtime performs (Section 
+3.5
+).
+
+Example.
+
+To export the report, the executor captures the window, finds the export control, and sends the action with the observation’s 
+state_id
+. If the window moves before the click, preflight detects the geometry change and refuses the action, and the executor captures the window again and locates the control in the new image. Once the action is dispatched, the successor image shows whether the export dialog opened and what the application needs next. If the response is lost, inspecting the dialog or the output path during recovery establishes whether another export is needed.
+
+4.2 
+Browser controller
+
+The browser’s state is the page, which changes through scripts, network responses, and navigation that the controller does not mediate. The browser controller therefore binds actions more weakly than the computer controller. It translates HTTPS calls into browser-use events and Chrome DevTools Protocol (CDP) operations. A session record is created first, and the connection to the browser opens when an operation needs it. The session identifies its selected tab by CDP target ID, and the current-state route returns structured page context and a screenshot when available. An indexed action refers to an element from the page state that the caller last read. The controller rejects an index that it cannot resolve, but it does not check that the page is unchanged since that read. After a page change, the client must read fresh state before it uses an element index again.
+
+Most foreground calls are serialized under a session lock. On Linux, shared-CDP mode attaches to an externally managed Chromium process, with a process-wide lock for browser recovery and a separate lock for tab selection and focus. Each session tracks its selected tab, while the browser profile and other tabs can be shared. If the selected tab disappears or Chromium is recovered, the session can select a new target. During cleanup, the controller can close the tracked tab and leave the shared Chromium process and profile in place.
+
+Navigation, indexed actions, and downloads each have their own completion signals. When a click is expected to start a download, the controller can assign a download ID and keep tracking the file after the click returns. If the response times out, it can look for changes in the download directory. Tracking draws on browser watchdog events, downloaded-path listings, and controller operation records. Because other writers to a shared directory can affect this detection, the caller checks the recorded path and file before citing a download as evidence. If a response is lost after a page change, the page or download state must be read again.
+
+4.3 
+Terminal controller
+
+The terminal’s state is the shell itself. A command that changes the working directory or a shell variable affects the next call, so the controller keeps one persistent shell: Bash on Linux and macOS, or PowerShell on Windows, with command execution protected by a lock. To find the end of a command’s output and collect its exit status, the service appends a unique completion marker to the command stream. In Bash, the marker also reports the working directory. A reader thread drains combined standard output and error into a queue for that shell instance, and a replacement shell gets a new queue.
+
+An asynchronous command returns an operation ID in its first response. The operation can be marked as running while it waits for the shared shell, and its execution timer starts when the command is submitted to the shell. The caller polls the operation and checks the nested result. Two cases leave a command’s effects uncertain. The controller can record an operation as cancelled while native execution continues, and a shell replaced after a timeout can leave detached child processes running. In both cases, files that were already written persist. The runtime therefore retains operation IDs and checks effects on the target when it reconciles interrupted work.
+
+Direct text file operations resolve relative paths from the tracked working directory. They run with the target account’s permissions, outside the command lock and independently of shell commands. On a write, the controller encodes the content before opening the destination and then replaces its contents directly. A successful HTTP response can carry a command or file failure, so the client checks the service’s result fields. Appendix 
+A.5
+ describes the native interfaces each controller uses on Linux, macOS, and Windows, and how controller health is checked.
+
+5 
+Host-Mediated Services
+
+The sandbox reaches models, external tools, and the target’s file system only through services on the host. All three services follow the same pattern. The sandbox sends a request that names what it wants, and the host checks the request against a policy, adds the credential the request needs, and forwards it. The credential never enters the sandbox, which is property P1 of the threat model (Section 
+6.1
+). The services differ in what the host checks and in how it handles a request whose outcome is uncertain (Table 
+4
+).
+
+Table 4: 
+The three host-mediated services. Each one keeps its credential on the host and checks a request before it adds that credential.
+
+Service
+
+Sandbox supplies
+
+Host checks
+
+Host adds
+
+Uncertain outcome
+
+Model router
+
+A model alias and an allowed request path
+
+The route bound to the alias; the method and path are restricted by OpenShell policy
+
+Provider credential and upstream model ID
+
+Retried by the runtime within its budget (Section 
+3.6
+)
+
+Tool relay
+
+A signed call to a registered tool, with exact arguments
+
+Signature, nonce, peer process, authorization scope, and a host approval bound to the call
+
+Upstream OAuth or authorization headers
+
+Recorded as unknown and not retried
+
+Transfer broker
+
+A transfer request with source and destination paths
+
+Paths, manifests, size limits, and approval for overwrites
+
+SSH login for the target, used over the SSH File Transfer Protocol (SFTP)
+
+Reported with its phase for the operator to compare with the destination
+
+5.1 
+Model routing
+
+Model requests go from the sandbox to the host router at 
+http://host.openshell.internal:8090/v1
+. The generated OpenShell policy specifies which executables can reach this endpoint and which HTTP method and path pairs they can use. The router takes the model alias from the 
+X-Model-Id
+ header, or from the request’s 
+model
+ field if the header is absent. A route binds that alias to a provider, an upstream model ID, a handler capability, and a timeout. Before forwarding, the router replaces the alias with the upstream model ID and retrieves the provider credential on the host. The route timeout applies to the forwarded request, while task budgets and controller deadlines are enforced separately. Table 
+5
+ shows how each request path is handled.
+
+Table 5: 
+Router request handling by path.
+
+Request path
+
+Typical caller
+
+Upstream behavior
+
+/v1/chat/completions
+
+Native planning, general, and role-specific models
+
+Forward OpenAI-format requests or translate Anthropic Messages and streamed events.
+
+/v1/responses
+
+Codex, or native with Responses selected
+
+Forward to an upstream that implements Responses.
+
+/v1/completions
+
+Optional native or Lite screen parser, or a compatible completion client
+
+Dispatch by route capability. The parser handler posts the image to a configured endpoint.
+
+/v1/embeddings
+
+Compatible API client
+
+Forward using a compatible route and provider.
+
+Because roles address models by alias, the model behind each role can change without changing the sandbox. In the packaged native runtime, planning and assessment calls use the planning alias, while executor and vision roles fall back to the general alias, and operators can choose a model for each role. In the packaged Codex setup, requests that use the general alias go through the Responses API, so an alias shared by native and Codex must have an upstream that accepts both request formats. Support for tool calls, structured output, and image input depends on the selected model and endpoint. The router supports NVIDIA, NVIDIA Cloud Functions (NVCF), OpenAI, Anthropic, and compatible local endpoints. After a route is updated, sandboxes that share the router use the new route for later requests. If a credential reload fails, the previous working snapshot can stay active while the health view reports the problem.
+
+5.2 
+Screen parsing
+
+With optional screen parsing enabled, native and Lite screenshot observations include element labels and bounding boxes. In the report export, the agent can use a box labeled Save to locate the control it needs to click. The packaged integration uses OmniParser 
+[
+2
+]
+. A request to the parser alias carries an 
+image
+ field on 
+/v1/completions
+, and the router posts that field to the configured parser URL, which runs as an independent service with its own request timeout. If native parsing fails, the executor keeps the screenshot, records the parser error, and reports a read failure. A native accessibility action does not depend on the parser, because it uses a reference from the retained semantic observation (Section 
+4
+).
+
+5.3 
+Input checks
+
+The router can check user input with NVIDIA NeMo Guardrails 
+[
+10
+]
+, which runs as a separate service on the host. With input checking enabled, the router sends the user text, including any supplied user history, together with the safety model and policy IDs, to NeMo Guardrails before forwarding a Chat Completions or Responses request. NeMo Guardrails calls its safety model with its own credentials, and the task-model key stays with the router. The router forwards a request when the check passes with the text intact. A request with no user content, such as a continuation that carries only tool results, proceeds directly. A policy block returns HTTP 403. If the check is unavailable, fails, or modifies the text, the router returns HTTP 503, so eligible requests fail closed if the service stops while the policy is enabled. Non-text user content, including attached screenshots, is rejected with HTTP 400.
+
+The check applies only to user input at the router. It does not inspect content that the agent reads from the target, such as a web page, so it is not a defense against injected instructions in that content. The runtime and controllers apply their own checks before they admit actions. Appendix 
+E
+ gives an example policy for the report export.
+
+5.4 
+Skills
+
+A skill records reusable procedure, such as how to export a report and what to verify afterward. It is packaged as a directory with a 
+SKILL.md
+ file and optional resources. Its frontmatter supplies a name and description, and native skills can also specify their kind and eligible tool profiles. A planning skill guides how a task is split into steps, and an execution skill provides instructions for a step. During plan validation, the orchestrator checks the assigned skill IDs and their compatibility with the tool profiles. Executors can load more instructions from the available catalog, and verification guidance from assigned skills is passed to the assessor. Skill text enters model context as guidance. It is not evidence, and calls that load skills do not count as observations for assessment (Section 
+3.4
+).
+
+Before a task starts, the operator can upload its inputs and skill directories to the sandbox. Each new task loads the installed skill catalog for its mode, and native and Codex use separate directories. For coding agents that run on the operator’s host, NOCA provides a skill that explains resource selection, task commands, and direct Lite requests.
+
+5.5 
+External tools
+
+NOCA reaches external tools through MCP servers. A registration gives a server address or launch command, where the server runs or connects from, and how it authenticates. The agent starts with short server summaries. When an executor needs a tool, it can use 
+search_tools
+ to rank local matches with BM25 across tool names, server summaries, descriptions, and schemas. Individual tool definitions are added to model context on demand, and a revealed tool stays available for the rest of the step.
+
+A registered server runs either in the sandbox or on the host. With automatic placement, OAuth, authentication that depends on environment variables, and loopback endpoints select the host, and a stored credential reference or a literal authorization value requires the host. A server placed in the sandbox uses the sandbox’s own authentication, executables, and network access. Its credentials are therefore stored in the sandbox, outside the guarantee that host credentials never enter it (property P1, Section 
+6.1
+).
+
+The protected relay.
+
+Requests for a host-placed server go through a protected Unix socket in the linked native sandbox. The host carries them over an OpenShell SSH channel to the relay. Each request is signed by the runtime with a key held in protected process memory. On receipt, the host checks the runtime identity, the peer’s process and user IDs, the signature, the nonce, and the active authorization scope. The host client holds the upstream authorization and OAuth material, and the sandbox registry receives only public metadata about host-placed servers.
+
+A relayed tool call needs host approval, and the approval is bound to the sandbox instance, task, registration fingerprint, tool schema, negotiated protocol metadata, and exact arguments. After saving the proposal and decision, the host claims the approved call atomically before invoking the server. Discovery, initialization, and ping proceed independently of tool-call approval. If the same call is retried after completion, the host returns the saved outcome. If dispatch may have occurred and the result is missing, the outcome is recorded as unknown and the call is not retried. Stopping the task revokes its authorization scope, and the host audit interface shows call records and approvals.
+
+5.6 
+File transfer
+
+The relay also carries files and folders between the sandbox and the target. A native task can send a report template to the linked target or bring back a finished PDF from that task’s transfer directory. The transfer broker on the host reaches the target over SSH and SFTP. Each request is bound to the current sandbox, task, and linked target, and the target path is resolved relative to a task directory beneath the SSH account’s home. The broker validates paths and manifests, rejects symbolic links and special files, and limits each transfer to 1 GiB and 10,000 entries. The target account is inside the SFTP trust boundary.
+
+Transfers follow the same discipline as actions on the target. Bytes are streamed in bounded chunks outside model context. Before publication, the broker checks lengths and SHA-256 digests and verifies the staged copy. Replacing a destination requires explicit approval for the requested path and arguments, even when ordinary tools were pre-approved, and the previous file or folder is kept as a backup. An upload interrupted in the receiving phase can resume with its original transfer ID and arguments, and a retry of a completed transfer returns the stored result. A failed publication can leave staging or backup data in place. If the outcome is uncertain, the broker reports it with the recorded phase, so the operator can compare that phase with the destination before trying again.
+
+6 
+Security Analysis
+
+6.1 
+Threat model
+
+We analyze security in terms of authority. If the agent is misled by what it reads, makes an error, or is taken over entirely, which resources can it still reach? The analysis covers the managed native deployment with Linux sandboxes (Section 
+2
+), and Section 
+6.7
+ shows which properties hold for the other ways of driving the controllers.
+
+Assets.
+
+We protect four kinds of assets: (i) the credentials held on the host, including model-provider keys, credentials for host-managed tools, and SSH logins for targets; (ii) other tasks and targets managed by the same host; (iii) the integrity of tool calls, file transfers, and approvals relayed through the host; and (iv) the integrity of the task record, including its completion claim and the target state it describes.
+
+Trust assumptions.
+
+The operator, the host operating system and kernel, the OpenShell gateway and its policy enforcement, and the target operating system are trusted. Model providers are trusted to serve requests faithfully, but the content of model outputs is not trusted.
+
+Adversaries.
+
+We consider five adversaries.
+
+•
+
+Untrusted content.
+ Web pages, documents, messages, and tool output that the agent reads can carry instructions crafted to redirect it.
+
+•
+
+Faulty model.
+ A model can choose a wrong action, act on a stale observation, or claim completion without doing the work. A person or another program using the same desktop can cause the same staleness without malice.
+
+•
+
+Compromised sandbox.
+ An attacker can run arbitrary code inside the sandbox as the agent’s user. This adversary subsumes the first two, because a fully misled agent can do no more than code running in its place.
+
+•
+
+Network attacker.
+ An attacker can observe or modify traffic between the host, the sandbox, and the target.
+
+•
+
+Supply-chain attacker.
+ An attacker can substitute a tampered agent image or controller package.
+
+Table 
+6
+ lists the properties NOCA provides, the adversaries each one addresses, and the mechanisms that enforce it.
+
+Table 6: 
+Security and integrity properties of the managed native deployment.
+
+Property
+
+Adversary
+
+Mechanism
+
+P1. Host credentials never enter the sandbox
+
+Compromised sandbox
+
+The router adds provider credentials on the host. The relay holds credentials for host-managed tools, and SSH logins stay on the host. The sandbox receives only the controller credential for its linked target (Sections 
+5.1
+ and 
+5.5
+, Table 
+7
+).
+
+P2. Relayed calls and approvals cannot be forged or replayed
+
+Compromised sandbox, network attacker
+
+Requests are signed with a key held in protected process memory. The host checks kernel peer credentials, the signature, a nonce, and the authorization scope. Approvals are recorded on the host and bound to the sandbox, task, server registration, tool schema, and exact arguments. A call whose dispatch is ambiguous is recorded as unknown and is not retried (Section 
+5.5
+).
+
+P3. A sandbox can call only its linked target’s controllers
+
+Compromised sandbox
+
+The network policy admits the controller ports of the linked target and no other target, and unlinking revokes that access. Clones of a provisioned base receive their own controller credentials (Section 
+2
+).
+
+P4. Sandbox egress is limited to a declared allowlist
+
+Compromised sandbox
+
+OpenShell admits only listed endpoint and executable pairs. Model requests are restricted to specific HTTP method and path pairs on the router (Section 
+5.1
+).
+
+P5. Connections authenticate their peers
+
+Network attacker
+
+Controller TLS is verified against the target CA, and requests carry a bearer token. Gateway calls use mutual TLS (mTLS), and SSH connections check a pinned host key (Table 
+7
+).
+
+P6. Only verified artifacts are deployed
+
+Supply-chain attacker
+
+Agent images are checked against a Cosign signature and digest. Controller archives are checked against an Ed25519-signed manifest, size, and SHA-256 digest, and the checks repeat before deployment (Section 
+6.5
+).
+
+P7. Stale actions are refused, and uncertain effects are not replayed
+
+Faulty model
+
+Actions are bound to an observation’s identity, generation, and epoch, and live preflight runs before native execution. In-flight steps are recorded before dispatch and reconciled after an interruption (Sections 
+4
+ and 
+3.5
+).
+
+P8. Success requires cited evidence
+
+Faulty model
+
+Each satisfied requirement must cite an eligible observation from the active plan (Section 
+3.4
+).
+
+Properties P1–P4 bound the blast radius of a compromised agent. Code running in the sandbox cannot obtain the host’s credentials, cannot forge or replay tool calls and approvals through the relay, cannot call the controllers of any target other than its own, and can open network connections only to allowlisted endpoints. Because a misled agent can do no more than a compromised one, the same bound holds for an agent redirected by untrusted content, regardless of how the model responds to that content. Properties P5 and P6 protect the channels and artifacts that the bound relies on. Properties P7 and P8 address integrity failures that arise without an attacker. P8 constrains what a success claim must cite, not what the cited observations mean.
+
+Scope.
+
+The analysis excludes a compromised host, kernel, or operator; denial of service; and the security of the target machine itself. Within its linked target, the sandbox holds a controller credential and can act with the permissions of the target account, so the choice of that account determines the agent’s authority on the target. Section 
+6.8
+ analyzes this boundary. The human approvals described in Section 
+3
+ govern the runtime’s behavior and are not a boundary against a compromised sandbox. This paper does not report the agent’s robustness to injected instructions. Section 
+10.4
+ reviews benchmarks designed for that purpose, and Section 
+7
+ describes ongoing experiments that measure it with NOCA.
+
+The rest of this section explains how each property in Table 
+6
+ is enforced. Figure 
+10
+ shows where the controls apply during launch and task execution.
+
+Host
+
+Verifies the signature and digest
+
+of native and Lite images
+
+OpenShell gateway
+
+Creates the sandbox
+
+from the verified digest
+
+OpenShell sandbox
+
+Non-root runtime with filesystem and network policies
+
+Native tool approval policy and persisted audit records
+
+Target controllers
+
+Computer, browser, terminal
+
+Use target account permissions
+
+Host relay
+
+MCP call approval
+
+External credentials stay on host
+
+Host model router
+
+Optional Guardrails checks
+
+Provider credentials stay on host
+
+User RPC over mTLS
+HTTPS
+Target CA and bearer token
+OpenShell SSH channel
+Signed requests with nonces
+HTTP under OpenShell policy
+host.openshell.internal:8090
+
+Figure 10: 
+Security controls during launch and task execution. The host verifies the image before the gateway creates the sandbox. Each channel out of the sandbox is authenticated, and provider and tool credentials stay on the host.
+
+6.2 
+Isolation and egress (P3, P4)
+
+Properties P3 and P4 confine what code in the sandbox can reach. The agent runs as a non-root user under OpenShell’s filesystem and network policies 
+[
+7
+]
+. The network policy admits only listed pairs of endpoint and executable: the host router, restricted to specific HTTP methods and paths (Section 
+5.1
+); the controller ports of the linked target; and a short list of other endpoints. Linking a target adds its controller ports to the policy, and unlinking removes them.
+
+Inside the sandbox, native local task commands also require a write guard. The guard uses Linux Landlock to restrict file writes to the task workspace, with specific runtime exceptions. When a command exits, times out, or is cancelled, a supervisor attempts to clean up its descendants. The guard narrows task-local writes within the broader sandbox policy enforced by OpenShell.
+
+On the target, NOCA’s isolation ends at the controllers, and Section 
+6.8
+ analyzes what the agent can do there. The sandbox boundaries above also hold when the sandbox and the target run on the same physical machine.
+
+6.3 
+Credential separation and peer authentication (P1, P5)
+
+Property P1 keeps host credentials out of the sandbox, and property P5 authenticates the peers on each connection. Table 
+7
+ lists the credentials for each connection in Figure 
+10
+ and for SSH between the host and the target, together with who holds or uses each one. The sandbox receives only the controller CA certificate and bearer token for its linked target. Provider keys stay with the router, upstream tool credentials stay with the relay, and the target SSH login and the credential store stay on the host (Section 
+5
+).
+
+Table 7: 
+Credentials and trust material used by managed connections.
+
+Connection
+
+Authentication or trust
+
+Holder or consumer
+
+Gateway user RPC
+
+mTLS identity and owned gateway CA
+
+Host and managed gateway
+
+Model inference
+
+Upstream provider key, and TLS trust when configured
+
+Host model router
+
+Controller HTTPS
+
+Target CA and bearer token
+
+Sandbox client and target token verifier
+
+Target provisioning and transfer
+
+SSH host-key pin and login credential
+
+Host and transfer broker
+
+Host-relayed tools
+
+Runtime request signature, call approval, and upstream OAuth or headers
+
+Host relay, with a scoped runtime identity in the sandbox
+
+Image and archive retrieval
+
+Signing trust anchors, and retrieval credentials when required
+
+Host CLI and image tooling
+
+For controller HTTPS, the client verifies the server certificate for the expected target address against the supplied CA. For SSH, the target’s host key is recorded on first connection, and later connections are rejected if the key differs. First-use trust leaves the first connection unauthenticated, so an operator can verify the key through a separate channel and pin it in advance. Appendix 
+C
+ describes how the host stores and delivers these credentials on each platform.
+
+6.4 
+Relay and approval integrity (P2)
+
+Property P2 prevents a compromised sandbox from using the relay to act beyond what was approved. Code in the sandbox can propose relayed calls, but the host executes a call only under a host-recorded approval that is bound to the sandbox instance, task, server registration, tool schema, and exact arguments (Section 
+5.5
+). The host checks each request’s signature, nonce, and kernel peer credentials, which prevents forged and replayed requests, and it claims each approved call atomically, so one approval cannot be used twice. A call whose dispatch is ambiguous is recorded as unknown rather than retried. These checks protect the relay. They do not make approvals a boundary on the target, because the sandbox already holds the controller credential for its linked target (Section 
+6.1
+).
+
+6.5 
+Release integrity (P6)
+
+Property P6 ensures that the code running in the sandbox and on the target is the code that was released. Before creating a native or Lite sandbox, the CLI resolves the selected image to a repository manifest digest. It verifies the signature with Cosign and the embedded public key, and it checks the signed repository and digest claims before building the sandbox from that digest. Cached images go through the same checks by default, and a signature or digest mismatch stops creation. If an explicit development override skips verification, the CLI records that it was skipped. In the private release flow, the verifier checks signatures and digest claims with transparency-log checking disabled. The Codex image follows a separate selection path and is not signature-verified by the CLI. An operator can pin it by digest, which fixes its contents but does not authenticate its publisher 
+[
+9
+]
+.
+
+Each controller archive is paired with an Ed25519-signed manifest, which the CLI verifies with a separate embedded key. Before accepting a download or a cache hit, the CLI checks the expected package identity, archive size, and SHA-256 digest, and it repeats the checks before deployment. For a GitHub release, the CLI expects both files for the target platform, and the supported AWS package path uses a pinned version. These checks authenticate the selected release artifact. They do not assess the artifact or its dependencies for vulnerabilities, and existing controller installations and reused target images have their own provenance.
+
+6.6 
+Integrity without an adversary (P7, P8)
+
+Properties P7 and P8 address failures that occur without an attacker: a model that acts on a stale observation, an interruption that leaves an effect unrecorded, or a model that claims success without doing the work. The computer controller refuses actions whose observation is stale (Section 
+4
+), the runtime reconciles uncertain effects instead of replaying them (Section 
+3.5
+), and the orchestrator accepts success only with eligible cited evidence (Section 
+3.4
+). Both properties have limits that Section 
+11
+ collects. The browser and terminal controllers bind actions to state more weakly than the computer controller, and the evidence check establishes that a citation is eligible, not that it is relevant.
+
+6.7 
+Guarantees by entry point
+
+The threat model describes the native runtime. The same controllers can also be driven by Codex, by an external caller through Lite, or by a caller that holds the controller token and sends requests directly from outside any NOCA sandbox (Section 
+2.3
+). Table 
+8
+ shows which properties hold for each entry point. A property enforced by the host, OpenShell, or the controllers holds for every caller that passes through them. A property enforced by the native runtime holds only there.
+
+Table 8: 
+Properties by entry point. A dash marks a property that does not apply, because the entry point has no sandbox or no relay.
+
+Property
+
+Native
+
+Lite
+
+Codex
+
+Direct request
+
+P1. Host credentials stay out
+
+Yes
+
+Yes
+
+Yes; no tool relay
+
+—
+a
+
+P2. Relay integrity
+
+Yes
+
+— (no relay)
+
+— (no relay)
+
+—
+
+P3. Linked target only
+
+Yes
+
+Yes
+
+Yes
+
+—
+
+P4. Egress allowlist
+
+Yes
+
+Yes
+
+Yes
+b
+
+—
+
+P5. Peer authentication
+
+Yes
+
+Yes
+
+Bearer token; TLS check by the Codex client
+
+Bearer token; TLS check up to the caller
+
+P6. Verified artifacts
+
+Image and controllers
+
+Image and controllers
+
+Controllers only
+
+Controllers, if installed by the CLI
+
+P7. Stale actions refused; uncert
