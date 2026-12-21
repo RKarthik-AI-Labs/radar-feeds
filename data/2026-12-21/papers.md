@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-21 (IST)
 
-Generated 2026-12-21 07:20 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 23 new topic matches · 12 other new cs.IR · 64 seen in earlier runs.
+Generated 2026-12-21 07:47 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 23 new topic matches · 12 other new cs.IR · 63 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (23), highest score first
@@ -242,7 +242,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - MosaicRec: Diagnosing Specification Grounding and Set Construction in Recommendation Agents — https://arxiv.org/abs/2612.31020
 - Design Debt in Neural Retrieval: Encoders Should Read Like BM25 — https://arxiv.org/abs/2612.31336
 
-## Already listed on an earlier day, still inside the look-back window (64)
+## Already listed on an earlier day, still inside the look-back window (63)
 - Training at the Capability Frontier: Self-Improving Search Agents via Policy-Guided Task Synthesis — https://arxiv.org/abs/2612.28290 (score 14)
 - daVinci-Searcher: Eliciting Deep Research Capabilities Data Efficiently — https://arxiv.org/abs/2612.29038 (score 14)
 - What does utm_source=chatgpt.com on a visit prove? Measurements on one site, December 2026 — https://arxiv.org/abs/2612.28568 (score 13)
@@ -277,7 +277,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Suppressed, Not Removed: Clean Mentions of a Trigger Raise the Poisoning Threshold but Leave the Backdoor Hidden — https://arxiv.org/abs/2612.29300 (score 6)
 - SwiftWAM: Rolling Multi-Horizon Latent World-Action Models from Scratch for Real-Time Manipulation — https://arxiv.org/abs/2612.29342 (score 6)
 - Ask Twice: Bidirectional Cross-Encoder Scoring for Faithfulness Evaluation — https://arxiv.org/abs/2612.29410 (score 6)
-- Beyond the Top-K: Iterative Retrieval Refinement Lets a Weak Retriever Identify Products — https://arxiv.org/abs/2612.26040 (score 5)
 - WebSearchActions: Harnessing Site Search Endpoints for Agentic and Federated Search — https://arxiv.org/abs/2612.26861 (score 5)
 - Consensus-Anchored Expansion for Noise-Resilient Re-ranking — https://arxiv.org/abs/2612.27849 (score 5)
 - RecFormer: Unified Feature Interaction and Sequence Modeling from Co-Scaling to Industrial Serving — https://arxiv.org/abs/2612.26106 (score 4)
