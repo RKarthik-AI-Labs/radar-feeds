@@ -1,0 +1,2691 @@
+Reinforcing Memory-Based Search Agents via Retained-State Credit Assignment
+https://arxiv.org/abs/2612.34425
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Messi: Reinforcing Memory-Based Search Agents via Retained-State Credit Assignment
+
+Yifan Song
+
+Affiliation: 
+Hong Kong University of Science and Technology (Guangzhou)
+
+  
+
+ Goat Yang
+
+Affiliation: 
+Hong Kong University of Science and Technology (Guangzhou)
+
+  
+
+ Cristiano Luo
+
+Affiliation: 
+Hong Kong University of Science and Technology
+
+  
+
+Jing Tang
+
+Corresponding author: 
+ysong853@connect.hkust-gz.edu.cn
+
+Affiliation: 
+Hong Kong University of Science and Technology (Guangzhou)
+
+Affiliation: 
+Hong Kong University of Science and Technology
+
+Abstract
+
+Memory-based search agents compress interaction histories into compact memories, limiting context growth during multi-turn search. However, useful evidence can be omitted or distorted during memory updates, so successful retrieval alone does not ensure that later turns can use it. Outcome-level supervision does not explicitly distinguish the contributions of individual search–memory conversations to the retained state. To address this gap, we introduce 
+Messi
+, a reinforcement learning framework that couples retained-state reward design with conversation-level credit assignment. Specifically, Messi defines a memory-state reward based on changes in answerability across consecutive memories, using gold-answer likelihood under a frozen reader to evaluate what remains useful after compression rather than what is merely retrieved. For credit assignment, Messi incorporates the resulting feedback into the search and memory conversations, encouraging the reasoning, querying, and memory-writing actions to jointly produce more useful retained states. The framework preserves outcome-level supervision, requires only final-answer annotations, and introduces no additional inference-time scoring module. On seven question-answering benchmarks, Messi achieves 45.41% and 48.89% average exact match with Qwen2.5-3B and Qwen2.5-7B, respectively. The rate of positive-gain memory updates rises by 10.9% relative to MemSearcher. Our code is available at 
+https://github.com/yfsong00/MemCredit
+.
+
+1 
+Introduction
+
+Figure 1: 
+Memory writing for a film-comparison question. MemSearcher introduces an unrelated film, whereas Messi retains the two target films and their release years.
+
+Multi-turn search agents answer complex questions by interleaving reasoning with retrieval: the agent issues a query, reads the returned evidence, and uses it to decide what to do next 
+(
+Yao et al., 2022
+; 
+Trivedi et al., 2023
+; 
+Jin et al., 2025
+; 
+Li et al., 2025
+; 
+Song et al., 2025
+)
+. Retaining the full interaction history increases context length with every turn and can make relevant evidence harder to use 
+(
+Liu et al., 2024
+; 
+Ai et al., 2026
+)
+. Compact-memory workflows such as MemSearcher 
+(
+Yuan et al., 2026
+)
+ address this problem by learning to rewrite a textual memory after retrieval. The next turn then starts from the question and updated memory. Consequently, memory writing determines which facts and relations remain available for subsequent reasoning.
+
+Retrieving useful evidence does not ensure that it survives this update. Figure 
+1
+ illustrates the problem with a film-comparison question. The retrieved evidence gives the release years of both target films, but MemSearcher substitutes the unrelated 
+The Eagle
+ (2011) for 
+The Mountain Eagle
+ (1926). Messi’s memory preserves the two relevant films and their release years. The distinction lies in what the memory retains, even when the writing input already contains the necessary evidence.
+
+Outcome-level reinforcement learning gives every search–memory conversation in a trajectory the same terminal advantage. Here, a conversation comprises the reasoning, query, and memory update generated at one search turn. This supervision does not explicitly distinguish an update that preserves a useful fact from one that discards it. A failed trajectory may contain a helpful early update, while a successful trajectory may recover information lost at an earlier turn. When all sampled answers receive the same reward, their outcome advantages vanish altogether. These observations motivate a local signal and two associated design choices: which information state to evaluate, and which actions should receive the resulting credit.
+
+We propose 
+Messi
+, which evaluates the state retained after memory writing and assigns local credit to the complete interaction that produces it. A frozen reader measures the change in gold-answer likelihood between consecutive memories. Comparing this change among sibling trajectories at the same search turn produces a relative signal, which we project onto a bounded, zero-sum set. The local term then augments the terminal advantage on reasoning, query, and memory-writing tokens. This credit span reflects the joint role of evidence acquisition and memory formation: the query determines what can be retained, and the writer determines what actually survives. The final-answer conversation continues to receive terminal supervision alone.
+
+Across seven QA benchmarks, Messi achieves 45.41% and 48.89% average exact match at 3B and 7B under the evaluation protocol in Section 
+4.1
+. Component comparisons favor retained-state scoring over evidence-state scoring and conversation-level credit over memory-only credit. An offline analysis also shows a higher fraction of positive memory gains.
+
+Our contributions are as follows:
+
+•
+
+We formulate a retained-state reward that measures changes in compact-memory answerability using only final-answer annotations.
+
+•
+
+We develop bounded, group-relative credit for complete search–memory conversations and characterize its ordering, gain alignment, and relation to outcome supervision.
+
+•
+
+We evaluate Messi on seven QA benchmarks and analyze its reward target, credit span, memory-update behavior, and representative case studies.
+
+2 
+Preliminaries
+
+2.1 
+Policy Optimization and Credit Assignment
+
+From PPO to GRPO.
+
+Proximal Policy Optimization (PPO 
+(
+Schulman et al., 2017
+)
+) optimizes a clipped policy objective using advantages typically estimated with a learned value function. To eliminate critic-learning overhead, Group Relative Policy Optimization (GRPO 
+(
+Shao et al., 2024
+)
+) retains the clipped surrogate but estimates advantages from relative rewards among 
+ trajectories sampled for the same question 
+. Under outcome supervision, trajectory 
+ receives
+
+(1)
+
+where 
+ is its terminal reward, 
+ and 
+ are the group reward mean and standard deviation, and 
+ counts policy-generated tokens. With 
+, the reference-regularized GRPO objective is
+
+(2)
+
+where the expectation is over questions and sampled trajectory groups, 
+ controls clipping, and 
+ penalizes divergence from a fixed reference policy with weight 
+. Tool observations provide context but are excluded from policy-generated targets.
+
+The credit-assignment gap.
+
+Outcome-supervised GRPO distinguishes trajectories but assigns the same outcome coefficient to their constituent decisions. In MemSearcher 
+(
+Yuan et al., 2026
+)
+, this coefficient is propagated across search and memory conversations, so an update that preserves useful evidence and one that discards it receive the same outcome advantage. Their token-level gradients may differ, but the coefficient does not explicitly reflect their different contributions to the retained state. When all sibling rewards tie, 
+ removes the outcome-derived policy-gradient signal, although regularization may remain active. This motivates local credit that evaluates each memory transition and guides the reasoning, querying, and memory-writing actions that jointly produce it.
+
+2.2 
+Memory-Based Search Agents
+
+A memory-based search agent answers a question 
+ through 
+ search conversations and a final-answer conversation.
+At turn 
+, the state available for its next decision is the question and a compact memory 
+.
+The agent generates reasoning 
+ and a query or tool action 
+, receives an observation 
+, and writes the next memory:
+
+(3)
+
+In workflows such as MemSearcher 
+(
+Yuan et al., 2026
+)
+, the next conversation is rebuilt from this updated memory rather than the entire interaction history.
+Memory writing thus determines which retrieved facts, entity bindings, and intermediate conclusions remain available for subsequent reasoning.
+Algorithm 
+1
+ summarizes trajectory sampling and terminal evaluation.
+Observations influence the interaction but are supplied by the environment, not generated as policy actions.
+
+2.3 
+From Evidence Acquisition to Retained Utility
+
+Evidence acquisition and memory improvement are distinct events.
+A passage may support the answer while the resulting memory drops a bridge entity, confuses two relations, or overwrites an earlier useful fact.
+Conversely, organizing already retrieved information can improve the next decision without adding a new passage.
+A reward attached only to retrieval or the final answer cannot explicitly distinguish these transitions.
+The relevant intermediate target is the utility of the memory that survives the update.
+Figure 
+4
+(a) examines retained utility through the fraction of memory updates with positive reader-measured gain. The memory diagnostic uses the answerability potential defined in Section 
+3.1
+; Appendix 
+D.1
+ distinguishes raw memory gains from the relative coefficients used for training.
+
+3 
+Messi
+
+To address the acquisition–retention gap, we propose Messi, a reinforcement learning framework that couples retained-state reward design with search–memory credit assignment. As illustrated in Figure 
+2
+, Messi first evaluates how each memory update changes the information available for answering the question. It then assigns the resulting comparative credit to the complete interaction that acquires evidence and writes the updated memory. Finally, this local signal augments the outcome advantage used for policy optimization.
+
+Figure 2: 
+Overview of Messi.
+
+3.1 
+Retained-State Reward
+
+The reward should evaluate the information that remains accessible after an interaction. A score based only on retrieved observations cannot distinguish whether their useful content survives compression, whereas an absolute memory score conflates the contribution of the current update with information already retained. We measure the change in answerability between consecutive memories. Given a question 
+, a memory 
+, and accepted-answer aliases 
+, a frozen reader 
+ defines the potential
+
+(4)
+
+Here 
+ presents the question and retained memory to the reader. Length normalization averages over answer tokens, while the maximum accommodates accepted answer forms. Figure 
+2
+ shows the single-answer case for readability. The reader is fixed throughout training, and accepted answers are used only as scoring targets, not as additional actor inputs. The potential measures reader-based answerability rather than certifying factual support.
+
+For the 
+-th search conversation in trajectory 
+, the retained-state reward is
+
+(5)
+
+Positive and negative gains indicate increases and decreases in reader-measured answerability, respectively. Merely retrieving useful evidence does not yield a positive reward if the retained-state potential fails to improve; conversely, a better synthesis of existing evidence can improve the potential without acquiring new facts. For a fixed scoring function, these rewards satisfy
+
+(6)
+
+Thus, the cumulative raw reward measures the net change in retained answerability: losing and subsequently recovering the same potential creates no additional net gain. This identity concerns the raw rewards, not the normalized credit introduced next.
+
+3.2 
+Search–Memory Credit Assignment
+
+A retained memory is produced jointly by evidence acquisition and memory writing. The reasoning and query determine the observation available to the writer, while the writer determines what remains available afterward. To capture this dependency, fix a pre-search state 
+, including any required runtime context. With a retriever independent of the policy parameters, the joint interaction distribution factorizes as
+
+(7)
+
+Let 
+ be the expected raw gain of this interaction. The following result identifies the policy decisions that contribute to this local objective.
+
+Lemma 1
+ 
+(Joint interaction gradient)
+.
+
+For a fixed pre-search state, reader, and retriever, assume that differentiation and expectation can be interchanged and that the policy has parameter-independent support. Then
+
+(8)
+
+Lemma 
+1
+ motivates assigning the memory signal to the complete search–memory conversation. Restricting the local term to memory-writing tokens omits the explicit acquisition term in this raw-utility gradient, although outcome supervision and shared parameters can still change querying behavior. The lemma concerns a fixed-state, one-step surrogate; it does not establish an unbiased gradient for terminal answer accuracy or isolate the responsibility of individual components.
+
+To obtain comparative credit, we consider eligible sibling updates at the same search turn. Let 
+ be their index set and define
+
+(9)
+
+This separates absolute potential improvement from relative performance: an update can improve memory yet receive less credit than a stronger sibling. Because later memories may differ across trajectories, the comparison is stage-relative rather than an identical-state intervention. We scale the centered gains by a shared MAD-based batch scale 
+ and project them jointly onto a zero-sum box:
+
+(10)
+
+The zero-sum constraint preserves the group-relative interpretation, while the box constraint limits individual coefficients. Joint projection enforces both constraints even when large coefficients saturate. Equivalently, 
+, where the shared shift 
+ is chosen so that 
+ (Appendix 
+B.2
+).
+
+Lemma 2
+ 
+(Order-preserving, gain-aligned credit)
+.
+
+For a fixed eligible group with finite gains and 
+, Eq. 
+10
+ has a unique solution. For any 
+,
+
+(11)
+
+Moreover, its alignment with the sampled gains satisfies
+
+(12)
+
+Lemma 
+2
+ shows that the constraints can compress gain differences but cannot reverse their ordering. The alignment inequality further connects the assigned coefficients to the sampled retained-state gains, rather than to an arbitrary redistribution of credit. These are properties of the local coefficients; their effect on policy learning also depends on the sampled actions and the optimization objective.
+
+3.3 
+Policy Optimization
+
+We combine local retained-state credit with the outcome advantage from Eq. 
+1
+:
+
+(13)
+
+The search coefficient is shared by the generated reasoning, query, and memory-writing tokens of the corresponding conversation. The final-answer conversation retains outcome supervision, and observations are excluded from the policy-target loss. This combines evaluation of task completion with a finer comparison of the interactions that form the retained state.
+
+Lemma 3
+ 
+(Bounded outcome refinement)
+.
+
+The coefficients in Eq. 
+13
+ satisfy
+
+(14)
+
+The outcome sign is preserved whenever 
+. If all sibling outcome rewards tie, an eligible group with nonconstant gains still has nonzero search coefficients provided that 
+, 
+, and 
+.
+
+With 
+ and 
+, Lemma 
+3
+ bounds the local change to each conversation coefficient by 
+. When 
+, local credit adjusts the magnitude of the advantage while preserving its sign. When outcome rewards tie, differences in memory gain can still distinguish sibling conversations. Messi optimizes the resulting coefficients using the same proximal surrogate and token weighting as its baseline. For a policy token 
+ under context 
+, write 
+. With 
+ given by the corresponding search or answer coefficient, the policy-gradient loss is
+
+(15)
+
+where 
+ is the baseline’s clipped surrogate and 
+ denotes its weighted distribution over policy-generated tokens. Existing KL and entropy terms are retained. The reader and constructed coefficients are held fixed during optimization, so gradients act through the generated interaction rather than through the memory scorer. Algorithm 
+1
+ and Appendix 
+C
+ specify the execution details.
+
+Table 1: 
+Exact match (%). Bold and underline mark the best and second-best scores per model size.
+
+Method
+
+NQ
+
+Trivia
+
+PopQA
+
+Hotpot
+
+2Wiki
+
+MuSiQue
+
+Bam.
+
+Avg.
+
+Qwen2.5-3B-Instruct
+
+Prompting
+
+10.60
+
+28.80
+
+10.80
+
+14.90
+
+24.40
+
+2.00
+
+2.40
+
+13.40
+
+IRCoT
+
+11.10
+
+31.20
+
+20.00
+
+16.40
+
+17.10
+
+6.70
+
+24.00
+
+18.10
+
+Search-o1
+
+23.80
+
+47.20
+
+26.20
+
+22.10
+
+21.80
+
+5.40
+
+32.00
+
+25.50
+
+RAG
+
+34.80
+
+54.40
+
+38.70
+
+25.50
+
+22.60
+
+4.70
+
+8.00
+
+27.00
+
+SFT
+
+24.90
+
+29.20
+
+10.40
+
+18.60
+
+24.80
+
+4.40
+
+11.20
+
+17.60
+
+R1-Instruct
+
+21.00
+
+44.90
+
+17.10
+
+20.80
+
+27.50
+
+6.00
+
+19.20
+
+22.40
+
+Search-R1
+
+32.30
+
+53.70
+
+36.40
+
+30.80
+
+33.60
+
+10.50
+
+31.50
+
+32.70
+
+Dr. Zero
+
+39.70
+
+57.20
+
+43.10
+
+29.80
+
+29.10
+
+9.10
+
+20.00
+
+32.60
+
+MemSearcher
+
+47.00
+
+63.66
+
+46.55
+
+43.90
+
+43.50
+
+17.90
+
+41.60
+
+43.44
+
+Messi
+
+47.65
+
+63.95
+
+47.90
+
+45.08
+
+48.14
+
+20.36
+
+44.80
+
+45.41
+
+Qwen2.5-7B-Instruct
+
+Prompting
+
+13.40
+
+40.80
+
+14.00
+
+18.30
+
+25.00
+
+3.10
+
+12.00
+
+18.10
+
+IRCoT
+
+22.40
+
+47.80
+
+30.10
+
+13.30
+
+14.90
+
+7.20
+
+22.40
+
+23.90
+
+Search-o1
+
+15.10
+
+44.30
+
+13.10
+
+18.70
+
+17.60
+
+5.80
+
+29.60
+
+20.60
+
+RAG
+
+34.90
+
+58.50
+
+39.20
+
+29.90
+
+23.50
+
+5.80
+
+20.80
+
+30.40
+
+SFT
+
+31.80
+
+35.40
+
+12.10
+
+21.70
+
+25.90
+
+6.60
+
+11.20
+
+20.70
+
+R1-Instruct
+
+27.00
+
+53.70
+
+19.90
+
+23.70
+
+29.20
+
+7.20
+
+29.30
+
+27.10
+
+Search-R1
+
+39.70
+
+60.60
+
+40.40
+
+38.00
+
+32.60
+
+16.80
+
+40.80
+
+38.40
+
+Dr. Zero
+
+40.60
+
+60.80
+
+41.60
+
+36.20
+
+34.70
+
+10.40
+
+36.00
+
+37.20
+
+MemSearcher
+
+50.75
+
+66.79
+
+47.80
+
+49.56
+
+48.52
+
+24.41
+
+47.20
+
+47.86
+
+Messi
+
+51.11
+
+67.28
+
+49.50
+
+49.49
+
+49.13
+
+24.49
+
+51.20
+
+48.89
+
+4 
+Experiments
+
+4.1 
+Experimental Setup
+
+Datasets and baselines.
+ We evaluate Messi on seven QA benchmarks: NQ 
+(
+Kwiatkowski et al., 2019
+)
+, TriviaQA 
+(
+Joshi et al., 2017
+)
+, PopQA 
+(
+Mallen et al., 2023
+)
+, HotpotQA 
+(
+Yang et al., 2018
+)
+, 2WikiMultiHopQA 
+(
+Ho et al., 2020
+)
+, MuSiQue 
+(
+Trivedi et al., 2022
+)
+, and Bamboogle 
+(
+Press et al., 2023
+)
+. These cover factual question answering and multi-hop reasoning. We compare against direct prompting, retrieval-based methods (RAG, IRCoT, and Search-o1), and training-based methods (SFT, R1-Instruct, Search-R1, Dr. Zero, and MemSearcher). We use the scores and averages reported by 
+Yue et al. (2026)
+ for the first eight baselines. MemSearcher 
+(
+Yuan et al., 2026
+)
+ provides the closest memory-based reference. Dataset and baseline descriptions appear in Appendix 
+C
+.
+
+Evaluation metric.
+ We report macro exact match (EM, %) over the seven datasets, weighting each dataset equally.
+
+Implementation details.
+ We use Qwen2.5-3B-Instruct and Qwen2.5-7B-Instruct 
+(
+Yang et al., 2024
+)
+ as backbones, with a frozen reader initialized from the corresponding model. Training samples five sibling trajectories per question with a prompt batch size of 256 and learning rate 
+. Hyperparameters and scoring conventions are described in Appendix 
+C
+.
+
+4.2 
+Question-Answering Performance
+
+In Table 
+1
+, Messi achieves 45.41% average EM at 3B and 48.89% at 7B, exceeding the listed MemSearcher scores by 1.97 and 1.03 percentage points, respectively. For comparison, 
+Yuan et al. (2026)
+ report 43.8% and 48.9% for MemSearcher at 3B and 7B, respectively.
+
+Relative to the MemSearcher scores in Table 
+1
+, 3B EM on 2Wiki increases from 43.50% to 48.14%, a gain of 4.64 points. On Bamboogle, the gains are 3.20 points at 3B and 4.00 points at 7B. Averaged over HotpotQA, 2Wiki, MuSiQue, and Bamboogle, Messi reaches 39.60% and 43.58%, compared with 36.73% and 42.42% for the listed reference.
+
+Figure 3: 
+Validation EM of Messi and its ablations. Panels (a) and (b) show pooled and macro EM on 1,000 questions. Panel (c) shows macro EM on NQ, HotpotQA, MuSiQue, and Bamboogle (1,025 questions).
+
+Figure 
+3
+ shows higher pooled and macro EM for Messi than for A1 and A2 (Section 
+4.4
+) late in training.
+
+4.3 
+Memory Quality and Training Behavior
+
+Figure 4: 
+Memory gains and training behavior. (a) Positive-gain updates over 1,152 questions. (b) Valid groups and (c) tokens per response during 3B training. Faint and solid lines in (c) show raw and smoothed traces.
+
+Memory-update quality.
+ Figure 
+4
+(a) compares frozen-reader gains on trajectories from 1,152 questions across HotpotQA, 2Wiki, and MuSiQue. The overall positive-gain fraction rises from 46.4% for MemSearcher to 51.4% for Messi, corresponding to a 5.03-point absolute and 10.9% relative gain computed before rounding. Improvements occur on all three datasets and are largest on 2Wiki (7.81 points). These results indicate that more Messi updates improve reader-based answerability.
+
+Training signal.
+ Figure 
+4
+(b) shows a higher fraction of valid groups for Messi throughout training. Figure 
+6
+ in Appendix 
+E.1
+ shows how local credit distinguishes siblings with identical terminal rewards.
+
+Response length and outcome reward.
+ Messi produces longer responses mid-training (Figure 
+4
+(c)). Outcome rewards rise early at both scales (Appendix 
+D.2
+).
+
+4.4 
+Ablation Study
+
+Table 2: 
+Ablation results on credit-state and credit-span designs.
+
+Method
+
+EM
+
+Messi
+
+45.41%
+
+A1: Evidence-state
+
+44.68% (
+ 1.61%)
+
+A2: Memory-only
+
+44.03% (
+ 3.04%)
+
+Outcome-only
+
+43.44% (
+ 4.34%)
+
+We examine three variants of the memory-based workflow using the 3B model. Table 
+2
+ reports macro EM on the same seven datasets under the same evaluation protocol as the main comparison. 
+A1: Evidence-state
+ evaluates the prior memory together with the retrieved observation, while retaining conversation-level credit. 
+A2: Memory-only
+ evaluates the updated memory but restricts local credit to memory-writing tokens. 
+Outcome-only
+ removes the local term.
+
+As shown in Table 
+2
+, the full method obtains 45.41% EM. Replacing retained-state scoring with evidence-state scoring reduces EM to 44.68%. Restricting local credit to the writer reduces EM to 44.03%. Removing local credit gives 43.44%. The parenthesized percentages in the table are relative reductions from the full method. The ordering supports both scoring what survives compression and assigning feedback to the actions that acquire the evidence.
+
+5 
+Related Work
+
+Reinforcement learning for search agents.
+
+Integrating external search into language-model reasoning has evolved from inference-time retrieval 
+(
+Song et al., 2026a
+)
+ and tool use toward end-to-end policy optimization. Recent reinforcement-learning approaches train language models to decide when and how to search using final-answer feedback. R1-Searcher 
+(
+Song et al., 2025
+)
+ adopts a two-stage outcome-based RL framework to elicit autonomous search behavior, while Search-R1 
+(
+Jin et al., 2025
+)
+ directly optimizes multi-turn interactions with a search engine using outcome rewards and retrieved-token masking. ReSearch 
+(
+Chen et al., 2025
+)
+ similarly treats search actions as part of the reasoning trajectory and learns reasoning-with-search without supervised intermediate traces. ZeroSearch 
+(
+Sun et al., 2025
+)
+ reduces the cost and instability of online search during RL by replacing the external search engine with a learned retrieval simulator and curriculum. More recently, Dr. Zero 
+(
+Yue et al., 2026
+)
+ studies data-free self-evolution of search agents through co-evolving question generation and solving. MemSearcher 
+(
+Yuan et al., 2026
+)
+ further introduces multi-context GRPO to jointly optimize reasoning, querying, and memory management under a compact-memory workflow. Despite their differences in training data and retrieval environments, these methods predominantly derive policy supervision from trajectory-level task outcomes. Messi instead focuses on how such outcome supervision can be complemented with local feedback about the information state produced by each search–memory interaction.
+
+Memory-based search and language agents.
+
+Memory mechanisms have long been used to extend language agents beyond a fixed context window and preserve useful information across interactions. Generative Agents 
+(
+Park et al., 2023
+)
+ stores agents’ experiences and retrieves relevant memories while periodically synthesizing higher-level reflections, whereas Reflexion 
+(
+Shinn et al., 2023
+)
+ maintains linguistic self-reflections as episodic memory for improving subsequent trials. MemoryBank 
+(
+Zhong et al., 2024
+)
+ develops a continually updated long-term memory with selective retention and forgetting, and MemGPT 
+(
+Packer et al., 2023
+)
+ formulates context management as a hierarchical memory system that moves information between memory tiers. LongMem 
+(
+Wang et al., 2023
+)
+ instead augments a frozen language model with a decoupled long-term memory retriever and reader. These approaches primarily address how information can be stored, retrieved, or compressed over long interactions. Preserving informative representations under evolving
+or incomplete observations is also a recurring challenge
+in representation learning 
+(
+Song et al., 2024
+; 
+Song et al., 2026b
+)
+. MEM1 
+(
+Zhou et al., 2026
+)
+ trains agents via outcome-level reinforcement learning to consolidate multi-turn reasoning and observations into a constant-size internal state. For search agents, MemSearcher 
+(
+Yuan et al., 2026
+)
+ makes this bottleneck explicit by rewriting retrieved information into a compact textual memory after each search and conditioning subsequent turns on that memory. Messi builds on this setting but studies a different question: rather than redesigning the memory architecture, we optimize how the policy is rewarded for producing useful retained states. In particular, we distinguish evidence acquisition from evidence retention and directly evaluate how each memory update changes the task-relevant information available to later search decisions.
+
+Reinforcement learning for generative models.
+
+Group Relative Policy Optimization (GRPO) has seen widespread use in large language model post-training, with notable successes in mathematical reasoning and competitive programming 
+(
+Shao et al., 2024
+; 
+Guo et al., 2025
+)
+.
+By estimating advantages from the relative rewards of outputs sampled for the same prompt, GRPO eliminates the need to train a separate critic.
+The principle of learning from within-group comparisons
+has since been successfully adapted to other
+domains 
+(
+Garcia Gilabert et al., 2025
+; 
+Liu et al., 2025
+; 
+Cai et al., 2026
+; 
+Luo et al., 2026a
+; 
+Luo et al., 2026b
+; 
+Luo, 2026
+; 
+Tao et al., 2026
+; 
+Yang et al., 2026
+)
+.
+In interactive settings, extensions of GRPO enable language agents to learn when to search, what to query, and which information to retain across turns 
+(
+Jin et al., 2025
+; 
+Yuan et al., 2026
+)
+.
+These longer interactions raise a further question about credit assignment.
+Even when final rewards distinguish successful trajectories from unsuccessful ones, they offer little guidance about which individual decisions contributed to the outcome.
+
+State utility and credit assignment.
+
+Assigning delayed outcome feedback to intermediate decisions is a longstanding problem in reinforcement learning. RUDDER 
+(
+Arjona-Medina et al., 2019
+)
+ addresses delayed rewards through return decomposition and reward redistribution, establishing the broader principle that trajectory outcomes can be transformed into more informative intermediate learning signals. In language-model reasoning, process supervision provides finer-grained feedback than outcome-only supervision: 
+Lightman et al. (2024)
+ demonstrate the effectiveness of step-level process rewards, while subsequent work explores automatically derived notions of intermediate progress. In particular, 
+Setlur et al. (2025)
+ define process reward in terms of changes in the likelihood of eventual correctness, linking intermediate-state evaluation to step-level advantages. Extending this perspective to interactive agents, 
+Zeng et al. (2025)
+ formulate multi-turn tool use as a sequential decision process and study turn-level advantage estimation rather than assigning a single trajectory-level signal to all interactions. Messi shares the goal of improving temporal credit resolution but specializes it to memory-based search. We define utility on the 
+retained memory state
+ rather than on a generic reasoning step or tool boundary, and assign the resulting group-relative signal to the complete search–memory conversation that jointly determines the evidence acquired and the information preserved. This connects state evaluation and action attribution within the particular information bottleneck induced by compact-memory search agents.
+
+6 
+Conclusion
+
+We presented Messi, which evaluates changes in retained-memory answerability and assigns local credit to the search–memory conversations that produce them. A frozen reader provides the training signal, while bounded group-relative coefficients refine terminal supervision. Across seven benchmarks, Messi achieves 45.41% average EM at 3B and 48.89% at 7B. Ablations support both retained-state evaluation and conversation-level credit, while offline analysis shows more positive memory gains.
+
+The answerability potential remains a proxy and may not fully capture evidential support or delayed utility from intermediate facts. Messi can also produce longer training responses despite requiring no inference-time reader calls.
+
+References
+
+Ai 
+et al.
+ (2026)
+
+Q. Ai, Z. Fu, Z. Li, P. Jiang, H. Wu, J. Song, and G. He
+
+Cognitive scaffold: from fluid context to crystallized memory for long-horizon deepresearch agents
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 25526–25542
+.
+
+Cited by: 
+§1
+.
+
+Arjona-Medina 
+et al.
+ (2019)
+
+J. A. Arjona-Medina, M. Gillhofer, M. Widrich, T. Unterthiner, J. Brandstetter, and S. Hochreiter
+
+Rudder: return decomposition for delayed rewards
+.
+
+Advances in Neural Information Processing Systems
+ 
+32
+.
+
+Cited by: 
+§5
+.
+
+Cai 
+et al.
+ (2026)
+
+Y. Cai, D. Wang, L. Meng, X. Wu, Z. Wu, and H. Meng
+
+Beyond mimicry: constrained exploration with GRPO for joint multi-talker ASR and diarization under unknown speaker counts
+.
+
+In 
+Interspeech 2026
+,
+
+pp. 4587–4591
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§5
+.
+
+Chen 
+et al.
+ (2025)
+
+M. Chen, L. Sun, T. Li, H. Sun, ZhouYijie, C. Zhu, H. Wang, J. Pan, W. Zhang, H. Chen, F. Yang, Z. Zhou, and w. chen
+
+ReSearch: learning to reason with search for llms via reinforcement learning
+.
+
+In 
+Advances in Neural Information Processing Systems
+,  
+D. Belgrave, C. Zhang, H. Lin, R. Pascanu, P. Koniusz, M. Ghassemi, and N. Chen (Eds.)
+,
+
+Vol. 
+38, Main Conference
+, 
+pp. 85287–85307
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§5
+.
+
+Garcia Gilabert 
+et al.
+ (2025)
+
+J. Garcia Gilabert, C. Escolano, X. Liao, and M. Melero
+
+Terminology-constrained translation from monolingual data using GRPO
+.
+
+In 
+Proceedings of the Tenth Conference on Machine Translation
+,
+
+Suzhou, China
+, 
+pp. 1335–1343
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§5
+.
+
+Guo 
+et al.
+ (2025)
+
+D. Guo, D. Yang, H. Zhang, J. Song, P. Wang, Q. Zhu, R. Xu, R. Zhang, S. Ma, X. Bi, 
+et al.
+
+DeepSeek-r1 incentivizes reasoning in llms through reinforcement learning
+.
+
+Nature
+ 
+645
+, 
+pp. 633–638
+.
+
+External Links: 
+Document
+
+Cited by: 
+§5
+.
+
+Ho 
+et al.
+ (2020)
+
+X. Ho, A. D. Nguyen, S. Sugawara, and A. Aizawa
+
+Constructing a multi-hop qa dataset for comprehensive evaluation of reasoning steps
+.
+
+In 
+Proceedings of the 28th International Conference on Computational Linguistics
+,
+
+pp. 6609–6625
+.
+
+External Links: 
+Document
+
+Cited by: 
+5th item
+,
+
+§4.1
+.
+
+Jin 
+et al.
+ (2025)
+
+B. Jin, H. Zeng, Z. Yue, J. Yoon, S. O. Arik, D. Wang, H. Zamani, and J. Han
+
+Search-r1: training LLMs to reason and leverage search engines with reinforcement learning
+.
+
+In 
+Second Conference on Language Modeling
+,
+
+External Links: 
+Link
+
+Cited by: 
+§C.2
+,
+
+§1
+,
+
+§5
+,
+
+§5
+.
+
+Joshi 
+et al.
+ (2017)
+
+M. Joshi, E. Choi, D. Weld, and L. Zettlemoyer
+
+TriviaQA: a large scale distantly supervised challenge dataset for reading comprehension
+.
+
+In 
+Proceedings of the 55th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 1601–1611
+.
+
+External Links: 
+Document
+
+Cited by: 
+2nd item
+,
+
+§4.1
+.
+
+Kwiatkowski 
+et al.
+ (2019)
+
+T. Kwiatkowski, J. Palomaki, O. Redfield, M. Collins, A. Parikh, C. Alberti, D. Epstein, I. Polosukhin, J. Devlin, K. Lee, 
+et al.
+
+Natural questions: a benchmark for question answering research
+.
+
+Transactions of the Association for Computational Linguistics
+ 
+7
+, 
+pp. 453–466
+.
+
+Cited by: 
+1st item
+,
+
+§4.1
+.
+
+Lewis 
+et al.
+ (2020)
+
+P. Lewis, E. Perez, A. Piktus, F. Petroni, V. Karpukhin, N. Goyal, H. Küttler, M. Lewis, W. Yih, T. Rocktäschel, S. Riedel, and D. Kiela
+
+Retrieval-augmented generation for knowledge-intensive nlp tasks
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+33
+, 
+pp. 9459–9474
+.
+
+Cited by: 
+§C.2
+.
+
+Li 
+et al.
+ (2025)
+
+X. Li, G. Dong, J. Jin, Y. Zhang, Y. Zhou, Y. Zhu, P. Zhang, and Z. Dou
+
+Search-o1: agentic search-enhanced large reasoning models
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 5420–5438
+.
+
+Cited by: 
+§C.2
+,
+
+§1
+.
+
+Lightman 
+et al.
+ (2024)
+
+H. Lightman, V. Kosaraju, Y. Burda, H. Edwards, B. Baker, T. Lee, J. Leike, J. Schulman, I. Sutskever, and K. Cobbe
+
+Let’s verify step by step
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2024
+, 
+pp. 39578–39601
+.
+
+Cited by: 
+§5
+.
+
+Liu 
+et al.
+ (2025)
+
+J. Liu, G. Liu, J. Liang, Y. Li, J. Liu, X. Wang, P. Wan, D. Zhang, and W. Ouyang
+
+Flow-GRPO: training flow matching models via online RL
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+38
+.
+
+Cited by: 
+§5
+.
+
+Liu 
+et al.
+ (2024)
+
+N. F. Liu, K. Lin, J. Hewitt, A. Paranjape, M. Bevilacqua, F. Petroni, and P. Liang
+
+Lost in the middle: how language models use long contexts
+.
+
+Transactions of the association for computational linguistics
+ 
+12
+, 
+pp. 157–173
+.
+
+Cited by: 
+§1
+.
+
+Luo 
+et al.
+ (2026a)
+
+Y. Luo, T. Hu, W. Luo, and J. Tang
+
+TDM-R1: reinforcing few-step diffusion models with non-differentiable reward
+.
+
+In 
+Proceedings of the 43rd International Conference on Machine Learning
+,
+
+Vol. 
+306
+, 
+pp. 82382–82399
+.
+
+Cited by: 
+§5
+.
+
+Luo 
+et al.
+ (2026b)
+
+Y. Luo, T. Hu, and J. Tang
+
+Reinforcing diffusion models by direct group preference optimization
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+§5
+.
+
+Luo (2026)
+
+Y. Luo
+
+Reinforcing diffusion models by instantaneous trajectory distribution matching
+.
+
+arXiv preprint arXiv:2611.30986
+.
+
+Cited by: 
+§5
+.
+
+Mallen 
+et al.
+ (2023)
+
+A. Mallen, A. Asai, V. Zhong, R. Das, D. Khashabi, and H. Hajishirzi
+
+When not to trust language models: investigating effectiveness of parametric and non-parametric memories
+.
+
+In 
+Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 9802–9822
+.
+
+External Links: 
+Document
+
+Cited by: 
+3rd item
+,
+
+§4.1
+.
+
+Packer 
+et al.
+ (2023)
+
+C. Packer, S. Wooders, K. Lin, V. Fang, S. G. Patil, I. Stoica, and J. E. Gonzalez
+
+MemGPT: towards llms as operating systems
+.
+
+arXiv preprint arXiv:2310.08560
+.
+
+Cited by: 
+§5
+.
+
+Park 
+et al.
+ (2023)
+
+J. S. Park, J. O’Brien, C. J. Cai, M. R. Morris, P. Liang, and M. S. Bernstein
+
+Generative agents: interactive simulacra of human behavior
+.
+
+In 
+Proceedings of the 36th annual acm symposium on user interface software and technology
+,
+
+pp. 1–22
+.
+
+Cited by: 
+§5
+.
+
+Press 
+et al.
+ (2023)
+
+O. Press, M. Zhang, S. Min, L. Schmidt, N. A. Smith, and M. Lewis
+
+Measuring and narrowing the compositionality gap in language models
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2023
+,
+
+pp. 5687–5711
+.
+
+External Links: 
+Document
+
+Cited by: 
+7th item
+,
+
+§4.1
+.
+
+Schulman 
+et al.
+ (2017)
+
+J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov
+
+Proximal policy optimization algorithms
+.
+
+arXiv preprint arXiv:1707.06347
+.
+
+Cited by: 
+§2.1
+.
+
+Setlur 
+et al.
+ (2025)
+
+A. Setlur, C. Nagpal, A. Fisch, X. Geng, J. Eisenstein, R. Agarwal, A. Agarwal, J. Berant, and A. Kumar
+
+Rewarding progress: scaling automated process verifiers for llm reasoning
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2025
+, 
+pp. 60808–60838
+.
+
+Cited by: 
+§5
+.
+
+Shao 
+et al.
+ (2024)
+
+Z. Shao, P. Wang, Q. Zhu, R. Xu, J. Song, X. Bi, H. Zhang, M. Zhang, Y. Li, Y. Wu, 
+et al.
+
+Deepseekmath: pushing the limits of mathematical reasoning in open language models
+.
+
+arXiv preprint arXiv:2402.03300
+.
+
+Cited by: 
+§2.1
+,
+
+§5
+.
+
+Shinn 
+et al.
+ (2023)
+
+N. Shinn, F. Cassano, A. Gopinath, K. Narasimhan, and S. Yao
+
+Reflexion: language agents with verbal reinforcement learning
+.
+
+Advances in neural information processing systems
+ 
+36
+, 
+pp. 8634–8652
+.
+
+Cited by: 
+§5
+.
+
+Song 
+et al.
+ (2025)
+
+H. Song, J. Jiang, Y. Min, J. Chen, Z. Chen, W. X. Zhao, L. Fang, and J. Wen
+
+R1-searcher: incentivizing the search capability in llms via reinforcement learning
+.
+
+arXiv preprint arXiv:2503.05592
+.
+
+Cited by: 
+§1
+,
+
+§5
+.
+
+Song 
+et al.
+ (2024)
+
+Y. Song, X. Chen, W. Lin, J. Li, C. Zhang, Y. Zhou, L. Chen, and J. Tang
+
+Efficient graph embedding generation and update for large-scale temporal graph
+.
+
+Proceedings of the VLDB Endowment
+ 
+18
+ (
+4
+), 
+pp. 929–942
+.
+
+Cited by: 
+§5
+.
+
+Song 
+et al.
+ (2026a)
+
+Y. Song, X. Tao, Z. Yang, Y. Luo, and J. Tang
+
+EHRAG: bridging semantic gaps in lightweight graphrag via hybrid hypergraph construction and retrieval
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2026
+,
+
+pp. 24638–24652
+.
+
+Cited by: 
+§5
+.
+
+Song 
+et al.
+ (2026b)
+
+Y. Song, F. Yu, Y. Luo, X. Tao, S. Qiu, K. Han, and J. Tang
+
+Mitigating structural overfitting: a distribution-aware rectification framework for missing feature imputation
+.
+
+In 
+Proceedings of the 49th International ACM SIGIR Conference on Research and Development in Information Retrieval
+,
+
+pp. 1644–1655
+.
+
+Cited by: 
+§5
+.
+
+Sun 
+et al.
+ (2025)
+
+H. Sun, Z. Qiao, J. Guo, X. Fan, Y. Hou, Y. Jiang, P. Xie, Y. Zhang, F. Huang, and J. Zhou
+
+Zerosearch: incentivize the search capability of llms without searching
+.
+
+arXiv preprint arXiv:2505.04588
+.
+
+Cited by: 
+§5
+.
+
+Tao 
+et al.
+ (2026)
+
+X. Tao, Y. Wang, Y. Cai, Y. Song, and J. Tang
+
+ViewFusion: structured spatial thinking chains for multi-view reasoning
+.
+
+In 
+Computer Vision – ECCV 2026
+,
+
+Vol. 
+17038
+, 
+pp. 135–151
+.
+
+External Links: 
+Document
+
+Cited by: 
+§5
+.
+
+Trivedi 
+et al.
+ (2022)
+
+H. Trivedi, N. Balasubramanian, T. Khot, and A. Sabharwal
+
+MuSiQue: multihop questions via single-hop question composition
+.
+
+Transactions of the Association for Computational Linguistics
+ 
+10
+, 
+pp. 539–554
+.
+
+Cited by: 
+6th item
+,
+
+§4.1
+.
+
+Trivedi 
+et al.
+ (2023)
+
+H. Trivedi, N. Balasubramanian, T. Khot, and A. Sabharwal
+
+Interleaving retrieval with chain-of-thought reasoning for knowledge-intensive multi-step questions
+.
+
+In 
+Proceedings of the 61st annual meeting of the association for computational linguistics (volume 1: long papers)
+,
+
+pp. 10014–10037
+.
+
+Cited by: 
+§C.2
+,
+
+§1
+.
+
+Wang 
+et al.
+ (2023)
+
+W. Wang, L. Dong, H. Cheng, X. Liu, X. Yan, J. Gao, and F. Wei
+
+Augmenting language models with long-term memory
+.
+
+Advances in neural information processing systems
+ 
+36
+, 
+pp. 74530–74543
+.
+
+Cited by: 
+§5
+.
+
+Yang 
+et al.
+ (2024)
+
+A. Yang, B. Yang, B. Zhang, B. Hui, B. Zheng, B. Yu, C. Li, D. Liu, F. Huang, H. Wei, H. Lin, J. Yang, J. Tu, J. Zhang, J. Yang, J. Yang, J. Zhou, J. Lin, K. Dang, K. Lu, K. Bao, K. Yang, L. Yu, M. Li, M. Xue, P. Zhang, Q. Zhu, R. Men, R. Lin, T. Li, T. Tang, T. Xia, X. Ren, X. Ren, Y. Fan, Y. Su, Y. Zhang, Y. Wan, Y. Liu, Z. Cui, Z. Zhang, and Z. Qiu
+
+Qwen2.5 technical report
+.
+
+arXiv preprint arXiv:2412.15115
+.
+
+Cited by: 
+§4.1
+.
+
+Yang 
+et al.
+ (2026)
+
+Z. Yang, Z. Guo, Y. Song, M. Xu, Y. Wang, Y. Wang, X. Liang, and J. Tang
+
+Prune-opd: efficient and reliable on-policy distillation for long-horizon reasoning
+.
+
+arXiv preprint arXiv:2605.07804
+.
+
+Cited by: 
+§5
+.
+
+Yang 
+et al.
+ (2018)
+
+Z. Yang, P. Qi, S. Zhang, Y. Bengio, W. W. Cohen, R. Salakhutdinov, and C. D. Manning
+
+HotpotQA: a dataset for diverse, explainable multi-hop question answering
+.
+
+In 
+Proceedings of the 2018 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 2369–2380
+.
+
+External Links: 
+Document
+
+Cited by: 
+4th item
+,
+
+§4.1
+.
+
+Yao 
+et al.
+ (2022)
+
+S. Yao, J. Zhao, D. Yu, N. Du, I. Shafran, K. Narasimhan, and Y. Cao
+
+React: synergizing reasoning and acting in language models
+.
+
+arXiv preprint arXiv:2210.03629
+.
+
+Cited by: 
+§1
+.
+
+Yuan 
+et al.
+ (2026)
+
+Q. Yuan, J. Lou, Z. Li, J. Chen, Y. Lu, H. Lin, L. Sun, D. Zhang, and X. Han
+
+MemSearcher: iterative memory integration for search agent via end-to-end reinforcement learning
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2026
+,
+
+pp. 14965–14977
+.
+
+Cited by: 
+§C.2
+,
+
+§1
+,
+
+§2.1
+,
+
+§2.2
+,
+
+§4.1
+,
+
+§4.2
+,
+
+§5
+,
+
+§5
+,
+
+§5
+.
+
+Yue 
+et al.
+ (2026)
+
+Z. Yue, K. Upasani, X. Yang, S. Ge, S. Nie, Y. Mao, Z. Liu, and D. Wang
+
+Dr. zero: self-evolving search agents without training data
+.
+
+arXiv preprint arXiv:2601.07055
+.
+
+Cited by: 
+§C.2
+,
+
+§C.2
+,
+
+§4.1
+,
+
+§5
+.
+
+Zeng 
+et al.
+ (2025)
+
+S. Zeng, Q. Wei, W. Brown, O. Frunza, Y. Nevmyvaka, Y. K. Zhao, and M. Hong
+
+Reinforcing multi-turn reasoning in llm agents via turn-level credit assignment
+.
+
+In 
+ICML 2025 Workshop on Computer Use Agents
+,
+
+Cited by: 
+§5
+.
+
+Zhong 
+et al.
+ (2024)
+
+W. Zhong, L. Guo, Q. Gao, H. Ye, and Y. Wang
+
+Memorybank: enhancing large language models with long-term memory
+.
+
+In 
+Proceedings of the AAAI conference on artificial intelligence
+,
+
+pp. 19724–19731
+.
+
+Cited by: 
+§5
+.
+
+Zhou 
+et al.
+ (2026)
+
+Z. Zhou, A. Qu, Z. Wu, S. Kim, A. Prakash, D. Rus, B. K. H. Low, and P. Liang
+
+Mem1: learning to synergize memory and reasoning for efficient long-horizon agents
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2026
+, 
+pp. 58413–58438
+.
+
+Cited by: 
+§5
+.
+
+Appendix A 
+Training Algorithm
+
+Algorithm 1
+ 
+ Messi training
+
+1:
+
+            
+            
+          Policy 
+, frozen reader 
+, retriever 
+, 
+, 
+, 
+
+2:
+
+for
+ each batch of questions 
+ and accepted answers 
+ 
+do
+
+3:
+
+            
+            
+            Sample 
+ sibling trajectories with 
+
+4:
+
+            
+            
+            Evaluate terminal rewards, then compute 
+ using Eq. 
+1
+
+5:
+
+            
+            
+            Evaluate initial and updated memory potentials with Eq. 
+4
+
+6:
+
+            
+            
+            Compute 
+
+7:
+
+            
+            
+            Initialize all local coefficients 
+
+8:
+
+            
+            
+            Form eligible question–turn groups and centered gains 
+
+9:
+
+            
+            
+            Compute the shared batch scale 
+
+10:
+
+            
+            
+            
+if
+ 
+ 
+then
+
+11:
+
+            
+            
+             
+for
+ each eligible group with at least two updates 
+do
+
+12:
+
+            
+            
+               
+
+13:
+
+            
+            
+               
+ 
+ Eq. 
+10
+
+14:
+
+            
+            
+             
+end
+ 
+for
+
+15:
+
+            
+            
+            
+end
+ 
+if
+
+16:
+
+            
+            
+            Assign 
+ to search reasoning, query, and memory tokens
+
+17:
+
+            
+            
+            Assign 
+ to final-answer conversation tokens
+
+18:
+
+            
+            
+            Exclude question, prior context, and tool observations from policy targets
+
+19:
+
+            
+            
+            Optimize the proximal objective with the reader and coefficients held fixed
+
+20:
+
+end
+ 
+for
+
+A.1 
+Scorer Inputs and Memory Context
+
+The reader input 
+ contains the question and the memory being evaluated. For each accepted alias, the scorer averages log likelihood over its answer tokens and takes the maximum across aliases, as in Eq. 
+4
+. Initial memory is scored by the same function as later memories. Accepted answers enter the reader as targets during training and are absent from the actor’s generation context.
+
+Each next search conversation is constructed from the question and the updated memory. The current observation is available while writing that update. This distinction is central to the reward: 
+ measures the change in the state carried into later turns.
+
+A.2 
+Training Procedure and Token Support
+
+Algorithm 
+1
+ summarizes Messi. The behavior policy samples sibling trajectories, and a frozen reader evaluates each pre- and post-update memory. Gains are centered among eligible siblings at the same turn and normalized using a shared batch scale. Joint projection enforces the zero-sum and magnitude constraints before local credit is added to the outcome advantage.
+
+A search conversation comprises the generated reasoning and query followed by the memory update conditioned on the returned observation. The local coefficient applies to all of these generated actions. The observation supplies context to the memory writer but has no policy-loss term. The final-answer conversation, including its reasoning, receives only the outcome advantage. In A2, reasoning and query tokens retain their outcome advantage while only memory-writing tokens receive the added local term.
+
+Appendix B 
+Theoretical Analysis
+
+B.1 
+Joint Interaction Gradient
+
+Proof of Lemma 
+1
+.
+
+Fix 
+ and write 
+. The reader and initial state are fixed, so 
+ has no direct dependence on 
+. On the parameter-independent support 
+, the objective is
+
+(16)
+
+Using the differentiation condition in the lemma and the identity 
+ on the support gives
+
+(17)
+
+The factorization in Eq. 
+7
+ yields
+
+(18)
+
+The middle term is zero because the retriever is independent of 
+. Substitution into Eq. 
+17
+ proves Eq. 
+8
+. With finite generation horizons and a finite vocabulary, the policy sums are finite; for a more general support, the stated interchange condition supplies the same calculation.
+∎
+
+To see how the two terms relate to token support, let 
+ index the generated reasoning and query tokens and 
+ the memory tokens. Autoregressive factorization gives
+
+(19)
+
+Both sums are multiplied by the same realized gain in the expected raw-utility gradient. Moreover, the initial potential is a state baseline:
+
+(20)
+
+Subtracting it therefore preserves this local expected gradient. Lemma 
+1
+ identifies the contributing action spans for the raw, fixed-state objective; the group normalization and proximal objective subsequently define the training surrogate.
+
+B.2 
+Zero-Sum Box Projection and Gain Alignment
+
+Proof of Lemma 
+2
+.
+
+Write 
+, 
+, 
+, and 
+. The set 
+ contains zero and is closed, bounded, and convex. The continuous objective 
+ attains its minimum on this set. Its strict convexity gives a unique minimizer 
+.
+
+Projection formula.
+
+For a scalar 
+, define
+
+(21)
+
+The function 
+ is continuous and nonincreasing. At 
+, every coordinate equals 
+, whereas at 
+, every coordinate equals 
+. Hence 
+ and 
+, so a root 
+ exists. For this root, 
+ is feasible and minimizes
+
+(22)
+
+because each coordinate is the minimizer of its corresponding scalar quadratic. On 
+, the added linear term vanishes. Therefore 
+ is exactly 
+. The scalar root may be nonunique on a flat interval, but every root produces the same unique projected vector.
+
+Order preservation.
+
+If 
+, then 
+ since centering and division by 
+ are shared. Subtracting the same 
+ preserves this inequality, and clipping is a nondecreasing function. Thus 
+, proving Eq. 
+11
+, including equality and saturated coordinates.
+
+Gain alignment.
+
+For any 
+, the segment 
+ is feasible for 
+. The one-sided derivative of the objective at its minimum is nonnegative:
+
+(23)
+
+Taking 
+ gives 
+. Since 
+ and 
+,
+
+(24)
+
+This proves Eq. 
+12
+.
+∎
+
+Equation 
+21
+ also gives a direct computation by bisection on 
+. The shared shift matters: ordinary coordinatewise clipping of 
+ to 
+ gives 
+, whose sum is 
+. Joint projection instead returns 
+ and satisfies both constraints.
+
+B.3 
+Bounded Coefficients and Outcome Ties
+
+Proof of Lemma 
+3
+.
+
+By construction, 
+. Since 
+ and 
+,
+
+(25)
+
+If 
+, then 
+. If 
+, then 
+. This proves sign preservation under the strict bound.
+
+It remains to establish the nonzero claim. When all sibling outcome rewards equal a common value, their centered numerators in Eq. 
+1
+ vanish, so 
+. Nonconstant finite memory gains and 
+ imply 
+, with 
+. Choose
+
+(26)
+
+Then 
+, and
+
+(27)
+
+Consequently zero cannot be the projection minimizer, and 
+. For 
+, the search coefficient vector 
+ is nonzero. Because it sums to zero, it contains both a positive and a negative entry.
+∎
+
+Equal gains give 
+; singleton groups have the same property. The disabled-scale rule also sets local credit to zero. These are coefficient properties: different sampled actions have different score-function vectors, so coefficient balance does not imply cancellation of their parameter gradients.
+
+Appendix C 
+Experimental Details
+
+C.1 
+Dataset Descriptions
+
+We evaluate on seven benchmarks spanning factual retrieval and multi-hop question answering.
+
+•
+
+NQ
+ 
+(
+Kwiatkowski et al., 2019
+)
+ contains information-seeking questions derived from real search queries, with answers grounded in Wikipedia.
+
+•
+
+TriviaQA
+ 
+(
+Joshi et al., 2017
+)
+ pairs trivia questions with evidence documents and accepted answer aliases.
+
+•
+
+PopQA
+ 
+(
+Mallen et al., 2023
+)
+ tests factual knowledge across entities with different levels of popularity.
+
+•
+
+HotpotQA
+ 
+(
+Yang et al., 2018
+)
+ requires reasoning over multiple Wikipedia passages, including bridge and comparison questions.
+
+•
+
+2WikiMultiHopQA
+ 
+(
+Ho et al., 2020
+)
+ combines structured and textual information to construct questions with explicit multi-hop reasoning paths.
+
+•
+
+MuSiQue
+ 
+(
+Trivedi et al., 2022
+)
+ composes single-hop questions into questions requiring multiple connected reasoning steps.
+
+•
+
+Bamboogle
+ 
+(
+Press et al., 2023
+)
+ contains manually constructed questions designed to require combining information across searches.
+
+NQ, TriviaQA, and PopQA form the factual-QA group in our analysis. HotpotQA, 2Wiki, MuSiQue, and Bamboogle form the multi-hop group. The four-dataset average in Section 
+4.2
+ assigns equal weight to these four multi-hop benchmarks.
+
+C.2 
+Baseline Descriptions
+
+Prompting and retrieval-based methods.
+
+Prompting answers directly from the instruction-tuned model. RAG 
+(
+Lewis et al., 2020
+)
+ conditions generation on retrieved evidence. IRCoT 
+(
+Trivedi et al., 2023
+)
+ interleaves retrieval with chain-of-thought reasoning, and Search-o1 
+(
+Li et al., 2025
+)
+ equips a reasoning workflow with search. For 7B IRCoT, Table 
+1
+ retains the 23.90% average reported by 
+Yue et al. (2026)
+. The seven displayed scores average 22.59%.
+
+Training-based methods.
+
+SFT is the supervised fine-tuning baseline reported by 
+Yue et al. (2026)
+; R1-Instruct uses reinforcement learning without search. Search-R1 
+(
+Jin et al., 2025
+)
+ trains reasoning and search with reinforcement learning. Dr. Zero 
+(
+Yue et al., 2026
+)
+ jointly evolves a question proposer and a solver without a curated question-answer training set. We use the benchmark scores reported by 
+Yue et al. (2026)
+ for these methods. Their training data and optimization settings need not coincide with those of Messi.
+
+Memory-based reference.
+
+MemSearcher 
+(
+Yuan et al., 2026
+)
+ alternates search and memory writing and applies terminal supervision across the resulting conversations. It provides the workflow on which Messi adds retained-state credit.
+
+C.3 
+Evaluation Metrics
+
+Let 
+ denote the binary exact-match result for question 
+, and let 
+ contain the evaluated questions from dataset 
+. For 
+ datasets, the two aggregations are
+
+(28)
+
+Pooled EM gives more weight to larger datasets, while macro EM gives each dataset equal weight.
+
+C.4 
+Training and Evaluation Configuration
+
+The actor is initialized from Qwen2.5-Instruct, and a frozen copy of the corresponding initial model supplies the reader. Accepted answers are available to the terminal evaluator and memory scorer during training; they are not appended to the actor’s generation inputs. Table 
+3
+ summarizes the reported settings.
+
+Table 3: 
+Reported training and benchmark-evaluation settings.
+
+Setting
+
+Value
+
+Actor
+
+Qwen2.5-3B-Instruct and Qwen2.5-7B-Instruct
+
+Sibling trajectories
+
+Learning rate
+
+Local weight
+
+Box bound
+
+Local normalization
+
+Shared MAD-based scale, joint zero-sum box projection
+
+Benchmark reader context cap
+
+2,048 tokens
+
+Benchmark search budget
+
+20 turns
+
+Local evaluation decoding
+
+Greedy, one output per question
+
+C.5 
+Ablation Definitions
+
+The summary ablation in Table 
+2
+ uses Qwen2.5-3B-Instruct and reports the equal-weight macro EM over the same seven benchmarks and evaluation protocol as Table 
+1
+.
+
+Outcome-only.
+
+Setting 
+ removes retained-state credit while preserving the search–memory workflow and terminal supervision.
+
+A1: Evidence-state scoring.
+
+A1 evaluates the prior memory together with the current observation:
+
+(29)
+
+The rendering function constructs the reader’s evidence-state input. The agent still writes a memory, and subsequent turns use that updated memory. A1 applies the same centering, scaling, and projection procedure to 
+ and assigns the resulting local term to the complete search–memory conversation. This variant tests the choice between evaluating available evidence and evaluating the retained state.
+
+A2: Memory-only credit.
+
+A2 retains the memory gain 
+ but restricts the support of the local term:
+
+(30)
+
+Reasoning and query tokens continue to receive outcome supervision, and shared policy parameters remain trainable. Thus, A2 tests the span of local credit, not whether search actions receive any supervision. Messi combines retained-state scoring with local credit over the complete search–memory conversation.
+
+C.6 
+Scoring and Numerical Conventions
+
+A local comparison group contains finite pre- and post-update scores for at least two siblings of the same sampled question occurrence and search turn. A trajectory that has already stopped contributes no update to subsequent turns. Centering uses only eligible siblings, and a shared positive MAD-based batch scale preserves their ordering. Singleton groups and a degenerate scale receive zero local credit.
+
+Appendix D 
+Training Dynamics
+
+D.1 
+Memory-Gain Statistics
+
+Figure 
+4
+(a) reports the fraction of finite-scored memory transitions with 
+, where 
+ is the positive-gain threshold.
+
+Raw gain and relative credit answer different questions. The sign of 
+ indicates whether an update raises or lowers the reader potential. The sign of 
+ depends on the sibling comparison and joint projection. An update with negative raw gain can therefore receive positive relative credit if other siblings perform worse.
+
+D.2 
+Outcome Reward
+
+At both model sizes, terminal rewards rise rapidly early in training and then fluctuate around a higher level (Figure 
+5
+).
+
+Figure 5: 
+Messi terminal outcome reward at 3B and 7B. Faint and solid lines show the original and smoothed traces.
+
+Appendix E 
+Case Studies
+
+E.1 
+Local Credit under Tied Outcomes
+
+Figure 6: 
+Local credit under tied terminal rewards. All five siblings receive reward 1 and outcome advantage 0, while their displayed local token coefficients differ in sign.
+
+Figure 
+6
+ shows a training group for the Gin and tonic / Paloma question. All five sibling trajectories receive terminal reward 1. Their mean reward is therefore 1, and every outcome advantage in Eq. 
+1
+ is zero. Nevertheless, the displayed local coefficients contain both positive and negative values. Local credit thus distinguishes intermediate interactions within a group that terminal supervision treats identically.
+
+Since the outcome advantages vanish, the search coefficients in Eq. 
+13
+ reduce to 
+. The final-answer coefficients remain zero.
+
+E.2 
+Factual Consistency and Evidence Preservation
+
+Table 4: 
+Textual grounding and factual consistency of newly introduced answer aliases. Strict grounding requires verbatim support in 
+, while factual consistency includes faithful date and format normalizations.
+
+Qwen2.5-3B
+
+Qwen2.5-7B
+
+Reader-Free Metric
+
+MemSearcher
+
+Messi
+
+MemSearcher
+
+Messi
+
+Strict Grounding Rate
+
+98.75%
+
+98.93%
+
+98.44%
+
+98.94%
+
+Factual Consistency Rate
+
+99.75%
+
+99.58%
+
+99.78%
+
+99.79%
+
+Unsupported Content Rate
+
+0.25%
+
+0.42%
+
+0.22%
+
+0.21%
+ (1/471)
+
+Grounded Entities Kept
+
+155
+
+189 (+21.9%)
+
+163
+
+165 (+1.2%)
+
+To assess factual consistency, we compare the written memories 
+ against the raw retrieved documents 
+ via exact normalized string matching and blind manual verification. Specifically, among memory updates with positive reader gain (
+) that newly introduce an accepted answer alias, we examine whether the alias is supported by the observations retrieved up to turn 
+, represents a valid surface-form or date normalization, or constitutes an unsupported guess.
+
+Table 
+4
+ shows that Messi retains more verbatim-grounded target entities than MemSearcher at both scales, with 189 versus 155 at 3B and 165 versus 163 at 7B. 98.93% (3B) and 98.94% (7B) of the audited memory updates in Messi are strictly grounded verbatim in the retrieved observations 
+, exceeding MemSearcher’s 98.75% and 98.44%. Blind manual inspection of the remaining cases confirms that nearly all are faithful date or surface-form normalizations (e.g., standardizing date formats), yielding an overall factual consistency rate of 99.58% (3B) and 99.79% (7B), while unsupported aliases occur in 0.42% and 0.21% of the audited updates, respectively.
+
