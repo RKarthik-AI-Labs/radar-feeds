@@ -1,0 +1,3388 @@
+More Evidence to Build Than to Answer: The Sufficiency-Necessity Gap in Task Synthesis for Multimodal Search Agent Post-Training
+https://arxiv.org/abs/2612.34262
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+More Evidence to Build Than to Answer:
+
+The Sufficiency-Necessity Gap
+
+in Task Synthesis for Multimodal
+
+Search Agent Post-Training
+
+Zi-Ao Ma  Liyan Liu
+1
+1
+footnotemark: 
+
+1
+
+  Zhijing Wu  Xiaohan Yu  Lang Mei
+
+†
+†
+thanks: 
+Equal contribution (maziaoylwt@gmail.com, liyanliuai0228@gmail.com).
+†
+†
+thanks: 
+Co-corresponding authors (zhijingwu@bit.edu.cn, cstchenc@163.com).
+
+Affiliation: 
+ Beijing Institute of Technology
+
+Affiliation: 
+ Huawei Technologies Ltd.
+GitHub:
+https://github.com/Academic-Hammer/EvidenceWeave
+
+  
+
+Chong Chen
+2
+2
+footnotemark: 
+
+2
+
+  Li Huang  Chao Feng  Jinchao Ma
+
+Affiliation: 
+ Huawei Technologies Ltd.
+GitHub:
+https://github.com/Academic-Hammer/EvidenceWeave
+
+  
+
+Sichen Kang  Siyu Mo  Eric Tao  Xian-Ling Mao
+
+Affiliation: 
+ Beijing Institute of Technology
+
+Affiliation: 
+ Huawei Technologies Ltd.
+GitHub:
+https://github.com/Academic-Hammer/EvidenceWeave
+
+Abstract
+
+Multimodal deep search agents are increasingly post-trained on complex synthetic
+tasks designed to demand iterative retrieval and multi-step reasoning across visual and
+textual web evidence. Existing synthesis methods typically organize interconnected
+evidence into multi-step solution structures, deriving questions via structural
+constraints and solver-based filtering to promote task difficulty. However,
+evidence sufficient to construct an answerable query is not necessarily required
+to solve it: visually grounded facts may be recovered through text alone,
+intended premises can be bypassed, and intermediate answers may leak into the
+prompt. A task can therefore remain valid yet fail to supervise its intended
+capabilities—a mismatch we term the 
+sufficiency-necessity gap
+.
+To bridge this gap, we introduce 
+EvidenceWeave
+, a task synthesis framework
+that jointly addresses evidence access, premise dependence, and information
+exposure. By composing qualified atomic relations into multi-step dependencies
+while keeping intermediate answers implicit, EvidenceWeave ties evidence
+acquisition and intermediate reasoning to the information requested by the query.
+Extensive experiments show that our queries yield lower direct-answer recovery
+rates than the public queries evaluated, depend strongly on online visual
+access, and elicit visual evidence acquisition and use in correct teacher
+solutions. Fine-tuning Qwen3.5-27B on the resulting trajectories improves
+performance across five core benchmarks, outperforms public-query alternatives
+under the same backbone, and yields more varied
+and connected evidence use. These results support EvidenceWeave as an
+approach to narrowing the sufficiency-necessity gap by turning construction
+evidence into targeted supervision for the acquisition, interpretation, and use
+of multimodal evidence. Our code and data will be publicly available.
+
+1 
+Introduction
+
+Multimodal deep search addresses complex information needs through iterative
+retrieval and reasoning over visual and textual sources 
+(
+Geng et al., 2026
+; 
+Huang et al., 2026
+; 
+Liu et al., 2026
+)
+.
+Answering such queries requires agents to connect visual observations with
+facts dispersed across sources and reason about their relationships, often
+bringing together evidence for interdependent subquestions to support a final
+answer 
+(
+Zhang et al., 2026b
+; 
+Zhang et al., 2026c
+; 
+Ning et al., 2026
+)
+.
+
+Existing work develops these capabilities through post-training on synthetic
+search tasks, which provide scalable supervision with control over the evidence
+and reasoning behind a solution 
+(
+Zhou et al., 2025
+; 
+Chen et al., 2026a
+)
+.
+Recent methods organize collected facts into linked entity paths, reasoning
+graphs, or exploration chains 
+(
+Chu et al., 2026
+; 
+Yao et al., 2026
+; 
+Jiao et al., 2026
+)
+.
+Within these structures, constraints govern reasoning depth and how facts are
+combined across sources and modalities, while visual grounding, leakage controls, and
+solver-based filtering promote answerability and substantive tool use 
+(
+Chen et al., 2026b
+; 
+Deng et al., 2026
+)
+.
+
+However, even with these safeguards, evidence sufficient to construct an
+answerable query may not be necessary to solve it. Alternative sources and clues in the query can
+bypass the intended derivation, as illustrated in Figure 
+1
+:
+a visually grounded fact may also be available in text, redundant descriptions
+can make an upstream premise unnecessary, and a disclosed intermediate answer
+can remove the need to derive it. We call this mismatch between constructive
+sufficiency and solution-side necessity the 
+sufficiency-necessity gap
+.
+Such valid alternatives can enter training through correct teacher trajectories,
+yielding supervision that misses the intended capabilities.
+
+Figure 1: 
+Three manifestations of the sufficiency-necessity gap in released tasks.
+(A) Textual clues recover a visually grounded answer in REDSearcher-MM-SFT 
+(
+Chu et al., 2026
+)
+.
+(B) An independent clue bypasses upstream premises in SearchEyes VisSearch-Bench 
+(
+Jiao et al., 2026
+)
+.
+(C) An explicitly named intermediate answer shortcuts the derivation in InterLV-Search 
+(
+Hou et al., 2026
+)
+.
+
+To address this gap, we introduce 
+EvidenceWeave
+, a task synthesis
+framework that builds queries from qualified evidence relations by grounding
+evidence qualification, dependency composition, and query formulation directly
+in assessed conditional information requirements across stages. Rather than assuming that collected evidence remains required, atomic QAs begin with sufficient, nonredundant
+conditions and are assessed for source support, premise dependence, and
+alternative access before their answers become premises for further questions.
+This composition allows a visual finding to determine what evidence to retrieve
+or interpret next. Because revealing that finding in the query would bypass its
+derivation, formulation replaces intermediate values with their defining
+relations, preserving the dependencies that connect evidence acquisition to the
+final information need.
+
+Extensive experiments show that EvidenceWeave queries are less readily answered
+without search than the public queries evaluated, depend on online visual
+access rather than textual retrieval alone, and remain challenging for the
+base model even with tools. A stronger teacher nevertheless produces correct
+solutions involving visual evidence acquisition and use, so the retained queries
+offer successful demonstrations of the capabilities they target. Post-training
+Qwen3.5-27B on these trajectories improves performance across five core
+benchmarks, outperforms public-query alternatives under the same backbone and
+teacher using fewer training tokens, and leads the model to more often use
+acquired images in subsequent inspection and search. These gains in both
+accuracy and evidence use support our approach to narrowing the
+sufficiency-necessity gap, linking task construction to the capabilities
+exercised in solving.
+
+We make three contributions:
+
+•
+
+We formulate the sufficiency-necessity gap in multimodal search task
+synthesis and identify three mechanisms through which tasks can lose intended
+requirements: alternative access, premise bypass, and intermediate-result
+disclosure.
+
+•
+
+We introduce EvidenceWeave, a task synthesis framework that qualifies atomic
+relations under their premises and carries the resulting access and dependency
+requirements into composed queries without exposing intermediate answers.
+
+•
+
+We demonstrate the value of the resulting supervision through online
+visual-access dependence, visual evidence use in teacher solutions, and
+same-backbone gains in search accuracy and solving behavior after post-training.
+
+2 
+Related Work
+
+Multimodal information seeking.
+
+A central question in multimodal information seeking is how visual evidence
+contributes to successful search. Knowledge-intensive visual question
+answering connects visual content to external facts from structured resources
+or the web 
+(
+Wang et al., 2018
+; 
+Jiang et al., 2025
+)
+.
+Learned search policies extend this setting to iterative retrieval, developing
+selective tool use and sustained interaction through supervised trajectories
+and reinforcement learning 
+(
+Wu et al., 2026
+; 
+Huang et al., 2026
+; 
+Zhang et al., 2026b
+)
+.
+Yet interaction length describes search effort without identifying the
+contribution of each modality. Benchmarks centered on visual webpage content
+and interleaved retrieval assess how agents interpret acquired evidence
+and use those observations to guide subsequent search 
+(
+Zhang et al., 2026d
+; 
+Hou et al., 2026
+)
+.
+Together, these directions make the role of visual evidence central to
+multimodal search evaluation: a correct answer alone does not establish
+whether visual interpretation was needed to obtain it.
+
+Synthetic data for agent learning.
+
+Synthetic tasks for agents provide supervision for evidence acquisition and
+tool use in interactive environments. Tasks derived from tool
+executions ground answers in observed outcomes and support executable
+verification 
+(
+Zhou et al., 2025
+; 
+Chen et al., 2026a
+)
+. For deep search,
+graph-based methods organize linked facts, visual–textual relations, and
+dispersed evidence to control reasoning depth and task
+structure 
+(
+Chu et al., 2026
+; 
+Yao et al., 2026
+; 
+Jiao et al., 2026
+)
+.
+Verification and shortcut controls complement these structural designs.
+MTA-Agent 
+(
+Peng et al., 2026
+)
+ checks bridge-entity dependence and direct-search
+leakage when extending multi-hop questions. FORT-Searcher 
+(
+Deng et al., 2026
+)
+
+analyzes identifying routes that reduce search cost and uses shortcut-resistant
+task construction to sustain long-horizon acquisition. OpenSearch-VL 
+(
+Chen et al., 2026b
+)
+
+combines visual grounding, intermediate-entity concealment with unique reference,
+and solver-based filtering. These approaches regulate the factual support,
+identifying clues, and search difficulty of synthetic supervision.
+
+Bias and robustness in visual question answering.
+
+The distinction between answer accuracy and visual reasoning is a longstanding
+concern in studies of shortcut learning 
+(
+Geirhos et al., 2020
+)
+.
+Diagnostic datasets vary answer priors between training and evaluation to
+expose reliance on question–answer correlations 
+(
+Agrawal et al., 2018
+)
+.
+Question-only debiasing addresses this reliance during learning by reducing
+the influence of language-biased examples 
+(
+Cadene et al., 2019
+)
+.
+These approaches target predictive regularities in the training distribution.
+External retrieval also allows a solver to obtain the relevant fact directly
+from text. Access comparisons in multimodal search show that textual clues
+and retrieval can resolve questions designed for visual search 
+(
+Zeng et al., 2026
+)
+.
+A solution obtained through textual retrieval can thus be factually grounded
+even when it bypasses online visual inspection. Evaluating visual dependence requires examining the
+information recoverable through alternative sources as well as the
+correlations learned from training data.
+
+3 
+Problem Formulation
+
+A multimodal search task 
+ consists of a public query 
+
+together with any supplied media, a reference answer 
+, and a tool environment 
+.
+We distinguish three nested access levels 
+:
+
+ permits only public input and parametric knowledge, 
+ adds
+textual search and webpage browsing, and 
+ adds online visual retrieval
+and inspection, with supplied media remaining available throughout. Direct QAs
+are resolved at 
+ without external retrieval.
+
+Construction evidence forms a finite graph 
+. Object vertices
+
+ represent entities, contextual values, and visual records
+pairing visual items with their source context. Fact vertices 
+
+record predicates and source support, with role-labelled edges 
+
+linking facts to objects. Each fact yields atomic question–answer pairs
+
+ by choosing given
+and target objects. For 
+ in the finite QA index set 
+, inputs
+
+ and target 
+
+are linked to the supporting fact 
+. The answer 
+ is a
+contextual name, value, or visual content. Composition follows object identity,
+not matching answer values, so identical names do not merge distinct entities.
+
+Identifying conditions 
+, supplied or determined by the inputs, specify
+the target relation and answer scope. Together with supporting source evidence
+
+, the premises 
+
+must satisfy 
+, where
+
+ denotes answer resolution at access level 
+ and
+
+ is the level assigned to QA 
+. This relation establishes
+answerability given the stipulated premises and source evidence, but does not
+by itself guarantee that 
+ or every premise in 
+ is necessary.
+
+A selection 
+ induces the dependency graph 
+,
+where 
+ exactly when 
+: one answer supplies another QA’s
+input. An acyclic selection with supplied or derived inputs and one terminal
+
+ yields 
+. Query formulation 
+ expresses
+this information need under public conditions 
+, including supplied media.
+Preserving the selected relations gives 
+constructive sufficiency
+:
+a supported route from 
+ to the answer.
+
+Within a composed task, access requirements govern how supporting facts must be
+retrieved, while dependency requirements govern which upstream answers are
+needed to locate or interpret later evidence. Alternative textual sources,
+redundant clues, or disclosed intermediate answers can make either requirement
+avoidable, producing the 
+sufficiency-necessity gap
+. Distinct valid
+sources and tool trajectories remain admissible whenever they still exercise
+these underlying requirements.
+
+4 
+EvidenceWeave
+
+EvidenceWeave models task construction around the information requirements of
+solving a query. While evidence checking, multi-hop composition, and
+intermediate-answer concealment are shared concerns in synthetic QA construction,
+EvidenceWeave derives criteria for all three from assessed conditional
+answerability: qualification evaluates source support, premise dependence, and
+evidence access separately; composition uses these assessments to determine
+admissible dependencies and online versus supplied media availability; and query
+formulation replaces intermediate answers with their qualified defining relations
+(Figure 
+2
+).
+
+Figure 2: 
+EvidenceWeave qualifies atomic relations and composes dependencies into
+queries with implicit intermediate values. The example links two
+drawings through an unnamed studio.
+
+4.1 
+Evidence qualification
+
+Anchored evidence relations.
+
+Retrieval is guided by an 
+anchor
+, which is either an initial entity or a previously qualified answer.
+A multimodal model interprets each visual record using the anchor and source
+context to identify objects, while pixels must support the decisive relation.
+Extracted objects and facts enter the evidence graph. Construction seeks sufficient,
+nonredundant conditions to locate evidence and uniquely determine an answer at
+the intended granularity, excluding irrelevant inputs and descriptions that
+independently reveal an input or answer.
+
+Conditional answerability.
+
+Premise checks vary supplied information, whereas access checks vary how evidence can
+be obtained. For an input 
+ used to interpret a source, 
+
+removes its value binding and 
+ its identifying phrase. With the target,
+source, and other descriptions fixed, the intended dependence is
+
+(1)
+
+Model-assisted review checks source support and whether remaining or equivalent
+clues bypass the removed premise. Inputs used to locate evidence instead receive
+contextual review: supplying the source cannot test their necessity for retrieval,
+since the locating step has already been completed.
+
+The review and access checks follow a common protocol 
+ specifying the models,
+access conditions, budgets, and answer adjudication. Unlike bridge-entity checks
+that treat predecessor dependence and final-answer searchability together 
+(
+Peng et al., 2026
+)
+,
+access probes isolate the need for the target source by retaining premise values
+while withholding the nonpublic source itself: visual QAs permit textual search
+and browsing beyond the original page (
+), whereas textual QAs permit
+only public input and model knowledge (
+).
+
+Because an equivalent answer under a weaker-access probe can reflect either
+source-supported recovery or an unsupported guess, probes record supporting
+evidence alongside answer matches. After affirmative source and premise reviews,
+a completed non-match retains the proposed access level 
+, whereas a
+supported match reassigns the QA to the weaker level for composition, and
+inconclusive judgments are not promoted to stronger requirements. Finite probes
+bound detectable shortcuts under 
+ rather than certifying universal necessity.
+
+Conditional evidence availability.
+
+Unlike reading-comprehension composition with supporting passages supplied 
+(
+Trivedi et al., 2022
+)
+,
+
+ governs both exploration and how visual evidence enters a task:
+only answers from qualified QAs seed further retrieval, and a visual record becomes
+eligible for online acquisition once its identifying premises are public or derivable
+through 
+; otherwise, it can enter a task only as supplied media.
+Its role can update as further relations
+qualify, provided access never depends on an answer obtainable only from that record.
+
+4.2 
+Dependency composition
+
+Using predecessor answers as premises is an established principle of multi-hop
+QA construction 
+(
+Trivedi et al., 2022
+)
+.
+Composition works backward from a terminal QA, consolidating coreferent objects
+and sharing one producer across branches until all inputs reach public conditions
+or supplied media, so a visual finding can identify the subject of a later
+text-retrieval question.
+
+Let 
+ contain objects explicitly supplied under 
+,
+including input visual records whose depicted facts still require interpretation.
+A selection 
+ forms an acyclic 
+ with one terminal
+QA; each nonpublic input has one selected producer, other inputs belong to 
+,
+and derived objects lack public value bindings, placing every QA on a supported
+path to the answer from 
+ or preceding QAs. Within fixed search budgets,
+selection caps distinct online visual records, limits evidence and answer reuse,
+and ranks feasible completions by depth, visual-record count, modality transitions,
+and branching topology
+(Algorithm 
+1
+; Appendix 
+D.2
+).
+
+4.3 
+Query formulation
+
+Query formulation replaces intermediate values with defining relations.
+For 
+, 
+ describes the answer sought by 
+, using public inputs
+from 
+ and variables 
+ for other inputs 
+.
+Substituting descriptions from predecessors 
+
+gives the expanded description 
+ and terminal description 
+:
+
+(2)
+
+with 
+ when 
+ is empty. Unique producers and acyclicity
+make substitution well-defined and terminating, including for branching
+dependencies. The writer renders this structure as 
+, preserving
+defining relations while masking intermediate values.
+
+In the example, “What number denotes
+Studio F in the axonometric?” becomes “In the axonometric, what number
+denotes the studio identified by callout 14 in the section drawing?” The defining
+relation replaces the studio identity without changing the requested number.
+
+To preserve these dependencies in the final wording, source descriptions must
+identify the intended record without revealing intermediate answers or providing
+side clues that bypass their defining relations, unlike entity-concealment rules
+that require only name-free unique reference 
+(
+Chen et al., 2026b
+)
+. A final semantic review checks this
+balance alongside reference clarity and answer scope, revising the wording while
+holding evidence and task logic fixed and rejecting unresolved record ambiguity.
+Because atomic probes receive premise values that the complete task leaves
+implicit, direct-answer and text-search probes are also applied to the completed
+query to check whether composition or wording makes those premises avoidable
+(Appendix 
+C
+).
+
+4.4 
+Analysis of task construction
+
+(a) 
+Recovery within QA groups.
+
+(b) 
+Review decisions and concerns.
+
+(c) 
+Composed task structure.
+
+Figure 3: 
+Task construction diagnostics. (a) Textual recovery in QA groups with shared
+context and premises, retaining supplied media. (b) Source-and-premise reviews
+and overlapping rejection concerns. (c) Visual-record distributions and
+multi-premise join rates within each dependency depth.
+
+We apply EvidenceWeave to construct approximately 10,000 queries and analyze
+the evidence qualification and dependency composition recorded during synthesis.
+Figure 
+3
+ summarizes how these stages address the gap
+between source support and solving requirements. Even within one visual context,
+facts differ in their accessibility: in Figure 
+3(a)
+,
+39.3% of groups sharing visual context and premises
+contain both matched and non-matched answers under textual access. This variation
+supports checking access per conditional QA rather than assigning one level to
+the record.
+
+Those checks also depend on premises that identify the intended evidence.
+As Figure 
+3(b)
+ shows, sampled model-review concerns
+involve record identification more often than evidence support, at
+74.2% versus
+20.0%. Photographs of the same event can yield
+different answers, so a well-defined task needs premises that distinguish
+records without revealing upstream results.
+
+Composition then connects qualified visual findings to further information
+needs. Figure 
+3(c)
+ shows that deeper tasks combine
+serial and converging dependencies. Across tasks, visual QA outputs supply downstream premises in
+62.1% of occurrences, and
+25.8% of edges leaving visual QAs lead
+to textual-retrieval or direct QAs. Visual findings thus support later retrieval
+and inference as well as final answers. Together, these observations support
+our response to the sufficiency-necessity gap: qualifying access and premise
+requirements, then carrying them into task dependencies.
+
+5 
+Experiments
+
+We evaluate whether the capabilities targeted during construction appear in
+completed queries, teacher supervision, and post-training. The experiments
+examine shortcut resistance, evidence use in teacher solutions, and subsequent
+changes in model performance and behavior.
+
+5.1 
+Experimental setup
+
+Query assessment.
+
+Using our training backbone Qwen3.5-27B 
+(
+Qwen Team, 2026a
+)
+, we screen out
+queries answerable without search and assess the remainder’s difficulty. We make
+4 no-tool attempts retaining supplied media,
+discarding any query answered correctly at least once, and run
+8 full-tool ReAct attempts on the rest, where
+fewer successes indicate higher difficulty.
+
+Teacher trajectory synthesis.
+
+We sample trajectories on retained queries with Qwen3.7-Plus, keeping correct
+solutions that invoke visual tools, and apply the same procedure to
+REDSearcher-MM 
+(
+Chu et al., 2026
+)
+, OpenSearch-VL 
+(
+Chen et al., 2026b
+)
+,
+and Vision-DeepResearch 
+(
+Huang et al., 2026
+)
+ to compare teacher
+evidence use across query sources.
+
+Model training.
+
+Using approximately 19K filtered trajectories
+generated exclusively from our synthesis pipeline, we perform supervised
+fine-tuning (SFT) of Qwen3.5-27B to obtain EvidenceWeave-27B; full training
+configurations appear in Appendix 
+E.4
+.
+
+Evaluation.
+
+We evaluate long-horizon multimodal search on
+MM-BrowseComp 
+(
+Li et al., 2026
+)
+, MMSearch-Plus 
+(
+Tao et al., 2026
+)
+,
+BrowseComp-
+ 
+(
+Zhang et al., 2026a
+)
+, VisBrowse 
+(
+Zhang et al., 2026d
+)
+,
+and BrowseComp-VL 
+(
+Geng et al., 2026
+)
+, alongside factual search on
+MMSearch 
+(
+Jiang et al., 2025
+)
+, SimpleVQA 
+(
+Cheng et al., 2025
+)
+,
+LiveVQA 
+(
+Fu et al., 2025
+)
+, and FVQA 
+(
+Wang et al., 2018
+)
+. Models use
+4 samples per task under identical tools,
+step ceilings, and DeepSeek answer adjudication; realized steps reflect
+model stopping and tool decisions rather than a larger budget.
+
+Data preparation cost.
+
+Construction through teacher synthesis cost approximately US$34,000 for slightly
+over 10,000 queries and 19,000 trajectories, or US$3.2 per query and US$1.8 per
+trajectory from the same expenditure before training and evaluation.
+Table 
+3
+ in Appendix 
+E.3
+ breaks down
+this budget, led by media screening and textual-access probes ahead of QA
+extraction, verification, and teacher rollouts. Because full US$34,000 rebuilds per
+component are prohibitive, we assess components via query-level controls and a
+reduced-scale training ablation while comparing public query sources at full scale.
+
+5.2 
+Query quality and teacher supervision
+
+Direct-answer resistance and post-screening difficulty.
+
+A query offers limited search supervision if solvable without acquiring further
+evidence. In four no-tool attempts with Qwen3.5-27B using only public input and
+model knowledge, only 4.7% of
+EvidenceWeave queries are solved directly, below both public sources assessed
+(Figure 
+4(a)
+). Over half of retained queries then
+resist all eight ReAct attempts (Figure 
+4(b)
+),
+matching OpenSearch-VL in difficulty and exceeding REDSearcher-MM while leaving
+substantial room for teacher demonstrations.
+
+(a) 
+Direct-answer recovery.
+
+(b) 
+ReAct success after filtering.
+
+Figure 4: 
+Assessment with Qwen3.5-27B. (a) Queries solved within four direct attempts,
+with 1K-query controls below the dashed line. (b) Cumulative ReAct score
+distribution after filtering.
+
+Online visual access and construction controls.
+
+To test whether retained tasks depend on online visual evidence beyond merely
+invoking visual tools, we compare eight-attempt solving across the full retained
+set with supplied media fixed: textual search and browsing solve 6.2% at least
+once versus 45.3% with full multimodal tools, a 39.1-point gap confirming
+dependence on online visual access. Four-attempt no-tool controls on approximately
+1,000-query subsets likewise raise direct-answer bypass to 17.9% without premise
+qualification and 26.3% with exposed intermediate entities, compared with 4.7%
+on the full dataset. Although measured on unmatched subsets rather
+than paired full-scale training runs, these higher rejection rates show that
+qualification and masking curb avoidable pre-synthesis query loss
+(Appendix 
+E.1
+).
+
+(a) 
+Trajectory coverage (%).
+
+(b) 
+Call composition (%).
+
+Figure 5: 
+Teacher tool use on input images I and retrieved images R, with
+supplied-image shares under corpus labels. (a) Trajectory coverage, given
+supplied media for I. (b) Shares of all calls.
+
+Visual evidence acquisition in teacher solutions.
+
+On retained queries, Qwen3.7-Plus answers correctly in
+77.7% of analyzed attempts, and
+96.1% of correct solutions
+use visual tools. Whereas virtually all analyzed public queries supply an input
+image, 59.2% of EvidenceWeave
+queries start without supplied media so visual needs arise during search,
+explaining the smaller input-image call share in
+Figure 
+5(b)
+. Conversely, text-to-image search,
+retrieved-image cropping, and reverse search on retrieved images reach much wider
+trajectory coverage than on public queries (Figure 
+5(a)
+),
+eliciting online visual acquisition and local inspection.
+
+5.3 
+Post-training performance
+
+Table 1: 
+Performance on multimodal deep search and factual search benchmarks
+(%). Bold marks each group’s best score; 
+†
+ cites published native
+results, and unmarked rows are evaluated here.
+
+Model
+
+Multimodal deep search
+
+Factual search
+
+MMBC
+
+MMS+
+
+BC-
+
+VisB
+
+BC-VL
+
+Avg.
+
+MMS
+
+Simple
+
+VQA
+
+Live
+
+VQA
+
+FVQA
+
+Avg.
+
+Larger models and API references
+
+Qwen3.5-397B-A17B
+
+46.0
+
+42.1
+
+31.0
+
+52.7
+
+49.4
+
+44.2
+
+78.3
+
+76.4
+
+85.2
+
+77.1
+
+79.3
+
+Qwen3.7-Plus
+
+37.1
+
+46.3
+
+42.3
+
+59.8
+
+55.6
+
+48.2
+
+80.7
+
+77.7
+
+84.6
+
+79.7
+
+80.7
+
+Qwen3.8-Max
+
+53.2
+
+59.1
+
+56.3
+
+66.9
+
+–
+
+–
+
+84.0
+
+83.8
+
+88.8
+
+85.6
+
+85.6
+
+Post-trained search agents and base reference (27–32B)
+
+WebWatcher-32B
+†
+
+–
+
+–
+
+–
+
+–
+
+27.0
+
+–
+
+55.3
+
+59.0
+
+58.7
+
+–
+
+–
+
+SenseNova-MARS-32B
+†
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+74.3
+
+74.1
+
+60.8
+
+72.6
+
+70.5
+
+Vision-DeepResearch-30B-A3B
+†
+
+–
+
+28.5
+
+–
+
+–
+
+53.7
+
+–
+
+69.6
+
+–
+
+77.6
+
+74.2
+
+–
+
+OpenSearch-VL-30B-A3B
+†
+
+–
+
+–
+
+–
+
+–
+
+41.1
+
+–
+
+68.7
+
+74.9
+
+67.4
+
+73.2
+
+71.1
+
+REDSearcher-MM-SFT-30B-A3B
+†
+
+25.3
+
+20.2
+
+–
+
+–
+
+55.3
+
+–
+
+70.3
+
+–
+
+78.5
+
+–
+
+–
+
+REDSearcher-MM-RL-30B-A3B
+†
+
+23.5
+
+26.6
+
+–
+
+–
+
+57.2
+
+–
+
+72.9
+
+–
+
+79.3
+
+–
+
+–
+
+MM-DeepResearch-32B
+†
+
+–
+
+–
+
+–
+
+–
+
+43.0
+
+–
+
+69.0
+
+67.6
+
+68.0
+
+70.1
+
+68.7
+
+MTA-DeepSearch-32B
+†
+
+–
+
+31.9
+
+–
+
+–
+
+53.8
+
+–
+
+82.4
+
+–
+
+–
+
+76.0
+
+–
+
+LMM-Searcher-30B-A3B
+†
+
+30.1
+
+34.8
+
+–
+
+48.3
+
+–
+
+–
+
+72.3
+
+–
+
+–
+
+–
+
+–
+
+Qwen3.5-27B
+
+31.3
+
+37.6
+
+31.7
+
+48.5
+
+47.9
+
+39.4
+
+79.3
+
+74.5
+
+84.5
+
+75.7
+
+78.5
+
+EvidenceWeave-27B
+
+38.4
+
+42.8
+
+41.0
+
+55.6
+
+54.4
+
+46.4
+
+78.0
+
+75.6
+
+85.7
+
+77.2
+
+79.1
+
+Across the five core deep-search benchmarks, Table 
+1
+ shows
+5.2–9.3-point gains
+over Qwen3.5-27B, raising mean accuracy from 39.4% to 46.4%, surpassing
+Qwen3.5-397B-A17B on four benchmarks and Qwen3.7-Plus on MM-BrowseComp while
+keeping factual search stable at 79.1% versus 78.5%.
+
+Query-source comparison under a shared backbone.
+
+To isolate query quality from backbone, teacher, and scale confounders, we hold
+Qwen3.5-27B screening, Qwen3.7-Plus synthesis, SFT, and evaluation fixed
+while varying only the query source across four of the core benchmarks
+(Figure 
+6
+). EvidenceWeave improves on every suite
+with a 7.2-point mean gain from 335M tokens, whereas individual and pooled
+public corpora of 388M–994M tokens yield −0.5 to +2.9 mean points and
+OpenSearch-VL declines on MM-BrowseComp and VisBrowse. Corpus volume or teacher
+strength alone thus does not explain the gains.
+
+Figure 6: 
+Query-source comparison on Qwen3.5-27B showing percentage-point
+gains and equal-weight means under shared screening, Qwen3.7-Plus synthesis,
+SFT, and evaluation.
+
+Training evidence for premise qualification.
+
+Premise qualification targets relations that remain answerable without their
+intended predecessor, which otherwise add nominal hops that valid solutions can
+skip. To test whether preserving premise dependence strengthens downstream
+supervision without incurring a full US$34,000 pipeline rebuild, we run a
+reduced-scale SFT ablation omitting premise qualification while
+holding the remaining pipeline fixed (Appendix 
+E.5
+).
+Even at this reduced scale, the unqualified variant raises mean accuracy across
+the same four core benchmarks by 3.9 points from 37.3% to 41.2%, yet still trails
+full EvidenceWeave at 44.5% mean by 1.3–6.3 points across individual suites. Paired with the higher pre-synthesis bypass rate in
+Section 
+5.2
+, this gap indicates that unfiltered redundant cues
+weaken downstream training signal even among retained trajectories.
+
+5.4 
+Evidence acquisition and use after training
+
+To examine how post-training shapes evidence acquisition and connection beyond
+answer accuracy, we compare search behavior on MM-BrowseComp, MMSearch-Plus,
+BrowseComp-
+, and VisBrowse (Figure 
+7
+) across tool
+allocation, image reuse, visual-tool onset, and tool diversity.
+
+Selective allocation and inference tool-call cost.
+
+Under the shared tools and step allowances of Section 
+5.1
+,
+we first examine how post-training redistributes tool calls and affects per-task
+inference cost across single-attempt evaluation rollouts (Figure 
+7(a)
+).
+Post-training increases total calls on complex deep-search benchmarks while leaving
+simpler factual-search budgets nearly unchanged, yet this added expenditure is
+highly selective: web text search stays near parity with Qwen3.5-27B, whereas
+growth concentrates in image cropping at up to 14.3×, reverse and
+text-to-image retrieval, and webpage inspection. Notably, fine-tuning the same
+backbone on public-query corpora incurs comparable total call growth on deep-search
+suites yet leaves image cropping below 0.75 calls per task on every benchmark
+(Figure 
+13
+). Higher inference tool-call cost thus reflects
+active visual verification and local inspection rather than indiscriminate search
+repetition, and extra calls without qualified visual dependencies do not yield
+comparable accuracy gains.
+
+Images connect acquisition, inspection, and further retrieval.
+
+Acquired images also feed subsequent steps (Figure 
+7(b)
+):
+text-to-image search followed by cropping its output rises from
+4.7% to
+19.8% of tasks, reverse search on a crop
+rises from 0.8% to
+3.3%, and successive crops also
+increase. Visual operations thus form connected chains in which retrieved images
+enable local inspection and inspected regions seed follow-up search.
+
+(a) 
+Tool-call means and ratios.
+
+(b) 
+Image reuse across operations.
+
+(c) 
+Cumulative visual-tool use.
+
+(d) 
+Visual-tool repertoire per task.
+
+Figure 7: 
+Post-training tool-use shifts across four core benchmarks. (a) Call ratios, base-to-SFT
+means, and 
+All calls
+ totals. (b) Image-reuse coverage. (c) Visual-tool
+onset. (d) Visual-tool diversity.
+
+Visual operations enter the search earlier.
+
+Figure 
+7(c)
+ tracks the share of tasks with a visual-tool call
+by each output turn, equally averaging the four benchmarks over all tasks.
+Coverage within the first three turns rises from 38.0% to 82.1% after training,
+with separation appearing on every benchmark and persisting across later turns,
+showing that visual acquisition enters initial search planning before late-stage
+calls accumulate.
+
+The repertoire broadens across tasks.
+
+To test whether visual expansion reflects repeated calls to a single operation or
+coordinated multi-tool use, Figure 
+7(d)
+ tracks distinct visual
+tool types per task. Tasks combining at least two visual tool types nearly triple
+from 17.3% to 48.8% across all four benchmarks, while
+tasks invoking no visual tools drop sharply. Repeating one tool cannot expand type diversity, so
+higher call volume alone cannot explain this shift; paired with
+Figure 
+7(b)
+, acquisition, local inspection, and follow-up
+visual retrieval become jointly active across more tasks.
+
+Together, these analyses show that accuracy gains accompany earlier, broader, and
+more connected visual evidence use, linking the requirements targeted during task
+construction to solving behavior without attributing the gains to higher call
+counts alone.
+
+6 
+Conclusion
+
+Evidence sufficient to construct a multimodal search task need not be necessary
+to solve it, allowing valid solutions to bypass the capabilities intended for
+training. EvidenceWeave addresses this gap by deriving access, premise, and
+query-formulation criteria from assessed conditional answerability while keeping
+intermediate answers implicit. The resulting queries depend strongly on online
+visual access, elicit multimodal acquisition and inspection in correct teacher
+solutions, and outperform public-query alternatives under the same backbone and
+teacher using fewer training tokens. Although active visual verification raises
+per-task inference tool calls on complex deep-search benchmarks, the accompanying
+gains in accuracy and connected evidence reuse show how construction evidence can
+be turned into targeted post-training supervision.
+
+AI use statement
+
+In this work, we used generative AI tools to generate synthetic datasets,
+clean and reformat data, implement methods, refine the conceptual framework
+and research hypotheses, provide feedback on research methodology and
+experimental design, support qualitative analysis of task examples and
+agent behavior, and interpret experimental results. We have not used
+generative AI tools to formulate mathematical claims, provide critical
+ingredients for proving mathematical claims, write proofs, or assist with
+translation. None of the required-disclosure categories are designated as
+not applicable. Additionally, we used generative AI tools for writing and
+editing code, drafting and revising manuscript text, refining the visual
+presentation of figures, and checking references. The authors directed the
+research and reviewed and revised AI-assisted manuscript and figure content.
+We take responsibility for the final content of this work,
+including text, claims or artifacts produced with the aid of generative AI.
+
+Ethics statement
+
+This work studies task synthesis for post-training multimodal search agents.
+Task construction and agent execution use publicly available visual and
+textual web information, and evaluation uses existing benchmarks. The
+resulting tasks may inherit biases from web sources and the models used
+for synthesis and assessment. Released artifacts will respect the licenses
+and redistribution terms of their sources, with access credentials and
+private configuration information excluded from public materials.
+
+Reproducibility statement
+
+Section 
+4
+ describes the task synthesis framework, with
+algorithms and implementation details in Appendix 
+C
+.
+Section 
+5.1
+ and
+Appendix 
+E
+ describe query assessment, teacher
+trajectory synthesis, model training, and evaluation. Supplementary evidence
+and illustrative cases are provided in
+Appendices 
+F
+ and 
+G
+,
+and Appendix 
+D.2
+ provides the formal analysis.
+Our code and data will be publicly released, together with
+configuration records and scripts for reproducing the reported tables
+and figures.
+
+Acknowledgments
+
+This work was supported by the National Key Research and Development Program of China (No. 2024YFF0908200), the National Natural Science Foundation of China (No. 62572056, 62302040), the Beijing Institute of Technology Research Fund Program for Young Scholars, and the Young Elite Scientists Sponsorship Program of the Beijing High Innovation Plan (No. 20250798).
+
+References
+
+Agrawal et al. (2018)
+
+Aishwarya Agrawal, Dhruv Batra, Devi Parikh, and Aniruddha Kembhavi.
+
+Don’t Just Assume; Look and Answer: Overcoming Priors for Visual
+Question Answering.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 2018.
+
+Alibaba Cloud (2026)
+
+Alibaba Cloud.
+
+Qwen3.7-Plus.
+
+Alibaba Cloud Model Studio Documentation, 2026.
+
+URL
+
+https://docs.modelstudio.console.alibabacloud.com/en/model-studio/qwen3-7-plus
+.
+
+Cadene et al. (2019)
+
+Remi Cadene, Corentin Dancette, Hedi Ben-younes, Matthieu Cord, and Devi
+Parikh.
+
+RUBi: Reducing Unimodal Biases for Visual Question Answering.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, 2019.
+
+Chen et al. (2026a)
+
+Aili Chen, Chi Zhang, Junteng Liu, Jiangjie Chen, Chengyu Du, Yunji Li, Ming
+Zhong, Qin Wang, Zhengmao Zhu, Jiayuan Song, Ke Ji, Junxian He, Pengyu Zhao,
+and Yanghua Xiao.
+
+DIVE: Scaling Diversity in Agentic Task Synthesis for
+Generalizable Tool Use.
+
+In 
+Proceedings of the International Conference on Machine
+Learning (ICML)
+, 2026a.
+
+Chen et al. (2026b)
+
+Shuang Chen, Kaituo Feng, Hangting Chen, Wenxuan Huang, Dasen Dai, Quanxin
+Shou, Yunlong Lin, Xiangyu Yue, Shenghua Gao, and Tianyu Pang.
+
+OpenSearch-VL: An Open Recipe for Frontier Multimodal Search
+Agents.
+
+arXiv preprint arXiv:2605.05185
+, 2026b.
+
+Cheng et al. (2025)
+
+Xianfu Cheng, Wei Zhang, Shiwei Zhang, Jian Yang, Xiangyuan Guan, Xianjie Wu,
+Xiang Li, Ge Zhang, Jiaheng Liu, Yuying Mai, Yutao Zeng, Zhoufutu Wen,
+Ke Jin, Baorui Wang, Weixiao Zhou, Yunhong Lu, Hangyuan Ji, Tongliang Li,
+Wenhao Huang, and Zhoujun Li.
+
+SimpleVQA: Multimodal Factuality Evaluation for Multimodal Large
+Language Models.
+
+In 
+Proceedings of the IEEE/CVF International Conference on
+Computer Vision (ICCV)
+, 2025.
+
+Chng et al. (2026)
+
+Yong Xien Chng, Tao Hu, Wenwen Tong, Xueheng Li, Jiandong Chen, Haojia Yu,
+Jiefan Lu, Hewei Guo, Hanming Deng, Chengjun Xie, Gao Huang, and Lewei Lu.
+
+SenseSearch: Empowering Vision-Language Models with High-Resolution
+Agentic Search-Reasoning via Reinforcement Learning.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR)
+, 2026.
+
+Chu et al. (2026)
+
+Zheng Chu, Xiao Wang, Jack Hong, Huiming Fan, Yuqi Huang, Yue Yang, Guohai Xu,
+Chenxiao Zhao, Cheng Xiang, Shengchao Hu, Dongdong Kuang, Ming Liu, Bing Qin,
+and Xing Yu.
+
+REDSearcher: A Scalable and Cost-Efficient Framework for
+Long-Horizon Search Agents.
+
+arXiv preprint arXiv:2602.14234
+, 2026.
+
+Deng et al. (2026)
+
+Jia Deng, Yimeng Chen, Xiaoqing Xiang, Ziyang Zeng, Shuo Tang, Wayne Xin Zhao,
+Feng Chang, Chuan Hao, Yuan Wei, Ran Tao, Bryan Dai, and Ji-Rong Wen.
+
+FORT-Searcher: Synthesizing Shortcut-Resistant Search Tasks for
+Training Deep Search Agents.
+
+arXiv preprint arXiv:2606.12087
+, 2026.
+
+Du et al. (2026)
+
+Yifan Du, Zikang Liu, Jinbiao Peng, Jie Wu, Junyi Li, Jinyang Li, Wayne Xin
+Zhao, and Ji-Rong Wen.
+
+Towards Long-horizon Agentic Multimodal Search.
+
+arXiv preprint arXiv:2604.12890
+, 2026.
+
+Fu et al. (2025)
+
+Mingyang Fu, Yuyang Peng, Dongping Chen, Zetong Zhou, Benlin Liu, Yao Wan, Zhou
+Zhao, Philip S. Yu, and Ranjay Krishna.
+
+Seeking and Updating with Live Visual Knowledge.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, 2025.
+
+Geirhos et al. (2020)
+
+Robert Geirhos, Jörn-Henrik Jacobsen, Claudio Michaelis, Richard Zemel,
+Wieland Brendel, Matthias Bethge, and Felix A. Wichmann.
+
+Shortcut learning in deep neural networks.
+
+Nature Machine Intelligence
+, 2(11):665–673, 2020.
+
+Geng et al. (2026)
+
+Xinyu Geng, Peng Xia, Zhen Zhang, Xinyu Wang, Qiuchen Wang, Ruixue Ding, Chenxi
+Wang, Jialong Wu, Kuan Li, Yida Zhao, Huifeng Yin, Yong Jiang, Pengjun Xie,
+Fei Huang, Huaxiu Yao, Yi R. Fung, and Jingren Zhou.
+
+WebWatcher: Breaking New Frontiers of Vision-Language Deep Research
+Agent.
+
+In 
+Proceedings of the International Conference on Learning
+Representations (ICLR)
+, 2026.
+
+Hou et al. (2026)
+
+Bohan Hou, Jiuning Gu, Jiayan Guo, Ronghao Dang, Sicong Leng, Xin Li, Xuemeng
+Song, and Jianfei Yang.
+
+InterLV-Search: Benchmarking Interleaved Multimodal Agentic Search.
+
+arXiv preprint arXiv:2605.07510
+, 2026.
+
+Huang et al. (2026)
+
+Wenxuan Huang, Yu Zeng, Qiuchen Wang, Zhen Fang, Shaosheng Cao, Zheng Chu,
+Qingyu Yin, Shuang Chen, Zhenfei Yin, Lin Chen, Zehui Chen, Yao Hu, Philip
+Torr, Feng Zhao, and Wanli Ouyang.
+
+Vision-DeepResearch: Incentivizing DeepResearch Capability in
+Multimodal Large Language Models.
+
+In 
+Proceedings of the International Conference on Machine
+Learning (ICML)
+, 2026.
+
+Jiang et al. (2025)
+
+Dongzhi Jiang, Renrui Zhang, Ziyu Guo, Yanmin Wu, Jiayi Lei, Pengshuo Qiu, Pan
+Lu, Zehui Chen, Guanglu Song, Gao Peng, Yu Liu, Chunyuan Li, and Hongsheng
+Li.
+
+MMSearch: Unveiling the Potential of Large Models as Multi-modal
+Search Engines.
+
+In 
+Proceedings of the International Conference on Learning
+Representations (ICLR)
+, 2025.
+
+Jiao et al. (2026)
+
+Zhengbo Jiao, Yiming Cheng, Yilei Jiang, Kaituo Feng, Rui Huang, Tianyi Jiang,
+Juanxi Tian, Jiapeng Li, Qunzhong Wang, Tailai Chen, Qianshan Wei, Chuan
+Xiao, Shanyu Rong, Yangfu Li, Yanhan Zhou, Yunpu Ma, Yifan Zhang, and Xiangyu
+Yue.
+
+SearchEyes: Towards Frontier Multimodal Deep Search Intelligence via
+Search World Simulation.
+
+arXiv preprint arXiv:2607.05943
+, 2026.
+
+Li et al. (2026)
+
+Shilong Li, Xingyuan Bu, Wenjie Wang, Jiaheng Liu, Jun Dong, Haoyang He, Hao
+Lu, Haozhe Zhang, Chenchen Jing, Zhen Li, Chuanhao Li, Jiayi Tian, Chenchen
+Zhang, Tianhao Peng, Yancheng He, Jihao Gu, Hui Huang, Donghao Zhou, Yuanxing
+Zhang, Jian Yang, Ge Zhang, Wenhao Huang, Zhaoxiang Zhang, Qiangpeng Yang,
+and Shilei Wen.
+
+MM-BrowseComp: A Comprehensive Benchmark for Multimodal Browsing
+Agents.
+
+In 
+Proceedings of the Conference on Empirical Methods in
+Natural Language Processing (EMNLP)
+, 2026.
+
+Liu et al. (2026)
+
+Yikun Liu, Yuan Liu, Haicheng Wang, Zhongyin Zhao, Le Tian, Xiao Zhou,
+Jiangchao Yao, Yanfeng Wang, and Weidi Xie.
+
+POINTS-Seeker: An Open Recipe for Multimodal Search Agents with
+Visual Memory Management.
+
+arXiv preprint arXiv:2604.14029
+, 2026.
+
+Ning et al. (2026)
+
+Xuying Ning, Dongqi Fu, Tianxin Wei, Mengting Ai, Jiaru Zou, Ting-Wei Li,
+Hanghang Tong, Yada Zhu, Hendrik Hamann, and Jingrui He.
+
+MC-Search: Evaluating and Enhancing Multimodal Agentic Search with
+Structured Long Reasoning Chains.
+
+In 
+Proceedings of the International Conference on Learning
+Representations (ICLR)
+, 2026.
+
+OpenAI (2026)
+
+OpenAI.
+
+GPT-5.6 System Card.
+
+OpenAI Model Documentation, 2026.
+
+URL 
+https://deploymentsafety.openai.com/gpt-5-6
+.
+
+Peng et al. (2026)
+
+Xiangyu Peng, Can Qin, An Yan, Xinyi Yang, Ran Xu, Zeyuan Chen, and Chien-Sheng
+Wu.
+
+MTA-Agent: An Open Recipe for Multimodal Deep Search Agents.
+
+In 
+Proceedings of the Conference on Language Modeling (COLM)
+,
+2026.
+
+Qwen Team (2026a)
+
+Qwen Team.
+
+Qwen3.5: Towards Native Multimodal Agents.
+
+Qwen Official Blog, 2026a.
+
+URL 
+https://qwen.ai/blog?id=qwen3.5
+.
+
+Qwen Team (2026b)
+
+Qwen Team.
+
+Qwen3.8-Max: A New Bar for Coding and Cowork.
+
+Qwen Official Blog, 2026b.
+
+URL 
+https://qwen.ai/blog?id=qwen3.8
+.
+
+Tao et al. (2026)
+
+Xijia Tao, Yihua Teng, Xinxing Su, Xinyu Fu, Jihao Wu, Chaofan Tao, Ziru Liu,
+Haoli Bai, Rui Liu, and Lingpeng Kong.
+
+MMSearch-Plus: Benchmarking Provenance-Aware Search for Multimodal
+Browsing Agents.
+
+In 
+Proceedings of the International Conference on Learning
+Representations (ICLR)
+, 2026.
+
+Trivedi et al. (2022)
+
+Harsh Trivedi, Niranjan Balasubramanian, Tushar Khot, and Ashish Sabharwal.
+
+MuSiQue: Multihop Questions via Single-hop Question Composition.
+
+Transactions of the Association for Computational Linguistics
+,
+10:539–554, 2022.
+
+Wang et al. (2018)
+
+Peng Wang, Qi Wu, Chunhua Shen, Anthony Dick, and Anton van den Hengel.
+
+FVQA: Fact-Based Visual Question Answering.
+
+IEEE Transactions on Pattern Analysis and Machine
+Intelligence
+, 40(10):2413–2427, 2018.
+
+Wu et al. (2026)
+
+Jinming Wu, Zihao Deng, Wei Li, Yiding Liu, Bo You, Bo Li, Zejun Ma, and Ziwei
+Liu.
+
+MMSearch-R1: Incentivizing LMMs to Search.
+
+In 
+Proceedings of the Annual Meeting of the Association for
+Computational Linguistics (ACL)
+, 2026.
+
+Yao et al. (2026)
+
+Huanjin Yao, Qixiang Yin, Min Yang, Ziwang Zhao, Yibo Wang, Haotian Luo, Jingyi
+Zhang, and Jiaxing Huang.
+
+MM-DeepResearch: A Simple and Effective Multimodal Agentic Search
+Baseline.
+
+In 
+Proceedings of the International Conference on Machine
+Learning (ICML)
+, 2026.
+
+Yao et al. (2023)
+
+Shunyu Yao, Jeffrey Zhao, Dian Yu, Nan Du, Izhak Shafran, Karthik Narasimhan,
+and Yuan Cao.
+
+ReAct: Synergizing Reasoning and Acting in Language Models.
+
+In 
+Proceedings of the International Conference on Learning
+Representations (ICLR)
+, 2023.
+
+Zeng et al. (2026)
+
+Yu Zeng, Wenxuan Huang, Zhen Fang, Shuang Chen, Yufan Shen, Yishuo Cai, Xiaoman
+Wang, Zhenfei Yin, Lin Chen, Zehui Chen, Shiting Huang, Yiming Zhao, Xu Tang,
+Yao Hu, Philip Torr, Wanli Ouyang, and Shaosheng Cao.
+
+Vision-DeepResearch Benchmark: Rethinking Visual and Textual Search
+for Multimodal Large Language Models.
+
+arXiv preprint arXiv:2602.02185
+, 2026.
+
+Zhang et al. (2026a)
+
+Huanyao Zhang, Jiepeng Zhou, Bo Li, Bowen Zhou, Yanzhe Shan, Haishan Lu,
+Zhiyong Cao, Jiaoyang Chen, Yuqian Han, Zinan Sheng, Zhengwei Tao, Hao Liang,
+Jialong Wu, Yang Shi, Yuanpeng He, Jiaye Lin, Qintong Zhang, Guochen Yan,
+Runhao Zhao, Zhengpin Li, Xiaohan Yu, Lang Mei, Chong Chen, Wentao Zhang, and
+Bin Cui.
+
+BrowseComp-
+: A Visual, Vertical, and Verifiable Benchmark for
+Multimodal Browsing Agents.
+
+arXiv preprint arXiv:2602.12876
+, 2026a.
+
+Zhang et al. (2026b)
+
+Ruiyang Zhang, Qianguo Sun, Chao Song, Yiyan Qi, and Zhedong Zheng.
+
+VSearcher: Long-Horizon Multimodal Search Agent via Reinforcement
+Learning.
+
+arXiv preprint arXiv:2603.02795
+, 2026b.
+
+Zhang et al. (2026c)
+
+Zhengbo Zhang, Changtao Miao, Jinbo Su, Zhaowen Zhou, Chunxia Zhang, Xukai
+Wang, Ruiqi Liu, Kaiyuan Zheng, Jiansheng Cai, Bo Zhang, Zhe Li, Shiming
+Xiang, and Ying Yan.
+
+Visual-Seeker: Towards Visual-Native Multimodal Agentic Search via
+Active Visual Reasoning.
+
+arXiv preprint arXiv:2606.15231
+, 2026c.
+
+Zhang et al. (2026d)
+
+Zhengbo Zhang, Jinbo Su, Zhaowen Zhou, Changtao Miao, Yuhan Hong, Qimeng Wu,
+Yumeng Liu, Feier Wu, Yihe Tian, Yuhao Liang, Zitong Shan, Wanke Xia, Yi-Fan
+Zhang, Bo Zhang, Zhe Li, Shiming Xiang, and Ying Yan.
+
+VisBrowse-Bench: Benchmarking Visual-Native Search for Multimodal
+Browsing Agents.
+
+arXiv preprint arXiv:2603.16289
+, 2026d.
+
+Zhou et al. (2025)
+
+Yifei Zhou, Sergey Levine, Jason Weston, Xian Li, and Sainbayar Sukhbaatar.
+
+Self-Challenging Language Model Agents.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, 2025.
+
+Appendix A 
+Notation
+
+Table 
+2
+ summarizes the notation used in the main text and
+the supplementary method analysis. Object identities and their answer values
+are distinguished throughout.
+
+Table 2: 
+Notation for tasks, evidence relations, and query composition.
+
+Symbol
+
+Meaning
+
+Tasks and information requirements
+
+Public query with any supplied media, reference answer, and tool environment.
+
+Public input and model knowledge; additional textual retrieval; additional online visual access.
+
+Resolution of a question under access level 
+.
+
+Assessment protocol: models, access conditions, budgets, and answer adjudication.
+
+, 
+, 
+
+Indicators of alternative access, premise bypass, and intermediate-result disclosure.
+
+Evidence and atomic QAs
+
+Evidence graph with vertices 
+ and role-labelled edges 
+.
+
+, 
+
+Object vertices and supported fact vertices, respectively.
+
+, 
+
+Atomic QA index and question–answer pair supported by fact vertex 
+.
+
+, 
+, 
+
+Input objects, target object, and contextual value/content function; 
+.
+
+, 
+
+Identifying conditions and their union with input object–value bindings.
+
+, 
+
+Premises and question after withholding input 
+’s value binding and corresponding identifying phrase.
+
+, 
+
+Supporting evidence and assigned access level after assessment.
+
+Weaker-access probe outcome: match, judged non-match, or inconclusive.
+
+Indices of QAs satisfying grounding, premise, and access assessments.
+
+, 
+
+Objects with available values and their least closure under qualified QAs whose inputs are all available.
+
+Qualified QAs supported by visual record 
+ and assigned access level 
+.
+
+Visual records outside 
+ eligible for online acquisition from its available bindings.
+
+Composition and query formulation
+
+, 
+
+Selected QA indices and their dependency graph; 
+ iff 
+.
+
+, 
+
+Public conditions, including supplied media, and objects with explicitly supplied values.
+
+, 
+
+Derived objects and inputs not produced by the selected QAs.
+
+, 
+, 
+
+Records supporting selected online visual-access QAs, excluding supplied media, and count bounds.
+
+, 
+
+Terminal QA index and complete-task answer.
+
+, 
+, 
+
+Answer description, unresolved input variable, and immediate predecessor QAs.
+
+, 
+
+Recursively expanded description and the terminal description.
+
+Structurally feasible QA selections, with 
+ and visual-record bounds held fixed.
+
+Query formulation under public conditions 
+, including supplied media.
+
+Appendix B 
+Limitations
+
+Scope of finite qualification probes.
+
+Evidence qualification relies on finite solver probes and model-assisted
+review. A failed probe does not prove that alternative access is impossible,
+and an answer match can reflect a guess rather than a source-supported
+solution. Premise review can miss an identifying clue, while composition and
+wording can introduce bypasses that were absent from individual atomic QAs.
+EvidenceWeave therefore narrows the sufficiency-necessity gap under the
+assessed conditions rather than certifying universal necessity.
+
+Attribution scope and inference cost.
+
+The empirical attribution of individual construction mechanisms also has bounded
+scope. While query-source comparisons hold the Qwen3.5-27B backbone,
+Qwen3.7-Plus teacher, and full training pipeline fixed, repeating US$34,000
+data preparation and training for every mechanism is prohibitive: accordingly,
+the premise-qualification training ablation uses a reduced training
+scale, and the no-tool bypass controls without premise qualification and with
+exposed intermediate entities, which reach 17.9% and 26.3% bypass rates, are
+evaluated on unmatched approximately 1,000-query subsets against the 4.7%
+full-dataset reference.
+At inference time, post-training increases mean multimodal tool calls per task
+on deep-search benchmarks under shared step ceilings, trading higher tool-call
+expenditure for active visual acquisition and inspection. Finally, the behavior
+analysis uses one evaluation attempt per model and task, characterizing observed
+strategies rather than variance across repeated runs, and does not establish that
+increased visual-tool volume alone caused the accuracy gains under changing live
+web conditions.
+
+Appendix C 
+Task Synthesis Details
+
+C.1 
+Evidence extraction and object identity
+
+Records are interpreted with their anchors and source context to extract
+atomic QAs. Inputs that do not affect the target and descriptions that bypass
+an input are removed during extraction, and equivalent object references are
+consolidated only when identity is supported across sources so that a shared
+entity can connect facts reliably without spurious merges.
+
+C.2 
+Evidence qualification
+
+Figure 
+8
+ summarizes the qualification interventions.
+Premise assessment removes an interpretive input and its identifying phrase
+while retaining the source and other descriptions
+(Equation 
+1
+). Locating premises instead receive
+contextual review. Access probes retain premise values and supplied media but
+withhold the nonpublic source, permitting alternative sources under the tested
+access level.
+
+Figure 8: 
+Information interventions used to qualify atomic QAs.
+(a) Source review checks the answer against the supporting record and premises.
+(b) Withholding an interpretive input and its identifying phrase tests premise
+dependence (Equation 
+1
+). (c) Weaker-access probes
+test answer recovery while retaining supplied media and model knowledge;
+textual retrieval may use alternative web sources. Locating premises receive
+contextual review rather than input-removal tests.
+
+Source and premise reviews yield affirmative, negative, or inconclusive
+judgments. Access outcomes are recorded as 
+:
+an equivalent answer, a completed non-match, or an unavailable judgment.
+Visual QAs are probed under textual retrieval (
+), and textual QAs
+under public input and model knowledge (
+).
+
+Negative reviews exclude a relation. After affirmative reviews, a non-match
+retains the proposed access level and a supported match assigns the weaker level.
+Unavailable or inconclusive outcomes remain undecided without justifying
+stronger requirements or entering match/non-match statistics.
+Retained QAs form 
+, and online visual eligibility updates under
+the closure in Equations 
+3
+–
+4
+.
+
+C.3 
+Dependency composition
+
+Algorithm 
+1
+ formalizes the backward completion
+summarized in Section 
+4.2
+, expanding a terminal QA
+until every input has a selected producer or public binding.
+
+Algorithm 1
+ 
+ Backward completion of a terminal QA
+
+1:
+
+              
+              
+            Evidence graph 
+, qualified QAs 
+, public conditions 
+ and bindings 
+
+2:
+
+              
+              
+            Terminal index 
+; online visual-record bounds 
+
+3:
+
+              
+              
+            A feasible selection ending at 
+, or 
+Failure
+
+4:
+
+function
+ 
+Complete
+(
+)
+
+5:
+
+              
+              
+              Form 
+, 
+, and 
+ from the selected QAs
+
+6:
+
+              
+              
+              
+if
+ 
+ 
+or
+ 
+ 
+or
+ 
+ 
+then
+
+7:
+
+              
+              
+               
+return
+ 
+Failure
+
+8:
+
+              
+              
+              
+end
+ 
+if
+
+9:
+
+              
+              
+              
+if
+ 
+ 
+then
+
+10:
+
+              
+              
+               
+if
+ 
+ 
+then
+
+11:
+
+              
+              
+                 
+return
+ 
+
+12:
+
+              
+              
+               
+end
+ 
+if
+
+13:
+
+              
+              
+               
+return
+ 
+Failure
+
+14:
+
+              
+              
+              
+end
+ 
+if
+
+15:
+
+              
+              
+              Choose an unresolved input 
+
+16:
+
+              
+              
+              
+for
+ each 
+ with 
+ 
+do
+
+17:
+
+              
+              
+               
+
+18:
+
+              
+              
+               
+if
+ 
+ 
+then
+
+19:
+
+              
+              
+                 
+return
+ 
+
+20:
+
+              
+              
+               
+end
+ 
+if
+
+21:
+
+              
+              
+              
+end
+ 
+for
+
+22:
+
+              
+              
+              
+return
+ 
+Failure
+
+23:
+
+end
+ 
+function
+
+24:
+
+return
+ 
+
+Each recursive call adds a producer from the finite QA set 
+.
+Cycles and duplicate producers for the same object are rejected, ensuring that
+all added branches lead to 
+ and satisfy the feasibility constraints in
+Equation 
+5
+ (Appendix 
+D.2
+).
+
+C.4 
+Query formulation
+
+Algorithm 
+2
+ substitutes defining relations for
+intermediate values in topological order. Shared predecessors retain the same
+object identity even when their descriptions appear in multiple branches.
+
+Algorithm 2
+ 
+ Query formulation of a feasible selection
+
+1:
+
+              
+              
+            Evidence graph 
+ and qualified QAs 
+
+2:
+
+              
+              
+            Feasible selection 
+, public conditions 
+, and explicit bindings 
+
+3:
+
+              
+              
+            Candidate query 
+ and answer 
+ for semantic review
+
+4:
+
+              
+              
+            Let 
+ be the unique sink of 
+
+5:
+
+for
+ each 
+ in a topological order of 
+ 
+do
+
+6:
+
+              
+              
+              Form 
+, instantiating public inputs and using 
+ for each 
+
+7:
+
+              
+              
+              
+
+8:
+
+              
+              
+              
+for
+ each 
+ 
+do
+
+9:
+
+              
+              
+               
+
+10:
+
+              
+              
+              
+end
+ 
+for
+
+11:
+
+end
+ 
+for
+
+12:
+
+13:
+
+              
+              
+            Express 
+ under 
+ as a coherent information need 
+ with one terminal request
+
+14:
+
+return
+ 
+
+The writer may combine clauses while preserving their antecedents and keeping
+intermediate values implicit. Source attributes are included only as public
+conditions or through retained defining relations. Semantic review checks
+grounding, answer scope, reference resolution, and intermediate-value disclosure.
+
+Complete queries receive direct-answer probes followed, when unsuccessful, by
+textual search without online visual acquisition. At most one wording revision
+is allowed before renewed checks, with evidence, relations, and the terminal
+answer fixed. These construction-time checks precede the separate four-attempt
+direct and eight-attempt ReAct assessment of the training backbone.
+
+Appendix D 
+Structural Properties and Information Requirements
+
+D.1 
+Evidence representation
+
+The evidence graph records a supported relation before choosing which of its
+objects to ask about. Its incidence representation connects each fact vertex
+
+ to the participating objects in 
+, with
+edge annotations retaining multiple roles when an object participates more
+than once. A conditional QA specifies
+
+ and 
+, where
+
+ denotes the adjacent vertices. Different choices of
+inputs and target can thus yield different questions about the same fact.
+
+These questions induce dependencies through object identity, rather than
+through equality of answer strings. The evidence graph may contain cycles
+or alternative readings of a fact, while a feasible QA selection induces an acyclic dependency graph. A fact’s presence in the graph establishes source support during construction. Whether its value is explicitly provided to the solver depends on 
+.
+Supplying a visual record provides content to inspect, not explicit value
+bindings for every fact depicted within it.
+A supporting record also need not be an input object of every QA it supports.
+
+D.2 
+Structural properties of dependency composition
+
+For a fixed evidence graph, let 
+ contain the objects
+whose values are available to the solver. With identifying conditions supplied
+or determined by inputs, the QA closure 
+ is the
+least superset of 
+ closed under the qualified QAs. Its iterative construction,
+which determines the reachable premise values, is
+
+(3)
+
+Each strict update adds an object from the finite set 
+, so the
+sequence stabilizes after at most 
+ strict updates.
+Its limit is closed under every qualified QA. Conversely, induction on 
+
+shows that any closed superset of 
+ contains every 
+, establishing that
+the limit is the least such set. Requiring all inputs rules out unsupported
+circular derivations.
+
+For a visual record 
+, let 
+ index qualified QAs
+supported by 
+ and assigned online visual access 
+, with source
+identification assessed during review. Its eligibility for online acquisition is
+
+(4)
+
+A record without such a QA remains a candidate for supplied media.
+
+For public conditions 
+ and their explicit bindings 
+, a selection 
+
+derives 
+ and has unresolved boundary
+
+.
+Let 
+ collect distinct records supporting its online visual-access QAs,
+excluding records supplied in 
+. With lower and upper bounds 
+ and
+
+, the feasible family is
+
+(5)
+
+where 
+ is the class of directed acyclic graphs and
+
+ contains QAs with no downstream dependent.
+
+For a feasible selection 
+, the same argument has a directed interpretation.
+Consider any topological order of 
+. Every input of its first QA belongs
+to 
+. Thereafter, each input is either public or produced earlier in that
+order. The condition 
+ supplies a unique producer for every derived
+object, while 
+ prevents a public value from being
+introduced again as an unknown. Finally, every vertex in a finite DAG reaches
+a sink. Since 
+ has only one sink, every selected QA contributes to a
+path ending at the terminal question.
+
+These properties make recursive substitution in
+Equation 
+2
+ well-defined. Each nonpublic input
+variable has one producer, and expansion terminates without leaving free
+input variables. Shared predecessors may contribute to several branches
+without being treated as distinct facts. This is a structural guarantee
+about the selected derivation. It does not establish that alternative sources
+cannot answer the task, or that its eventual wording preserves every dependency.
+Information interventions and semantic review assess those additional requirements.
+
+D.3 
+Information requirements and alternative solutions
+
+A shortcut witness identifies a particular way to avoid an intended
+requirement. Its scope depends on the information supplied during assessment:
+an atomic probe receives premise values that can remain latent in the
+complete query, whereas a task-level probe must begin with the public query
+alone and obtain any premises withheld from it.
+
+For access requirements, let 
+ denote the indicator function.
+With the nonpublic supporting source withheld, an equivalent answer obtainable below
+
+ yields the witness
+
+(6)
+
+This includes a visually grounded fact recovered through textual browsing,
+as well as a textual fact already available from model knowledge. For a premise used to determine the answer within a source, a bypass
+assessment instead holds that source available and removes the input binding
+and its identifying phrase. Using 
+ and 
+ from
+Equation 
+1
+, answer recovery gives
+
+(7)
+
+A remaining description that identifies the withheld input is likewise
+evidence against this source-conditioned dependence. The same intervention
+does not establish whether the input was needed to locate the source. At the level of the realized query,
+
+ when the public input directly states or
+independently identifies the answer 
+ of a nonterminal QA 
+
+without requiring its defining relation, and is zero otherwise. Together,
+these witnesses concern loss of access, a required premise, or a latent
+intermediate result. Finite protocols can detect such violations, but an
+unsuccessful probe does not certify that none exists.
+
+Appendix E 
+Experimental Details
+
+E.1 
+Query assessment
+
+Qwen3.5-27B makes 4 direct-answer attempts
+with supplied media retained. Queries answered correctly at least once are
+removed before 8 full-tool ReAct
+attempts 
+(
+Yao et al., 2023
+)
+. Query wording, reference answers, and supplied
+media remain fixed. The reported success count is the number of correct
+answers among these attempts. OpenSearch-VL uses its SFT queries in both stages.
+Figure 
+9
+ details the direct-answer hit-count
+breakdown across sources and the online visual-access ablation on the retained
+EvidenceWeave set.
+
+(a) 
+No-tool bypass severity across four attempts.
+
+(b) 
+Online visual-access ablation on retained queries.
+
+Figure 9: 
+Supplementary query-screening diagnostics on Qwen3.5-27B with supplied
+media retained. (a) Direct-answer bypass rates partitioned by correct hit count
+across four no-tool attempts. (b) Eight-attempt ReAct solve rates on the full
+retained EvidenceWeave set under textual tools only versus full multimodal tools.
+
+Construction variants.
+
+We assess the construction variants using Qwen3.5-27B with supplied media retained, counting a query as answered if any of four attempts is correct. The 4.7% standard result covers the full dataset, with repeated solves across two to four attempts accounting for only 1.3% of queries compared with 3.6% on REDSearcher-MM and 5.0% on OpenSearch-VL in Figure 
+9(a)
+. The variants without premise qualification and with exposed intermediate entities were assessed on approximately 1,000-query subsets, yielding 17.9% and 26.3%, respectively. Queries answered correctly are rejected before teacher synthesis, so higher no-tool correctness implies greater query rejection; premise checks and intermediate-value masking reduce avoidable rejection and lower the effective cost per retained query.
+
+Online visual access.
+
+The textual-tool and full-tool access comparison uses the same full set retained after no-tool screening under otherwise identical settings, with eight attempts per query and supplied media fixed. Textual retrieval and browsing yield 6.2% correctness at least once versus 45.3% with full tools, a 39.1-point gap shown in Figure 
+9(b)
+. Because supplied images remain available in both runs, this gap reflects dependence on online visual acquisition and inspection. Considering the low textual solve rate and the expense of repeated retrieval rollouts, textual-tool screening was not added as a third mandatory filter in final backbone query assessment, whereas construction-time textual-access probes remain part of qualification and formulation, and teacher selection excludes trajectories without visual-tool calls.
+
+E.2 
+Teacher synthesis and data selection
+
+Qwen3.7-Plus 
+(
+Alibaba Cloud, 2026
+)
+ generates teacher trajectories on
+retained queries. The teacher tool-use comparison analyzes unfiltered rollout
+attempts across EvidenceWeave, REDSearcher-MM, OpenSearch-VL SFT and RL queries,
+and Vision-DeepResearch queries, whereas the SFT training corpus retains
+verified correct-answer EvidenceWeave trajectories that invoke visual tools on
+valid visual records.
+
+Image origin is inherited through cropping: descendants of supplied images
+remain input images, and descendants of search results remain retrieved images.
+Mixed-target reverse searches are assigned to input images. Input-image search
+and crop coverage condition on trajectories with supplied images, while call
+shares are normalized over all tool calls. Input-image availability is counted
+per query, independently of repeated attempts.
+
+E.3 
+Data preparation cost
+
+Data preparation through teacher-trajectory synthesis cost approximately US$34,000 and produced slightly over 10,000 queries and approximately 19,000 trajectories. US$3.2 per query and US$1.8 per trajectory are two averages of this same total expenditure, not additive costs for successive stages. These figures exclude model training and evaluation. Table 
+3
+ reports the approximate expense categories. A complete training ablation repeats query construction, quality control, teacher synthesis, SFT, and evaluation for each variant, making data preparation a substantial part of its cost.
+
+Table 3: 
+Approximate shares of data-preparation expenditure across construction and teacher synthesis.
+
+Cost category
+
+Primary operations
+
+Share
+
+Media screening
+
+Candidate visual-record retrieval, deduplication, and quality filtering
+
+27%
+
+Textual-retrieval access probes
+
+Source-withheld web search and browsing probes (
+)
+
+19%
+
+Atomic QA extraction
+
+Anchor-conditioned visual and textual relation extraction
+
+15%
+
+Atomic QA verification
+
+Source-support checks and interpretive premise-removal probes
+
+13%
+
+Other construction & teacher calls
+
+Composition, query review, backbone screening, and teacher rollouts
+
+26%
+
+Total expenditure
+
+Slightly over 10,000 queries and 19,000 teacher trajectories totaling US$34,000
+
+100%
+
+E.4 
+Model training configuration
+
+Retained trajectories are formatted as multi-turn multimodal tool interactions
+and split by query into 90% training and 10% validation.
+Training runs for 3 epochs and
+405 updates, with validation and checkpoint saving
+once per epoch. Evaluation uses the final checkpoint.
+
+The global batch size is 128, using
+64 workers with sequence parallelism of
+8 and
+8 data-parallel replicas.
+Each replica uses microbatches of 1 and
+16 gradient-accumulation steps,
+with final partial batches dropped. Table 
+4
+
+collects the remaining training settings; all other options follow framework defaults.
+
+Table 4: 
+Hyperparameters for supervised fine-tuning of Qwen3.5-27B.
+
+Parameter
+
+Value
+
+Architecture and optimization
+
+Trainable parameters
+
+All 27B parameters
+
+Visual encoder
+
+Trainable
+
+Optimizer
+
+AdamW
+
+Learning rate
+
+1×10
+−6
+
+Weight decay
+
+0
+
+Gradient clipping
+
+1.0
+
+Schedule, context, and precision
+
+Learning-rate schedule
+
+Cosine decay with 0.1 warmup ratio
+
+Maximum sequence length
+
+256k tokens
+
+Numerical precision
+
+BF16 mixed precision
+
+Random seed
+
+42
+
+E.5 
+Training comparisons
+
+Public-query comparisons in Figure 
+6
+ use the same Qwen3.5-27B backbone, quality control, Qwen3.7-Plus teacher synthesis, SFT configuration, and evaluation procedure, isolating query-source training value under fixed downstream settings. EvidenceWeave achieves the strongest results with 335M training-data tokens, compared with 388M–994M for the public-query alternatives in Table 
+5
+. Separately, the training variant omitting premise qualification was conducted at reduced scale to avoid a full US$34,000 pipeline rebuild; as recorded in the bottom row of Table 
+5
+, it reaches 41.2% equal-weight mean, gaining 3.9 points over Qwen3.5-27B compared with 7.2 points for full EvidenceWeave and providing directional downstream supervision evidence complementing Appendix 
+E.1
+.
+
+Table 5: 
+Post-training accuracy on Qwen3.5-27B (%) and training-corpus token counts across query sources under shared screening, Qwen3.7-Plus teacher synthesis, SFT, and evaluation, alongside the reduced-scale ablation without premise qualification.
+
+Query source / Training setting
+
+Tokens
+
+MMBC
+
+MMS+
+
+BC-
+
+VisB
+
+Avg.
+
+Mean 
+
+Untrained post-training backbone
+
+Qwen3.5-27B
+
+–
+
+31.3
+
+37.6
+
+31.7
+
+48.5
+
+37.3
+
+–
+
+Full-scale shared-backbone SFT corpora
+
+OpenSearch-VL
+
+388M
+
+29.9
+
+39.6
+
+32.7
+
+45.0
+
+36.8
+
+−0.5
+
+REDSearcher-MM
+
+517M
+
+33.5
+
+37.6
+
+36.7
+
+49.7
+
+39.4
+
++2.1
+
+REDSearcher-MM + VDR
+
+606M
+
+34.8
+
+38.9
+
+36.0
+
+47.9
+
+39.4
+
++2.1
+
+OpenSearch-VL + REDSearcher-MM + VDR
+
+994M
+
+34.4
+
+40.2
+
+35.3
+
+50.9
+
+40.2
+
++2.9
+
+EvidenceWeave
+
+335M
+
+38.4
+
+42.8
+
+41.0
+
+55.6
+
+44.5
+
++7.2
+
+Reduced-scale component ablation
+
+EvidenceWeave w/o premise qualification
+
+–
+
+32.1
+
+40.8
+
+39.7
+
+52.1
+
+41.2
+
++3.9
+
+E.6 
+Published evaluation settings
+
+Published scores follow the original reports of
+WebWatcher 
+(
+Geng et al., 2026
+)
+, SenseNova-MARS 
+(
+Chng et al., 2026
+)
+,
+Vision-DeepResearch 
+(
+Huang et al., 2026
+)
+,
+REDSearcher-MM 
+(
+Chu et al., 2026
+)
+, OpenSearch-VL 
+(
+Chen et al., 2026b
+)
+,
+MM-DeepResearch 
+(
+Yao et al., 2026
+)
+, MTA-DeepSearch 
+(
+Peng et al., 2026
+)
+,
+and LMM-Searcher 
+(
+Du et al., 2026
+)
+.
+REDSearcher-MM reports separate SFT and RL checkpoints. Under our unified
+evaluation harness, we evaluate Qwen3.5-397B-A17B 
+(
+Qwen Team, 2026a
+)
+,
+Qwen3.7-Plus 
+(
+Alibaba Cloud, 2026
+)
+, and Qwen3.8-Max 
+(
+Qwen Team, 2026b
+)
+
+with DeepSeek answer adjudication across four samples per task for accuracy,
+and include GPT-5.6-Sol 
+(
+OpenAI, 2026
+)
+ in single-attempt tool-use
+profiling.
+
+Vision-DeepResearch uses FVQA and LiveVQA subsets and single-image MMSearch-Plus.
+LMM-Searcher also uses single-image MMSearch-Plus, with a 100-turn budget and
+context management. MM-DeepResearch evaluates an English SimpleVQA subset.
+WebWatcher averages repeated evaluations and uses a BrowseComp-VL subset.
+
+Appendix F 
+Additional Analyses
+
+F.1 
+Access transitions in constructed dependencies
+
+Figure 
+10
+ gives the access-level composition of
+producer–consumer QA pairs across constructed tasks. Across all three producer
+levels, 74.2%–84.6% of outgoing dependency edges feed into online visual
+consumers (
+), while 16.5% of edges leaving visual producers feed
+textual retrieval (
+) and 9.2% feed direct inference (
+),
+totaling 25.8% across non-visual consumers before rounding and
+confirming that visual findings actively supply premises to both subsequent
+visual hops and downstream text retrieval.
+
+Figure 10: 
+Access requirements along constructed QA dependencies. Rows identify the
+producer QA’s assigned access level and columns the consumer’s. Values are
+percentages of outgoing edges within each row. Direct access (
+) retains
+supplied media and model knowledge without additional retrieval.
+
+F.2 
+Tool organization across core benchmarks
+
+Figures 
+11
+
+and 
+12
+ break down the pooled behavioral trends
+from Section 
+5.4
+ across four of the core deep-search
+benchmarks. Chained visual reuse—most prominently text-to-image retrieval
+followed by local cropping, as well as reverse search on cropped regions and
+iterative multi-crop inspection—expands consistently across suites rather than
+stemming from a single benchmark (Figure 
+11
+).
+Likewise, visual-tool onset shifts into the opening turns on all four benchmarks
+and maintains a wide cumulative gap through turn 20
+(Figure 
+12
+).
+
+Figure 11: 
+Image-linked tool use before and after post-training on each core benchmark.
+Points give the percentage of tasks exhibiting each chained image-reuse pattern
+for Qwen3.5-27B as open circles and EvidenceWeave-27B as filled markers. The horizontal
+scale is linear up to 0.1% and logarithmic above it, preserving zero coverage.
+
+Figure 12: 
+Onset of visual-tool use before and after post-training on each core
+benchmark. Curves give the percentage of all tasks invoking a visual tool by the
+indicated model-output turn, with endpoint shares annotated at turn 20.
+
+F.3 
+Same-backbone baseline and reference-model tool use
+
+Figure 
+13
+ reports per-tool call ratios and mean
+counts relative to Qwen3.5-27B across four of the core deep-search benchmarks for the
+shared-backbone public-query SFT runs from Section 
+5.3
+ alongside
+EvidenceWeave-27B. Fine-tuning on individual or pooled public corpora raises reverse
+image search and webpage fetching to total call volumes of 37.99–48.42 calls per
+task on MM-BrowseComp and 9.16–15.39 on the remaining suites, yet leaves image
+cropping below 0.75 calls per task on every benchmark. EvidenceWeave-27B instead
+elevates image cropping by 6.2×–14.3× to 0.66–4.72 calls per
+task and expands text-to-image retrieval alongside reverse search while keeping web
+text search near parity at 0.9×–1.2×, mirroring the active visual
+acquisition and inspection patterns in its teacher trajectories in
+Figure 
+5
+. Figure 
+14
+
+provides the corresponding comparison against larger open-weight and
+proprietary reference models, including Qwen3.5-397B-A17B 
+(
+Qwen Team, 2026a
+)
+,
+Qwen3.7-Plus 
+(
+Alibaba Cloud, 2026
+)
+, GPT-5.6-Sol 
+(
+OpenAI, 2026
+)
+,
+and Qwen3.8-Max 
+(
+Qwen Team, 2026b
+)
+.
+
+Figure 13: 
+Tool-use allocation across four of the core deep-search benchmarks
+for shared-backbone public-query SFT corpora of 388M–994M tokens and
+EvidenceWeave-27B at 335M tokens, relative to untrained Qwen3.5-27B. Cells show
+call-count ratios, base 
+ fine-tuned means, and horizontal ratio bars on a
+shared linear scale; 
+All calls
+ sums the five tool means.
+
+Figure 14: 
+Tool-use allocation across four of the core deep-search benchmarks
+for larger open-weight and proprietary reference models alongside
+EvidenceWeave-27B, relative to Qwen3.5-27B under identical encoding and ratio
+scaling.
+
+Appendix G 
+Case Studies
+
+This section provides qualitative comparisons between public multimodal search
+synthesis pipelines and EvidenceWeave, followed by construction-record tasks and
+the released shortcut examples from Figure 
+1
+. Quoted
+queries retain their original wording alongside their information-requirement
+assessments.
+
+G.1 
+Cross-source qualitative comparisons
+
+Table 
+6
+ summarizes four comparisons spanning supplied-image
+query synthesis and EvidenceWeave. Figures 
+15
+–
+17
+
+pair released queries from Vision-DeepResearch 
+(
+Huang et al., 2026
+)
+,
+REDSearcher-MM 
+(
+Chu et al., 2026
+)
+, and
+OpenSearch-VL 
+(
+Chen et al., 2026b
+)
+ with EvidenceWeave tasks on the same
+topics, tracing how each baseline permits a shortcut and how evidence
+qualification and defining-relation substitution prevent it.
+
+Table 6: 
+Qualitative comparison across representative query synthesis pipelines.
+
+Pipeline
+
+Visual entry
+
+Observed shortcut mode
+
+EvidenceWeave safeguard
+
+Vision-DeepResearch
+
+Fixed supplied 
+
+Verbalized visual cues enable text recovery (
+; Fig. 
+15
+)
+
+Online visual eligibility (Eqs. 
+3
+–
+4
+) + 
+ access probe
+
+REDSearcher-MM
+
+Fixed supplied 
+
+Co-occurring epithets bypass visual premises (
+; Fig. 
+16
+)
+
+Atomic premise-dependence check (Eq. 
+1
+)
+
+OpenSearch-VL
+
+Fixed supplied 
+
+Free-form side descriptions fingerprint target (
+; Fig. 
+17
+)
+
+Recursive defining-relation substitution (Eq. 
+2
+)
+
+MTA-Agent
+
+Supplied-anchor chain
+
+Bridge deletion misses text-recoverable visual hop (
+; Fig. 
+18
+)
+
+Separate premise (Eq. 
+1
+) and 
+ access checks
+
+EvidenceWeave
+
+Conditional (
+ supplied)
+
+Screened at atomic and full-query levels
+
+Joint access, premise, and exposure control
+
+Alternative textual access vs. online visual chain (Vision-DeepResearch).
+
+In Figure 
+15
+, the released Vision-DeepResearch query supplies a
+photograph of Smolensk Cathedral at Novodevichy Convent (
+) but describes
+its domes in text alongside the 1812 occupation, allowing textual retrieval
+(
+) to identify the convent and answer without inspecting 
+ or
+acquiring any online image (
+). Synthesizing on the same
+monastery, EvidenceWeave supplies zero images because both required records are
+reachable from public anchors (Equations 
+3
+–
+4
+),
+replaces text-recoverable 1812 trivia with a converging dependency requiring an
+online perimeter plan 
+, cropped to locate tower #33 beside #32, followed
+by exterior photography 
+ to read the 
+White
+ pilaster color.
+
+Premise bypass vs. atomic premise dependence (REDSearcher-MM).
+
+In Figure 
+16
+, REDSearcher-MM supplies an exterior photo of The
+Colosseum at Caesars Palace (
+) and layers Kyoto Protocol and
+Yosemite National Park date clues, yet also includes the epithet 
+“Queen of Power
+Ballads,”
+ which identifies Céline Dion directly in text and renders both
+
+ and the label clue redundant (
+). Under EvidenceWeave,
+withholding the venue premise immediately flags such epithets via
+Equation 
+1
+; the constructed task instead resolves the
+venue from architectural facts without epithets, retrieves the official seating
+chart (
+) online, and requires cropping the lower-balcony center axis behind
+Section 204 to read section code 
+304
+.
+
+Description leakage vs. defining-relation substitution (OpenSearch-VL).
+
+In Figure 
+17
+, OpenSearch-VL masks intermediate entities with
+unconstrained unique descriptions, appending 
+“community projects about the
+legacy of VHS culture,”
+ which fingerprints IFFR’s program on the web and
+bypasses both the supplied still 
+ and the bridge film 
+Yasa
+, yielding
+
+. EvidenceWeave expands latent variables strictly
+through qualified defining relations (Equation 
+2
+),
+joining festival and visual plaza branches (
+) onto De Doelen before
+requiring an interior auditorium photo and crop (
+) to read the 
+Purple
+
+seating.
+
+Figure 15: 
+Case comparison 1 (Novodevichy Convent): Vision-DeepResearch verbalizes
+supplied-image features and permits pure-text recovery (
+),
+whereas EvidenceWeave composes a zero-supplied-image converging dependency over
+two online visual records (
+).
+
+Figure 16: 
+Case comparison 2 (The Colosseum at Caesars Palace): REDSearcher-MM’s
+co-occurring epithet bypasses the supplied venue image (
+),
+whereas EvidenceWeave excludes redundant clues via Equation 
+1
+
+and requires online seating-chart retrieval and spatial cropping.
+
+Figure 17: 

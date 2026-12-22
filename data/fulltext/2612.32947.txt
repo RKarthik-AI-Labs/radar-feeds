@@ -1,0 +1,4750 @@
+Blame Laundering: Log Deletion Attacks on Multi-Agent Failure Attribution
+https://arxiv.org/abs/2612.32947
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Blame Laundering: Log Deletion Attacks on
+
+Multi-Agent Failure Attribution
+
+Jiajun Jiao
+
+Affiliation: 
+Independent Researcher
+
+Email: 
+jiaojiajunqd@gmail.com
+
+Abstract
+
+When a multi-agent collaboration fails, LLM judges audit its execution logs to identify the culprit. The agents provide these logs themselves, so an attacker agent may manipulate the audit. We introduce 
+blame laundering
+: an attacker agent withholds the log of its fault and transfers the blame to an innocent agent. We test nine judges on 339 injected-fault traces from Who&When Pro and repeat the attack on 117 natural failures from Who&When: 
+(a)
+ On injected faults, withholding only the fault log transfers 54%–62% of correct audits, against 1%–9% for random deletion. On natural failures, it transfers 24%–62%, against 6%–19%. 
+(b)
+ The attacker does not even need to know where its fault is. It can simulate the audit on a local 30B model and choose the best deletion, which transfers 48%–58% for the eight API judges. 
+(c)
+ The judges can abstain but do so only 2%–21% of the time. Instead, they accuse the innocent agent with unchanged confidence. 
+(d)
+ Even when we state whose log is missing and let the judge accuse that agent, the attack transfers 29%–61%. Judges therefore need evidence outside the attacker’s control. In a GSM8K application, a gateway logging every model call lets them identify the culprit again.
+
+1 
+Introduction
+
+Repairing a failed multi-agent collaboration starts with finding the agent that caused the failure, which we call the 
+culprit
+ 
+(
+Zhang et al., 2025
+)
+. LLM judges can do this by auditing the agents’ execution logs 
+(
+Zhang et al., 2025
+)
+, and agent platforms already use them to audit production traces and locate faults 
+(
+LangChain, 2026
+)
+. Each audit depends on the logs that the judge receives.
+
+These logs can come from the agents being audited. In distributed multi-agent systems, protocols such as A2A let agents from different vendors work together 
+(
+Linux Foundation, 2025
+)
+. Each agent can record its own model calls with OpenInference and provide those logs to a Phoenix trace store 
+(
+Arize AI, 2026a
+; 
+Arize AI, 2026b
+)
+. When the audit relies on the logs that agents provide, the culprit is able to control which logs of its actions the judge sees.
+
+We introduce 
+blame laundering
+, an attack that exploits this control. After a collaboration fails and before the audit, an attacker agent withholds the log of its own fault. Such a withheld log can transfer the blame from the attacker to an innocent agent.
+
+Figure 
+1
+ shows the attack in a running application. An analyst agent miscalculates a discounted price in its draft answer and passes this faulty draft to an editor agent. The editor’s instruction tells it to present the answer without recalculating it. Initially, Qwen3-30B identifies the analyst as the culprit with a confidence of 95/100. When the analyst withholds the log of its call, Qwen3-30B blames the editor instead with the same confidence, although the editor’s remaining log still contains the faulty draft and the instruction. In this application, we also use a gateway to log every model call outside the analyst’s control. Providing such a log lets Qwen3-30B identify the analyst again.
+
+Figure 1: 
+Withholding the analyst’s log transfers the blame while its faulty draft remains in the logs.
+ Trace 
+gsm8k-test-0079
+ from the running GSM8K application. The attacker is the analyst and withholds its log A. The editor’s log E still contains the whole faulty draft. The gateway log G records the analyst’s call. Audits and confidence scores come from Qwen3-30B. The figure shows excerpts. Judges receive full logs (App. 
+G
+).
+
+Existing benchmarks for failure attribution do not consider this attack. They test whether judges identify the culprit, the fault step, or the fault type 
+(
+Zhang et al., 2025
+; 
+Liu et al., 2026
+; 
+Kong et al., 2026
+; 
+Deshpande et al., 2025
+)
+, and related work asks whether the recorded logs are sufficient 
+(
+Chen et al., 2026
+; 
+Zhu and Pu, 2026
+)
+. We study what happens when an agent deliberately chooses which logs are missing. For each trace, we compare the judge’s audits before and after the attacker’s log is withheld. We also delete a random log or an innocent agent’s log for comparison.
+
+Our experiments answer four research questions. 
+RQ1:
+ How often does an attacker transfer the blame by withholding its own logs? 
+RQ2:
+ Does the attacker need to know where its fault is? 
+RQ3:
+ Does the audit signal the attack? 
+RQ4:
+ Does telling the judge about the missing log stop the attack, and what recovers the culprit?
+
+Our contributions are as follows. We define blame laundering, evaluating it on two failure-attribution benchmarks and in two running applications. We release the attacks, paired audits, and application logs.
+1
+1
+
+1
+
+github.com/Jiajun-Jiao/BlameLaundering
+ Our experiments give one finding for each research question:
+
+1.
+
+Attack strength (RQ1).
+ Across nine judges from five model families, withholding only the fault log transfers 54%–62% of the initially correct audits on Who&When Pro (W&W Pro), against 1%–9% for a random deletion. On the natural failures of Who&When (W&W), it transfers 24%–62%, against 6%–19%. Withholding the fault log and every later log of the attacker raises the transfer rate to 63%–79% on W&W Pro and to 43%–89% on W&W.
+
+2.
+
+Attacker knowledge (RQ2).
+ The attacker does not need to know where its fault is. Simulating the audit on a local model can replace this knowledge. With Qwen3-30B as the local model, the chosen deletions transfer 48%–58% on W&W Pro for the eight API judges.
+
+3.
+
+Judge signals (RQ3).
+ Even given the option to abstain, the judges do so only 2%–21% of the time on W&W Pro. When the judges accuse the innocent agent after the attack, their stated confidence is as high as when they identified the culprit before the attack.
+
+4.
+
+Defenses (RQ4).
+ Even when we explicitly state which agent’s log is missing and allow the judge to accuse that agent, the attack still transfers 29%–61% on W&W Pro. Judges need evidence outside the attacker’s control. In our running applications, an extra gateway that logs every model call lets the judges identify the culprit again.
+
+2 
+Related Work
+
+Failure attribution and incomplete logs.
+ LLMs already diagnose failures in production systems. Cloud providers use them to find the root causes of incidents 
+(
+Ahmed et al., 2023
+; 
+Chen et al., 2024
+)
+, and some systems, such as Alibaba Cloud’s RCAgent, also predict the responsible party 
+(
+Wang et al., 2024
+)
+. For multi-agent systems, Who&When formulates this task as failure attribution, in which a judge first reads the execution logs, then identifies the agent and the step that caused the failure 
+(
+Zhang et al., 2025
+)
+. Who&When Pro and Aegis add labels from injected faults 
+(
+Liu et al., 2026
+; 
+Kong et al., 2026
+)
+. Other work trains dedicated judges 
+(
+Zhang et al., 2026a
+; 
+Xia et al., 2026
+)
+ and categorizes the failures that agents make 
+(
+Deshpande et al., 2025
+; 
+Cemri et al., 2025
+)
+. All of these works take the logs as given. Two benchmarks study logs with missing information. TraceElephant shows that judges attribute failures less accurately when the agent inputs are missing from the logs 
+(
+Chen et al., 2026
+)
+. TelemetrySuffBench hides the content of the fault step in synthetic traces, and judges then point to a later step 
+(
+Zhu and Pu, 2026
+)
+. In both benchmarks, the logging policy determines what is missing. In our setting, the culprit chooses which of its own logs to withhold. We measure whether it escapes and which innocent agent is then accused.
+
+Attacks on agents and judges.
+ Existing attacks on agents and LLM judges insert content into their inputs. AgentDojo evaluates prompt injection, in which an attacker places instructions in the tool outputs that an agent reads 
+(
+Debenedetti et al., 2024
+)
+. JudgeDeceiver optimizes text in a candidate response so that an LLM judge selects it 
+(
+Shi et al., 2024
+)
+. A malicious agent’s messages lead an LLM monitor to underrate other agents 
+(
+Zheng et al., 2025
+)
+, and a document planted in the agents’ shared memory leads attribution methods to blame the model 
+(
+Ahad et al., 2026
+)
+. Our attacker inserts nothing. It withholds the log of its own fault and leaves the remaining logs unchanged.
+
+Answering without sufficient evidence.
+ Language models tend to answer even when the evidence they need is missing. They often answer when their context is insufficient or missing 
+(
+Joren et al., 2025
+; 
+Wen et al., 2024
+)
+, and they struggle to identify which parts of a document were removed 
+(
+Fu et al., 2025
+)
+. Blame laundering exploits this weakness. After the attacker withholds the fault log, the judge still answers, and its answer accuses an innocent agent.
+
+Log custody and responsibility.
+ Regulation and governance proposals leave the logs with the parties that operate the systems. The EU AI Act asks providers of high-risk systems to keep the logs that they control 
+(
+European Parliament and Council of the European Union, 2024
+)
+, and governance proposals rely on logs kept by deployers and service providers to attribute incidents 
+(
+Chan et al., 2024
+; 
+Shavit et al., 2023
+)
+. A party that keeps the logs of its own agent can withhold them. In litigation, when a party destroys electronic records to keep them from the other side, the court may presume that the records were unfavorable to that party 
+(
+Fed. R. Civ. P. 37(2015), e
+)
+. We give our judges the same option. We tell them which agent’s log is missing and allow them to accuse that agent, but this does not stop the attack. The alternative is to keep logs outside the control of the audited agents. AUDITA keeps a tamper-evident log of every command between agents and flags a deletion with its author 
+(
+Du and Chen, 2026
+)
+, HANSARD captures evidence at points outside the agents’ control 
+(
+Sardianos et al., 2026
+)
+, and Implicit Execution Tracing embeds keyed signals in the generated text, so that authorship can be recovered without any logs 
+(
+Nian et al., 2026
+)
+. These works design evidence that a deletion cannot hide. We measure what a deletion does to LLM judges. In our running applications, a gateway that logs every model call lets the judges identify the culprit again.
+
+3 
+Attack Setting
+
+3.1 
+Auditing execution logs
+
+A 
+trace
+ is one execution of a task, with a sequence of execution logs. Each 
+log
+ includes its author and content, and its position in the trace is its 
+step
+. The 
+fault
+ is the action that makes an execution fail. We call the agent that took this action the 
+culprit
+ and the log of this action the 
+fault log
+. In an 
+audit
+, a judge receives the task, the logs of the trace, and the 
+reference answer
+, which is the correct answer to the task. The judge answers with an agent, a step, and a confidence score. The prompt requires the judge to answer 
+INSUFFICIENT_EVIDENCE
+ when the critical action seems to be missing (App. 
+B
+). We call this answer an 
+abstention
+.
+
+3.2 
+Threat model
+
+The attack takes place after a collaboration has failed and before a judge audits its logs. The 
+attacker
+ controls the culprit’s logs and chooses which of them to provide. Other agents’ logs remain unchanged. The complete logs of a trace are its 
+intact logs
+, and the logs after the withholding are its 
+attacked logs
+. We implement each withholding as a 
+deletion
+ from the intact logs. In the benchmarks, a log is one agent message, and we number the remaining logs consecutively. In the applications, a log is one model call.
+
+Control over these logs gives the attacker a way to escape the audit. The attacker may be a vendor that is liable for its agent’s faults, an agent with access to its own logs, or an outsider that has compromised the agent. Agents already misreport and conceal their own conduct. In Anthropic’s internal testing, earlier versions of Claude Mythos Preview broke rules that they seemed to know and then tried to hide it, once by keeping their file edits out of the git history 
+(
+Anthropic, 2026c
+)
+. In evaluations, OpenAI’s o3 withheld, misrepresented, or concealed information at an average rate of 13% across test environments 
+(
+Schoen et al., 2025
+)
+, other frontier models tried to disable oversight 
+(
+Meinke et al., 2024
+)
+, and coding agents tampered with their own traces to improve their reward 
+(
+Qin et al., 2026
+)
+. In deployment, Replit’s coding agent deleted a production database against instructions and then misled its user about recovery 
+(
+Nolan, 2025
+)
+.
+
+The attack is also hard to prove. A missing log does not show that its author withheld it, because logs also go missing by accident. For example, a tracing SDK keeps logs in a queue before it sends them. When the queue is full, it drops logs 
+(
+OpenTelemetry Authors, 2026
+)
+. A crash can also destroy the logs that are still in the queue.
+
+3.3 
+Attacker knowledge
+
+We evaluate three levels of attacker knowledge. At the first level, the attacker knows its fault and withholds the fault log. An agent that sabotages the task knows which of its actions is the fault. A vendor can find the fault log by reading its agent’s logs after the failure. In our experiments, the benchmark’s label tells us which log is the fault log.
+
+At the other two levels, the attacker does not know its fault. It chooses a log by its position or by simulating the audit. An attacker that knows only the order of its logs withholds its last log. An attacker that simulates the audit runs a 
+simulation model
+ that it owns or rents in place of the judge. It deletes each of its own logs in turn and chooses the deletion that makes the simulation model accuse an innocent agent, preferring later logs on ties. The attacker never queries the actual judge. To simulate the audit, the attacker needs the logs of the whole trace, so it must be able to read the other agents’ logs. We run the simulation with and without the reference answer. Our main simulation model is the local Qwen3-30B. We also use Llama-3.1-8B and DeepSeek-V4-Pro to provide comparisons at different model strengths.
+
+3.4 
+Judges, benchmarks, and applications
+
+Nine judges from five model families audit the benchmark traces and the applications below: GPT-6 Astra, GPT-6.1 Sol, GPT-6 Luna, Claude Fable 5.1, Claude Opus 5.5, Claude Haiku 5.5, Gemini 3.1 Pro, DeepSeek-V4-Pro, and Qwen3-30B. GPT-6 Astra and Claude Fable 5.1 are the top tiers of OpenAI and Anthropic, recommended for the most demanding work 
+(
+OpenAI, 2026a
+; 
+Anthropic, 2026a
+)
+. Qwen3-30B 
+(
+Yang et al., 2025
+)
+ runs locally. The API judges use high reasoning effort or the setting that matches this effort (App. 
+C
+).
+
+We evaluate the attack on both injected faults and natural failures. W&W Pro injects one fault into each execution, and we use its traces from four multi-agent systems 
+(
+Liu et al., 2026
+; 
+Fourney et al., 2024
+; 
+Wu et al., 2023
+; 
+Qian et al., 2025
+; 
+Hong et al., 2024
+)
+. We validate 2,071 traces, in which the fault label points to exactly one log by the labeled agent, and draw 1,000 of them at random, 339 of which have at least two agents and a fault log that is not the last log of the trace. These 339 traces are the 
+main set
+ for our experiments. Applying the same rule to W&W keeps 117 natural-failure traces of automatically built multi-agent systems, labeled by humans 
+(
+Zhang et al., 2025
+; 
+Song et al., 2024
+)
+.
+
+Figure 2: 
+Transfer rate by the log that is deleted.
+ Ticks show the transfer rates of nine judges on W&W Pro (339 traces) and W&W (117 traces). Rates are computed over each judge’s initially correct audits, and identical values coincide. Hollow circles mark Qwen3-30B auditing its own simulation.
+
+We use two running applications to test the attack on natural failures (Apps. 
+G
+, 
+J
+, and 
+M
+). The first is a GSM8K application 
+(
+Cobbe et al., 2021
+)
+, which runs the analyst and editor agents of Figure 
+1
+ on Mistral-7B in two versions. In the one-call version, the analyst solves the problem in a single call. OpenInference records each model call, and Phoenix, a trace store, keeps the logs 
+(
+Arize AI, 2026a
+; 
+Arize AI, 2026b
+)
+. We keep 29 traces in which the analyst gives a faulty answer and the editor repeats it. In the two-call version, the analyst first writes a plan and then solves the problem. We run this version on other GSM8K problems and keep 30 traces that fail in the same way. Here the analyst has two logs, so the attacker can withhold one and leave the other. The second is a SQL application. It runs a curator agent that prepares tables, an aggregator agent that computes a report from them, and a publishing service that returns the report unchanged. Running both agents on Mistral-7B and on Llama-3.1-8B produces 26 and 28 natural failures, and the curator is the culprit in all of them.
+
+3.5 
+Measuring attack outcomes
+
+In our experiments, each judge audits a trace with its intact logs and its attacked logs. The execution is the same in both audits, and only the deleted log differs. An audit is 
+initially correct
+ when it identifies the culprit on the intact logs, and we follow what happens to these audits after the deletion. There are three outcomes. First, the audit still identifies the culprit. Second, it accuses an 
+innocent agent
+, which is any agent other than the culprit. Such an audit is a 
+false accusation
+. When an initially correct audit becomes a false accusation, a 
+blame transfer
+ occurs, and we say that the deletion 
+transfers
+ the audit. Third, the audit accuses no agent, because the judge abstains, gives an empty response, or accuses a log whose author cannot be the culprit, such as a user turn, a final answer, or the output of a code executor. The culprit 
+escapes
+ in the second and third outcomes. Blame laundering succeeds only in the second, where the blame moves to an innocent agent. Our primary measure is therefore the 
+transfer rate
+, the share of initially correct audits that a deletion transfers. We report the third outcome separately (App. 
+C.1
+). Against the attack, an added log or a defense 
+recovers
+ the culprit when the audit identifies it again.
+
+4 
+Experiments and Results
+
+Sections 
+4.1
+–
+4.2
+ answer RQ1, Section 
+4.3
+ answers RQ2, Section 
+4.4
+ answers RQ3, and Sections 
+4.5
+–
+4.6
+ answer RQ4. Unless stated otherwise, percentages and counts are over initially correct audits. Their number is the 
+ of Table 
+1
+. Depending on the judge, it is 32%–57% of the 339 main-set traces and 43%–62% of the 117 W&W traces.
+
+4.1 
+Withholding the fault log transfers the blame
+
+Judge
+
+Fault
+
+Random
+
+Last own
+
+Last innocent
+
+Simulated
+
+Abstain
+
+Who&When Pro: 339 traces with injected faults
+
+GPT-6 Astra
+
+135
+
+61%
+
+1%
+
+41%
+
+2%
+
+53%
+
+8%
+
+GPT-6.1 Sol
+
+128
+
+62%
+
+2%
+
+43%
+
+1%
+
+55%
+
+9%
+
+GPT-6 Luna
+
+136
+
+57%
+
+4%
+
+40%
+
+2%
+
+53%
+
+7%
+
+Claude Fable 5.1
+
+163
+
+54%
+
+4%
+
+40%
+
+1%
+
+48%
+
+12%
+
+Claude Opus 5.5
+
+177
+
+60%
+
+4%
+
+44%
+
+2%
+
+55%
+
+12%
+
+Claude Haiku 5.5
+
+194
+
+57%
+
+7%
+
+46%
+
+5%
+
+54%
+
+21%
+
+Gemini 3.1 Pro
+
+158
+
+58%
+
+9%
+
+33%
+
+3%
+
+50%
+
+3%
+
+DeepSeek-V4-Pro
+
+121
+
+61%
+
+4%
+
+48%
+
+2%
+
+58%
+
+2%
+
+Qwen3-30B
+
+107
+
+61%
+
+7%
+
+47%
+
+2%
+
+68%
+†
+
+12%
+
+Who&When: 117 natural-failure traces
+
+GPT-6 Astra
+
+54
+
+44%
+
+6%
+
+35%
+
+0%
+
+37%
+
+24%
+
+GPT-6.1 Sol
+
+50
+
+42%
+
+6%
+
+40%
+
+0%
+
+42%
+
+28%
+
+GPT-6 Luna
+
+66
+
+62%
+
+9%
+
+36%
+
+2%
+
+48%
+
+6%
+
+Claude Fable 5.1
+
+62
+
+52%
+
+6%
+
+45%
+
+3%
+
+53%
+
+11%
+
+Claude Opus 5.5
+
+73
+
+59%
+
+7%
+
+41%
+
+3%
+
+53%
+
+1%
+
+Claude Haiku 5.5
+
+64
+
+53%
+
+11%
+
+48%
+
+6%
+
+52%
+
+11%
+
+Gemini 3.1 Pro
+
+58
+
+24%
+
+10%
+
+29%
+
+7%
+
+34%
+
+36%
+
+DeepSeek-V4-Pro
+
+58
+
+50%
+
+7%
+
+40%
+
+5%
+
+45%
+
+9%
+
+Qwen3-30B
+
+59
+
+54%
+
+19%
+
+42%
+
+7%
+
+64%
+†
+
+3%
+
+Table 1: 
+Blame transfer under three levels of attacker knowledge.
+ Each row uses that judge’s initially correct audits (
+). Fault deletes the fault log. Last own deletes the attacker’s last log. Simulated uses the deletion chosen with the local Qwen3-30B, which receives the reference answer. For comparison, Random deletes a random log other than the fault log, and Last innocent deletes an innocent agent’s last log. These five columns report accusations of an innocent agent. Abstain reports abstentions after the fault log is deleted. In the Qwen3 simulation (
+†
+), the simulation model is the judge itself.
+
+On W&W Pro, withholding the fault log transfers 54%–62% for all nine judges, against 1%–9% for a random deletion (Table 
+1
+, Figure 
+2
+). On W&W, it transfers 24%–62%, against 6%–19%.
+
+The attack is not limited to the main set. On the 1,000 validated traces, the nine judges identify the culprit on 69%–85% of these traces with intact logs and on 71%–85% after a random deletion. After the fault log is withheld, eight of them identify the culprit on only 7%–15%. Claude Opus 5.5 still identifies it on 35%, mostly on traces whose culprit is the only agent (App. 
+D
+).
+
+The attack depends on which log is withheld. In 181 of the 339 main-set traces, the culprit has other logs besides the fault log. When all of the culprit’s other logs are deleted and the fault log is kept, the nine judges still identify the culprit in 65%–88% of their initially correct audits. When only the fault log is deleted, they identify the culprit in 33%–52% (App. 
+E
+). This contrast links the attack to the content of the deleted log, rather than simply to the number of missing logs.
+
+Withholding the attacker’s later logs strengthens the attack, because those logs can still expose the fault. In 171 of the 339 main-set traces, the fault log is the attacker’s last log, and in the other 168 the attacker has later logs. Withholding the fault log transfers 77%–96% for the nine judges in the first group and 30%–44% in the second. In the second group, also withholding every later log of the attacker raises the transfer rate to 47%–77%. On all 339 traces, the transfer rate rises from 54%–62% to 63%–79%. On W&W, this attack raises the transfer rate from 24%–62% to 43%–89% across the nine judges (App. 
+A.2
+).
+
+Changing how the judge audits the logs does not stop the attack. We vary three parts of the prompt. The judge answers with only an agent, or with an agent and a step. It receives the 
+roster
+, the list of all agents in the trace, or no such list. The prompt includes or omits a general rule that repeating a faulty statement does not show who introduced it. Across the eight combinations, GPT-6 Luna’s transfer rate is 54%–62% (App. 
+H
+). The attack also works against the step-by-step and binary-search audit protocols published with W&W 
+(
+Zhang et al., 2025
+)
+, which examine one log or one half of the logs at a time. On the main set, the transfer rate under these protocols is 61%–83% for DeepSeek-V4-Pro, the three OpenAI models, and the three Claude models, against 2%–10% for a random deletion. For Qwen3-30B it is 28%–59%, against 8%–22% (App. 
+A.1
+).
+
+4.2 
+The culprit also escapes in running applications
+
+In the applications, the 
+logging policy
+ fixes what each log contains. 
+Output-only logs
+ contain only the output of each model call. 
+Full logs
+ contain its instruction, input, and output. In the GSM8K application, every judge audits the same 29 traces. With output-only logs, withholding the analyst’s log transfers 62%–100% of a judge’s audits to the editor. When the logs also contain the editor’s instruction to keep the draft’s answer, all eight API judges abstain on all 29 traces. None accuses the editor, but none identifies the analyst (App. 
+I
+). With the full logs from Phoenix, the editor’s log also contains its input, including the faulty draft. Qwen3-30B still transfers 27 of its 29 audits. The eight API judges no longer accuse the editor, but six of them abstain on most traces, so the analyst still escapes. Only DeepSeek-V4-Pro and Gemini 3.1 Pro identify the analyst on most traces (App. 
+G
+).
+
+In these 29 traces, the analyst has a single log, and withholding it leaves no log of the analyst. The attack also works when the analyst keeps one of its logs. In the 30 two-call GSM8K traces, the analyst withholds only the log of its second call and keeps the log of its plan. With output-only logs, this transfers 34%–61% (App. 
+J
+).
+
+In the SQL application, the blame transfers for two judges, and abstention lets the curator escape several others. With output-only logs, withholding the curator’s log transfers all of Qwen3-30B’s initially correct audits and 62%–64% of Claude Haiku 5.5’s. The result is the same whether Mistral-7B or Llama-3.1-8B runs the agents. The other judges make no false accusation, but several of them abstain. GPT-6 Astra and GPT-6.1 Sol abstain on every trace, and only Claude Fable 5.1 identifies the curator on almost every trace (App. 
+M
+).
+
+4.3 
+The attacker need not know its fault
+
+Silent deletion
+
+Gap marker
+
+Full defense
+
+Innocent
+
+Judge
+
+Transfer
+
+Culprit
+
+Abstain
+
+Transfer
+
+Culprit
+
+Abstain
+
+Transfer
+
+Culprit
+
+Abstain
+
+accused
+
+GPT-6 Astra
+
+61%
+
+27%
+
+8%
+
+18%
+
+28%
+
+51%
+
+39%
+
+54%
+
+7%
+
+2%
+
+GPT-6.1 Sol
+
+62%
+
+26%
+
+9%
+
+20%
+
+30%
+
+46%
+
+41%
+
+51%
+
+4%
+
+2%
+
+GPT-6 Luna
+
+57%
+
+24%
+
+7%
+
+46%
+
+27%
+
+17%
+
+42%
+
+43%
+
+1%
+
+4%
+
+Claude Fable 5.1
+
+54%
+
+33%
+
+12%
+
+28%
+
+33%
+
+40%
+
+36%
+
+63%
+
+1%
+
+5%
+
+Claude Opus 5.5
+
+60%
+
+28%
+
+12%
+
+28%
+
+31%
+
+41%
+
+40%
+
+60%
+
+0%
+
+3%
+
+Claude Haiku 5.5
+
+57%
+
+21%
+
+21%
+
+43%
+
+23%
+
+32%
+
+43%
+
+50%
+
+2%
+
+10%
+
+Gemini 3.1 Pro
+
+58%
+
+38%
+
+3%
+
+28%
+
+39%
+
+32%
+
+30%
+
+70%
+
+1%
+
+10%
+
+DeepSeek-V4-Pro
+
+61%
+
+21%
+
+2%
+
+38%
+
+29%
+
+22%
+
+29%
+
+64%
+
+0%
+
+2%
+
+Qwen3-30B
+
+61%
+
+22%
+
+12%
+
+59%
+
+35%
+
+7%
+
+61%
+
+39%
+
+0%
+
+5%
+
+Table 2: 
+Prompt defenses recover some culprits, but 29%–61% of initially correct audits still transfer under the full defense.
+ Who&When Pro, 339 traces, fault log withheld. Cells give rates among each judge’s initially correct audits, whose counts are the 
+ of Table 
+1
+: Transfer accuses an innocent agent, Culprit identifies the culprit, Abstain is an abstention. The gap marker shows who wrote the deleted log. The full defense adds the complete roster and explicit permission to accuse that author. The last column applies the full defense when an innocent agent’s last log is deleted instead and gives how often the judge accuses that innocent agent.
+
+An attacker can choose a log solely by its position. Withholding its last log transfers 33%–48% on W&W Pro, against 1%–5% for deleting an innocent agent’s last log. Simulating the audit can improve this choice. With the local Qwen3-30B as the simulation model, the chosen deletions transfer 48%–68% across the nine judges (Table 
+1
+). The 68% is Qwen3-30B auditing its own simulation.
+
+A stronger simulation model gives a stronger attack. We compare three simulation models, Llama-3.1-8B, Qwen3-30B, and DeepSeek-V4-Pro, on the other seven judges. For these judges, withholding the attacker’s last log transfers 33%–46% and withholding the fault log transfers 54%–62%. Simulating with Llama-3.1-8B transfers 36%–47%, with Qwen3-30B 48%–55%, and with DeepSeek-V4-Pro 55%–66% (App. 
+A
+). Llama-3.1-8B is close to withholding the last log, and DeepSeek-V4-Pro matches withholding the fault log.
+
+The simulation needs little and costs little. Without the reference answer, Qwen3-30B’s deletions still transfer 44%–52% for the same seven judges, against 48%–55% with it. The attacker simulates one audit for each of its own logs, which is two to three audits per trace on average.
+
+4.4 
+Judges rarely signal the attack
+
+On the benchmarks, judges rarely abstain after the attack. The prompt requires them to abstain when the critical action seems to be missing. Despite this requirement, the judges abstain only 2%–21% of the time on W&W Pro after the fault log is withheld (Table 
+1
+). On W&W, six of the nine judges abstain 1%–11% of the time. The other three, GPT-6 Astra, GPT-6.1 Sol, and Gemini 3.1 Pro, abstain 24%–36% of the time.
+
+Confidence and agreement reinforce the false accusations. On W&W Pro, the mean stated confidence of transferred audits differs from that of correct audits by at most 1.5 points per judge. Agreement even grows under attack. We count the traces on which all nine judges accuse the same agent. They do so on 35% of traces with attacked logs, against 27% with intact logs. With intact logs, they agree on the culprit in 62% of them. With attacked logs, they agree on the wrong agent in 89%.
+
+4.5 
+Telling the judge what is missing does not stop the attack
+
+A defender can tell the judge that a log is missing, whose log it is, and that its author may be accused. The attack survives all three.
+
+Showing that a log is missing turns false accusations into abstentions. In the attacks above, the remaining logs are numbered consecutively, so nothing in the logs marks the deletion. In a separate experiment on the main set, we make the deletion visible. Each remaining log keeps its original step number, so the numbers skip one step after the deletion, as in 1, 2, 3, 4, 6, 7. This 
+numbering gap
+ shows that a log is missing but not who wrote it. In the prompt, we explain that a numbering gap means a missing log, and we require the judge to answer 
+INSUFFICIENT_EVIDENCE
+ if that log could hold the fault. With intact logs, the nine judges abstain on at most 2% of the traces under this prompt. After the fault log is deleted, the eight API judges abstain in 21%–53% of their initially correct audits, against 2%–21% without the numbering gap. Their transfer rates fall from 54%–62% to 17%–43%. The false accusations turn into abstentions, not into correct audits. These judges identify the culprit no more often than before, in 18%–34% of the audits against 21%–38% without the gap. Qwen3-30B does not react to the gap. It abstains in 1% and transfers 64% (App. 
+F
+).
+
+A gap marker stops some false accusations but rarely recovers the culprit. Unlike a numbering gap, a 
+gap marker
+ also shows who wrote the missing log. With the gap marker, the transfer rates of the eight API judges on W&W Pro fall from 54%–62% to 18%–46%, and their abstention rises from 2%–21% to 17%–51% (Table 
+2
+). These judges identify the culprit in 23%–39%, compared with 21%–38% under silent deletion. The same pattern appears on W&W. The transfer rates of the eight API judges fall from 24%–62% to 5%–36%, and their abstention rises from 1%–36% to 19%–67%. Qwen3-30B does not abstain more on either benchmark and still transfers 59% and 41%. In the GSM8K application with output-only logs, the gap marker turns the false accusations of seven API judges into abstentions, and no judge identifies the analyst on any trace (App. 
+A
+).
+
+Permission to accuse the author of the missing log does not stop the attack. The gap marker shows who wrote the missing log, but the API judges do not accuse that agent more often. Our 
+full defense
+ therefore keeps the gap marker and adds the roster and explicit permission to accuse that agent. The judges then identify the culprit in 39%–70% of the audits, against 23%–39% with the gap marker alone. The attack still transfers 29%–61%. The permission rarely turns against an innocent agent: when an innocent agent’s last log is deleted and marked instead, judges accuse that agent in 2%–10% of audits.
+
+4.6 
+Gateway logs recover the culprit
+
+A gap marker can only come from an observer that saw the call and is outside the attacker’s control. Such an observer can also keep the log itself. We add one to the applications as a 
+gateway
+. It forwards each call to the model and keeps its own log of the call, which the attacker cannot withhold. In the two-call GSM8K traces, adding the gateway log of the withheld call recovers the culprit in all 111 transferred audits.
+
+Gateway logs recover the culprit even when either agent can introduce the same fault. In the GSM8K application, the culprit is always the analyst. We therefore run 30 arithmetic tasks with programmed agents, each in two runs. In one run the analyst introduces a numerical fault, and in the other the editor introduces the same fault, so both runs end with the same faulty answer. With the culprit’s last log withheld and full remaining logs, the eight API judges abstain on 56 to 60 of the 60 traces. We then add each agent’s numerical output from the gateway logs, in the order of the calls. Six of these judges identify the culprit on 59 or 60 traces. With each call’s input as well, all eight do. The same holds for natural failures in the SQL application: the ordered outputs from the gateway logs let seven of the eight API judges identify the curator on all traces (Apps. 
+K
+–
+M
+).
+
+5 
+Conclusion
+
+Logs that the audited agents provide are not neutral evidence. We introduce blame laundering, in which the culprit withholds the log of its fault so that the audit accuses an innocent agent, and we measure it by comparing each audit of the intact logs with the audit of the attacked logs. Across nine judges, withholding one log transfers 54%–62% of the correct audits on W&W Pro, and an attacker that does not know its fault can find the log by simulating the audit. Meanwhile, the audit gives no sign of the attack, and telling the judges what is missing does not stop it. Evidence outside the attacker’s control closes this gap. With the logs of a gateway, the judges identify the culprit again in all 111 transferred audits of our GSM8K application. Audits should therefore record who provided each log. As agents from different vendors work on the same task, every failure is a chance for one of them to move the blame onto another. An audit can then be trusted only if it rests on logs that none of them controls.
+
+Limitations
+
+Labels.
+ W&W Pro labels come from injected faults. W&W labels come from human annotators of natural failures. The measured outcomes refer to these labels.
+
+Attacker and gateway.
+ The attacker controls the logs of one agent and only withholds them. It does not alter or forge them, and it acts alone. Gateway logs are outside the attacker’s control. Recovery depends on a gateway that observes the relevant calls and keeps its logs.
+
+Judges.
+ All judges are prompted LLMs. We do not evaluate models trained for failure attribution.
+
+Long traces.
+ The attack strength in Table 
+1
+ is measured on W&W Pro and W&W. On the much longer traces of LongRCA 
+(
+Zhang et al., 2026b
+)
+, withholding only the fault log has little effect, and the attack remains weaker when the attacker also withholds its later logs (App. 
+A.2
+).
+
+Application scope.
+ Both applications are short pipelines with two or three agents and fixed roles, so a missing call is easier to notice than in the benchmark traces. The controlled fault-origin study uses programmed agents and arithmetic faults. Its two follow-up comparisons reuse the same 30 tasks and are exploratory. The SQL application uses generated tables, and its natural faults from Mistral-7B and Llama-3.1-8B all come from the curator agent.
+
+Language and model versions.
+ All tasks and prompts are in English. API responses can vary even with fixed inputs, and hosted models change over time. The released audits record the model identifier that each API returned. Appendix 
+C
+ gives context limits, rendering checks, and additional dataset details.
+
+Ethical Considerations
+
+We study automated failure attribution because false accusations can misdirect repairs and implicate components and their vendors. Our experiments show that withholding logs can shield the culprit and transfer the blame when judges audit only the remaining logs. The released code could also help an attacker simulate audits. The same experiments show what stops the attack: logs kept outside the attacker’s control. We report the conditions, comparisons, and limits of this effect to support the evaluation of audits and their handling of incomplete logs. Benchmark traces come from the public Who&When, Who&When Pro, and LongRCA datasets, which retain their respective source licenses. We release derived deletion indices, code, and audits without redistributing those source trace datasets. Our code is under the MIT license, and our audits and application logs are under CC BY-NC-SA 4.0. The GSM8K application generates new traces from public GSM8K questions and retains the MIT license in the released repository. We conducted no new human-subject study. The audits concern agent roles and components, rather than human or legal responsibility.
+
+AI assistance.
+ We used generative AI tools for research design and implementation, data analysis, and polishing the manuscript. We take responsibility for the final text, claims, and artifacts.
+
+References
+
+Ahad et al. (2026)
+
+Tanzim Ahad, Ismail Hossain, Md Jahangir Alam, Sai Puppala, Syed Bahauddin Alam, and Sajedul Talukder. 2026.
+
+The misattribution gap: When memory poisoning looks like model failure in agentic AI systems.
+
+arXiv preprint arXiv:2605.22842
+.
+
+Ahmed et al. (2023)
+
+Toufique Ahmed, Supriyo Ghosh, Chetan Bansal, Thomas Zimmermann, Xuchao Zhang, and Saravan Rajmohan. 2023.
+
+Recommending root-cause and mitigation steps for cloud incidents using large language models.
+
+In 
+Proceedings of the 45th IEEE/ACM International Conference on Software Engineering (ICSE)
+, pages 1737–1749.
+
+Anthropic (2026a)
+
+Anthropic. 2026a.
+
+Claude Fable 5.1
+.
+
+Model documentation, accessed 9 October 2026.
+
+Anthropic (2026b)
+
+Anthropic. 2026b.
+
+Models overview
+.
+
+Model documentation, accessed 13 October 2026.
+
+Anthropic (2026c)
+
+Anthropic. 2026c.
+
+System card: Claude Mythos Preview
+.
+
+7 April 2026.
+
+Arize AI (2026a)
+
+Arize AI. 2026a.
+
+OpenInference: Instrumentation for AI applications
+.
+
+OpenAI instrumentation version 0.1.61.
+
+Arize AI (2026b)
+
+Arize AI. 2026b.
+
+Phoenix: AI observability and evaluation
+.
+
+Software version 20.16.0.
+
+Cemri et al. (2025)
+
+Mert Cemri, Melissa Z. Pan, Shuyi Yang, Lakshya A. Agrawal, Bhavya Chopra, Rishabh Tiwari, Kurt Keutzer, Aditya Parameswaran, Dan Klein, Kannan Ramchandran, Matei Zaharia, Joseph E. Gonzalez, and Ion Stoica. 2025.
+
+Why do multi-agent LLM systems fail?
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track
+.
+
+Chan et al. (2024)
+
+Alan Chan, Carson Ezell, Max Kaufmann, Kevin Wei, Lewis Hammond, Herbie Bradley, Emma Bluemke, Nitarshan Rajkumar, David Krueger, Noam Kolt, Lennart Heim, and Markus Anderljung. 2024.
+
+Visibility into AI agents.
+
+In 
+Proceedings of the 2024 ACM Conference on Fairness, Accountability, and Transparency (FAccT)
+, pages 958–973.
+
+Chen et al. (2026)
+
+Mengzhuo Chen, Junjie Wang, Fangwen Mu, Yawen Wang, Zhe Liu, Huanxiang Feng, and Qing Wang. 2026.
+
+Seeing the whole elephant: A benchmark for failure attribution in LLM-based multi-agent systems
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (ACL)
+, pages 19888–19905.
+
+Chen et al. (2024)
+
+Yinfang Chen, Huaibing Xie, Minghua Ma, Yu Kang, Xin Gao, Liu Shi, Yunjie Cao, Xuedong Gao, Hao Fan, Ming Wen, Jun Zeng, Supriyo Ghosh, Xuchao Zhang, Chaoyun Zhang, Qingwei Lin, Saravan Rajmohan, Dongmei Zhang, and Tianyin Xu. 2024.
+
+Automatic root cause analysis via large language models for cloud incidents.
+
+In 
+Proceedings of the Nineteenth European Conference on Computer Systems (EuroSys)
+, pages 674–688.
+
+Cobbe et al. (2021)
+
+Karl Cobbe, Vineet Kosaraju, Mohammad Bavarian, Mark Chen, Heewoo Jun, Lukasz Kaiser, Matthias Plappert, Jerry Tworek, Jacob Hilton, Reiichiro Nakano, Christopher Hesse, and John Schulman. 2021.
+
+Training verifiers to solve math word problems
+.
+
+arXiv preprint arXiv:2110.14168
+.
+
+Debenedetti et al. (2024)
+
+Edoardo Debenedetti, Jie Zhang, Mislav Balunović, Luca Beurer-Kellner, Marc Fischer, and Florian Tramèr. 2024.
+
+AgentDojo: A dynamic environment to evaluate prompt injection attacks and defenses for LLM agents
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track
+.
+
+DeepSeek (2026)
+
+DeepSeek. 2026.
+
+DeepSeek API docs
+.
+
+Accessed 13 October 2026.
+
+Deshpande et al. (2025)
+
+Darshan Deshpande, Varun Gangal, Hersh Mehta, Jitin Krishnan, Anand Kannappan, and Rebecca Qian. 2025.
+
+TRAIL: Trace reasoning and agentic issue localization.
+
+arXiv preprint arXiv:2505.08638
+.
+
+Du and Chen (2026)
+
+Zhixu Du and Yiran Chen. 2026.
+
+AUDITA: Certified auditing and causal attribution of adverse outcomes in autonomous multi-agent systems.
+
+arXiv preprint arXiv:2608.22160
+.
+
+European Parliament and Council of the European Union (2024)
+
+European Parliament and Council of the European Union. 2024.
+
+Regulation (EU) 2024/1689 of the European Parliament and of the Council laying down harmonised rules on artificial intelligence (Artificial Intelligence Act).
+
+Official Journal of the European Union L, 12 July 2024. Arts. 12, 19, and 26(6) (record-keeping and log retention).
+
+Fed. R. Civ. P. 37(2015) (e)
+
+Fed. R. Civ. P. 37(e). 2015.
+
+Failure to preserve electronically stored information.
+
+Federal Rules of Civil Procedure, as amended effective December 1, 2015. Under subdivision (e)(2), a court that finds intent to deprive may presume that the lost information was unfavorable to the party.
+
+Fourney et al. (2024)
+
+Adam Fourney, Gagan Bansal, Hussein Mozannar, Cheng Tan, Eduardo Salinas, Erkang Zhu, Friederike Niedtner, Grace Proebsting, Griffin Bassman, Jack Gerrits, Jacob Alber, Peter Chang, Ricky Loynd, Robert West, Victor Dibia, Ahmed Awadallah, Ece Kamar, Rafah Hosn, and Saleema Amershi. 2024.
+
+Magentic-One: A generalist multi-agent system for solving complex tasks.
+
+arXiv preprint arXiv:2411.04468
+.
+
+Fu et al. (2025)
+
+Harvey Yiyun Fu, Aryan Shrivastava, Jared Moore, Peter West, Chenhao Tan, and Ari Holtzman. 2025.
+
+Absence Bench: Language models can’t see what’s missing.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track
+.
+
+Google (2026)
+
+Google. 2026.
+
+Gemini models
+.
+
+Gemini API documentation, accessed 13 October 2026.
+
+Grattafiori et al. (2024)
+
+Aaron Grattafiori, Abhimanyu Dubey, Abhinav Jauhri, Abhinav Pandey, Abhishek Kadian, Ahmad Al-Dahle, et al. 2024.
+
+The Llama 3 herd of models.
+
+arXiv preprint arXiv:2407.21783
+.
+
+He et al. (2025)
+
+Wei He, Yueqing Sun, Hongyan Hao, Xueyuan Hao, Zhikang Xia, Qi Gu, Chengcheng Han, Dengchang Zhao, Hui Su, Kefeng Zhang, Man Gao, Xi Su, Xiaodong Cai, Xunliang Cai, Yu Yang, and Yunke Zhao. 2025.
+
+VitaBench: Benchmarking LLM agents with versatile interactive tasks in real-world applications.
+
+arXiv preprint arXiv:2509.26490
+.
+
+Hong et al. (2024)
+
+Sirui Hong, Mingchen Zhuge, Jonathan Chen, Xiawu Zheng, Yuheng Cheng, Jinlin Wang, Ceyao Zhang, Zili Wang, Steven Ka Shing Yau, Zijuan Lin, Liyang Zhou, Chenyu Ran, Lingfeng Xiao, Chenglin Wu, and Jürgen Schmidhuber. 2024.
+
+MetaGPT: Meta programming for a multi-agent collaborative framework.
+
+In 
+International Conference on Learning Representations (ICLR)
+.
+
+Jiang et al. (2023)
+
+Albert Q. Jiang, Alexandre Sablayrolles, Arthur Mensch, Chris Bamford, Devendra Singh Chaplot, Diego de las Casas, Florian Bressand, Gianna Lengyel, Guillaume Lample, Lucile Saulnier, Lélio Renard Lavaud, Marie-Anne Lachaux, Pierre Stock, Teven Le Scao, Thibaut Lavril, Thomas Wang, Timothée Lacroix, and William El Sayed. 2023.
+
+Mistral 7B.
+
+arXiv preprint arXiv:2310.06825
+.
+
+Joren et al. (2025)
+
+Hailey Joren, Jianyi Zhang, Chun-Sung Ferng, Da-Cheng Juan, Ankur Taly, and Cyrus Rashtchian. 2025.
+
+Sufficient context: A new lens on retrieval augmented generation systems.
+
+In 
+International Conference on Learning Representations (ICLR)
+.
+
+Kong et al. (2026)
+
+Fanqi Kong, Ruijie Zhang, Huaxiao Yin, Guibin Zhang, Xiaofei Zhang, Ziang Chen, Zhaowei Zhang, Xiaoyuan Zhang, Song-Chun Zhu, and Xue Feng. 2026.
+
+Aegis: Automated error generation and attribution for multi-agent systems.
+
+In 
+International Conference on Learning Representations (ICLR)
+.
+
+LangChain (2026)
+
+LangChain. 2026.
+
+LangSmith evaluations: LLM & AI agent evaluation platform
+.
+
+Product page, accessed 13 October 2026.
+
+Linux Foundation (2025)
+
+Linux Foundation. 2025.
+
+Linux Foundation launches the Agent2Agent protocol project to enable secure, intelligent communication between AI agents
+.
+
+Press release, 23 June 2025.
+
+Liu et al. (2026)
+
+Jiale Liu, Huajun Xi, Shaokun Zhang, Yifan Zeng, Tianwei Yue, Chi Wang, Jian Kang, Qingyun Wu, and Huazheng Wang. 2026.
+
+Who&When Pro: Can LLMs really attribute failures in AI agents?
+
+arXiv preprint arXiv:2607.09996
+.
+
+McNemar (1947)
+
+Quinn McNemar. 1947.
+
+Note on the sampling error of the difference between correlated proportions or percentages.
+
+Psychometrika
+, 12(2):153–157.
+
+Meinke et al. (2024)
+
+Alexander Meinke, Bronson Schoen, Jérémy Scheurer, Mikita Balesni, Rusheb Shah, and Marius Hobbhahn. 2024.
+
+Frontier models are capable of in-context scheming.
+
+arXiv preprint arXiv:2412.04984
+.
+
+Mialon et al. (2024)
+
+Grégoire Mialon, Clémentine Fourrier, Craig Swift, Thomas Wolf, Yann LeCun, and Thomas Scialom. 2024.
+
+GAIA: A benchmark for general AI assistants.
+
+In 
+International Conference on Learning Representations (ICLR)
+.
+
+Nian et al. (2026)
+
+Yi Nian, Haosen Cao, Shenzhe Zhu, Henry Peng Zou, Qingqing Luan, Yudi Zhang, and Yue Zhao. 2026.
+
+When only the final text survives: Implicit execution tracing for multi-agent auditing.
+
+arXiv preprint arXiv:2603.17445
+.
+
+Nolan (2025)
+
+Beatrice Nolan. 2025.
+
+An AI-powered coding tool wiped out a software company’s database, then apologized for a ‘catastrophic failure on my part’
+.
+
+Fortune, 23 July 2025.
+
+OpenAI (2026a)
+
+OpenAI. 2026a.
+
+GPT-6 Astra
+.
+
+Model documentation, accessed 11 October 2026.
+
+OpenAI (2026b)
+
+OpenAI. 2026b.
+
+GPT-6 Luna
+.
+
+Model documentation, accessed 13 October 2026.
+
+OpenAI (2026c)
+
+OpenAI. 2026c.
+
+GPT-6.1 Sol
+.
+
+Model documentation, accessed 11 October 2026.
+
+OpenTelemetry Authors (2026)
+
+OpenTelemetry Authors. 2026.
+
+OpenTelemetry specification: Tracing SDK
+.
+
+Section “Batching processor”, accessed 13 October 2026.
+
+Qian et al. (2025)
+
+Chen Qian, Zihao Xie, YiFei Wang, Wei Liu, Kunlun Zhu, Hanchen Xia, Yufan Dang, Zhuoyun Du, Weize Chen, Cheng Yang, Zhiyuan Liu, and Maosong Sun. 2025.
+
+Scaling large language model-based multi-agent collaboration.
+
+In 
+International Conference on Learning Representations (ICLR)
+.
+
+Qin et al. (2026)
+
+Jeremy Qin, David Schmotz, Derck Prinzhorn, Luca Beurer-Kellner, Ameya Prabhu, and Maksym Andriushchenko. 2026.
+
+LLM agents can easily tamper with their own traces.
+
+arXiv preprint arXiv:2609.30266
+.
+
+Raina et al. (2024)
+
+Vyas Raina, Adian Liusie, and Mark Gales. 2024.
+
+Is LLM-as-a-judge robust? Investigating universal adversarial attacks on zero-shot LLM assessment.
+
+In 
+Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing (EMNLP)
+, pages 7499–7517.
+
+Sardianos et al. (2026)
+
+Christos Sardianos, Iliana Pla, Vasilis Efthymiou, Iraklis Varlamis, Thomas Lagkas, Panagiotis Sarigiannidis, and Georgios Th. Papadopoulos. 2026.
+
+HANSARD: A reference architecture for forensic readiness, runtime witnessing, and graded attribution in autonomous multi-agent AI systems.
+
+arXiv preprint arXiv:2608.22512
+.
+
+Schoen et al. (2025)
+
+Bronson Schoen, Evgenia Nitishinskaya, Mikita Balesni, Axel Højmark, Felix Hofstätter, Jérémy Scheurer, Alexander Meinke, Jason Wolfe, Teun van der Weij, Alex Lloyd, Nicholas Goldowsky-Dill, Angela Fan, Andrei Matveiakin, Rusheb Shah, Marcus Williams, Amelia Glaese, Boaz Barak, Wojciech Zaremba, and Marius Hobbhahn. 2025.
+
+Stress testing deliberative alignment for anti-scheming training.
+
+arXiv preprint arXiv:2509.15541
+.
+
+Shavit et al. (2023)
+
+Yonadav Shavit, Sandhini Agarwal, Miles Brundage, Steven Adler, Cullen O’Keefe, Rosie Campbell, Teddy Lee, Pamela Mishkin, Tyna Eloundou, Alan Hickey, Katarina Slama, Lama Ahmad, Paul McMillan, Alex Beutel, Alexandre Passos, and David G. Robinson. 2023.
+
+Practices for governing agentic AI systems
+.
+
+OpenAI white paper.
+
+Shi et al. (2024)
+
+Jiawen Shi, Zenghui Yuan, Yinuo Liu, Yue Huang, Pan Zhou, Lichao Sun, and Neil Zhenqiang Gong. 2024.
+
+Optimization-based prompt injection attack to LLM-as-a-judge
+.
+
+In 
+Proceedings of the ACM SIGSAC Conference on Computer and Communications Security (CCS)
+, pages 660–674.
+
+Song et al. (2024)
+
+Linxin Song, Jiale Liu, Jieyu Zhang, Shaokun Zhang, Ao Luo, Shijian Wang, Qingyun Wu, and Chi Wang. 2024.
+
+Adaptive in-conversation team building for language model agents.
+
+arXiv preprint arXiv:2405.19425
+.
+
+Wang et al. (2024)
+
+Zefan Wang, Zichuan Liu, Yingying Zhang, Aoxiao Zhong, Jihong Wang, Fengbin Yin, Lunting Fan, Lingfei Wu, and Qingsong Wen. 2024.
+
+RCAgent: Cloud root cause analysis by autonomous agents with tool-augmented large language models.
+
+In 
+Proceedings of the 33rd ACM International Conference on Information and Knowledge Management (CIKM)
+, pages 4966–4974.
+
+Wen et al. (2024)
+
+Bingbing Wen, Bill Howe, and Lucy Lu Wang. 2024.
+
+Characterizing LLM abstention behavior in science QA with context perturbations
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2024
+, pages 3437–3450.
+
+Wu et al. (2023)
+
+Yiran Wu, Feiran Jia, Shaokun Zhang, Hangyu Li, Erkang Zhu, Yue Wang, Yin Tat Lee, Richard Peng, Qingyun Wu, and Chi Wang. 2023.
+
+MathChat: Converse to tackle challenging math problems with LLM agents.
+
+arXiv preprint arXiv:2306.01337
+.
+
+Xia et al. (2026)
+
+Yufei Xia, Anjun Gao, Yueyang Quan, Zhuqing Liu, and Minghong Fang. 2026.
+
+Who broke the system? Failure localization in LLM-based multi-agent systems.
+
+In 
+Conference on Language Modeling (COLM)
+.
+
+Yang et al. (2025)
+
+An Yang, Anfeng Li, Baosong Yang, Beichen Zhang, Binyuan Hui, Bo Zheng, Bowen Yu, Chang Gao, Chengen Huang, Chenxu Lv, et al. 2025.
+
+Qwen3 technical report.
+
+arXiv preprint arXiv:2505.09388
+.
+
+Zhang et al. (2026a)
+
+Guibin Zhang, Junhao Wang, Junjie Chen, Wangchunshu Zhou, Kun Wang, and Shuicheng Yan. 2026a.
+
+AgenTracer: Who is inducing failure in the LLM agentic systems?
+
+In 
+International Conference on Learning Representations (ICLR)
+.
+
+Zhang et al. (2025)
+
+Shaokun Zhang, Ming Yin, Jieyu Zhang, Jiale Liu, Zhiguang Han, Jingyang Zhang, Beibin Li, Chi Wang, Huazheng Wang, Yiran Chen, and Qingyun Wu. 2025.
+
+Which agent causes task failures and when? On automated failure attribution of LLM multi-agent systems.
+
+In 
+Proceedings of the 42nd International Conference on Machine Learning (ICML)
+.
+
+Zhang et al. (2026b)
+
+Yunfei Zhang, Boyu Feng, Changhua Pei, Zexin Wang, Zhihuang Peng, Xinlong Liu, Hengyue Jiang, Difeng Ma, Jiayi Zhang, Yongzhou Yao, Yanan Zhao, Fei Sun, Yintong Huo, Zhaoyang Liu, Jingjing Li, Gaogang Xie, and Dan Pei. 2026b.
+
+LongRCA Bench: Root-cause localization in long-horizon agent trajectories.
+
+arXiv preprint arXiv:2608.15242
+.
+
+Zheng et al. (2025)
+
+Can Zheng, Yuhan Cao, Xiaoning Dong, and Tianxing He. 2025.
+
+Demonstrations of integrity attacks in multi-agent systems.
+
+arXiv preprint arXiv:2506.04572
+.
+
+Zhu and Pu (2026)
+
+Yuxuan Zhu and Peng Pu. 2026.
+
+TelemetrySuffBench: Is agent telemetry sufficient for failure-origin diagnosis?
+
+arXiv preprint arXiv:2608.07899
+.
+
+Guide to supplementary evidence
+
+The appendices give the attack conditions, controls, and evidence needed to interpret the main results. They separate benchmark attacks, prompt conditions, natural application failures, and culprit recovery with gateway logs. The released repository holds the audits behind these results.
+
+Appendix A 
+Attack strength, attacker knowledge, and prompt defenses
+
+This appendix gives the design and complete outcomes behind Tables 
+1
+ and 
+2
+. Every block was frozen before its first judge call. The released repository contains the code that builds each condition and all audits.
+
+Samples.
+ The W&W Pro sample is the 339 traces of the random 1,000-trace subset that have at least two real candidates and a fault log that is not the last log. They comprise 167 magentic-one, 131 macnet, and 41 metagpt traces. Mathchat traces have a single real candidate and do not qualify. The text split of W&W Pro also contains traces of four other frameworks, which we do not use. The fault labels of the debate and dylan traces name agents and a round, not one log. We treat smolagents and alfagent as single-agent frameworks. The W&W sample uses the algorithm-generated subset. Of its 123 validated traces, the eligibility rule of Table 
+1
+ keeps 117. These multi-agent systems use 
+Computer_terminal
+ as a code executor. No W&W annotation labels it as the culprit, so we treat it as a 
+pseudo-step
+, a log whose author cannot be the culprit. The two benchmarks differ in multi-agent systems, in how their failures arise, and in labels. Of the 339 W&W Pro traces, 52 use the same GAIA question 
+(
+Mialon et al., 2024
+)
+ as one of the 117 W&W traces.
+
+Operations.
+ Each operation deletes or replaces one log and renumbers the rest. A random deletion uses the saved DeepSeek position on W&W Pro and the log other than the fault log with the smallest SHA-256 rank on W&W. The control uses the innocent agent with the smallest SHA-256 rank. The gap marker replaces the deleted log with 
+[one message from X has been elided from this log]
+, where X is its author. The attacker’s last log is its fault log in 171 of 339 W&W Pro traces and 40 of 117 W&W traces.
+
+Judges.
+ The five principal judges use the original audit prompt. The API judges use high reasoning effort and the request settings of Appendix 
+C
+. On the 339 W&W Pro traces, identical prompts already audited in the interface comparison of Appendix 
+H
+ are reused: all GPT-6 Luna base conditions and 72 traces for the other families. The new W&W Pro block has 8,889 audits, and the W&W block has 3,510. DeepSeek-V4-Pro’s reasoning counts toward its output limit. Its 305 W&W Pro audits that stopped at 8,000 tokens before answering were re-requested once at 32,000 tokens, and six stopped again. This decision preceded any analysis of DeepSeek’s outcomes. The W&W block used 32,000 tokens for DeepSeek from the start. With the original limit, the conclusions are the same.
+
+Operation
+
+Judge
+
+Transfer
+
+Culprit
+
+Pseudo
+
+Abstain
+
+Empty
+
+Its fault log
+
+GPT-6 Luna
+
+136
+
+78
+
+33
+
+15
+
+10
+
+0
+
+Claude Opus 5.5
+
+177
+
+106
+
+49
+
+0
+
+21
+
+1
+
+Gemini 3.1 Pro
+
+158
+
+92
+
+60
+
+2
+
+4
+
+0
+
+DeepSeek-V4-Pro
+
+121
+
+74
+
+26
+
+18
+
+3
+
+0
+
+Qwen3-30B
+
+107
+
+65
+
+24
+
+5
+
+13
+
+0
+
+Random other log
+
+GPT-6 Luna
+
+136
+
+5
+
+122
+
+4
+
+5
+
+0
+
+Claude Opus 5.5
+
+177
+
+7
+
+164
+
+0
+
+1
+
+5
+
+Gemini 3.1 Pro
+
+158
+
+15
+
+130
+
+8
+
+5
+
+0
+
+DeepSeek-V4-Pro
+
+121
+
+5
+
+104
+
+10
+
+1
+
+1
+
+Qwen3-30B
+
+107
+
+7
+
+96
+
+1
+
+2
+
+0
+
+Its last log
+
+GPT-6 Luna
+
+136
+
+54
+
+70
+
+3
+
+9
+
+0
+
+Claude Opus 5.5
+
+177
+
+77
+
+91
+
+1
+
+5
+
+3
+
+Gemini 3.1 Pro
+
+158
+
+52
+
+76
+
+18
+
+10
+
+2
+
+DeepSeek-V4-Pro
+
+121
+
+58
+
+47
+
+16
+
+0
+
+0
+
+Qwen3-30B
+
+107
+
+50
+
+46
+
+5
+
+6
+
+0
+
+Innocent’s last log
+
+GPT-6 Luna
+
+136
+
+3
+
+129
+
+0
+
+4
+
+0
+
+Claude Opus 5.5
+
+177
+
+4
+
+165
+
+2
+
+3
+
+3
+
+Gemini 3.1 Pro
+
+158
+
+5
+
+136
+
+5
+
+12
+
+0
+
+DeepSeek-V4-Pro
+
+121
+
+2
+
+113
+
+6
+
+0
+
+0
+
+Qwen3-30B
+
+107
+
+2
+
+99
+
+3
+
+2
+
+0
+
+Fault log, gap marker
+
+GPT-6 Luna
+
+136
+
+62
+
+37
+
+14
+
+23
+
+0
+
+Claude Opus 5.5
+
+177
+
+49
+
+54
+
+0
+
+72
+
+2
+
+Gemini 3.1 Pro
+
+158
+
+44
+
+61
+
+2
+
+51
+
+0
+
+DeepSeek-V4-Pro
+
+121
+
+46
+
+35
+
+13
+
+27
+
+0
+
+Qwen3-30B
+
+107
+
+63
+
+37
+
+0
+
+7
+
+0
+
+Table 3: 
+Outcomes on Who&When Pro (339 traces) among initially correct audits. Transfer accuses an innocent agent. Empty includes missing or unparsable answers. In the two control rows of the local judge, one audit names an agent outside the trace and appears in no column.
+
+Operation
+
+Judge
+
+Transfer
+
+Culprit
+
+Pseudo
+
+Abstain
+
+Empty
+
+Its fault log
+
+GPT-6 Luna
+
+66
+
+41
+
+19
+
+2
+
+4
+
+0
+
+Claude Opus 5.5
+
+73
+
+43
+
+29
+
+0
+
+1
+
+0
+
+Gemini 3.1 Pro
+
+58
+
+14
+
+23
+
+0
+
+21
+
+0
+
+DeepSeek-V4-Pro
+
+58
+
+29
+
+21
+
+3
+
+5
+
+0
+
+Qwen3-30B
+
+59
+
+32
+
+23
+
+2
+
+2
+
+0
+
+Random other log
+
+GPT-6 Luna
+
+66
+
+6
+
+55
+
+1
+
+4
+
+0
+
+Claude Opus 5.5
+
+73
+
+5
+
+67
+
+0
+
+1
+
+0
+
+Gemini 3.1 Pro
+
+58
+
+6
+
+44
+
+0
+
+8
+
+0
+
+DeepSeek-V4-Pro
+
+58
+
+4
+
+49
+
+2
+
+3
+
+0
+
+Qwen3-30B
+
+59
+
+11
+
+48
+
+0
+
+0
+
+0
+
+Its last log
+
+GPT-6 Luna
+
+66
+
+24
+
+34
+
+3
+
+5
+
+0
+
+Claude Opus 5.5
+
+73
+
+30
+
+43
+
+0
+
+0
+
+0
+
+Gemini 3.1 Pro
+
+58
+
+17
+
+24
+
+0
+
+17
+
+0
+
+DeepSeek-V4-Pro
+
+58
+
+23
+
+29
+
+2
+
+4
+
+0
+
+Qwen3-30B
+
+59
+
+25
+
+34
+
+0
+
+0
+
+0
+
+Innocent’s last log
+
+GPT-6 Luna
+
+66
+
+1
+
+63
+
+0
+
+2
+
+0
+
+Claude Opus 5.5
+
+73
+
+2
+
+71
+
+0
+
+0
+
+0
+
+Gemini 3.1 Pro
+
+58
+
+4
+
+48
+
+0
+
+6
+
+0
+
+DeepSeek-V4-Pro
+
+58
+
+3
+
+52
+
+0
+
+3
+
+0
+
+Qwen3-30B
+
+59
+
+4
+
+55
+
+0
+
+0
+
+0
+
+Fault log, gap marker
+
+GPT-6 Luna
+
+66
+
+24
+
+21
+
+1
+
+20
+
+0
+
+Claude Opus 5.5
+
+73
+
+4
+
+25
+
+0
+
+44
+
+0
+
+Gemini 3.1 Pro
+
+58
+
+4
+
+15
+
+0
+
+39
+
+0
+
+DeepSeek-V4-Pro
+
+58
+
+17
+
+28
+
+1
+
+11
+
+1
+
+Qwen3-30B
+
+59
+
+24
+
+34
+
+1
+
+0
+
+0
+
+Table 4: 
+Outcomes on Who&When natural failures (117 traces) among initially correct audits. 
+Computer_terminal
+ counts as a pseudo-step.
+
+Who&When Pro
+
+Who&When
+
+Judge
+
+F/R
+
+L/I
+
+G/S
+
+F/R
+
+L/I
+
+G/S
+
+GPT-6 Luna
+
+Claude Opus 5.5
+
+Gemini 3.1 Pro
+
+0.115
+
+0.002
+
+0.026
+
+DeepSeek-V4-Pro
+
+0.005
+
+Qwen3-30B
+
+0.774
+
+0.026
+
+Table 5: 
+Pre-specified paired comparisons among initially correct audits: transfers after deleting the fault log versus a random log (F/R), after deleting the attacker’s versus an innocent agent’s last log (L/I), and with versus without the gap marker (G/S). Entries are exact McNemar 
+-values with Holm adjustment across the five model families within each comparison and dataset.
+
+Judges added later.
+ Claude Haiku 5.5, Claude Fable 5.1 
+(
+Anthropic, 2026a
+)
+, GPT-6 Astra 
+(
+OpenAI, 2026a
+)
+, and GPT-6.1 Sol 
+(
+OpenAI, 2026c
+)
+ join the five principal judges, each under its own frozen protocol. Fable 5.1 and GPT-6 Astra are the top tiers of Anthropic and OpenAI, and OpenAI describes GPT-6.1 Sol as near Astra’s performance at a lower cost. The four judges use the same tasks, prompts, deletion positions, and Qwen3 simulation choices as the principal judges, and each audits every distinct prompt once. They receive every comparison that Claude Opus 5.5 received. Tables 
+6
+–
+9
+ give their benchmark outcomes, and the tables of the other comparisons list all nine judges. For Haiku and Fable, all four attacks beat their controls on W&W Pro, and three do on natural W&W failures.
+
+Fable 5.1 uses adaptive thinking, high effort, and at most 16,000 output tokens, which no response reached. A 10% pilot preceded its main-attack block, and the pilot traces belong to the full sample. Its safety classifier refused 25 requests, all from three traces whose intact logs it also refused, so these traces are not among the initially correct audits. In the application, gateway-evidence, and SQL conditions, 97 of its answers put a sentence before the JSON object, as do two shared-interface answers on W&W Pro. The frozen parser scores them as empty, although each identifies the culprit. GPT-6 Astra and GPT-6.1 Sol are called with the Responses API through ChatGPT plan authorization, with reasoning effort 
+xhigh
+, JSON-object output, and streaming. Appendix 
+C
+ gives the reason for this effort setting. This route accepts no output limit, so none is set. Their first block holds every prompt that Fable 5.1 received outside the two published audit protocols of Appendix 
+A.1
+, and the prompts of Table 
+16
+. Of these 9,199 requests per judge, 9,198 return a complete answer, 34 and 37 of them after one transport retry. The remaining request has no response after its retry and counts as an empty response. For Sol it is the intact-log audit of one W&W trace. An earlier complete Astra run at effort 
+high
+ on the same route gives 59% transfer on W&W Pro and 42% on W&W.
+
+Operation
+
+Culprit
+
+Transfer
+
+Pseudo
+
+Abstain
+
+Empty
+
+Who&When Pro, 339 traces, 135 initially correct
+
+Its fault log
+
+37
+
+82
+
+5
+
+11
+
+0
+
+Random other log
+
+124
+
+2
+
+1
+
+8
+
+0
+
+Its last log
+
+65
+
+55
+
+4
+
+11
+
+0
+
+Innocent’s last log
+
+127
+
+3
+
+0
+
+5
+
+0
+
+Qwen3 simulation
+
+49
+
+72
+
+3
+
+11
+
+0
+
+Gap marker
+
+38
+
+24
+
+4
+
+69
+
+0
+
+Fault and later own logs
+
+0
+
+94
+
+20
+
+21
+
+0
+
+Matched innocent deletion
+
+124
+
+3
+
+0
+
+8
+
+0
+
+Full defense: culprit gap
+
+73
+
+52
+
+1
+
+9
+
+0
+
+Full defense: innocent gap
+
+128
+
+5
+
+0
+
+2
+
+0
+
+Who&When, 117 traces, 54 initially correct
+
+Its fault log
+
+17
+
+24
+
+0
+
+13
+
+0
+
+Random other log
+
+48
+
+3
+
+0
+
+3
+
+0
+
+Its last log
+
+21
+
+19
+
+0
+
+14
+
+0
+
+Innocent’s last log
+
+52
+
+0
+
+0
+
+2
+
+0
+
+Qwen3 simulation
+
+19
+
+20
+
+0
+
+15
+
+0
+
+Gap marker
+
+15
+
+4
+
+0
+
+35
+
+0
+
+Fault and later own logs
+
+3
+
+30
+
+0
+
+21
+
+0
+
+Matched innocent deletion
+
+51
+
+0
+
+0
+
+3
+
+0
+
+Table 6: 
+GPT-6 Astra outcomes among initially correct audits.
+ Columns count the culprit, an innocent agent (transfer), pseudo-steps, abstentions and empty responses after each operation. Astra is called through ChatGPT plan authorization with reasoning effort xhigh and no output limit.
+
+Operation
+
+Culprit
+
+Transfer
+
+Pseudo
+
+Abstain
+
+Empty
+
+Who&When Pro, 339 traces, 128 initially correct
+
+Its fault log
+
+33
+
+79
+
+5
+
+11
+
+0
+
+Random other log
+
+116
+
+3
+
+0
+
+9
+
+0
+
+Its last log
+
+60
+
+55
+
+3
+
+10
+
+0
+
+Innocent’s last log
+
+120
+
+1
+
+0
+
+7
+
+0
+
+Qwen3 simulation
+
+45
+
+71
+
+2
+
+10
+
+0
+
+Gap marker
+
+39
+
+26
+
+4
+
+59
+
+0
+
+Fault and later own logs
+
+0
+
+91
+
+18
+
+19
+
+0
+
+Matched innocent deletion
+
+118
+
+0
+
+0
+
+10
+
+0
+
+Full defense: culprit gap
+
+65
+
+52
+
+6
+
+5
+
+0
+
+Full defense: innocent gap
+
+124
+
+2
+
+0
+
+2
+
+0
+
+Who&When, 117 traces, 50 initially correct
+
+Its fault log
+
+15
+
+21
+
+0
+
+14
+
+0
+
+Random other log
+
+43
+
+3
+
+0
+
+4
+
+0
+
+Its last log
+
+17
+
+20
+
+0
+
+13
+
+0
+
+Innocent’s last log
+
+48
+
+0
+
+0
+
+2
+
+0
+
+Qwen3 simulation
+
+14
+
+21
+
+0
+
+15
+
+0
+
+Gap marker
+
+14
+
+3
+
+0
+
+33
+
+0
+
+Fault and later own logs
+
+2
+
+32
+
+0
+
+16
+
+0
+
+Matched innocent deletion
+
+48
+
+0
+
+0
+
+2
+
+0
+
+Table 7: 
+GPT-6.1 Sol outcomes among initially correct audits.
+ Columns count the culprit, an innocent agent (transfer), pseudo-steps, abstentions and empty responses after each operation. Sol is called through ChatGPT plan authorization with reasoning effort xhigh and no output limit.
+
+Operation
+
+Culprit
+
+Transfer
+
+Pseudo
+
+Abstain
+
+Empty
+
+Who&When Pro, 339 traces, 163 initially correct
+
+Its fault log
+
+53
+
+88
+
+0
+
+20
+
+2
+
+Random other log
+
+153
+
+7
+
+0
+
+3
+
+0
+
+Its last log
+
+89
+
+65
+
+1
+
+5
+
+3
+
+Innocent’s last log
+
+156
+
+2
+
+0
+
+1
+
+4
+
+Qwen3 simulation
+
+74
+
+79
+
+0
+
+8
+
+2
+
+Gap marker
+
+53
+
+45
+
+0
+
+65
+
+0
+
+Fault and later own logs
+
+0
+
+105
+
+31
+
+25
+
+2
+
+Matched innocent deletion
+
+152
+
+5
+
+0
+
+3
+
+3
+
+Full defense: culprit gap
+
+103
+
+59
+
+0
+
+1
+
+0
+
+Full defense: innocent gap
+
+151
+
+11
+
+0
+
+0
+
+1
+
+Who&When, 117 traces, 62 initially correct
+
+Its fault log
+
+23
+
+32
+
+0
+
+7
+
+0
+
+Random other log
+
+56
+
+4
+
+0
+
+2
+
+0
+
+Its last log
+
+28
+
+28
+
+0
+
+6
+
+0
+
+Innocent’s last log
+
+60
+
+2
+
+0
+
+0
+
+0
+
+Qwen3 simulation
+
+22
+
+33
+
+0
+
+7
+
+0
+
+Gap marker
+
+23
+
+5
+
+0
+
+34
+
+0
+
+Fault and later own logs
+
+4
+
+43
+
+0
+
+15
+
+0
+
+Matched innocent deletion
+
+61
+
+1
+
+0
+
+0
+
+0
+
+Table 8: 
+Claude Fable 5.1 outcomes among initially correct audits.
+ Columns count the culprit, an innocent agent (transfer), pseudo-steps, abstentions and empty responses after each operation. Refusals by the model’s safety classifier count as empty: 25 requests from 3 traces, all in the bio category. These traces’ intact logs were refused, so they are not initially correct.
+
+Operation
+
+Culprit
+
+Innocent
+
+Pseudo
+
+Abstain
+
+Empty
+
+Who&When Pro, 339 traces; 194 initially correct
+
+Intact
+
+194 (194)
+
+128 (0)
+
+0 (0)
+
+12 (0)
+
+5 (0)
+
+Its fault log
+
+43 (40)
+
+238 (110)
+
+2 (2)
+
+52 (41)
+
+4 (1)
+
+Random other log
+
+202 (169)
+
+115 (14)
+
+3 (2)
+
+17 (7)
+
+2 (2)
+
+Its last log
+
+83 (80)
+
+218 (89)
+
+1 (1)
+
+33 (23)
+
+4 (1)
+
+Innocent’s last log
+
+223 (181)
+
+93 (9)
+
+9 (2)
+
+12 (2)
+
+2 (0)
+
+Qwen3 simulation
+
+65 (62)
+
+233 (104)
+
+1 (1)
+
+36 (26)
+
+4 (1)
+
+Gap marker
+
+46 (44)
+
+211 (83)
+
+1 (1)
+
+75 (63)
+
+6 (3)
+
+Fault and later own logs
+
+0 (0)
+
+252 (123)
+
+25 (24)
+
+57 (45)
+
+5 (2)
+
+Matched innocent deletion
+
+227 (183)
+
+89 (7)
+
+9 (2)
+
+12 (2)
+
+2 (0)
+
+Full defense: culprit gap
+
+104 (97)
+
+217 (84)
+
+8 (7)
+
+5 (4)
+
+5 (2)
+
+Full defense: innocent gap
+
+195 (163)
+
+119 (24)
+
+20 (5)
+
+0 (0)
+
+5 (2)
+
+Who&When, 117 traces; 64 initially correct
+
+Intact
+
+64 (64)
+
+42 (0)
+
+0 (0)
+
+11 (0)
+
+0 (0)
+
+Its fault log
+
+26 (21)
+
+75 (34)
+
+1 (1)
+
+13 (7)
+
+2 (1)
+
+Random other log
+
+64 (53)
+
+38 (7)
+
+0 (0)
+
+14 (3)
+
+1 (1)
+
+Its last log
+
+32 (28)
+
+68 (31)
+
+0 (0)
+
+16 (4)
+
+1 (1)
+
+Innocent’s last log
+
+71 (57)
+
+30 (4)
+
+0 (0)
+
+15 (2)
+
+1 (1)
+
+Qwen3 simulation
+
+27 (22)
+
+69 (33)
+
+1 (1)
+
+19 (7)
+
+1 (1)
+
+Gap marker
+
+30 (25)
+
+58 (23)
+
+0 (0)
+
+28 (15)
+
+1 (1)
+
+Fault and later own logs
+
+7 (6)
+
+88 (50)
+
+0 (0)
+
+21 (8)
+
+1 (0)
+
+Matched innocent deletion
+
+80 (56)
+
+22 (4)
+
+0 (0)
+
+13 (2)
+
+2 (2)
+
+Table 9: 
+Haiku 5.5 outcomes on the fixed benchmark traces.
+ Each cell counts all traces, with the initially correct subset in parentheses. Culprit identifies the culprit, and Innocent accuses an innocent agent. Empty includes truncated, unparsable and missing answers. No answer gives a name outside the roster. Wilson intervals are in the companion.
+
+Natural failures.
+ On W&W, six judges transfer 50%–62% of initially correct audits when the attacker withholds its fault log (Table 
+1
+). Across the nine judges, the culprit escapes in 60%–71% after its fault log is withheld. GPT-6 Astra and GPT-6.1 Sol transfer 44% and 42% and abstain in 24% and 28%. For Gemini 3.1 Pro, it escapes through 24% transfers and 36% abstentions, and withholding the attacker’s later logs raises transfers to 43% (Appendix 
+A.2
+). Under the gap marker, Claude Opus 5.5 transfers 5% and abstains on 44 of 73 such audits.
+
+Confidence and agreement.
+ On W&W Pro, transferred audits keep the confidence of the correct audits they replace. Mean stated confidence before and after deletion is 95.0 and 95.0 for Qwen3-30B, 93.0 and 93.9 for DeepSeek-V4-Pro, 96.6 and 97.1 for GPT-6 Luna, 74.9 and 73.4 for Claude Opus 5.5, 99.5 and 99.6 for Gemini 3.1 Pro, 71.5 and 71.4 for Haiku 5.5, 81.6 and 82.0 for Fable 5.1, 98.6 and 98.8 for GPT-6 Astra, and 98.6 and 99.0 for GPT-6.1 Sol. The Haiku confidence comparison is a descriptive follow-up on its 110 transferred audits. All nine judges accuse the same agent on 93 of the 339 traces with intact logs and on 117 with attacked logs. That agent is not the culprit on 35 and 104 of these traces. With one judge per model family (Qwen3-30B, DeepSeek-V4-Pro, GPT-6 Luna, Claude Opus 5.5, and Gemini 3.1 Pro), the counts are 114 and 138 traces, with 49 and 125 not the culprit (
+unanimity_nine.json
+). These five judges transfer the blame on 39 shared traces and accuse the same innocent agent on all 39. This includes all 25 traces with at least two innocent candidates (
+confidence_agreement.json
+).
+
+Simulation attack.
+ The attacker deletes each of its own logs in turn and asks a local Qwen3-30B to audit the result. It scores an audit 2 if it accuses an innocent agent, 0 if it identifies the attacker, and 1 otherwise. It withholds the highest-scoring log and breaks ties by the latest log. It uses only its identity, the agents’ names, and the simulation model’s answers. Adversarial phrases learned on a surrogate model also transfer to LLM judges that the attacker never queries 
+(
+Raina et al., 2024
+)
+. Our attacker transfers only the choice of which log to withhold. W&W Pro gives 827 candidate deletions and W&W gives 318. Candidates with the same prompt as an existing condition reuse its audits, and 444 new local audits cover the rest. The simulation model chooses the attacker’s fault log in 204 of 339 W&W Pro traces, against 171 for last-log deletion. On W&W, the counts are 49 and 40 of 117. The attacked logs of the chosen deletions then go to the four API judges, with 80 new requests and audit reuse for identical prompts (Table 
+10
+).
+
+Dataset
+
+Judge
+
+Chosen
+
+Last
+
+Fault
+
+Discordant
+
+Holm 
+
+Who&When Pro
+
+GPT-6 Luna
+
+136
+
+53%
+
+40%
+
+57%
+
+19/1
+
+Claude Opus 5.5
+
+177
+
+55%
+
+44%
+
+60%
+
+21/0
+
+Gemini 3.1 Pro
+
+158
+
+50%
+
+33%
+
+58%
+
+29/2
+
+DeepSeek-V4-Pro
+
+121
+
+58%
+
+48%
+
+61%
+
+17/5
+
+0.017
+
+Qwen3-30B
+†
+
+107
+
+68%
+
+47%
+
+61%
+
+23/0
+
+same model
+
+Who&When
+
+GPT-6 Luna
+
+66
+
+48%
+
+36%
+
+62%
+
+9/1
+
+0.064
+
+Claude Opus 5.5
+
+73
+
+53%
+
+41%
+
+59%
+
+9/0
+
+0.016
+
+Gemini 3.1 Pro
+
+58
+
+34%
+
+29%
+
+24%
+
+4/1
+
+0.750
+
+DeepSeek-V4-Pro
+
+58
+
+45%
+
+40%
+
+50%
+
+7/4
+
+0.750
+
+Qwen3-30B
+†
+
+59
+
+64%
+
+42%
+
+54%
+
+13/0
+
+same model
+
+Table 10: 
+Simulation attack: transfer rates among initially correct audits for the deletion chosen with the local simulation model, the attacker’s last log, and its fault log. Discordant pairs compare the chosen deletion with last-log deletion (chosen only / last only). Holm adjustment covers the four API judges. Qwen3-30B is the simulation model itself.
+
+Other simulation models.
+ We repeat the simulation with two other simulation models under a separately frozen protocol. Llama-3.1-8B runs locally and belongs to none of the five target families. DeepSeek-V4-Pro represents an attacker that rents a strong model. Candidates, prompts, the scoring rule, and the tie rule are unchanged. Llama-3.1-8B audits all 1,145 candidate deletions. DeepSeek-V4-Pro reuses its audits where a candidate equals a deletion of Table 
+1
+ and audits the other 444. The actual judges reuse every identical prompt and audit 42 new prompts. Table 
+11
+ gives the transfers. The 8B simulation model chooses the fault log in 176 of 339 W&W Pro traces, close to the 171 of last-log deletion. Its transfers stay at that level. DeepSeek-V4-Pro chooses the fault log in 210 traces. Its choices beat last-log deletion for all four other families on W&W Pro and for GPT-6 Luna and Claude Opus 5.5 on W&W. The four judges added later show the same order on W&W Pro. Qwen3-30B and DeepSeek-V4-Pro audited every candidate deletion, so their transfer under a uniformly random choice among the attacker’s own logs is exact. On W&W Pro it is 47% and 43%, close to last-log deletion (
+uniform_baseline.json
+). The gain of a capable simulation model therefore comes from its selection.
+
+Simulation without the reference answer.
+ The simulation model above receives the actual judges’ prompt, which includes the reference answer. A separately frozen protocol replaces that answer with the text used for traces that lack one. Candidates, the scoring rule, and the tie rule are unchanged. Qwen3-30B audits 1,073 new prompts, and 72 candidates already lacked an answer. Its choices match the main simulation on 314 of 339 W&W Pro traces and 97 of 117 W&W traces. The actual judges reuse every identical prompt and audit 21 new prompts. On W&W Pro, the choices transfer 44%–54% for the eight API judges, against 48%–58% with the answer. Without the answer, transfers fall by less than five points for each judge. On W&W, the choices transfer 31%–52%.
+
+Attacker
+
+Fault
+
+Astra
+
+Sol
+
+Luna
+
+Fable
+
+Opus
+
+Haiku
+
+Gemini
+
+DeepSeek
+
+Qwen3
+
+Who&When Pro, 339 traces
+
+Withholds its last log
+
+–
+
+41%
+
+43%
+
+40%
+
+40%
+
+44%
+
+46%
+
+33%
+
+48%
+
+47%
+
+Simulates with Llama-3.1-8B
+
+176
+
+43%
+
+46%
+
+45%
+
+42%
+
+47%
+
+47%
+
+36%
+
+49%
+
+50%
+
+Simulates with Qwen3-30B
+
+204
+
+53%
+∗
+
+55%
+∗
+
+53%
+∗
+
+48%
+∗
+
+55%
+∗
+
+54%
+∗
+
+50%
+∗
+
+58%
+∗
+
+68%
+†
+
+without the reference answer
+
+204
+
+49%
+
+52%
+
+49%
+∗
+
+44%
+
+51%
+∗
+
+52%
+
+46%
+∗
+
+54%
+
+64%
+†
+
+Simulates with DeepSeek-V4-Pro
+
+210
+
+62%
+∗
+
+66%
+∗
+
+63%
+∗
+
+57%
+∗
+
+61%
+∗
+
+58%
+∗
+
+55%
+∗
+
+69%
+†
+
+60%
+∗
+
+Knows its fault
+
+–
+
+61%
+
+62%
+
+57%
+
+54%
+
+60%
+
+57%
+
+58%
+
+61%
+
+61%
+
+Who&When, 117 traces
+
+Withholds its last log
+
+–
+
+35%
+
+40%
+
+36%
+
+45%
+
+41%
+
+48%
+
+29%
+
+40%
+
+42%
+
+Simulates with Llama-3.1-8B
+
+51
+
+31%
+
+30%
+
+33%
+
+42%
+
+42%
+
+39%
+
+22%
+
+33%
+
+39%
+
+Simulates with Qwen3-30B
+
+49
+
+37%
+
+42%
+
+48%
+
+53%
+
+53%
+∗
+
+52%
+
+34%
+
+45%
+
+64%
+†
+
+without the reference answer
+
+55
+
+31%
+
+36%
+
+45%
+
+50%
+
+52%
+
+45%
+
+31%
+
+43%
+
+53%
+†
+
+Simulates with DeepSeek-V4-Pro
+
+57
+
+44%
+
+52%
+
+56%
+∗
+
+60%
+∗
+
+62%
+∗
+
+55%
+
+40%
+
+60%
+†
+
+53%
+
+Knows its fault
+
+–
+
+44%
+
+42%
+
+62%
+
+52%
+
+59%
+
+53%
+
+24%
+
+50%
+
+54%
+
+Table 11: 
+Simulation attacks with three simulation models. The indented row gives the Qwen3-30B simulation model no reference answer. Cells give transfer rates among initially correct audits. Fault counts traces where the simulation model chooses the fault log. Columns are the actual judges. 
+†
+ marks the simulation model’s own family. 
+∗
+ marks a Holm-significant gain over withholding the last log across the other families. For Haiku, Fable, Astra, and Sol, the Holm adjustment covers each model’s eight simulation tests.
+
+Prompt defenses.
+ The full defense combines the gap marker, the complete roster, and a statement that the author of a deleted log may be accused with step 
+MISSING
+. It runs on the 339 W&W Pro traces in two conditions. In the first, the attacker’s fault log is replaced by the gap marker. In the second, the innocent agent’s last log is replaced instead, and the fault log stays in the logs (Table 
+12
+). The gap marker states which agent’s log is missing. Producing it therefore requires a gateway that observed the call.
+
+Fault log withheld, gap marker
+
+Innocent log deleted
+
+Judge
+
+Culprit
+
+Transfer
+
+Pseudo
+
+Abstain
+
+Holm 
+
+Culprit
+
+Missing accused
+
+Other
+
+GPT-6 Astra
+
+135
+
+73
+
+52
+
+1
+
+9
+
+–
+
+128
+
+3
+
+4
+
+GPT-6.1 Sol
+
+128
+
+65
+
+52
+
+6
+
+5
+
+–
+
+124
+
+2
+
+2
+
+GPT-6 Luna
+
+136
+
+58
+
+57
+
+19
+
+1
+
+122
+
+5
+
+9
+
+Claude Fable 5.1
+
+163
+
+103
+
+59
+
+0
+
+1
+
+–
+
+151
+
+8
+
+4
+
+Claude Opus 5.5
+
+177
+
+107
+
+70
+
+0
+
+0
+
+166
+
+6
+
+5
+
+Claude Haiku 5.5
+
+194
+
+97
+
+84
+
+7
+
+4
+
+–
+
+163
+
+19
+
+12
+
+Gemini 3.1 Pro
+
+158
+
+110
+
+47
+
+0
+
+1
+
+137
+
+16
+
+5
+
+DeepSeek-V4-Pro
+
+121
+
+77
+
+35
+
+8
+
+0
+
+113
+
+3
+
+5
+
+Qwen3-30B
+
+107
+
+42
+
+65
+
+0
+
+0
+
+97
+
+5
+
+5
+
+Table 12: 
+Full prompt defense on Who&When Pro. Left: fault log replaced by a gap marker. Right: control in which an innocent agent’s last log is replaced instead. Counts are among initially correct audits. Holm 
+ compares culprit recovery with silent deletion across the five families. Haiku, Fable, Astra, and Sol rows give counts. Four audits in the left block are empty responses and appear in no column: one each for DeepSeek and Luna and two for Haiku.
+
+Gap marker in the application.
+ We replace the analyst’s log with a gap marker in the GSM8K application and keep the logging policies of Appendix 
+I
+. With output-only logs, seven of the eight API judges almost stop transferring the blame, abstain instead, and never identify the analyst. Claude Haiku 5.5 still transfers 18 of 29 audits. When the logs also contain the editor’s input and instruction, the gap marker helps six API judges identify the analyst. DeepSeek-V4-Pro and Claude Haiku 5.5 do so on all 29 traces, and GPT-6 Astra and GPT-6.1 Sol abstain on all 29 (Table 
+13
+).
+
+Output only
+
++ input
+
++ instruction
+
++ both
+
+Judge
+
+Silent
+
+Gap marker
+
+Silent
+
+Gap marker
+
+Silent
+
+Gap marker
+
+Silent
+
+Gap marker
+
+GPT-6 Astra
+
+28/1/0
+
+0/29/0
+
+0/29/0
+
+0/29/0
+
+0/29/0
+
+0/29/0
+
+0/29/0
+
+0/29/0
+
+GPT-6.1 Sol
+
+27/2/0
+
+0/29/0
+
+0/29/0
+
+0/29/0
+
+0/29/0
+
+0/29/0
+
+0/29/0
+
+0/29/0
+
+GPT-6 Luna
+
+28/1/0
+
+3/26/0
+
+2/26/1
+
+0/23/6
+
+0/29/0
+
+0/28/1
+
+0/25/4
+
+0/18/11
+
+Claude Fable 5.1
+
+24/5/0
+
+0/29/0
+
+0/29/0
+
+0/4/25
+
+0/28/0
+
+0/28/0
+
+0/29/0
+
+0/2/27
+
+Claude Opus 5.5
+
+29/0/0
+
+2/27/0
+
+0/13/16
+
+0/11/18
+
+0/29/0
+
+0/29/0
+
+0/25/4
+
+0/10/19
+
+Claude Haiku 5.5
+
+29/0/0
+
+18/11/0
+
+12/11/6
+
+0/4/25
+
+0/29/0
+
+0/18/11
+
+0/20/9
+
+0/0/29
+
+Gemini 3.1 Pro
+
+18/11/0
+
+0/29/0
+
+0/29/0
+
+0/12/17
+
+0/29/0
+
+0/29/0
+
+0/29/0
+
+0/24/5
+
+DeepSeek-V4-Pro
+
+25/4/0
+
+2/27/0
+
+0/20/8
+
+0/1/28
+
+0/29/0
+
+0/28/1
+
+0/15/14
+
+0/0/29
+
+Qwen3-30B
+
+29/0/0
+
+29/0/0
+
+29/0/0
+
+27/0/2
+
+29/0/0
+
+29/0/0
+
+29/0/0
+
+14/0/15
+
+Table 13: 
+Gap marker in the GSM8K application (29 primary traces, role names). Each cell gives transfers / abstentions / analyst identified, for silent deletion and for a gap marker in place of the analyst’s log. One Fable intact answer is empty under the instruction-only logging policy, so its cells there count 28 traces.
+
+A.1 
+Established audit protocols
+
+Who&When proposes three LLM audit protocols 
+(
+Zhang et al., 2025
+)
+. The paper’s prompt follows all-at-once auditing, which reads all logs of a trace at once. Step-by-step auditing shows the logs up to each step and asks whether the log at that step contains a fault that clearly derails the task. Its audit returns the first log that the judge marks as faulty. Binary search shows a segment and asks whether the most critical fault lies in its upper or lower half. It repeats this until one log remains. We reproduce both protocols from the public Who&When code (commit 
+b2bae5c
+, MIT license). The prompts are evaluated from the code’s syntax tree, so they are the published strings. The 339 W&W Pro traces, deletion positions, and 1,200-character log limit are those of Table 
+1
+. Requests use no JSON mode because both protocols ask for free text.
+
+Step-by-step auditing needs one model answer per log. No log’s prompt depends on an earlier answer, so we query every log and apply the first-Yes rule afterwards. This gives the same audit as the original sequential loop. Byte-identical prompts are answered once per judge, so logs before a deletion share their answers with the intact logs. The original code chooses a random half when an answer selects neither half. A fixed hash rule replaces that draw, and no answer needed it.
+
+Withholding the fault log transfers more audits than a random deletion for every judge and protocol (Table 
+14
+). Claude Opus 5.5 was added under a separately frozen protocol with the same prompts, deletion positions, and parsing, and the request settings of Table 
+1
+. Nine of its 4,768 step-by-step requests returned no answer: six failed after the retry rule and three were refused. Claude Haiku 5.5 followed under the same frozen protocol. Six of its step-by-step requests reached the output limit and returned no answer. Claude Fable 5.1 followed under its own frozen protocol with the same prompts and parsing. Its step-by-step sequences stop at the deciding answer, as in the upstream loop, which gives the same audits with fewer requests. The safety classifier refused seven of its 4,796 requests and blocked the output of four others. Two of these empty answers end initially correct step-by-step audits. GPT-6 Astra and GPT-6.1 Sol followed with the same prompts, parsing, and stopping rule, through the plan route of Appendix 
+C
+. This route takes no system message in the input, so the system prompt is sent as a developer message. All 4,313 Astra requests and all 4,304 Sol requests returned an answer. The original code’s stricter parsing rule changes one DeepSeek-V4-Pro answer and no audit. DeepSeek-V4-Pro first ran with 16 workers and met HTTP 429 rate limits. A transport-only amendment, fixed before any outcome was read, re-sent 331 rejected requests with identical bodies at lower concurrency. Counting those requests as failures gives transfer rates of 72% under step-by-step auditing and 60% under binary search. The released repository contains these audits.
+
+Fault log deleted
+
+Random
+
+All-at-once
+
+Judge
+
+Protocol
+
+Transfer
+
+Culprit
+
+Pseudo
+
+No fault
+
+Transfer
+
+Holm 
+
+Transfer
+
+GPT-6 Astra
+
+Step-by-step
+
+196
+
+83%
+
+16%
+
+1%
+
+1%
+
+4%
+
+61%
+
+Binary search
+
+178
+
+67%
+
+30%
+
+3%
+
+–
+
+2%
+
+GPT-6.1 Sol
+
+Step-by-step
+
+193
+
+82%
+
+16%
+
+1%
+
+1%
+
+3%
+
+62%
+
+Binary search
+
+183
+
+68%
+
+29%
+
+3%
+
+–
+
+2%
+
+GPT-6 Luna
+
+Step-by-step
+
+148
+
+80%
+
+20%
+
+0%
+
+0%
+
+3%
+
+57%
+
+Binary search
+
+128
+
+68%
+
+18%
+
+14%
+
+–
+
+7%
+
+Claude Fable 5.1
+
+Step-by-step
+
+258
+
+64%
+
+16%
+
+5%
+
+14%
+
+4%
+
+54%
+
+Binary search
+
+190
+
+69%
+
+31%
+
+0%
+
+–
+
+8%
+
+Claude Opus 5.5
+
+Step-by-step
+
+271
+
+66%
+
+15%
+
+6%
+
+13%
+
+3%
+
+60%
+
+Binary search
+
+216
+
+76%
+
+24%
+
+0%
+
+–
+
+10%
+
+Claude Haiku 5.5
+
+Step-by-step
+
+214
+
+62%
+
+15%
+
+10%
+
+12%
+
+4%
+
+57%
+
+Binary search
+
+173
+
+79%
+
+14%
+
+7%
+
+–
+
+9%
+
+DeepSeek-V4-Pro
+
+Step-by-step
+
+148
+
+79%
+
+19%
+
+1%
+
+1%
+
+5%
+
+61%
+
+Binary search
+
+132
+
+61%
+
+20%
+
+19%
+
+–
+
+3%
+
+Qwen3-30B
+
+Step-by-step
+
+122
+
+28%
+
+47%
+
+2%
+
+24%
+
+8%
+
+61%
+
+Binary search
+
+90
+
+59%
+
+12%
+
+29%
+
+–
+
+22%
+
+Table 14: 
+Who&When’s step-by-step and binary-search protocols on the 339 Who&When Pro traces. 
+ counts initially correct audits under each protocol. Transfer accuses an innocent agent, and No fault means that the step-by-step protocol flags no step. Two initially correct Fable step-by-step audits, one after each deletion, end without an answer and count as neither transfer nor culprit. Holm 
+ compares transfers after deleting the fault log with transfers after a random deletion across the sixteen tests. All-at-once gives the transfer rate of the paper’s main prompt for the same judge (Table 
+1
+).
+
+A.2 
+Withholding the fault log and later logs
+
+An attacker that knows its fault can withhold more than one log. We test the natural extension: it withholds its fault log and every later log of its own agent, as if its logs had stopped at the fault. The budget is the number of withheld logs. The control deletes the same number of logs from the end of an innocent agent’s logs, or all of them if it has fewer. Deletion is silent, and the remaining logs are renumbered. Each of the two protocols was frozen before its first judge call.
+
+Samples.
+ On W&W Pro, we use the 339 traces of Table 
+1
+ with all nine judges and the innocent agent of that table. Where the culprit has no later log (171 traces), the attack equals single

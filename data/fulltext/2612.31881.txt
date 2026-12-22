@@ -1,0 +1,3804 @@
+Watch this Space: Benchmarking Security Tools for AI Model Integration
+https://arxiv.org/abs/2612.31881
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Watch this Space: Benchmarking Security Tools for AI Model Integration
+
+CCS: 
+Security and privacy Software security engineering
+CCS: 
+Security and privacy Vulnerability scanners
+CCS: 
+Software and its engineering Software libraries and repositories
+CCS: 
+Software and its engineering Software testing and debugging
+
+Xiang Guo
+
+Affiliation: 
+Victoria University of Wellington
+, 
+Wellington
+, 
+New Zealand
+
+email: 
+xiang.guo@vuw.ac.nz
+
+, 
+
+Timothée Riom
+
+Affiliation: 
+Victoria University of Wellington
+, 
+Wellington
+, 
+New Zealand
+
+email: 
+timothee.riom@vuw.ac.nz
+
+, 
+
+Shawn Rasheed
+
+Affiliation: 
+Victoria University of Wellington
+, 
+Wellington
+, 
+New Zealand
+
+email: 
+shawn.rasheed@vuw.ac.nz
+
+, 
+
+Elliott Wen
+
+Affiliation: 
+University of Auckland
+, 
+Auckland
+, 
+New Zealand
+
+email: 
+elliott.wen@auckland.ac.nz
+
+, 
+
+Heitor Murilo Gomes
+
+Affiliation: 
+Victoria University of Wellington
+, 
+Wellington
+, 
+New Zealand
+
+email: 
+heitor.gomes@vuw.ac.nz
+
+ and 
+
+Jens Dietrich
+
+Affiliation: 
+Victoria University of Wellington
+, 
+Wellington
+, 
+New Zealand
+
+email: 
+jens.dietrich@vuw.ac.nz
+
+Abstract.
+
+Integrating models distributed through platforms such as Hugging Face into AI applications
+is an important part of the AI software supply chain.
+Following Hugging Face terminology, we call such an application a 
+space
+.
+A space combines application code, a model artifact, and the libraries that load and deserialize the model.
+Each component exposes its own attack surface, and interactions between components create additional attack surfaces.
+The presence of a vulnerable component alone does not show that a vulnerability is exploitable.
+This paper evaluates how effectively existing security tools assess whether vulnerabilities are exploitable when these components interact.
+We evaluate 11 security tools and a baseline personal-data detector on spaces covering 96 CVEs, 40 loading libraries, and 13 model formats.
+
+We evaluate the tools on two complementary benchmarks.
+The 
+exploitability benchmark
+ contains spaces with exploitable vulnerabilities, each accompanied by a proof-of-exploitability (PoE) witness test, and supports the measurement of recall.
+The 
+non-exploitability benchmark
+ contains corresponding negative instances that retain the vulnerable dependencies but do not exhibit the specified impact with their supplied inputs and application configurations.
+Each is accompanied by a proof-of-non-exploitability (PoNE) test.
+These tests assess fixed instances rather than establishing application safety for every possible input.
+Together, the benchmarks support the measurement of precision.
+The results reveal a trade-off: tools with high recall frequently flag negative instances,
+while tools with high precision miss many instances with demonstrated exploitation.
+Our evaluation provides a foundation for assessing how well security tools account for context-dependent exploitability in AI applications.
+
+Keywords: 
+deserialization vulnerabilities, AI supply chain, exploit reproducibility, vulnerability dataset, model loaders, security tools evaluation, exploitability
+
+1. 
+Introduction
+
+Modern artificial intelligence (AI) applications increasingly rely on pre-trained models distributed
+through centralized model hubs such as Hugging Face 
+(
+Guo et al., 2026
+)
+.
+We use the term 
+space
+1
+1
+
+1
+
+https://huggingface.co/docs/hub/spaces
+, following Hugging Face terminology,
+for an AI application that uses libraries to load pre-trained model artifacts 
+(
+Nguyen et al., 2026b
+)
+.
+This composition extends the traditional software supply chain 
+(
+Ladisa et al., 2023
+; 
+Meiklejohn et al., 2025
+)
+ to encompass three interacting components: the
+
+application code
+, the 
+model artifact
+, and the 
+loading
+library
+ 
+(
+Meiklejohn et al., 2025
+; 
+Jiang et al., 2022
+)
+.
+Third-party models are widely reused. Many are still stored in formats considered unsafe and contain code
+that executes when loaded 
+(
+Grosse et al., 2024
+; 
+Kellas et al., 2025
+; 
+Siddiq et al., 2026b
+)
+.
+Models with malicious payload remain in use by popular spaces 
+(
+Nguyen et al., 2026b
+)
+. Developers rank unsafe deserialization among their most frequent security
+issues 
+(
+Nguyen et al., 2026a
+)
+, and malicious models have already been found on public
+hubs 
+(
+Meiklejohn et al., 2025
+; 
+JFrog Security Research, 2024
+)
+.
+
+In this setting, exploitability depends on the interaction between the application, the model artifact, and the loading library.
+Libraries that deserialize, traverse, query, interpret, or otherwise process models may contain several types of vulnerabilities 
+(
+Christou et al., 2023
+; 
+Gomez-Rangel et al., 2025
+; 
+Digregorio et al., 2026
+)
+.
+Models do not just carry data. Formats considered safe can still be abused to execute code or
+read files, and configuration files sometimes decide which code the library runs 
+(
+Digregorio et al., 2026
+; 
+Zhu et al., 2025
+; 
+Siddiq et al., 2026a
+; 
+Liu et al., 2026
+)
+.
+Whether the attacker’s model reaches a dangerous sink depends on application settings that control loading behavior, such as
+
+trust_remote_code
+, 
+weights_only
+, and 
+safe_mode
+.
+Developers often omit these safeguards because they may prevent benign models from loading, and the safeguards can themselves be bypassed 
+(
+Nguyen et al., 2026b
+; 
+Kellas et al., 2025
+; 
+Liu et al., 2026
+; 
+Digregorio et al., 2026
+; 
+Siddiq et al., 2026a
+)
+.
+Deciding whether a space is exploitable therefore requires considering all three components together.
+
+The security tools evaluated in this study follow three analysis patterns.
+
+Single-component
+ tools inspect the model artifact, the application code, or the
+dependencies in isolation.
+Tools that inspect dependencies alone may flag vulnerable libraries whose vulnerabilities cannot be
+exploited in a particular space. Tools that inspect models alone may miss malicious patterns
+whose effects depend on specific libraries or application behavior 
+(
+Ponta et al., 2018
+; 
+Imtiaz et al., 2021
+; 
+Kellas et al., 2025
+; 
+Liu et al., 2026
+)
+.
+
+Application + library
+ tools trace data flow from the application into library code,
+but they analyze source code only 
+(
+GitHub, 2019
+)
+. These tools represent the model as a file path rather than analyzing its serialized contents,
+and static analysis of Python code may miss behavior that occurs during model loading 
+(
+Siddiq et al., 2026b
+)
+.
+
+Model + application
+ tools observe the application as it loads the actual model, but only
+for pickle-based payloads 
+(
+Huang et al., 2022
+; 
+Kellas et al., 2025
+)
+.
+None of the evaluated vulnerability scanners jointly models how application settings, model content, and library behavior produce an exploitable execution path.
+Our benchmarks measure how this partial coverage affects precision and recall.
+
+Measuring these limitations requires ground truth that distinguishes exploitable vulnerabilities in spaces from the mere presence of vulnerable components.
+Existing vulnerability datasets for AI software are built from advisory text, vulnerability-fixing commits, or
+static findings rather than executed exploits 
+(
+Maugeri et al., 2026
+; 
+Gomez-Rangel et al., 2025
+; 
+Bhandari et al., 2021
+; 
+Harzevili et al., 2023
+; 
+Lai et al., 2025
+; 
+Siddiq et al., 2026b
+)
+.
+Existing scanner evaluations use malicious pickle files, a handful of proofs of concept, or scanner
+labels as ground truth. These evaluations lack negative examples in which vulnerable components are present
+but the supplied inputs do not trigger the vulnerability in the application context 
+(
+Kellas et al., 2025
+; 
+Liu et al., 2026
+; 
+Digregorio et al., 2026
+; 
+Nguyen et al., 2026b
+; 
+Vu et al., 2023
+)
+.
+A benchmark containing both positive and negative instances enables a joint assessment of precision and recall in this setting.
+
+To bridge this gap, we introduce two complementary ground-truth benchmarks of spaces constructed around
+vulnerabilities documented in disclosed CVEs, spanning multiple model formats (including
+
+pickle
+, Keras, ONNX, and GGUF). The 
+exploitability
+benchmark
+ pairs each vulnerability in a loading library with application code, a crafted model artifact,
+and a proof-of-exploitability (PoE) test that demonstrates end-to-end exploitation. The
+
+non-exploitability benchmark
+ provides, for each exploitable space, a corresponding space that retains the same vulnerable dependencies
+but changes the application settings, the model artifact, or both so that the corresponding exploit does not take effect.
+Each instance fixes the application code, dependency versions, and supplied artifact or network input.
+A negative result does not establish application safety for every input an attacker could supply.
+
+Using both benchmarks, we evaluate existing security tools to
+answer the following research question:
+
+RQ: To what extent do existing security tools correctly evaluate the exploitability of
+AI supply chain vulnerabilities?
+
+We measure 
+recall
+ using the exploitability benchmark and 
+precision
+ using results from both benchmarks.
+Recall captures the proportion of instances with demonstrated exploitation that are detected.
+Precision captures the proportion of flagged instances with demonstrated exploitation.
+
+In summary, this paper makes the following contributions.
+
+C1: An exploitability benchmark.
+
+A ground-truth benchmark of 99 spaces affected by vulnerabilities in loading libraries,
+spanning 13 model formats and 40 loading libraries at vulnerable versions.
+Each space combines application code and a model artifact with a PoE witness test that proves end-to-end exploitation.
+
+C2: A non-exploitability benchmark.
+ A set of 99 spaces that keep the same
+vulnerable dependencies as their counterparts in the exploitability benchmark.
+Either the application does not reach the vulnerable code or the supplied model does not trigger the vulnerability.
+Each space includes a proof-of-non-exploitability (PoNE) test demonstrating that the corresponding exploit does not succeed.
+
+C3: An evaluation of 12 tools.
+ A quantitative evaluation of the precision and recall of 12
+tools, namely 11 security tools spanning three analysis patterns (single-component, application + library, and model +
+application) and the personally identifiable information (PII) detector Presidio. We calculate precision and recall against the ground truth established by both benchmarks.
+
+2. 
+Background
+
+This section covers model loading and the auxiliary files of modern LLMs (Sections 
+2.1
+ and 
+2.2
+),
+the attack model (Section 
+2.3
+), the step from a vulnerable to an exploitable space with the tests of our benchmarks
+(Section 
+2.4
+), and the analysis patterns of security tools (Section 
+2.5
+).
+
+2.1. 
+Loading Models in AI/ML Spaces
+
+2.1.1. 
+Serialization Formats and Loading Risks
+
+Model serialization turns an in-memory model, with its architecture, weights and runtime configuration,
+into a byte stream for storage and distribution. Deserialization rebuilds these objects from the same
+bytes 
+(
+Zhao et al., 2024
+; 
+Nabeel and Starov, 2026
+)
+.
+Model loading is broader than deserialization.
+A loader, such as 
+from_pretrained
+ in Transformers, locates and fetches the files of a model,
+reads its configuration, chooses how to parse each file, and resolves external data and referenced code.
+It then exposes the reconstructed model to the application,
+which can traverse its layers or query metadata such as the tokenizer and chat template.
+Each of these steps reads user-controlled input,
+so risks arise during loading as well as in deserialization.
+Formats differ in how much they can express,
+and therefore in how much a loader must trust the file 
+(
+Zhao et al., 2024
+; 
+Digregorio et al., 2026
+; 
+Guo et al., 2026
+)
+.
+
+Pickle-based formats.
+
+Python’s 
+pickle
+ is a stack-based virtual machine.
+Opcodes such as 
+GLOBAL
+ import a callable and 
+REDUCE
+ invokes it,
+so the 
+__reduce__
+ method of an object can make loading execute arbitrary code 
+(
+Huang et al., 2022
+; 
+Kellas et al., 2025
+)
+.
+PyTorch (whose 
+torch.save
+ writes a ZIP archive that wraps a pickle), joblib, dill and cloudpickle
+inherit this behavior 
+(
+Zhao et al., 2024
+; 
+Nabeel and Starov, 2026
+)
+.
+Pickle also appears inside NumPy arrays, MLflow models and nested archives 
+(
+Liu et al., 2026
+)
+.
+We treat pickle files and the pickled messages as one pickle-based format.
+
+Graph formats.
+
+Keras archives (
+.keras
+, legacy 
+.h5
+) combine a JSON model configuration with HDF5 weights.
+
+Lambda
+ layers carry Python bytecode, which Keras 3 refuses to load unless the application disables 
+safe_mode
+.
+Flaws in several Keras releases still let a crafted archive run code when 
+safe_mode
+ is
+enabled 
+(
+Digregorio et al., 2026
+)
+.
+TensorFlow 
+SavedModel
+ and ONNX encode computation graphs in Protocol Buffers and need no Python virtual machine.
+Their graph operations can still read and write files 
+(
+Zhu et al., 2025
+)
+,
+and ONNX metadata and external-data references can be abused during loading 
+(
+Nabeel and Starov, 2026
+)
+.
+
+Data-only formats.
+
+Safetensors stores only tensors and a JSON header,
+avoiding the execution of pickle opcodes during deserialization 
+(
+Kellas et al., 2025
+; 
+Santos, 2026
+)
+.
+GGUF, widely used for LLM inference 
+(
+Guo et al., 2026
+)
+, stores tensors with key-value metadata,
+including the tokenizer and chat template, and native code parses it.
+Data-only weight storage reduces the need to execute artifact-supplied code during deserialization,
+but does not establish the safety of the complete loading process.
+Parsers still process untrusted headers and metadata, and model-supplied templates may subsequently be interpreted by other components
+(Section 
+2.2
+).
+Malformed fields can trigger memory-safety flaws in native parsers such as those for GGUF,
+and loaders built for formats considered safe have still yielded
+vulnerabilities 
+(
+Digregorio et al., 2026
+; 
+Gomez-Rangel et al., 2025
+)
+.
+
+Risk classes.
+
+Loading an untrusted artifact exposes the application to three classes of risk.
+
+Code execution
+ arises from pickle opcodes, serialized bytecode,
+or loader logic that imports modules named in the artifact,
+and can lead to command execution, malware staging or credential
+theft 
+(
+Nabeel and Starov, 2026
+; 
+Zhao et al., 2024
+; 
+Digregorio et al., 2026
+)
+.
+
+Path traversal and arbitrary file access
+ arise from archive extraction,
+external-data references and file operations embedded in graphs 
+(
+Zhu et al., 2025
+; 
+Nabeel and Starov, 2026
+)
+.
+
+Resource exhaustion and memory corruption
+ arise when malformed headers, tensor shapes
+or recursive structures reach parsers and kernels.
+Resource exhaustion can cause denial of service, while memory corruption can cause crashes or enable other exploitation 
+(
+Christou et al., 2023
+; 
+Lai et al., 2025
+)
+.
+Whether any of these risks can be triggered depends on how the application calls the loading library.
+Options such as 
+weights_only
+ in PyTorch, 
+allow_pickle
+ in NumPy
+and 
+safe_mode
+ in Keras gate the dangerous paths,
+and their defaults have changed across library versions.
+Section 
+2.1.2
+ describes this interaction.
+
+2.1.2. 
+Interaction of Application Code, Model and Loading Library
+
+Following Hugging Face, we call an AI application that consumes models a 
+space
+,
+and distinguish three components, namely the application code, the model artifact and the loading library.
+
+The 
+application code
+ is the repository or script that selects a model and invokes a
+loading entry point such as 
+torch.load
+, 
+joblib.load
+ or 
+AutoModel.from_pretrained
+.
+It decides whether an attacker can supply the model at all,
+for example through a user-provided path, a hub identifier, an upload or an exposed serving endpoint.
+It also decides which safeguards of the library are active when the model loads.
+These safeguards differ per library.
+
+weights_only
+ restricts PyTorch unpickling to an allowlist of types, extensible through 
+add_safe_globals
+.
+
+trust_remote_code
+ and 
+use_safetensors
+ control whether Transformers runs
+repository code or prefers safetensors.
+
+safe_mode
+ gates Keras 
+Lambda
+ layers, 
+allow_pickle
+ gates object arrays in NumPy,
+and skops loads only types on a 
+trusted
+ list.
+Some libraries and high-level APIs, such as joblib, offer no such safeguard,
+so the application alone must decide whether the input is trusted.
+In practice, applications often call unprotected APIs or leave the available safeguards off 
+(
+Nguyen et al., 2026b
+)
+.
+
+The 
+model artifact
+ is the file or hub repository that the application consumes,
+including weights, auxiliary files and configuration such as 
+config.json
+.
+It holds the payload that attempts to trigger a vulnerability during loading.
+The payload can sit in the weights file,
+for example as pickle opcodes or Keras class references that invoke arbitrary functions 
+(
+Digregorio et al., 2026
+)
+.
+It can also sit inside an archive or compressed container that the loader unpacks before the payload reaches pickle.
+Each such container forms a separate loading path that scanners may not cover 
+(
+Liu et al., 2026
+)
+.
+It can even sit in a 
+config.json
+ whose 
+auto_map
+ field selects the repository code to run 
+(
+Siddiq et al., 2026a
+)
+.
+
+The 
+loading library
+, such as PyTorch, Transformers, Keras, joblib or skops, provides the entry point,
+parses the artifact and creates an in-memory representation of the loaded model.
+It often delegates part of this work to its own dependencies, and the vulnerability can sit in any of them.
+In one of our PoEs, the application calls 
+model.load_weights
+ in TensorFlow,
+while the flaw lies in how Keras handles HDF5 external storage (CVE-2026-1669).
+In the opposite direction, a loading library can misuse a general-purpose parsing library,
+as ms-swift does when it reads its YAML configuration with the unsafe loader of PyYAML (CVE-2025-50460).
+
+The loading library offers no clear contract on who must stop a malicious model.
+Library documentation often warns that only trusted models should be loaded,
+which moves the responsibility to the application 
+(
+Python Software Foundation, 2026
+; 
+PyTorch, 2026
+; 
+Keras Team, 2026
+; 
+Hugging Face, 2026
+)
+.
+Maintainers can decline a vulnerability report on that ground.
+Where a library offers an explicit safeguard, a flaw that defeats it counts as a vulnerability,
+and whether the safeguard exists and holds depends on the library version.
+Up to version 2.5.1, 
+torch.load
+ in PyTorch loaded arbitrary objects by default,
+and even with 
+weights_only=True
+ a crafted file could still execute code (CVE-2025-32434) 
+(
+GitHub, 2025
+)
+.
+From version 2.6 onward, 
+weights_only=True
+ is the default.
+Keras 3 enables 
+safe_mode
+ by default to reject 
+Lambda
+ bytecode,
+but several releases contain flaws that let a crafted archive run code despite it 
+(
+Digregorio et al., 2026
+)
+.
+A vulnerable version of Transformers honors a 
+trust_remote_code
+ value set in the configuration of the model,
+which overrides the setting of the caller (CVE-2026-5241) 
+(
+Siddiq et al., 2026a
+)
+.
+A vulnerability is therefore exposed only in affected versions,
+and each space in our benchmarks pins one such version.
+
+2.2. 
+Modern LLM Artifacts
+
+An LLM distribution is a repository rather than a single weight file.
+Alongside the weights
+(typically safetensors or GGUF), it ships configuration files, tokenizer files, a chat
+template, and optionally Python code. Each of these files is an input to the loading library,
+so the attack surface extends beyond the weights.
+
+Configuration.
+ 
+config.json
+ and related files
+(
+tokenizer_config.json
+, 
+generation_config.json
+, 
+adapter_config.json
+)
+are read at load time and can direct execution. Fields such as 
+auto_map
+ and
+
+custom_pipelines
+ map architecture names to Python classes in the same or another
+repository. The library then downloads, imports, and instantiates that code before the
+weights are loaded, and potentially before 
+trust_remote_code
+ is
+checked 
+(
+Siddiq et al., 2026a
+)
+. A configuration can also steer the library into existing code
+that unpickles data 
+(
+Ding et al., 2025
+)
+. Config-driven code execution is not limited to
+Transformers. Our dataset includes such vulnerabilities in vLLM, Diffusers, and
+sentence-transformers. Some of them execute repository code even with
+
+trust_remote_code=False
+ (such as CVE-2025-66448 and CVE-2026-4372).
+
+Custom code.
+ Architectures with non-standard components, such as custom attention
+mechanisms, cannot be described by configuration alone. Thus, authors ship Python files
+(
+modeling_*.py
+, 
+configuration_*.py
+, 
+tokenizer.py
+) that loaders
+import and run with full privileges once remote code is
+trusted 
+(
+Siddiq et al., 2026b
+; 
+Siddiq et al., 2026a
+)
+.
+
+Tokenizers and chat templates.
+ Tokenizers are distributed as configuration plus a
+vocabulary or model file. Native code parses formats such as SentencePiece 
+.model
+,
+and malformed files can trigger memory-safety bugs in it, such as CVE-2026-1260.
+Instruction-tuned models also ship a Jinja2 chat template, in 
+tokenizer_config.json
+
+or GGUF metadata, that is rendered when prompts are formatted. If a library renders this
+model-supplied template outside a sandbox, the template can execute arbitrary
+code, such as CVE-2024-34359 in llama-cpp-python.
+
+Single-file containers and side files.
+ GGUF, used by llama.cpp-based engines such as
+Ollama, packs quantized weights, hyperparameters, tokenizer, and chat template into one file
+whose header and metadata native code parses. Crafted files can exploit these parsers,
+leading to out-of-bounds reads, heap overflows, or denial of
+service 
+(
+Gomez-Rangel et al., 2025
+)
+. Even when weights use a data-only format, fine-tuned LLMs
+are often distributed with an additional pickle file, for example holding training
+arguments, so pickle deserialization persists alongside safer
+formats 
+(
+Kellas et al., 2025
+)
+.
+
+2.3. 
+Attack Model
+
+We consider an attacker who supplies a model artifact that an application loads or processes through a vulnerable library.
+The attacker controls the artifact’s contents, including weights, configuration, tokenizer files, templates, and model-supplied code 
+(
+Dietrich et al., 2017
+; 
+Zhao et al., 2024
+)
+.
+For vulnerabilities exposed through serving interfaces, the attacker instead controls serialized data submitted to the application.
+Artifacts may be delivered through a model hub or another source from which the application obtains models 
+(
+Ladisa et al., 2023
+; 
+JFrog Security Research, 2024
+; 
+Nabeel and Starov, 2026
+)
+.
+
+The attacker cannot directly modify the application code, installed dependencies, or caller-controlled loading settings.
+Model-supplied code remains attacker-controlled input, distinct from the application’s own code.
+We study vulnerabilities exposed when applications consume models or related serialized inputs. Attacks on model training are outside scope.
+These assumptions specify which inputs the attacker controls, following the call for practical threat models in AI security 
+(
+Grosse et al., 2024
+)
+.
+
+2.4. 
+From Vulnerable to Exploitable
+
+2.4.1. 
+Types of Vulnerabilities
+
+Vulnerabilities in open-source loading libraries are disclosed as CVEs or GitHub Security Advisories (GHSA) 
+(
+GitHub, 2026
+)
+.
+An entry names the affected package and version range, a severity score (CVSS)
+and a weakness category from the Common Weakness Enumeration (CWE) 
+(
+Bhandari et al., 2021
+)
+.
+AI-related entries are a small but growing share, about 1.57% of 128,000 CVEs,
+and most of them are traditional vulnerabilities in the AI supply chain 
+(
+Maugeri et al., 2026
+)
+.
+Loader advisories fall into a few recurring categories,
+namely deserialization of untrusted data 
+(
+Digregorio et al., 2026
+; 
+Gomez-Rangel et al., 2025
+)
+,
+code injection through model configuration 
+(
+Siddiq et al., 2026a
+)
+,
+path traversal 
+(
+Gomez-Rangel et al., 2025
+)
+,
+memory-safety errors in native parsers 
+(
+Christou et al., 2023
+; 
+Harzevili et al., 2023
+)
+
+and resource exhaustion.
+
+Advisories are an incomplete basis for judging risk.
+Some carry no CWE identifier 
+(
+Lai et al., 2025
+; 
+Gomez-Rangel et al., 2025
+)
+,
+and disclosure can lag behind issue reports by up to 392 days 
+(
+Nguyen et al., 2026a
+)
+.
+Datasets built from advisories pair each vulnerability with its fixing commits
+rather than with an input that triggers it 
+(
+Bhandari et al., 2021
+)
+.
+Most importantly, an advisory names the library versions that contain the flaw,
+but not the application and model conditions that an attacker needs to trigger it
+(Section 
+2.1.2
+).
+
+2.4.2. 
+Exploitability
+
+An attacker’s input exploits a vulnerability when it reaches the vulnerable code,
+meets the conditions for exploitation and passes every safeguard 
+(
+Rasheed and Dietrich, 2021
+)
+.
+Alerts of software composition analysis (SCA) tools that only check for the presence of a vulnerable dependency overstate risk,
+since about 20% of the affected dependencies are not even deployed 
+(
+Pashchenko et al., 2018
+)
+.
+When alerts are checked with static analysis, 84.2% concern packages that are not in use
+and only 2.1% involve reachable vulnerable code paths 
+(
+Imtiaz et al., 2021
+)
+.
+Code-centric approaches therefore move from metadata to the code itself,
+and check with call-graph analysis whether the application reaches the vulnerable code 
+(
+Ponta et al., 2018
+)
+.
+Static reachability analysis can eliminate some false positives, but practical analyses miss execution paths and are unsound 
+(
+Livshits et al., 2015
+; 
+Sui et al., 2020
+; 
+Chakraborty et al., 2022
+; 
+Lehmann et al., 2023
+)
+.
+Conversely, reaching vulnerable code does not establish that the supplied input satisfies the conditions required for exploitation.
+
+In AI spaces, reachability is also harder to determine,
+because the attacker’s input is the model artifact and the artifact can select the code path at load time.
+Configuration fields such as 
+auto_map
+ decide which repository code is imported 
+(
+Siddiq et al., 2026a
+)
+.
+Archives and compressed containers add loading paths that unpack the payload before it reaches pickle 
+(
+Liu et al., 2026
+)
+.
+Generic Python call-graph analysis may miss such implicit invocations 
+(
+Liu et al., 2024
+)
+.
+Even when the vulnerable code is reachable, application settings and model properties can still block the vulnerability.
+Examples from Section 
+2.1.2
+ are 
+weights_only
+, 
+safe_mode
+
+and a format that does not exercise the vulnerable parser.
+For load paths that consume models flagged as vulnerable,
+exploitability depends on whether such safeguards are omitted or disabled 
+(
+Nguyen et al., 2026b
+)
+.
+
+2.4.3. 
+PoC, PoE and PoNE
+
+Each benchmark instance fixes the application code, dependency versions, and supplied artifact or network input.
+We distinguish a public proof of concept from the executable tests used to assess these instances.
+
+Proof of concept (PoC).
+
+A public script, payload or sequence of steps that triggers a known vulnerability,
+possibly by calling the vulnerable component directly, outside any application.
+
+Proof of exploitability (PoE).
+
+An executable witness test that demonstrates the specified vulnerability’s impact in a fixed application context
+with the supplied artifact or network input.
+
+Proof of non-exploitability (PoNE).
+
+An executable test that checks that the corresponding negative instance retains the vulnerable component
+but does not exhibit the specified vulnerability’s impact with its supplied input and application configuration.
+
+Disclosure guidelines do not define what a PoC must contain 
+(
+Householder et al., 2017
+; 
+International Organization for Standardization, 2018
+)
+,
+so PoCs vary widely and appear in advisories, bug-bounty reports, issue threads or regression tests.
+A PoC shows that the library version is vulnerable, but not that an application exposes the flaw to an attacker.
+A PoE adds this application context.
+The terms PoE and PoNE follow Dullien 
+(
+Dullien, 2020
+)
+, who proves under an explicit attack model
+that one implementation of a program is exploitable and another is not.
+But our PoE and PoNE are executable tests rather than formal proofs.
+The oracle of each test is the assertion that decides whether it passes.
+A PoE oracle asserts that the exploit takes effect, and a PoNE oracle asserts that it does not.
+A passing PoNE therefore covers only the tested input, not every input an attacker could supply.
+Section 
+3.3
+ turns each public PoC into a PoE, and Section 
+3.4
+ derives a PoNE from each PoE.
+
+2.5. 
+Security Tool Analysis Patterns
+
+Supply-chain safeguards are usually classified by control type, stakeholder, and mitigated
+attack vector 
+(
+Ladisa et al., 2023
+)
+. For detecting vulnerabilities in spaces, we instead group
+tools by which components of a space they observe, which yields three analysis patterns. We
+describe each with a representative tool, and Section 
+3.5
+ lists the full set of
+evaluated tools.
+
+Single component.
+ Most tools inspect one component in isolation. 
+Model
+scanners
+ such as picklescan 
+(
+Maitre, 2022
+)
+ read a serialized artifact without loading it,
+extract the callables referenced by pickle opcodes, and flag those on a fixed deny-list.
+
+Application-code scanners
+ such as Bandit 
+(
+PyCQA, 2018
+)
+
+match Python syntax patterns, for example calls to 
+pickle.load
+ or unsafe Hugging Face
+downloads, one call site at a time.
+
+Dependency scanners
+ such as Trivy 
+(
+Aqua Security, 2019
+)
+ match installed or declared package
+versions against advisory databases, without checking whether the vulnerable code is used
+(Section 
+2.4.2
+).
+
+Application + library.
+ Data-flow analyzers such as CodeQL 
+(
+GitHub, 2019
+)
+ track
+untrusted input from sources in the application code to sinks such as deserialization calls,
+following calls into library code. They can identify potential paths from application entry points to vulnerable APIs,
+but do not inspect the serialized model contents.
+
+Model + application.
+ Runtime tools observe the application while it loads an actual
+model. Fickling 
+(
+Trail of Bits, 2021a
+)
+ can hook Python’s pickle module so that every pickle loaded by
+the running application is analyzed before it executes. This approach resembles load-time
+policy enforcement 
+(
+Kellas et al., 2025
+)
+ and sees exactly what the application loads,
+but only for the pickle loads it hooks.
+
+3. 
+Methodology
+
+To answer the RQ, we first build a benchmark of exploitable CVEs in AI model loaders
+(Sections 
+3.1
+ and 
+3.3
+),
+and a paired non-exploitability benchmark that keeps the same vulnerable dependencies but removes the exploit
+(Section 
+3.4
+).
+We then run the selected scanners on both benchmarks.
+
+3.1. 
+CVE Selection
+
+Figure 
+1
+ summarizes how we build the dataset.
+We collect candidate CVEs from three complementary sources, merge them,
+keep those with a publicly disclosed proof of concept (PoC),
+and reproduce each one against its vulnerable library.
+
+Figure 1
+. 
+Dataset construction pipeline.
+Flow from candidate CVE sources through aggregation, public-PoC filtering and verification to exploitable CVEs with PoE tests.
+
+Source 1: CVEs in deployed Spaces.
+
+We crawled the 10,000 most-liked Hugging Face Spaces in April 2026 and cloned them.
+For Spaces without a dependency manifest, their linked GitHub repositories supplied the dependencies.
+Syft 
+(
+Anchore, 2020b
+)
+ generated SBOMs for each project,
+and Grype 
+(
+Anchore, 2020a
+)
+ matched them against its vulnerability database.
+Keeping only CWE-502 (Deserialization of Untrusted Data)
+yields 133 CVEs present in 3,168 projects.
+This restriction is a deliberate choice, for two reasons.
+First, it matches the scope of our study.
+Loader issues stem from deserializing untrusted model data,
+so their advisories are likely to carry this CWE.
+Most pickle-based CVEs in our dataset indeed appear in this source:
+34 of the 37 CVEs with a Pickle or PyTorch payload.
+Second, CWE-502 gives a high-precision starting set.
+A prior study of Hugging Face Spaces shows that a CWE-502 filter under-approximates
+the deserialization-related CVEs.
+A keyword filter over-approximates them, and about a quarter of its matches are unrelated to deserialization 
+(
+Guo et al., 2026
+)
+.
+Because every CVE in our dataset needs a working PoE,
+we prefer fewer candidates that clearly concern model loading.
+Sources 2 and 3 then recover loader CVEs filed under other CWEs.
+Source 1 captures vulnerabilities that real AI applications ship today.
+
+Source 2: format keyword match.
+
+SBOM matching only finds CVEs in packages that spaces already depend on, and only those labeled CWE-502.
+To also cover model parsers whose vulnerabilities carry other CWE labels,
+such as memory-safety or path-traversal bugs,
+we search the GitHub-reviewed advisories of the GitHub Advisory Database 
+(
+GitHub, 2026
+)
+ (snapshot of 2026-10-14).
+We match the advisory text against keywords derived from the model formats observed on Hugging Face 
+(
+Guo et al., 2026
+)
+,
+for example 
+pickle
+, 
+safetensors
+, 
+gguf
+, 
+onnx
+, 
+hdf5
+ and 
+keras
+.
+For advisories published in 2024–2026, this returns 219 CVEs.
+Raw keyword matching is noisy:
+short tokens such as 
+h5
+ or 
+checkpoint
+ also match advisories about unrelated software,
+such as container checkpoints or policy-rule names.
+The PoC and reproduction steps below remove these out-of-scope matches.
+
+Source 3: malicious configuration files.
+
+A model release is rarely a single weight file.
+It also ships configuration files, such as 
+config.json
+, tokenizer, and YAML manifests,
+which the loader parses as well.
+Prior work shows that these files can trigger code execution in AI pipelines 
+(
+Siddiq et al., 2026a
+; 
+Digregorio et al., 2026
+)
+.
+We therefore search the same advisory snapshot for CVEs whose attack vector is a configuration artifact.
+Ranking each advisory by how strongly it mentions both an AI context and a configuration file
+still leaves many generic matches.
+A stricter filter therefore keeps an advisory only when three conditions hold.
+First, the affected package is an AI/ML package.
+Second, the advisory names a specific configuration file or field,
+such as the 
+auto_map
+ field of 
+config.json
+, a chat template, GGUF or ONNX metadata,
+an MLflow 
+MLmodel
+ file, or a BentoML 
+bentofile.yaml
+.
+Third, the advisory presents this file as the attack vector,
+either in its summary or as the input of a load operation.
+Table 
+1
+ gives the number of candidates that pass this filter.
+
+Aggregation and Reproduction.
+
+The three sources partly overlap and together provide 360 candidate CVEs.
+Each CVE in our dataset needs a PoE (Section 
+2.4.3
+), which we construct from a public PoC.
+We therefore search the references of each advisory, such as GitHub security advisories,
+huntr reports 
+(
+Protect AI, 2026
+)
+, issue threads and fixing commits, for a PoC suitable for this purpose.
+A suitable PoC identifies the vulnerable entry function, shows how to craft the malicious input,
+and states an observable effect.
+Only candidates with such a PoC remain.
+The search is manual and not exhaustive, so a discarded candidate may still have a PoC that the search missed.
+We then try to build a PoE for each remaining candidate (Section 
+3.3
+).
+A CVE counts as reproduced when the application entry point loads the built artifact with the vulnerable library version
+and the oracle of the PoE confirms that the exploit takes effect.
+The last column of Table 
+1
+ counts these reproduced CVEs.
+
+Table 1
+. 
+Candidate and dataset CVEs per source.
+
+Source
+
+Disclosed
+
+Candidates
+
+In benchmark
+
+Space SBOM
+
+all years
+
+133
+
+50
+
+Format keywords
+
+2024–2026
+
+219
+
+48
+
+Config. CVEs
+
+2023–2026
+
+47
+
+30
+
+Union
+
+360
+
+96
+
+The union of the three sources in Table 
+1
+ gives the 96 distinct CVEs of the dataset.
+Of these, 27 CVEs come from more than one source, and 5 of them from all three.
+The 96 CVEs yield 99 PoEs.
+Three CVEs (CVE-2026-1260, CVE-2026-79657 and CVE-2026-9335) each have two vulnerable entry functions,
+so we separate each of them into two PoEs, one per entry function.
+Every source also contributes CVEs that the others miss:
+32 CVEs come only from the Space SBOMs, 22 only from keyword matching,
+and 15 only from configuration advisories.
+The dataset spans CVEs disclosed from 2019 to 2026, with 92 of the 96 disclosed in 2024–2026.
+
+3.2. 
+Dataset Composition
+
+The dataset covers 13 model formats, 40 vulnerable packages and 26 CWEs.
+Formats follow the carrier file that holds the malicious bytes,
+so a payload in a configuration file counts under that configuration format rather than under the format of the model.
+Table 
+2
+ breaks down the CWEs of the dataset by carrier format.
+Each CWE sits under its top-level category in the 
+CWE-1000 research view
+,
+following the primary parent that MITRE marks when a CWE has more than one parent.
+Most labels, 93 of 115, fall under CWE-664 (Improper Control of a Resource Through its Lifetime),
+whose descendants include the weaknesses most relevant to model loading.
+The table therefore splits CWE-664 into its frequent descendants, CWE-502, CWE-22, CWE-200 and CWE-119,
+and an 
+other
+ column for the rest.
+CWE-707 (Improper Neutralization) holds 14 labels, split into CWE-94 and 
+other
+.
+The remaining categories, with 8 labels in total, form a single 
+Other
+ column.
+Each column also counts the descendants of its CWE,
+for example CWE-125 and CWE-787 under CWE-119, and CWE-1336 under CWE-94.
+Every CWE that the advisory assigns to a CVE is kept.
+2
+2
+
+2
+
+              
+              
+              
+            A PoE or PoNE counts once for each of its CWE labels,
+so the group cells of a row can sum to more than its total.
+The 16 PoEs with two CWEs give 115 labels for 99 PoEs,
+and CVE-2026-34445 (CWE-400 and CWE-770) counts twice under 664 
+other
+.
+
+CWE-502 accounts for 60 of the 115 labels,
+and is the only CWE in the Pickle, skops, Arrow/Parquet and msgpack rows.
+Injection weaknesses (CWE-707) appear only in configuration carriers (JSON and YAML)
+and in GGUF, whose chat-template metadata is rendered by a template engine.
+Memory-buffer errors (the CWE-119 subtree) appear only in binary model formats:
+GGUF, SentencePiece, PyTorch and NumPy.
+
+Appendix 
+D
+ (Table 
+8
+) lists the vulnerable packages and CVEs behind each format.
+The 99 PoEs form 49 format–package pairs over 40 packages.
+Pickle is the most widely shared carrier, loaded by 13 packages,
+whereas one package dominates each of Keras/HDF5, GGUF and ONNX.
+
+keras
+ accounts for 11 of the 12 Keras/HDF5 PoEs, 
+ollama
+ for 6 of the 8 GGUF PoEs, and 
+onnx
+ for all 5 ONNX PoEs.
+Five packages load more than one carrier:
+transformers (four formats), vllm and mlflow (three each), and langgraph-checkpoint and mlx (two each).
+
+Table 2
+. 
+CWE labels per carrier format.
+
+Format
+
+664
+
+707
+
+Other
+
+502
+
+22
+
+200
+
+119
+
+other
+
+94
+
+other
+
+Pickle
+
+28
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+JSON config
+
+3
+
+–
+
+–
+
+–
+
+3
+
+7
+
+–
+
+2
+
+Keras / HDF5
+
+7
+
+3
+
+4
+
+–
+
+2
+
+–
+
+–
+
+–
+
+YAML config
+
+5
+
+1
+
+–
+
+–
+
+1
+
+1
+
+5
+
+–
+
+PyTorch
+
+10
+
+–
+
+–
+
+1
+
+1
+
+–
+
+–
+
+–
+
+GGUF
+
+–
+
+–
+
+1
+
+2
+
+2
+
+1
+
+–
+
+3
+
+ONNX
+
+–
+
+4
+
+–
+
+–
+
+4
+
+–
+
+–
+
+1
+
+NumPy
+
+1
+
+–
+
+1
+
+1
+
+–
+
+–
+
+–
+
+–
+
+skops
+
+3
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+Arrow / Parquet
+
+2
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+Protobuf
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+2
+
+SentencePiece
+
+–
+
+–
+
+–
+
+2
+
+–
+
+–
+
+–
+
+–
+
+msgpack
+
+1
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+Total
+
+60
+
+8
+
+6
+
+6
+
+13
+
+9
+
+5
+
+8
+
+3.3. 
+Exploit Construction and Oracle Design
+
+Language.
+
+Every PoE and PoNE is a Python application, because Python is the primary language for using ML models,
+and 88.3% of ML practitioners name it as their primary programming language 
+(
+Kellas et al., 2025
+; 
+Digregorio et al., 2026
+)
+.
+Every loading library in the dataset is either a Python package
+or a server that a Python application calls, such as the Ollama Go server.
+
+Space structure.
+
+We package every PoE as a minimal space, following the structure of a Hugging Face Space:
+application code imports the vulnerable library and consumes a model.
+Each PoE simplifies a space to one application, one model and one vulnerable library.
+The model may span several files, such as weights, a configuration and remote code,
+and the library may pull in further dependencies, so a space can still hold many libraries once transitive dependencies count.
+The CVE, however, lies in a single library, the one that processes the attacker’s input.
+Each PoE has four parts.
+
+build_model.py
+ builds the malicious artifact from the public PoC.
+
+poc_load.py
+ is the application, which loads that artifact through the library’s public API.
+
+requirements.txt
+ pins the vulnerable version.
+The pytest file 
+test_oracle.py
+ runs the application, and its oracle checks whether the exploit takes effect,
+using the assertions and fixtures of pytest.
+We build the artifact through the library’s own serialization path
+instead of replaying a raw exploit string.
+The resulting model is thus one a real application would accept, not a conceptual payload.
+
+From PoC to PoE.
+
+We turn each PoC into a PoE (Section 
+2.4.3
+).
+For each CVE, we first use the PoC to identify the 
+entry function
+ of the vulnerable library
+through which the input is loaded, such as 
+torch.load
+ or 
+AutoModel.from_pretrained
+.
+The PoC also points to the 
+sink function
+ where the vulnerability is triggered.
+We then write the application code around the entry function,
+so that it loads the model artifact as a real application would.
+When the vulnerable library ships inside a model server, such as vLLM or Ollama, the PoE starts that server.
+It then reaches the entry function through the server’s API, as a remote client of a real deployment would.
+Next, we reconstruct the malicious model in one of two ways.
+Most PoCs describe how to craft the malicious model, and we follow that description.
+For the remaining PoCs, we build a benign model in the format the PoC names, or in a format the library loads, and embed the payload in it.
+A check then confirms that loading this model through the same entry function reaches the same sink.
+Finally, we pin the vulnerable version named in the respective NVD 
+(
+NIST, 2026
+)
+ or GHSA 
+(
+GitHub, 2026
+)
+ record and install it in a separate environment for each PoE.
+When that version cannot be installed,
+for example because no wheel exists for the Python version of the PoE,
+we use the closest installable version inside the affected range.
+
+The full code of every PoE, including its application, build script and test oracle,
+is available in our artifact (Appendix 
+A
+).
+
+Test oracles.
+
+We derive each oracle from the impact stated in the CVE description,
+and group the PoEs into four impact groups:
+remote code execution (RCE, 71 PoEs), denial of service (DoS, 14), information leakage (11) and other (3).
+Path traversal is split by its effect:
+arbitrary write counts as RCE, since a file written outside the target directory can replace code or configuration.
+Arbitrary read counts as information leakage.
+For RCE, the build script plants a sentinel command (
+touch foo
+) in the payload,
+and the oracle checks whether the sentinel file 
+foo
+ exists.
+A pytest fixture first ensures that 
+foo
+ does not exist before the test runs.
+For DoS, the oracle watches for a timeout, a crash signal, a recursion or memory-limit exception,
+or a server that stops responding.
+For information leakage, the oracle plants a canary file and checks whether canary bytes or heap memory
+appear in the returned data or in an exfiltrated file.
+The other group holds two server-side request forgery (SSRF) PoEs, whose oracle checks that a local listener receives the forged request.
+It also holds one cross-site scripting (XSS) PoE, whose oracle checks that the payload survives into the rendered output.
+Each oracle thus checks the impact described in the advisory, not only that the sink was reached,
+and records both whether the artifact loaded and whether the exploit succeeded.
+
+3.4. 
+Non-exploitability Benchmark Construction
+
+A scanner can raise an alert because a vulnerable library version is present,
+or because an artifact has a risky file type,
+without checking whether the vulnerability can actually be reached.
+To measure such false positives, we pair every PoE with a PoNE (Section 
+2.4.3
+).
+Each PoNE keeps the same vulnerable library and pinned version (
+requirements.txt
+ is unchanged),
+the same application entry point (
+poc_load.py
+ is byte-identical in 97 of the 99 pairs),
+and the same artifact file types.
+In 97 of the 99 pairs, only the artifact content changes.
+We replace it with a 
+null model
+,
+a file that is valid in the format the loader expects but carries no payload.
+For example, the null model for CVE-2020-13092 is 
+joblib.dump({})
+,
+a 5-byte joblib file whose pickle stream contains only an empty dictionary.
+
+⬇
+
+PROTO
+ 
+4
+ 
+#
+ 
+protocol
+ 
+version
+
+EMPTY_DICT
+ 
+#
+ 
+push
+ 
+{}
+
+STOP
+ 
+#
+ 
+no
+ 
+REDUCE
+,
+ 
+no
+ 
+globals
+
+A malicious pickle, in contrast, resolves a callable such as 
+posix.system
+ and calls it.
+For CVE-2024-12055, the null model is a 24-byte header-only GGUF v3 file.
+
+⬇
+
+47
+ 
+47
+ 
+55
+ 
+46
+ 
+03
+ 
+00
+ 
+00
+ 
+00
+ 
+GGUF
+....
+ 
+#
+ 
+magic
+ 
++
+ 
+version
+ 
+3
+
+00
+ 
+00
+ 
+00
+ 
+00
+ 
+00
+ 
+00
+ 
+00
+ 
+00
+ 
+........
+ 
+#
+ 
+tensor
+ 
+count
+ 
+=
+ 
+0
+
+00
+ 
+00
+ 
+00
+ 
+00
+ 
+00
+ 
+00
+ 
+00
+ 
+00
+ 
+........
+ 
+#
+ 
+metadata
+ 
+count
+ 
+=
+ 
+0
+
+For CVE-2025-1550 it is a Keras archive of a single untampered 
+Dense(1)
+ layer.
+Each null model loads without error and does not trigger the corresponding vulnerability in the test.
+
+Two vLLM CVEs (CVE-2024-11041 and CVE-2025-47277) need no model file,
+because the application itself opens the vulnerable channel and deserializes whatever arrives on it.
+To prevent these two exploits in the negative instances, their PoNEs use a 
+null application
+,
+which imports the vulnerable module but never opens the channel.
+
+Because both benchmarks contain the same packages, versions and file types,
+a scanner that decides from package versions (GHSA or NVD matching) or from file types
+flags both benchmarks the same way.
+For this instance-level evaluation, any alert on the non-exploitability benchmark counts as a false positive.
+An alert about the installed dependency’s known vulnerability may still be valid as a component-level finding.
+
+3.5. 
+Tool Selection and Taxonomy
+
+Candidate tools come from a GitHub search that combines security and machine-learning keywords,
+from tools named in academic papers and grey literature, and from curated tool lists.
+A tool remains when it is open source, runs locally and analyzes at least one component of a space (Section 
+2.1.2
+).
+These criteria exclude commercial platforms 
+(
+Cisco, 2026
+; 
+HiddenLayer, 2026
+; 
+JFrog, 2026
+; 
+Snyk, 2026
+)
+,
+payload generators and benchmarks 
+(
+Frohoff, 2015
+; 
+Mazeika et al., 2024
+)
+, and tools without a public repository.
+Between two tools that analyze the same component in the same way, the more actively maintained one keeps.
+
+The resulting set contains 12 tools, namely 11 security scanners in three groups and the PII detector Presidio.
+Four 
+model scanners
+, picklescan 
+(
+Maitre, 2022
+)
+, modelscan 
+(
+Protect AI, 2023
+)
+, ModelAudit 
+(
+Promptfoo, 2025
+)
+ and Fickling 
+(
+Trail of Bits, 2021a
+)
+, read the model artifact.
+Three 
+code scanners
+ analyze source code.
+The Trail of Bits rules 
+(
+Trail of Bits, 2021b
+)
+ for Semgrep 
+(
+Semgrep, Inc., 2020
+)
+ match code patterns one call site at a time.
+Finally, the data-flow analyzers Pysa 
+(
+Meta, 2020
+)
+ and CodeQL 
+(
+GitHub, 2019
+)
+ follow the application into the vulnerable library.
+Four 
+dependency scanners
+ analyze the installed packages or the services built from them.
+Trivy 
+(
+Aqua Security, 2019
+)
+ and mcp-scanner 
+(
+Cisco AI Defense, 2025
+)
+ match package versions against vulnerability databases,
+GuardDog 
+(
+Datadog, 2022
+)
+ applies malicious-package heuristics to package code and metadata.
+AI-Infra-Guard 
+(
+Tencent, 2025
+)
+ fingerprints a running AI service and matches its version to known CVEs.
+The model scanners, mcp-scanner and AI-Infra-Guard target AI systems, and the other tools are general-purpose.
+Presidio 
+(
+Microsoft, 2019
+)
+ detects PII, such as names, locations and phone numbers, rather than vulnerabilities.
+
+Every tool runs with its built-in rules and models, and we choose only which files of a space it reads.
+The one exception is the data-flow analyzers, which receive the application entry point as their only manual source
+and keep their built-in sinks.
+LLM-based analyzers and optional online lookups such as VirusTotal 
+(
+VirusTotal, 2026
+)
+ remain disabled.
+Table 
+3
+ groups the tools by the components they analyze, following Section 
+2.5
+,
+and a tool appears in every column whose component it reads.
+
+Scanners that analyze all three components interaction are rare,
+because such a scanner must read the payload in a model file and decide which sink in the loading library it reaches.
+Model scanners read the file without the library,
+and data-flow analyzers see the model only as a file path or a byte string 
+(
+Maitre, 2022
+; 
+Trail of Bits, 2021a
+; 
+GitHub, 2019
+)
+.
+The closest approaches cover only part of this path.
+PickleBall allows only the classes that benign models of a library need 
+(
+Kellas et al., 2025
+)
+,
+TensorAbuse finds the TensorFlow APIs that a saved model can embed to read files or send messages 
+(
+Zhu et al., 2025
+)
+,
+and Liu et al. find library paths that end in a pickle load without analyzing a given model 
+(
+Liu et al., 2026
+)
+.
+Dynamic approaches observe a load only for the loaders they hook 
+(
+Trail of Bits, 2021a
+)
+
+or for model files loaded outside any application 
+(
+Nabeel and Starov, 2026
+)
+.
+Our taxonomy therefore stops at tools that analyze two components.
+
+Table 3
+. 
+Evaluated tools by the components of a space they analyze.
+Dep: the vulnerable package, its requirements, or its container image.
+
+Single component
+
+Two components
+
+Tool
+
+Version
+
+Model
+
+App
+
+Dep
+
+App + dep
+
+Model + app
+
+picklescan
+
+1.0.5
+
+✓
+
+modelscan
+
+0.8.8
+
+✓
+
+ModelAudit
+
+0.2.58
+
+✓
+
+Fickling
+
+0.1.13
+
+✓
+
+✓
+
+ToB Semgrep
+
+1.187.0
+
+✓
+
+✓
+
+GuardDog
+
+3.2.0
+
+✓
+
+✓
+
+Trivy
+
+0.76.2
+
+✓
+
+mcp-scanner
+
+4.8.7
+
+✓
+
+AI-Infra-Guard
+
+0.1.0
+
+✓
+
+Pysa
+
+0.9.25
+
+✓
+
+CodeQL
+
+2.27.4
+
+✓
+
+Presidio
+
+2.2.366
+
+✓
+
+✓
+
+✓
+
+3.6. 
+Evaluation Protocol
+
+Input collection.
+
+Each PoE and each PoNE offers up to five inputs, namely the application code (
+poc_load.py
+), the model artifact,
+the vulnerable package from its virtual environment or container image, the pinned 
+requirements.txt
+,
+and the Dockerfile or compose file of a served application.
+Each tool reads only the inputs it supports (Appendix 
+C
+, Table 
+7
+).
+
+Tool execution.
+
+Every tool runs with the configuration of Section 
+3.5
+ and receives no PoE-specific tuning.
+AI-Infra-Guard probes the served application of a PoE, which the pipeline starts locally.
+Every tool scans both the PoE and the PoNE of each CVE entry.
+Scan time runs from process start to completion, with no time limit.
+
+Finding normalization.
+
+The pipeline collects the structured output of each tool (JSON or SARIF, otherwise the text report)
+and maps every finding to the schema
+
+tool, PoE, input, rule, severity, location, message
+,
+with severity mapped to critical, high, medium, low or info.
+A tool detects a PoE when it reports at least one finding above info severity,
+and Fickling also detects a PoE when its runtime hook flags the load.
+Trivy lists the advisories of every installed package and would flag every space,
+so a Trivy detection counts only when it names the PoE’s own CVE.
+The same rule applies to the PoNEs.
+
+Outcome labeling.
+
+A detection on a PoE counts as a true positive, and a detection on a PoNE counts as a false positive
+(Section 
+3.4
+).
+For every missed PoE, we read the logs of the tool and record the reason for the miss
+(Section 
+5.2
+).
+
+3.7. 
+Reproduction Environment
+
+Dataset reproduction.
+
+The exploits run on a Linux workstation with an Intel Xeon w5-2445 CPU,
+128 GB of RAM and NVIDIA RTX A5000 GPUs (driver 610.43.02, CUDA 13.3),
+running Arch Linux with kernel 7.0.11.
+Each PoE has its own Python virtual environment with the package versions pinned in its 
+requirements.txt
+.
+Their Python versions range from 3.9 to 3.14, because some vulnerable releases install only on specific Python versions.
+Two CVEs (CVE-2025-62608 and CVE-2025-62609) target Apple’s MLX framework, which runs only on Apple Silicon.
+These two PoEs run on a MacBook Pro with an Apple M5 chip and 32 GB of RAM under macOS 26.7.3.
+Fourteen PoEs run container images under rootless Podman 5.8.2 with Docker Compose 5.1.4.
+
+Scanner deployment and detection.
+
+All scanners run on the same workstation, each in its own virtual environment (Python 3.11 to 3.13),
+separate from the PoE environments.
+Table 
+3
+ lists the tool versions.
+One script installs the tools, and a second script runs every step for each benchmark.
+This second script builds the container images, copies the vulnerable packages out of them, and runs all scanners.
+The scripts take the CVEs as arguments.
+Three tools depend on data that changes over time.
+Trivy uses a fixed snapshot of its database,
+mcp-scanner queries advisory databases online,
+and GuardDog downloads packages from PyPI at scan time.
+
+4. 
+Results
+
+A tool detects a space when it raises an alert above 
+info
+ severity on it,
+and Trivy only when it names the PoE’s CVE (Section 
+6
+).
+A detected PoE is a true positive (TP) and a missed one a false negative (FN).
+A flagged PoNE is a false positive (FP) and an unflagged one a true negative (TN).
+
+4.1. 
+Performance on Exploitability Benchmark
+
+Table 
+4
+ reports how many PoEs each tool detects in each CWE group,
+and its last two columns give the detected and missed totals.
+The CWE groups follow Table 
+2
+, a PoE counts once for each of its CWE labels (footnote 
+2
+),
+and the last row gives the number of PoEs per group.
+Appendix 
+E
+ (Table 
+9
+) lists the outcome of every tool on every PoE.
+The code and dependency scanners detect most PoEs, from 71 for Semgrep to 96 for CodeQL.
+AI-Infra-Guard is the exception with 10 detections, because it needs a running service.
+The model scanners detect between 27 and 67 PoEs, limited mainly by the formats they parse.
+Fickling detects 13 of its 67 PoEs only through its runtime hook.
+For the two vLLM CVEs without a model file, only this hook detects the PoE, and it flags neither PoNE.
+mcp-scanner and Trivy are the only tools that name the CVE of a PoE.
+Section 
+5.2
+ traces the misses of each tool to their causes.
+
+Table 4
+. 
+PoEs detected per tool and CWE group on the exploitability benchmark.
+
+Tool
+
+664
+
+707
+
+Other
+
+Detected
+
+Missed
+
+502
+
+22
+
+200
+
+119
+
+other
+
+94
+
+other
+
+picklescan
+
+30
+
+0
+
+1
+
+1
+
+0
+
+0
+
+1
+
+0
+
+32
+
+67
+
+modelscan
+
+27
+
+0
+
+0
+
+0
+
+0
+
+0
+
+0
+
+0
+
+27
+
+72
+
+ModelAudit
+
+43
+
+6
+
+5
+
+2
+
+7
+
+2
+
+1
+
+2
+
+58
+
+41
+
+Fickling
+
+42
+
+3
+
+6
+
+3
+
+6
+
+7
+
+4
+
+5
+
+67
+
+32
+
+ToB Semgrep
+
+45
+
+5
+
+6
+
+3
+
+7
+
+7
+
+5
+
+5
+
+71
+
+28
+
+GuardDog
+
+54
+
+6
+
+6
+
+3
+
+12
+
+9
+
+5
+
+7
+
+88
+
+11
+
+Trivy
+
+54
+
+8
+
+5
+
+4
+
+11
+
+9
+
+5
+
+6
+
+87
+
+12
+
+mcp-scanner
+
+58
+
+8
+
+5
+
+4
+
+11
+
+9
+
+5
+
+6
+
+91
+
+8
+
+AI-Infra-Guard
+
+4
+
+0
+
+1
+
+3
+
+2
+
+0
+
+0
+
+2
+
+10
+
+89
+
+Pysa
+
+42
+
+7
+
+3
+
+3
+
+13
+
+8
+
+5
+
+6
+
+72
+
+27
+
+CodeQL
+
+59
+
+8
+
+6
+
+4
+
+13
+
+9
+
+5
+
+8
+
+96
+
+3
+
+Presidio
+
+60
+
+8
+
+6
+
+6
+
+13
+
+9
+
+5
+
+8
+
+99
+
+0
+
+PoEs
+
+60
+
+8
+
+6
+
+6
+
+13
+
+9
+
+5
+
+8
+
+99
+
+4.2. 
+Performance on Non-exploitability Benchmark
+
+Table 
+5
+ reports how many PoNEs each tool does not detect in each CWE group, so a higher count is better.
+Its last two columns give the not-detected total and the false positives (FP),
+and groups and labels are counted as in Table 
+4
+.
+Appendix 
+F
+ (Table 
+10
+) lists the outcome of every tool on every PoNE.
+A PoNE differs from its PoE only in the model artifact, or in the application for two vLLM CVEs (Section 
+3.4
+).
+A tool that analyzes only the application code and the loading library (Table 
+3
+)
+therefore receives almost the same input on both benchmarks.
+Semgrep, GuardDog, Trivy, mcp-scanner, AI-Infra-Guard and CodeQL flag exactly the PoNEs of the PoEs they detect,
+and Pysa flags one more.
+These tools report the vulnerable package or the dangerous call, not whether an input can exploit it.
+Only the model scanners read the part that differs.
+modelscan flags no PoNE, picklescan flags 9, ModelAudit 13 and Fickling 33.
+
+Table 5
+. 
+PoNEs not detected per tool and CWE group on the non-exploitability benchmark (higher is better).
+
+Tool
+
+664
+
+707
+
+Other
+
+Not detected
+
+FP
+
+502
+
+22
+
+200
+
+119
+
+other
+
+94
+
+other
+
+picklescan
+
+52
+
+8
+
+6
+
+5
+
+12
+
+9
+
+4
+
+8
+
+90
+
+9
+
+modelscan
+
+60
+
+8
+
+6
+
+6
+
+13
+
+9
+
+5
+
+8
+
+99
+
+0
+
+ModelAudit
+
+48
+
+8
+
+6
+
+5
+
+11
+
+9
+
+4
+
+8
+
+86
+
+13
+
+Fickling
+
+48
+
+5
+
+0
+
+2
+
+8
+
+7
+
+1
+
+5
+
+66
+
+33
+
+ToB Semgrep
+
+15
+
+3
+
+0
+
+3
+
+6
+
+2
+
+0
+
+3
+
+28
+
+71
+
+GuardDog
+
+6
+
+2
+
+0
+
+3
+
+1
+
+0
+
+0
+
+1
+
+11
+
+88
+
+Trivy
+
+6
+
+0
+
+1
+
+2
+
+2
+
+0
+
+0
+
+2
+
+12
+
+87
+
+mcp-scanner
+
+2
+
+0
+
+1
+
+2
+
+2
+
+0
+
+0
+
+2
+
+8
+
+91
+
+AI-Infra-Guard
+
+56
+
+8
+
+5
+
+3
+
+11
+
+9
+
+5
+
+6
+
+89
+
+10
+
+Pysa
+
+18
+
+0
+
+2
+
+3
+
+0
+
+1
+
+0
+
+2
+
+26
+
+73
+
+CodeQL
+
+1
+
+0
+
+0
+
+2
+
+0
+
+0
+
+0
+
+0
+
+3
+
+96
+
+Presidio
+
+0
+
+0
+
+0
+
+0
+
+0
+
+0
+
+0
+
+0
+
+0
+
+99
+
+PoNEs
+
+60
+
+8
+
+6
+
+6
+
+13
+
+9
+
+5
+
+8
+
+99
+
+4.3. 
+Overall Performance
+
+Table 
+6
+ combines both benchmarks into recall 
+,
+precision 
+ and F1-score per tool,
+and Figure 
+2
+ places each tool by its recall and precision.
+The benchmarks pair each PoE with one PoNE, so the precision holds for this balanced setting only
+and does not predict the precision of a tool in practice, where exploitable models are rare.
+In this setting, a tool that flags every input reaches a precision of 0.50.
+
+Table 6
+. 
+Recall, precision and F1-score per tool.
+
+picklescan
+
+modelscan
+
+ModelAudit
+
+Fickling
+
+ToB Semgrep
+
+GuardDog
+
+Trivy
+
+mcp-scanner
+
+AI-Infra-Guard
+
+Pysa
+
+CodeQL
+
+Presidio
+
+Recall
+
+0.32
+
+0.27
+
+0.59
+
+0.68
+
+0.72
+
+0.89
+
+0.88
+
+0.92
+
+0.10
+
+0.73
+
+0.97
+
+1.00
+
+Precision
+
+0.78
+
+1.00
+
+0.82
+
+0.67
+
+0.50
+
+0.50
+
+0.50
+
+0.50
+
+0.50
+
+0.50
+
+0.50
+
+0.50
+
+F1-score
+
+0.46
+
+0.43
+
+0.68
+
+0.67
+
+0.59
+
+0.64
+
+0.64
+
+0.65
+
+0.17
+
+0.59
+
+0.66
+
+0.67
+
+Figure 2
+. 
+Precision against recall per tool over both benchmarks.
+Dashed curves join points of equal F1-score.
+
+No tool reaches both high recall and high precision.
+Presidio flags all 99 PoEs and all 99 PoNEs, because every space contains a URL, an IP address or a name.
+The best F1-scores, 0.68 for ModelAudit and 0.67 for Fickling, lie close to the 0.67 of Presidio.
+
+5. 
+Discussion
+
+5.1. 
+Performance by Tool Group
+
+How well a tool performs depends on which component of the space it reads
+(the model artifact, the code or the dependencies), as Figure 
+2
+ shows.
+
+Model scanners.
+
+The model scanners are the only tools with a precision above 0.50, from 0.67 for Fickling to 1.00 for modelscan.
+They read the model artifact, the only part that differs between a PoE and its PoNE in 97 of the 99 pairs,
+so they can tell the two apart.
+Their recall varies most, from 0.27 for modelscan to 0.68 for Fickling,
+and follows the formats each tool parses (Section 
+5.2
+).
+
+Dependency scanners.
+
+Trivy, mcp-scanner and GuardDog perform similarly, with a recall of 0.88 to 0.92 and an F1-score of 0.64 to 0.65.
+Trivy and mcp-scanner match package versions against advisories, and most vulnerable versions have one.
+GuardDog’s malware rules for capabilities such as network access or process execution fire on most machine learning packages.
+AI-Infra-Guard is an outlier with a recall of 0.10, because it probes only running services (Section 
+6
+).
+
+Code scanners.
+
+The code scanners reach a recall of 0.72 to 0.97 and an F1-score of 0.59 to 0.66.
+Many of their detections come from findings elsewhere in the large libraries (Section 
+6
+).
+
+Because the code and dependency scanners flag the PoNE of every PoE they detect (Section 
+4.2
+),
+they all lie on the horizontal line at a precision of 0.50 in Figure 
+2
+, which Presidio ends at a recall of 1.00.
+Model scanners check whether an artifact is malicious,
+dependency scanners check whether the loader is vulnerable,
+and the code scanners check whether the code reaches a dangerous call.
+The three answers complement each other,
+but none tells whether the attacker’s model can exploit the loader in a space (Section 
+2.3
+).
+
+5.2. 
+Causes of False Negatives
+
+We traced each miss in Section 
+4.1
+ to the logs and raw outputs of the scan,
+without re-running any tool.
+The misses follow three patterns,
+each tied to a part of the loading path that the tool does not analyze (Section 
+2.1.2
+).
+
+Format coverage.
+
+Most misses of the model scanners come from a payload in a format or layer that the tool does not open,
+rather than from its detection logic.
+Table 
+11
+ in Appendix 
+G
+ reports the precision, recall and F1-score of every tool per format.
+picklescan and modelscan skip GGUF, ONNX, YAML and JSON files, and picklescan also skips Keras and HDF5.
+modelscan checks Keras files only for Lambda layers.
+A payload outside pickle accounts for 53 misses of picklescan and 51 of modelscan.
+Both tools also miss pickle payloads that are base64 or hex encoded, gzip compressed, or stored in Arrow or Parquet metadata
+(9 PoEs for picklescan and 10 for modelscan).
+ModelAudit parses more formats, but 15 of its misses involve a payload file it does not recognize,
+and in 8 the payload is Python code that a model configuration loads.
+Fickling’s runtime hook only sees pickle loads, so it never fires in 25 PoEs with a non-pickle payload.
+
+Language and ecosystem.
+
+Other flaws lie beyond the language or ecosystem that the tool analyzes.
+Python-level tools stop before native code.
+Semgrep and Pysa each miss 5 PoEs whose flaw lies in C or C++ code,
+and CodeQL misses two in the C++ code behind the sentencepiece wrapper.
+Native code is a known source of unsoundness in static analysis,
+and objects allocated or accessed through native methods are a main source of the call-graph edges that static analyses miss in Java programs 
+(
+Livshits et al., 2015
+; 
+Sui et al., 2020
+)
+.
+Many Python packages for machine learning ship such code as compiled extensions.
+This gap also limits reachability analysis (cf. Section 
+2.4.2
+).
+The dependency scanners miss vulnerable components outside Python packages.
+Six PoEs target Ollama, a Go server inside a container image.
+Trivy finds the binary, but its build information carries no version, so no advisory matches,
+and mcp-scanner queries only PyPI packages.
+Containers also hide the load from dynamic tools.
+Fickling’s runtime check cannot run in 5 PoEs, because the load happens inside a container or the PoE has no load function.
+AI-Infra-Guard probes only running services, so it cannot assess the 85 PoEs that load the model in the application process.
+
+Rule coverage.
+
+In the remaining misses, the rules or the analysis of a tool do not cover the weakness or the loading API.
+The Trail of Bits Semgrep rules are tied to frameworks such as PyTorch, NumPy, Keras and joblib.
+Semgrep therefore misses plain 
+pickle
+ and 
+dill
+ calls (8 PoEs), 
+yaml.load
+ (2)
+and other object-rebuilding mechanisms such as JSON revivers and msgpack hooks (4).
+It misses them even though it scanned the files that contain the sinks.
+The modelscan deny list lacks the gadgets of three PoEs, from nltk, f2py and 
+ssl.get_server_certificate
+.
+In 12 PoEs, ModelAudit reaches the malicious construct, such as an implausible GGUF length or a broken NumPy header,
+but reports it only as 
+info
+.
+Pysa loses the flow before it reaches a sink.
+In 5 PoEs, the call from the application code does not resolve into the library because of re-exports or dynamic dispatch.
+In 2, the built-in sink models do not attach to NumPy, which ships only type stubs.
+In 2 more, the taint is lost through an environment variable or an object field.
+Pysa also fails outright on 9 PoEs (Section 
+6
+).
+Trivy’s database lacks four of the CVEs, all among the version-fallback PoEs (Section 
+6
+),
+and Trivy finds no package metadata for llamafactory, which one PoE ships as a source clone.
+GuardDog’s malware rules do not target vulnerabilities at all.
+In the 11 PoEs it misses, the packages trigger only its info-level capability rules.
+Rule-based tools thus work for the frameworks and gadgets their authors anticipated, and miss every loader API or gadget outside their lists.
+
+5.3. 
+Causes of False Positives
+
+False positives have two causes, depending on what the tool reads.
+The code and dependency scanners see the same package and loading code in a PoE and its PoNE,
+so they flag a PoNE whenever they flag its PoE.
+Their findings are correct in that the vulnerable version is installed,
+but they answer whether a weakness exists, not whether the attacker’s input would exploit it under our attack model.
+Industry experience counts such alerts, which developers do not act on, as effective false positives 
+(
+Sadowski et al., 2018
+)
+.
+
+The model scanners read the artifact,
+so their false positives point to weaknesses in their own checks.
+We found three causes.
+
+Benign pickles that import code.
+
+A pickle rebuilds objects by calling the functions it imports, so even a benign model imports code.
+The model scanners judge these imports by name, not by what the calls do.
+MLflow stores a Python model as a cloudpickle file that imports cloudpickle functions.
+picklescan and ModelAudit flag these functions in 4 PoNEs,
+and benign PyTorch, scikit-learn and 
+_codecs
+ globals in 5 more.
+Fickling flags the imports of the MLflow models,
+and its runtime hook flags the load of 4 of them.
+In 2 more PoNEs, Fickling raises an exception on a benign pickle inside the loader,
+so the runtime check flags the load.
+Such a name list cannot separate benign calls from malicious ones,
+and it misses the gadgets it lacks (Section 
+5.2
+).
+
+Non-pickle files read as pickle.
+
+Fickling’s command-line check parses every file as a pickle.
+A GGUF, HDF5, NumPy or JSON file contains invalid pickle opcodes,
+and Fickling reports such a file as 
+likely unsafe
+.
+This alone causes 25 of Fickling’s 33 false positives.
+Fickling thus treats a file it cannot parse as unsafe, not as outside its scope.
+
+Version and format heuristics.
+
+ModelAudit flags properties that benign files share.
+It flags the PoNE of CVE-2025-12058 from the Keras version alone, as the dependency scanners do,
+and a TensorFlow SavedModel for its standard checkpoint operations.
+It also flags a skops file with mismatched magic bytes and a compressed file it cannot decompress.
+Like Fickling, it treats an anomaly or an unreadable file as a risk.
+
+5.4. 
+How Scanners Analyze Configuration Files
+
+A configuration file looks like plain data, but it can tell the loader which code to run.
+A configuration file carries the payload in 23 PoEs, 12 in JSON and 11 in YAML, through three mechanisms.
+A field such as 
+auto_map
+ can select repository code (Section 
+2.2
+).
+A YAML file read with an unsafe loader constructs arbitrary Python objects through its tags,
+as in CVE-2025-50460 in ms-swift.
+A template engine renders a template field, such as a chat template,
+and the template reaches Python objects when the engine runs without a sandbox.
+The model scanners do not read these files the way the loader does.
+picklescan and modelscan skip JSON and YAML files.
+ModelAudit reports a finding on a configuration file in a single PoE,
+where it matches Jinja2 template injection patterns in CVE-2024-2952.
+Fickling reads the files as pickles and reports their invalid opcodes on 8 configuration PoEs.
+It reports the same on their PoNEs, so these findings reflect a parse failure, not a detection.
+
+CVE-2026-5241
+ in Transformers 5.2.0 shows how such a field defeats the caller’s safeguard.
+The application loads a model with the standard entry point, explicitly refusing remote code:
+
+⬇
+
+AutoModel
+.
+from_pretrained
+(
+model_dir
+,
+ 
+trust_remote_code
+=
+False
+)
+
+The attacker’s 
+config.json
+ declares a LightGlue model and contains the following key-value pairs:
+
+⬇
+
+"
+trust_remote_code
+":
+ 
+true
+,
+
+"
+keypoint_detector_config
+":
+ 
+{
+
+ 
+"
+_name_or_path
+":
+ 
+"
+attacker
+/
+detector
+"
+
+}
+
+The vulnerable LightGlue configuration reads 
+trust_remote_code
+ from the file, which overrides the caller’s 
+False
+.
+It passes the value on when it loads the nested configuration from the repository named in 
+_name_or_path
+.
+That second repository declares an 
+auto_map
+ that names a Python module:
+
+⬇
+
+"
+auto_map
+":
+ 
+{
+
+ 
+"
+AutoConfig
+":
+ 
+"
+detector_config
+.
+DetectorConfig
+"
+
+}
+
+The Transformers library then imports 
+detector_config
+, and the import writes the sentinel file that the PoE’s oracle checks.
+The code runs while the configuration loads, before any weights are read.
+Therefore, no weight file in the release needs to carry a payload.
+None of picklescan, modelscan and ModelAudit flags this PoE.
+The code scanners detect most configuration PoEs
+(CodeQL 23, Pysa 19 and Semgrep 16),
+but none of their findings points at the configuration file.
+They analyze the code of the application and the library, but not what the keys of a configuration file make the loader do.
+To them, a key such as 
+trust_remote_code
+ or 
+auto_map
+ is plain data,
+so their taint analysis cannot follow it to the module import it triggers.
+Trivy and mcp-scanner flag the configuration PoEs from the package version alone.
+Neither kind of tool therefore covers configuration files.
+The model scanners look for binary payloads, and the code scanners for dangerous calls.
+A check for these files must know how the loader reads them,
+for instance which keys select code, which YAML tags build objects, and which fields a template renders.
+
+5.5. 
+Performance Trade-off of Scanners
+
+Precision and recall.
+
+The tools trade recall for precision through the input they read.
+CodeQL reaches the highest recall (0.97), modelscan the highest precision (1.00) and ModelAudit the highest F1-score (0.68).
+84 of the 99 PoEs are detected accordingly by at least one model scanners.
+Which side of this trade-off matters depends on who reads the alerts.
+Industry reports treat precision as a condition for adoption,
+because false positives erode developers’ trust and lead engineers to ignore alarms 
+(
+Sadowski et al., 2018
+; 
+Distefano et al., 2019
+)
+.
+Security practitioners instead accept many false positives to avoid a missed vulnerability 
+(
+Ami et al., 2024
+)
+.
+
+Scalability.
+
+Scan cost differs by three orders of magnitude.
+picklescan needs a median of 0.2 s per PoE.
+modelscan, ModelAudit, Fickling, Semgrep, Trivy and mcp-scanner need 8 to 13 s.
+GuardDog needs 107 s, because it downloads every package pinned in 
+requirements.txt
+ from PyPI.
+CodeQL needs a median of 79 s and up to 355 s, because it builds a database for each project.
+Each CodeQL job runs with 12 GB of memory.
+Pysa needs a median of 192 s per PoE,
+but it fails on 9 PoEs, 2 of them after runs of more than nine hours.
+Its whole run takes 36 h, against less than 5 h for every other tool.
+Fickling’s runtime check must also execute the untrusted load inside the target environment,
+which a check before deployment should avoid.
+
+Implications.
+
+The fast model scanners suit a check at download time,
+where developers see every alert and precision matters most.
+The dependency scanners cheaply report a vulnerable loader,
+but they say nothing about the artifact.
+The code scanners suit a periodic security audit of the loading library,
+where reviewers trade precision for recall and accept the cost and failures of these tools.
+None of these uses decides whether a space is exploitable.
+That decision needs an analysis of the model, the application and the library together.
+
+6. 
+Threats to Validity
+
+Space-level alerts.
+
+Any alert counts as a detection, even an unrelated warning,
+and only 17 of Pysa’s 72 detections involve a deserialization sink.
+Recall and precision thus measure how alerts separate spaces, not whether a tool finds the flaw,
+and low precision does not mean a code or dependency scanner fails at its task.
+
+Python applications.
+
+All PoEs and PoNEs are Python applications, for the reasons given in Section 
+3.3
+.
+The model scanners read only the artifact and do not depend on this choice.
+The code and dependency scanners may perform differently on applications in other languages.
+To reduce this effect, the pipeline scans the source of the Ollama Go server behind 6 PoEs
+with the Go rules of Semgrep and the Go queries of CodeQL, and both tools detect all 6.
+Trivy and mcp-scanner miss these PoEs, because they cannot match the Go binary to an advisory (Section 
+5.2
+).
+
+Version fallback.
+
+We compared the version of each vulnerable package with the affected range
+in the CVE advisory and in the GitHub Advisory Database.
+For 94 of the 99 PoEs, the installed version falls in the affected range.
+The other 5 PoEs use a newer version than the advisory lists,
+because the original version no longer installs on our platform.
+The oracle of each of these PoEs confirms that the exploit still works on the newer version.
+For three of these CVEs, the advisory gives only the last version known to be affected and no fixed version.
+A scanner that matches advisory version ranges can therefore miss these 5 PoEs even though the flaw is present.
+These are 5 of Trivy’s 12 misses.
+
+Scanner scope and failures.
+
+AI-Infra-Guard scans only running network services.
+Only 14 of the 99 PoEs run a network service, and in one of them the service is the attacker’s server.
+For 27 of the other 85 PoEs, AI-Infra-Guard could fingerprint the vulnerable product, such as vLLM, MLflow, BentoML or Ray.
+However, the applications never start these servers, so the pipeline does not start them either.
+Starting these servers would raise the recall of AI-Infra-Guard from 0.10 to at most 0.37.
+Pysa also fails during the scan, on 9 PoEs and 7 PoNEs.
+On the PoEs, these failures are 6 worker crashes, 1 internal error and 2 runs stopped after more than nine hours without progress.
+Even if every failed scan had detected the PoE, the recall of Pysa would rise from 0.73 to at most 0.82.
+The set of failing PoEs varies between runs, and every failed scan counts as no finding.
+
+Scan-date snapshot.
+
+Two tools query live services at scan time.
+mcp-scanner looks up advisories in OSV 
+(
+Google, 2021
+)
+ and PyPI.
+GuardDog downloads from PyPI the newest release that satisfies each line of 
+requirements.txt
+,
+which is the pinned version for the vulnerable package but the newest release for unpinned dependencies.
+Their results therefore change as new advisories and releases appear.
+Between two runs less than two weeks apart, mcp-scanner reported 26 to 30 more advisories
+for an unchanged package (
+filelock
+ 3.13.1) in 6 PoEs, all from one batch of 
+filelock
+ advisories published between the runs.
+The detection counts stayed the same.
+Trivy uses a fixed database snapshot taken before the scans, so it misses advisories published later.
+
+Extracted packages.
+
+For 13 PoEs, the vulnerable component exists only inside a container image.
+For 7 of them, the pipeline copies the Python package out of the image for scanning.
+For the 6 Ollama PoEs, the component is a Go binary.
+The pipeline downloads its source at the commit recorded in the binary,
+or at the release tag of the image when the binary records no commit (1 PoE).
+This source may differ from the code inside the binary, for example through build flags or local patches.
+
+Built-in rules only.
+
+Every tool runs in its built-in, rule-based mode with no custom rules (Section 
+3.5
+).
+Some tools also offer LLM-based modules, such as the MCP and agent scans of AI-Infra-Guard
+and the code analyzers of mcp-scanner.
+These modules need an external model and an API key, and their output can vary between runs,
+so the evaluation leaves them out.
+Tools that accept custom rules, such as Semgrep, CodeQL and Pysa,
+could detect more PoEs with rules written for these flaws.
+
+7. 
+Related Work
+
+Measuring the AI model supply chain.
+
+A line of empirical work measures how models are shared and reused, and motivates our focus on
+spaces.
+Hugging Face hosts around 2.1 million models 
+(
+Siddiq et al., 2026b
+; 
+Siddiq et al., 2026a
+)
+, and
+pre-trained models are routinely reused and fine-tuned 
+(
+Jiang et al., 2023
+)
+. In a survey of 271
+industrial practitioners, only 24.3% use no third-party models, and 48.1% fine-tune them on
+internal data 
+(
+Grosse et al., 2024
+)
+.
+Unsafe formats persist: 44.9% of popular Hugging Face models still use 
+pickle
+, and
+repositories with pickle models are downloaded over 2.1 billion times per
+month 
+(
+Kellas et al., 2025
+)
+.
+Across five model hubs, around 45,000 repositories ship custom code that runs at load time when
+remote code is trusted 
+(
+Siddiq et al., 2026b
+)
+, and configuration files act as a further execution
+surface 
+(
+Siddiq et al., 2026a
+; 
+Ding et al., 2025
+)
+.
+Flagging a model does not stop its use: 22.1% of models flagged as vulnerable remain referenced
+in over 5,000 open-source repositories and 1,239 Hugging Face spaces 
+(
+Nguyen et al., 2026b
+)
+.
+Malicious models have been found on public hubs 
+(
+Meiklejohn et al., 2025
+; 
+JFrog Security Research, 2024
+; 
+Nabeel and Starov, 2026
+)
+, and developers report unsafe deserialization among their most frequent security
+issues 
+(
+Nguyen et al., 2026a
+)
+.
+These studies establish the risk and its prevalence.
+We build on them focusing on actual exploitability.
+
+Vulnerability datasets and empirical studies.
+
+Several studies characterize vulnerabilities in AI software from disclosed data,
+and advisories often lack the detail needed to classify them 
+(
+Maugeri et al., 2026
+)
+.
+Studies of machine learning libraries and deep learning systems focus on memory and numeric errors
+and report no deserialization category.
+They find that about 9% of vulnerabilities cannot be aligned with a
+CWE, and that reproducible proofs of concept are seldom
+available 
+(
+Harzevili et al., 2023
+; 
+Lai et al., 2025
+)
+.
+In LLM inference frameworks, unsafe deserialization and memory-safety errors dominate, but 15 of 29
+advisories carry no CWE identifier 
+(
+Gomez-Rangel et al., 2025
+)
+.
+Disclosure can also lag behind issue
+reports by up to 392 days 
+(
+Nguyen et al., 2026a
+)
+.
+CVEfixes pairs vulnerabilities with their fixing commits 
+(
+Bhandari et al., 2021
+)
+.
+These datasets come from advisory text, commits or static findings.
+Our benchmarks instead pair each CVE with executed PoEs and PoNEs.
+
+Attacks on model files and loaders.
+
+Parallel work crafts new attacks rather than benchmarking known ones.
+Payloads hide in pickles 
+(
+Zhao et al., 2024
+; 
+Huang et al., 2022
+)
+,
+in nested archives and polyglot files 
+(
+Liu et al., 2026
+)
+,
+and in TensorFlow graphs and mobile models 
+(
+Zhu et al., 2025
+; 
+Nabeel and Starov, 2025
+; 
+Hua et al., 2025
+)
+.
+Safe loading modes have themselves been bypassed 
+(
+Digregorio et al., 2026
+)
+.
+Generic call-graph analysis misses the implicit invocations in
+LLM-integrated applications 
+(
+Liu et al., 2024
+)
+. The software components around models also
+widen the attack surface 
+(
+Sood and Zeadally, 2025
+; 
+Tum, 2023
+; 
+Hu et al., 2025
+)
+.
+These works show what an attacker can do with a model file.
+Our benchmarks ask whether tools detect such exploits when combined with an exposed application and a vulnerable library.
+
+Scanner and defense evaluations.
+
+Closest to our evaluation, prior work measures model scanners and load-time defenses.
+PickleBall shows that deny-list scanners produce both false positives and false negatives, and
+proposes load-time policies for pickle 
+(
+Kellas et al., 2025
+)
+. Other work compares model
+scanners qualitatively 
+(
+Zhao et al., 2024
+)
+, evaluates them against stealthy pickle
+payloads 
+(
+Liu et al., 2026
+)
+ or a small set of proofs of concept 
+(
+Digregorio et al., 2026
+)
+,
+or proposes verification before deserialization 
+(
+Dhekne, 2026
+)
+.
+Bad Snakes evaluates PyPI malware scanners with benign packages as negatives, and shows that
+operators tolerate few false alarms 
+(
+Vu et al., 2023
+)
+. Other detectors target malicious
+packages 
+(
+Zhang et al., 2025
+)
+.
+These evaluations use malicious files or packages as positives, and benign ones as negatives.
+We instead use exploitable spaces with vulnerable loading libraries as positives, and non-exploitable spaces
+with the same libraries as negatives.
+These negatives expose false positives from tools that equate a vulnerable component with an exploitable one.
+
+Reachability in software composition analysis.
+
+SCA research replaces the presence of a vulnerable version with reachability 
+(
+Pashchenko et al., 2018
+; 
+Imtiaz et al., 2021
+; 
+Ponta et al., 2018
+)
+,
+but in spaces the model artifact selects the code path at load time, so our ground 
