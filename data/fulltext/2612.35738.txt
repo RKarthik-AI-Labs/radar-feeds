@@ -1,0 +1,2458 @@
+Are We Done with Multi-Hop RAG? An Evidence-Ladder Audit of Five QA Benchmarks
+https://arxiv.org/abs/2612.35738
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Are We Done with Multi-Hop RAG?
+
+An Evidence-Ladder Audit of Five QA Benchmarks
+
+Anjishnu Kumar
+
+  
+
+Rahul Atul Bhope
+
+  
+
+Piyush Behre
+
+Affiliation: 
+Omar Zia Khan
+
+  
+
+Ankur Gupta
+
+Affiliation: 
+Microsoft
+
+Abstract
+
+A benchmark measures retrieval only if better retrieval changes its score. We test this for the five QA benchmarks used to evaluate HippoRAG 2 and later multi-hop RAG systems, using an evidence ladder that holds the reader fixed and varies only its evidence, from none through dense retrieval and the strongest pipeline we could build to gold passages. We find that most questions no longer measure retrieval quality. On three benchmarks, the strongest pipeline improves on dense retrieval by at most 3.5 F1 for two reader families, and HippoRAG 2 is indistinguishable from its own dense retriever. Questions that explicitly name every entity they need as evidence show no detectable gain from stronger retrieval. Substantial headroom remains for only one structure of question: serial chains in which two or more hops are unnamed and cannot be shortcut from the question, or in which the question implies a relation it does not state. Most published gaps between leading systems on the saturated benchmarks are too small for 1,000-question test sets to detect reliably. Future benchmarks will therefore need to become challenge sets built around this structure, and comparisons between systems will need to weigh dimensions beyond accuracy, such as compute cost and latency.
+
+Keywords:
+ Retrieval-augmented generation , Multi-hop question answering , Evaluation , Benchmark saturation , Reproducibility
+
+1 
+Introduction
+
+A benchmark measures retrieval only while better retrieval changes its score. Consider two questions a multi-hop RAG system might receive: 
+“Were The Third Man and Brief Encounter released in the same year?”
+ and 
+“In which city was the director of The Third Man born?”
+. The first names both passages it needs, so any lexical or dense retriever finds them from the question’s own words. The second names only the film. The director’s page becomes reachable only after the film’s page has been read, through a hop the question leaves unnamed. Multi-hop QA benchmarks mix both kinds of question in proportions their authors did not control, and leaderboards average over them. 2WikiMultiHopQA (2Wiki) contains both: on its comparison questions that name both entities, the strongest pipeline we could build is no better than dense retrieval (
+ F1); on its compositional questions with one unnamed hop, it gains 33.3.
+
+Graph-based and iterative RAG systems 
+[
+13
+, 
+14
+, 
+11
+, 
+27
+, 
+31
+]
+ increasingly report their gains on these benchmarks in single F1 points. Three questions decide whether such gains are meaningful. Does the retrieval system still matter on the benchmark? If it does, on which questions? And is the score that measures it trustworthy? Information retrieval asked the analogous questions of TREC test collections a quarter of a century ago: whether disagreement between assessors changes system rankings 
+[
+33
+]
+, whether pooled judgments are biased against systems that did not contribute to the pool 
+[
+39
+]
+, and whether a collection can distinguish systems at all 
+[
+25
+, 
+34
+]
+. We ask them of multi-hop QA benchmarks.
+
+Our instrument is an 
+evidence ladder
+. Holding the reader fixed, we vary only the evidence: none (L0), dense top-5 (L1), HippoRAG 2 
+[
+14
+]
+ (L2), the strongest expanded-pool pipeline we could build (L3), and gold evidence alone (L4). L3
+L1 measures what retrieval architecture can still buy; L4
+L3 generously bounds remaining headroom since gold-only context also removes distractors; L0 measures parametric memory. Every rung is scored by strict token F1 and judge-verified F1 on questions passing a prediction-independent reference audit. We classify a benchmark as 
+retrieval-sensitive
+ when verified L3
+L1 
+ F1 and 
+retrieval-saturated
+ when 
+; thresholds were set on Reader 1 and tested prospectively on the reference audit and a second reader family.
+
+Our findings are fourfold. Firstly, the five benchmarks split into those two regimes. On HotpotQA, Natural Questions (NQ) and PopQA (retrieval-saturated), L3 beats L1 by at most 3.5 verified F1 for both readers and HippoRAG 2 is statistically indistinguishable from dense retrieval; on MuSiQue and 2Wiki (retrieval-sensitive) L3 adds 16–19 F1, and predeclared BM25 and dense top-10 controls preserve the split (§
+5.1
+). Secondly, retrieval gains appear only where questions leave evidence unnamed: on the 30% of questions naming all evidence passages, no benchmark shows a detectable gain, and MuSiQue’s gold gap concentrates in questions with two or more unnamed passages, though a predeclared dose–response test held only in part (§
+5.2
+). Thirdly, strict F1 ranks reliably within a reader but is an unreliable ruler across readers: its offset shifts by 7–17 F1 between readers, and most published gaps on the saturated benchmarks fall below what 1,000 questions reliably detect (§
+5.3
+). Fourthly, measurement dominates the residual: answer-form mismatches, unsupported references and ambiguity explain most of L3’s loss on every benchmark; gold ceilings can leak the answer; and a system-triggered filter shrank a gold gap by two-thirds (§
+5.3
+–
+5.4
+).
+
+We also reproduce HippoRAG 2, on which the middle rungs rest (§
+4
+). Our answer to the title is no: two of the three multi-hop sets still measure retrieval, while HotpotQA and the two single-hop sets leave retrieval architecture a few points at most at 
+.
+
+2 
+Related Work
+
+Multi-hop QA benchmarks and shortcuts.
+ HotpotQA 
+[
+36
+]
+ and 2Wiki 
+[
+15
+]
+ require two or more supporting passages; MuSiQue 
+[
+30
+]
+ composes single-hop questions and filters out shortcuttable compositions; NQ 
+[
+18
+]
+ and PopQA 
+[
+21
+]
+ are single-hop. Min et al. 
+[
+22
+]
+ showed single-passage shortcuts in HotpotQA, and Press et al. 
+[
+24
+]
+ showed models answer sub-questions they cannot compose. HippoRAG 2 
+[
+14
+]
+ packaged 1,000-question cohorts of these sets with shared corpora, now a common graph-RAG testbed. RAG-specific sets such as RGB 
+[
+8
+]
+ and MultiHop-RAG 
+[
+29
+]
+ trade comparability with published results for design control; we instead audit what the established sets still measure.
+
+Answer equivalence, LLM judges and context.
+ Lexical matching underestimates generative readers and can reorder systems 
+[
+17
+, 
+6
+]
+; LLM judges correlate with humans but carry biases 
+[
+38
+]
+. Joren et al. 
+[
+16
+]
+ classify whether retrieved context suffices to answer, and irrelevant passages or middle positions degrade readers 
+[
+28
+, 
+37
+, 
+9
+, 
+20
+]
+.
+
+Test-collection reliability and saturation.
+ Beyond assessor disagreement 
+[
+33
+]
+ and pooling bias 
+[
+39
+]
+, IR studied metric stability and discriminative power 
+[
+5
+, 
+25
+, 
+32
+]
+, power analysis 
+[
+34
+, 
+26
+, 
+7
+, 
+10
+]
+, and non-additive gains over weak baselines 
+[
+2
+]
+. In ML, label-error and saturation audits of ImageNet 
+[
+23
+, 
+3
+]
+ and MMLU 
+[
+12
+]
+ asked whether benchmarks still measure progress 
+[
+4
+]
+. Fixed-reader retriever comparisons are standard 
+[
+14
+]
+; we anchor them between closed-book and gold-only rungs to audit the benchmark itself.
+
+3 
+The Evidence-Ladder Protocol
+
+Benchmarks.
+ We use the five 1,000-question cohorts and corpora packaged with HippoRAG 2 
+[
+14
+]
+: MuSiQue (11,656 passages), 2Wiki (6,119), HotpotQA (9,811), NQ (9,633) and PopQA (8,676). Sufficient evidence follows each dataset’s semantics. MuSiQue, 2Wiki and HotpotQA are conjunctive: every gold passage is needed (2.0–2.7 per question on average). NQ and PopQA are disjunctive: any gold passage that contains the answer suffices.
+
+Figure 1: 
+Evidence-ladder protocol and L3 (XP) architecture: rungs L0–L4, off-rail controls (B5, D10), diagnostic gaps, fixed evaluation settings, and the three-stage L3 pipeline (Appendix 
+A
+).
+
+Rungs.
+ All rungs feed at most five passages to the same reader, matching HippoRAG 2’s standard evaluation budget (
+). L0 gives the question alone with a closed-book prompt. L1 is the top-5 of NV-Embed-v2 
+[
+19
+]
+ dense retrieval. L2 is the top-5 of our frozen HippoRAG 2 reproduction (§
+4
+). L3, the expanded-pool pipeline (XP), is the strongest retrieval we could build: HippoRAG 2’s top-20 candidates plus up to 15 passages found by LLM-written search queries aimed at unresolved relations along HippoRAG 2’s graph walk, from which an LLM selects five passages by listwise comparison (Appendix 
+A
+). XP is an instrument, not a contribution: it stands in for the best current retrieval, and a stronger system would only move L3 towards L4. L4 gives only the sufficient gold passages, capped at five. Two side controls sit outside the main ladder and are read by the first reader only to test whether the regime split is an artefact of the dense baseline or the five-passage budget: BM25 top-5 (B5) substitutes lexical retrieval for L1, and dense top-10 (D10) doubles the dense passage budget.
+
+Readers.
+ The main reader is Qwen3.6-27B 
+[
+35
+]
+ with greedy decoding, a 64-token budget and an answer-first prompt that asks for a single 
+Answer:
+ line. A second reader from another family, Phi-4 
+[
+1
+]
+ (14B), reads L1, L3 and L4 with identical inputs. Both run with 4-bit NF4 weights; frozen decoding settings and prompts are detailed in Appendix 
+A
+ (Table 
+7
+).
+
+Strict and verified scoring.
+ Strict F1 is SQuAD-style token F1 against the reference answers. Verified F1 gives full credit to a strict miss when two local LLM judges, Qwen3.6-27B and Phi-4, both rule the prediction equivalent to a reference. Each judge sees the question, the references, the prediction and a fixed five-passage oracle context that contains all gold evidence (XP’s selection if complete, else the gold passages plus XP’s top-ranked others), and fills a four-field rubric: 
+equivalent
+, 
+prediction supported
+, 
+reference supported
+ and 
+question ambiguous
+. A miss is then classed as scoring-equivalent, reference-questionable (the reference is unsupported, the question is ambiguous, or the prediction is a supported alternative) or reader error; it is 
+noise
+ when both judges call it one of the first two classes. All 13,175 distinct misses were judged without invalid outputs.
+
+Reference audit.
+ A natural way to clean a benchmark is to drop questions whose references the judges reject. To keep that filter neutral between rungs, the audit shows each judge only the question, the references and the gold passages, never a system answer. A question is excluded when both judges find the reference unsupported or the question ambiguous. The audit removes 98, 51, 25, 120 and 240 questions from MuSiQue, 2Wiki, HotpotQA, NQ and PopQA. Phi-4’s 62 unparseable audits (57 on MuSiQue) never flag; counting them as flags moves Qwen’s MuSiQue gaps by at most 1.0 F1. Gap estimates in §
+5.1
+–
+5.2
+ use the audited questions unless stated; Table 
+2
+ uses all questions.
+
+Calibration.
+ To validate our two local verified-scoring judges, we sampled 150 judged misses (30 per dataset, stratified by local-judge agreement) and had a blind frontier LLM annotator label them under the same rubric. Against this reference, the local judges are conservative: the annotator confirmed 57 of 59 misses that both local judges called noise, and also labelled 30–100% of sampled “reader errors” as noise, so verified F1 understates noise rather than inflating scores. To verify the frontier reference itself, two further frontier LLMs relabelled all 150 cases blind and a human adjudicated their 18 disagreements (132 consensus, 18 adjudicated), agreeing with the primary annotator on noise versus reader error in 88.7% of cases (
+).
+
+Statistics and predeclaration.
+ Differences are paired over questions, with 95% percentile bootstrap intervals (20,000 replicates, fixed seed). Rules were recorded in a time-stamped plan before the runs they govern. Our first predeclared ladder prediction failed: we expected gold evidence to beat XP by less than 3 verified F1 on 2Wiki, HotpotQA and NQ, and it did so only on HotpotQA, and only under an exclusion rule we later replaced (§
+5.3
+). We therefore set a regime rule after the first reader’s ladder had been seen, but before the reference audit and the second reader existed, so those two runs are its confirmatory tests: a dataset is 
+retrieval-sensitive
+ if verified L3
+L1 
+ F1 and 
+retrieval-saturated
+ if it is 
+. The analyses of unnamed evidence (§
+5.2
+) and detectable effects (§
+5.3
+) were predeclared before computation, as were three predictions for the B5 and D10 controls, recorded before any of their outputs existed; the offset analysis in §
+5.3
+ is post hoc, and analyses marked exploratory were not planned.
+
+4 
+Reproducing HippoRAG 2
+
+Table 1: 
+HippoRAG 2 reproduction vs. published 
+[
+14
+]
+: passage Recall@5 (%) for dense (L1) and HippoRAG 2 (L2), and strict F1 (published Llama-3.3-70B vs. Qwen3.6-27B). Rule splits sensitive (top) and saturated (bottom) sets.
+
+Dense R@5
+
+HippoRAG 2 R@5
+
+QA Strict F1
+
+Dataset
+
+Pub.
+
+Ours
+
+Pub.
+
+Ours
+
+Pub. (70B)
+
+Ours (27B)
+
+MuSiQue
+
+69.7
+
+69.3
+
+74.7
+
+72.0
+
+48.6
+
+48.7
+
+2Wiki
+
+76.5
+
+76.7
+
+90.4
+
+88.2
+
+71.0
+
+73.2
+
+HotpotQA
+
+94.5
+
+94.4
+
+96.3
+
+94.9
+
+75.5
+
+77.0
+
+NQ
+
+75.4
+
+75.0
+
+78.0
+
+69.6
+
+63.3
+
+61.3
+
+PopQA
+
+51.0
+
+51.1
+
+51.7
+
+52.8
+
+56.2
+
+60.7
+
+Because L2 and L3 rest on HippoRAG 2, we first reproduced it (Table 
+1
+). With the official code and released OpenIE triples on MuSiQue, NV-Embed-v2 reaches 69.3 recall@5 (69.7 published) and HippoRAG 2 reaches 72.4 (74.7 published), reflecting our 3B recognition-memory filter standing in for the 70B model. Our frozen single-machine reimplementation (deterministic Qwen2.5-3B OpenIE, NV-Embed-v2) matches published dense recall@5 within 0.4 points everywhere and HippoRAG 2 recall@5 within 2.7 points except NQ (69.6 vs. 78.0), where smaller-model OpenIE yields sparser entity links and leaves L2 below dense retrieval. With Qwen3.6-27B and HippoRAG’s QA prompt, strict F1 tracks published Llama-3.3-70B scores within 
+ to 
+ points.
+
+We reproduce HippoRAG 2 rather than iterative retrievers such as IRCoT 
+[
+31
+]
+ because interleaving reader reasoning with retrieval varies context volume and breaks the fixed-
+, reader-isolated control; HippoRAG 2 provides the shared corpora and strongest single-pass graph index, while L4 bounds any five-passage retriever.
+
+This reproduction matches the published level and teaches two lessons. Firstly, the embedder dominates: NV-Embed-v2 raised MuSiQue dense recall@5 by 17.1 points over e5-large-v2, whereas HippoRAG 2 added 3.0–3.5 points over its own dense retriever across three embedders, so graph methods must be compared with their own embedder 
+[
+2
+]
+. Secondly, switching readers shifted F1 by 
+ to 
+, rivaling most published gaps between top systems (§
+5.3
+).
+
+5 
+Results
+
+5.1 
+Does the retrieval system still matter?
+
+Table 2: 
+Evidence ladder on all 1,000 questions/dataset: strict (top) and verified (bottom) F1 across L0–L4. Rule splits retrieval-sensitive (top) from saturated (bottom) sets.
+
+Qwen3.6-27B
+
+Phi-4
+
+Dataset
+
+Score
+
+L0
+
+L1
+
+L2
+
+L3
+
+L4
+
+L1
+
+L3
+
+L4
+
+MuSiQue
+
+strict
+
+16.4
+
+47.1
+
+52.1
+
+63.9
+
+79.2
+
+35.3
+
+48.6
+
+63.4
+
+verified
+
+18.9
+
+52.6
+
+58.1
+
+70.6
+
+86.1
+
+47.5
+
+63.3
+
+79.0
+
+2Wiki
+
+strict
+
+36.2
+
+60.6
+
+70.1
+
+74.8
+
+78.9
+
+40.2
+
+55.9
+
+65.0
+
+verified
+
+39.1
+
+66.2
+
+77.7
+
+82.9
+
+87.6
+
+62.6
+
+79.0
+
+83.7
+
+HotpotQA
+
+strict
+
+33.5
+
+77.5
+
+79.0
+
+81.2
+
+83.9
+
+62.4
+
+65.2
+
+72.4
+
+verified
+
+39.4
+
+87.7
+
+88.6
+
+91.0
+
+93.9
+
+83.7
+
+87.0
+
+91.9
+
+NQ
+
+strict
+
+39.0
+
+66.2
+
+64.6
+
+67.1
+
+73.6
+
+46.2
+
+45.4
+
+54.6
+
+verified
+
+44.9
+
+74.7
+
+73.7
+
+76.0
+
+82.4
+
+70.9
+
+70.3
+
+78.8
+
+PopQA
+
+strict
+
+24.2
+
+59.6
+
+59.7
+
+61.6
+
+74.7
+
+50.0
+
+51.0
+
+59.4
+
+verified
+
+27.0
+
+76.5
+
+76.8
+
+78.5
+
+88.1
+
+76.4
+
+77.2
+
+79.5
+
+Table 3: 
+Verified F1 gaps on audited questions (95% bootstrap CIs). Regime rule (§
+3
+): L3
+L1 
+ (sensitive, top, bold) vs. 
+ (saturated, bottom); holds across all five sets and both readers.
+
+Retrieval architecture
+
+Headroom to gold
+
+Qwen
+
+Qwen
+
+Phi-4
+
+Qwen
+
+Phi-4
+
+Dataset
+
+L2
+L1
+
+L3
+L1
+
+L3
+L1
+
+L4
+L3
+
+L4
+L3
+
+MuSiQue
+
+902
+
+5.9
+
+18.9
+
+16.1
+
+15.0
+
+16.9
+
+[3.3, 8.5]
+
+[16.1, 21.7]
+
+[13.2, 19.0]
+
+[12.6, 17.5]
+
+[14.1, 19.8]
+
+2Wiki
+
+949
+
+11.7
+
+17.0
+
+16.6
+
+5.2
+
+5.4
+
+[9.1, 14.3]
+
+[14.3, 19.8]
+
+[13.6, 19.5]
+
+[3.5, 7.0]
+
+[3.2, 7.6]
+
+HotpotQA
+
+975
+
+1.0
+
+3.5
+
+3.2
+
+3.1
+
+5.0
+
+[
+0.4, 2.4]
+
+[2.0, 5.0]
+
+[1.5, 5.0]
+
+[1.9, 4.3]
+
+[3.4, 6.6]
+
+NQ
+
+880
+
+1.4
+
+1.2
+
+0.5
+
+6.6
+
+7.8
+
+[
+3.2, 0.3]
+
+[
+0.3, 2.8]
+
+[
+2.3, 1.4]
+
+[4.8, 8.4]
+
+[5.6, 10.1]
+
+PopQA
+
+760
+
+0.2
+
+1.7
+
+0.7
+
+5.8
+
+4.4
+
+[
+0.8, 1.2]
+
+[0.6, 2.9]
+
+[
+0.9, 2.4]
+
+[3.9, 7.7]
+
+[2.3, 6.5]
+
+L1 dense
+L2 HR2
+L3 XP
+L4 gold
+verified F1 (audited)
+Qwen3.6-27B
+L1 dense
+L2 HR2
+L3 XP
+L4 gold
+Phi-4
+MuSiQue
+2Wiki
+HotpotQA
+NQ
+PopQA
+
+Figure 2: 
+Two regimes (verified F1, audited questions): flat from L1 to L3 on HotpotQA, NQ, PopQA; steep on MuSiQue and 2Wiki for both readers (Phi-4 omits L2).
+
+On three of the five benchmarks, retrieval architecture beyond dense top-5 buys little. Table 
+3
+ and Fig. 
+2
+ show the split. On HotpotQA, NQ and PopQA, the expanded-pool pipeline beats dense top-5 by 
+ to 
+ verified F1 across the two readers; the gains on HotpotQA are significant but small, and every upper 95% bound is at most 5.0 F1, whereas every lower bound on MuSiQue and 2Wiki is at least 13.2. HippoRAG 2 is within 
+ F1 of dense retrieval on the three, with every interval covering zero, although on NQ our reproduction retrieves less than the published one (§
+4
+). On MuSiQue and 2Wiki, the same pipeline adds 16.1–18.9 F1 and HippoRAG 2 alone adds 5.9 and 11.7, consistent with a graph index that precomputes bridges between passages. The regime rule holds on all five datasets for both readers, under the audit and without any exclusion; HotpotQA sits on its threshold (3.47 against 3.5). The readers differ by at most 2.8 points in L3
+L1, though their strict F1 differs by up to 22.
+
+Table 4: 
+Predeclared controls on audited questions (Qwen3.6-27B, verified F1, 95% CIs): B5 (BM25 top-5) and D10 (dense top-10). Rule splits sensitive (top) and saturated (bottom) sets.
+
+Dataset
+
+B5
+
+L1
+
+D10
+
+L3
+
+D10
+L1
+
+L3
+D10
+
+MuSiQue
+
+902
+
+32.5
+
+55.1
+
+62.0
+
+74.0
+
+7.0 
+[4.8, 9.1]
+
+11.9
+ 
+[9.4, 14.5]
+
+2Wiki
+
+949
+
+57.6
+
+69.1
+
+73.5
+
+86.1
+
+4.4 
+[2.6, 6.1]
+
+12.7
+ 
+[10.2, 15.2]
+
+HotpotQA
+
+975
+
+71.7
+
+88.8
+
+90.1
+
+92.3
+
+1.3 
+[0.2, 2.5]
+
+2.2 
+[0.8, 3.5]
+
+NQ
+
+880
+
+73.5
+
+79.0
+
+79.5
+
+80.3
+
+0.5 
+[
+1.0, 1.9]
+
+0.8 
+[
+0.6, 2.2]
+
+PopQA
+
+760
+
+79.4
+
+88.0
+
+89.8
+
+89.7
+
+1.8 
+[0.7, 3.0]
+
+0.1 
+[
+1.2, 1.0]
+
+Retrieval controls.
+ Two predeclared controls test whether the split is an artefact of the dense baseline or of the five-passage budget, and all three predictions held (Table 
+4
+). BM25 top-5 trails dense top-5 on every dataset, by 5.5 (NQ) to 22.6 (MuSiQue) verified F1, so a lexical baseline would only widen the gaps. Doubling the dense budget to ten passages helps most where retrieval is sensitive, yet XP still beats dense top-10 by 11.9–12.7 F1 on MuSiQue and 2Wiki versus at most 2.2 elsewhere.
+
+Saturation of the retrieval system is not saturation of the task. No dataset is within 3 F1 of its gold rung under the audit: HotpotQA is closest (3.1 for Qwen, 5.0 for Phi-4), and even on gold evidence alone (L4), NQ remains 13–17 F1 below 100 (13.2 for Qwen and 16.7 for Phi-4 on audited questions, in addition to Table 
+3
+’s L4
+L3 gap of 6.6–7.8). What separates the regimes is where the remaining headroom sits. On the saturated benchmarks it lies after retrieval, in the reader’s use of evidence and in the references themselves (§
+5.3
+–
+5.4
+); on MuSiQue it still lies in retrieval, with gold evidence adding another 15–17 F1 beyond the best pipeline. Parametric memory also reaches far: the closed-book rung attains 27–58% of XP’s verified score on audited questions, most on NQ.
+
+5.2 
+Where does retrieval still matter?
+
+Table 5: 
+L3
+L1 gain and gold gap (L4
+L3) by count of unnamed gold passages (verified F1, all questions; Qwen 95% CIs, Phi-4 point estimates; NQ/PopQA count is 1 if no answer-bearing gold passage is named; bold 
+ F1).
+
+Dataset
+
+Unnamed
+
+Qwen L3
+L1
+
+Phi-4 L3
+L1
+
+Qwen L4
+L3
+
+MuSiQue
+
+0
+
+16
+
+3.1 
+[0.0, 9.4]
+
+2.8
+
+3.1
+
+1
+
+295
+
+23.5
+ 
+[18.4, 28.7]
+
+17.9
+
+8.0
+
+2
+
+689
+
+15.9
+ 
+[12.8, 19.0]
+
+15.2
+
+19.1
+
+2Wiki
+
+0
+
+256
+
+1.0 
+[
+1.4, 3.4]
+
+0.3
+
+0.8
+
+1
+
+509
+
+28.5
+ 
+[24.1, 32.8]
+
+25.2
+
+7.2
+
+2
+
+235
+
+8.7
+ 
+[3.8, 13.6]
+
+15.3
+
+3.7
+
+HotpotQA
+
+0
+
+183
+
+0.4 
+[
+3.1, 2.4]
+
+0.1
+
+1.8
+
+1
+
+468
+
+2.6 
+[0.8, 4.5]
+
+3.8
+
+1.7
+
+2
+
+349
+
+6.0 
+[3.0, 9.1]
+
+4.2
+
+5.3
+
+NQ
+
+0
+
+412
+
+1.1 
+[
+1.1, 3.3]
+
+0.4
+
+5.3
+
+1
+
+588
+
+1.5 
+[
+0.4, 3.4]
+
+1.2
+
+7.1
+
+PopQA
+
+0
+
+628
+
+0.7 
+[
+0.2, 1.6]
+
+0.7
+
+1.8
+
+1
+
+372
+
+4.3 
+[1.8, 6.9]
+
+0.9
+
+22.6
+
+Retrieval architecture improves QA only when the question leaves at least one supporting passage unnamed. We count, for each question, the gold passages whose title does not occur in the question. Table 
+5
+ shows that 1,495 of the 5,000 questions name all their evidence, and on them no benchmark shows a detectable retrieval gain: the expanded pool gains 
+ to 
+ F1 over dense retrieval, with no interval excluding zero for either reader, although MuSiQue has only 16 such questions. The regimes also reappear inside 2Wiki’s official question types, which subdivide Table 
+5
+’s strata: its fully named 
+comparison
+ subset gains 
+ F1 (
+, within the 
+ Unnamed
+ row), whereas its 
+compositional
+ subset with one unnamed hop gains 33.3 (
+, within the 
+ Unnamed
+ row).
+
+Unnamed is not the same as unreachable. Our predeclared test held in part: on 2Wiki and HotpotQA, fully named questions gain at most 3.5 F1 and questions with unnamed evidence gain significantly more, but pooled over the three multi-hop datasets the gain rises from 0.5 to 17.8 F1 with one unnamed passage and falls to 11.8 with two or more, not the predicted monotone rise. Two patterns account for the failure. HotpotQA’s unnamed passages are usually reachable anyway: dense top-5 retrieves 94.4% of its gold passages overall, against 69.3% on MuSiQue and 76.7% on 2Wiki, and its unnamed strata gain only 2.6–6.0, consistent with its single-hop shortcuts 
+[
+22
+]
+. And with several unnamed passages, the best pipeline itself starts to fail: on MuSiQue, the gold gap grows from 3.1 to 8.0 to 19.1 F1 with the number of unnamed passages, and on four-hop questions it reaches 40.1 F1 while XP’s gain over dense retrieval falls to 9.5. Four-hop questions are 17% of MuSiQue but hold 38% of the loss the judges do not attribute to noise. Retrieval architecture pays off on unnamed evidence that dense retrieval misses, and the deepest chains still leave large gold gaps.
+
+The hop position tells the same story. In MuSiQue, the first hop’s title appears in the question for about half of the questions and later hops’ titles for 3–14%. Recall in HippoRAG 2’s top-20 is 12.3 points lower at middle hops than at the two ends of the chain (95% CI 8.5–16.3; exploratory), a serial-position pattern we hypothesise arises because the question names the first hop and its asked relation describes the last, whereas middle hops have neither cue. A complete chain is retrieved about as often as the product of per-hop recalls predicts (within 2.7 points), so failures compound across hops; we cannot rule out dependence of 5–7 points at four hops.
+
+5.3 
+Is the score trustworthy?
+
+Strict F1 ranks but does not measure.
+ Verified scoring raises XP’s score by 6.7–16.9 F1 for Qwen and by 14.7–26.2 for Phi-4 (Table 
+2
+). Within a reader the offset is nearly constant: across the four retrieval rungs it varies by at most 3.7 F1, and strict and verified F1 order each reader’s systems identically on four datasets (one discordant pair on PopQA under the audit). Between readers it is not: at the same rung, Phi-4’s offset exceeds Qwen’s by 6.7–16.9 F1, every interval excluding zero. Over all eight reader–rung systems, Kendall’s 
+ between the strict and verified orderings is 0.64–0.86, and every discordant pair but one compares two readers. Strict F1 says that Qwen with dense top-5 beats Phi-4 with the expanded pool on HotpotQA by 12.3 F1 
+[9.8, 14.8]
+; verified F1 puts the difference at 0.7 
+[
+1.3, 2.7]
+. A simple measurement model describes the pattern: strict 
+ verified 
+, where 
+ is the credit that lexical matching withholds from reader 
+ on dataset 
+. Because 
+ varies much less within than between readers, it largely cancels in rung contrasts within a reader but not in comparisons between readers. As with relevance assessors 
+[
+33
+]
+, the error moves absolute scores but not a fixed reader’s ranking; strict F1 cannot compare readers.
+
+Table 6: 
+Discriminative power (pairs of 28 with 95% CI excluding 0) and paired MDE (
+, strict F1, median for pairs 
+ F1 apart) vs. published gaps in HippoRAG 2 Table 2 
+[
+14
+]
+.
+
+Significant pairs
+
+Published top-5
+
+Dataset
+
+strict
+
+verified
+
+MDE (F1)
+
+ for 1 F1
+
+gaps 
+ MDE
+
+MuSiQue
+
+26
+
+28
+
+3.8
+
+14,478
+
+3 of 4
+
+2Wiki
+
+28
+
+26
+
+4.4
+
+18,968
+
+3 of 4
+
+HotpotQA
+
+28
+
+24
+
+2.0
+
+3,920
+
+2 of 4
+
+NQ
+
+26
+
+25
+
+1.9
+
+3,783
+
+4 of 4
+
+PopQA
+
+23
+
+19
+
+1.8
+
+3,305
+
+4 of 4
+
+Discriminative power can be spurious.
+ Strict F1 separates more system pairs than verified F1 on four datasets (Table 
+6
+). The pairs it loses are mostly cross-reader comparisons whose strict difference is answer form. Discriminative power 
+[
+25
+]
+ rewards a metric for separating systems; a metric that separates them by answer style earns that reward spuriously. We therefore report the effect a test set can detect. At 
+, the paired MDE (
+, power 0.8) for similar systems is 1.8–2.0 F1 on HotpotQA, NQ and PopQA, so effects near 2 F1 sit at the detection boundary and 1 F1 needs over 3,300 questions. In HippoRAG 2’s published comparison, 10 of the 12 adjacent gaps among the five best methods on these three benchmarks fall below this MDE, as does HippoRAG 2’s lead over its dense retriever (0.2, 1.4 and 0.5 F1). Those rows are unpaired and use another reader, so the MDE is only an optimistic reference.
+
+Universal failures are mostly measurement.
+ Between 26% and 37% of questions are failed by every retrieval rung, gold evidence included, and they hold 58–81% of XP’s F1 loss. Both judges call 64–94% of XP’s misses on these questions noise, against 13–88% on questions that some rung answers, a lower rate on every dataset; the enrichment survives a held-out-rung test in 17 of 20 rung–dataset cells. A residual that every system shares is more likely to be a property of the label than of the systems.
+
+Filters defined by a system are not neutral.
+ We first excluded questions whose references the judges rejected when shown an oracle answer generated from XP’s own fixed context. That is selection on the outcome, and Zobel’s pooling problem 
+[
+39
+]
+ in a new form: a filter triggered by one system’s outputs removes the questions on which that system fails for reasons the filter attributes to the label. On PopQA it shrank the gold gap from 9.6 to 3.1 F1. The prediction-independent audit overlaps that filter on only 8–88 questions per dataset and restores a gap of 5.8; we use it throughout.
+
+5.4 
+After the evidence arrives
+
+MuSiQue
+2Wiki
+HotpotQA
+NQ
+PopQA
+strict F1 points lost by XP (Qwen)
+retrieval (forgotten + not found)
+answer form
+reference or question
+reader error
+
+Figure 3: 
+Descriptive allocation of XP strict-F1 loss: retrieval (gold-swap recovery) plus calibration-split (§
+3
+) answer form, reference/question issues, and reader error. Saturated calibration bounds (form+ref; reader upper bound): HotpotQA 14.3–17.8 (4.1), NQ 20.9–31.6 (12.0), PopQA 32.5–36.7 (4.2).
+
+Where the loss goes.
+ Figure 
+3
+ allocates XP’s strict-F1 loss. Retrieval accounts for 6.3 of MuSiQue’s 36.1 lost points (5.3 after matched placebo swaps) and 
+ elsewhere. Answer form and reference issues account for 17.6–36.7 points per set vs. 0.0–7.6 for reader error (calibration bounds in Fig. 
+3
+). Though descriptive and based on 30 labelled cases per set, every bound leaves form and reference issues as the dominant loss on the saturated sets.
+
+Gold ceilings can leak.
+ PopQA’s answer-bearing gold passage for a birthplace question is often the page of the answer city itself. Among the 62 PopQA questions that gold evidence answers exactly and XP misses, 55 ask for a birthplace, and in 52 the gold context never names the person asked about: the reader can name the city only by elimination. Phi-4 refuses to answer 40 gold-only PopQA contexts. The 22.6-point gold gap on PopQA questions without a named answer-bearing passage (Table 
+5
+) is largely this leak, not missing retrieval; a gold rung bounds retrieval only if gold-only contexts name the question’s subject.
+
+Related passages cost more than unrelated ones.
+ On 4,285 questions whose selected five contain all gold evidence plus another passage, replacing the others with length-matched unrelated passages raises F1 by 2.7 
+[2.0, 3.5]
+ for Qwen and 5.0 
+[4.1, 5.8]
+ for Phi-4, in line with prior findings 
+[
+9
+, 
+28
+]
+.
+
+Forgetting at selection is real but small.
+ On MuSiQue, 17% of questions have their complete evidence in XP’s 35-passage pool but not in the selected five. Swapping in the missing gold passages beats a matched placebo swap by 11.6 F1 
+[6.4, 17.1]
+, yet the placebo-adjusted gain accounts for only 6–19% of the loss left after noise is removed, depending on how leniently noise is counted. Most of the rest lies in how the reader uses evidence it has, and in the labels.
+
+6 
+Recommendations
+
+Seven practices follow. (1) 
+Report a ladder card
+: under one reader, report closed-book share, gain over dense retrieval, gold gap, noise share, strict-to-verified offset and MDE so readers see both headroom and score reliability. (2) 
+Stratify by unnamed evidence
+: report fully named questions separately (gains there signal non-retrieval effects), and design benchmarks around unnamed-hop count and position, not hop count alone. (3) 
+Never compare readers with strict F1
+: pair strict F1 with verified F1, judge agreement and calibration. (4) 
+Power test sets for claimed effects
+: on saturated benchmarks, 1 F1 lies below 1,000-question MDE and 2 F1 sits near it; report paired CIs and MDE. (5) 
+Audit references without system answers
+, never filtering on system outputs. (6) 
+Validate gold ceilings
+: gold contexts must name the question’s subject or L4 measures elimination. (7) 
+Retire HotpotQA, NQ and PopQA as primary retrieval benchmarks
+; keep them for reader, robustness and efficiency studies, and evaluate retrieval on deep compositional sets like MuSiQue.
+
+7 
+Limitations
+
+The audit covers one 1,000-question cohort per dataset (corpora of 6–12k passages); at web scale, denser distractors may shift regimes. Both readers are 4-bit open models (14B and 27B) that also serve as judges, so each is judged partly by itself. We did not run a third-family judge across all 13,175 misses; instead we mitigate self-preference via dual-judge unanimity, the prediction-independent reference audit, and blind frontier+human calibration (
+, which bounds noise rates coarsely). L3 was developed on MuSiQue, so its MuSiQue gain may be optimistic, though L4
+L1 (without XP) shows the same split (33.9 and 22.3 F1 on MuSiQue/2Wiki vs. 6.6–7.8 elsewhere). Main rungs use 
+; D10 closes only 26–37% of the two sensitive gaps, and we did not test iterative retrievers such as IRCoT 
+[
+31
+]
+. Title anchoring is a lexical proxy; stripping parenthetical qualifiers changes 2–187 labels per set without changing conclusions. Regime thresholds and the offset analysis are post hoc to Reader 1.
+
+8 
+Conclusion
+
+Multi-hop RAG is not done, but not every benchmark still measures it. On HotpotQA, NQ and PopQA, dense top-5 comes within 3.5 verified F1 of XP for both readers; questions naming all evidence show no detectable retrieval gain on any set; and MuSiQue’s remaining headroom concentrates in deep, unnamed chains. Strict F1 ranks systems within a reader but cannot compare readers, and residual loss is dominated by answer form, questionable references and leakage. Though our readers differ by 7–17 F1 in strict-to-verified offset and nearly twofold in distractor cost, their retrieval gaps agree within 2.8 F1 and both leave a 15–17 F1 gold gap on MuSiQue: readers diverge after retrieval, not in what retrieval leaves them. Next-generation benchmarks should control what questions leave unsaid, audit references independently of systems, and be powered for the effects systems claim.
+
+Artifacts.
+
+Anonymised aggregates, analysis code, prompts and predeclaration records will be released; per-question predictions are withheld to avoid redistributing benchmark text, while released scripts reproduce all runs from the public HippoRAG 2 release.
+
+References
+
+[1]
+
+M. Abdin 
+et al.
+ (2024)
+
+Phi-4 technical report
+.
+
+arXiv preprint arXiv:2412.08905
+.
+
+Cited by: 
+§3
+.
+
+[2]
+
+T. G. Armstrong, A. Moffat, W. Webber, and J. Zobel
+ (2009)
+
+Improvements that don’t add up: ad-hoc retrieval results since 1998
+.
+
+In 
+Proceedings of the 18th ACM Conference on Information and Knowledge Management
+,
+
+pp. 601–610
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+,
+
+§4
+.
+
+[3]
+
+L. Beyer, O. J. Hénaff, A. Kolesnikov, X. Zhai, and A. van den Oord
+ (2020)
+
+Are we done with ImageNet?
+.
+
+arXiv preprint arXiv:2006.07159
+.
+
+Cited by: 
+§2
+.
+
+[4]
+
+S. R. Bowman and G. Dahl
+ (2021)
+
+What will it take to fix benchmarking in natural language understanding?
+.
+
+In 
+Proceedings of the 2021 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies
+,
+
+pp. 4843–4855
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[5]
+
+C. Buckley and E. M. Voorhees
+ (2000)
+
+Evaluating evaluation measure stability
+.
+
+In 
+Proceedings of the 23rd Annual International ACM SIGIR Conference on Research and Development in Information Retrieval
+,
+
+pp. 33–40
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[6]
+
+J. Bulian, C. Buck, W. Gajewski, B. Börschinger, and T. Schuster
+ (2022)
+
+Tomayto, tomahto. beyond token-level answer equivalence for question answering evaluation
+.
+
+In 
+Proceedings of the 2022 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 291–305
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[7]
+
+D. Card, P. Henderson, U. Khandelwal, R. Jia, K. Mahowald, and D. Jurafsky
+ (2020)
+
+With little power comes great responsibility
+.
+
+In 
+Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 9263–9274
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[8]
+
+J. Chen, H. Lin, X. Han, and L. Sun
+ (2024)
+
+Benchmarking large language models in retrieval-augmented generation
+.
+
+Proceedings of the AAAI Conference on Artificial Intelligence
+ 
+38
+ (
+16
+), 
+pp. 17754–17762
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[9]
+
+F. Cuconasu, G. Trappolini, F. Siciliano, S. Filice, C. Campagnano, Y. Maarek, N. Tonellotto, and F. Silvestri
+ (2024)
+
+The power of noise: redefining retrieval for RAG systems
+.
+
+In 
+Proceedings of the 47th International ACM SIGIR Conference on Research and Development in Information Retrieval
+,
+
+pp. 719–729
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+,
+
+§5.4
+.
+
+[10]
+
+R. Dror, G. Baumer, S. Shlomov, and R. Reichart
+ (2018)
+
+The hitchhiker’s guide to testing statistical significance in natural language processing
+.
+
+In 
+Proceedings of the 56th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 1383–1392
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[11]
+
+D. Edge, H. Trinh, N. Cheng, J. Bradley, A. Chao, A. Mody, S. Truitt, D. Metropolitansky, R. O. Ness, and J. Larson
+ (2024)
+
+From local to global: a graph RAG approach to query-focused summarization
+.
+
+arXiv preprint arXiv:2404.16130
+.
+
+Cited by: 
+§1
+.
+
+[12]
+
+A. P. Gema, J. O. J. Leang, G. Hong, A. Devoto, A. C. M. Mancino, R. Saxena, X. He, Y. Zhao, X. Du, M. R. Ghasemi Madani, C. Barale, R. McHardy, J. Harris, J. Kaddour, E. Van Krieken, and P. Minervini
+ (2025)
+
+Are we done with MMLU?
+.
+
+In 
+Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers)
+,
+
+pp. 5069–5096
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[13]
+
+B. J. Gutiérrez, Y. Shu, Y. Gu, M. Yasunaga, and Y. Su
+ (2024)
+
+HippoRAG: neurobiologically inspired long-term memory for large language models
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+37
+, 
+pp. 59532–59569
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+[14]
+
+B. J. Gutiérrez, Y. Shu, W. Qi, S. Zhou, and Y. Su
+ (2025)
+
+From RAG to memory: non-parametric continual learning for large language models
+.
+
+In 
+Proceedings of the 42nd International Conference on Machine Learning
+,
+
+Vol. 
+267
+, 
+pp. 21497–21515
+.
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§2
+,
+
+§3
+,
+
+Table 1
+,
+
+Table 6
+.
+
+[15]
+
+X. Ho, A. D. Nguyen, S. Sugawara, and A. Aizawa
+ (2020)
+
+Constructing a multi-hop QA dataset for comprehensive evaluation of reasoning steps
+.
+
+In 
+Proceedings of the 28th International Conference on Computational Linguistics
+,
+
+pp. 6609–6625
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[16]
+
+H. Joren, J. Zhang, C. Ferng, D. Juan, A. Taly, and C. Rashtchian
+ (2025)
+
+Sufficient context: a new lens on retrieval augmented generation systems
+.
+
+In 
+ICLR 2025
+,
+
+Cited by: 
+§2
+.
+
+[17]
+
+E. Kamalloo, N. Dziri, C. Clarke, and D. Rafiei
+ (2023)
+
+Evaluating open-domain question answering in the era of large language models
+.
+
+In 
+Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 5591–5606
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[18]
+
+T. Kwiatkowski, J. Palomaki, O. Redfield, M. Collins, A. Parikh, C. Alberti, D. Epstein, I. Polosukhin, J. Devlin, K. Lee, K. Toutanova, L. Jones, M. Kelcey, M. Chang, A. M. Dai, J. Uszkoreit, Q. Le, and S. Petrov
+ (2019)
+
+Natural questions: a benchmark for question answering research
+.
+
+Transactions of the Association for Computational Linguistics
+ 
+7
+, 
+pp. 452–466
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[19]
+
+C. Lee, R. Roy, M. Xu, J. Raiman, M. Shoeybi, B. Catanzaro, and W. Ping
+ (2025)
+
+NV-Embed: improved techniques for training LLMs as generalist embedding models
+.
+
+In 
+ICLR 2025
+,
+
+Cited by: 
+2nd item
+,
+
+§3
+.
+
+[20]
+
+N. F. Liu, K. Lin, J. Hewitt, A. Paranjape, M. Bevilacqua, F. Petroni, and P. Liang
+ (2024)
+
+Lost in the middle: how language models use long contexts
+.
+
+Transactions of the Association for Computational Linguistics
+ 
+12
+, 
+pp. 157–173
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[21]
+
+A. Mallen, A. Asai, V. Zhong, R. Das, D. Khashabi, and H. Hajishirzi
+ (2023)
+
+When not to trust language models: investigating effectiveness of parametric and non-parametric memories
+.
+
+In 
+Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 9802–9822
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[22]
+
+S. Min, E. Wallace, S. Singh, M. Gardner, H. Hajishirzi, and L. Zettlemoyer
+ (2019)
+
+Compositional questions do not necessitate multi-hop reasoning
+.
+
+In 
+Proceedings of the 57th Annual Meeting of the Association for Computational Linguistics
+,
+
+pp. 4249–4257
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+,
+
+§5.2
+.
+
+[23]
+
+C. G. Northcutt, A. Athalye, and J. Mueller
+ (2021)
+
+Pervasive label errors in test sets destabilize machine learning benchmarks
+.
+
+In 
+35th Conference on Neural Information Processing Systems, Track on Datasets and Benchmarks
+,
+
+Cited by: 
+§2
+.
+
+[24]
+
+O. Press, M. Zhang, S. Min, L. Schmidt, N. Smith, and M. Lewis
+ (2023)
+
+Measuring and narrowing the compositionality gap in language models
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2023
+,
+
+pp. 5687–5711
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[25]
+
+T. Sakai
+ (2006)
+
+Evaluating evaluation metrics based on the bootstrap
+.
+
+In 
+Proceedings of the 29th Annual International ACM SIGIR Conference on Research and Development in Information Retrieval
+,
+
+pp. 525–532
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§5.3
+.
+
+[26]
+
+T. Sakai
+ (2016)
+
+Statistical significance, power, and sample sizes: a systematic review of SIGIR and TOIS, 2006–2015
+.
+
+In 
+Proceedings of the 39th International ACM SIGIR Conference on Research and Development in Information Retrieval
+,
+
+pp. 5–14
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[27]
+
+P. Sarthi, S. Abdullah, A. Tuli, S. Khanna, A. Goldie, and C. Manning
+ (2024)
+
+RAPTOR: recursive abstractive processing for tree-organized retrieval
+.
+
+In 
+ICLR 2024
+,
+
+Cited by: 
+§1
+.
+
+[28]
+
+F. Shi, X. Chen, K. Misra, N. Scales, D. Dohan, E. H. Chi, N. Schärli, and D. Zhou
+ (2023)
+
+Large language models can be easily distracted by irrelevant context
+.
+
+In 
+Proceedings of the 40th International Conference on Machine Learning
+,
+
+Vol. 
+202
+, 
+pp. 31210–31227
+.
+
+Cited by: 
+§2
+,
+
+§5.4
+.
+
+[29]
+
+Y. Tang and Y. Yang
+ (2024)
+
+MultiHop-RAG: benchmarking retrieval-augmented generation for multi-hop queries
+.
+
+In 
+COLM 2024
+,
+
+Cited by: 
+§2
+.
+
+[30]
+
+H. Trivedi, N. Balasubramanian, T. Khot, and A. Sabharwal
+ (2022)
+
+MuSiQue: multihop questions via single-hop question composition
+.
+
+Transactions of the Association for Computational Linguistics
+ 
+10
+, 
+pp. 539–554
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[31]
+
+H. Trivedi, N. Balasubramanian, T. Khot, and A. Sabharwal
+ (2023)
+
+Interleaving retrieval with chain-of-thought reasoning for knowledge-intensive multi-step questions
+.
+
+In 
+Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 10014–10037
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§4
+,
+
+§7
+.
+
+[32]
+
+J. Urbano, M. Marrero, and D. Martín
+ (2013)
+
+On the measurement of test collection reliability
+.
+
+In 
+Proceedings of the 36th International ACM SIGIR Conference on Research and Development in Information Retrieval
+,
+
+pp. 393–402
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[33]
+
+E. M. Voorhees
+ (2000)
+
+Variations in relevance judgments and the measurement of retrieval effectiveness
+.
+
+Information Processing & Management
+ 
+36
+ (
+5
+), 
+pp. 697–716
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§5.3
+.
+
+[34]
+
+W. Webber, A. Moffat, and J. Zobel
+ (2008)
+
+Statistical power in retrieval experimentation
+.
+
+In 
+Proceedings of the 17th ACM Conference on Information and Knowledge Management
+,
+
+pp. 571–580
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[35]
+
+A. Yang 
+et al.
+ (2025)
+
+Qwen3 technical report
+.
+
+arXiv preprint arXiv:2505.09388
+.
+
+Cited by: 
+§3
+.
+
+[36]
+
+Z. Yang, P. Qi, S. Zhang, Y. Bengio, W. Cohen, R. Salakhutdinov, and C. D. Manning
+ (2018)
+
+HotpotQA: a dataset for diverse, explainable multi-hop question answering
+.
+
+In 
+Proceedings of the 2018 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 2369–2380
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[37]
+
+O. Yoran, T. Wolfson, O. Ram, and J. Berant
+ (2024)
+
+Making retrieval-augmented language models robust to irrelevant context
+.
+
+In 
+ICLR 2024
+,
+
+Cited by: 
+§2
+.
+
+[38]
+
+L. Zheng, W. Chiang, Y. Sheng, S. Zhuang, Z. Wu, Y. Zhuang, Z. Lin, Z. Li, D. Li, E. Xing, H. Zhang, J. Gonzalez, and I. Stoica
+ (2023)
+
+Judging LLM-as-a-judge with MT-Bench and chatbot arena
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+36
+, 
+pp. 46595–46623
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[39]
+
+J. Zobel
+ (1998)
+
+How reliable are the results of large-scale information retrieval experiments?
+.
+
+In 
+Proceedings of the 21st Annual International ACM SIGIR Conference on Research and Development in Information Retrieval
+,
+
+pp. 307–314
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§5.3
+.
+
+Appendix A 
+Evidence-Ladder Architecture, L3 Pipeline, and Frozen Settings
+
+This appendix details the full architecture of the evidence ladder and expanded-pool pipeline (L3, XP; overview in Fig. 
+1
+, complete end-to-end blueprint in Fig. 
+4
+), together with the frozen model, prompting, and decoding settings required to replicate all runs (Table 
+7
+).
+
+Figure 4: 
+End-to-end engineering blueprint of the frozen offline indexing layer (Tier 1), the four-step L3 (XP) bridge-recovery pipeline including candidate caps, RRF formula, overflow rules, and fallback gate (Tier 2), and the dual-reader execution, dual-judge verification, blind calibration, and prediction-free reference-audit apparatus (Tier 3).
+
+A.1 
+Evidence-Ladder Apparatus and Side Controls
+
+For every benchmark question, the reader model, prompt template, decoding strategy, and output ceiling are held strictly constant while only the supplied evidence context varies across rungs:
+
+•
+
+L0 (Closed Book):
+ receives the question alone under a closed-book prompt (zero passages), measuring parametric recall.
+
+•
+
+L1 (Dense Top-5):
+ supplies the top five corpus passages ranked by NV-Embed-v2 
+[
+19
+]
+ cosine similarity against the question.
+
+•
+
+L2 (HippoRAG 2 Top-5):
+ supplies the top five passages produced by our single-machine HippoRAG 2 reimplementation (§
+4
+), built from deterministic Qwen2.5-3B-Instruct OpenIE triples (with one bounded repair pass for passages yielding no triples; unrepaired passages remain retrievable via dense search rather than receiving fabricated edges), NV-Embed-v2 passage/entity/fact embeddings, and query-conditioned personalised PageRank (PPR).
+
+•
+
+L3 (Expanded Pool, XP):
+ supplies five passages selected jointly from a protected candidate pool of up to 35 passages (detailed below).
+
+•
+
+L4 (Gold Evidence):
+ supplies only the dataset’s sufficient gold passages (capped at five, in dataset order), bounding what any five-passage retriever could achieve.
+
+•
+
+Side Controls (B5 and D10):
+ sit outside the main ladder and are evaluated with the primary reader (Qwen3.6-27B) to verify that the regime split is neither an artefact of the dense embedder (B5 replaces L1 with BM25 top-5) nor of the 
+ budget (D10 doubles dense retrieval to top-10).
+
+All outputs are scored by SQuAD-normalised strict token F1 and by verified F1, in which two local judges (Qwen3.6-27B and Phi-4) independently fill a four-field rubric (
+equivalent
+, 
+prediction supported
+, 
+reference supported
+, 
+question ambiguous
+) given a fixed five-passage oracle context. To exclude flawed questions without outcome selection, the reference audit queries the same two judges on the question, references, and gold passages alone, never exposing any system prediction.
+
+A.2 
+Stage-by-Stage Expanded-Pool Pipeline (L3 / XP)
+
+XP operationalises a three-stage 
+search-wide, read-narrow
+ architecture designed to recover unnamed bridge passages while keeping the reader budget fixed at 
+:
+
+1.
+
+Graph Walk and Native Candidates.
+ HippoRAG 2’s query-conditioned PPR and a bounded best-first semantic walk over entities and adjacent passages produce a native passage ranking (top 20 retained as protected native candidates) together with a trace of frontier entities or bridge hypotheses carrying path evidence.
+
+2.
+
+Frontier-Conditioned Global Expansion.
+ For each selected frontier, Qwen3.6-27B (greedy, thinking disabled) receives the original question, the frontier entity or hypothesis, and a bounded path summary, and emits exactly three distinct nonblank search queries (each 
+ words and 
+ characters; strict parsing allows at most one explicit repair pass). Each query searches the full corpus with NV-Embed-v2 dense retrieval and deterministic BM25, combined via reciprocal-rank fusion (
+). Novel passages not already in the native top-20 are deduplicated by distinct generated query text, scored by summing fused scores across distinct supporting queries, ordered deterministically, and capped at 15 generated candidates.
+
+3.
+
+Protected Fusion and Joint Listwise Selection.
+ Native candidates (up to 20) and generated additions (up to 15) form a protected pool of at most 35 passages; global expansion acts as a sidecar and never alters native scores or frontier order. Qwen3.6-27B compares the full pool in a single listwise prompt (input ceiling 12,000 tokens on MuSiQue and 13,000 on all other datasets; deterministic overflow resolution trims provenance notes and tail candidates while preserving incumbent top-5 and never truncating passage text) and outputs exactly five distinct passage labels aimed at joint evidence sufficiency. Malformed JSON, duplicate/unknown labels, or wrong counts fall back explicitly to HippoRAG 2’s native top-5 and count against XP.
+
+No stage sees reference answers. Every component, prompt, and cap was frozen before all evaluation runs.
+
+Table 7: 
+Frozen model, decoding, prompt, and statistical settings across all runs.
+
+Component
+
+Model & Precision
+
+Frozen Decoding, Budget & Prompt / Protocol
+
+Primary reader
+
+Qwen3.6-27B (4-bit NF4, double-quant, bf16)
+
+Greedy (
+), 64 max new tokens, batch 1; answer-first single 
+Answer:
+ line; 
+ passages (D10: 
+).
+
+Second reader
+
+Phi-4 14B (4-bit NF4, bf16)
+
+Identical contexts, answer-first prompt, greedy (
+), 64 max new tokens (rungs L1, L3, L4).
+
+OpenIE (L2/L3)
+
+Qwen2.5-3B-Instruct
+
+Deterministic triple extraction + 1 bounded repair pass; NV-Embed-v2 dense embeddings.
+
+L3 query gen.
+
+Qwen3.6-27B (4-bit NF4)
+
+Greedy, thinking disabled; 3 queries/frontier (
+ words, 
+ chars); NV-Embed-v2 + BM25 RRF (
+).
+
+L3 selector
+
+Qwen3.6-27B (4-bit NF4)
+
+Greedy, thinking disabled, 128 max new tokens; 12k (MuSiQue) / 13k (other) input ceiling; 
+ JSON labels.
+
+Verified judges
+
+Qwen3.6-27B & Phi-4 14B
+
+Greedy, frozen 4-field rubric over oracle 5-passage context; unanimity required (all 13,175 misses valid).
+
+Ref. audit
+
+Qwen3.6-27B & Phi-4 14B
+
+Greedy, 64 max new tokens; sees question, references, and gold passages only; unanimity flags exclusion.
+
+Statistics
+
+Paired bootstrap
+
+20,000 percentile replicates, fixed seed 
+20260929
+, 95% CIs; paired MDE at 
+, power 
+.
+
