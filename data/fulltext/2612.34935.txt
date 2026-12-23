@@ -1,0 +1,850 @@
+A Statistical Human-in-the-Loop Framework for Diagnosing and Addressing Performance Drift of Clinical AI Models
+https://arxiv.org/abs/2612.34935
+License: CC by (redistribution permitted)
+(source: arXiv pdf)
+
+A Statistical Human-in-the-Loop Framework for Diagnosing and Addressing Performance 
+Drift of Clinical AI Models 
+Marianna V . Elia1,2,3, Harvineet Singh3, Andrew M. Bishara2,4, Madeline Holt4, Siyu Zhou3, 
+Julian C. Hong1,2, Jean Feng1,2 
+1UCSF – UC Berkeley Joint Program in Computational Precision Health, San Francisco, CA 
+2Bakar Computational Health Sciences Institute, UCSF, San Francisco, CA 
+3Department of Epidemiology and Biostatistics, UCSF, San Francisco, CA 
+4Department of Anesthesia, UCSF, San Francisco, CA 
+ 
+Abstract 
+Background Clinical artificial intelligence (AI) models can degrade when deployed in new 
+settings. Retraining on deployment data may obscure the underlying causes of degradation and 
+alter model behavior in unaffected patient subgroups. We evaluated a statistical human-in-the-
+loop framework for diagnosing performance drift and guiding targeted corrections. 
+Methods The framework iterates through three steps: (1) applying a hierarchical hypothesis test 
+to identify affected subgroups, shift types, and associated variables; (2) conducting expert-guided 
+root-cause analysis through data auditing, workflow investigation, and chart review; and (3) 
+implementing targeted corrective actions that preserve prior model behavior when possible. We 
+evaluated the framework in two case studies: prospective silent deployment of a postoperative 
+acute kidney injury (AKI) prediction model and cross-institutional transfer of SHIELD-RT, an 
+acute care prediction model previously evaluated in a randomized trial. 
+Results For the AKI model, iterative investigation identified data extraction errors and 
+misspecified eligibility criteria. Correcting these problems restored performance to retrospective 
+validation benchmarks without modifying the model. For SHIELD-RT, investigation identified 
+unit-conversion errors and missing data attributable to extraction problems. After correction, 
+residual degradation was attributed to cross-institutional differences in care patterns, prompting a 
+hybrid strategy that retained the original model outside the affected subgroup and used a locally 
+trained model within it. This strategy closed the performance gap relative to the original 
+institution’s validation benchmarks. 
+Conclusion Combining detailed statistical diagnostics with clinical and operational expertise 
+supported targeted and interpretable responses to performance degradation in two clinical AI 
+deployment settings. The framework helped distinguish correctable data problems from 
+differences requiring model adaptation and informed whether and where model modification was 
+warranted.  
+ 
+Background 
+Clinical artificial intelligence (AI) and machine learning (ML) models have shown promising 
+performance in controlled research settings, but their translation into real-world clinical practice 
+is often challenged by the risk of performance drift, in that their performance can degrade when 
+applied to a new clinical setting. Performance drift in clinical AI models arises primarily from 
+distribution shifts between the training data and the deployment environment, such as those due 
+to differing patient populations, data collection methods, care patterns, and/or time periods.¹˒²˒³,⁵. 
+Patient populations may differ across institutions because of variation in sociodemographic 
+composition or disease prevalence, while clinical practice patterns may vary because of 
+differences in treatment protocols, available resources, or physician preferences. Data collection 
+methods introduce additional risk through variation in electronic health record (EHR) systems, 
+documentation practices, and data extraction pipelines.⁸ Even within the same institution, 
+temporal changes in clinical care and documentation practices can lead to meaningful 
+degradation in model performance over time.⁴ In practice, the simplest and most common 
+approach is to retrain or fine-tune a model using data from the new environment.⁶˒⁷  Retraining 
+and fine-tuning are blunt interventions, in that they alter model behavior globally; this can lead to 
+worse performance in subgroups that were originally unaffected by the distribution shift while 
+obscuring opportunities for more targeted solutions, and more fundamentally, retraining may 
+improve performance temporarily but may hurt a model’s overall generalizability and long-term 
+performance because the model is retrained on often smaller sample sizes and can thus exhibit 
+issues such as catastrophic forgetting.⁹˒¹⁰˒¹¹ 
+Consequently, recent works have urged AI practitioners to diagnose the root cause, which will 
+help identify potentially simpler and/or more effective corrective actions.¹²˒¹³˒¹⁴ For instance, 
+realizing that the root cause is a temporary issue in data processing means one can avoid model 
+fixing altogether, or learning that a drop in performance is constrained within a small subgroup 
+means that one does not necessarily require a global model update. Existing performance 
+diagnostic procedures generally consider three types of explanations. One approach is to flag 
+which variables shifted. However, most methods tend to flag too many and sometimes even all 
+variables, which provides limited support when deciding what variables to prioritize for manual 
+investigation and, more importantly, unlikely to be true: not all variables have equal influence on 
+model performance.¹⁷ Another approach is to quantify the effect of different types of shifts, 
+where the typical breakdown is between covariate shifts that represent shifts in the input features 
+(e.g., due to patient case mix) versus outcome shifts that represent shifts in the relationship 
+between the outcome and the input features (e.g., due to a change in hospital processes). 
+However, this is still a relatively coarse explanation and thus can only recommend blunt model 
+retraining procedures.¹⁵ The third approach, acknowledging that distribution shifts often do not 
+affect model performance uniformly, identifies subgroups with significant performance 
+degradation,⁹ but this provides limited insight into the causal mechanism that caused this 
+subgroup-specific degradation.¹⁶ 
+Recent work has leverages all three approaches within a hierarchical framework to provide more 
+granular and targeted diagnostics.¹⁷ The method, called SHIFT, first identifies the poor-
+performing subgroup and the importance of each type of shift to the subgroup’s performance 
+decay and then within each type of shift, tests variables or variable groups to find those that are 
+the most likely contributors to the subgroup’s performance decay. By providing a more detailed 
+answer to the question “who experiences large model decay and why?”, the central supposition 
+of SHIFT is that its generated explanations can help clinical AI teams diagnose and address 
+performance shifts in real-world settings. 
+Figure 1. Iterative SHIFT workflow includes: (1) running SHIFT framework, (2) understanding 
+subgroup-level performance decay by comparing flagged feature distributions and analyzing 
+specific patient records, (3) collaboratively designing targeted interventions with clinicians and 
+ML researchers and repeating until performance gap is completely recovered. 
+Nevertheless, this hypothesis remains largely untested. In fact, most methods developed for 
+diagnosing AI models have only been tested on hypothetical models, in small/toy datasets, and—
+most importantly—in isolation from human interaction.¹⁸˒¹⁹˒²⁰˒31 In practice, statistical evidence 
+alone is rarely sufficient for a clinical AI team to diagnose the root cause of a model’s 
+performance decay in complex real-world environments like healthcare. Statistical/data-driven 
+methods are ultimately constrained by the completeness of the provided data, so they cannot, for 
+instance, identify variables that are causal if they were not measured in the first place. Instead, 
+the statistical findings should guide human-driven model diagnosis and selection of corrective 
+actions, with input from clinicians, informaticians, and data engineers who understand local 
+practice patterns, data collection workflows, and likely sources of error. This complements other 
+recent works that discuss the importance of human-in-the-loop for other segments of the AI 
+model lifecycle.²¹ 
+In this work, we present a statistical human-in-the-loop framework for diagnosing and correcting 
+model performance degradation. The contribution of this work is a practical workflow for 
+clinical AI teams that comprises three steps: 1) applying SHIFT to systematically identify the 
+subgroup, type(s) of shift, and variables that most likely contributed to performance degradation; 
+2) conducting root-cause analysis (RCA) by leveraging SHIFT-derived findings to guide chart 
+review, data auditing, and workflow investigation; and 3) designing targeted interventions that 
+address the identified root cause while preserving validated model behavior where possible. 
+
+We evaluate this framework in two real-world case studies from distinct clinical settings: a 
+model predicting postoperative acute kidney injury (AKI) undergoing prospective deployment30, 
+and a radiation therapy acute care prediction model SHIELD-RT that was transferred across 
+institutions after being already been previously validated in a randomized clinical trial.²³˒²⁴ 
+Together, these case studies illustrate how an iterative diagnostic and intervention process can 
+provide actionable insights into the underlying causes of drift. We show how this framework can 
+enable recovery of model performance to validation benchmarks across both temporal and cross-
+institutional deployment scenarios. 
+Methods 
+Overview of Statistical Human-in-the-Loop Workflow 
+The human-in-the-loop diagnostic and intervention cycle iterates over three steps until 
+performance gaps are sufficiently mitigated or no further actionable sources of drift are identified 
+(Figure 1). The first step is to apply the SHIFT procedure to identify subgroups, shift types, and 
+variables most associated with observed performance degradation. Guided by SHIFT results, the 
+second step is for the clinical AI team to identify the operational or clinical sources of drift, 
+which may include chart review, feature auditing, and pipeline assessment. The third is to design 
+targeted corrective actions. We describe each step below. 
+Step 1: Statistical Testing 
+SHIFT is a hierarchical hypothesis testing framework to understand how different distribution 
+shifts with respect to features x and outcome y contribute to performance decay, where the 
+performance metric is defined by the user. In this work, we consider accuracy, positive predictive 
+value (PPV), and negative predictive value (NPV). The first stage of SHIFT decomposes a 
+distribution shift into two components: that due to a shift in the feature distribution p(x) 
+(covariate shift) and that due to a shift in the relationship between the outcome and features 
+p(y|x) (outcome shift). A performance decay may be chiefly explained by one of the two shifts or 
+both; example causes for shifts of one or both these types are given in Table 1. In this first stage, 
+SHIFT analyzes the variables in aggregate and tests the null hypothesis that there is no subgroup 
+of minimum prevalence (ε) with a performance drop beyond a predefined tolerance (τ) due to 
+either shift type. This leads to one p-value checking for a deleterious covariate shift and another 
+checking for a deleterious outcome shift. For the shift types that are detected, a second round of 
+hypothesis testing aims to provide a more detailed explanation by checking for shifts of that type 
+with respect to a specific variable or variable subgroup. Here, a p-value tests the null hypothesis 
+that a specific variable (group) is a good explanation for the observed performance drop, where a 
+p-value above the significance threshold means that the variable (group) is a potential candidate. 
+In practice, SHIFT is typically run by grouping together related variables, because a shift with 
+respect to a singular variable often fails to be a good explanation whereas a shift with respect to a 
+group of related variables is more likely to be. In addition to the p-values from SHIFT, one can 
+inspect the subgroups detected by the method to have large decay, where the feature importances 
+of an auxilliary gradient boosted tree model quantify the importance of each variable to the 
+subgroup’s construction. We also report what proportion of each domain falls within the 
+identified degraded subgroup. 
+The significance level for SHIFT tests was α=0.05. The minimum subgroup prevalence (ε=0.05) 
+and performance-decay tolerance (τ=0.02) were selected using clinical judgment regarding 
+meaningful subgroup size and performance degradation. Detailed tests identified variable groups 
+compatible with an explanation of the aggregate shift; failure to reject a candidate explanation 
+was not interpreted as establishing causality.  
+Type of shift causing 
+performance drop 
+identified by SHIFT 
+test 
+Covariate Shift Only Outcome Shift Only Covariate AND 
+Outcome Shift 
+Examples that 
+typically may cause 
+this behavior 
+• Changes in 
+demographic makeup 
+of population 
+• Changes in disease 
+case distribution 
+• High rates of 
+missingness 
+• Data measured on 
+different scales 
+• Difference in 
+outcome prevalence 
+overall or within 
+specific 
+subpopulations 
+• Difference in 
+outcome definition 
+and/or ascertainment 
+• Differences in 
+missingness 
+• Data measured 
+on different scales 
+• Differences in 
+inclusion/exclusion 
+criteria 
+• Clinical 
+workflow or 
+practice pattern 
+differences 
+Root-cause analysis 
+(RCA) strategies 
+• In source versus 
+target domains, 
+compare the 
+distributions of: 
+ – Variables 
+formally flagged by 
+the SHIFT hypothesis 
+test 
+ – Variables with 
+highest importance 
+for identifying the 
+poor-performing 
+subgroup 
+ – Variables 
+correlated with any of 
+the above variables 
+(potentially requires 
+collecting additional 
+data) 
+• Particularly look out 
+for data in the 
+affected subgroup in 
+the target domain that 
+is poorly represented 
+in the source domain 
+• Plot and compare 
+outcome distribution 
+in the flagged 
+subgroup across 
+source and target 
+domains, especially 
+with respect to 
+SHIFT-flagged 
+variables 
+• To understand why 
+model predictions do 
+not match observed 
+outcome rates: 
+ – Compute 
+observation-level 
+variable importance 
+(e.g., Shapley values) 
+for patients in the 
+flagged subgroup in 
+the target domain 
+ – Conduct chart 
+review of patients in 
+the flagged subgroup 
+in the target domain 
+• Apply RCA 
+strategies for 
+covariate shifts 
+first; correct any 
+identified issues 
+before reassessing 
+whether outcome 
+shift persists 
+• If outcome shift 
+remains after 
+covariate issues are 
+addressed, apply 
+RCA strategies for 
+outcome shift 
+• Consider root 
+causes that may 
+jointly explain 
+both shift types, 
+such as differences 
+in 
+inclusion/exclusion 
+criteria or clinical 
+workflows 
+• Prioritize 
+investigating data 
+issues before 
+attributing shift to 
+true population 
+differences 
+Table 1. Step 1 + 2; Root-cause analysis (RCA) strategies guided by SHIFT outputs. 
+Covariate/outcome shift identification informs how to approach data exploration and specific 
+categories of root-causes to consider. 
+Root Cause of Identified 
+Performance Drift Examples 
+Suggested Mitigation 
+Strategy to Discuss with 
+Clinical AI Team 
+Missingness due to extraction 
+issues 
+Poorly defined SQL queries 
+miss a portion of lab values 
+in extraction 
+Data extraction pipeline 
+updates 
+Inclusion/exclusion criteria 
+mismatch 
+Outpatient visits excluded 
+during training, but tested on 
+in the new domain 
+Data extraction pipeline 
+updates 
+Missingness due to feature 
+encoding/schema differences 
+Model trained on one-hot 
+encoded ICD-9 codes and 
+new domain uses ICD-10, 
+causing certain diagnoses to 
+be missing 
+Preprocessing updates for 
+harmonization 
+Misspecified variable 
+scales/units 
+Model trained on weight in 
+kg; new domain records 
+weight in lbs 
+Preprocessing updates 
+Outcome 
+definition/ascertainment 
+incongruency 
+Outcome defined by lab 
+value threshold in training 
+data, but ascertained via 
+billing code in the new 
+domain 
+Preprocessing and/or data 
+extraction pipeline updates 
+Outcome prevalence 
+difference overall 
+Original disease prevalence 
+was 5%; new domain 
+prevalence is 30% 
+Model recalibration 
+Outcome prevalence 
+difference for specific 
+subgroup 
+Patients with heart failure had 
+significantly worse outcomes 
+in the original domain, 
+yielding 20% outcome 
+prevalence—a new 
+medication reduces 
+comorbidities and outcome 
+prevalence for those patients 
+in the new domain is only 2% 
+Subgroup-targeted 
+recalibration or potentially 
+hybrid modelling including 
+retraining 
+Feature relationship 
+differences that impact 
+overall patient population 
+Measurement protocol for a 
+lab value has changed 
+Model recalibration; consider 
+wholesale retraining 
+depending on relevance of 
+changed feature 
+Feature relationship 
+differences that impact 
+specific patient subgroup 
+A new glucometer protocol is 
+adopted in the new domain 
+that systematically reads 
+higher for patients with poor 
+peripheral circulation, 
+altering the glucose–outcome 
+relationship specifically for 
+patients with peripheral 
+vascular disease 
+Subgroup-targeted 
+recalibration or potentially 
+hybrid modelling including 
+retraining 
+Significant differences in 
+patient population yielding 
+new clinical phenotypes 
+unseen by model 
+Patients with diabetes make 
+up only 3% of the original 
+domain population, but 35% 
+of the new domain 
+Subgroup-targeted hybrid 
+modelling including 
+retraining; consider 
+wholesale retraining 
+depending on size of affected 
+subgroup 
+Clinical workflow or practice 
+pattern differences yielding 
+new clinical phenotypes 
+unseen by model 
+Post-surgical care workflow, 
+which affects the timing and 
+frequency of lab draws, is 
+different in the new domain, 
+leading to differences in 
+postoperative lab values 
+relative to the original 
+domain 
+Subgroup-targeted hybrid 
+modelling including 
+retraining; consider 
+wholesale retraining 
+depending on size of affected 
+subgroup 
+Table 2. Step 3; Recommended mitigation strategies to address performance drift based on an 
+identified root cause. This structured approach enables clinicians and informaticians to tackle 
+dataset shifts with a pragmatic workflow. We offer this as a starting point to guide productive 
+discussions among clinical AI teams confronting dataset shifts that affect model performance. 
+Step 2: Root Cause –Analysis (RCA) 
+Following statistical identification of relevant shifts, the clinical AI team conducts root-cause 
+analysis using the SHIFT-flagged variables, subgroups, and shift types. This human-in-the-loop 
+step leverages domain expertise to interpret statistical findings in the context of real-world 
+clinical operations. Table 1 outlines strategies for translating findings from SHIFT to RCA 
+strategies, which may include data visualization, patient record review, examination of data 
+extraction code, and consultation with clinical informaticians familiar with data workflows. 
+Through this process, the team uncovers causes for the performance degradation, such as data 
+collection pipeline issues, preprocessing errors, changes in clinical practice, and/or fundamental 
+population differences. 
+Step 3: Targeted Correction 
+Having determined the root causes of model degradation in specific subpopulations, the team can 
+now determine whether the issues are addressable through non-model fixes and/or require a 
+model update. The goal is to design targeted interventions that maximally preserve the original 
+model’s behavior, minimizing risks of deleterious algorithmic updates, reducing revalidation 
+needs, and improving long-term model stability. Table 2 outlines potential interventions based on 
+the identified root –cause(s). 
+Study Design 
+For the AKI case study, we evaluated a classifier previously developed at UCSF that predicts 
+postoperative AKI risk among patients undergoing general surgery, using preoperative laboratory 
+values, demographics, comorbidities, and procedure data from the electronic health record 
+(EHR). The source domain is retrospective data through the end of 2023 (n=5,505) and the target 
+domain corresponds to the prospective data setting starting January 2025. 
+For the SHIELD-RT case study, we assessed performance of System for High-Intensity 
+Evaluation During Radiation Therapy (SHIELD-RT), a model using clinical variables to predict 
+risk of acute care events during treatment.²³ Duke validation data served as the source domain 
+and UCSF radiation therapy courses as the target domain.  
+To run SHIFT, variables were organized into clinically meaningful groups to support 
+interpretation. Full feature lists and group assignments are provided in the Supplementary 
+Appendix. 
+Performance differences between the original and corrected models were calculated in a paired 
+fashion whenever possible. Confidence intervals were calculated using the percentile bootstrap. 
+To assess the benefit of diagnosing shifts and designing targeted interventions, we compare 
+against the simpler approach of fully retraining the model from the target domain. Because these 
+baseline comparators do not conduct any diagnostics (i.e., they do not run SHIFT or hypothesize 
+root causes), the baseline comparators are retrained on the uncorrected data from the target 
+domain. See the Appendix for details. 
+ 
+Results 
+Case Study I: Acute Kidney Injury (AKI) 
+AKI is among the most common of postoperative complications and associated with a myriad of 
+complications including long-term renal dysfunction, longer length of post-op inpatient stay, 
+increased hospital readmission rate, and greater mortality.²⁵˒²⁶ As such, it is important to 
+determine which patients are at high risk and can benefit from preventative measures such as 
+optimizing volume status and maintaining adequate hemodynamic status.²⁷ We evaluated a 
+classifier previously developed at UCSF that predicts postoperative AKI risk among patients 
+undergoing general surgery, using preoperative laboratory values, demographics, comorbidities, 
+and procedure data from the electronic health record (EHR).30 
+Original vs New Domain: The model was previously trained on 6,000 surgeries (AKI 
+prevalence=9.0%) and validated on a held-out retrospective cohort of 5,505 surgeries 
+(prevalence=10.0%) with accuracy of 0.884, positive predictive value (PPV) of 0.396, and 
+negative predictive value (NPV) of 0.959. However, when the silent prospective study for the 
+model started at UCSF in January 2025, the model’s performance as measured within the first 
+month (n=1,108, prevalence=7.3%) declined, with accuracy decreasing to 0.829 and PPV 
+decreasing from 0.132. Negative predictive value (NPV) remained stable at 0.955. This 
+prompted the application of this statistical human-in-the-loop framework, whose results are 
+summarized in Figure 2A. 
+Round 1: SHIFT identified both a covariate shift affecting accuracy, spanning all feature groups, 
+and an outcome shift affecting PPV, driven mostly by lab- and vital-related features in the 
+January 2025 cohort (Figure 2A). The covariate-shift subgroup encompassed 85% of the 
+prospective target data and 8% of the retrospective source data, suggesting a broad discrepancy 
+in feature distributions between retrospective and prospective settings. Following the RCA 
+strategy for covariate shift, we compared feature distributions across domains and identified high 
+rates of missingness in 17 of the 30 model variables in the prospective cohort (Figure 2B). This 
+prompted an investigation of the data extraction pipeline by the clinical AI team, which revealed 
+that the prospective data extraction workflow was misspecified. Thus, the targeted correction 
+was to update the data-pulling pipeline. The model was then re-evaluated in the subsequent 
+February 2025 prospective cohort (n=1,097, prevalence=10.6%) where performance improved 
+substantially, with accuracy increasing to 0.872 and PPV increasing to 0.278. 
+ 
+
+Figure 2. A) SHIFT results on January cohort of prospective deployment for the AKI model. P-
+values less than 0.05 for the aggregate test indicate the identified shift, highlighted in red. 
+Detailed tests for prespecified feature groups were triggered based on the outcome of the 
+aggregate test, and p-values greater than 0.05 indicate that the group offers a potential 
+explanation of the overall data shift, highlighted in red. SHIFT identified a covariate shift 
+affecting accuracy (p=0.01) spanning labs (p=0.08), procedure/case/condition (p=1.00), and 
+vitals (p=1.00), as well as an outcome shift affecting PPV (p=0.00) due to differences in the 
+relationships between lab- (p=0.09) and vital-related (p=0.25) variables and AKI development. 
+Specific individual features driving degraded subgroup membership include the most recent 
+preoperative creatinine value, preoperative platelet count, and preoperative hemoglobin levels 
+for accuracy, and preoperative pulse, a specific diagnosis-related variable, and anticipated 
+procedure length for PPV . B) Comparison of percent missing across 17/30 AKI model variables 
+between retrospective validation (original domain) data and prospective (new domain) cohort. 
+New domain data exhibits high rates of missingness where the source data does not. 
+Round 2: When SHIFT was rerun, it no longer identified subgroups as having significantly 
+degraded accuracy but it identified a small subgroup with lower PPV and attributed this to an 
+outcome shift. This subgroup accounted for 57% of all observations with positive model 
+predictions, where only 1 of 31 of these patients developed AKI. That is, the patients predicted to 
+be at high risk had substantially lower risk than expected. Applying the RCA strategy for 
+outcome shifts, we conducted chart review of the 31 patients to understand why model 
+predictions did not match observed outcome rates, as the flagged variables did not have a 
+significant distribution shift. Chart review ultimately revealed that 21 of the 31 patients should 
+have actually been excluded but were not previously specified. This encompassed cases such as 
+surgeries performed in the intensive care unit, patients with active AKI at the time of surgery, 
+patients undergoing multiple surgeries in close succession such that AKI attribution was 
+ambiguous, and patients without a valid follow-up outcome label. Concluding that the remaining 
+PPV degradation was largely driven by a mismatch between the intended exclusion/inclusion 
+criteria and the one implemented in the data pipeline, the data extraction pipeline was further 
+updated to enforce the model’s intended eligibility criteria at inference time. This led to 
+performance of the AKI model to be fully restored across reported metrics in the February 
+cohort. 
+Figure 3. How performance changed with human-in-the-loop diagnostics and corrections for A) 
+AKI model and B) SHIELD-RT model. In the AKI study (A), original domain corresponds to 
+retrospective UCSF validation, and new domain is prospective silent study cohorts at UCSF from 
+January and February. In the SHIELD-RT study (B) original domain corresponds to validation 
+data from Duke – the institution at which the model was trained – and the new domain is data 
+from UCSF . NPV is omitted for both cases since it remained stable throughout. 
+Case Study II: The SHIELD-RT Model 
+As reported in prior works, 10-20% of patients undergoing radiation therapy (RT) or 
+chemoradiation therapy experience side effects sufficiently severe to require acute care, in the 
+form of emergency visits or hospitalization.²⁸˒²⁹ To address this,  SHIELD-RT was previously 
+developed on nearly 1,000 pre-treatment clinical EHR variables at Duke University to predict 
+risk of acute care events during treatment.²³ This model was validated in a RCT at Duke, where it 
+reduced acute care event rates by 45% and RT-associated costs by almost 50%.²⁴ The model is 
+now being evaluated across multiple US healthcare institutions for its external generalizability. 
+Here, we focus on its adoption at UCSF and show how a statistical human-in-the-loop 
+framework helped close the performance gap between the original Duke population and the 
+target UCSF population . 
+Original vs New Domain: This version of SHIELD-RT was validated on a held-out set of 2,033 
+courses (prevalence=10.3%) at Duke, where its accuracy was 0.642 and PPV was 0.194. At 
+UCSF, the performance declined substantially, with an accuracy of 0.156 and PPV of 0.055. 
+Negative predictive value remained stable (0.963 at Duke versus 0.989 at UCSF). 
+Round 1: SHIFT identified an outcome shift affecting both accuracy and PPV, with implicated 
+patient subgroups driven by feature groups related primarily to treatment plan characteristics and 
+prior healthcare utilization (Figure 4A). The subgroup associated with degraded accuracy 
+comprised 27% of the Duke validation cohort and 54% of the UCSF cohort. Specifically within 
+this subgroup, accuracy declined drastically from 0.841 at Duke to 0.063 at UCSF. The three 
+features contributing most strongly to the identified shift were number of planned radiation 
+
+fractions, total planned radiation dose, and time elapsed since the most recent emergency 
+department encounter. Notably, the acute care event rate within this subgroup was similar across 
+institutions (4.1% at Duke and 2.9% at UCSF), suggesting that the degradation was not 
+explained simply by a difference in subgroup outcome prevalence. A similar pattern was 
+observed for the subgroup associated with reduced PPV, in which PPV decreased from 0.118 to 
+0.043 and the same three features were prominent contributors. 
+Following the RCA strategies for outcome shift, we examined the distributions and 
+preprocessing of the highlighted variables. This investigation identified two correctable data-
+processing problems. First, planned radiation dose–a key treatment plan features–was recorded 
+in centiGray in the UCSF data, whereas the Duke-trained model expected dose in Gray. Second, 
+several laboratory and vital sign features were missing due to extraction issues in the UCSF 
+pipeline. Thus the model infrastructure team updated the data pull and processing at UCSF. After 
+these corrections, performance improved substantially, with accuracy increasing to 0.704 and 
+PPV increasing to 0.10. 
+ 
+Figure 4. SHIFT results on UCSF data for the SHIELD-RT model. P-values less than 0.05 for 
+the aggregate test indicate the identified shift, highlighted in red. Detailed tests for prespecified 
+feature groups were triggered based on the outcome of the aggregate test, and p-values greater 
+than 0.05 indicate that the group offers a potential explanation of the overall data shift, 
+highlighted in red. A) SHIFT Round I identified an outcome shift affecting both accuracy 
+(p=0.00) and PPV (p=0.00), explained by encounter- (accuracy p=0.58) and treatment-plan-
+related (accuracy p=1.00, PPV p=1.00) variable groups. Specific individual features driving 
+degraded subgroup membership include planned number of radiation fractions, planned total 
+radiation dose, and days since last emergency department visit. B) SHIFT Round II identified a 
+covariate shift affecting accuracy (p=0.00) and an outcome shift affecting PPV (p=0.00), 
+
+explained mostly by encounter-(accuracy p=0.22) and treatment-plan-related (accuracy p=0.33, 
+PPV p=1.00) variable groups. Specific individual features driving degraded accuracy subgroup 
+membership include planned number of radiation fractions, planned total radiation dose, and 
+days since last emergency department visit; those driving degraded PPV subgroup membership 
+include recent weightloss, days since last ED visit, and days since last hospitalization. 
+Round 2: On reassessment, SHIFT continued to identify residual subgroup-level degradation, 
+including a covariate shift affecting accuracy in a subgroup comprising 21% of the Duke cohort 
+and 34% of the UCSF cohort exhibiting a within-group drop from 0.745 to 0.182, as well as a 
+remaining outcome shift affecting PPV (Figure 4B). The subgroup most affected by the covariate 
+shift was composed primarily of patients that had overwhelmingly missing labs and vitals, even 
+after pipeline corrections, and patients lacking prior acute care utilization history at UCSF. 
+Following the RCA strategies for covariate shifts, the clinical AI team reviewed the remaining 
+SHIFT-flagged features and concluded these shifts reflected true institutional differences, rather 
+than correctable data errors. In particular, the differences in emergency department utilization 
+rates may indeed reflect distinct patterns of care delivery and care capture across Durham and 
+San Francisco: while Duke is a dominant care provider in Durham, patients in SF can and often 
+do seek care across multiple health systems. Furthermore, patients often come to UCSF 
+specifically for their cancer treatment journey, so these patients would indeed be unlikely to have 
+prior labs or vitals recorded in the UCSF EHR. Finally, treatment planning practices differed 
+across institutions, with UCSF showing a narrower distribution of total planned radiation dose 
+and fewer planned fractions than Duke. 
+Together, these findings indicated that the remaining degradation was driven by clinical 
+workflow and practice pattern differences, root causes that are not directly remediable through 
+further data correction. Consequently, our team designed a targeted modeling strategy intended 
+to preserve the extensively validated Duke model outside the PPV-affected subgroup. In 
+particular, at inference time, patients belonging to the shifted subgroup were scored using a new 
+model trained on UCSF data, whereas patients outside of this subgroup used the original 
+externally- and RCT-validated Duke model. This led to performance gaps in both accuracy and 
+PPV to completely close, and even exceeded Duke validation benchmarks (Figure 3B). 
+Comparison with Direct Model Retraining without Error Diagnosis 
+Here we compare the strategy of using SHIFT to diagnose and guide corrective actions versus 
+the popular practice of directly retraining the full model on data from the target domain without 
+model diagnosis. While our primary metric in this section is performance, we will additionally 
+discuss the risks incurred in practice when teams fully update a model. 
+For the AKI case study, the counterfactual strategy in response to temporal performance 
+degradation would likely have been to retrain a new model using the January cohort and evaluate 
+this model on the subsequent February cohort. To evaluate this strategy, we refitted and 
+evaluated the model on the available data, undoing as many SHIFT data corrections as possible. 
+This reconstructed counterfactual strategy did not lead to significantly better performance (Table 
+3) and instead substantially lowered PPV (32% vs 42%), though this difference is not statistically 
+significant. Furthermore, beyond comparisons of model performance, model retraining 
+introduces additional risks in practice. The original AKI model had already gone through UCSF’s 
+AI governance approval process and full retraining of the model may have needed another in-
+depth review, which would have led to additional burden to the hospital system. In contrast, the 
+corrections identified by using SHIFT were fully transparent and would not have required re-
+assessment from the AI governance team. 
+For the SHIELD-RT case study, the counterfactual strategy in response to the cross-institutional 
+performance degradation was to fully retrain the model on training data from the target domain 
+(UCSF) without first diagnosing its underlying causes, and then evaluating it on the 
+corresponding uncorrected testing data. We compared this strategy to the SHIFT-guided 
+approach, which corrected data-processing errors and updated the model only for a small 
+subgroup of patients. While overall performance was nearly identical (Table 3), stratification by 
+the original SHIFT-identified subgroup revealed differences that were obscured by aggregate 
+performance (Fig 5). Our diagnosis-guided strategy had higher point estimates outside that 
+subgroup for accuracy (0.804 versus 0.785), PPV (0.326 versus 0.296), and NPV (0.975 versus 
+0.967). Additional subgroup analyses are provided in the Supplementary Appendix. Beyond 
+model performance comparisons, the critical aspect is that SHIELD-RT had already been 
+previously validated to improve patient outcomes in an RCT.²⁴ As such, subgroups that do not 
+receive predictions from the original model would lack such RCT-level evidence. 
+  Accuracy PPV NPV 
+AKI SHIFT-guided 
+revision 
+0.888 [0.869, 0.905] 0.424 [0.258, 0.607] 0.903 [0.885, 0.919] 
+Fully-retrained 
+Model 
+0.872 [0.852, 0.891] 0.318 [0.213, 0.427] 0.907 [0.889, 0.925] 
+SHIELD-RT SHIFT-guided 
+revision  
+0.885 [0.878, 0.892] 0.194 [0.168, 0.225] 0.965 [0.961, 0.970] 
+Fully-retrained 
+Model 
+0.886 [0.879, 0.893] 0.199 [0.173, 0.228] 0.966 [0.961, 0.970] 
+Table 3. For each case study, the SHIFT-guided revisions were compared against the baseline 
+strategy of directly retraining the full model on data from the target domain without conducting 
+any performance diagnosis. 95% confidence intervals are shown in parentheses. 
+ 
+Figure 5. Differences in accuracy, positive predictive value (PPV), and negative predictive value 
+(NPV) between our diagnosis-guided strategy and the fully-retrained model baseline are shown 
+for patients within and outside the subgroup identified by SHIFT. Points represent the estimated 
+performance difference, and horizontal error bars represent 95% confidence intervals. Positive 
+values favor SHIFT-guided revision, and the dashed vertical line at zero indicates no difference 
+in performance. P-values for PPV and NPV were calculated using paired permutation tests. *p < 
+0.05, **p < 0.01, and ***p < 0.001. 
+Discussion 
+We introduce an iterative three-step human-in-the-loop process for diagnosing and correcting 
+performance decay of ML models: (i) a statistical procedure first identifies subgroups, types of 
+shifts, and variables that are most likely to have contributed to the performance decay, (ii) a 
+expert-driven root cause analysis procedure that is guided by these statistical findings, and (iii) 
+implementation of targeted corrective actions that minimize unintended side effects and preserve 
+model behavior as much as possible. Across two case studies, this approach supported recovery 
+of model performance while preserving validated model behavior where possible. 
+The two case studies further show that similar outward manifestations of drift can arise from 
+distinct underlying causes. In the AKI model, performance degradation was driven by 
+prospective data extraction failures and inclusion of patients outside the model’s intended use 
+criteria. This was found through two rounds, where the first round identified a broad covariate 
+shift attributable to a correctable data pipeline problem and the second round found a much 
+smaller subgroup experiencing an outcome-shift that could be feasibly diagnosed through 
+focused chart review. In the SHIELD-RT model, initial degradation reflected correctable 
+preprocessing problems and the second round revealed persistent residual drift that was 
+attributable to cross-institution differences in care patterns and treatment practice. Together, 
+
+these examples illustrate that performance drift is a heterogeneous phenomenon and that 
+effective response depends on distinguishing fixable data and workflow problems from true 
+population differences. 
+The comparison with model retraining further illustrates the value of diagnosis beyond predictive 
+performance alone. In both case studies, retraining directly on data from the deployment 
+environment provided no appreciable aggregate performance advantage over the diagnosis-
+guided interventions. Importantly, however, comparable performance does not imply that the two 
+approaches are equivalent from a model maintenance perspective. Retraining can recover 
+predictive performance without resolving whether the observed degradation reflects a problem 
+with the model, the data pipeline, or the deployment environment. By contrast, the diagnostic 
+process provides evidence to guide the scope of intervention while avoiding unnecessary model 
+modification or adaptation to correctable data artifacts. The SHIELD-RT subgroup analysis 
+further supports this distinction: despite similar aggregate performance, the diagnosis-guided 
+strategy achieved modestly higher accuracy and PPV outside the identified subgroup while 
+performing similarly within it. Together, these findings suggest that understanding the source 
+and distribution of performance degradation provides value beyond that captured by aggregate 
+predictive performance alone. 
+More broadly, this work highlights the importance of combining statistical evidence with 
+multidisciplinary interpretation. Statistical methods can localize the subgroups, variables, and 
+shift types most associated with degraded performance, but clinicians and informaticians 
+together are essential for determining whether those signals reflect data quality issues, workflow 
+mismatches, or real differences in the target population. By structuring that process, our 
+framework provides a practical approach for diagnosing drift in real-world deployment settings 
+and for selecting interventions that are proportionate, interpretable, and operationally feasible. 
+This work has several limitations. First, our case studies focus on two clinical prediction models 
+in tabular EHR data limited to 30 variables; further validation is needed across larger models, 
+and a broader range of model types, clinical domains, and data modalities. Second, the statistical 
+diagnostics in SHIFT are constrained by the completeness of available data: root causes 
+involving unmeasured variables cannot be statistically flagged and can only be uncovered 
+through the human-in-the-loop investigation step, which is itself dependent on the availability 
+and diligence of domain experts. Third, the choice of subgroup prevalence and performance-
+decay tolerance thresholds (ϵ, τ) involves a degree of clinical judgment that may not generalize 
+across settings, and different threshold choices could lead to different diagnostic conclusions. 
+Finally, while our framework substantially reduced the need for full model retraining, the 
+targeted interventions we applied (e.g., pipeline corrections, subgroup-specific models) still 
+required iterative rounds of testing and expert review, and the total time and resource cost of this 
+iterative process relative to a single retraining step was not formally evaluated. 
+As clinical AI systems move into broader prospective and cross-institutional use, methods for 
+post-development diagnosis and maintenance will become increasingly important. Our results 
+support an iterative, subgroup-aware approach in which the source and extent of performance 
+degradation are investigated before model modification is undertaken. Across both case studies, 
+diagnosis-guided interventions achieved performance comparable to conventional retraining 
+while providing actionable information about whether and where model adaptation was 
+warranted. Such approaches may reduce unnecessary model redevelopment, preserve previously 
+validated model behavior where appropriate, and support more targeted maintenance of clinical 
+AI systems in changing deployment environments. Future work should evaluate this framework 
+across additional models and deployment settings and examine how subgroup-level drift 
+diagnostics can be incorporated into routine monitoring workflows. 
+Acknowledgments 
+This work was funded through a Patient Centered Outcomes Research Institute® (PCORI®) 
+Award (ME-2022C125619). The views presented in this work are solely the responsibility of the 
+author(s) and do not necessarily represent the views of the PCORI®, its Board of Governors, or 
+Methodology Committee. 
+References 
+1. Rockenschaub P, Hilbert A, Kossen T, et al. The impact of multi-institution datasets on the 
+generalizability of machine learning prediction models in the ICU. Crit Care Med 2024;52:1710-
+1721. DOI: 10.1097/CCM.0000000000006359. 
+2. Yang J, Soltan AAS, Clifton DA. Machine learning generalizability across healthcare settings: 
+Insights from multi-site COVID-19 screening. NPJ Digit Med 2022;5:69. DOI: 10.1038/s41746-
+022-00614-9. 
+3. Barak-Corren Y , Chaudhari P, Perniciaro J, Waltzman M, Fine AM, Reis BY . Prediction across 
+healthcare settings: A case study in predicting emergency department disposition. NPJ Digit Med 
+2021;4:169. DOI: 10.1038/s41746-021-00537-x. 
+4. Guo LL, Pfohl SR, Fries J, et al. Systematic review of approaches to preserve machine 
+learning performance in the presence of temporal dataset shift in clinical medicine. Appl Clin 
+Inform 2021;12:808-815. DOI: 10.1055/s-0041-1735184. 
+5. Wong A, Otles E, Donnelly JP, et al. External validation of a widely implemented proprietary 
+sepsis prediction model in hospitalized patients. JAMA Intern Med 2021;181:1065. DOI: 
+10.1001/jamainternmed.2021.2626. 
+6. De Hond AAH, Kant IMJ, Fornasa M, et al. Predicting readmission or death after discharge 
+from the icu: External validation and retraining of a machine learning model. Crit Care Med 
+2023;51:291-300. DOI: 10.1097/CCM.0000000000005758. 
+7. Williams E, Sinha T, Lyttle M, Kanagasingam Y . Optimising retraining frequency for a 
+paediatric emergency department admission prediction model: Development and temporal 
+validation using real‐world data. Emerg Med Australas 2026;38:e70271. DOI: 10.1111/1742-
+6723.70271. 
+8. Wong A, Currey D, Schwinne M, et al. Multicenter prospective validation of an updated 
+proprietary sepsis prediction model. JAMA Netw Open 2026;9:e260181. DOI: 
+10.1001/jamanetworkopen.2026.0181. 
+9. Yang Y , Zhang H, Katabi D, Ghassemi M. Change is hard: A closer look at subpopulation 
+shift. arXiv. 2023. DOI: 10.48550/arXiv.2302.12254. 
+10. Davis SE, Greevy RA, Lasko TA, Walsh CG, Matheny ME. Comparison of prediction model 
+performance updating protocols: Using a data-driven testing procedure to guide updating. AMIA 
+Annu Symp Proc 2019;2019:1002-1010. 
+11. Vergouwe Y , Nieboer D, Oostenbrink R, et al. A closed testing procedure to select an 
+appropriate method for updating prediction models. Stat Med 2017;36:4529-4539. DOI: 
+10.1002/sim.7179. 
+12. Guan H, Bates D, Zhou L. Keeping medical ai healthy and trustworthy: A review of detection 
+and correction methods for system degradation. IEEE Trans Biomed Eng 2025:1-16. DOI: 
+10.1109/TBME.2025.3642706. 
+13. Feng J, Phillips RV , Malenica I, et al. Clinical artificial intelligence quality improvement: 
+Towards continual monitoring and updating of AI algorithms in healthcare. NPJ Digit Med 
+2022;5:1-9. 
+14. Finlayson SG, Subbaswamy A, Singh K, et al. The clinician and dataset shift in artificial 
+intelligence. N Engl J Med 2021;385:283-286. DOI: 10.1056/NEJMc2104626. 
+15. Cai TT, Namkoong H, Yadlowsky S. Diagnosing model performance under distribution shift. 
+arXiv. 2023. DOI: 10.48550/arXiv.2303.02011. 
+16. Eyuboglu S, Varma M, Saab K, et al. Domino: Discovering systematic errors with cross-
+modal embeddings. arXiv. 2022. DOI: 10.48550/ARXIV .2203.14960. 
+17. Singh H, Xia F, Gossmann A, Chuang A, Hong JC, Feng J. “Who experiences large model 
+decay and why?” A hierarchical framework for diagnosing heterogeneous performance drift. In: 
+Forty-second international conference on machine learning. 2025. 
+18. Rabanser S, Günnemann S, Lipton ZC. Failing loudly: An empirical study of methods for 
+detecting dataset shift. arXiv. 2019. DOI: 10.48550/arXiv.1810.11953. 
+19. d’ Eon G, d’ Eon J, Wright JR, Leyton-Brown K. The spotlight: A general method for 
+discovering systematic errors in deep learning models. arXiv. 2021. DOI: 
+10.48550/arXiv.2107.00758. 
+20. Kulinski S, Bagchi S, Inouye DI. Feature shift detection: Localizing which features have 
+shifted via conditional distribution tests. arXiv. 2021. DOI: 10.48550/arXiv.2107.06929. 
+21. Feng J, Kothari A, V ossler P, et al. Human-AI co-design for clinical prediction models. NPJ 
+Digit Med 2026:1-11. 
+22. Zamirpour S, Hubbard AE, Feng J, Butte AJ, Pirracchio R, Bishara A. Development of a 
+machine learning model of postoperative acute kidney injury using non-invasive time-sensitive 
+intraoperative predictors. Bioengineering 2023;10:932. DOI: 10.3390/bioengineering10080932. 
+23. Hong JC, Niedzwiecki D, Palta M, Tenenbaum JD. Predicting emergency visits and hospital 
+admissions during radiation and chemoradiation: An internally validated pretreatment machine 
+learning algorithm. JCO Clin Cancer Inform 2018;2:1-11. DOI: 10.1200/CCI.18.00037. 
+24. Hong JC, Eclov NCW, Dalal NH, et al. System for high-intensity evaluation during radiation 
+therapy (SHIELD-RT): A prospective randomized study of machine learning-directed clinical 
+evaluations during radiation and chemoradiation. J Clin Oncol 2020;38:3652-3661. DOI: 
+10.1200/JCO.20.01688. 
+25. Zarbock A, Weiss R, Albert F, et al. Epidemiology of surgery associated acute kidney injury 
+(Epis-aki): A prospective international observational multi-center clinical study. Intensive Care 
+Med 2023;49:1441-1455. DOI: 10.1007/s00134-023-07169-7. 
+26. Gameiro J, Branco T, Lopes JA. Artificial intelligence in acute kidney injury risk prediction. 
+J Clin Med Res 2020;9. 
+27. Lameire N, Van Biesen W, Hoste E, Vanholder R. The prevention of acute kidney injury: An 
+in-depth narrative review Part 1: V olume resuscitation and avoidance of drug- and nephrotoxin-
+induced AKI. Clin Kidney J 2008;1:392-402. DOI: 10.1093/ndtplus/sfn162. 
+28. Jairam V , Lee V , Park HS, et al. Treatment-related complications of systemic therapy and 
+radiotherapy. JAMA Oncol 2019;5:1028. DOI: 10.1001/jamaoncol.2019.0086. 
+29. Waddle MR, Chen RC, Arastu NH, et al. Unanticipated hospital admissions during or soon 
+after radiation therapy: Incidence and predictive factors. Pract Radiat Oncol 2015;5:e245-e253. 
+DOI: 10.1016/j.prro.2014.08.004. 
+30. Holt M, Feng J, Elia M, et al. Silent Prospective Validation of a Model for Acute Kidney 
+Injury Prediction. Preprint. 
+31. Singh, Harvineet, Fan Xia, Adarsh Subbaswamy, Alexej Gossmann, and Jean Feng. 
+2024. “A Hierarchical Decomposition for Explaining ML Performance Discrepancies. ” In The 
+Thirty-Eighth Annual Conference on Neural Information Processing Systems.  
+ 
+ 
+Appendix 
+
+ 
+
+ 
+Supplementary Figure 1. Differences in accuracy, positive predictive value (PPV), and 
+negative predictive value (NPV) between our diagnosis-guided strategy and the retrained model 
+are shown for patients within and outside the degraded PPV subgroup identified in the second 
+round of SHIFT. Points represent the estimated performance difference (diagnosis-guided 
+strategy − retrained model), and horizontal error bars represent 95% confidence intervals derived 
+from paired course-level bootstrap resampling. Positive values favor the diagnosis-guided 
+strategy, negative values favor the retrained model, and the dashed vertical line at zero indicates 
+no difference in performance. P-values for accuracy were calculated using McNemar’s test, 
+while P-values for PPV and NPV were calculated using paired permutation tests. *p < 0.05, **p 
+< 0.01, and ***p < 0.001. 
+ 
+ 
+
+ 
+Appendix 
+Baseline of Full model retraining 
+Below, we describe how baseline comparators were implemented, in which the model was fully 
+retrained without any performance gap diagnosis. 
+AKI Retraining Baseline 
+A benchmark model was trained using the January prospective cohort (n=1,108) as 
+originally available, before the SHIFT-guided corrections. The benchmark was evaluated 
+on the subsequent February cohort after correction of the extraction issues identified in 
+Round 1 but before application of the eligibility exclusions identified in Round 2. The 
+final diagnosis-guided strategy retained the original model and incorporated both 
+extraction corrections and eligibility exclusions. Because these strategies were evaluated 
+on different eligibility populations, their reported performance estimates were not treated 
+as a paired comparison on identical observations. 
+SHIELD-RT Hybrid Modeling and Retraining Baseline 
+The SHIELD-RT intervention combined data-processing corrections with a hybrid 
+modeling strategy that applied a locally trained model within a SHIFT-identified 
+subgroup and retained the original Duke model elsewhere. We randomly divided the 
+corrected UCSF radiation therapy courses into equal training and test partitions. A local 
+gradient-boosting classifier was trained on the training partition using 100 estimators, a 
+maximum tree depth of 3, and sigmoid probability calibration with five-fold cross-
+validation. At inference, test courses were scored using either the UCSF-trained model or 
+the original Duke model; the diagnostic findings motivating this model-assignment rule 
+are described in Results.  
+For the direct-retraining benchmark, a separate model with the same training 
+configuration was fitted using the same training courses but their original, uncorrected 
+feature data. The benchmark model was applied to all corresponding test courses using 
+uncorrected features. This comparison evaluated the complete diagnosis-guided strategy 
+against direct retraining without prior correction. 
+ 

@@ -1,0 +1,2280 @@
+DexWLA: Scaling Embodied Foundation Models for Agentic Dexterous Manipulation
+https://arxiv.org/abs/2612.35449
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+DexWLA: Scaling Embodied Foundation Models for 
+
+Agentic Dexterous Manipulation
+
+Sharpa Robotics & SJTU
+
+December 22, 2026 
+
+Project Page:
+ 
+https://dexwla.github.io
+
+Abstract
+
+Agentic robotics extends the capabilities of vision-language models (VLMs) from the digital realm to the physical world.
+However, directly relying on VLMs for physical execution often incurs substantial computational overhead and leads to open-loop control.
+These issues are particularly pronounced in dexterous manipulation, where smooth and stable execution requires rapid responses to sensory feedback.
+In this paper, we advocate for a two-level architecture for agentic dexterous manipulation, with a general-purpose VLM for semantic reasoning and an embodied foundation model for reactive physical control, and we instantiate the latter as a Dexterous World-Language-Action (
+DexWLA
+) model. We design DexWLA around three core capabilities: (i) 
+multi-granularity instruction following
+, where we enrich the training data with various linguistic and visual prompts to encourage faithful instruction following,
+(ii) 
+heterogeneous data integration
+, where we enable DexWLA to learn at scale from diverse data sources, such as egocentric videos and teleoperated tactile recordings,
+and (iii) 
+omni-world modeling
+, where we leverage privileged information about physical world dynamics across modalities to improve training efficiency.
+We further develop an agentic harness to connect DexWLA with the VLM through multimodal prompts and a critic, for real-time human–robot interaction and closed-loop recovery.
+As we scale egocentric video pre-training to 
+32k hours
+, DexWLA exhibits a more favorable scaling law on dexterous hand tasks than on parallel-jaw gripper tasks, with success rates improving 
+2.4
+ as large under matched downstream supervision.
+In simulation, DexWLA achieves state-of-the-art results on MoMaInf Kitchen10 with the 22-DoF Sharpa W01 hand, as well as Bench2Dex, DexJoCo, and RoboCasa-GR1, which involve diverse hand morphologies.
+In the real-world evaluation with the Sharpa North platform, DexWLA conducts inference at 
+25 Hz
+ while achieving 
+65%
+ zero-shot success rate on a diverse set of 10 tasks and outperforming the strongest baselines by up to 
+35%
+ on 6 contact-rich tasks after fine-tuning. Moreover, our agentic system supports open-ended tabletop interaction, reacting to user interruptions in 
+146.6 ms
+ on average.
+In a puzzle game, when external disturbances leave tiles misaligned, the system recovers and goes on to complete 
+92.1%
+ of puzzles, whereas a Code as Policy baseline completes only 55.6%.
+
+1 
+Introduction
+
+Figure 1
+: 
+Overview of DexWLA.
+ 
+Left:
+ Training corpus combining egocentric human videos (
+32,000 h), cross-embodiment robot trajectories (
+2,800 h), and Sharpa visuotactile demonstrations (
+2,400 h). 
+Center:
+ DexWLA pairs a VLM backbone with a flow-matching Action Expert trained under omni-world supervision across language, vision, touch, and 3D geometry.
+
+Right:
+ DexWLA achieves state-of-the-art performance across simulation benchmarks and real-world tasks, exhibits strong real-world zero-shot generalization, and pairs with an agentic harness that supports real-time human interaction by steering DexWLA through language and visual prompts.
+
+Recent work on agentic robotics has shown that general-purpose vision-language models (VLMs) such as GPT-6 Astra 
+(
+OpenAI, 2026b
+)
+ can directly generate robot motion commands from task instructions and visual observations 
+(
+Brohan et al., 2023
+; 
+Kim et al., 2024
+, cf.)
+.
+Recent multimodal agents such as OpenAI Skydive 
+(
+OpenAI, 2026c
+)
+ illustrate how models can interpret spoken requests alongside a live visual stream.
+Relying directly on a VLM for physical execution, however, often incurs substantial computational overhead.
+When VLM inference cannot keep pace with the required control rate, the robot may execute several actions without incorporating new observations, resulting in open-loop control between updates.
+
+This mismatch in timescales is particularly pronounced in dexterous manipulation, where smooth and stable execution requires rapid adjustments to both hand motion and fingertip forces.
+When handing someone a tissue, a robot must respond to 
+visual feedback
+ 
+(
+Lu et al., 2026
+, cf.)
+
+to adjust its reach as the recipient’s hand moves.
+Even when the object remains stationary, its contact dynamics can change.
+For example, as a cup fills with water, the robot must respond to 
+tactile feedback
+ to increase grip force and prevent slipping 
+(
+Mao et al., 2024
+)
+.
+In both cases, the underlying physical conditions evolve continuously, even when the high-level semantic goal remains unchanged.
+
+We therefore advocate a 
+two-level architecture for agentic dexterous manipulation
+ 
+(
+Liang et al., 2024
+, cf.)
+.
+A general-purpose VLM handles 
+semantic reasoning
+ by interpreting the user’s goal in the context of the scene and decomposing it into subtasks 
+(
+Ahn et al., 2022
+; 
+Shi et al., 2025
+)
+.
+It also maintains a long-term memory of past interactions and uses feedback to correct errors at the subtask level 
+(
+Huang et al., 2022
+; 
+Liu et al., 2023b
+)
+.
+An embodied foundation model provides 
+reactive physical control
+ by translating each subtask into coordinated arm and finger motions.
+This separation lets the robot adjust its movements in response to sensory feedback without waiting for a new VLM decision at every control step.
+
+Realizing this agentic paradigm requires an embodied foundation model with three core capabilities.
+
+•
+
+Multi-granularity instruction following.
+
+To serve as a reliable executor for an agentic planner, the policy must faithfully follow linguistic and visual prompts at multiple levels of granularity.
+An agentic planner can use language to specify what the robot should do, from coarse subtasks to atomic hand motions, and visual prompts such as bounding boxes or spatial markers to indicate the intended target 
+(
+Nasiriany et al., 2024b
+; 
+Liu et al., 2024
+; 
+Yang et al., 2026c
+)
+.
+Such multimodal controllability supports agentic orchestration by enabling skill reuse, target disambiguation in clutter, and closed-loop recovery without task-specific retraining.
+
+•
+
+Heterogeneous data integration.
+
+To generalize across complex multi-fingered tasks, an embodied foundation model must learn at scale from heterogeneous data sources to internalize rich dexterous manipulation priors 
+(
+Yang et al., 2026b
+, cf.)
+.
+Egocentric human videos provide a scalable source of these priors by capturing a broad repertoire of grasp configurations and coordinated hand motions 
+(
+Kareer et al., 2025
+; 
+Hoque et al., 2026
+)
+.
+On the other hand, teleoperated tactile recordings can ground dexterous manipulation priors in fine-grained contact dynamics, force regulation, and local spatial alignment, complementing vision in contact-rich manipulation 
+(
+Lin et al., 2025
+; 
+Tian et al., 2026
+)
+.
+
+•
+
+Omni-world modeling.
+
+Purely reactive observation-to-action cloning can struggle with severe multi-finger self-occlusion, contact transitions, and long-horizon state changes.
+When fingers occlude the contact points, a stable grasp and the onset of slip can look nearly identical even as tactile signals change 
+(
+Dong et al., 2019
+)
+.
+A dexterous policy must therefore anticipate how physical interactions unfold across modalities and timescales, from local changes in fingertip contact to the resulting motion of objects in the scene.
+
+Motivated by these requirements, we introduce Dexterous World-Language-Action (
+DexWLA
+), an embodied foundation model for reactive physical control (Figure 
+1
+).
+Building on the World-Language-Action (WLA) model 
+(
+Yang et al., 2026d
+)
+, our language-centered architecture uses a Qwen3-VL-4B backbone 
+(
+Bai et al., 2025
+)
+ to interpret linguistic and visual prompts and, through joint attention, condition a flow-matching Action Expert 
+(
+Lipman et al., 2023
+)
+.
+DexWLA’s hierarchical data pyramid combines egocentric human corpora, cross-embodiment demonstrations, and Sharpa W01 visuotactile teleoperation, scheduled progressively from human videos toward robot control during pre-training.
+The annotation pipeline adds language instructions ranging from coarse subtasks to atomic hand motions, along with extensive visual prompts that identify targets.
+We expand this supervision with action-consistent augmentations, including spatial mirroring, time reversal, and background editing with MiniMax-H3 
+(
+MiniMax, 2026
+)
+.
+For the model architecture, to learn how physical interactions evolve, DexWLA deploys omni-world modeling with privileged supervision in language, vision, touch, and 3D spatial dynamics.
+
+We develop an agentic harness to support real-time human-robot interaction and closed-loop recovery by connecting DexWLA to the general-purpose VLM through multimodal prompts and a critic.
+The harness selects and sequences skills based on user instructions, the current scene, and execution feedback.
+Through a shared inference-time interface, the harness orchestrates hierarchical subtasks and steers DexWLA via linguistic and visual prompts.
+The critic checks the observed outcome against each subtask’s completion criteria 
+(
+Liu et al., 2026b
+, cf.)
+.
+If a subtask remains incomplete, the harness revises the prompts based on the critic’s feedback, and DexWLA retries from the current state without weight updates.
+
+Across simulation benchmarks, physical hardware, and agentic deployments, we report four key findings.
+
+•
+
+Consistent scaling laws and superior egocentric-to-dexterous transfer.
+
+Scaling DexWLA’s pre-training to 
+32k hours
+ of egocentric human video reveals consistent scaling laws for both validation loss and downstream fine-tuning performance.
+At matched levels of downstream supervision, the performance gain from egocentric pre-training is 
+2.4
+ as large for multi-fingered dexterous hands as for parallel-jaw grippers.
+One possible explanation is that egocentric human videos capture patterns of multi-finger coordination and stabilizing contacts that dexterous hands can reproduce more closely than parallel-jaw grippers.
+
+•
+
+State-of-the-art cross-embodiment benchmark performance.
+
+With the 22-DoF Sharpa W01 hand, DexWLA achieves a mean success rate of 
+59.5%
+ across 10 tasks in the MoMaInf 
+(
+MoMaInf Team, 2026
+)
+ simulation suite.
+Across diverse hand morphologies, DexWLA achieves state-of-the-art results on Bench2Dex 
+(
+Yang et al., 2026e
+)
+, DexJoCo 
+(
+Wang et al., 2026a
+)
+, and RoboCasa-GR1 
+(
+Nasiriany et al., 2024a
+; 
+Bjorck et al., 2025
+)
+.
+
+•
+
+Strong zero-shot and fine-tuning performance in the real world.
+
+On the physical 22-DoF Sharpa W01, DexWLA achieves a zero-shot success rate of 
+65%
+ across 10 diverse real-world tasks while running inference at 
+25 Hz
+.
+After fine-tuning, DexWLA surpasses the strongest generalist vision-language-action (VLA) baselines, including GR00T 
+(
+NVIDIA, 2026
+)
+ and 
+-series policies 
+(
+Black et al., 2025a
+; 
+Physical Intelligence et al., 2025
+)
+, by up to 
+35%
+ on contact-rich tasks.
+
+•
+
+Real-time interactive agentic dexterous manipulation.
+
+Our agentic system supports open-ended tabletop interaction and reacts to user interruptions in 
+146.6 ms
+ on average.
+When a recipient’s hand suddenly reverses, Agentic DexWLA begins correcting within about a second, whereas pipelines that place a frontier model in the control loop take over ten seconds.
+In a puzzle game with displaced tiles, it solves 
+92.1%
+ of trials, versus 55.6% for a Code as Policy baseline 
+(
+Liang et al., 2023a
+)
+.
+
+2 
+Data
+
+2.1 
+Data Sources
+
+Scaling foundation models for dexterous manipulation requires scene and task diversity that robot data collection alone cannot provide.
+We therefore organize DexWLA’s manipulation data into a three-tier pyramid combining egocentric human videos, cross-embodiment robot trajectories, and visuotactile demonstrations collected with bimanual Sharpa W01 hands (Figure 
+2
+, left).
+While robot trajectories record accurate motor commands and contact signals, they often span only a limited set of workspaces and tasks; in contrast, egocentric human videos capture multi-finger coordination across a much wider range of everyday settings and activities 
+(
+Grauman et al., 2022
+)
+.
+
+To quantify this coverage gap (Figure 
+3
+), we pool episodes across all three manipulation sources.
+Each scene is represented by averaging DINOv2 
+(
+Oquab et al., 2024
+)
+ features over frames sampled every 5 s, and each task by the BGE 
+(
+Xiao et al., 2024
+)
+ embedding of its instruction when available.
+We cluster the two modalities separately using PCA followed by hierarchical spherical 
+-means 
+(
+Dhillon and Modha, 2001
+)
+, and define a source’s coverage as the fraction of non-empty clusters it occupies.
+Coverage grows substantially across the three sources, rising from 6.7% of scene clusters and 15.5% of task clusters for Sharpa, to 33.8% and 59.4% for cross-embodiment trajectories, and to 62.6% and 82.5% for egocentric videos.
+In particular, 59.7% of scene clusters and 36.4% of task clusters appear exclusively in egocentric data and are absent from both robot sources.
+To prevent dense clusters from dominating sampling during training, we introduce a diversity score that upweights underrepresented scenes and tasks within each source (Section 
+3.2.1
+).
+
+Figure 2
+: 
+
+DexWLA training data.
+
+The manipulation pyramid (left) combines egocentric human data (
+ h), cross-embodiment robot trajectories (
+ h), and Sharpa visuotactile demonstrations (
+ h) with fingertip tactile sensing.
+The language and VQA panel (right) adds over 30M text-only, general VQA, and embodied VQA examples to retain broad vision-language knowledge and ground fine-grained hand–object interactions.
+
+Egocentric human data.
+
+We collect approximately 32,000 hours of egocentric videos from three sources: Commercial Ego, Web Ego, and Kosmo Ego. Kosmo Ego is recorded using Hesai Kosmo Glass, a head-mounted device equipped with stereo RGB cameras and an onboard LiDAR sensor for synchronized RGB and metric depth capture.
+Together, these videos span real-world tasks and environments difficult to replicate in the lab, such as sewing fabric in garment factories, repairing phones in repair shops, and stocking shelves in supermarkets (Figure 
+3
+, examples 1–3).
+To obtain action labels from these videos, we use existing 3D hand annotations where available and reconstruct metric 3D hand motion otherwise. We then retarget the resulting hand motion to Sharpa W01 joint configurations for action supervision.
+
+Figure 3
+: 
+
+Egocentric human data expand scene and task coverage beyond robot datasets.
+
+Points show t-SNE projections of cluster centers from (a) DINOv2 scene features and (b) BGE task embeddings.
+Colored points and bar segments mark clusters exclusive to one source, while light gray indicates those shared by two or more sources.
+Circled numbers (1–3) locate the three egocentric examples (right) in both plots.
+
+Cross-embodiment robot demonstrations.
+
+To expand robot task coverage and support cross-embodiment transfer 
+(
+Open X-Embodiment Collaboration, 2024
+; 
+Doshi et al., 2025
+; 
+Luo et al., 2026
+)
+, we include approximately 2,800 hours of real-world and simulated trajectories from single-arm and bimanual robots equipped with grippers or dexterous hands.
+We map these heterogeneous trajectories into a unified action space with embodiment-specific masks, supervising 6-DoF wrist motion and available end-effector actions during pre-training.
+
+Sharpa visuotactile demonstrations.
+
+The top of the pyramid comprises approximately 2,400 hours of teleoperation and exploratory play, collected on our bimanual platform using 22-DoF Sharpa W01 hands with fingertip tactile sensors.
+Each episode records synchronized multi-view RGB images, arm and wrist states, 22 joint angles per hand, and fingertip tactile images that capture local contact deformation.
+During pre-training, these trajectories supervise full wrist and finger-joint motion; during mid-training, they enable tactile-conditioned action generation and future contact prediction.
+
+Language and multimodal VQA.
+
+Beyond the manipulation pyramid, we also co-train DexWLA on text and visual question answering (VQA) data during pre-training (Figure 
+2
+, right).
+Training a vision-language backbone solely on manipulation trajectories can degrade its language understanding and general knowledge of objects and spatial relations, whereas generic web VQA rarely captures fine-grained hand–object interactions.
+We therefore combine 0.92M text-only and 21.2M general VQA examples from the web with 8.0M embodied VQA (EVQA) pairs derived from our Commercial Ego and Sharpa teleoperation data.
+For instance, in the Sharpa example of Figure 
+2
+ (bottom right), a wrist-camera frame is paired with the question 
+“What is the right hand holding?”
+ and the answer 
+“A sheet of paper.”
+
+2.2 
+Data Processing
+
+To train DexWLA jointly on human videos and heterogeneous robot datasets, we build a unified processing pipeline that converts raw recordings into aligned action and multimodal supervision (Figure 
+4
+).
+
+Figure 4
+: 
+
+Data processing and action-consistent augmentation.
+
+After 3D hand reconstruction, camera stabilization, and retargeting, we encode human and robot actions in a unified space with embodiment-specific masks (S1–S4).
+We pair multimodal prompts derived from hierarchical captions with wrist speed metadata computed from 3D trajectories (S5–S6).
+We score egocentric windows (S7), discard unusable windows, and mask invalid targets when tracking is incomplete (S8).
+Window quality and episode diversity guide sampling within groups. Across groups, the Ego–Robot Schedule raises the share of robot windows from 10% to 75% during pre-training.
+We apply spatial mirroring, selective time reversal, and multi-view background editing (C1–C3).
+
+Hand motion reconstruction.
+
+Deriving action labels from human videos requires recovering 3D hand and camera trajectories at metric scale 
+(
+Wang et al., 2026f
+)
+. For Commercial Ego, we use native camera poses and hand trajectories when available. For Web Ego, where hands frequently extend beyond image boundaries or temporarily disappear from view, we employ our hand motion reconstruction framework, MetHoR 
+(
+Wang et al., 2026d
+)
+. MetHoR reconstructs 3D hand geometry from partial observations and recovers missing motion using temporal context, providing DexWLA with accurate action labels.
+
+Camera stabilization.
+
+Head motion induces camera shake in egocentric human videos, whereas robot viewpoints are typically static or much steadier.
+To bridge this gap, we first select clips with significant background motion (estimated after masking out the hands and forearms).
+We then reproject each selected clip onto a virtual camera at the same optical center—smoothing camera orientation, penalizing crops that exclude either hand, and applying a modest zoom to keep rotations within the available field of view—while rotating the 3D hand trajectories accordingly.
+
+Human hand retargeting.
+
+We retarget human hand motion to the joint configurations of the Sharpa W01 hand to enable human-to-robot skill transfer 
+(
+Qin et al., 2023
+; 
+Wang et al., 2024
+; 
+Wang et al., 2026c
+, cf.)
+.
+Because human and robotic hands differ in link proportions and joint axes, directly copying joint angles can displace fingertips from contacted objects 
+(
+Handa et al., 2020
+; 
+Qin et al., 2022
+)
+.
+We instead align the Sharpa palm with the reconstructed human palm and optimize the joint angles so that its five fingertips match the human fingertip positions.
+We initialize each frame’s joint angles from the previous frame to maintain temporal continuity; whenever the residual fingertip error remains large, we re-solve from a flexed seed posture and retain the solution with lower error.
+
+Unified action space.
+
+We unify heterogeneous actions across both representation and temporal scale, applying embodiment-specific action masks across wrist, finger, gripper, and arm dimensions (Figure 
+4
+, S4); each anchor observation defines a 64-step future action chunk 
+(
+Zhao et al., 2023
+, cf.)
+ at 60 Hz.
+We encode wrist translation and rotation relative to the wrist pose at the anchor observation 
+(
+Chi et al., 2024
+, cf.)
+, expressed in the anchor head-camera frame (or in the robot base frame when camera extrinsics are unavailable).
+For each dexterous hand, we predict changes in 22 joint angles and five 3D fingertip positions relative to the current state, alongside arm joint targets on Sharpa.
+For gripper-equipped robots, we normalize each gripper position to an absolute value in 
+ (
+: open, 
+: closed), masking the absent arm for single-arm embodiments.
+To align temporal dynamics across embodiments, we slow down rapid human trajectories by 
+ or 
+ depending on their speed, resampling continuous actions via cubic interpolation and selecting the nearest recorded video frames along the rescaled timeline.
+
+Figure 5
+: 
+
+Hierarchical action captioning.
+
+For both egocentric human videos and robot demonstrations, we divide each task into coarse subtasks and fine-grained steps, and annotate atomic actions independently for each hand within each step.
+The expanded timelines illustrate how left- and right-hand actions overlap asynchronously without sharing identical start or end times.
+These captions supervise next-action prediction for each hand, while annotated object attributes support embodied VQA.
+
+Hierarchical action captioning.
+
+To provide multi-granularity semantic supervision, we annotate each episode with a four-level hierarchy of action captions (Figure 
+5
+).
+Specifically, we uniformly sample video frames and prompt Seed-2.1-Lite 
+(
+ByteDance Seed, 2026
+)
+ to decompose each episode into an overall task, coarse subtasks, fine-grained steps, and independent per-hand atomic actions.
+We then enforce strict temporal nesting across these levels so that every finer-grained segment lies within the time span of its parent.
+
+Multimodal prompts and metadata.
+
+To enable DexWLA to follow both natural-language instructions and spatial visual cues from a high-level planner, we convert the hierarchical captions and 3D kinematics into structured multimodal prompts paired with motion metadata.
+Specifically, we compute execution velocity directly from state and action trajectories during training and supply it as auxiliary velocity metadata alongside the prompt, conditioning the policy on motion speed across heterogeneous demonstrations.
+Conditioned on a coarser instruction, DexWLA predicts the next subtask or each hand’s upcoming atomic actions; for fine-grained motion description, we derive text targets from continuous action trajectories—expressing wrist translations in millimeters, rotations in degrees, pauses by duration, and finger opening/closing or thumb adduction/abduction for dexterous hands.
+To ground language in 2D image coordinates 
+(
+Yuan et al., 2025
+, cf.)
+, we further construct EVQA and bidirectional visual prompting tasks (e.g., 2D point and box prompts), supervising all responses autoregressively in token space.
+
+Quality scoring.
+
+Because egocentric recordings vary in tracking reliability and motion informativeness, we assign each valid egocentric window 
+ a window score
+
+.
+Since the fingers can close around an object while the wrist remains nearly stationary, we score hand activity 
+ using both wrist and finger joint speeds.
+The penalty factors 
+, 
+, and 
+ downweight fingertip retargeting error, fast head turns, and excessive wrist jitter at a given wrist speed, respectively.
+We set thresholds for each metric from empirical percentiles cross-checked against tracking diagnostics: each penalty factor equals 
+ below its lower threshold, decreases linearly between the two thresholds, and clamps to a positive floor above the upper threshold.
+Finally, 
+ assigns extra weight to boundary pauses between atomic actions, while the lower bound 
+ retains noisy yet usable windows in the sampling pool.
+
+Filtering and sampling.
+
+We screen recordings for frozen frames, exposure failures, synchronization errors, and implausible hand motion (Figure 
+6
+), excluding candidate window starts with unusable observations or no valid action targets.
+Within each retained window, we mask invalid targets independently across hands, action components, and time steps, preserving supervision even under partial tracking when one hand briefly drops out.
+Within each group, quality scores prioritize windows with reliable hand motion, whereas episode-level diversity scores favor underrepresented scenes and tasks; across groups, our 
+Ego–Robot Schedule
+ progressively shifts the training mixture from egocentric human videos toward robot demonstrations (Section 
+3.2.1
+).
+
+2.3 
+Data Augmentation
+
+To broaden visual and behavioral diversity 
+(
+Liang et al., 2023b
+, cf.)
+ while preserving action–observation consistency, we apply three action-consistent augmentations (Figure 
+4
+, C1–C3).
+Figure 
+6
+ summarizes the resulting filtering retention rates and augmented volumes across both pre-training and mid-training pools.
+
+Figure 6
+: 
+
+Data filtering and augmentation by training stage.
+
+We apply source-specific quality filtering and allocate the resulting clean pools to pre-training and mid-training.
+Percentages indicate the fraction of raw recorded hours retained from each source, while purple bands denote the additional hours contributed by action-consistent augmentation.
+
+Spatial mirroring.
+
+To mitigate handedness bias in real-world demonstrations and balance left- and right-hand skill coverage, we horizontally flip the head-camera view, swap and horizontally flip the wrist views when present, and swap hand labels, validity masks, and per-hand atomic actions accordingly.
+We recompute actions from the mirrored 3D trajectories for human videos and mirror the joint trajectories for Sharpa demonstrations, while excluding robot tasks whose physical mechanics depend on handedness.
+
+Time reversal.
+
+To synthesize inverse actions (e.g., removing an inserted peg), we select consecutive, complete steps from human videos in which both hands carry continuous atomic action labels indicating reversible actions or explicit inactivity, while leaving a temporal margin around annotation gaps and invalid frames.
+As hand motion alone can appear reversible during physically irreversible events (e.g., holding a cup under running water), we additionally screen step captions to filter out irreversible processes.
+For each selected clip, we reverse video frames and 3D hand poses together, recompute future actions, regenerate hierarchical captions from the reversed video, and constrain each sampled training window to remain within the clip.
+
+Background editing.
+
+Because robot teleoperation data are typically collected in limited laboratory scenes, we apply generative background editing to diversify visual context 
+(
+Chen et al., 2023
+, cf.)
+.
+For Sharpa teleoperation recordings, we tile the synchronized head and wrist views into a composite video and edit the surroundings in temporal segments with MiniMax-H3 to ensure cross-view consistency.
+We then untile the edited frames to replace the original views at their corresponding timestamps while retaining all recorded states, commands, masks, and tactile signals.
+During training, each window is constrained to lie within a single edited segment.
+
+3 
+Model
+
+3.1 
+Overall Architecture
+
+Dexterous manipulation demands fine-grained control under complex contact
+and occlusion, requiring robots to ground high-level instructions in
+physical interactions and anticipate their outcomes 
+(
+Liang et al., 2025
+)
+. To this end, DexWLA
+integrates omni-world modeling and continuous action generation into a
+unified policy (Figure 
+7
+). A shared autoregressive VLM
+backbone encodes multi-view images, visual memory, velocity metadata, and
+linguistic or visual prompts, with language unifying manipulation experience across modalities
+and embodiments. A flow-matching Action Expert is coupled to the backbone
+via layer-wise joint attention: it takes proprioceptive state and encoded
+contact features together with learnable latent-action, contact, and 3D
+queries, and denoises an action chunk 
+(
+Liang et al., 2026
+, cf.)
+. The auxiliary branches in the dashed
+box provide coarse-to-fine world-modeling supervision over language, future
+images, latent actions, future contact dynamics, and 3D geometry. They exist
+only during training and are discarded at deployment, leaving the policy to
+predict only future actions (Appendix 
+A
+).
+
+Figure 7
+: 
+
+Overview of the DexWLA model architecture.
+
+DexWLA couples a VLM backbone and a flow-matching Action Expert via layer-wise joint attention.
+The backbone encodes multi-view images, visual memory, velocity metadata, and prompts, while the Action Expert takes encoded contact features together with learnable latent-action (LA), contact, and 3D queries.
+During training, auxiliary branches (dashed box) provide coarse-to-fine world-modeling supervision over language, future images, latent actions, future contact dynamics, and 3D geometry.
+These branches are discarded at deployment, leaving the policy to predict only future actions.
+
+Pre-training (Section 
+3.2
+) combines data scheduling and
+sampling with language-based and visual world prediction on egocentric human
+videos and robot demonstrations.
+Mid-training (Section 
+3.3
+) adds tactile and 3D world
+prediction, visual-prompt training, and a streaming memory encoder on
+Sharpa North.
+
+3.2 
+Pre-Training
+
+Overview.
+
+We pre-train DexWLA to learn generalizable manipulation priors across tasks and embodiments.
+Through hierarchical scheduling and sampling, training progressively shifts from egocentric human videos toward robot demonstrations, combining broad coverage of human manipulation with direct supervision from robot actions.
+Alongside continuous action generation, we jointly optimize two complementary world prediction objectives.
+
+Language-based world prediction
+ enables DexWLA to reason about task progress, decompose instructions, and describe upcoming hand motions.
+
+Visual world prediction
+ grounds these linguistic predictions in their corresponding visual outcomes while capturing fine-grained motion through latent actions aligned across embodiments 
+(
+Ye et al., 2025
+; 
+Bu et al., 2025
+, cf.)
+.
+
+Pre-training Data.
+
+Pre-training uses 28,687 hours of filtered manipulation data (Figure 
+6
+), comprising 24,494 hours of egocentric human videos, 2,362 hours of cross-embodiment robot trajectories, and 1,831 hours of Sharpa W01 demonstrations.
+Each trajectory pairs visual observations and hierarchical captions with 6-DoF wrist motion and gripper or dexterous-hand targets in our unified action space.
+Spatial mirroring, time reversal, and background editing add 3,440 hours, bringing the manipulation total to 32,127 hours.
+We also co-train on 30.1M language and multimodal VQA examples, consisting of 0.92M text-only, 21.2M general VQA, and 8.0M embodied VQA samples.
+
+3.2.1 
+Data Scheduling and Sampling
+
+Alongside language and VQA co-training, we sample manipulation action windows hierarchically at two levels: across groups, the Ego–Robot Schedule governs group-level sampling proportions, while within groups, window-level quality scores and episode-level diversity scores weight individual windows (Figure 
+4
+, S8).
+This decoupling allows us to control the training mixture independently of the hours available in each source’s pool (Figure 
+6
+).
+
+Ego–Robot Schedule.
+
+To combine the broad coverage of human videos with direct control supervision from robot trajectories, we dynamically adjust group-level sampling proportions throughout pre-training.
+For each robot group 
+, its sampling share follows a power-law curve over normalized training progress 
+:
+
+where 
+ and 
+ denote the initial and final sampling shares of group 
+, and the remaining budget is allocated across egocentric groups.
+Because 
+, the robot share rises gradually at first and accelerates steeply toward completion, raising total robot demonstrations from 10% of sampled action windows initially to 75% by the end of pre-training.
+Starting with an ego-dominant mixture enables DexWLA to learn generalizable, coarse-grained manipulation priors and task knowledge across diverse everyday settings, while shifting smoothly to a robot-dominant mixture later refines fine-grained control without sacrificing early generalization.
+
+Quality Sampling.
+
+Within each group, the scheduled share is distributed across candidate action windows that pass quality filtering.
+Because tracking reliability and motion informativeness vary substantially even within a single egocentric recording, we weight each valid window 
+ by its quality score 
+ (Figure 
+4
+, S7) rather than sampling uniformly.
+This weighting prioritizes informative finger–object interactions even when wrist motion is minimal, as well as boundary pauses between atomic actions, while downweighting segments degraded by fast head turns, excessive wrist jitter, or large fingertip retargeting errors.
+Clamping scores at a positive floor 
+ retains noisy yet usable windows in the sampling pool instead of discarding them outright.
+Consequently, training concentrates updates on clean hand supervision while preserving broad visual coverage.
+
+Diversity Sampling.
+
+Even after quality filtering, high-quality demonstrations often concentrate on repeated tasks and workspaces, allowing dense clusters to dominate training.
+To counter this imbalance, we compute an episode-level diversity score over the DINOv2 scene clusters and BGE task clusters (Figure 
+3
+).
+Specifically, we estimate each cluster’s frequency under uniform window sampling and assign higher scores to episodes whose upweighting moves both distributions closer to a balanced mix.
+Within each group, we upweight windows from higher-scoring episodes and gradually anneal this preference as expected draws per window grow, preventing rare episodes from being oversampled.
+Renormalizing weights within each group broadens effective scene and task coverage while strictly preserving the Ego–Robot Schedule.
+
+3.2.2 
+Language-Based World Prediction
+
+During pre-training, language specifies goals at multiple levels of granularity and supervises policy learning 
+(
+Belkhale et al., 2024
+, cf.)
+. We train the backbone on three complementary tasks via autoregressive next-token prediction.
+
+Hierarchical Subtask Prediction.
+
+Given a fixed instruction, such as placing the cup in the box, a robot must infer from the current scene whether to grasp, move, or release the cup.
+Our annotations span four levels, from the overall task instruction through coarse- and fine-grained subtasks to hand-specific atomic subtasks.
+We sample from all six coarse-to-fine pairings, training DexWLA to predict finer-grained subtasks from coarser instructions and current observations.
+Each intermediate subtask can thus serve as both a prediction target and an instruction for further decomposition.
+This supervision helps DexWLA infer task progress and plan subsequent actions across multiple levels of abstraction.
+
+Motion Description Prediction.
+
+To bridge task semantics and continuous control, we train DexWLA to predict structured descriptions of each hand’s upcoming movements.
+We automatically derive these descriptions from continuous action trajectories using a rule-based procedure.
+We divide each wrist trajectory into up to three segments based on direction changes and pauses, describing translation, rotation, and duration.
+For dexterous hands, we further describe individual finger opening and closing, as well as thumb adduction and abduction.
+These movements are temporally aligned with the corresponding wrist segments, grounding linguistic instructions in coordinated, embodiment-specific motions.
+
+Scene Understanding and Embodied Reasoning.
+
+We include general visual question answering (VQA) to preserve the backbone’s knowledge of object properties, functions, and spatial relationships. Embodied VQA (EVQA) focuses on spatial and temporal reasoning about hand–object interactions, bimanual coordination, and task progress.
+
+3.2.3 
+Visual World Prediction
+
+In dexterous manipulation, physical dynamics unfold across multiple temporal scales that a single prediction horizon may not adequately capture.
+DexWLA therefore combines 
+event-level image prediction
+, which models scene transitions conditioned on subtask or motion descriptions, with 
+local latent action prediction
+, which captures fine-grained motion between consecutive frames.
+
+Event-level Image Prediction.
+
+We adapt the diffusion transformer (DiT) 
+(
+Peebles and Xie, 2023
+)
+ from Ovis-U1 
+(
+Wang et al., 2025
+)
+ as an auxiliary Image Expert to predict future observations 
+(
+Yang et al., 2025
+; 
+Yang et al., 2026a
+, cf.)
+.
+For each subtask or motion segment described by the VLM, the expert predicts the final head-camera frame from the initial frame, aligning the prediction horizon with the duration of the event.
+As shown in Figure 
+7
+, we train the Image Expert using rectified flow 
+(
+Liu et al., 2023a
+)
+, conditioned on the VLM hidden states corresponding to the predicted response and the relative camera pose 
+.
+This objective explicitly grounds language predictions in their corresponding visual outcomes.
+At inference, we discard the Image Expert without altering the token layouts of the VLM or Action Expert, preserving real-time efficiency.
+
+Latent Action Prediction.
+
+To model short-term visual transitions, we adopt the semantically aligned latent action (LA) tokenizer from SALA 
+(
+Jin et al., 2026
+)
+.
+We use the semantic similarity between atomic-action captions to align human and robot actions in latent space, as detailed in Appendix 
+C.1
+.
+Once trained, the tokenizer remains frozen throughout policy training and provides DexWLA with latent-action targets derived from pairs of current and future frames.
+As shown in Figure 
+7
+, we prepend 16 learnable queries to the Action Expert’s input sequence to predict these aligned latent actions.
+Through layer-wise joint attention, these queries gather visual and language context from the backbone.
+During pre-training, an auxiliary head predicts the latent actions from the query states.
+The action tokens attend to the same queries during denoising, helping DexWLA transfer manipulation skills from egocentric human videos to robot control.
+
+3.3 
+Mid-Training
+
+Overview.
+
+DexWLA learns general manipulation priors through large-scale pre-training on egocentric human videos and demonstrations from diverse robot embodiments.
+However, fine-grained dexterous manipulation also requires modeling fingertip contact dynamics and 3D hand-object relationships, which are not directly supervised in the pre-training data.
+In addition, differences in kinematics and action spaces across embodiments complicate transferring these priors to real-world control 
+(
+Yuan et al., 2026b
+)
+.
+We therefore mid-train DexWLA across a broad set of tasks in Sharpa North’s native action space, with tactile and 3D world prediction as auxiliary objectives.
+We also incorporate a streaming memory encoder to capture long-term temporal dependencies from historical observations.
+By learning reusable dexterous control skills, this stage aims to reduce the number of task-specific demonstrations needed for downstream adaptation.
+
+Mid-training Data.
+
+Mid-training uses approximately 1,033 hours of Sharpa North teleoperation data containing synchronized multi-view images, tactile signals from all ten fingertips, proprioceptive states, and robot commands.
+Spatial mirroring and H3 background augmentation add 1,475 hours, bringing the mid-training total to 2,508 hours (approximately 271 million training frames at 30 Hz).
+
+Visual Prompting.
+
+During mid-training, we further equip DexWLA with visual prompting
+capabilities to support downstream guidance and recovery
+(Section 
+4.2
+).
+Specifically, we incorporate approximately 1000 hours of
+visually prompted training samples.
+We use Seed-2.1-Pro 
+(
+ByteDance Seed, 2026
+)
+ to annotate target objects and their
+destinations with bounding boxes, which we overlay directly on
+head-camera images.
+These visual prompts are either paired with language instructions or
+provided on their own, enabling the policy to follow both multimodal
+and purely visual cues.
+
+3.3.1 
+Tactile World Prediction
+
+Motivated by sequential visuotactile representation learning 
+(
+Xu et al., 2026a
+)
+ and building upon the multi-task supervision design of WiTac 
+(
+He et al., 2026
+)
+, we further incorporate head-camera visual and optical-flow cues to construct a spatially grounded visuotactile 
+Contact Encoder
+.
+Operating on short-interval dual-frame observations 
+, it fuses frozen tactile deformation features 
+(
+Higuera et al., 2024
+; 
+Feng et al., 2025
+, cf.)
+ with multi-view visual and head-camera motion features, and introduces dense head-camera optical-flow supervision alongside anti-collapse variance regularization. Trained on a 900-hour internal visuotactile dataset, the resulting Contact Encoder produces compact, physically grounded dual-frame ten-finger contact tokens 
+.
+
+During policy mid-training, we integrate contact tokens from the frozen Contact Encoder into the Action Expert and introduce the Contact Expert, a lightweight contact world model that predicts future contact representations. As shown in Figure 
+7
+, rather than injecting only the extracted current contact tokens into the Action Expert, we additionally introduce a set of learnable contact queries. These queries condition the Contact Expert, which is trained with flow matching, and thereby learn to encode future contact evolution. Together, the current contact tokens and the contact queries provide the action tokens with both instantaneous and predictive tactile cues, leveraging perceived and anticipated contact dynamics to refine dexterous trajectory generation. Notably, the Contact Expert serves purely as a training-only supervision branch and can be discarded at deployment without modifying the policy architecture.
+
+3.3.2 
+3D World Prediction
+
+Following DexForesight 
+(
+Chen et al., 2026
+)
+, we transfer implicit spatial foresight from a pretrained spatial world model to DexWLA through latent query alignment.
+The spatial world model learns to anticipate both articulated hand motion and changes in the surrounding scene under demonstrated actions. Specifically, a set of action-conditioned World Queries drives two complementary predictions over multiple time horizons.
+
+3D Hand Flow
+ predicts the per-point displacements of surface anchors fixed to individual hand links, capturing coordinated finger motion with kinematic supervision that remains available even under occlusion.
+
+Visual Dynamics
+ predicts temporal residuals of frozen DINOv3 
+(
+Siméoni et al., 2025
+)
+ features, emphasizing semantic and spatial changes in the scene over low-level appearance variations.
+
+As illustrated in Figure 
+7
+, during mid-training, we employ the frozen spatial world model as a 
+3D Tokenizer
+ to supervise learnable 
+3D Queries
+ within the Action Expert.
+These queries aggregate observational context from the VLM backbone through layer-wise joint attention and are projected into the latent space of the 3D Tokenizer.
+We apply an 
+Alignment Loss
+ to match both individual query embeddings and their pairwise similarity matrices with those of the action-conditioned World Queries.
+Jointly optimized with the action objective, the 3D Queries directly condition action denoising, enabling implicit spatial foresight without running the 3D Tokenizer at inference.
+
+3.3.3 
+Streaming Memory Encoder
+
+Visually similar observations may require different actions depending on prior interactions 
+(
+Lei et al., 2026
+; 
+Ye et al., 2026
+)
+.
+To resolve such ambiguities, we equip DexWLA with a Streaming Memory Encoder (SME) that captures temporal context from past head-camera frames.
+Inspired by MEM 
+(
+Torne et al., 2026
+)
+, we augment an independent copy of the pre-trained visual backbone with 
+Causal Temporal Attention
+ to model scene dynamics across frames.
+A set of learnable 
+Memory Queries
+ progressively aggregates historical features through cross-attention at multiple layers, yielding a fixed number of memory tokens.
+During streaming inference, the SME retrieves cached historical features and encodes the current frame in a single forward pass per action chunk, appending the new keys and values to the KV cache for subsequent chunks.
+The resulting memory tokens are jointly encoded with the current multi-view observations and task instruction by the VLM backbone to condition action prediction.
+Further architectural details are provided in Appendix 
+C.3
+.
+
+4 
+Agentic DexWLA
+
+This section elaborates on our agentic harness, which connects VLMs to DexWLA through
+language and visual prompts.
+The overview is in Figure 
+8
+.
+Section 
+4.1
+ introduces the harness, emphasizing
+interruptible interaction and adaptive model routing.
+Section 
+4.2
+ builds on DexWLA’s visual-prompt
+training to explain guidance from the first attempt through recovery.
+
+Figure 8
+: 
+Agentic DexWLA.
+
+(a) The harness supports real-time, interruptible interaction. A fast model
+handles requests itself and reacts immediately, routing complex intents
+to a large model as needed; either can consult a frontier model for further
+understanding and planning.
+A model capability profile informs instruction selection and critic
+assessment. (b) Visual prompts mark the object (solid orange) and
+destination (dashed green) for initial guidance and critic-triggered recovery.
+Language, visual prompts, or both guide one shared DexWLA policy,
+which generates actions from vision, touch, and joint state.
+Execution feedback returns to the harness to inform subsequent
+decisions and prompt updates.
+
+4.1 
+Overview of the Harness
+
+The harness is organized around the ways DexWLA can be instructed and
+evaluated (Figure 
+8
+). It maintains the current
+user goal, selects a model to interpret and refine it, and conveys the
+resulting decisions through language and visual prompts. DexWLA supplies
+the core motor capability, combining these prompts with sensory feedback
+to generate arm and finger actions throughout the task.
+For example, when asked to follow a moving hand, DexWLA can reverse
+its motion as the palm changes direction without waiting for a new
+instruction (Section 
+5.5.2
+).
+
+Interruptible interaction.
+
+Users often refine a request or change the goal while a task is underway.
+To support this, the harness communicates in full duplex, listening while
+the robot acts and speaks, so that acknowledgments, interruptions, and
+corrections can happen at any point. It then updates the instruction and any
+associated visual markers, so subsequent DexWLA actions follow the revised
+intent.
+Figure 
+8
+(a) illustrates this exchange when the
+user redirects the red cube from a box to the top of a cola can.
+Section 
+5.5.1
+ measures the time from the end of a
+spoken utterance to the harness’s decision.
+
+Adaptive model routing.
+
+This interaction calls for different balances of reasoning capability and
+response speed. A brief correction needs a timely interpretation, whereas
+an unfamiliar request may require more extensive reasoning about the scene
+and the next subtask. The harness therefore routes requests according to
+their reasoning demands and the responsiveness needed during execution.
+A fast model handles interruptions, simple commands, and familiar skills
+itself. To keep the robot responsive to the user, it also decides when
+to halt the ongoing action and when to pass a request on. More demanding
+decisions go to a large model, and either model can consult a frontier
+model when needed.
+The selected model expresses its decision through the language and spatial
+cues that DexWLA has been trained to follow. All routes guide the same
+learned policy, which generates actions from the current sensory state.
+
+Capability-aware feedback.
+
+To keep these decisions grounded in DexWLA’s motor capabilities, the VLMs
+and the critic share a 
+model capability profile
+ built from
+closed-loop simulations across objects and layouts. The profile helps
+the VLMs select feasible subgoals and gives the critic observable criteria
+for completion. The critic checks execution against the current goal and
+returns its verdict to the VLMs. Detected errors also trigger recovery,
+linking the assessment to an update of the guidance supplied to DexWLA.
+In the puzzle game (Section 
+5.5.3
+), this feedback
+helps the harness decide when to mark a displaced tile for correction.
+
+4.2 
+Visual Prompting for Guidance and Recovery
+
+Visual prompting builds on DexWLA’s training for multimodal instruction
+following. The data pipeline combines hierarchical language supervision
+with visual prompting tasks that ground instructions in image coordinates
+(Section 
+2.2
+). The harness supplies object and
+destination cues through the visual-prompt interface learned by DexWLA.
+DexWLA processes the marked image through
+its visual backbone and uses the resulting context to generate actions.
+
+Initial guidance.
+
+The harness can provide a visual prompt from the first attempt, on its
+own or together with language. Spatial marks specify the object and
+destination directly, while language can supply the desired action and
+placement relation. In Figure 
+9
+(a,b),
+the destination marker identifies the recipient’s hand in both handovers,
+while the object marker specifies which bottle to pass. In (c), the
+object marker grounds the phrase “on your right” in the robot’s view,
+distinguishing the requested can from the one beside it.
+
+Figure 9
+: 
+Visual prompts across manipulation tasks.
+
+Each row shows three frames from the robot’s head camera:
+the visual prompt given to the policy, manipulation in progress, and
+the outcome. The robot hands over a water bottle in (a) and a bottle
+with a brown cap in (b). In (c), it places the can on its right in
+the tray, leaving the other can on the table. Solid orange and dashed
+green boxes mark the object and destination, respectively.
+
+Critic-guided recovery.
+
+When the critic detects that execution has deviated from the requested
+outcome, its verdict guides the next update to the language prompt, the
+visual prompt, or both. The harness locates
+the relevant object and destination in a fresh view, preserving the
+task goal while adapting the guidance to their current positions.
+DexWLA then generates the next attempt from the updated observation and
+prompt, using the same learned policy with its weights fixed. The critic
+checks the new outcome to determine whether the task can proceed.
+Changes in user intent use the same prompt-update mechanism, with the
+newly requested goal replacing the previous one.
+A displaced puzzle tile can likewise require a new visual prompt even
+though the final goal is unchanged. The harness can mark the original
+cell to undo the displacement or the intended destination to finish
+the slide (Figure 
+34
+).
+
+5 
+Experiment
+
+We evaluate DexWLA from large-scale data learning to agentic
+dexterous manipulation. Our experiments are designed to address
+the following four research questions.
+
+Q1.
+
+How does scaling egocentric human video during pre-training
+and post-training affect downstream performance and generalization?
+
+Q2.
+
+How well does DexWLA generalize across diverse robotic
+embodiments and hand morphologies in simulation?
+
+Q3.
+
+Can DexWLA reliably perform real-world dexterous tasks
+requiring precise contact, tactile feedback, memory, and
+long-horizon execution?
+
+Q4.
+
+How effectively do the harness and DexWLA work together when
+user intent or the physical scene changes during a task?
+
+To answer these questions, we progressively evaluate DexWLA from large-scale pre-training to real-world deployment and agentic execution. We begin with the training setup (
+Section 
+5.1
+) and pre-training scaling laws (
+Section 
+5.2
+), followed by cross-embodiment evaluations in simulation (
+Section 
+5.3
+). We then investigate real-world dexterous manipulation, zero-shot generalization, tactile exploration, and post-training data scaling (
+Section 
+5.4
+). Finally, we evaluate how Agentic DexWLA interprets spoken requests, adjusts ongoing movements, and completes tasks under disturbances (
+Section 
+5.5
+).
+
+5.1 
+Training Setup
+
+DexWLA is trained in two stages, pre-training and multi-modal mid-training, each for one full epoch with bfloat16 mixed precision and torch.compile. Additional implementation details, training throughput,
+and inference latency measurements are provided in
+Appendix 
+B
+.
+During pre-training, we pack heterogeneous egocentric human, robot, VQA, and text samples into fixed 
+-token contexts (
+ token utilization) with zero-drop overflow buffering, document-isolated FlexAttention 
+(
+Dong et al., 2025
+)
+ masks, per-sample M-RoPE resets, and bucket-padded vision batches.
+Mid-training instead uses fixed-shape batched training with length-bucketed text padding to accommodate the uniform tactile, visual memory, and 3D world-query streams.
+We employ a hybrid optimizer combining Distributed Muon 
+(
+Jordan et al., 2024
+; 
+Liu et al., 2025
+)
+ and AdamW 
+(
+Loshchilov and Hutter, 2019
+)
+, with a WSD schedule 
+(
+Hu et al., 2024
+)
+ incorporating cosine decay and distinct learning rates for the backbone and the Action Expert.
+Both stages jointly optimize action flow matching alongside auxiliary world-modeling losses under modality dropout, taking 
+4 days of wall-clock time for pre-training and 
+1 day for mid-training.
+
+5.2 
+Pre-Training Scaling with Egocentric Human Video
+
+Figure 10
+: 
+Effect of egocentric pre-training data scale on action prediction and downstream manipulation performance.
+
+(a)
+ Validation action mean squared error (MSE) over 200k training steps across four data scales (4k, 8k, 16k, and 32k). Open circles indicate the minimum MSE of each curve.
+
+(b)
+ Scaling egocentric pre-training data from 0 to 32k increases GR-1’s success rate on RoboCasa from 58.2% to 70.2%.
+
+(c)
+ On RoboCasa-DC, the same increase yields success rate gains of 12.1 and 5.1 percentage points for GR-1 and Panda, respectively, highlighting the greater benefit of egocentric pre-training for dexterous hands.
+
+(d)
+ Matched simulation scenes used for the cross-embodiment evaluation in (c), where GR-1 (DexHand) and Panda (Gripper) perform identical tasks (CoffeeServeMug and PnPMicrowaveToCounter).
+
+To investigate how large-scale egocentric human video pre-training shapes dexterous manipulation policies, we conduct a controlled data-scaling study across 
+, 
+, 
+, and 
+ hours of egocentric human demonstrations, alongside a 
+-hour VLM-initialized baseline.
+All models share the same architecture and optimization recipe, and are evaluated along three axes: held-out pre-training validation loss, closed-loop downstream fine-tuning performance, and cross-embodiment transfer between dexterous hands and grippers (Figure 
+10
+).
+
+Validation Loss Scaling and Overfitting Dynamics.
+
+Figure 
+10
+(a) tracks held-out Action MSE over 
+ training steps across pre-training data scales.
+Scaling the egocentric corpus exhibits two consistent effects: every doubling of data shifts the entire validation curve downward and substantially delays the onset of overfitting.
+The 
+-hour model overfits after 
+ steps (
+), whereas the 
+- and 
+-hour models delay optima to 
+ (
+) and 
+ steps (
+).
+By contrast, the 
+-hour model decreases monotonically to 
+ at 
+ steps without saturating or overfitting.
+
+Downstream Fine-Tuning Scaling.
+
+To verify that lower validation error translates into better closed-loop control, we fine-tune each checkpoint on the 
+-task RoboCasa-GR1 Tabletop benchmark.
+In Figure 
+10
+(b), success rate increases monotonically and roughly log-linearly with pre-training scale, rising from 
+ (
+ hours) to 
+ (
+ hours), a 
+ gain over the scratch baseline.
+The continued 
+ gain from 
+ to 
+ hours mirrors Figure 
+10
+(a), confirming that scaling egocentric data yields sustained closed-loop returns well into the tens-of-thousands-of-hours regime.
+
+Cross-Embodiment Transfer: Dexterous Hands vs. Grippers.
+
+We evaluate DexWLA on RoboCasa-DC Kitchen 
+(
+Son et al., 2026
+)
+, which pairs 
+ kitchen tasks in identical scenes differing only in robot embodiment (Figure 
+10
+(d)), to examine whether the transfer efficiency of egocentric pre-training varies between dexterous-hand (GR-1) and parallel-jaw (Panda) robots.
+We fine-tune each checkpoint (
+ to 
+ hours) identically on both embodiments under matched downstream supervision.
+In Figure 
+10
+(c), both embodiments start from comparable scratch performance but diverge sharply with scale: at 
+ hours, GR-1 rises monotonically to 
+ (
+), whereas Panda reaches 
+ (
+), yielding a 
+ larger gain for dexterous hands.
+We attribute this gap to morphological alignment: egocentric videos capture multi-finger pre-shaping, coordinated articulation, and multi-point stabilization that dexterous hands can exploit, whereas 
+-DoF parallel-jaw grippers discard much of this fine-grained manipulation prior.
+
+5.3 
+Simulation Experiments
+
+We evaluate DexWLA on four simulation benchmarks for dexterous manipulation, covering three general-purpose dexterous manipulation benchmarks-
+Bench2Dex
+ 
+(
+Yang et al., 2026e
+)
+ (26 long-horizon bimanual tasks across four generalization dimensions), 
+RoboCasa-GR1
+ 
+(
+Nasiriany et al., 2024a
+; 
+Bjorck et al., 2025
+)
+ (24 tabletop tasks on the Fourier GR-1 humanoid involving novel object rearrangement and articulated-object interaction), and 
+DexJoCo
+ 
+(
+Wang et al., 2026a
+)
+ (11 functionally grounded single-arm and bimanual tasks)-as well as 
+MoMaInf Kitchen10
+ 
+(
+MoMaInf Team, 2026
+)
+, also developed by the Sharpa team and featuring 22-DoF Sharpa W01 hands.
+All four benchmarks require fine-tuning on the pretrained DexWLA.
+
+Table 1
+: 
+Unified simulation benchmark comparison across Bench2Dex (vision-only), RoboCasa-GR1, and DexJoCo.
+ Each sub-table shows the top-8 entries ordered from highest to lowest by its primary metric (composite Score for the Bench2Dex vision-only leaderboard; overall SR for RoboCasa-GR1 24 tasks and DexJoCo 11 tasks under Rand-Obj). All metrics are rounded to one decimal place.
+
+Bench2Dex (Vision-Only)
+
+RoboCasa-GR1
+
+DexJoCo
+
+Policy
+
+SR (%)
+
+Score
+
+Policy
+
+SR (%)
+
+Policy
+
+SR (%)
+
+DexWLA
+
+68.1
+
+77.3
+
+DexWLA
+
+85.1
+
+DexWLA
+
+83.9
+
+TouchWAM-vision-only
+
+(
+Zhou et al., 2026
+)
+
+63.9
+
+74.8
+
+-WAM
+
+(
+Liu et al., 2026a
+)
+
+84.7
+
+TouchWAM-vision-only
+
+(
+Zhou et al., 2026
+)
+
+80.4
+
+DexMan
+
+(
+Shi et al., 2026
+)
+
+56.4
+
+68.7
+
+WorldBridge
+
+(
+Cen et al., 2026
+)
+
+82.8
+
+HWM-0
+
+(
+Wang et al., 2026b
+)
+
+78.1
+
+HWM-0
+
+(
+Wang et al., 2026b
+)
+
+57.4
+
+67.2
+
+Phoenix
+
+(
+Zheng et al., 2026
+)
+
+82.7
+
+SageVLA-D0-S1
+
+(
+Zhu et al., 2026
+)
+
+66.2
+
+WorldScape-Policy-2.5
+
+(
+Su et al., 2026
+)
+
+51.8
+
+66.4
+
+CF-WAM
+
+(
+Yuan et al., 2026d
+)
+
+82.5
+
+ME-Dex-1.0
+
+(
+Zhang et al., 2026
+)
+
+65.3
+
+GigaWorld-Policy-0.6
+
+(
+Ma et al., 2026a
+)
+
+51.4
+
+64.6
+
+VLD-WAM (DiT-L)
+
+(
+Huang et al., 2026b
+)
+
+82.2
+
+ARPG
+
+(
+Xu et al., 2026b
+)
+
+61.3
+
+Phoenix-MWA
+
+(
+Zheng et al., 2026
+)
+
+45.6
+
+59.1
+
+LAWA
+
+(
+Li et al., 2026a
+)
+
+80.8
+
+DexForesight
+
+(
+Chen et al., 2026
+)
+
+60.5
+
+IsoVLA-1
+
+(
+Isotopic AI, 2026
+)
+
+34.4
+
+50.7
+
+Nexus-VLA
+
+(
+Guan et al., 2026
+)
+
+80.5
+
+DECO.p
+
+(
+Li et al., 2026b
+; 
+Zhang et al., 2026
+)
+
+57.8
+
+5.3.1 
+Bench2Dex
+
+Protocol.
+
+Bench2Dex evaluates bimanual dexterous manipulation across 26 multi-stage tasks under four perturbation channels-None (in-distribution), Equi. (equivariant geometric perturbations), Inv. (invariant visual and environmental perturbations), and Full (combined perturbations with unseen initial states)-for 50 episodes per channel. Following the official Bench2Dex evaluation protocol, we evaluate DexWLA using vision-only observations (head and two wrist RGB views, proprioception, and task instruction), with one fixed task-specific checkpoint evaluated identically across all four channels. Performance is measured by four-channel macro-averaged Success Rate (SR), Latched Stage Completion Rate (LSCR), and Efficiency (Eff., ratio of expert steps to successful rollout steps). The official leaderboard score is 
+
+Results.
+
+As shown in Table 
+1
+ (left), DexWLA achieves 
+68.12%
+ mean SR (3,542/5,200 stable successes; None 72.54%, Equi. 62.08%, Inv. 69.08%, Full 68.77%), 
+82.80%
+ mean LSCR, 
+0.943
+ efficiency, and a composite Score of 
+77.34
+, ranking 
+#1 among all vision-only policies
+ on the Bench2Dex leaderboard.
+Moreover, DexWLA exhibits strong robustness under domain shifts, with SR dropping by only 3.46% on Inv. and 3.77% on Full relative to None.
+Notably, on the three tasks using the Sharpa W01 hand, DexWLA leads all ranked leaderboard policies with a mean SR of 
+41.50%
+ (249/600) despite using vision-only inputs, outperforming the strongest vision-only and visuotactile baselines by 
++13.67%
+ and 
++9.67%
+, respectively.
+
+5.3.2 
+RoboCasa-GR1
+
+Protocol.
+
+RoboCasa-GR1 evaluates generalist humanoid manipulation on the Fourier GR-1 embodiment (bimanual arms, waist, and dexterous hands) across 24 tabletop tasks: 18 novel object-rearrangement pick-and-place (PnP) tasks and 6 articulated-object manipulation tasks (cabinets, drawers, and microwaves). We fine-tune a single multi-task DexWLA policy on the official 24-task demonstration suite and evaluate success rates across all 24 tasks (50 episodes per task, 1,200 episodes per evaluation run).
+
+Results.
+
+As reported in Table 
+1
+ (middle), our DexWLA model achieves 
+85.08%
+ overall success across the 24 RoboCasa-GR1 tabletop tasks, setting a new state of the art. It surpasses Nexus-VLA (
+80.5%
+) by 
++4.58%
+, while also outperforming strong recent world action models including LAWA (
+80.8%
+), VLD-WAM (DiT-L, 
+82.2%
+), CF-WAM (
+82.5%
+), Phoenix (
+82.7%
+), WorldBridge (
+82.8%
+), and 
+-WAM (
+84.7%
+).
+
+5.3.3 
+DexJoCo
+
+Protocol.
+
+DexJoCo is a MuJoCo-based 
+(
+Todorov et al., 2012
+)
+ benchmark comprising 11 functionally grounded dexterous manipulation tasks-6 single-arm tool-use and manipulation tasks and 5 bimanual coordination tasks. We evaluate a multi-task DexWLA policy under the official DexJoCo asynchronous evaluation protocol (Rand-Obj object-placement randomization) across three random seeds, with 50 consecutive episodes per task per seed (150 episodes per task, 
+1,650 episodes
+ in total).
+
+Results.
+
+Table 
+1
+ (right) summarizes our DexJoCo evaluation. Our DexWLA model achieves an overall success rate of 
+83.94%
+ (1,385 / 1,650), outperforming the strongest prior method TouchWAM-vision-only (80.4%) by 
++3.54%
+, HWM-0 (78.1%) by 
++5.84%
+, SageVLA-D0-S1 (66.2%) by 
++17.74%
+, ME-Dex-1.0 (65.3%) by 
++18.64%
+, DexForesight (60.5%) by 
++23.44%
+, and DECO.p (57.8%) by 
++26.14%
+. Across task groups, DexWLA reaches 
+87.89%
+ (791 / 900) on single-arm tasks and 
+79.20%
+ (594 / 750) on bimanual tasks, while tight-tolerance bimanual Assembly (36.0%) remains the primary bottleneck.
+
+5.3.4 
+MoMaInf Kitchen10
+
+Protocol.
+
+MoMaInf Kitchen10 evaluates dexterous manipulation on 10 kitchen tasks using a simulated Sharpa D01 robot equipped with two Sharpa W01 hands. The tasks include retrieving a bowl from a cabinet and placing a mug in a refrigerator. Each policy is fine-tuned for 30,000 steps using 300 demonstrations per task. We evaluate one checkpoint per policy across all 10 tasks using the same MoMaInf task specifications. Given a language instruction, proprioceptive state, and RGB images from the head and both wrist cameras, the policy outputs 66-dimensional actions at 60 Hz. For this evaluation, we use the Unseen-1000 split and run 100 closed-loop episodes per task with seeds held out from training. We benchmark DexWLA against 11 competing VLA and world-action baselines: SageVLA-A2 
+(
+Ma et al., 2026b
+)
+, OpenWAM 
+(
+Wang et al., 2026e
+)
+, LingBot-VLA2 
+(
+Wu et al., 2026
+)
+, GR00T N1.7, 
+ delta, X-VLA 
+(
+Zheng et al., 2025
+)
+, Xiaomi-R1 
+(
+Xiaomi Robotics Team et al., 2026
+)
+, FastWAM 
+(
+Yuan et al., 2026c
+)
+, InternW0-Delta 
+(
+Miao et al., 2026
+)
+, Spirit-1.8 
+(
+Spirit AI Team, 2026
+)
+, and Dexmal-DM05 
+(
+Dexmal Team, 2026
+)
+. We report the mean success rate across the 10 tasks. Simulation details and rollout keyframes are provided in Appendix 
+D
+.
+
+Results.
+
+As shown in Figure 
+11
+, DexWLA ranks first among 12 policies on MoMaInf Kitchen10, achieving a mean SR of 
+59.5%
+ (595/1,000 episodes). It outperforms SageVLA-A2 (54.9%) and OpenWAM (44.1%) by 
+4.6%
+ and 
+15.4%
+, respectively. The per-task breakdown in Figure 
+11
+ (left) shows that DexWLA achieves the best or joint-best performance
+on 
+6 of 10 tasks
+, with the largest gains over the strongest competing policies on 
+Tidy counter
+
+(
++23%
+) and 
+Tongs to drawer
+
+(
++8%
+).
+
+Figure 11
+: 
+Per-task and overall performance on MoMaInf Kitchen10.
+
+Left:
+ Per-task success rates (%) over 100 episodes on the Unseen-1000 split, with underlined values indicating the best performance per task; DexWLA achieves the highest or joint-highest success rate on 
+6 of 10 tasks
+, with a maximum improvement of 
+23
+ percentage points over the strongest competing policy on 
+Tidy counter
+.
+
+Right:
+ Overall mean success rate across all 10 tasks; DexWLA ranks first among 12 policies at 
+59.5%
+, outperforming the strongest baseline, SageVLA-A2 
+(
+Ma et al., 2026b
+)
+, by 
+4.6
+ percentage points.
+
+5.4 
+Real-World Experiments
+
+Real-world platform.
+
+We then evaluate DexWLA on the 
+Sharpa North
+ bimanual dexterous platform. Figure 
+12
+ shows the cameras and tactile sensors on
+Sharpa North
+1
+1
+
+1
+
+https://www.sharpa.com/pages/north
+, the wheeled humanoid
+we use for real-world evaluation.
+Each of its two 7-DoF arms carries a 22-DoF Sharpa W01
+2
+2
+
+2
+
+https://www.sharpa.com/pages/w01
+
+hand with an optical tactile sensor in each fingertip.
+By default, DexWLA receives three RGB views, one from the left eye of the head-mounted
+stereo camera and one from each wrist-mounted fisheye camera.
+It combines these views with measured joint angles and tactile feedback
+from all ten fingertips.
+
+Figure 12
+: 
+Real-world platform and fingertip sensing.
+
+(a) Camera placement on Sharpa North.
+(b) The W01 hand with active degrees of freedom marked at each joint.
+(c) External view of a grasp and the corresponding deformation maps for all five fingertips.
+
+5.4.1 
+Zero-Shot Manipulation
+
+We evaluate the DexWLA after mid-training on 10 real-world tasks without task-specific fine-tuning.
+In addition to everyday manipulation tasks, we test whether DexWLA can grasp with the requested hand and select a target by name, color, or position. Across 100 trials (10 per task), DexWLA achieves a mean success rate of 
+65%
+ (Table 
+2
+).
+The robot completes all 10 grasps with the requested hand.
+For target selection, the success rate is 80% when the instruction specifies the object’s position and 60% for both name and color.
+The two most challenging tasks are pulling out a tissue (10%) and placing an object in a drawer (20%).
+Representative zero-shot rollouts are shown in Figure 
+24
+ of Appendix 
+E.1
+.
+
+Table 2
+: 
+Zero-shot real-world performance of DexWLA after mid-training.
+
+We evaluate the same checkpoint on 10 tasks without task-specific
+fine-tuning and report the success rate (SR) over 10 trials per task.
+
+Task Group
+
+Task
+
+Successes / Trials
+
+SR (%)
+
+General manipulation
+
+Pull out a tissue
+
+1 / 10
+
+10
+
+Place an object in a drawer
+
+2 / 10
+
+20
+
+Stack blocks
+
+6 / 10
+
+60
+
+Press a button
+
+8 / 10
+
+80
+
+Set a cup upright
+
+8 / 10
+
+80
+
+Grasp a tennis ball
+
+10 / 10
+
+100
+
+Instruction following
+
+Grasp with the specified hand (left or right)
+
+10 / 10
+
+100
+
+Grasp the object specified by name
+
+6 / 10
+
+60
+
+Grasp the object specified by color
+
+6 / 10
+
+60
+
+Grasp the object specified by position
+
+8 / 10
+
+80
+
+Overall (10 tasks)
+
+65 / 100
+
+65
+
+5.4.2 
+Contact-Rich Manipulation
+
+We then fine-tune the DexWLA after mid-training on demonstrations from across six contact-rich tasks spanning insertion, articulated manipulation, wiping, and spatial pose generalization.
+We benchmark DexWLA against four strong external baselines-two generalist vision-language-action policies, GR00T N1.7 and 
+, and two tactile dexterous foundation policies, FTP-1 
+(
+Yuan et al., 2026a
+)
+ and T-Rex 
+(
+Niu et al., 2026
+)
+.
+
+Protocol.
+
+The benchmark comprises four tabletop and articulated manipulation
+tasks (
+Insert Battery
+, 
+Wipe Bowl
+, 
+Close Bottle Cap
+,
+and 
+Open Cabinet
+) and two tight-tolerance connector reinsertion
+tasks (
+Reinsert USB
+ and 
+Reinsert Type-C
+).
+Across the six tasks, we fine-tune all five policies single-task on a
+total of 1,774 teleoperation demonstrations (201-459 episodes per task;
+18.6 h / 2.01M valid 30 Hz visual-tactile frames paired with 60 Hz
+65-DoF actions, 20.8 h raw; per-task statistics in
+Appendix 
+E.2
+).
+For fair comparison, every policy shares the exact same frozen
+per-session 98%/2% train/validation split restricted to annotated valid
+execution segments and is trained for 30 epochs with a global batch size
+of 256.
+We evaluate all five policies over 20 trials per task under identical
+physical setups and success criteria 
+(
+XPolicyLab Community et al., 2026
+, cf.)
+.
+To assess spatial generalization, trials are evenly distributed across
+four fixed positions and one randomized pose for 
+Insert Battery
+
+and 
+Close Bottle Cap
+ (four trials each), and three fixed positions
+and one randomized pose for 
+Open Cabinet
+ (five trials each).
+
+Figure 13
+: 
+Contact-rich real-world dexterous manipulation benchmark on Sharpa North (20 trials per task).
+
+(a) Per-task success rates across six contact-rich tasks together with the overall six-task mean: DexWLA reaches 
+69.2%
+ mean SR, outperforming 
+ by 
++18.4%
+, GR00T N1.7 by 
++21.7%
+, T-Rex by 
++31.7%
+, and FTP-1 by 
++34.2%
+.
+(b) Per-pose success counts on Insert Battery (4 trials per pose): DexWLA achieves a uniform 
+4/4 across all four fixed poses and randomized poses
+ (100%), whereas baselines degrade on edge and randomized poses.
+(c) Mean success rate by manipulation regime: DexWLA leads both tabletop/articulated tasks (
+87.5%
+ vs. 72.5% for 
+) and tight-tolerance precision insertion (
+32.5%
+, 
+3.25
+ GR00T N1.7 and 
+4.33
+ 
+).
+
+Results.
+
+Figure 
+13
+ summarizes the six-task core real-world evaluation. Representative execution sequences across all six contact-rich
+tasks, highlighting bimanual coordination and fine-grained
+spatial alignment, are provided in
+Appendix 
+E.2
+. Three main findings emerge:
+
+•
+
+Consistent state-of-the-art performance across all six tasks.
+ DexWLA achieves an overall six-task mean success rate of 
+69.17%
+ (83 / 120 trials), ranking first or tied for first on every single task and outperforming 
+ (50.83%) by 
++18.4%
+, GR00T N1.7 (47.50%) by 
++21.67%
+, T-Rex (37.50%) by 
++31.67%
+, and FTP-1 (35.00%) by 
++34.17%
+. Notably, generalist vision-language-action pre-training paired with omni world modeling scales substantially better across diverse real-world tabletop geometries and precision tolerances than dedicated tactile baselines (FTP-1 and T-Rex), which trail by more than 31%.
+
+•
+
+Uniform spatial robustness on contact-rich tasks.
+ Across the four tabletop and articulated manipulation tasks (Figure 
+13
+c), DexWLA averages 
+87.50%
+-surpassing 
+ (72.50%) by 
++15.00%
+, GR00T N1.7 (66.25%) by 
++21.25%
+, T-Rex (55.00%) by 
++32.50%
+, and FTP-1 (52.50%) by 
++35.00%
+-reaching 
+100.0%
+ on Insert Battery, 
+90.0%
+ on Open Cabinet, 
+85.0%
+ on Close Bottle Cap, and 
+75.0%
+ on Wipe Bowl. On Insert Battery (Figure 
+13
+b), DexWLA solves 
+4/4 trials across every fixed position as well as randomized poses
+ (20 / 20), whereas 
+ and GR00T N1.7 drop to 1/4 on randomized poses, T-Rex drops to 1/4 on Position 4 and 2/4 on randomized poses, and FTP-1 drops to 0/4 on Position 4.
+
+•
+
+Substantial gains on tight-tolerance precision insertion.
+ The relative advantage of DexWLA widens sharpest on millimeter-scale connector mating (Reinsert USB and Reinsert Type-C, Figure 
+13
+c), where baseline policies struggle to exceed 10.0% (FTP-1 0.0%, T-Rex 2.5%, 
+ 7.5%, GR00T N1.7 10.0%). In contrast, DexWLA achieves 
+35.0%
+ on Reinsert USB and 
+30.0%
+ on Reinsert Type-C (
+32.50%
+ regime mean-
+3.25
+ GR00T N1.7 and 
+4.33
+ 
+), demonstrating the value of visuotactile contact modeling and implicit 3D spatial foresight for fine contact-rich alignment.
+
+5.4.3 
+Long-Horizon and Memory-Conditioned Manipulation
+
+Protocol.
+
+We keep the protocol aligned with the evaluation on the contact-rich benchmark. The two tasks are specifically:
+
+•
+
+Block Rearrangement (Memory-Conditioned).
+ A 20-trial memory-dependent manipulation task evenly split across two visually aliased initial configurations (Pos 1 and Pos 2, 10 trials each), where the policy must recall earlier state history to determine the correct target rearrangement. All policies are fine-tuned on 210 demonstrations (1.6 h / 169k valid 30  Hz frames; 26.8 s mean valid duration per episode).
+
+•
+
+Toolbox Packing (Long-Horizon).
+ A 10-episode sequential packing task in which the robot must pick, transfer, and place five distinct tools consecutively into a toolbox (50 tool-transfer and 50 tool-placement operations per policy without manual resets). We track both aggregate transfer/placement rates across all 50 operations and per-tool completion rates from Tool 1 through Tool 5. Policies are fine-tuned on 298 multi-tool demonstrations totaling 12.5 h of valid execution (1.35M 30 Hz frames; 150.9 s mean valid duration per episode, 12.9 h raw).
+
+Figure 14
+: 
+Long-horizon and memory-conditioned real-world evaluation on Sharpa North.
+
+(a) Block Rearrangement across 20 trials (10 Pos 1 + 10 Pos 2): memoryless baselines suffer severe asymmetric state aliasing, whereas DexWLA reaches 
+95%
+ (10/10 on Pos 1, 9/10 on Pos 2), outperforming 
+ by 
++55%
+ and GR00T N1.7 / T-Rex by 
++80%
+.
+(b) Aggregate tool transfer and placement rates on Toolbox Packing (50 total tool operations over 10 five-tool episodes): DexWLA achieves 
+54%
+ transfer (27/50) and 
+36%
+ placement (18/50), outperforming 
+ (18% / 14%) by 
++36%
+ (
+3.00
+) and 
++22%
+ (
+2.57
+).
+(c) Per-tool sequential progression (Tool 1 
+ Tool 5): DexWLA sustains reliable execution across all five consecutive tools (80% 
+ 30% transfer; 60% 
+ 20% placement), while baselines collapse to 
+10% after Tool 1.
+
+Results.
+
+Visualizations of memory-conditioned rearrangement
+and sequential bimanual execution, together with per-tool
+transfer success rates, are provided in
+Appendix 
+E.3
+. Figure 
+14
+ presents the memory-conditioned and long-horizon real-world results:
+
+•
+
+Streaming memory eliminates perceptual state aliasing.
+ On Block Rearrangement, every memoryless baseline exhibits pronounced mode collapse toward a single initial layout: GR00T N1.7 and T-Rex succeed only on Pos 2 (0/10 vs. 3/10, 15.0%), FTP-1 scores 1/10 vs. 0/10 (5.0%), and 
+ skews toward Pos 1 (6/10 vs. 2/10, 40.0%). Equipped with decoupled streaming memory, DexWLA achieves near-perfect disambiguation-
+10/10
+ on Pos 1 and 
+9/10
+ on Pos 2 (
+95.0%
+ overall)-outperforming 
+ by 
++55.0%
+, GR00T N1.7 and T-Rex by 
++80.0%
+, and FTP-1 by 
++90.0%
+.
+
+•
+
+Sustained multi-object execution over five consecutive tools.
+ On five-tool Toolbox Packing (Figure 
+14
+b,c), DexWLA achieves 
+54.0%
+ aggregate transfer (27 / 50) and 
+36.0%
+ aggregate placement (18 / 50), outperforming the strongest external baseline 
+ (18.0% transfer / 14.0% placement) by 
++36.0%
+ (
+3.00
+) and 
++22.0%
+ (
+2.57
+), and exceeding GR00T N1.7 (6.0% / 4.0%) by 
+9.00
+ on both metrics, while T-Rex (2.0% / 2.0%) and FTP-1 (0.0% / 0.0%) stall almost completely. Across the five-tool sequence, DexWLA completes 
+8/10
+ transfers and 
+6/10
+ placements on Tool 1 and maintains steady progress all the way through Tool 5 (6/10, 6/10, 4/10, 3/10 transfers; 3/10, 5/10, 2/10, 2/10 placements), whereas every baseline drops to 
+10% beyond Tool 1. The decline later in these sequences motivates evaluating how the harness coordinates with DexWLA through a complete task under external disturbances (Section 
+5.5.3
+).
+
+Figure 15
+: 
+Tactile-guided blind grasping.
+
+(a) The head and both wrist cameras are masked.
+(b) External views are paired with right-hand deformation maps by action phase. The external camera is used only for visualization.
+(c) The predicted identity of the grasped object determines the next instruction while the target stays fixed.
+(d) Both outcomes are measured on the same 20 trials per target.
+
+5.4.4 
+Tactile-Guided Blind Grasping
+
+In this task, we instruct Sharpa North to retrieve a specified object from a black box. Given a request such as 
+“Retrieve the large hard block,”
+ the robot must identify and retrieve the target purely by touch from among five objects inside the box. These objects differ in size, shape, and stiffness, and their positions are varied across trials. With the head and both wrist cameras masked (Figure 
+15
+a), fingertip sensors provide the only external feedback, while proprioception tracks arm and hand motion.
+
+Tactile-guided language steering.
+
+As the hand explores the box, fingertip contact signals when to retract and probe a new location (Figure 
+15
+b).
+After grasping an object, the robot lifts it off the box floor. While the object is still below the rim, a lightweight MLP predicts its identity from DexWLA encoder features.
+This classifier achieves 
+91.5%
+ accuracy on the validation set.
+The controller uses this prediction to steer a single DexWLA policy (Figure 
+15
+c).
+For the request above, identifying a tennis ball prompts 
+“Put it back and keep searching.”
+
+If the classifier instead identifies the large hard block, the controller issues 
+“Take it out.”
+
+Real-robot results.
+
+Sharpa North grasped and correctly identified the requested object on its first attempt in 
+97%
+ of trials (97/100, Figure 
+15
+d).
+This rate reached 
+100%
+ for the large hard block, the small soft block, and the tennis ball (20/20 each).
+The robot lifted the target clear of the box in 
+75%
+ of trials (75/100).
+Retrieval rates were highest for the large hard block (
+90%
+, 18/20) and the tennis ball (
+85%
+, 17/20).
+Appendix 
+E.4
+ details the evaluation protocol and contact analysis.
+
+5.4.5 
+Post-Training Scaling
+
+We investigate egocentric human video as a scalable source of supervision for dexterous manipulation. Specifically, we study how DexWLA’s task performance and generalization scale with increasing amounts of egocentric data during post-training under a fixed robot demonstration budget.
+
+Protocol.
+
+We conduct our scaling study on Wipe Bowl, where the robot is required to wipe a diverse set of bowls. We use the same 50 teleoperation trajectories across all conditions and progressively increase the fraction of available egocentric data from 0% to 10%, 40%, and 100%, reaching a teleoperation-to-egocentric data ratio of 
+ at full scale. We report success rates separately on 
+Seen
+ bowls covered by the teleoperation demonstrations and 
+Unseen
+ bowls covered exclusively by the egocentric dataset. Further details on the multi-stage bimanual execution pipeline and dishware geometries are provided in Appendix 
+E.5
+.
+
+Table 3
+: 
+Scaling egocentric data during post-training on Wipe Bowl.
+
+We vary the fraction of available egocentric video while keeping the
+teleoperation data fixed. We report success rates (SR) on seen and
+unseen bowls over 20 trials per split per policy.
+
+Egocentric Data Used
+
+Teleop-to-Ego Ratio
+
+Seen SR (%)
+
+Unseen SR (%)
+
+0% (teleop only)
+
+75.0
+
+55.0
+
+10%
+
+70.0
+
+65.0
+
+40%
+
+85.0
+
+70.0
+
+100%
+
+90.0
+
+80.0
+
+Results.
+
+As shown in Table 
+3
+, scaling egocentric data during post-training improves both manipulation performance and object generalization. Compared with the teleoperation-only baseline, incorporating the full egocentric dataset increases DexWLA’s success rate from 75.0% to 
+90.0%
+ on 
+Seen
+ bowls (
++15.0%
+), with an even larger improvement from 55.0% to 
+80.0%
+ on 
+Unseen
+ bowls (
++25.0%
+). These gains highlight the effectiveness of human-to-robot transfer in both refining existing manipulation skills and ge

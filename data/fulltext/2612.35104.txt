@@ -1,0 +1,2332 @@
+Online Retriever Selection from Large Pools under Partial Feedback
+https://arxiv.org/abs/2612.35104
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Online Retriever Selection from Large Pools under Partial Feedback
+
+Makbule Gulcin Ozsoy
+
+Affiliation: 
+Neo4j, London, UK
+
+Email: 
+makbule.ozsoy@neo4j.com
+
+Abstract
+
+Retrieval-augmented generation depends on the choice of the retriever, and different retrievers work best for different questions. We study online retriever selection from a large pool, where the method runs one retriever for each question and learns only from the feedback of that retriever. This reduces the retrieval work needed during learning because it does not require outcomes for all candidate retrievers on each training question, but it also makes the feedback sparse. With 360 candidates, each retriever receives only a limited number of direct observations. Our bandit method shares observations across similar questions and, optionally, across similar retrievers. We evaluate our method on 2WikiMultiHopQA, MuSiQue and TriviaQA. Across these datasets, the method reaches higher retrieval recall than the main one-retriever comparison baseline. For answer quality, the gains in exact match and F1 are statistically significant on one dataset, while the results remain comparable on the other two. These findings suggest that selected-retriever feedback can support effective online retriever selection from large pools, although higher recall does not always lead to better answers. Additional experiments show that the learned estimates can also reduce the deployment candidate pool. Retaining 20 of the 360 retrievers after training preserves almost all recall.
+
+1 
+Introduction
+
+Retrieval-augmented generation (RAG) uses retrieved documents to support language model question answering. The choice of retriever affects which information is available to the language model, and different retrievers can perform differently across questions 
+Stouras et al. (2026)
+; 
+Kim and Diaz (2026)
+. Selecting a suitable retriever for each question is therefore an important problem in RAG.
+
+Figure 1: 
+Retriever selection with a bandit. For each question, one of the 360 retrievers is selected, and only the recall of this retriever is observed. The method shares this feedback between similar questions through categories.
+
+Prior work has studied both offline-supervised and bandit-based approaches to retriever selection. Offline-supervised methods first evaluate retrievers on training questions and then train a router from these outcomes 
+Kim and Diaz (2026)
+; 
+Zhao et al. (2026)
+. Retriever Portfolios 
+Stouras et al. (2026)
+ scales this idea to 360 retriever configurations by first choosing a small portfolio and then training a router within that portfolio. Bandit-based methods learn from online feedback 
+Tang et al. (2025a)
+; 
+Tang et al. (2025b)
+; 
+Poon et al. (2026)
+; 
+Dai et al. (2026)
+, but retrieval-focused methods usually choose among a few broad strategies rather than many individual retriever configurations.
+
+In this work, we study an online version of retriever selection from a large pool. At each step, the method selects one retriever and observes feedback only for that retriever, as illustrated in Figure 
+1
+. This gives a lighter learning requirement than approaches that first evaluate many candidate retrievers on the training questions. The challenge is that this feedback is sparse. Our method shares feedback between similar questions and, optionally, between similar retrievers by updating category-level retriever estimates.
+
+We evaluate on 2WikiMultiHopQA 
+Ho et al. (2020)
+, MuSiQue 
+Trivedi et al. (2022)
+ and TriviaQA 
+Joshi et al. (2017)
+. The main comparison is with a top-1 portfolio router derived from Retriever Portfolios 
+Stouras et al. (2026)
+, which selects one retriever from a portfolio of five and does not use the original system’s answer selector (Appendix 
+A
+ lists all differences). We use this baseline because it is built from the same 360-retriever pool and the same datasets, and because in our reproduced setting it also selects one retriever per question. This gives a controlled comparison for the one-retriever setting studied here.
+In this one-retriever setting, our method improves retrieval recall on all three datasets. End-to-end answer quality is more mixed, with significant EM and F1 gains on one dataset and comparable results on the other two. This setting is practically relevant when evaluating every retriever on every training question is expensive or unavailable, and when systems must choose among many retriever configurations under limited feedback.
+Our main contributions are as follows:
+
+•
+
+We formulate online retriever selection from a large pool as a partial-feedback problem and propose a bandit-based method that shares sparse selected-retriever feedback across similar questions and, optionally, across related retrievers.
+
+•
+
+Across three datasets, 2WikiMultiHopQA 
+Ho et al. (2020)
+, MuSiQue 
+Trivedi et al. (2022)
+ and TriviaQA 
+Joshi et al. (2017)
+, the method improves retrieval recall on all three datasets in the one-retriever setting. The answer-quality gains are statistically significant on one dataset, while the other two remain comparable to the baseline.
+
+•
+
+We show that the learned estimates are useful beyond per-question selection. Retaining only 20 of the 360 retrievers after training preserves almost all recall, reducing the deployment candidate pool by a factor of 18.
+
+The remainder of the paper is organized as follows. Section 
+2
+ reviews related work, Section 
+3
+ presents the method, Section 
+4
+ describes the experiments and results, Section 
+5
+ discusses the findings and limitations, and Section 
+6
+ concludes the paper.
+
+2 
+Related Work
+
+Adaptive retrieval in RAG
+
+Adaptive RAG systems have explored selecting retrieval strategies based on factors such as question complexity, answer quality, and cost.
+Mu et al. 
+Mu et al. (2024)
+ study query routing for homogeneous tools. Their method uses training-query evaluations to predict tool performance and routes queries among three search engines while considering cost.
+Adaptive-RAG 
+Jeong et al. (2024)
+ predicts question complexity and selects among no-retrieval, single-step retrieval, and iterative retrieval strategies.
+MBA-RAG 
+Tang et al. (2025a)
+ uses a multi-armed bandit over three retrieval strategies and learns from feedback on the selected strategy.
+GGI-MAB 
+Tang et al. (2025b)
+ also uses bandit methods, but selects among retrieval method types such as dense retrieval, knowledge-graph querying, and LLM-agent retrieval.
+Vendi-RAG 
+Rezaei and Dieng (2025)
+ balances retrieval diversity and answer quality during iterative retrieval, using a diversity score and an LLM judge.
+These works usually choose among retrieval strategies or retriever types. Our setting instead chooses among specific retriever configurations from a large pool.
+
+Query-level retriever selection
+
+Other work focuses on selecting individual retrievers or subsets of retrievers for each query.
+Learning To Rank Retrievers (LTRR) 
+Kim and Diaz (2026)
+ ranks retrievers for each query and routes the query to the top-ranked one, or to no retrieval, using train-free heuristics or learned routing models. Its experiments consider six retrievers and examine generalization to unseen query types.
+R
+3
+AG 
+Zhao et al. (2026)
+ models both retrieval quality and usefulness for generation. It learns query-specific retriever preferences from offline data over a fixed pool of eight retrievers. Retriever Portfolios 
+Stouras et al. (2026)
+ considers a larger candidate pool, containing 360 retriever configurations in its experiments. Its portfolio construction stage uses recall scores for the candidate retrievers on the training questions to greedily choose a small portfolio. After this portfolio is chosen, a router is trained from recall labels of the portfolio retrievers, and a selector aggregates the answers produced from the selected retrievers. Retriever Portfolios is closest to our work in the size of the initial retriever pool, while our work studies an online setting that runs one retriever per question and learns from the feedback of that selected retriever.
+
+Online learning and model selection
+
+Bandit-based methods have a longer history in information retrieval and recommendation, including online learning to rank from user interactions 
+Hofmann et al. (2011)
+ and broader surveys of bandit algorithms for information retrieval 
+Glowacka (2019)
+. Related work also studies model selection for contextual bandits 
+Foster et al. (2019)
+ and selection among candidate bandit algorithms 
+Pacchiano et al. (2020)
+. More recent work applies online selection to language and embedding models. Poon et al. 
+Poon et al. (2026)
+ study online language-model selection, while Dai et al. 
+Dai et al. (2026)
+ study embedding-model routing for recommendation and search with contextual bandits. These works are related through online or feedback-driven selection, but they do not study selection among many retriever configurations in a RAG pipeline.
+Bandit-based research has also studied how to share observations across related settings. Contextual bandits condition their choices on query features 
+Li et al. (2010)
+. Clustering of bandits pools observations within groups of similar users 
+Gentile et al. (2014)
+. Hierarchical and meta priors transfer information across related tasks 
+Hong et al. (2022)
+; 
+Kveton et al. (2021)
+.
+Our method also shares information, but it does so between similar questions and, optionally, between similar retrievers within one retrieval-selection problem.
+
+Our approach
+
+Our work combines online bandit learning with per-question selection of retriever configurations from a large candidate pool. It differs from offline router training in that it updates only from the feedback of the selected retriever. To make this feedback useful despite the large pool, the method groups questions into categories and can also share information between similar retrievers. This means it does not need recall outcomes for every retriever on every training question.
+
+3 
+Methodology
+
+3.1 
+Problem Formulation
+
+We consider a RAG system that receives questions one at a time from a single dataset. Let 
+ denote the question stream, and let 
+ denote the pool of candidate retriever configurations, where 
+ is the pool size. A configuration is a retrieval method with its settings, such as the embedding model. For each question 
+, the system selects one retriever 
+.
+
+The quality of a retriever on a question is measured by retrieval recall,
+
+where 
+ is the gold evidence document set for a question 
+ and 
+ is the set of documents returned by retriever 
+ for question 
+.
+The goal is to select retrievers so that the cumulative recall 
+ over the stream is as high as possible.
+
+At each step 
+, only the recall 
+ of the selected retriever is observed, not the recall of the other retrievers. Thus, the learning procedure does not require evaluating all candidate retrievers on the same training question. More generally, the method only requires a scalar feedback signal for the selected retriever. In our experiments, this signal is computed as gold-evidence recall to provide a controlled benchmark setting.
+
+Figure 2: 
+Our method with illustrative values. The question is assigned to categories (Section 
+3.3
+), the estimates of its categories are combined to select a retriever (Sections 
+3.4
+ and 
+3.5
+), and only the selected retriever is updated.
+
+3.2 
+Overview of the Online Selection Procedure
+
+Retriever selection with partial feedback can be viewed as a multi-armed bandit problem 
+Sutton and Barto (2018)
+, where retrievers are the arms and recall is the reward. Our method follows this view and learns online from a stream of training questions.
+
+Algorithm 1
+ 
+ Online retriever selection
+
+0:
+
+              
+              
+             pool 
+, selection strategy, training question embeddings, hyperparameters 
+, 
+ mode, 
+
+1:
+
+              
+              
+             cluster the training question embeddings into 
+ categories with 
+-means
+
+2:
+
+              
+              
+             initialize 
+, 
+, 
+
+3:
+
+              
+              
+             
+for
+ 
+ 
+do
+
+4:
+
+              
+              
+              receive question 
+ and assign 
+ to categories with weights 
+
+5:
+
+              
+              
+              
+ select retriever via selection strategy using the estimates of these categories
+
+6:
+
+              
+              
+              observe recall 
+
+7:
+
+              
+              
+              for each category 
+:   
+;   
+
+8:
+
+              
+              
+              
+if
+ 
+ is a multiple of 
+ 
+then
+
+9:
+
+              
+              
+               recompute 
+ for all 
+ according to the 
+ mode
+
+10:
+
+              
+              
+              
+end
+ 
+if
+
+11:
+
+              
+              
+             
+end
+ 
+for
+
+Algorithm 
+1
+ summarizes the procedure, and Figure 
+2
+ illustrates the main steps. For each question, the method first assigns the question to categories (Section 
+3.3
+). It then selects a retriever using the estimates of these categories (Sections 
+3.4
+ and 
+3.5
+). After observing the recall of the selected retriever, it updates only the estimates for that retriever (Section 
+3.4
+). The reference estimates are recomputed periodically.
+At test time, the learned estimates are used to select retrievers for new questions. Depending on the evaluation setting, updates either stop or continue without exploration (Section 
+4
+).
+
+3.3 
+Question Categories
+
+A retriever can work well for some questions and poorly for others. We cannot learn this for each question separately, because each question appears once and only one retriever is tried on it.
+We therefore group similar questions into categories, so that observations from many questions can be combined. The categories are formed once, before the training stream starts, by clustering the question embeddings with 
+-means. This uses only the questions, not any observed recall. Each category is represented by its centroid.
+
+After the categories are formed, each incoming question 
+ is assigned to one or more of them. A question can belong to more than one category, for example when it lies near the border between two categories. We express this assignment as a weight 
+ for each category 
+, where 
+ means that 
+ is not assigned to category 
+. The weights are computed in two steps.
+First, we compute the squared distance 
+ from the embedding of 
+ to the centroid of each category 
+.
+Second, we convert the distances into weights. Closer categories get larger weights, and categories that are outside the distance threshold get zero weight:
+
+The weights are then normalized to sum to one. Here 
+ is the smallest distance, 
+ is the mean of 
+ over all categories, and 
+ is a hyperparameter. With 
+, only the nearest category has a nonzero weight.
+
+In the left panel of Figure 
+2
+, the squared distances to four categories are 10, 12, 30 and 40. With 
+ and 
+, the threshold is 
+ (
+), and 
+. Therefore, only the two categories at distances 10 and 12 receive nonzero weights. Their weights are 0.52 and 0.48, respectively.
+
+3.4 
+Retriever Quality Estimates and Updates
+
+Each category 
+ keeps a quality estimate 
+ for every retriever 
+. This estimate represents the expected recall of 
+ on questions in category 
+. These estimates are needed to select a retriever. However, recall is observed only for retrievers that have been selected. Therefore, each estimate is computed from past observations of the retriever in the category, and in some modes also from similar retrievers. Section 
+3.5
+ describes how the selection strategies use these estimates to choose a retriever. After the selected retriever’s recall is observed, the estimates for that retriever are updated. The middle panel of Figure 
+2
+ shows these estimates as a table with one row per category and one column per retriever.
+The estimate is computed as
+
+where 
+ is the reward sum, 
+ is the evidence count, 
+ is the reference estimate and 
+ is a hyperparameter that sets how much the reference estimate counts. The following paragraphs explain 
+, 
+ and 
+ in more detail.
+
+Reward sum and evidence count
+
+For the quality estimate, we use two quantities. The reward sum 
+ stores the weighted sum of recall values observed for retriever 
+ in category 
+. The evidence count 
+ measures how much evidence is available for this retriever-category pair, after accounting for the category weights. When the retriever 
+ is selected for question 
+, and its recall 
+ is observed, both quantities are updated for every category 
+ of 
+:
+
+Here, 
+ is a fixed factor. It sets how much one observation contributes. In category 
+, an observation increases 
+ by 
+ and 
+ by the same amount times the recall. A larger 
+ makes the estimate follow the observed recall faster.
+The bottom panel of Figure 
+2
+ shows an example of this update. A recall of 0.5 for 
+ on a question with weights 0.48 in category 
+ and 0.52 in category 
+ changes 
+ from 0.71 to 0.65 and 
+ from 0.66 to 0.61.
+
+Reference estimate
+
+The reference estimate 
+ gives a starting value for the recall of retriever 
+ in category 
+. It is needed because the observed average is unreliable with few observations and undefined at the start. At the beginning, the quality estimate equals this reference value. With more observations, it moves toward the observed recall. The reference estimate starts as a fixed value 
+ and is recomputed every 
+ steps from the observations collected so far.
+
+We define four 
+ modes: 
+
+(i) 
+Constant mode
+: 
+ stays at 
+ for all pairs. 
+
+(ii) 
+Global mode
+: 
+ is the average recall of retriever 
+ over all categories, including category 
+. 
+
+(iii) 
+Group mode
+: 
+ is the average recall, in category 
+, of the other retrievers in the group of 
+. A group is a set of retrievers that share an attribute, such as the embedding model.
+If none of them has observations in category 
+, their average over all categories is used. 
+
+(iv) 
+Blend mode
+: 
+ is a weighted average of 
+ and 
+: 
+, where 
+ is a fixed hyperparameter.
+
+In the middle panel of Figure 
+2
+, the black dashed box marks the cells used by the global mode for 
+, and the teal dotted boxes mark the cells used by the group mode for 
+ in category 
+.
+
+3.5 
+Bandit Selection Strategies
+
+The selection strategy decides which retriever is selected for question 
+. For each retriever 
+, the method first combines the category estimates using the assignment weights of the question,
+
+The middle panel of Figure 
+2
+ shows this combined estimate in the last row. In the example, greedy selection chooses 
+ because it has the highest combined estimate.
+
+We consider four standard bandit-based selection strategies: 
+
+(i) 
+Greedy
+ 
+Sutton and Barto (2018)
+ selects the retriever with the highest estimated quality,
+
+(ii) 
+-greedy
+ 
+Sutton and Barto (2018)
+ selects the highest-scoring retriever with probability 
+ and a uniformly random retriever with probability 
+. This allows the method to explore retrievers whose estimates may still be uncertain. 
+
+(iii) 
+UCB
+ 
+Auer et al. (2002)
+ adds an uncertainty bonus to the estimated quality and selects
+
+Here, 
+ controls the size of the bonus. The combined uncertainty is 
+, where
+
+This uncertainty decreases as more evidence is collected and 
+ grows.
+
+(iv) 
+Thompson sampling
+ 
+Thompson (1933)
+ samples a possible quality value 
+ for each category and retriever, and selects the retriever with the highest weighted sum of these samples,
+
+Each 
+ is drawn from a Beta distribution with mean 
+ and standard deviation 
+.
+
+4 
+Experiments
+
+4.1 
+Experimental Setup
+
+Data and candidate pool
+
+The experiments use three question-answering datasets, 2WikiMultiHopQA (2WikiQA) 
+Ho et al. (2020)
+, MuSiQue 
+Trivedi et al. (2022)
+ and TriviaQA 
+Joshi et al. (2017)
+ (Table 
+1
+).
+2WikiQA and MuSiQue are multi-hop datasets. Each question requires 2–4 complementary gold documents, and full recall requires retrieving all of them. TriviaQA consists of single-hop factoid questions with many redundant gold documents, any one of which suffices to answer the question.
+Each dataset is treated as a separate problem, and all methods are trained and evaluated separately for each dataset.
+In each dataset, 10% of the training questions are held out as a development set for choosing hyperparameters, and the remaining 90% form the training stream of our method.
+
+The set of candidate retrievers is the same pool of Retriever Portfolios 
+Stouras et al. (2026)
+, with 360 configurations. It contains dense retrievers (DS and Vendi) with MPNet or E5 embedding models (162 configurations for each model) and graph-dense retrievers (36 configurations). In the group mode (Section 
+3.4
+), the groups are the MPNet configurations, the E5 configurations and the graph-dense configurations. For controlled experiments, the recall of every retriever on every question was computed once and stored, so that different strategies and seeds could be replayed on the same data. The online learning procedure itself uses only the stored recall of the retriever selected at each step.
+
+2WikiQA
+
+MuSiQue
+
+TriviaQA
+
+Type
+
+multi-hop
+
+multi-hop
+
+single-hop
+
+Gold docs
+
+2.42
+
+2.37
+
+11.86
+
+Training-set
+
+167,454
+
+19,938
+
+60,413
+
+Test-set
+
+12,576
+
+2,417
+
+8,837
+
+Table 1: 
+Datasets of the experiments. Gold docs is the average number per question over the whole dataset.
+
+Method
+
+Candidates
+
+2WikiQA
+
+MuSiQue
+
+TriviaQA
+
+Random retriever
+
+360
+
+0.4479
+
+0.3061
+
+0.1315
+
+Best single retriever
+
+1
+
+0.6353
+
+0.4294
+
+0.2696
+
+Top-1 portfolio router
+
+5
+
+0.6175
+
+0.3721
+
+0.2447
+
+Our method (
+)
+
+360
+
+0.6286
+
+0.4202
+
+0.2554
+
+Our method (all 360)
+
+360
+
+0.6592
+
+0.4239
+
+0.2696
+
+Our method (portfolio of 5)
+
+5
+
+0.6599
+
+0.4292
+
+0.2696
+
+Oracle (all 360)
+
+360
+
+0.7258
+
+0.6028
+
+0.3241
+
+Oracle (portfolio of 5)
+
+5
+
+0.7169
+
+0.5395
+
+0.3037
+
+Fixed set
+
+2
+
+0.6433
+
+0.4431
+
+0.2696
+
+Top-1 portfolio router
+
+5
+
+0.6602
+
+0.4552
+
+0.2788
+
+Our method (all 360)
+
+360
+
+0.6638
+
+0.4501
+
+0.2768
+
+Our method (portfolio of 5)
+
+5
+
+0.6741
+
+0.4609
+
+0.2775
+
+Table 2: 
+Retrieval recall on the test questions (frozen setting). 
+ is the number of retrievers run for each question, and Candidates is the number of retrievers that a method can select from at test time.
+
+2WikiQA
+
+MuSiQue
+
+TriviaQA
+
+Method
+
+EM
+
+F1
+
+EM
+
+F1
+
+EM
+
+F1
+
+Best single retriever
+
+0.3119
+
+0.3677
+
+0.1332
+
+0.2144
+
+0.6789
+
+0.7512
+
+Top-1 portfolio router
+
+0.3434
+
+0.3973
+
+0.1179
+
+0.2035
+
+0.6747
+
+0.7472
+
+Our method (all 360)
+
+0.3426
+
+0.3997
+
+0.1229
+
+0.2053
+
+0.6794
+
+0.7521
+
+Table 3: 
+Answer quality on the test questions, as exact match (EM) and F1 (serve setting, 
+).
+
+Comparison methods
+
+We compare our method with four baselines. The 
+oracle
+ selects the retriever with the highest test recall and is an upper bound. The 
+random
+ baseline selects one retriever uniformly at random. The 
+best single retriever
+ uses the retriever with the highest average training recall for every test question. When 
+, the fixed set uses the top-
+ retrievers by training recall. The 
+top-1 portfolio router
+ is our reproduction of the router part of Retriever Portfolios 
+Stouras et al. (2026)
+. It selects one retriever from a portfolio of five and does not use the answer selector of the original system.This baseline is not intended to reproduce the full Retriever Portfolios system. It isolates the one-retriever routing component so that both methods are compared under the same one-retriever-per-question budget. Other retriever-routing methods study related but different settings and are discussed in related work. Appendix 
+A
+ compares these systems and reports the recall feedback values required by the reproduced portfolio-router pipeline and by our method.
+
+Our method is the bandit-based selection method of Section 
+3
+. It uses the same stored retrieval results as the top-1 portfolio router and is run with 16 configurations, combining four selection strategies with four 
+ modes. Appendix 
+B
+ lists the hyperparameters. We evaluate it in two versions: Our method (all 360) is trained on all retrievers, and Our method (portfolio of 5) is trained only on the five retrievers of the portfolio router, so both methods choose from the same candidates.
+
+Evaluation
+
+Our method is evaluated in two test-time settings:
+(i) In the 
+frozen setting
+, learning stops and the retriever with the highest estimate is selected. This gives a direct comparison with the other methods, which do not learn after training.
+(ii) In the 
+serve setting
+, learning continues but exploration stops, and a question is answered before its recall is observed. This setting reflects deployment, where the method keeps learning from the questions it answers without paying the cost of exploration. The other methods do not learn at test time, so the serve setting applies only to our method.
+
+We report two kinds of evaluation results: 
+Retrieval recall
+ is the fraction of gold documents returned by the selected retriever (Section 
+3.1
+). For recall gains, we first average our method’s recall over the five seeds for each test question. We then compute the gain over the baseline for each question and bootstrap these per-question gains to obtain a 95% interval. 
+Answer quality
+ measures the end-to-end quality of generated answers. We used Gemma-3-27B-It model for answer generation and exact match (EM) and F1 metrics for the evaluation of answer quality. During the process, we used the same prompt and scoring functions of Retriever Portfolios 
+Stouras et al. (2026)
+. Differences in EM and F1 are tested with paired 
+-tests and called significant when 
+. Because answer generation is costly, these results use one seed and one generation pass.
+
+4.2 
+Evaluation Results
+
+This section answers two questions: 
+
+(i) 
+Retrieval recall
+: How much of the gold evidence does each method retrieve? 
+
+(ii) 
+Answer quality
+: Does the higher recall lead to better end-to-end performance?
+
+Figure 3: 
+Recall of the best of the 
+ top-ranked retrievers (frozen setting, perfect selector)
+
+Retrieval recall
+
+Table 
+2
+ shows retrieval recall in the frozen setting. For our method, the table reports the mean over five random seeds. Each dataset uses the configuration selected by development recall. These are UCB with the constant mode for 2WikiQA, UCB with the group mode for MuSiQue and 
+-greedy with the global mode for TriviaQA. Appendix 
+B.2
+ reports the test recall and standard deviation of all 16 all-360 configurations. The 
+ ablation uses one question category and keeps the same strategy, reference mode and hyperparameters as the main configuration for each dataset. Its recall is lower on 2WikiQA and TriviaQA and close on MuSiQue, suggesting that question categories help in some settings but are not the only source of the gains.
+
+In our experiments, the main setting is 
+, where each method selects one retriever for each question. Our method reaches higher recall than the top-1 portfolio router on all three datasets. With all 360 candidates, the gains are 0.042, 0.052, 0.025 on 2WikiQA, MuSiQue and TriviaQA, respectively. A paired bootstrap over test questions supports all three gains. When our method is restricted to the same five retrievers selected by the portfolio-router pipeline, the gains are similar: 0.042, 0.057 and 0.025.
+The 
+ rows are a diagnostic motivated by the multi-retriever setting of Retriever Portfolios 
+Stouras et al. (2026)
+. They use a perfect selector, so they are upper bounds rather than a comparison with the full Retriever Portfolios system. In this diagnostic, both the top-1 portfolio router and our method are equal to or better than the fixed set on all three datasets, and their relative ordering is mixed.
+
+Answer quality
+
+Table 
+3
+ shows the answer quality in the serve setting.
+On 2WikiQA, our method is significantly above the best single retriever (
+), but it is not significantly different from the top-1 portfolio router (
+ for EM and 
+ for F1). On MuSiQue, neither our method nor the top-1 portfolio router reaches the best single retriever. The difference between our method and the top-1 portfolio router is not significant for either metric (
+ for EM and 
+ for F1).
+On TriviaQA, the differences are small. Our method is significantly above the top-1 portfolio router for both metrics (
+) and is slightly higher numerically than the best single retriever. These results show that higher retrieval recall does not always translate into better answer quality. Our method improves recall over the top-1 portfolio router on all three datasets, but this leads to significantly better EM and F1 only on TriviaQA.
+
+Figure 4: 
+Test recall (frozen setting, 
+, UCB with the global mode) when only 
+ retrievers are kept after training on all 360, chosen by three selection rules (Rate, Diverse, Random).
+
+4.3 
+Additional Experiments
+
+We run three additional experiments: 
+
+(i) 
+Several retrievers per question
+: How good is the ranking of each method beyond its first choice?
+
+(ii) 
+Size of the retriever pool
+: How many of the 360 retrievers does our method need after training? 
+
+(iii) 
+Mixed streams
+: Can the method be applied when the questions of several datasets arrive in one stream?
+
+Several retrievers per question
+
+This analysis explores how much recall the top-
+ retrievers reach when a perfect selector chooses among them.
+For this purpose, each method is trained once, ranks its candidates for each question at test time, and the 
+ top-ranked retrievers are selected. Then, a perfect selector picks the best of them, unlike the aggregation of the original system. Figure 
+3
+ therefore shows upper bounds, which measure the quality of the ranking beyond the first choice. In the experiments we varied 
+ from 1 to 5.
+
+Figure 
+3
+ shows that the fixed set is the lowest line in most cases, which suggests that per-question retriever selection is useful in this setting. The top-1 portfolio router and both versions of our method are above it for every 
+ on all three datasets.
+For 
+, our method is above the top-1 portfolio router in both versions, which suggests that it chooses a more relevant first retriever. As 
+ grows, the difference between the methods becomes smaller. With the same five retrievers, our method (portfolio of 5) is slightly ahead for 
+ and 
+ on 2WikiQA and for 
+ on MuSiQue, and the top-1 portfolio router is ahead or equal in the other cases.
+Our method (all 360) falls below both our method (portfolio of 5) and the top-1 portfolio router for 
+, except for 
+ on 2WikiQA.
+A possible reason is how the methods are trained. Our method (all 360) observes only the recall of the retriever it selects, whereas the router is trained on the recall of all five portfolio retrievers for each training question. Choosing the top 
+ among 360 candidates may also be harder than among five.
+
+Size of the retriever pool
+
+This experiment tests whether the learned estimates can also be used to reduce the retriever pool after training. The previous results use each method’s full test-time candidate set. A deployed system may prefer to keep fewer retrievers, because every retriever has to be stored and maintained. In this analysis, we explore how many of the 360 retrievers are needed after training. Our method is first trained on all 360 retrievers, and then only 
+ of them are kept for test time, without retraining. This differs from our method (portfolio of 5) (Table 
+2
+), which is trained on five retrievers only. The selection of 
+ retrievers from the training stream uses three alternative rules: (i) 
+The random rule
+ picks 
+ retrievers at random and serves as a baseline. (ii) 
+The rate rule
+ keeps the retrievers with the highest average recall over all categories (the 
+ of Section 
+3.4
+). (iii) 
+The diverse rule
+ first takes the best retriever of each group, starting with the smallest group, and fills the remaining places by rate.
+For example, for 
+, the five retrievers are chosen by the rules and are not the five retrievers of the top-1 portfolio router. All three rules are compared under one configuration (frozen setting, 
+, UCB with the global mode). This is a fixed choice for this analysis, so the values with all 360 retrievers can differ slightly from Table 
+2
+ (for example 0.4252 against 0.4239 on MuSiQue).
+
+Figure 
+4
+ shows that random retrievers give much lower recall, but they improve as 
+ grows. The diverse rule is slightly lower at 
+ than the rate rule on 2WikiQA and TriviaQA, but they become equal from 
+.
+With only 20 retained retrievers, the rate and diverse rules preserve nearly the same recall as with all 360 retrievers, reducing the deployment candidate pool by a factor of 18. On 2WikiQA, recall is 0.6570, compared with 0.6592 when all 360 retrievers are kept.
+On MuSiQue and TriviaQA, the recall with 20 retained retrievers is the same as the recall with all 360 retrievers.
+
+Mixed streams
+
+The experiments above treat each dataset as a separate problem, whereas Retriever Portfolios 
+Stouras et al. (2026)
+ studies a router trained on pooled data from several datasets. To evaluate our method on a mixed stream, a logistic regression classifier is used for predicting the dataset of each question from its embedding. Then, each question is handled by the instance of our method that was trained on the predicted dataset, using the same configurations.
+
+Dataset
+
+Classification
+
+accuracy(%)
+
+Recall
+
+classifier
+
+Recall
+
+true dataset
+
+2WikiQA
+
+97.3
+
+0.6587 
+ 0.0015
+
+0.6592 
+ 0.0018
+
+MuSiQue
+
+84.6
+
+0.4279 
+ 0.0058
+
+0.4239 
+ 0.0064
+
+TriviaQA
+
+94.9
+
+0.2684 
+ 0.0007
+
+0.2696 
+ 0.0000
+
+Table 4: 
+Mixed stream (frozen setting, mean and standard deviation over five seeds for recall)
+
+Table 
+4
+ compares two ways of routing questions in a mixed stream. In the first, each question is routed using the dataset predicted by the classifier. In the second, it is routed using the true dataset label. The true-dataset result is an upper bound for this routing step, because it assumes the correct dataset is known. The classifier predicts the correct dataset for 84.6% to 97.3% of the questions. Using the predicted dataset changes recall by at most 0.0041 compared with this upper bound. The change is small on all three datasets, so in these experiments the dataset classifier is enough to apply the dataset-level instances to a mixed stream.
+
+5 
+Limitations
+
+Our experiments focus on a one-retriever online setting: the system selects one retriever from a large pool and updates from the feedback of that choice. This setting isolates selected-retriever feedback, but it is narrower than the full Retriever Portfolios 
+Stouras et al. (2026)
+ pipeline. The top-1 portfolio router in our comparison is therefore a reduced reproduction of its router component, with smaller or quantized models and without the answer selector. The results should be read as a controlled comparison in this one-retriever setting, not as a comparison with the full Retriever Portfolios system.
+
+Several evaluation choices also limit the conclusions. The multi-retriever experiments use a perfect selector and should be read as recall upper bounds. The answer-quality results use one seed and one generation pass. The main configuration of our method is selected by development recall among 16 configurations; Appendix 
+B.2
+ shows that configurations with similar recall can still produce different answer quality. The experiments use gold-evidence recall as feedback. The method only requires a scalar feedback signal, but evaluating feedback available without gold evidence, such as user feedback or answer-level success signals, is left for future work.
+
+The method also builds question categories before the stream starts and does not discount old estimates. It may therefore adapt slowly if the retriever pool or the question distribution changes. It also uses fixed question categories instead of a contextual bandit model over question embeddings. Comparing these alternatives is left for future work.
+
+6 
+Conclusion
+
+Different retrievers work best for different questions. This paper studies online retriever selection from a pool of 360 configurations. The method selects one retriever per question, learns from the feedback of that retriever, and shares sparse feedback across similar questions and, optionally, across similar retrievers. In this setting, recall is used as the learning signal. The method improves retrieval recall over the comparison baseline on all three datasets. The answer-quality results are more mixed.
+
+It gives statistically significant EM and F1 gains on one dataset, while answer quality remains comparable to the baseline on the other two. These results show that online selected-retriever feedback can learn useful retrieval choices from a large candidate pool, while the mixed answer-quality results show that retrieval recall gains do not automatically translate into better generated answers. The additional experiments suggest that the method remains useful in more constrained settings. It gives similar recall gains when limited to the same five retrievers as the baseline, retaining 20 of the 360 retrievers after training keeps almost all recall, and dataset-specific instances can be used on mixed dataset streams in our setup.
+
+Future work could explore using user-facing feedback signals for learning and evaluation, measuring per-question system cost, and improving retriever ranking when multiple retrievers are used for the same question.
+
+References
+
+Auer 
+et al.
+ (2002)
+
+P. Auer, N. Cesa-Bianchi, and P. Fischer
+
+Finite-time analysis of the multiarmed bandit problem
+.
+
+Mach. Learn.
+ 
+47
+ (
+2-3
+), 
+pp. 235–256
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§3.5
+.
+
+Dai 
+et al.
+ (2026)
+
+Y. Dai, N. Golrezaei, and P. Jaillet
+
+Policy regret for embedding model routing: contextual bandits with low-rank experts
+.
+
+External Links: 
+2606.14929
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Foster 
+et al.
+ (2019)
+
+D. J. Foster, A. Krishnamurthy, and H. Luo
+
+Model selection for contextual bandits
+.
+
+In 
+Advances in Neural Information Processing Systems
+,  
+H. Wallach, H. Larochelle, A. Beygelzimer, F. d'Alché-Buc, E. Fox, and R. Garnett (Eds.)
+,
+
+Vol. 
+32
+, 
+pp. 
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Gentile 
+et al.
+ (2014)
+
+C. Gentile, S. Li, and G. Zappella
+
+Online clustering of bandits
+.
+
+In 
+Proceedings of the 31th International Conference on Machine Learning,
+ICML 2014, Beijing, China, 21-26 June 2014
+,
+
+JMLR Workshop and Conference Proceedings
+, Vol. 
+32
+, 
+pp. 757–765
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Glowacka (2019)
+
+D. Glowacka
+
+Bandit algorithms in information retrieval
+.
+
+Found. Trends Inf. Retr.
+ 
+13
+ (
+4
+), 
+pp. 299–424
+.
+
+External Links: 
+ISSN 1554-0669
+,
+
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+Ho 
+et al.
+ (2020)
+
+X. Ho, A. D. Nguyen, S. Sugawara, and A. Aizawa
+
+Constructing A multi-hop QA dataset for comprehensive evaluation of reasoning steps
+.
+
+In 
+Proceedings of the 28th International Conference on Computational
+Linguistics, COLING 2020, Barcelona, Spain (Online), December 8-13,
+2020
+,  
+D. Scott, N. Bel, and C. Zong (Eds.)
+,
+
+pp. 6609–6625
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+2nd item
+,
+
+§1
+,
+
+§4.1
+.
+
+Hofmann 
+et al.
+ (2011)
+
+K. Hofmann, S. Whiteson, and M. de Rijke
+
+Contextual bandits for information retrieval
+.
+
+In 
+NeurIPS 2011: Proceedings of the Conference on Neural Information Processing Systems, Workshop on Bayesian Optimization, Experimental Design and Bandits: Theory and Applications
+,
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Hong 
+et al.
+ (2022)
+
+J. Hong, B. Kveton, M. Zaheer, and M. Ghavamzadeh
+
+Hierarchical bayesian bandits
+.
+
+In 
+International Conference on Artificial Intelligence and Statistics,
+AISTATS 2022, 28-30 March 2022, Virtual Event
+,  
+G. Camps-Valls, F. J. R. Ruiz, and I. Valera (Eds.)
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+151
+, 
+pp. 7724–7741
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Jeong 
+et al.
+ (2024)
+
+S. Jeong, J. Baek, S. Cho, S. J. Hwang, and J. Park
+
+Adaptive-RAG: learning to adapt retrieval-augmented large language models through question complexity
+.
+
+In 
+Proceedings of the 2024 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers)
+,  
+K. Duh, H. Gomez, and S. Bethard (Eds.)
+,
+
+Mexico City, Mexico
+, 
+pp. 7036–7050
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+Joshi 
+et al.
+ (2017)
+
+M. Joshi, E. Choi, D. S. Weld, and L. Zettlemoyer
+
+TriviaQA: A large scale distantly supervised challenge dataset for reading comprehension
+.
+
+In 
+Proceedings of the 55th Annual Meeting of the Association for Computational
+Linguistics, ACL 2017, Vancouver, Canada, July 30 - August 4, Volume
+1: Long Papers
+,  
+R. Barzilay and M. Kan (Eds.)
+,
+
+pp. 1601–1611
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+2nd item
+,
+
+§1
+,
+
+§4.1
+.
+
+Kim and Diaz (2026)
+
+T. E. Kim and F. Diaz
+
+LTRR: learning to rank retrievers for llms
+.
+
+In 
+Proceedings of the 49th International ACM SIGIR Conference on
+Research and Development in Information Retrieval, SIGIR 2026, MelbourneVICAustralia,
+July 20-24, 2026
+,  
+A. Moffat, F. Scholer, H. Bast, M. Najork, and M. Zhang (Eds.)
+,
+
+pp. 3872–3877
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2
+.
+
+Kveton 
+et al.
+ (2021)
+
+B. Kveton, M. Konobeev, M. Zaheer, C. Hsu, M. Mladenov, C. Boutilier, and C. Szepesvári
+
+Meta-thompson sampling
+.
+
+In 
+Proceedings of the 38th International Conference on Machine Learning,
+ICML 2021, 18-24 July 2021, Virtual Event
+,  
+M. Meila and T. Zhang (Eds.)
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+139
+, 
+pp. 5884–5893
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2
+.
+
+Li 
+et al.
+ (2010)
+
+L. Li, W. Chu, J. Langford, and R. E. Schapire
+
+A contextual-bandit approach to personalized news article recommendation
+.
+
+In 
+Proceedings of the 19th International Conference on World Wide Web,
+WWW 2010, Raleigh, North Carolina, USA, April 26-30, 2010
+,  
+M. Rappa, P. Jones, J. Freire, and S. Chakrabarti (Eds.)
+,
+
+pp. 661–670
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+Mu 
+et al.
+ (2024)
+
+F. Mu, Y. Jiang, L. Zhang, C. Liu, W. Li, P. Xie, and F. Huang
+
+Query routing for homogeneous tools: an instantiation in the RAG scenario
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2024
+,  
+Y. Al-Onaizan, M. Bansal, and Y. Chen (Eds.)
+,
+
+Miami, Florida, USA
+, 
+pp. 10225–10230
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+Pacchiano 
+et al.
+ (2020)
+
+A. Pacchiano, M. Phan, Y. Abbasi Yadkori, A. Rao, J. Zimmert, T. Lattimore, and C. Szepesvari
+
+Model selection in contextual stochastic bandit problems
+.
+
+Advances in Neural Information Processing Systems
+ 
+33
+, 
+pp. 10328–10337
+.
+
+Cited by: 
+§2
+.
+
+Poon 
+et al.
+ (2026)
+
+M. Poon, X. Dai, X. Liu, F. Kong, J. C.S. Lui, and J. Zuo
+
+Online multi-llm selection via contextual bandits under unstructured context evolution
+.
+
+In 
+Proceedings of the Fortieth AAAI Conference on Artificial Intelligence and Thirty-Eighth Conference on Innovative Applications of Artificial Intelligence and Sixteenth Symposium on Educational Advances in Artificial Intelligence
+,
+
+AAAI’26/IAAI’26/EAAI’26
+.
+
+External Links: 
+ISBN 978-1-57735-906-7
+,
+
+Link
+,
+
+Document
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Rezaei and Dieng (2025)
+
+M. R. Rezaei and A. B. Dieng
+
+Vendi-rag: adaptively trading-off diversity and quality significantly improves retrieval augmented generation with llms
+.
+
+External Links: 
+2502.11228
+,
+
+Link
+
+Cited by: 
+§2
+.
+
+Stouras 
+et al.
+ (2026)
+
+M. Stouras, V. Cohen-Addad, S. Lattanzi, and O. Svensson
+
+Retriever portfolios: a principled approach to adaptive RAG
+.
+
+In 
+Proceedings of the 43rd International Conference on Machine Learning
+,  
+T. Zhang, M. Dudik, M. Jaggi, A. Agarwal, S. Li, D. Schuurmans, J. Zhu, F. Berkenkamp, H. Dong, and A. Bietti (Eds.)
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+306
+, 
+pp. 115862–115882
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.1
+,
+
+§A.1
+,
+
+§1
+,
+
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§4.1
+,
+
+§4.1
+,
+
+§4.1
+,
+
+§4.2
+,
+
+§4.3
+,
+
+§5
+.
+
+Sutton and Barto (2018)
+
+R. S. Sutton and A. G. Barto
+
+Reinforcement learning - an introduction, 2nd edition
+.
+
+ 
+MIT Press
+.
+
+External Links: 
+Link
+
+Cited by: 
+§3.2
+,
+
+§3.5
+,
+
+§3.5
+.
+
+Tang 
+et al.
+ (2025a)
+
+X. Tang, Q. Gao, J. Li, N. Du, Q. Li, and S. Xie
+
+MBA-RAG: a bandit approach for adaptive retrieval-augmented generation through question complexity
+.
+
+In 
+Proceedings of the 31st International Conference on Computational Linguistics
+,  
+O. Rambow, L. Wanner, M. Apidianaki, H. Al-Khalifa, B. D. Eugenio, and S. Schockaert (Eds.)
+,
+
+Abu Dhabi, UAE
+, 
+pp. 3248–3254
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Tang 
+et al.
+ (2025b)
+
+X. Tang, J. Li, N. Du, and S. Xie
+
+Adapting to non-stationary environments: multi-armed bandit enhanced retrieval-augmented generation on knowledge graphs
+.
+
+In 
+Thirty-Ninth AAAI Conference on Artificial Intelligence, Thirty-Seventh
+Conference on Innovative Applications of Artificial Intelligence,
+Fifteenth Symposium on Educational Advances in Artificial Intelligence,
+AAAI 2025, Philadelphia, PA, USA, February 25 - March 4, 2025
+,  
+T. Walsh, J. Shah, and Z. Kolter (Eds.)
+,
+
+pp. 12658–12666
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Thompson (1933)
+
+W. R. Thompson
+
+On the likelihood that one unknown probability exceeds another in view of the evidence of two samples
+.
+
+Biometrika
+ 
+25
+ (
+3-4
+), 
+pp. 285–294
+.
+
+External Links: 
+ISSN 0006-3444
+,
+
+Document
+,
+
+Link
+
+Cited by: 
+§3.5
+.
+
+Trivedi 
+et al.
+ (2022)
+
+H. Trivedi, N. Balasubramanian, T. Khot, and A. Sabharwal
+
+MuSiQue: multihop questions via single-hop question composition
+.
+
+Trans. Assoc. Comput. Linguistics
+ 
+10
+, 
+pp. 539–554
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+2nd item
+,
+
+§1
+,
+
+§4.1
+.
+
+Zhao 
+et al.
+ (2026)
+
+T. Zhao, Y. Zhu, Y. Tian, and Z. Dou
+
+R^3AG: retriever routing for retrieval-augmented generation
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,  
+M. Liakata, V. P. Moreira, J. Zhang, and D. Jurgens (Eds.)
+,
+
+San Diego, California, United States
+, 
+pp. 20506–20522
+.
+
+External Links: 
+Link
+,
+
+Document
+,
+
+ISBN 979-8-89176-390-6
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Appendix A 
+Retriever Portfolios, the Top-1 Portfolio Router and Our Method
+
+A.1 
+Overview of the Three Systems
+
+Figure 5: 
+(a) Retriever Portfolios and the top-1 portfolio router use offline recall labels during portfolio construction and router training. (b) Our online bandit observes one recall value for each question. “?” marks recall that is not observed.
+
+Aspect
+
+Retriever Portfolios (original)
+
+Top-1 portfolio router (baseline)
+
+Our method
+
+Datasets
+
+HotpotQA, 2WikiMultiHopQA, TriviaQA, MuSiQue
+
+2WikiMultiHopQA, TriviaQA, MuSiQue
+
+2WikiMultiHopQA, TriviaQA, MuSiQue
+
+Candidates
+
+Portfolio of 4 or 5, chosen greedily from the pool of 360 on the pooled training questions
+
+Portfolio of 5, chosen from the pool of 360 by the released pipeline, separately for each dataset
+
+All 360 (main version) or the same five retrievers as the top-1 portfolio router (portfolio-of-5 version)
+
+Learning
+
+Offline; router (frozen Flan-T5-Large, MPNet and E5 embeddings) trained on the recall of the portfolio retrievers
+
+Offline router trained from recall labels of the five portfolio retrievers
+
+Online bandit, no router; learns from the recall of the selected retriever only
+
+Inference
+
+Top-
+ retrievers (
+ = 2 or 3), answers aggregated by a selector LLM
+
+Top-1 retriever (
+), no selector
+
+1 retriever (
+ in the main comparison), no selector
+
+Answer model
+
+Gemma-3-27B-It and Llama-3.1-70B-Instruct
+
+Gemma-3-27B-It, 4-bit quantized
+
+Gemma-3-27B-It, 4-bit quantized
+
+Table 5: 
+Comparison of Retriever Portfolios, the top-1 portfolio router and our method.
+
+Retriever Portfolios 
+Stouras et al. (2026)
+ builds a small portfolio of complementary retrievers from a large pool. The portfolio is chosen offline using a retriever-by-question recall matrix over the training questions, so this stage requires recall scores for the candidate retrievers before the router is trained. After the portfolio is chosen, a router is trained to select among the portfolio retrievers. In the full system, the top-ranked retrievers run in parallel, each produces an answer, and a selector LLM aggregates the answers. Figure 
+5
+(a) shows this pipeline.
+
+The top-1 portfolio router in our experiments is a reduced version of this system. It is built by re-running the released pipeline separately on each of the three datasets. The original system runs the 
+ retrievers that the router ranks highest, with 
+ equal to 2 or 3, and aggregates their answers with a selector. The top-1 portfolio router instead runs only the top-ranked retriever (
+) and has no selector.
+Our method works differently from both. In its main version, it has no fixed portfolio and no router (Figure 
+5
+(b)). It is an online bandit that chooses one of the 360 retrievers for each question and learns only from the recall of the retriever it selected. This is the source of the lighter learning requirement. The method does not require a full retriever-by-question recall matrix as an input to learning.
+
+Table 
+5
+ compares the three systems. In the experiments, the direct baseline is the top-1 portfolio router. The full Retriever Portfolios 
+Stouras et al. (2026)
+ system is included here only to show how this baseline differs from the original system.
+
+Recall feedback values
+
+Table 
+6
+ reports the per-dataset recall feedback values for our reproduced top-1 portfolio-router pipeline and for our method. All counts use the training-set sizes in Table 
+1
+; for our method this gives a conservative count of one feedback value per training question. The router-training counts are upper bounds because the router filters some questions, as described below. These numbers show how many recall values each learning procedure needs, not measured runtime costs. In our controlled experiments, all recall values were precomputed once and then replayed.
+
+Stage
+
+2WikiQA
+
+MuSiQue
+
+TriviaQA
+
+Portfolio pipeline: construction
+
+60.3M
+
+7.2M
+
+21.7M
+
+Portfolio pipeline: router training
+
+0.84M
+
+0.10M
+
+0.30M
+
+Our method
+
+0.167M
+
+0.020M
+
+0.060M
+
+Table 6: 
+Recall feedback values required for learning, rounded to millions.
+
+A.2 
+Further Differences and Implementation Details
+
+Recall and entity extraction
+
+The released code of Retriever Portfolios computes recall as 
+, where 
+ is the set of retrieved documents and 
+ is the set of gold documents. The top-1 portfolio router uses this function to select its portfolio and to train its router. Our method learns from the standard recall of Section 
+3.1
+, which is 
+. The two functions differ when a retriever returns fewer documents than there are gold documents. In the experiments, the top-1 portfolio router and our method are both evaluated with the standard recall.
+
+The top-1 portfolio router and our method use the same pool of 360 retrievers. The entity extraction of their graph-dense retrievers uses Llama-3.1-8B-Instruct (4-bit AWQ quantization, served with vLLM), whereas the released code of Retriever Portfolios uses Llama-3.1-70B-Instruct by default.
+
+Router training data
+
+The router of the top-1 portfolio router is the model that selects one of the five portfolio retrievers for each question. It uses a frozen Flan-T5-Large encoder with cached MPNet and E5 embeddings of the questions, as in Retriever Portfolios. During training, the router does not use a question if all retrievers of its portfolio have zero recall or if more than three of them tie for the highest recall. The questions with ties are also subsampled, so the router is trained on a label-balanced subset. This leaves 86,816 of the 167,454 training questions on 2WikiQA, 15,044 of 19,938 on MuSiQue and 36,244 of 60,413 on TriviaQA. Our method has no router. It learns online from the stream of training questions and uses all of them, including those with zero recall.
+
+Appendix B 
+Additional Experimental Details
+
+B.1 
+Setup
+
+Data
+
+The datasets, the splits and the download scripts are those of the released code of Retriever Portfolios. For 2WikiQA and MuSiQue, we use the data as the released code prepares it. For TriviaQA, we rebuilt the gold document labels from the raw gold passages, so that they match the corpus, and recomputed the recall values from the stored retrievals. The portfolio selection and router training of the top-1 portfolio router were run again with these labels, and our method learns from the recomputed recall values.
+
+Hyperparameters
+
+Table 
+7
+ lists the hyperparameters used.
+The categories are built from MPNet question embeddings. The number of categories 
+ and the threshold 
+ are chosen for each dataset on the development set. The weight 
+ and the exploration parameters (
+ or 
+) are chosen for each configuration on the development set. The other hyperparameters are fixed.
+
+Hyperparameter
+
+Value
+
+Chosen
+
+Categories 
+
+10, 5, 10
+
+dev, per dataset
+
+Threshold 
+
+1.05, 1.25, 1.1
+
+dev, per dataset
+
+Reference weight 
+
+0.125 or 1
+
+dev, per config.
+
+Exploration 
+
+0.005 to 0.05
+
+dev, per config.
+
+Exploration 
+
+0.125 to 1
+
+dev, per config.
+
+Observation factor 
+
+4
+
+fixed
+
+Blend weight 
+
+0.5
+
+fixed
+
+Refresh period 
+
+1000
+
+fixed
+
+Initial reference
+ 
+
+0.5
+
+fixed
+
+Table 7: 
+Hyperparameters of our method. The three values for 
+ and 
+ are for 2WikiQA, MuSiQue and TriviaQA, respectively. 
+
+Strategy
+
+ mode
+
+2Wiki
+
+MuSiQue
+
+TriviaQA
+
+Greedy
+
+Constant
+
+0.6258 
+ 0.0084
+
+0.4243 
+ 0.0041
+
+0.2650 
+ 0.0053
+
+Greedy
+
+Global
+
+0.6195 
+ 0.0127
+
+0.4249 
+ 0.0037
+
+0.2597 
+ 0.0126
+
+Greedy
+
+Group
+
+0.6418 
+ 0.0102
+
+0.4200 
+ 0.0036
+
+0.2631 
+ 0.0091
+
+Greedy
+
+Blend
+
+0.6281 
+ 0.0187
+
+0.4239 
+ 0.0065
+
+0.2602 
+ 0.0135
+
+-greedy
+
+Constant
+
+0.6586 
+ 0.0025
+
+0.4203 
+ 0.0067
+
+0.2696
+ 
+ 0.0001
+
+-greedy
+
+Global
+
+0.6582 
+ 0.0016
+
+0.4203 
+ 0.0022
+
+0.2696
+ 
+ 0.0000
+
+-greedy
+
+Group
+
+0.6558 
+ 0.0028
+
+0.4239 
+ 0.0038
+
+0.2677 
+ 0.0038
+
+-greedy
+
+Blend
+
+0.6571 
+ 0.0028
+
+0.4250 
+ 0.0025
+
+0.2695 
+ 0.0002
+
+UCB
+
+Constant
+
+0.6592
+ 
+ 0.0018
+
+0.4227 
+ 0.0034
+
+0.2692 
+ 0.0008
+
+UCB
+
+Global
+
+0.6592
+ 
+ 0.0016
+
+0.4252
+ 
+ 0.0056
+
+0.2693 
+ 0.0007
+
+UCB
+
+Group
+
+0.6588 
+ 0.0012
+
+0.4239 
+ 0.0064
+
+0.2687 
+ 0.0014
+
+UCB
+
+Blend
+
+0.6591 
+ 0.0022
+
+0.4231 
+ 0.0110
+
+0.2696
+ 
+ 0.0000
+
+Thompson sampling
+
+Constant
+
+0.6588 
+ 0.0032
+
+0.4162 
+ 0.0118
+
+0.2617 
+ 0.0083
+
+Thompson sampling
+
+Global
+
+0.6582 
+ 0.0030
+
+0.4170 
+ 0.0127
+
+0.2645 
+ 0.0044
+
+Thompson sampling
+
+Group
+
+0.6582 
+ 0.0024
+
+0.4165 
+ 0.0047
+
+0.2655 
+ 0.0042
+
+Thompson sampling
+
+Blend
+
+0.6592
+ 
+ 0.0013
+
+0.4165 
+ 0.0111
+
+0.2592 
+ 0.0052
+
+Table 8: 
+Test recall of the 16 configurations of our method (frozen setting, 
+, all 360 retrievers, mean and standard deviation over five seeds). The highest value in each column is in bold.
+
+2WikiQA
+
+MuSiQue
+
+TriviaQA
+
+Method
+
+EM
+
+F1
+
+EM
+
+F1
+
+EM
+
+F1
+
+Top-1 portfolio router
+
+0.3434
+
+0.3973
+
+0.1179
+
+0.2035
+
+0.6747
+
+0.7472
+
+Our method, selected by development recall
+
+0.3426
+
+0.3997
+
+0.1229
+
+0.2053
+
+0.6794
+
+0.7521
+
+Our method, selected by test recall
+
+0.3593
+
+0.4162
+
+0.1237
+
+0.2082
+
+0.6794
+
+0.7521
+
+Table 9: 
+Answer quality for the top-1 portfolio router and for our method under two configuration-selection rules. Our method is evaluated with the configuration selected by development recall and, for diagnostic comparison, with the configuration selected by test recall (all 360, serve setting, 
+).
+
+Answer generation and hardware
+
+The answer model is RedHatAI/gemma-3-27b-it-quantized.w4a16, served with vLLM 0.10.0 (maximum length 8,192 tokens). The prompt is the answer prompt of Retriever Portfolios, and decoding is greedy (temperature 0, at most 128 new tokens).
+The answer generation ran on one A40 or A6000 GPU with 48 GB of memory, and the retrievals ran on RTX 4000 Ada GPUs. Our method runs on a CPU only, on the stored retrieval scores.
+
+B.2 
+Test-Set Recall and Test-Selected Answer Quality
+
+Table 
+8
+ and Table 
+9
+ provide diagnostic results about configuration choice. The main results in Section 
+4.2
+ select configurations by development recall. The appendix tables use the test set only for analysis, to show how recall and answer quality vary across configurations.
+
+Table 
+8
+ reports the test recall of the 16 configurations considered for our method. The bold values mark the highest test recall in this appendix table; they are shown only for reference and are not used to choose the main results. Across the 16 configurations, the test recall ranges from 0.6195 to 0.6592 (median 0.6582) on 2WikiQA, from 0.4162 to 0.4252 (median 0.4229) on MuSiQue and from 0.2592 to 0.2696 (median 0.2666) on TriviaQA. All configurations are above the top-1 portfolio router in recall, which reaches 0.6175, 0.3721 and 0.2447. The table also compares the four ways of setting the reference estimate 
+: constant, global, group and blend. The differences are generally small, especially for the non-greedy selection strategies, suggesting that the results are not driven by a single reference-sharing mode.
+
+Table 
+9
+ compares the development-selected configurations used in the main results with a diagnostic choice where the configuration is selected by test recall. The test-selected configurations are Thompson sampling with the blend mode on 2WikiQA and UCB with the global mode on MuSiQue. On TriviaQA, both rules choose the same configuration. On 2WikiQA, the test-selected configuration is significantly above the top-1 portfolio router (
+ for EM and 
+ for F1), while the development-selected configuration is not. The two configurations have the same mean test recall (0.6592), so similar recall can still lead to different answer quality. On MuSiQue, the two choices give similar answers, and the test-selected configuration is not significantly different from the top-1 portfolio router (
+ for EM and 
+ for F1).
+
