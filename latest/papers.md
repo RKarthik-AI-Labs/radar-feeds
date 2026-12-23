@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-23 (IST)
 
-Generated 2026-12-23 07:18 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 35 new topic matches · 10 other new cs.IR · 91 seen in earlier runs.
+Generated 2026-12-23 07:45 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 35 new topic matches · 10 other new cs.IR · 90 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (35), highest score first
@@ -230,7 +230,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 ### Detecting Social Bots Without Labeled Bot Accounts: Platform-Neutral, Language-Informed Behavioral Supervision
 - arXiv 2612.35937v1 · v1 2026-12-21 22:17 UTC · cs.CL, cs.CY
 - Authors: Keith Dinga
-- Topics: Crawl, Manipulation · score 7 · found via cs.CL
+- Topics: Crawl, Manipulation · score 7 · found via cs.CL, cs.CY
 - Link: https://arxiv.org/abs/2612.35937
 - Full text: not stored: license is by-nc-nd, which does not allow redistribution; read it on arXiv
 
@@ -292,6 +292,15 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 > Agentic robotics extends the capabilities of vision-language models (VLMs) from the digital realm to the physical world. However, directly relying on VLMs for physical execution often incurs high computational overhead and leads to open-loop control, which is particularly problematic in dexterous manipulation. We advocate for a two-level architecture for agentic dexterous manipulation, with a general-purpose VLM for semantic reasoning and an embodied foundation model for reactive physical control, and instantiate the latter as a Dexterous World-Language-Action (DexWLA) model. We design DexWLA around three core capabilities: (i) multi-granularity instruction following with diverse linguistic and visual prompts, (ii) heterogeneous data integration, from egocentric videos to teleoperated tactile recordings, and (iii) omni-world modeling with privileged information about physical dynamics across modalities. We also develop an agentic harness to connect DexWLA with the VLM through multimodal prompts and a critic, for real-time human-robot interaction and closed-loop recovery. As we scale egocentric video pre-training to 32k hours, DexWLA shows a more favorable scaling law on dexterous hand tasks than on parallel-jaw gripper tasks, with success rate gains 2.4x as large under matched downstream supervision. In simulation, DexWLA achieves state-of-the-art results on MoMaInf Kitchen10 with the 22-DoF Sharpa W01 hand, as well as Bench2Dex, DexJoCo, and RoboCasa-GR1. On the real-world Sharpa North platform, DexWLA runs at 25 Hz, achieves 65% zero-shot success rate on 10 diverse tasks, and outperforms the strongest baselines by up to 35% on 6 contact-rich tasks after fine-tuning. Our agentic system reacts to user interruptions in 146.6 ms on average. In a puzzle game with external disturbances, it completes 92.1% of puzzles, whereas a Code as Policy baseline completes only 55.6%.
 
+### How Stable Are the Baselines? A Reproducibility and Generalization Audit of YOLO Detectors on SCB-Dataset3-S
+- arXiv 2612.35898v1 · v1 2026-12-21 21:47 UTC · cs.CY, cs.CV
+- Authors: Tryfon Sivenas
+- Topics: Clicks & measurement · score 6 · found via cs.CY
+- Link: https://arxiv.org/abs/2612.35898
+- arXiv comment: 13 pages, 2 figures, 8 tables. Code and results: https://github.com/tryfonsivenas/scb-yolo-audit
+
+> Automatic detection of student behaviour with YOLO-family detectors is an active strand of multimodal learning analytics, in which new models are usually reported to outperform a baseline by 2 to 5 points after a single training run. This study examines how reliable the baselines, and the behaviour counts derived from them, are on SCB-Dataset3-S. Six YOLO models were each trained with five seeds, on the split distributed with the dataset and on a recording-level split (60 runs). On the distributed split, a model varied by up to 1.75 mAP50 points across seeds, and the ranking of the nano models changed between seeds. Judging by file names, all validation images come from recordings that also appear in training. On separate recordings, mAP50 fell by 7.7 to 8.6 points in all six models. Of 25 published baselines, 23 were below our weakest run on the distributed split and 24 above our best run on the recording-level split. Behaviour counts were unstable: two runs of the same model disagreed on the number of raised hands in about one third of the images, and the instability persisted at all four confidence thresholds examined. We propose a reporting protocol for classroom behaviour detection studies.
+
 ### Self-Persisting Prompt Injection and Suffix-Cache Staleness in Context Language Models
 - arXiv 2612.36131v1 · v1 2026-12-22 02:11 UTC · cs.AI, cs.CL, cs.CR
 - Authors: Georgios Politis, Evangelos Pappas
@@ -328,16 +337,8 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 > Intermediate representations offer a way to transfer the visual-semantic knowledge of pretrained vision-language models (VLMs) to robot manipulation by connecting task understanding with execution. We introduce HingeTrace, a hierarchical framework for articulated object manipulation that uses 3D part-keypoint trajectories as motion guidance. Focusing on hinged objects, the high-level predictor combines RGB observations, language instructions, initial keypoints, and point-cloud geometry to predict how the target part should move in 3D. These trajectories provide spatial guidance to a downstream execution policy. To extend motion prediction beyond visually simple simulation, we develop HingeForge, a Real-to-Sim pipeline that combines real scene photographs with controllable articulated assets, producing visually diverse observations and precise 3D motion labels without robot-action annotations. The predictor is jointly trained on simulation and these real-scene synthetic data. Experiments show that 3D trajectory supervision improves image-plane prediction accuracy over direct 2D prediction, while point-cloud input further improves 3D prediction in photographic scenes. HingeTrace also outperforms general-purpose VLM baselines in zero-shot tests with new backgrounds and asset appearances. In RLBench closed-loop manipulation, its predicted trajectories improve ACT success from 28.80% to 43.47%, demonstrating the value of learned 3D object-motion guidance for robot execution.
 
-### HAT-RAG: A Hierarchical Agentic Retrieval-Augmented Generation Framework for Reliable Industrial Knowledge Question Answering
-- arXiv 2612.37492v1 · v1 2026-12-22 17:08 UTC · cs.MA, cs.IR
-- Authors: Hanqi Su, Chenrui Fan, Jay Lee
-- Topics: Citation & source selection, RAG (generic) · score 6 · found via cs.IR
-- Link: https://arxiv.org/abs/2612.37492
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> In modern manufacturing and industrial environments, engineers frequently need to consult large collections of technical documents to resolve domain-specific problems. This process demands significant time and expertise, becoming a major bottleneck for operational efficiency and workforce training. While large language models (LLMs) offer a promising interface for knowledge access, they often underperform on specialized industrial queries, cannot access external and proprietary domain-specific knowledge, and are prone to hallucination. These limitations highlight the need for personalized industrial knowledge systems that can effectively organize heterogeneous technical documents and deliver reliable, evidence-grounded answers. To this end, we propose HAT-RAG, a hierarchical agentic retrieval-augmented generation (RAG) framework that transforms unstructured document collections into a queryable knowledge base for industrial question answering (QA). It coordinates four specialized LLM agents to progressively organize documents, interpret queries, retrieve relevant content through coarse-to-fine filtering, and synthesize verified answers via iterative reasoning with cross-document evidence accumulation. The framework requires no additional model training or fine-tuning, facilitating its adaptation to different industrial knowledge domains. To support quantitative assessment of system reliability, an LLM-driven benchmark generation pipeline is developed for automated quality assessment with human-in-the-loop refinement. Experimental results on two complementary benchmarks, IndustrialQA covering diverse industrial systems and BioPrintQA focusing on 3D bioprinting, demonstrate that HAT-RAG outperforms existing RAG baselines, achieving accuracies of 96.00% and 87.65% and precisions of 97.06% and 92.25%, respectively.
-
-## More new topic matches, lower score, title only (14)
+## More new topic matches, lower score, title only (15)
+- HAT-RAG: A Hierarchical Agentic Retrieval-Augmented Generation Framework for Reliable Industrial Knowledge Question Answering — https://arxiv.org/abs/2612.37492 (score 6; Citation & source selection, RAG (generic))
 - From Sessions to Tokens: Pathwise Credit Assignment for Long-Term User Engagement in Generative Recommendation — https://arxiv.org/abs/2612.35210 (score 4; Ads)
 - Scale-aware Identifiers for Generative Recommendation — https://arxiv.org/abs/2612.36146 (score 4; Brand/product recommendation)
 - lit-acquisition: An Open Multi-source Multilingual Biomedical Literature Acquisition System and Multi-Truth Coverage Study — https://arxiv.org/abs/2612.36477 (score 4; Citation & source selection)
@@ -365,7 +366,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Supernova: Scaling Vector Search Evaluation to 10 Billion Vectors — https://arxiv.org/abs/2612.37646
 - Personalized Flow Matching with Dual Preference Dynamics for Sequential Recommendation — https://arxiv.org/abs/2612.37739
 
-## Already listed on an earlier day, still inside the look-back window (91)
+## Already listed on an earlier day, still inside the look-back window (90)
 - FlyAudit: Joint Auditing of E-commerce Images with a Decoy-Aware Data Flywheel — https://arxiv.org/abs/2612.30512 (score 14)
 - ACTS: Controlling Evidence Acquisition Before Writing Questions for Search Agents — https://arxiv.org/abs/2612.30580 (score 14)
 - Ichnia: From General to Medical Deep Research — https://arxiv.org/abs/2612.34550 (score 14)
@@ -396,7 +397,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - The NewsLabs Leaderboard: Evaluating Language Models on the Work of Journalists — https://arxiv.org/abs/2612.30496 (score 7)
 - Sys0.5: Decoupling Action Generation from Physical Execution for Dexterous Manipulation — https://arxiv.org/abs/2612.19876 (score 6)
 - SwiftWAM: Rolling Multi-Horizon Latent World-Action Models from Scratch for Real-Time Manipulation — https://arxiv.org/abs/2612.29342 (score 6)
-- UniHand2Rob: Contact-Guided Cross-Morphology Latent Space for Unified Hand-to-Robot Dexterous Manipulation — https://arxiv.org/abs/2612.30212 (score 6)
 - Robot Design-and-Use Agent: Towards Autonomous Embodied Morphology-Control Co-Design for Modular Manipulators — https://arxiv.org/abs/2612.30328 (score 6)
 - Learning from Last-Mile Failures in Fine-Grained Robotic Manipulation — https://arxiv.org/abs/2612.30370 (score 6)
 - Learning to Resist Poisoned Memories: An Empirical Analysis — https://arxiv.org/abs/2612.30670 (score 6)
