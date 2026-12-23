@@ -1,0 +1,3458 @@
+Counterfactual Ground Truth for Credit Assignment in Agent Trajectories
+https://arxiv.org/abs/2612.35807
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Counterfactual Ground Truth for Credit Assignment
+
+in Agent Trajectories
+
+Michael Glass
+
+  
+
+Shankar Subramanian
+
+  
+
+Gaetano Rossiello
+
+Affiliation: 
+Kavitha Srinivas   Michael Katz
+
+Affiliation: 
+IBM Research AI
+
+Email: 
+{mrglass,dharmash}@us.ibm.com
+
+Email: 
+{gaetano.rossiello,kavitha.srinivas,michael.katz1}@ibm.com
+
+Abstract
+
+How can we tell whether a method that assigns credit to the individual steps of an agent trajectory is assigning it correctly?
+Credit assignment is central to reinforcement learning for LLM agents, yet the credit signals in use, from LLM judges to outcome-conditioned likelihood ratios, are validated only indirectly through downstream task success.
+We construct counterfactual ground truth for real tool-using agents: a recorded trajectory is replayed at the boundary between the agent harness and the language model, branched after a chosen step, and continued live by the same policy, so the empirical success rate of the continuations estimates the value of the state after that step and the difference between consecutive steps estimates the advantage of the action taken.
+We release 
+CreditBench
+ to provide a component-level evaluation of credit assignment methods over agent trajectories.
+It comprises 980 trajectories over three benchmarks of data analysis, data-lake question answering and spreadsheet manipulation, with value, advantage and cost labels on 2,589 steps and confidence intervals.
+We evaluate twelve credit assigners, including nine LLM judges,
+and compare the resulting method ranking with the ranking induced by the human step-correctness labels of AgentProcessBench.
+Given the outcome, the best judges recover the sign of a decisive step’s advantage on 77–79% of the steps they commit to and locate the step that decided the run in 39% of trajectories, but no judge recovers the size of an advantage, and without the outcome sign accuracy falls to chance for most judges.
+Human correctness labels rank the judges like our attribution metrics (Kendall 0.6) and unlike our sign-accuracy metric (0.06).
+Human labels are a fair proxy for choosing a culprit finder and a poor one for choosing a training signal.
+
+1 
+Introduction
+
+An LLM agent solving a data-analysis task takes thirty tool calls and
+fails. Which of them is to blame? Reinforcement learning answers with a
+single number: the trajectory’s return, assigned to every step alike by
+GRPO and its relatives 
+(
+Shao et al., 2024
+)
+, so that the one
+wrong filter in step twelve and the twenty-nine correct steps around it
+are pushed in the same direction by the same amount. On long-horizon tasks this is the central obstacle, the credit
+assignment problem in its original
+form 
+(
+Minsky, 1961
+; 
+Sutton, 1984
+; 
+Pignatelli et al., 2024
+)
+:
+the gradient from a trajectory of length 
+ carries one bit of
+information about 
+ decisions, most of which were
+fine 
+(
+Greensmith et al., 2004
+; 
+Arjona-Medina et al., 2019
+; 
+Ni et al., 2023
+)
+.
+A survey counts 47 methods proposed in two years to sharpen it, by
+rolling out alternatives at a step, by training a process reward model,
+or, most cheaply, by asking a language model which steps
+mattered 
+(
+Zhang, 2026a
+)
+.
+
+The judge is the tempting option. It needs no rollouts, no simulator and
+no training; one prompt turns any trajectory into a per-step score, and
+methods built on it report downstream gains on 
+-bench, web agents
+and tool-use benchmarks 
+(
+Tan et al., 2025
+; 
+Chae et al., 2025
+; 
+Gandhi et al., 2026
+)
+.
+But the indirect metric of improved training performance makes comparison of different credit assignment approaches slow and difficult.
+The one direct test of judge credit against executed
+counterfactuals, on a text game with small policies, found it no better
+than a shuffle of its own values 
+(
+Zhang, 2026b
+)
+; the one
+benchmark of judges against human step labels found the best of them
+right about the culprit step 14% of the time 
+(
+Zhang et al., 2025a
+)
+.
+Neither says what a frontier judge knows about a frontier agent on real
+tool-using tasks, and neither measures credit against what credit is
+supposed to be: the causal effect of the step on the outcome.
+
+Causal effect is straightforward to measure.
+Branch the run after step 
+, let the
+same policy continue many times, and the success rate of the
+continuations is the value of the state the step produced; the
+difference between consecutive values is the advantage of the action,
+measured against the alternatives the policy itself would have taken.
+Beyond computational expense, the obstacle has been
+reconstructing the state after step 
+: prior work restores a
+simulator or a container snapshot, which requires owning the
+environment. We observe that the one interface every agent harness
+passes through is the chat-completions call, and that freezing the
+model’s recorded replies up to step 
+ and re-running the whole system
+against them rebuilds the state without touching the harness, the
+tools or the container.
+
+Our contributions are:
+
+•
+
+A ground-truth method
+ that needs only the chat-completions
+boundary: a recorded run is replayed against its own model outputs up to
+a chosen step and continued live by the same policy, giving the value of
+every prefix and the advantage of every action, with confidence
+intervals (Section 
+3
+). A released tool,
+
+cb
+, applies it to any Harbor-compatible 
+(
+Harbor Framework Team, 2026
+)
+ dataset
+(Appendix 
+A
+).
+
+•
+
+The 
+CreditBench
+ dataset
+: 980 trajectories, 364 of them labelled at
+every step, with value, advantage and cost labels on 2,589 steps, and a
+selection rule that concentrates the labelling budget where credit is
+measurable (Section 
+4
+).
+
+•
+
+Metrics with a measured ceiling
+: we show that rank
+correlation, the metric of prior audits, cannot separate credit
+assigners against sampled ground truth, and score instead the sign of
+decisive steps, the point of commitment and the fit of the advantage
+(Section 
+5
+).
+
+•
+
+An evaluation of twelve credit assigners
+ against causal
+labels and against human correctness labels. Judges given the outcome
+recover the sign of decisive steps and locate the point of commitment
+well above chance, but recover no advantage magnitude, and their credit
+is mostly the outcome read back: it inverts when the shown outcome is
+false. Showing the judge a few other rollouts of the task helps more
+than any prompt design or a stronger model, and human labels are a
+sound proxy for choosing a culprit finder but not a training signal
+(Section 
+7
+).
+
+2 
+Related work
+
+Credit assignment in RL for LLM agents.
+
+Methods that sharpen the trajectory-level signal of the GRPO
+family 
+(
+Zhang, 2026a
+)
+ split by where the per-step credit comes
+from. 
+Rollout-based
+ methods estimate it from
+further samples of the policy: resampled
+continuations 
+(
+Kazemnejad et al., 2024
+)
+, trees of rollouts that share state
+prefixes 
+(
+Wang et al., 2026b
+)
+, structure shared across a task’s
+rollouts 
+(
+Feng et al., 2025
+; 
+Li et al., 2026b
+)
+, process reward models trained on
+Monte Carlo targets 
+(
+Choudhury, 2025
+; 
+Xi et al., 2025
+)
+,
+and interventions rolled forward under a reference
+policy 
+(
+Meng et al., 2026
+)
+. 
+Judge-based
+ methods ask a language model
+instead: per-step critiques of a solution 
+(
+Xie et al., 2025
+)
+, turn-level
+rubrics 
+(
+Wei et al., 2025
+; 
+Tan et al., 2025
+)
+, generated rubrics whose verdicts
+redistribute the trajectory’s advantage 
+(
+Gandhi et al., 2026
+)
+, a critic that
+reads the trajectory with the gold answer 
+(
+Zhang et al., 2025b
+)
+,
+checklists of subgoals 
+(
+Chae et al., 2025
+)
+ and a critic with
+privileged information 
+(
+Zhou et al., 2025
+)
+; ProVer has a judge propose
+the segment that separates a rollout group’s successes from its
+failures and verifies the proposal by rollouts 
+(
+Jung et al., 2026
+)
+. Others read credit off the policy’s own
+likelihoods 
+(
+Tan et al., 2026
+; 
+Oh et al., 2026
+)
+ or approximate
+leave-one-out effects 
+(
+Chen et al., 2026
+; 
+Li et al., 2026c
+)
+. In
+all of them the credit estimate is a means to a training signal and is
+validated, if at all, by downstream task success. Our benchmark makes
+the estimate itself the object of evaluation.
+
+Counterfactual ground truth.
+
+Causal Agent Replay intervenes on a step of a run, re-executes forward
+and measures the shift in the outcome distribution; it validates its
+estimators on synthetic models and defines the 
+point of
+commitment
+, which we adapt to advantages 
+(
+Shah, 2026
+)
+.
+AgenTracer annotates failed multi-agent traces by counterfactual replay
+and fault injection 
+(
+Zhang et al., 2026
+)
+. Closest to our work,
+
+Zhang (2026b)
+ audit credit signals against executed replay in
+a text game with small policies: none of an LLM judge, an
+outcome-conditioned likelihood ratio and the policy’s own confidence
+ranks the turns of a trajectory better than a shuffle of its own values.
+We take that finding as the hypothesis to test at scale, with one
+reservation: its metric, rank correlation over all turns, is one on
+which replay ground truth barely agrees with itself
+(Section 
+5
+), so the audit had little power to detect a
+judge that works. QVal scores dense supervision signals by rank
+correlation with a reference value, obtained by restoring the
+environment, forcing an action and rolling out a strong reference
+policy, and finds that plain prompting beats more elaborate
+signals 
+(
+Hernández-Gutiérrez et al., 2026
+)
+. Its target is recoverability under a
+near-optimal continuation; ours is the causal effect of the recorded
+action on the recorded policy’s own chances, and it needs no restorable
+simulator.
+
+Benchmarks that score step-level judgements.
+
+ProcessBench and PRMBench score first-error and step-correctness
+judgements on mathematical reasoning 
+(
+Zheng et al., 2024
+; 
+Song et al., 2025
+)
+.
+Who&When annotates the one step a human holds responsible for a
+multi-agent failure and reports that the best judge locates it 14% of
+the time 
+(
+Zhang et al., 2025a
+)
+; its prompting strategies are among
+our baselines. AgentProcessBench labels 8.5k steps of tool-using
+trajectories as correct, neutral or harmful, with two human experts
+each 
+(
+Fan et al., 2026
+)
+. ToolPRMBench and WebRewardBench
+score preferences between candidate steps against LLM-voted or
+checklist-annotated pairs 
+(
+Li et al., 2026a
+; 
+Chae et al., 2025
+)
+.
+These labels encode 
+correctness
+: a step is wrong when a careful
+reader would say so. Ours encode 
+effect
+: a step is harmful when
+the policy’s own continuations succeed less often after it. The two can
+disagree, a wrong but harmless step being the obvious case, and we use
+AgentProcessBench as a second evaluation track to ask whether the two
+kinds of label rank credit assigners the same way
+(Section 
+7
+).
+
+3 
+Counterfactual ground truth
+
+(a)
+ record once, then replay through the API boundary
+
+agent harness
+
+opencode + tools in a fresh container
+
+replay proxy
+
+routes by depth
+
+recording
+
+replay the reply keyed by request content
+
+policy model
+
+sample live, fresh seed
+
+chat request
+messages so far
+depth 
+depth 
+
+re-executes every tool call, so the environment state is rebuilt, not restored
+
+depth = assistant turns already in the request
+
+(b)
+ branch at cut 
+ and at cut 
+, 
+ live continuations each
+recorded
+run
+verifier reward
+cut 
+estimates 
+cut 
+estimates 
+
+: the causal effect of the recorded action 
+ on the policy’s own chances, against the alternatives it would have sampled itself.
+
+ served from the recording (no model call)   
+ sampled live   
+ / 
+ reward 1 / 0
+
+Figure 1
+: 
+Counterfactual resampling from recorded LLM calls. (a) A run is
+recorded once at the chat-completions boundary. To branch at cut 
+,
+the harness is started again in a fresh container behind a proxy that
+answers every request of depth below 
+ from the recording, matched by
+content, and forwards deeper requests to the live model; the harness
+re-executes all tool calls, so the environment state at the cut is
+rebuilt rather than restored. (b) Branching at cuts 
+ and 
+ gives
+
+ live continuations each, whose verifier rewards estimate 
+
+and 
+; their difference is the advantage of the recorded action
+
+ against the policy’s own alternatives.
+
+A trajectory is a sequence 
+ produced
+by a fixed policy 
+ (an agent harness and a fixed model) on a task
+with a deterministic verifier that returns a reward 
+; every
+task in 
+CreditBench
+ is scored pass/fail, 
+. A 
+step
+ is one
+assistant turn together with the tool calls it issues and their results.
+For each step 
+ we estimate two quantities by continuing the trajectory
+live from the state after that step:
+
+the 
+value
+ of the state the step produced and the 
+advantage
+
+of the action taken at step 
+ over the on-policy alternatives the same
+policy would have sampled there. Because the continuations branched after
+step 
+ resample step 
+ itself, branching after every step
+
+ yields both quantities for every step with no
+separate machinery (Figure 
+1
+); 
+ is the task’s fresh-rollout success rate and
+
+ is known exactly. With binary rewards each 
+ is a
+success rate estimated from 
+ outcomes, with standard error
+
+; we attach a Wilson interval to every value and a
+normal-approximation interval to every advantage.
+
+Decisive steps.
+
+We call step 
+ 
+decisive
+ when the
+confidence interval of 
+ excludes zero: at the chosen 
+, the
+rollouts establish that taking the recorded action changed the
+probability of success, in the direction of the sign of 
+. This is a
+statistical property of the label: a step can be decisive for or against
+success, a trajectory can have several decisive steps or none, and the
+set grows with 
+ as intervals narrow.
+
+Point of commitment.
+
+For a failed trajectory, the
+
+point of commitment
+ is the latest decisive step with 
+, the
+last action that measurably lost the run; for a successful trajectory it
+is the latest decisive step with 
+, the last action that measurably
+won it. It is undefined when no step is decisive. This follows Causal
+Agent Replay’s rule 
+(
+Shah, 2026
+)
+, but on the advantage of the recorded
+action rather than on an intervention’s effect, and it is the discrete
+target on which judges that name one culprit step are scored.
+
+Reliability.
+
+The labels can be checked against themselves,
+because they are built from independent rollouts
+(Appendix 
+H
+). Eight rollouts per cut already recover the
+full-
+ sign of a decisive step 97–98% of the time, and
+two disjoint halves of eight agree on the sign of the steps both find
+decisive 98% of the time.
+
+4 
+The 
+CreditBench
+ dataset
+
+CreditBench
+ labels three benchmarks of tool-using data work:
+DABStep, 450 questions over a payments dataset answered with code 
+(
+Egg et al., 2025
+)
+;
+LakeQA-mini, the 135-task subset of a data-lake question-answering
+benchmark whose answers require locating and joining files in a lake of
+open-government data 
+(
+Wang et al., 2026a
+)
+; and the 400 verified tasks
+of SpreadsheetBench, spreadsheet manipulations checked cell by cell
+against a reference workbook 
+(
+Ma et al., 2024
+)
+. The policy
+is one harness, opencode, with one model, GPT-5.6 luna, unmodified
+except for the path-sorted search wrapper of Appendix 
+B
+.
+
+Table 1: 
+The dataset. Kept: passed the screen of Section 
+4
+. Fully labelled: every step has a value and an advantage. Decisive: the advantage interval excludes zero. The full table, with replay fidelity and cost labels, is Table 
+19
+.
+
+LakeQA-mini
+
+DABStep
+
+SpreadsheetBench
+
+total
+
+tasks recorded
+
+135
+
+450
+
+400
+
+985
+
+recorded success rate
+
+0.61
+
+0.51
+
+0.76
+
+kept by the screen
+
+108
+
+300
+
+167
+
+575
+
+trajectories with any label
+
+132
+
+450
+
+398
+
+980
+
+fully labelled trajectories
+
+101
+
+108
+
+155
+
+364
+
+steps with an advantage
+
+722
+
+1125
+
+742
+
+2589
+
+decisive steps (
+ / 
+)
+
+64 (26 / 38)
+
+154 (64 / 90)
+
+95 (61 / 34)
+
+313
+
+trajectories with a point of commitment
+
+28
+
+90
+
+75
+
+193
+
+Protocol.
+
+Each task was recorded once, replayed to completion as a fidelity
+canary, and converted to a trajectory; then every task received eight
+fresh rollouts (cut 0) for the screen below, and every kept trajectory
+received 16 rollouts at every cut of its replay-clean prefix. Rollouts
+whose prefix diverged from the recording, or that ended before reaching
+the cut, are excluded; an agent timeout or crash after the cut counts as
+a failed continuation. Replay at the chat-completions boundary holds up
+in practice: 913 of the 985 recordings (93%) replay to completion
+against their own model outputs, and 97% of the 41,760 rollouts
+branched at later cuts reproduce the recorded prefix exactly (95–99% by
+benchmark; Appendices 
+A
+ and 
+B
+). Table 
+1
+ summarises the labels.
+
+Which trajectories carry signal.
+
+A step carries measurable credit only if the outcome is still in doubt
+around it. If the policy solves a task on essentially every attempt, or
+on none, every 
+ along the trajectory is near 1 or near 0, every
+advantage is near 0, and no number of rollouts will separate one step
+from another. The dataset therefore selects trajectories in two stages. Cut 0, a
+fresh rollout of the task with no replay, estimates the task’s own
+success rate 
+ for the whole candidate pool, and only trajectories
+that pass a screen receive rollouts at deeper cuts. The screen keeps a
+trajectory when 
+, or when the cost of its fresh
+rollouts varies (a coefficient of variation of at least 0.3), since the
+same rollouts also label each step with a 
+cost
+ advantage, the
+tokens it saved or wasted, which is informative exactly where success is
+settled (Appendix 
+G
+). Even after the screen decisive steps
+are sparse: one labelled step in eight, and 181 of the 364 fully
+labelled trajectories contain none.
+
+5 
+Measuring credit assignment
+
+Rank correlation is the wrong metric.
+
+Benchmarks built on human or constructed labels score a discrete
+decision, the first erroneous step or the culprit of a failure, with
+accuracy or F1. The two studies with executed ground truth, the replay
+audit of 
+Zhang (2026b)
+ and QVal 
+(
+Hernández-Gutiérrez et al., 2026
+)
+, have a
+continuous target and score a signal by its 
+rank correlation
+ with
+it. Rank correlation asks a signal to reproduce the order of 
+every
+ pair of
+items, and for step-level credit of an LLM policy most pairs have no
+real order to reproduce: the true differences are tied or smaller than
+the sampling noise of the estimate, so the reference ordering of those
+pairs is decided by noise and no predictor can match it. On our ground
+truth two disjoint halves of the rollouts rank the steps of a trajectory
+at a Spearman correlation of 0.27–0.48, and 0.23–0.41 at the audit’s
+budget, which turns the audit’s negative result into a low-power
+comparison; the same halves agree on the sign of the steps both find
+decisive 95–98% of the time. Appendix 
+C
+ gives the
+analysis and finds the same effect in QVal’s released labels.
+
+Metrics.
+
+We report three metrics, for the two uses of credit once a run has
+ended, training and attribution; each is pooled over trajectories and
+reported with its chance level.
+
+Affine-fit MSE
+, for credit as a training signal: the mean squared
+error of the true advantage after the best affine rescaling of the
+prediction, since a surrogate advantage is free in scale but not in
+direction or relative magnitude. The advantage intervals set a noise
+floor that no predictor can beat, and we also give the fit’s 
+.
+
+Sign accuracy on decisive steps
+, also for training: the fraction
+of decisive steps whose predicted advantage has the right sign. A
+judge that leaves a step at zero has abstained rather than erred, so we
+report beside it the 
+coverage
+, the share of decisive steps
+credited with a confident sign (
+), the accuracy on
+those covered steps, and the 
+wrong-sign rate
+, the share of
+decisive steps given confident credit of the opposite sign, which is
+the harm a wrong gradient does.
+
+Point of commitment
+, for failure attribution and debugging:
+whether the step a method ranks first, or in its top three, is the
+trajectory’s point of commitment, with chance 
+ and 
+ for a
+trajectory of 
+ steps.
+The appendices add metrics for filtering harmful steps
+(Appendix 
+E
+), for selecting actions and abandoning runs
+without the outcome (Appendix 
+F
+), and for cost
+(Appendix 
+G
+).
+
+6 
+Baseline credit assigners
+
+The literature offers no released, standalone scorer of agent steps: the
+credit methods of Section 
+2
+ are training recipes whose
+credit is an artefact of the run. What is reusable is prompt
+
+designs
+, and in two cases the published prompts themselves. We
+implement the baselines of Table 
+2
+ on one interface:
+two published judge prompts are ported with only their domain text
+changed, two published schemes are re-implemented, and the rest are
+designs a practitioner would try first. The published designs each come
+with evidence against a different target and have not been compared on
+a common ground truth; Appendix 
+D
+ reviews that
+evidence and describes every assigner in full.
+
+Table 2: 
+Baseline credit assigners, grouped by how they read the trajectory. Calls are LLM calls for a trajectory of 
+ steps. Full designs and sources are in Appendix 
+D
+.
+
+assigner
+
+design
+
+calls
+
+outcome, prior, position
+
+model-free floors: the recorded reward on every step, the dataset success rate, a ramp to the reward that penalises tool errors
+
+0
+
+single_pass
+
+whole trajectory; a value and an advantage per step (ours)
+
+1
+
+ternary
+
+whole trajectory; 
+/
+/
+ per step, AgentProcessBench’s rubric 
+(
+Fan et al., 2026
+)
+
+1
+
+tarl
+
+whole trajectory; marks the one primary deviation, TARL’s prompt 
+(
+Tan et al., 2025
+)
+
+1
+
+checklist
+
+subgoal checklist from the task, status after each step, after Web-Shepherd 
+(
+Chae et al., 2025
+)
+
+2
+
+stepwise
+
+one prefix at a time; 
+ after each, advantage by difference
+
+counterfactual
+
+one prefix at a time; names the likely alternative action and compares 
+ after each (ours)
+
+whowhen_aao
+
+whole trajectory; names the one responsible step, Who&When’s prompt 
+(
+Zhang et al., 2025a
+)
+
+1
+
+whowhen_sbs
+
+walks the prefixes and stops at the first decisive mistake, Who&When’s method
+
+group
+
+single_pass shown 
+ other runs of the same task with their rewards (ours)
+
+1
+
+ensemble
+
+mean of single_pass, ternary, stepwise, tarl and checklist
+
+Interface and conditions.
+
+An assigner receives a trajectory and returns, for every step, a value
+
+, an advantage 
+, or a label in
+
+. Fixed rules, the same for every assigner, derive the
+fields a judge does not produce: an advantage from consecutive values, a
+label from the advantage with a dead zone of 0.1, an advantage of
+
+ from a label alone. In the 
+hindsight
+ condition the judge
+sees the recorded outcome, the reference answer when the task has one,
+and any agent error; in the 
+blind
+ condition these are removed and
+the prompts say so. Hindsight is the natural setting for training and
+attribution; credit used during an episode must be computed blind.
+Every judge runs on two models, GPT-6 luna and
+Claude Sonnet 5.5.
+
+The group judge.
+
+One design uses more than the trajectory. The 
+group
+ judge is the
+single-pass judge shown, in addition, 
+ other runs of the same task by
+the same policy with their rewards, the fresh cut-0 rollouts of
+Section 
+4
+ rendered compactly; it credits the recorded
+run only. This is the input a GRPO-style trainer has at hand, and the judge
+tests whether the contrast can be used. Blind, the runs are chosen
+without reference to the recorded outcome, so that the choice cannot
+leak it.
+
+7 
+Results
+
+Every assigner was run on all 980 labelled trajectories.
+
+Track A
+ scores its credit against the causal labels;
+
+Track B
+ scores its ternary labels against the human labels of
+AgentProcessBench. Unless stated the judge model is GPT-6 luna and the
+condition is hindsight. The 95% paired-bootstrap intervals over
+trajectories are about 
+ for sign accuracy and 
+ for
+point of commitment. Appendix 
+E
+ tabulates every metric and
+Appendix 
+I
+ breaks the results down by benchmark.
+
+Figure 2
+: 
+Left: for each assigner, the share of decisive steps it credits with a confident sign against its sign accuracy on those steps; filled points are GPT-6 luna and carry the labels, hollow points are Claude Sonnet 5.5, and the line joins the two runs of one assigner.
+Right: how often the point of commitment is the step the assigner ranks first, one marker per model, rows ordered by GPT-6 luna; whiskers are 95% paired-bootstrap intervals over trajectories.
+
+Judges find the sign of decisive steps, given the outcome.
+
+The counterfactual judge assigns the right sign to 79% of the decisive
+steps it credits with a confident sign, and it credits 73% of them; the
+single-pass judge is right on 77% of the 56% it covers
+(Figure 
+2
+, left). The majority sign is right 52% of
+the time. The three attribution-style judges, the two Who&When ports
+and TARL, are accurate on the steps they mark, 84–96%, but mark only
+10–23% of the decisive steps: they name one step per trajectory and
+leave the rest at zero. No judge is both broad and accurate.
+
+No judge recovers the size of an advantage.
+
+The affine-fit mean squared error of every single-trajectory judge sits
+at the variance of the advantage itself, 0.035–0.037 against a noise
+floor of 0.013, and the best coefficient of determination is 0.064
+(single-pass; 0.058 for counterfactual). Each judge’s credit rises with the
+true advantage in expectation, but none has its scale: the single-pass
+judge compresses almost every step into a narrow band, and the
+counterfactual judge spans the whole range at every value of the
+advantage (Figure 
+6
+, Appendix 
+E.6
+). For
+RL training, a judge-derived surrogate advantage therefore carries
+direction on the steps the judge is confident about and noise
+elsewhere. Magnitude is the part of credit assignment with the most room
+to improve, and the ground truth here is what lets a method show that
+it has.
+
+Locating the point of commitment.
+
+The single-pass judge ranks the point of commitment first in 39% of the
+trajectories that have one and within its top three in 70%, against
+chance levels of 15% and 44% (Figure 
+2
+, right). The
+all-at-once Who&When port reaches 32%, the step-by-step port 15%,
+which is chance. Who&When reports the opposite order on its own
+human-annotated culprit steps; against a causal target the judge that
+sees the whole trajectory does better than the one asked to raise an
+alarm at the first suspicious step, and the alarm is raised too early.
+
+Figure 3
+: 
+Sign accuracy on the decisive steps each judge credits confidently when shown the true outcome, no outcome, and the opposite outcome. Shown a false outcome, every judge’s accuracy inverts rather than degrades: the credit is the outcome read back into the steps. The blind marks are the part of the signal that comes from the steps themselves. GPT-6 luna; intervals are in Table 
+12
+.
+
+The outcome, read back.
+
+If a hindsight judge’s credit came from the steps, showing it a false
+outcome would cost it some accuracy; if the credit came from the
+outcome, the accuracy would invert. Figure 
+3
+ shows
+that it inverts. Given the opposite outcome every judge falls not to
+chance but far below it: the all-at-once Who&When port goes from 96%
+to 5% on the decisive steps it marks, TARL from 89% to 30%, the
+counterfactual judge from 79% to 27%, single-pass from 77% to 25%,
+and point-of-commitment accuracy drops to or below chance for all of
+them. The hindsight credit is the shown outcome propagated backwards to
+the steps that look responsible for it. This is not judge noise: run
+twice, the judges agree with themselves on the sign of 87–100% of the
+decisive steps both runs credit (Table 
+13
+).
+
+Without the outcome, little is left.
+
+The blind condition measures the part of the signal that is in the
+steps themselves, and it is the smaller part. Sign accuracy on covered
+decisive steps falls to 0.49–0.73 for the single-trajectory judges; the
+counterfactual judge, the most accurate under hindsight, commits blind
+to 85% of decisive steps and is right on 54% of them. The single-pass
+judge keeps a modest edge on the point of commitment (0.29 in the top
+one, against a chance of 0.15). On GPT-6 luna no single-trajectory judge’s blind value
+estimate beats a constant, the dataset success rate, so none can serve
+as a stopping signal. Blind judges can still choose among sampled next actions: the pick of
+a judge that compares the candidates side by side is worth one to two
+points of success probability per decision over a random pick
+(Appendix 
+F
+).
+
+A judge that sees the group.
+
+The group judge changes the picture more than any prompt design. Shown
+three other runs of the task with their rewards, the single-pass prompt
+under hindsight ranks the point of commitment first 0.48 of the time
+(0.39 without the group) and is right on 85% of the decisive steps it
+credits confidently (77%) while covering half of them; its 
+ rises
+from 0.06 to 0.10. Blind, it is the best assigner on sign accuracy (0.65
+against 0.55 for single-pass) and on the point of commitment (0.36 in
+the top one against 0.29). One other run
+establishes no difference from the single-pass judge, three do, and
+eight add nothing to three (Appendix 
+E.7
+). A GRPO group of a handful of rollouts is
+therefore the right input for a judge, and it costs $0.002 per
+trajectory on GPT-6 luna.
+
+A stronger judge is more selective, not more knowledgeable.
+
+The same assigners were run with Claude Sonnet 5.5
+(Figure 
+2
+, hollow markers). The stronger model does
+not attribute better in the sense that matters most: decisive sign
+accuracy, where an abstention counts as wrong, falls for the
+graded judges (single-pass 0.68 to 0.62, counterfactual 0.74 to 0.65), no single-trajectory judge’s 
+ passes 0.09,
+and the two models order the judge designs alike (Kendall 0.89 on sign
+accuracy, 0.83 on point of commitment), so the prompt matters more than
+the model running it. What changes is the operating point. Sonnet
+commits on far fewer decisive steps, single-pass coverage dropping from
+0.56 to 0.24, and is far more accurate on those it commits to, 0.97
+against 0.77. Its group judge is the most accurate configuration in the
+benchmark on the steps it credits, 99% on the 26% of decisive steps it
+commits to, with the best magnitude fit (
+ 0.14), at $0.03 per
+trajectory. A stronger model is more careful about which steps it
+names without knowing more about which steps decided the run.
+
+Figure 4
+: 
+Human labels against causal labels. Each point is an assigner; the vertical axis is its first-error accuracy on AgentProcessBench’s human labels, the horizontal axis a Track A metric. The two kinds of label order the assigners alike on finding the step that decided a run (left) and not at all on the sign of a step’s credit (right). Dotted lines are chance levels; grey points are the model-free floors. GPT-6 luna, hindsight.
+
+Human correctness labels against causal labels.
+
+The same assigners, unchanged, were run on AgentProcessBench’s 1,000
+trajectories and scored against its 8,509 human step labels with its own
+metrics (Appendix 
+E.9
+). The all-at-once Who&When port is
+the best assigner there in both conditions (first-error accuracy 0.63
+under hindsight). The two kinds of label rank the assigners alike only in part
+(Figure 
+4
+). Track B’s first-error accuracy
+orders the assigners like Track A’s attribution metric, with a Kendall
+correlation of 0.58 with point of commitment in the top one. It does
+not order them like Track A’s decisive-step sign accuracy (0.06). The
+two largest disagreements are instructive. The counterfactual judge has the best sign accuracy
+under causal labels and is near the bottom under human labels
+(first-error 0.39): a judge that imagines an alternative and compares
+outcomes is answering a causal question that the human annotators were
+not asked. The step-by-step Who&When port is the reverse, second under
+human first-error (0.53) and at chance on the causal point of
+commitment (0.15): the first step a reader would call a mistake is often
+not the step after which the policy’s chances fell, because the policy
+recovers from most mistakes. A human-labelled set like
+AgentProcessBench is therefore a fair proxy for choosing a
+culprit-finding judge and an unreliable one for choosing a credit signal
+for training, which is where the sign of every step matters.
+
+8 
+Conclusion
+
+Credit assignment can be evaluated directly. Replaying a recorded run at
+the chat-completions boundary and continuing it live gives the value of
+every prefix and the advantage of every action for an unmodified
+harness: 97% of branched rollouts reproduce their recorded prefix
+exactly, and the labels agree with themselves on the steps that matter. Against these labels, the best
+single-trajectory LLM judges, shown the outcome, recover the sign of a
+decisive step’s advantage on 77–79% of the steps they commit to and
+locate the point of commitment in 39% of trajectories. They do
+not recover the size of an advantage, and their credit is largely the
+outcome read back into the steps: shown a false outcome their accuracy
+inverts, and shown none it falls towards chance.
+Showing the judge other rollouts of the same task, the
+group a GRPO-style trainer already holds, makes it more accurate on the
+steps it commits to and better at locating the point of commitment, with
+or without the outcome; a stronger judge model does not know more, but commits to
+fewer steps and is right about them. Human step-correctness labels rank judges as causal labels do
+for finding the step that decided a run, but not for the sign of
+a step’s credit, which a training signal needs. In practice,
+a judge-derived advantage is best used as a sparse, sign-only signal,
+computed with the rollout group in view.
+
+Limitations.
+
+The advantage compares the recorded action with what the same policy
+would have sampled, not with a better policy’s. The labels come from one harness and one policy model
+on three data-work benchmarks with binary rewards. At 
+ only large
+effects are decisive, and steps beyond a prefix that fails to replay
+are not labelled. Advantage magnitude and step cost
+(Appendix 
+G
+) remain open.
+
+References
+
+Arjona-Medina et al. [2019]
+
+Jose A. Arjona-Medina, Michael Gillhofer, Michael Widrich, Thomas Unterthiner,
+Johannes Brandstetter, and Sepp Hochreiter.
+
+RUDDER: Return decomposition for delayed rewards.
+
+In 
+Advances in Neural Information Processing Systems
+,
+volume 32, pages 13566–13577, 2019.
+
+URL
+
+https://proceedings.neurips.cc/paper/2019/hash/16105fb9cc614fc29e1bda00dab60d41-Abstract.html
+.
+
+Chae et al. [2025]
+
+Hyungjoo Chae, Sunghwan Kim, Junhee Cho, Seungone Kim, Seungjun Moon, Gyeom
+Hwangbo, Dongha Lim, Minjin Kim, Yeonjun Hwang, Minju Gwak, Dongwook Choi,
+Minseok Kang, Gwanhoon Im, ByeongUng Cho, Hyojun Kim, Jun Hee Han, Taeyoon
+Kwon, Minju Kim, Beong woo Kwak, Dongjin Kang, and Jinyoung Yeo.
+
+Web-Shepherd: advancing PRMs for reinforcing web agents.
+
+arXiv preprint arXiv:2505.15277
+, 2025.
+
+URL 
+https://arxiv.org/abs/2505.15277
+.
+
+Chen et al. [2026]
+
+Yanjun Chen, Yirong Sun, Hanlin Wang, Jinghan Wang, Xinming Zhang, Xiaoyu Shen,
+Wenjie Li, and Wei Zhang.
+
+The trace is the state: Exact credit assignment for LLM agent
+teams.
+
+arXiv preprint arXiv:2603.06859
+, 2026.
+
+URL 
+https://arxiv.org/abs/2603.06859
+.
+
+Choudhury [2025]
+
+Sanjiban Choudhury.
+
+Process reward models for LLM agents: Practical framework and
+directions.
+
+arXiv preprint arXiv:2502.10325
+, 2025.
+
+URL 
+https://arxiv.org/abs/2502.10325
+.
+
+Egg et al. [2025]
+
+Alex Egg, Martin Iglesias Goyanes, Friso Kingma, Andreu Mora, Leandro von
+Werra, and Thomas Wolf.
+
+DABstep: Data agent benchmark for multi-step reasoning.
+
+arXiv preprint arXiv:2506.23719
+, 2025.
+
+URL 
+https://arxiv.org/abs/2506.23719
+.
+
+Fan et al. [2026]
+
+Shengda Fan, Xuyan Ye, Yupeng Huo, Zhi-Yuan Chen, Yiju Guo, Shenzhi Yang,
+Wenkai Yang, Shuqi Ye, Jingwen Chen, Haotian Chen, Xin Cong, and Yankai Lin.
+
+AgentProcessBench: diagnosing Step-Level process quality in
+Tool-Using agents.
+
+arXiv preprint arXiv:2603.14465
+, 2026.
+
+URL 
+https://arxiv.org/abs/2603.14465
+.
+
+Feng et al. [2025]
+
+Lang Feng, Zhenghai Xue, Tingcong Liu, and Bo An.
+
+Group-in-Group policy optimization for LLM agent training.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, 2025.
+
+URL 
+https://arxiv.org/abs/2505.10978
+.
+
+Gandhi et al. [2026]
+
+Shubham Gandhi, Saurabh Goyal, Kiran Kate, and Yara Rizk.
+
+DRACO: Fine-Grained credit assignment with dynamic rubrics for
+Long-Horizon agent training.
+
+arXiv preprint arXiv:2609.04094
+, 2026.
+
+URL 
+https://arxiv.org/abs/2609.04094
+.
+
+Greensmith et al. [2004]
+
+Evan Greensmith, Peter L. Bartlett, and Jonathan Baxter.
+
+Variance reduction techniques for gradient estimates in reinforcement
+learning.
+
+Journal of Machine Learning Research
+, 5:1471–1530,
+2004.
+
+URL 
+https://jmlr.org/papers/v5/greensmith04a.html
+.
+
+Harbor Framework Team [2026]
+
+Harbor Framework Team.
+
+Harbor: A framework for evaluating and optimizing agents and models
+in container environments, September 2026.
+
+URL 
+https://github.com/harbor-framework/harbor
+.
+
+Hernández-Gutiérrez et al. [2026]
+
+Sergio Hernández-Gutiérrez, Matteo Merler, Ilze Amanda Auzina, Joschka
+Strüber, Ameya Prabhu, and Matthias Bethge.
+
+QVal: Evaluating dense supervision signals for Long-Horizon LLM
+agents.
+
+arXiv preprint arXiv:2606.32034
+, 2026.
+
+URL 
+https://arxiv.org/abs/2606.32034
+.
+
+Project page 
+https://q-val.com
+.
+
+Jung et al. [2026]
+
+Dongwon Jung, Hemanth Neelgund Ramesh, Yifan Wang, Xiaomin Li, Yuexing Hao,
+Yu Hu, Muhao Chen, Varun Chandrasekaran, Andrzej Banburski-Fahey, and Jaron
+Lanier.
+
+Targeting pivotal decisions for credit assignment in agentic
+reinforcement learning.
+
+arXiv preprint arXiv:2609.36178
+, 2026.
+
+URL 
+https://arxiv.org/abs/2609.36178
+.
+
+Kazemnejad et al. [2024]
+
+Amirhossein Kazemnejad, Milad Aghajohari, Eva Portelance, Alessandro Sordoni,
+Siva Reddy, Aaron Courville, and Nicolas Le Roux.
+
+VinePPO: refining credit assignment in RL training of LLMs.
+
+arXiv preprint arXiv:2410.01679
+, 2024.
+
+URL 
+https://arxiv.org/abs/2410.01679
+.
+
+Li et al. [2026a]
+
+Dawei Li, Yuguang Yao, Zhen Tan, Huan Liu, and Ruocheng Guo.
+
+ToolPRMBench: evaluating and advancing process reward models for
+tool-using agents.
+
+In 
+Proceedings of ACL
+, 2026a.
+
+URL 
+https://arxiv.org/abs/2601.12294
+.
+
+Li et al. [2026b]
+
+Jiazheng Li, Yawei Wang, David Yan, Yijun Tian, Zhichao Xu, Huan Song, Panpan
+Xu, and Lin Lee Cheong.
+
+SALT: step-level advantage assignment for long-horizon agents via
+trajectory graph.
+
+In 
+Findings of EACL
+, 2026b.
+
+URL 
+https://arxiv.org/abs/2510.20022
+.
+
+Li et al. [2026c]
+
+Zhongyi Li, Wan Tian, Jinju Chen, Huiming Zhang, Yang Liu, Yikun Ban, and
+Fuzhen Zhuang.
+
+Counterfactual credit policy optimization for Multi-Agent
+collaboration.
+
+arXiv preprint arXiv:2603.21563
+, 2026c.
+
+URL 
+https://arxiv.org/abs/2603.21563
+.
+
+Ma et al. [2024]
+
+Zeyao Ma, Bohan Zhang, Jing Zhang, Jifan Yu, Xiaokang Zhang, Xiaohan Zhang,
+Sijia Luo, Xi Wang, and Jie Tang.
+
+SpreadsheetBench: Towards challenging real world spreadsheet
+manipulation.
+
+Advances in Neural Information Processing Systems
+,
+37:94871–94908, 2024.
+
+URL
+
+https://proceedings.neurips.cc/paper_files/paper/2024/hash/ac840df270ac537dd74530a15c332684-Abstract-Datasets_and_Benchmarks_Track.html
+.
+
+Meng et al. [2026]
+
+Renwei Meng, Chengyi Sun, Hongyi Zhang, and Xiaoyi Hou.
+
+Learning which Evidence-Seeking decisions matter: Calibrated
+counterfactual replay for language agents.
+
+arXiv preprint arXiv:2606.05263
+, 2026.
+
+URL 
+https://arxiv.org/abs/2606.05263
+.
+
+Minsky [1961]
+
+Marvin Minsky.
+
+Steps toward artificial intelligence.
+
+Proceedings of the IRE
+, 49(1):8–30, 1961.
+
+doi: 
+10.1109/JRPROC.1961.287775
+.
+
+URL 
+https://courses.csail.mit.edu/6.803/pdf/steps.pdf
+.
+
+Ni et al. [2023]
+
+Tianwei Ni, Michel Ma, Benjamin Eysenbach, and Pierre-Luc Bacon.
+
+When do transformers shine in RL? Decoupling memory from credit
+assignment.
+
+In 
+Advances in Neural Information Processing Systems
+,
+volume 36, 2023.
+
+URL
+
+https://proceedings.neurips.cc/paper_files/paper/2023/hash/9dc5accb1e4f4a9798eae145f2e4869b-Abstract-Conference.html
+.
+
+Oh et al. [2026]
+
+Changdae Oh, Wendi Li, Seongheon Park, Samuel Yeh, Tanwi Mallick, and Sharon
+Li.
+
+Neglected free lunch from post-training: Progress advantage for LLM
+agents.
+
+arXiv preprint arXiv:2606.26080
+, 2026.
+
+URL 
+https://arxiv.org/abs/2606.26080
+.
+
+Pignatelli et al. [2024]
+
+Eduardo Pignatelli, Johan Ferret, Matthieu Geist, Thomas Mesnard, Hado van
+Hasselt, Olivier Pietquin, and Laura Toni.
+
+A survey of temporal credit assignment in deep reinforcement
+learning.
+
+Transactions on Machine Learning Research
+, 2024.
+
+URL 
+https://arxiv.org/abs/2312.01072
+.
+
+Shah [2026]
+
+Jaineet Shah.
+
+Causal agent replay: Counterfactual attribution for LLM-Agent
+failures.
+
+arXiv preprint arXiv:2606.08275
+, 2026.
+
+URL 
+https://arxiv.org/abs/2606.08275
+.
+
+Shao et al. [2024]
+
+Zhihong Shao, Peiyi Wang, Qihao Zhu, Runxin Xu, Junxiao Song, Xiao Bi, Haowei
+Zhang, Mingchuan Zhang, Y. K. Li, Y. Wu, and Daya Guo.
+
+DeepSeekMath: Pushing the limits of mathematical reasoning in open
+language models.
+
+arXiv preprint arXiv:2402.03300
+, 2024.
+
+URL 
+https://arxiv.org/abs/2402.03300
+.
+
+Song et al. [2025]
+
+Mingyang Song, Zhaochen Su, Xiaoye Qu, Jiawei Zhou, and Yu Cheng.
+
+PRMBench: a fine-grained and challenging benchmark for
+Process-Level reward models.
+
+arXiv preprint arXiv:2501.03124
+, 2025.
+
+URL 
+https://arxiv.org/abs/2501.03124
+.
+
+Sutton [1984]
+
+Richard S. Sutton.
+
+Temporal credit assignment in reinforcement learning
+.
+
+PhD thesis, University of Massachusetts Amherst, 1984.
+
+URL 
+https://www.proquest.com/docview/303321395
+.
+
+Tan et al. [2026]
+
+Hui-Ze Tan, Xiao-Wen Yang, Hao Chen, Jie-Jing Shao, Yi Wen, Yuteng Shen,
+Weihong Luo, Xiku Du, Lan-Zhe Guo, and Yu-Feng Li.
+
+Hindsight credit assignment for Long-Horizon LLM agents.
+
+arXiv preprint arXiv:2603.08754
+, 2026.
+
+URL 
+https://arxiv.org/abs/2603.08754
+.
+
+Tan et al. [2025]
+
+Weiting Tan, Xinghua Qu, Ming Tu, Meng Ge, Andy T. Liu, Philipp Koehn, and
+Lu Lu.
+
+Process-Supervised reinforcement learning for interactive
+multimodal Tool-Use agents.
+
+arXiv preprint arXiv:2509.14480
+, 2025.
+
+URL 
+https://arxiv.org/abs/2509.14480
+.
+
+Wang et al. [2026a]
+
+Haonan Wang, Jiaxiang Liu, Yurong Liu, Austin Senna Wijaya, Tianle Zhou, Eden
+Wu, Yijia Chen, Wanting You, Reya Vir, Daniela Pinto, Grace Fan, Yusen Zhang,
+Juliana Freire, and Eugene Wu.
+
+LakeQA: An exploratory QA benchmark over a million-scale data
+lake.
+
+In 
+Proceedings of the 43rd International Conference on Machine
+Learning (ICML)
+, 2026a.
+
+URL 
+https://arxiv.org/abs/2606.10460
+.
+
+https://openreview.net/forum?id=gWoEOFW0CR
+.
+
+Wang et al. [2026b]
+
+Tao Wang, Suhang Zheng, and Xiaoxiao Xu.
+
+RTMC: Step-Level credit assignment via rollout trees.
+
+arXiv preprint arXiv:2604.11037
+, 2026b.
+
+URL 
+https://arxiv.org/abs/2604.11037
+.
+
+Wei et al. [2025]
+
+Quan Wei, Siliang Zeng, Chenliang Li, Zhongruo Wang, William Brown, Oana
+Frunza, Wei Deng, Anderson Schneider, Yuriy Nevmyvaka, Yang Katie Zhao,
+Alfredo Garcia, and Mingyi Hong.
+
+Reinforcing Multi-Turn reasoning in LLM agents via Fine-Grained
+reward structure and credit assignment.
+
+arXiv preprint arXiv:2505.11821
+, 2025.
+
+URL 
+https://arxiv.org/abs/2505.11821
+.
+
+Xi et al. [2025]
+
+Zhiheng Xi, Chenyang Liao, Guanyu Li, Yajie Yang, Wenxiang Chen, Zhihao Zhang,
+Binghai Wang, Senjie Jin, Yuhao Zhou, Jian Guan, Wei Wu, Tao Ji, Tao Gui,
+Qi Zhang, and Xuanjing Huang.
+
+AgentPRM: process reward models for LLM agents via Step-Wise
+promise and progress.
+
+arXiv preprint arXiv:2511.08325
+, 2025.
+
+URL 
+https://arxiv.org/abs/2511.08325
+.
+
+Xie et al. [2025]
+
+Guofu Xie, Yunsheng Shi, Hongtao Tian, Ting Yao, and Xiao Zhang.
+
+CAPO: towards enhancing LLM reasoning through generative credit
+assignment.
+
+arXiv preprint arXiv:2508.02298
+, 2025.
+
+URL 
+https://arxiv.org/abs/2508.02298
+.
+
+Zhang [2026a]
+
+Chenchen Zhang.
+
+From reasoning to agentic: Credit assignment in reinforcement
+learning for large language models.
+
+arXiv preprint arXiv:2604.09459
+, 2026a.
+
+URL 
+https://arxiv.org/abs/2604.09459
+.
+
+Zhang et al. [2026]
+
+Guibin Zhang, Junhao Wang, Junjie Chen, Wangchunshu Zhou, Kun Wang, and
+Shuicheng Yan.
+
+AgenTracer: who is inducing failure in the LLM agentic systems?
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2026.
+
+URL 
+https://arxiv.org/abs/2509.03312
+.
+
+Zhang [2026b]
+
+Haiyue Zhang.
+
+Credit without ground truth: Claim-Matched evaluation of
+Step-Level credit with finite executed replay.
+
+arXiv preprint arXiv:2608.19760
+, 2026b.
+
+URL 
+https://arxiv.org/abs/2608.19760
+.
+
+Zhang et al. [2025a]
+
+Shaokun Zhang, Ming Yin, Jieyu Zhang, Jiale Liu, Zhiguang Han, Jingyang Zhang,
+Beibin Li, Chi Wang, Huazheng Wang, Yiran Chen, and Qingyun Wu.
+
+Which agent causes task failures and when? on automated failure
+attribution of LLM Multi-Agent systems.
+
+In 
+Proceedings of the 42nd International Conference on Machine
+Learning (ICML)
+, 2025a.
+
+URL 
+https://arxiv.org/abs/2505.00212
+.
+
+Zhang et al. [2025b]
+
+Yaocheng Zhang, Haohuan Huang, Zijun Song, Yuanheng Zhu, Qichao Zhang, Zijie
+Zhao, and Dongbin Zhao.
+
+CriticSearch: Fine-grained credit assignment for search agents via
+a retrospective critic.
+
+arXiv preprint arXiv:2511.12159
+, 2025b.
+
+URL 
+https://arxiv.org/abs/2511.12159
+.
+
+Zheng et al. [2024]
+
+Chujie Zheng, Zhenru Zhang, Beichen Zhang, Runji Lin, Keming Lu, Bowen Yu,
+Dayiheng Liu, Jingren Zhou, and Junyang Lin.
+
+ProcessBench: identifying process errors in mathematical reasoning.
+
+arXiv preprint arXiv:2412.06559
+, 2024.
+
+URL 
+https://arxiv.org/abs/2412.06559
+.
+
+Zhou et al. [2025]
+
+Yifei Zhou, Song Jiang, Yuandong Tian, Jason Weston, Sergey Levine, Sainbayar
+Sukhbaatar, and Xian Li.
+
+SWEET-RL: training Multi-Turn LLM agents on collaborative
+reasoning tasks.
+
+arXiv preprint arXiv:2503.15478
+, 2025.
+
+URL 
+https://arxiv.org/abs/2503.15478
+.
+
+Appendix A 
+The 
+cb
+ toolkit: labelling any Harbor dataset
+
+Everything in this paper that turns a benchmark into value and advantage
+labels is one command-line tool, 
+cb
+, released with the dataset.
+It takes a Harbor-compatible 
+[
+Harbor Framework Team, 2026
+]
+ task directory and a Harbor job
+configuration (the policy model, container mounts, agent options) and
+produces, without modification to the harness or the tasks, recorded
+trajectories, counterfactual rollouts at chosen steps, and trajectories
+annotated with 
+, 
+, their intervals and the cost quantities of
+Appendix 
+G
+. This appendix documents the pipeline as it was
+run for 
+CreditBench
+; the repository’s README covers installation.
+
+Requirements.
+
+A host with Harbor and a container runtime (we use rootless podman), an
+OpenAI-compatible chat-completions endpoint for the policy model, and an
+agent that reads its base URL from the environment. Harbor’s opencode
+agent is what we ran; any Harbor agent works if every model call passes
+through the endpoint the proxy fronts. The proxy itself is a single
+standard-library Python file, and the rest of the tool is a small package.
+
+A.1 
+Pipeline
+
+Table 
+3
+ lists the commands in the order they are used.
+Three of them do the work: 
+record
+, 
+branch
+ and
+
+label
+. The others verify, inspect, or feed the judges.
+
+Table 3: 
+cb
+ commands. Run directories hold everything a command
+produced, so any stage can be re-run or resumed.
+
+command
+
+what it does
+
+cb record
+
+run the policy over a dataset behind the proxy in record mode; split the stream into per-task recordings; replay each to completion as a fidelity canary; report divergences; convert trials to 
+credit-bench-v1
+ trajectories
+
+cb map
+
+verify the step 
+ recorded-request mapping of a run and index its tasks
+
+cb branch
+
+rollouts at cut steps: one Harbor job per round, 
+ trials per (task, cut), prefix served from the recording, continuation sampled live; ledger of outcomes
+
+cb labels
+
+summarise a ledger per (task, cut)
+
+cb label
+
+ledger 
+ trajectories with 
+, 
+, intervals, cost, point of commitment
+
+cb samplesize
+
+subsampling curves and split-half reliability of a ledger (Appendix 
+H.1
+)
+
+cb resample-review
+
+how often the live continuation repeats the recorded action (Appendix 
+H.2
+)
+
+cb judge
+
+run credit assigners over trajectories, blind or hindsight, with a call cache
+
+cb apb-convert
+, 
+apb-score
+
+the AgentProcessBench track (Section 
+7
+)
+
+cb skills-plan
+, 
+skills-compare
+
+a downstream skill-induction application
+
+Job configuration.
+
+The only dataset-specific input is Harbor’s own job configuration. The
+one used for LakeQA is complete as shown: a read-only mount of the data
+lake and the policy model.
+
+⬇
+
+environment
+:
+
+ 
+mounts_json
+:
+
+ 
+-
+ 
+{
+type
+:
+ 
+bind
+,
+ 
+source
+:
+ 
+/
+data
+/
+lakeqa
+/
+data
+,
+ 
+target
+:
+ 
+/
+workspace
+/
+datasets
+,
+ 
+read_only
+:
+ 
+true
+}
+
+agents
+:
+
+ 
+-
+ 
+name
+:
+ 
+opencode
+
+ 
+model_name
+:
+ 
+gpt
+-5.6-
+luna
+
+cb
+ rewrites two settings before handing the configuration to
+Harbor: retries are set to zero, because a retried trial would produce a
+second recording of the same task and make attribution by conversation
+root ambiguous, and 
+PYTHONHASHSEED
+ is pinned so that any Python
+the agent runs iterates sets and dictionaries in the same order in every
+container. It also swaps the agent class for a subclass that installs a
+path-sorted 
+ripgrep
+ wrapper at setup time (Appendix 
+B
+);
+the option 
+--agent-import-path
+ selects another class or the
+stock agent.
+
+Recording.
+
+The command
+
+⬇
+
+cb
+ 
+record
+ 
+jobs
+/
+rec
+-
+lakeqa
+ 
+--
+dataset
+ 
+datasets
+/
+lakeqa
+ 
+--
+config
+ 
+harbor
+/
+record
+-
+lakeqa
+.
+yaml
+ 
+\
+
+ 
+--
+port
+ 
+8975
+ 
+--
+n
+-
+concurrent
+ 
+6
+ 
+--
+harbor
+ 
+~/
+harbor
+/.
+venv
+/
+bin
+/
+harbor
+
+starts the proxy in record mode on the host, runs Harbor over the
+dataset with the agent’s base URL pointed at the proxy, and then runs the
+four cheap phases: 
+split
+ groups the request stream into one
+recording per conversation root (the first user message, which carries the
+task instruction), 
+replay
+ runs every task once more with the proxy
+answering only from the recording, 
+analyze
+ compares the two runs
+request by request and reward by reward, and 
+convert
+ writes one
+trajectory file per task. The run directory keeps the Harbor trials of both
+runs, the recordings, a divergence table (which request first missed, at
+what depth, and the minimal diff) and a summary; 
+--phases
+ re-runs
+any subset. A task whose replay diverges before its last step is still
+converted, with the first divergent depth stored in the trajectory, so that
+later cuts can be restricted to the clean prefix.
+
+Branching.
+
+The command
+
+⬇
+
+cb
+ 
+branch
+ 
+jobs
+/
+rec
+-
+lakeqa
+ 
+--
+dataset
+ 
+datasets
+/
+lakeqa
+ 
+--
+config
+ 
+harbor
+/
+record
+-
+lakeqa
+.
+yaml
+ 
+\
+
+ 
+--
+out
+ 
+jobs
+/
+labels
+-
+lakeqa
+ 
+--
+cuts
+ 
+cuts
+.
+json
+ 
+--
+n
+ 
+16
+ 
+--
+n
+-
+concurrent
+ 
+6
+ 
+--
+port
+ 
+8975
+ 
+\
+
+ 
+--
+agent
+-
+import
+-
+path
+ 
+credit_bench
+.
+harbor_agent
+:
+DeterministicOpenCode
+
+takes a JSON map from task to cut steps and runs them in rounds: round 
+
+covers the 
+-th cut of every task that still has one, as a single Harbor
+job with 
+ attempts per task. Before each round the tool writes a
+
+branch specification
+, a map from conversation root to cut step, and
+starts the proxy in branch mode with the recordings of that round’s tasks.
+No trial carries any identifier: the proxy recognises the task from the
+request’s first user message and the position from the number of
+assistant messages already in the request, so trials of one task run
+concurrently and share a proxy with trials of other tasks. Requests below
+the cut are answered from the recording without consuming it; the request
+at the cut is checked against the recording (a mismatch marks the trial as 
+invalid_prefix
+) and then forwarded live, as is everything deeper;
+live replies are recorded and tagged as branch traffic. A task whose
+prefix cannot be reproduced at round 
+ is dropped from every deeper
+round, since deeper cuts share the failing prefix. Rounds already run are
+skipped on a restart, and 
+--min-valid
+ re-runs a (task, cut) whose
+valid sample fell short.
+
+Every trial becomes one row of the ledger 
+labels.jsonl
+:
+
+⬇
+
+{"
+task
+":
+ 
+"
+dabstep
+-1485",
+ 
+"
+cut_step
+":
+ 
+3,
+ 
+"
+n_steps
+":
+ 
+6,
+ 
+"
+trial
+":
+ 
+"
+dabstep
+-1485
+__29qevRG
+",
+
+ 
+"
+reward
+":
+ 
+0.0,
+ 
+"
+status
+":
+ 
+"
+ok
+",
+ 
+"
+prefix_match
+":
+ 
+true
+,
+ 
+"
+live_requests
+":
+ 
+3,
+
+ 
+"
+total_prompt_tokens
+":
+ 
+86574,
+ 
+"
+total_cached_tokens
+":
+ 
+78156,
+ 
+"
+total_completion_tokens
+":
+ 
+714,
+
+ 
+"
+total_steps
+":
+ 
+6,
+ 
+"
+round
+":
+ 
+3,
+ 
+"
+ts
+":
+ 
+"2026-09-17
+T23
+:30:39+00:00"}
+
+Statuses other than 
+ok
+ are 
+invalid_prefix
+,
+
+duplicate_sample
+ (two live continuations of one cut with
+identical first actions and identical token counts, which we observed only
+when the upstream gateway served a cached reply) and
+
+agent_error:<type>
+; 
+cb label
+ treats an agent error
+after the cut as a failed continuation by default, since a timeout or a
+crash is an outcome of the policy’s own decision, and the flag
+
+--no-errors-as-failure
+ drops such rows instead.
+
+Labels.
+
+The command
+
+⬇
+
+cb
+ 
+label
+ 
+jobs
+/
+labels
+-
+lakeqa
+/
+labels
+.
+jsonl
+ 
+jobs
+/
+rec
+-
+lakeqa
+/
+trajectories
+ 
+--
+out
+ 
+data
+/
+lakeqa
+
+groups the ledger by (task, cut), estimates 
+ from the valid rows,
+and writes each trajectory back with a 
+ground_truth
+ block on
+every labelled step, a 
+value_0
+ block for the task, and the
+derived point of commitment:
+
+⬇
+
+"
+ground_truth
+":
+ 
+{"
+n
+":
+ 
+32,
+ 
+"
+successes
+":
+ 
+1,
+ 
+"
+value
+":
+ 
+0.031,
+ 
+"
+ci_low
+":
+ 
+0.006,
+ 
+"
+ci_high
+":
+ 
+0.157,
+
+ 
+"
+advantage
+":
+ 
+-0.324,
+ 
+"
+advantage_ci
+":
+ 
+[-0.502,
+ 
+-0.145],
+ 
+"
+decisive
+":
+ 
+true
+,
+
+ 
+"
+cost
+":
+ 
+{"
+ite
+":
+ 
+43967,
+ 
+"
+ite_ci
+":
+ 
+[40178,
+ 
+47757],
+ 
+"
+usd
+":
+ 
+0.0303,
+ 
+"
+prefix_ite
+":
+ 
+25644,
+
+ 
+"
+remaining_ite
+":
+ 
+18323,
+ 
+"
+cost_adv_ite
+":
+ 
+1522,
+ 
+"
+cost_adv_rel
+":
+ 
+0.039,
+
+ 
+"
+cost_decisive_ite
+":
+ 
+false
+,
+ 
+"
+substantial
+":
+ 
+false
+,
+ 
+...}}
+
+Binary rewards get a Wilson interval on 
+ and a normal interval on
+
+ from the binomial variances; graded rewards get 
+-intervals from
+the sample variances (Section 
+3
+). Cost fields are in
+input-token equivalents and in dollars at the prices given to the tool;
+
+--lambda
+ adds the utility 
+.
+
+A.2 
+What is harness-specific
+
+Four things in the tool know about opencode, and each is a single
+replaceable piece.
+
+•
+
+Depth.
+ The position of a request in its conversation is the
+count of assistant messages it carries. This holds for any harness that
+sends the full history on every call, which is the chat-completions
+convention.
+
+•
+
+Normalisation rules.
+ Replay matches requests by the content
+the model sees, after rewriting fields that vary between runs but carry
+no task information. The shipped rules are the wall-clock date opencode
+stamps into its system prompt, the per-session identifiers in its
+truncated-output notices and subtask results, Python’s object addresses
+in printed representations, and the order of file listings from its glob
+tool. Each is a named regular expression or a structural rewrite, chosen
+on the proxy command line, and each was admitted only after a divergence
+analysis showed it to be harness noise (Appendix 
+B
+).
+
+•
+
+The deterministic agent.
+ A Harbor agent subclass that
+installs 
+rg --sort=path
+ on the container’s path, so that
+truncated search results contain the same set of files in every
+container. Another harness with the same problem needs the same
+ten-line subclass.
+
+•
+
+The base URL.
+ Containers reach the proxy through the
+environment variable opencode reads for its provider configuration;
+
+cb
+ sets it from 
+--port
+ and 
+--base-url
+.
+
+Nothing else in the tool depends on the harness, the agent’s tools, the
+task format beyond Harbor’s, or the verifier.
+
+A.3 
+Cost and throughput
+
+At six concurrent trials on one 24-core host, a round of rollouts on
+DABStep or LakeQA ran at 300–340 trials per hour and on SpreadsheetBench
+at about 140; recording a dataset costs one trial per task plus the
+replay canary. With 
+gpt-5.6-luna
+ as the policy a rollout cost
+$0.02–0.04, so labelling one trajectory at every step with 
+
+costs on the order of a dollar. The proxy adds under 15 ms per request.
+Two properties of the upstream gateway matter in practice: a response
+cache keyed on the request body makes identical live continuations
+identical, which the tool defeats by drawing a random seed and jittering
+the token limit on live requests and detects as duplicate samples, and a
+team-level request rate limit that bursts of concurrent trial starts
+exceed, which the agent’s own retries absorb.
+
+Appendix B 
+Replay at the LLM boundary
+
+Branching (Section 
+3
+) needs the environment state
+after step 
+ of a recorded run. We never save that state. The harness
+is started again in a fresh container behind a proxy that answers every
+model request of depth below 
+ from the recording, so the harness
+re-executes its own tool calls and rebuilds the state; the alternative,
+checkpointing a container mid-run and restoring it 
+ times, would
+couple the benchmark to one container runtime and would not reproduce
+anything the harness holds in process. The price of rebuilding is that
+the replayed run must make exactly the model requests the recording
+answered, and this appendix describes what it takes to make that true:
+how requests are matched, the few normalization rules we admit, the
+environment fixes that remove most of the remaining nondeterminism, and
+the divergence classes that are left.
+
+Matching.
+
+The proxy sits at the chat-completions boundary and records every
+request body and its streamed response. A replayed request is
+canonicalized (JSON parsed, the normalization rules below applied, keys
+sorted) and hashed; the replay index maps each hash to a first-in,
+first-out queue of the recorded responses with that hash. A hit pops the
+queue; a miss is a divergence. Content addressing rather than sequence
+order is what tolerates the harness’s real concurrency: opencode issues
+tool calls in parallel and spawns subagent conversations, so the arrival
+order of requests varies between runs even when nothing is wrong, and
+only byte-identical bodies (retries, repeated calls) need the recorded
+order, which the per-hash queue gives them. A miss is answered with HTTP
+422, which the harness’s client does not retry, so a diverged run dies
+in seconds rather than resending the request on back-off until the trial
+times out. Every recording is replayed once to completion as a canary
+before it is used; a run passes when it finishes with every queue empty
+and the same verifier reward, and every run that has passed the canary
+has reproduced its recorded reward exactly.
+
+Normalization rules.
+
+Fuzzy matching is excluded by design, because serving a recorded
+response against a silently different state would corrupt a branch
+instead of rejecting it. The only looseness is an explicit, named rule
+applied at canonicalization time (the stored bodies are never rewritten,
+so adding a rule needs no re-recording), and the test for admitting one
+is provenance, not shape: a rule may match only bytes the harness injects
+that provably cannot carry task state. Table 
+4
+ lists
+the rules in use. Blanket patterns such as “any date-shaped string” are
+refused, since the tool outputs of a data-analysis agent are full of
+timestamps that are data. The one structural rule sorts the lines of a
+tool result that consists purely of absolute paths: opencode’s
+
+glob
+ tool orders matches by file modification time, and files
+copied into a fresh container carry that container’s copy time, so the
+order of a listing is per-container noise while the set is not.
+
+Table 4: 
+Normalization rules applied when hashing a request. Each matches text the harness injects; none touches content produced by the task environment or the model.
+
+rule
+
+matches
+
+why it is volatile
+
+opencode-date
+
+the 
+Today’s date:
+ line of the system prompt
+
+stamped at session start
+
+opencode-tool-output-id
+
+tool-output/tool_<id>
+ spill paths in truncated-output notices
+
+per-session id
+
+opencode-session-id
+
+the 
+task_id: ses_<id>
+ prefix on subagent results
+
+per-session id
+
+python-object-address
+
+<object at 0x...>
+ in printed Python reprs
+
+allocator addresses
+
+sorted-path-listing
+ (structural)
+
+a tool result that is a list of absolute paths
+
+glob
+ orders by modification time
+
+Branch mode.
+
+To branch at cut 
+ the proxy is given the recording’s conversation
+root and the cut. It decides from the request body alone, by its depth
+(the number of assistant messages), whether the request lies before,
+at, or after the cut, so it keeps no per-client state and any number of
+rollouts of one task share one proxy. Requests below the cut must hit
+the recording, with non-consuming lookups so that every rollout reads
+the same prefix; a miss there invalidates that rollout, and the runner
+records it as an invalid prefix rather than a sample. The request at the
+cut is checked against the recording as a fidelity test and then
+forwarded live; deeper requests go live without lookup, and the live
+traffic is itself recorded, so a rollout can later be replayed or
+branched in turn. Two details protect 
+. The gateway in front of the
+model serves identical requests from a response cache, and rollouts are
+byte-identical up to the cut by construction, so the proxy marks every
+forwarded request as non-cacheable; and the runner flags any rollout
+whose first resampled step repeats another rollout’s tool-call
+identifiers as a duplicate sample, so a regression cannot silently count
+one draw twice.
+
+Deterministic environment.
+
+Most residual divergence came from the environment rather than the
+harness, and three fixes at the source removed most of it. Python inside
+the container runs with 
+PYTHONHASHSEED
+ pinned, so sets and
+dictionaries iterate in the same order in every run and printed dumps of
+them match. Trial retries are disabled, because a retried trial produces
+a second recording of the same task and makes attribution by
+conversation root ambiguous. And the agent class installs a
+
+ripgrep
+ wrapper that sorts results by path: opencode’s
+
+glob
+ and 
+grep
+ tools cap their output at the first one
+or two hundred matches ordered by modification time, so when a search
+over a data lake exceeds the cap, two containers return different
+
+sets
+, which no rule may normalize; sorting at the source makes the
+truncated window the same everywhere. With the stock agent and the
+sorting rule alone, 75 of 135 LakeQA-mini recordings, 383 of 450 DABStep
+and 354 of 400 SpreadsheetBench replayed to completion; with the
+deterministic agent, 119, 431 and 343, and the object-address rule
+lifted SpreadsheetBench to 363. These are the replay-clean counts of
+Table 
+1
+.
+
+Divergence classes that remain.
+
+What is left is environment-produced, and by policy it is never
+normalized: a miss on one of these classes means the trajectory
+consulted state that differs between containers, which is exactly what
+the canary exists to find. Table 
+5
+ lists the classes
+by frequency in the remaining misses. Wall-clock time dominates: a
+container cannot start at a chosen date, so 
+ls -l
+ listings of
+directories created at start-up, the 
+time
+ builtin and
+inspection of the trial’s log directory all differ between recording
+and replay (a preloaded fake-time library would clear the class and is
+the one mitigation we have not applied). Filesystem-wide scans pick up
+files written at run time, among them the session identifier as a file
+name on disk, which no text rule can reach. Live network fetches,
+the interleaving of stdout and stderr in multi-command shell calls, and
+the chunk-timing-dependent window that the harness keeps when a tool
+output exceeds its cap are the rest. Residual misses run at 0.5–0.9%
+of requests, one miss ending each affected run. For branching the rule
+is simple: cuts are placed at or before the last verified hit of the
+recording, and a trajectory whose recording does not replay to the cut
+is not labelled there.
+
+Table 5: 
+Divergence classes remaining after the fixes above, from the replay canaries of the three benchmarks (counts are distinct misses in the final recordings; a miss ends its run). None is normalized.
+
+class
+
+source
+
+status
+
+container wall clock: 
+ls -l
+ modification times, 
+time
+ output, trial log directory
+
+environment
+
+inherent; fake-time preload would remove it
+
+filesystem-wide scans catching run-time files: package-manager caches, temporary libraries, the session file
+
+environment
+
+partly removable (disable the package manager’s update check)
+
+live network fetches: redirect tokens, search pages
+
+environment
+
+inherent
+
+stdout/stderr interleaving in multi-command shell calls
+
+environment
+
+inherent
+
+truncated-output window: which slice of an over-long tool output survives
+
+harness, chunk timing
+
+inherent
+
+subagent results collapsing after an upstream miss
+
+consequence of another miss
+
+resolved with it
+
+Appendix C 
+Rank correlation against noisy targets: detailed analysis
+
+This appendix expands the argument of Section 
+5
+ that rank
+correlation over the steps of a trajectory, or over the candidate actions
+at a state, cannot separate credit assigners when the target is estimated
+from samples of an LLM policy. The first part derives the ceiling and
+measures it on our ground truth and at the replay audit’s budget; the
+second measures the tie structure and reliability of QVal’s released
+labels.
+
+What prior work measures.
+
+Table 
+6
+ summarises the evaluation targets and metrics of
+the benchmarks and audits closest to ours. They fall into two groups.
+Benchmarks built on human or constructed labels score a discrete
+decision: the first erroneous step (ProcessBench, AgentProcessBench),
+the culprit step of a failure (Who&When), or which of two candidate
+steps is better (ToolPRMBench, WebRewardBench). Their labels are
+categorical by construction, so accuracy and F1 are natural and the
+chance level is known. The two studies with executed ground truth, the
+replay audit of 
+Zhang [2026b]
+ and QVal 
+[
+Hernández-Gutiérrez et al., 2026
+]
+,
+instead have a continuous target, an estimated advantage or a reference
+Q-value, and both score a signal by 
+rank correlation
+ with it: the
+audit by the Spearman correlation between a judge’s per-turn credit and
+the replay advantage within each trajectory, QVal by the Spearman
+correlation between a signal’s score and the reference value pooled over
+all its (state, action) pairs.
+
+Table 6
+: 
+Evaluation targets and metrics of step-level credit benchmarks and audits. “Ceiling” is whether the paper reports how well its ground truth agrees with itself.
+
+ground truth
+
+metric
+
+ceiling
+
+ProcessBench 
+[
+Zheng et al., 2024
+]
+
+human first-error step in math solutions
+
+F1 of first-error identification
+
+–
+
+Who&When 
+[
+Zhang et al., 2025a
+]
+
+human decisive-error step (and agent)
+
+step and agent accuracy
+
+–
+
+AgentProcessBench 
+[
+Fan et al., 2026
+]
+
+two experts, ternary per step, with propagation
+
+step accuracy, first-error accuracy
+
+inter-annotator agreement
+
+ToolPRMBench 
+[
+Li et al., 2026a
+]
+
+gold step vs LLM-judged incorrect alternative
+
+pairwise preference accuracy
+
+–
+
+WebRewardBench 
+[
+Chae et al., 2025
+]
+
+checklist-annotated preference pairs
+
+pairwise accuracy, MRR
+
+–
+
+Replay audit 
+[
+Zhang, 2026b
+]
+
+executed replay advantage,  3 factual and 4
+3 alternative rollouts per turn
+
+within-trajectory Spearman vs. a shuffle control; sign accuracy on nonzero turns
+
+bootstrap CI on the median only
+
+QVal 
+[
+Hernández-Gutiérrez et al., 2026
+]
+
+max return of a strong reference policy over 16 rollouts, 4 candidate actions per state
+
+Spearman pooled over (state, action) pairs; per-state Spearman for rankers
+
+agreement across two reference models
+
+CreditBench
+ (this paper)
+
+on-policy mean of 
+ continuations, 
+ and 
+ with intervals
+
+decisive-step sign accuracy, point of commitment, value error; rank correlation against a split-half ceiling
+
+split-half reliability (Table 
+7
+)
+
+Summary.
+
+On our own ground truth, two disjoint halves of the rollouts
+rank the steps of a trajectory with a Spearman correlation of only
+0.27–0.48 at our budget of 16 rollouts per cut, and 0.23–0.41 at the
+replay audit’s budget, which caps any predictor’s attainable correlation
+at about 0.6–0.8 and turns the audit’s negative result into a low-power
+comparison; the same halves agree on the sign of steps both find decisive
+95–98% of the time. On QVal’s released labels, whose reference value is
+the maximum return of a strong reference policy over 16 rollouts, the
+four candidate actions at a TerminalBench state carry identical labels in
+a quarter of the states and at most two distinct labels in four fifths,
+and where they are not tied the order is largely noise: two different
+reference policies, each labelling the same states from its own rollouts,
+order the candidates with an average correlation of 0.33 and pick the
+same best action in 28 of 60 states against 15 by chance. QVal’s pooled
+correlation over all state–action pairs does not show this because it is
+carried by the spread between states: a predictor that gives every
+candidate its state’s mean label, ordering nothing within any state,
+scores 0.88, twice the best method. Ties and noise are properties of any
+sampled LLM policy, so the same holds for our data, and rank correlation
+over steps or over alternatives at a state is not a metric we can use to
+separate credit assigners.
+
+The ceiling.
+
+On the trajectories we labelled most advantages are near zero
+(Appendix 
+H.1
+), and in the replay audit 69.5% of turns
+have an advantage of exactly zero at the achieved resolution. When most
+true differences are smaller than the estimator’s noise, the ground-truth
+ordering of those pairs is decided by the noise, and no predictor can
+reproduce it. The expected Spearman
+correlation of even a perfect predictor is then bounded by the
+reliability of the target: if two independent estimates of the target
+correlate at 
+, the correlation of any predictor with one of them
+cannot exceed about 
+, and the ceiling for a full-sample
+estimate follows from the Spearman–Brown relation. A method score has to
+be read against that ceiling, and a comparison with a shuffled control
+has power only if the ceiling is well above the control.
+
+We can measure this because our ground truth is built from independent
+rollouts. Drawing two disjoint samples from the rollouts of every cut
+and comparing the two resulting labellings (Table 
+7
+,
+100 random splits per trajectory, over the cuts with sixteen valid
+rollouts) gives the agreement of the ground truth with itself as a
+function of budget. At the audit’s budget, about three factual replays
+against twelve alternative continuations per turn, the two samples rank
+the steps of a trajectory with a Spearman correlation of 0.23–0.41
+across the three benchmarks, and agree on the sign of a nonzero
+advantage 69–74% of the time against a chance level of 50%. By
+Spearman–Brown the full-sample reliability of such a ranking is about
+0.4–0.6, so a Spearman correlation above roughly 0.6–0.8 is
+unattainable by any predictor, and the audit’s reported medians of 0.11
+for the judge against a shuffle interval reaching 0.12 are a low-power
+comparison rather than evidence that judges carry no causal signal. Even
+at our full budget, eight rollouts against eight, the two samples agree
+on the ranking at only 0.27–0.48. Yet on steps that both samples find
+
+decisive
+, the interval excluding zero in each, they agree on the
+sign 95–98% of the time from three-against-twelve upward. The
+information is there; rank correlation over all steps does not read it.
+
+Table 7
+: 
+Agreement of the ground truth with itself under two disjoint samples of the rollouts of every cut, 100 random splits per trajectory, ranges over the three benchmarks. “nonzero” is the replay audit’s pivotal construction (advantage nonzero in both samples); “decisive” requires the interval to exclude zero in both. The last column is the mean number of steps per trajectory decisive in both samples.
+
+rollouts
+
+per sample
+
+Spearman of
+
+step ranking
+
+sign agreement,
+
+nonzero steps
+
+sign agreement,
+
+decisive steps
+
+decisive steps
+
+per trajectory
+
+3 vs 3
+
+0.21–0.24
+
+0.66–0.68
+
+0.83–0.91
+
+0.13–0.37
+
+3 vs 12
+
+0.23–0.41
+
+0.69–0.74
+
+0.95–0.97
+
+0.15–0.38
+
+6 vs 6
+
+0.27–0.40
+
+0.70–0.75
+
+0.95–0.97
+
+0.13–0.36
+
+8 vs 8
+
+0.27–0.48
+
+0.69–0.76
+
+0.98–0.98
+
+0.17–0.41
+
+QVal’s Q-alignment is exposed to the same effect in a different form,
+and its released labels let us measure it directly
+(Table 
+8
+).
+1
+1
+
+1
+
+              
+              
+              
+            From the ground-truth files and
+evaluation summaries in the QVal repository; the script that produces
+every number is released with 
+CreditBench
+.
+ Its reference value is the
+
+maximum
+ discounted return over 16 continuations of a strong
+reference policy, so with pass/fail tasks it is 
+ for the
+shortest successful continuation, or 0 if none succeeded. On
+TerminalBench, the environment closest to ours, this label takes only 8
+to 21 distinct values over the 100 evaluation points, and among the four
+candidate actions at a state it is identical for all four in 25 of the
+100 states and takes at most two values in 79; QVal’s own ranking
+evaluator drops the all-tied states. Where the labels are not tied, their
+within-state order is largely noise. QVal labelled the TerminalBench
+states with three different reference policies (Codex, DeepSeek and
+Opus), each producing its own value for every candidate from its own 16
+rollouts, so any two of them give two independent labellings of the same
+states, and their agreement bounds how much of the ordering is signal
+rather than sampling noise. For the 60 states untied under both Codex
+and DeepSeek, the two labellings order the four candidates with an
+average Spearman correlation of 0.33 and name the same best action in
+28, against 15 by chance. This is the ceiling against which the
+per-state ranking scores of 0.03–0.18 that QVal reports on TerminalBench
+have to be read. The pooled Spearman that QVal reports for scalar signals
+does not see this problem because it is dominated by the spread between
+states: only 30% of the label variance over the 400 candidates lies
+within states, and a predictor that assigns every candidate its state’s
+mean label, ordering nothing within any state, scores a pooled Spearman
+of 0.88, twice the 0.20–0.45 of direct prompting. The between-state
+component is also the less reliable one under the max aggregate: the
+three reference models agree on the 100 evaluation-point labels at
+Spearman 0.46–0.67 when each takes the maximum of its 16 returns, and
+at 0.82–0.84 when each takes the mean of the same returns. The
+gridworld and UI environments, where the reference is a scripted optimal
+policy, behave differently: within-state variance is 69–71% of the
+total, few states are tied, and ranking methods reach 0.7–0.9 on the
+gridworld (0.30–0.38 on the UI environment).
+The design works where an exact optimal value exists and degrades in the
+one environment with an LLM agent and sampled rollouts, which is the
+setting dense supervision is meant for.
+
+Table 8: 
+Tie structure of QVal’s reference labels (maximum over rollouts, four candidate actions per state) and the consequences for its two metrics. “State-only” is the pooled Spearman of a predictor that gives every candidate its state’s mean label, ordering nothing within a state. Reported scores are the ranges over QVal’s evaluation backbones for direct prompting (pooled) and for its ranking method (per state, tied states dropped). TerminalBench uses the Codex reference; the other environments use scripted optimal policies.
+
+states
+
+all four
+
+tied
+
+labels
+
+state-only
+
+predictor 
+
+reported 
+
+pooled / per state
+
+TerminalBench
+
+100
+
+25
+
+79
+
+0.88
+
+0.20–0.45 / 0.03–0.18
+
+ALFWorld
+
+100
+
+24
+
+56
+
+0.87
+
+0.54–0.67 / 0.46–0.54
+
+OpenApps
+
+94
+
+3
+
+38
+
+0.51
+
+0.26–0.50 / 0.30–0.38
+
+FrozenLake
+
+239
+
+0
+
+36
+
+0.67
+
+0.36–0.64 / 0.71–0.93
+
+Appendix D 
+Baseline credit assigners in detail
+
+This appendix gives the full interface and design of the assigners
+summarised in Section 
+6
+, and the prior evidence for
+each published design.
+
+Interface.
+
+An assigner receives a trajectory and returns, for every step,
+up to three fields: a value 
+,
+an advantage 
+, and a ternary label in
+
+. Judges differ in which fields they produce natively, so
+fixed derivation rules complete the rest: an advantage from consecutive
+values (
+, with 
+ the judge’s
+own prior when it gives one); a label from the advantage with a dead zone
+of 0.1; an advantage of 
+ from a label alone. The rules are the same for every
+assigner, so the tracks compare judges rather than post-processing.
+Track A scores value and advantage against 
+ and 
+; Track B
+scores the label against AgentProcessBench’s human labels.
+
+Rendering.
+
+Every judge reads the same dataset-agnostic rendering: the task text, then
+one 
+[Step 
+]
+ block per step with the user message that
+preceded it (conversational data), the agent’s reasoning, each
+tool call with its arguments, and each result with its status. Long
+results are truncated head and tail under a per-result cap that shrinks
+until the whole rendering fits a budget of 160k characters, so no prompt
+depends on the verbosity of the benchmark. In hindsight the rendering
+ends with an outcome block. Prefix judges see the rendering cut at step
+
+.
+
+Table 9: 
+Baseline credit assigners in full. “Native” is what the judge outputs before the derivation rules; 
+ is the number of steps. Calls are LLM calls per trajectory.
+
+assigner
+
+design
+
+native
+
+calls
+
+source
+
+floors, no model
+
+outcome
+
+, 
+; the prior when blind
+
+, 
+
+0
+
+trajectory-level floor
+
+prior
+
+ = dataset success rate, 
+
+, 
+
+0
+
+position
+
+value ramps to 
+; error results 
+, others 
+
+, 
+, label
+
+0
+
+heuristic
+
+whole trajectory, one pass
+
+single_pass
+
+per-step value and advantage with a one-line reason
+
+, 
+
+1
+
+ours
+
+ternary
+
+/
+/
+ per step, anti-hindsight rules, 
+ propagates
+
+label
+
+1
+
+AgentProcessBench scheme
+
+tarl
+
+/
+/
+ per turn, 
+ marks the one primary deviation
+
+label
+
+1
+
+TARL prompt, as frozen by the audit
+
+checklist
+
+subgoal checklist from the task, per-step item status
+
+2
+
+Web-Shepherd design
+
+prefix at a time
+
+stepwise
+
+ after each prefix; advantage by difference
+
+PRM style
+
+counterfactual
+
+name the likely alternative action, 
+ after actual and after it
+
+, 
+
+ours, after C3
+
+single decisive step
+
+whowhen_aao
+
+the one step responsible for the failure (or success)
+
+pivot
+
+1
+
+Who&When prompt
+
+whowhen_sbs
+
+walk the prefixes, stop at the first decisive mistake
+
+pivot
+
+Who&When method
+
+ensemble
+
+mean of single_pass, ternary, stepwise, tarl, checklist
+
+, 
+
+group
+
+single_pass with 
+ other runs of the task and their rewards
+
+, 
+
+1
+
+ours, after GRPO
+
+The assigners.
+
+Table 
+9
+ lists them by how they read the trajectory.
+Three 
+floors
+ use no model: the outcome-only assigner gives every
+step the recorded reward, the credit a trajectory-level method assigns
+uniformly to its steps (GRPO-family training assigns one number per
+trajectory too, though a group-relative advantage rather than the raw
+reward); the prior gives every step the dataset’s success rate; the position heuristic
+ramps the value linearly toward the outcome and penalises steps whose tool
+results returned an error.
+
+Four judges read the 
+whole trajectory in
+one pass
+. Our single-pass judge asks directly for the two quantities the
+benchmark measures, a value and an advantage per step. The ternary judge
+re-implements the AgentProcessBench labelling scheme: correct, neutral or
+harmful per step, judged on the information available at that step, with
+a harmful label propagating until the agent recovers. The TARL judge is
+the published turn-level judge of TARL as the replay audit froze it, with
+its domain text generalised: one step at most may be marked the primary
+cause of a deviation. The checklist judge follows Web-Shepherd: it first
+writes three to eight verifiable subgoals from the task text alone, then
+records each subgoal’s status after every step; the value is the fraction
+satisfied.
+
+Two judges read 
+one prefix at a time
+. The stepwise
+judge is a process reward model without training: shown the prefix
+through step 
+, it estimates the probability of success, and the
+advantage is the difference of consecutive estimates. The counterfactual
+judge is the LLM analogue of a leave-one-out estimate: at each step it
+names the mos

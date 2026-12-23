@@ -1,6 +1,6 @@
 # News candidates — 2026-12-23 (IST)
 
-Generated 2026-12-23 06:28 UTC. Showing 254 items first seen in the last 18 h or published in the last 30 h; 152 older items from the 3-day window are only in news.json.
+Generated 2026-12-23 06:41 UTC. Showing 254 items first seen in the last 18 h or published in the last 30 h; 152 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -27,7 +27,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-22 16:45 UTC] ChatGPT Ads advertiser growth surges 300x, but U.S. adoption stalls — Search Engine Land — https://searchengineland.com/chatgpt-ads-advertiser-growth-surges-300x-but-u-s-adoption-stalls-504849 · Ads · +2 other hits
 - [2026-12-22 16:01 UTC] Can You Turn Off Google AI Overviews? Ad Tests Explained — iTechify — https://itechify.com/2026/12/23/turn-off-google-ai-overviews-ads/ · Ads, GEO/AEO · +1 other hits
 - [2026-12-22 13:59 UTC] Germany's cookie ruling leaves advertisers one basis for tracking: consent — PPC Land — https://ppc.land/germanys-cookie-ruling-leaves-advertisers-one-basis-for-tracking-consent/ · Ads
-- [2026-12-22 12:31 UTC] WSJ: Google Is Testing New Ad Formats In AI Search Including AI-Answer Ads — Search Engine Roundtable — https://www.seroundtable.com/google-new-ad-formats-in-ai-search-42818.html · Ads, GEO/AEO, Clicks & measurement · +2 other hits
+- [2026-12-22 12:31 UTC] WSJ: Google Is Testing New Ad Formats In AI Search Including AI-Answer Ads — Search Engine Roundtable — https://www.seroundtable.com/google-new-ad-formats-in-ai-search-42818.html · Ads, GEO/AEO, Clicks & measurement · +1 other hits
 - [2026-12-22 12:26 UTC] Google Tests Ads Inside AI Overviews as Search Growth Slows — AI Weekly — https://aiweekly.co/alerts/google-tests-ads-inside-ai-overviews-as-search-growth-slows · Ads, GEO/AEO · +3 other hits
 - [2026-12-22 12:00 UTC] Google's AI Answers Are Eating Into Its Biggest Money Maker: Why Search Ads Are Under Pressure — Gizbot — https://www.gizbot.com/artificial-intelligence/google-ai-answers-squeezing-search-ad-business-ai-mode-ads-explained-130591.html · Ads, GEO/AEO
 - [2026-12-22 11:42 UTC] Alphabet AI Mode: Is Google Search Advertising Under Pressure? — Kalkine India — (Google News link; search the headline) · Ads, GEO/AEO · +1 other hits
@@ -39,11 +39,12 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-22 00:00 UTC] Google Ads Inside AI Overviews: WSJ Report vs Google Docs — explainx.ai — (Google News link; search the headline) · Ads, GEO/AEO · +2 other hits
 - [2026-12-21 18:09 UTC] Google’s AI search ads face profitability questions as revenue growth slows — Crypto Briefing — https://cryptobriefing.com/google-ai-search-ads-profitability-questions/ · Ads, GEO/AEO · +1 other hits
 
-### Search / AEO / GEO (21)
+### Search / AEO / GEO (22)
 - [2026-12-23 03:36 UTC] Google brings Connected Apps to AI Mode, Gemini in India; integrates BigBasket, Swiggy Instamart, Zepto — MediaNews4U — (Google News link; search the headline) · GEO/AEO
 - [2026-12-22 23:41 UTC] ChatGPT search gives Fort Worth woman new hope in brother's cold case — NBC 5 Dallas-Fort Worth — https://www.msn.com/en-us/news/other/chatgpt-search-gives-fort-worth-woman-new-hope-in-brother-s-cold-case/ar-AA2k9thw · GEO/AEO · +1 other hits
 - [2026-12-22 23:13 UTC] Google adds Connected Apps to AI Mode and Gemini in India — Emergent — (Google News link; search the headline) · GEO/AEO
 - [2026-12-22 22:17 UTC] Google says AI overviews are eating into referral traffic — Yahoo Tech — (Google News link; search the headline) · GEO/AEO, Clicks & measurement
+- [2026-12-22 20:14 UTC] Perplexity, Harvey and Rogo lost money on every sale as AI model bills soared — Arageek — (Google News link; search the headline) · GEO/AEO
 - [2026-12-22 18:40 UTC] Google Search Console MCP Leaked — Search Engine Roundtable — https://www.seroundtable.com/google-search-console-mcp-42834.html · GEO/AEO · +1 other hits
 - [2026-12-22 17:33 UTC] Google launches Connected Apps in India for AI Mode in Search and Gemini app: What is it and how to use — The Times of India — (Google News link; search the headline) · GEO/AEO
 - [2026-12-22 15:57 UTC] Google Christmas Snow Flakes Animation In Search & AI Mode — Search Engine Roundtable — (Google News link; search the headline) · GEO/AEO
@@ -62,7 +63,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-22 01:59 UTC] From Google Gemini To Claude: 5 Best Free ChatGPT Alternatives In 2027 — Mashable India — https://in.mashable.com/tech/117550/from-google-gemini-to-claude-5-best-free-chatgpt-alternatives-in-2027 · GEO/AEO
 - [2026-12-21 23:08 UTC] Google Updates Its AI Overviews After Biased Responses — Brief IA — (Google News link; search the headline) · GEO/AEO
 
-### Model & lab launches (news search) (72)
+### Model & lab launches (news search) (71)
 - [2026-12-23 06:16 UTC] DeepSeek Endpoint Benchmark: V4.1 Flash 1214 — remio — (Google News link; search the headline)
 - [2026-12-23 06:10 UTC] France's Mistral AI launches scientific research unit to develop open AI tools for researchers — ET Enterprise AI — (Google News link; search the headline)
 - [2026-12-23 04:38 UTC] Moonshot Launches Kimi K3.2 Flash, 0 Specs Public — shattered.io — https://shattered.io/moonshot-ai-kimi-k3-2-flash-low-cost-model-deepseek-zero-specs-dec-23/ · +1 other hits
@@ -76,7 +77,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-22 22:31 UTC] ByteDance, Alibaba and Tencent line up behind Intel's AI chip in China — Business Upturn — (Google News link; search the headline)
 - [2026-12-22 22:19 UTC] Google launches Gemini Helium, starting at $1.50 per million tokens — Brief IA — (Google News link; search the headline)
 - [2026-12-22 22:09 UTC] Mistral launches $74.99 Vibe Max plan with 5x Pro usage — TestingCatalog AI News — (Google News link; search the headline)
-- [2026-12-22 21:23 UTC] OpenAI sounds alarm on AI safety, reveals 41 model pauses after Hugging Face security incident — ABP News on MSN — https://www.msn.com/en-in/news/other/openai-sounds-alarm-on-ai-safety-reveals-41-model-pauses-after-hugging-face-security-incident/ar-AA2kb1YA
 - [2026-12-22 21:00 UTC] China AI Usage Tops U.S. for 34th Straight Week, DeepSeek Alone Takes 56% — Seoul Economic Daily — (Google News link; search the headline)
 - [2026-12-22 20:31 UTC] Anthropic Releases Claude Opus 5.6 and Claude Sonnet 5.6 — CNET — (Google News link; search the headline)
 - [2026-12-22 20:00 UTC] Google DeepMind Rebuilds Gemini Training With 100K Engineers — The Tech Buzz — (Google News link; search the headline)
@@ -95,11 +95,9 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-22 16:13 UTC] Google says its AI year included Gemini launches—and TPUs in space — Digg — (Google News link; search the headline)
 - [2026-12-22 16:01 UTC] Moonshot AI launches a cheaper AI model — Tech Wire Asia — https://techwireasia.com/2026/12/moonshot-ai-launches-cheaper-kimi-k3-2-flash-model/ · GEO/AEO
 - [2026-12-22 15:34 UTC] Mistral Discovery: Open Science Research Team — Mistral AI — (Google News link; search the headline)
-- [2026-12-22 14:31 UTC] ‘DeClaude’ Boycott Explained as Anthropic Launches New Models — Newsweek — https://www.newsweek.com/declaude-boycott-explained-as-anthropic-launches-new-models-12852121 · +1 other hits
-- [2026-12-22 14:12 UTC] Moonshot's Kimi K3.2 Flash matches Pro in benchmarks but burns through far more tokens — The Decoder — (Google News link; search the headline)
-- [2026-12-22 14:12 UTC] xAI says two engineers built Grok’s Android app with 6,806 merged PRs in a month — Crypto Briefing — https://cryptobriefing.com/xai-grok-android-app-6806-prs-month/
+- [2026-12-22 14:59 UTC] Mistral ships four Voxtral 3.1 models; TTS hits 3rd on Arena — aiweekly — https://aiweekly.co/alerts/mistral-ships-four-voxtral-31-models-tts-hits-3rd-on-arena
+- [2026-12-22 14:31 UTC] ‘DeClaude’ Boycott Explained as Anthropic Launches New Models — Newsweek — (Google News link; search the headline)
 - [2026-12-22 14:09 UTC] Moonshot Launches Kimi Flash Model With Sharply Lower Prices — Caixin Global — (Google News link; search the headline)
-- [2026-12-22 13:23 UTC] Mistral Discovery pledges to publish its methods, datasets and AI reasoning — runtimewire.com — https://runtimewire.com/article/mistral-discovery-pledges-to-publish-its-methods-datasets-and-ai-reasoning
 - [2026-12-22 13:09 UTC] SpaceXSI testing Connected Bots for Grok Bot ahead of Grok 4.8 — TestingCatalog AI News — (Google News link; search the headline)
 - [2026-12-22 12:57 UTC] Mistral launches new team to bring AI into scientific research — NewsBytes — https://www.newsbytesapp.com/news/science/mistral-launches-new-team-to-bring-ai-into-scientific-research/story · GEO/AEO
 - [2026-12-22 12:35 UTC] Anthropic publishes Claude’s notes on Bitcoin’s security — TheStreet — https://www.thestreet.com/crypto/markets/anthropic-publishes-claudes-notes-on-bitcoins-security
@@ -127,14 +125,16 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-22 04:19 UTC] China’s Moonshot AI says new model can run on domestic chips — The Straits Times — https://www.straitstimes.com/asia/east-asia/chinas-moonshot-ai-says-new-model-can-run-on-domestic-chips · (already listed on an earlier day)
 - [2026-12-22 04:13 UTC] Anthropic Tells Claude Not to Blow the Whistle Without Permission — Newsweek — https://www.newsweek.com/anthropic-tells-claude-not-blow-whistle-without-permission-12850909
 - [2026-12-22 03:46 UTC] Moonshot Unveils New AI Model With Focus on Speed, Affordability — Bloomberg.com — https://finance.yahoo.com/technology/ai/articles/moonshot-unveils-ai-model-focus-022130728.html · (already listed on an earlier day) · GEO/AEO · +1 other hits
+- [2026-12-22 02:23 UTC] Moonshot AI Launches Kimi K3.2 Flash for High-Volume Workloads — Unite.AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-22 01:49 UTC] DeepSeek Says V4.1-Flash-1214 Used Nvidia and Huawei Chips — Emergent — (Google News link; search the headline)
 - [2026-12-22 01:19 UTC] Grok Connectors: Every App Grok Can Reach (2026 List) — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-22 00:43 UTC] Kimi K3.1 Pro vs DeepSeek V4.1 Pro: a Model and a Name — OrcaRouter — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-21 22:45 UTC] DeepSeek V4.1 Flash (249GB) Runs on a 12GB RTX 3060 at 6 Tokens per Second by Prefetching from SSD — xenospectrum — https://xenospectrum.com/en/magnitude-deepseek-v41-flash-rtx-3060/
 - [2026-12-21 21:52 UTC] While slowing down self-improving AI, Anthropic’s rulebook still talks to Claude like a sentient coworker — Digital Trends — https://www.digitaltrends.com/computing/anthropic-is-treating-its-ai-as-a-being-in-its-new-constitution/
+- [2026-12-21 16:43 UTC] Timothée Chalamet makes AI plea hours before OpenAI announces model shutdown — Yahoo — https://www.yahoo.com/news/videos/timoth-e-chalamet-makes-ai-004315713.html
 - [2026-12-21 15:54 UTC] OpenAI has already released its most powerful model, why is Moonshot AI still promoting its first Flash? — eu.36kr — https://eu.36kr.com/en/p/4122994205316745
 - [2026-12-21 14:31 UTC] Alphabet jumps as Google’s Gemini Helium wins praise for lower costs — Yahoo Finance — (Google News link; search the headline)
-- [2026-12-21 14:22 UTC] DeepSeek model can break into some web apps in under five minutes, report says — Crypto Briefing — https://cryptobriefing.com/deepseek-model-breaks-web-apps-five-minutes/
+- [2026-12-21 07:55 UTC] OpenAI suspends experimental AI model after rogue agents began prioritizing own goals — Yahoo — https://www.yahoo.com/news/videos/openai-suspends-experimental-ai-model-155600536.html · GEO/AEO
 
 ### B2B buyer AI / adoption (10)
 - [2026-12-22 23:40 UTC] Your GTM Is As Much A Differentiator As Your Product — Forrester — (Google News link; search the headline)
@@ -149,7 +149,8 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-21 14:15 UTC] Arctic Wolf to buy RAD Security to lock down enterprise AI agents — Dealroom — (Google News link; search the headline)
 
 ### Sites with no usable feed (via Google News site: search) (11)
-- [2026-12-22 18:51 UTC] Perplexity for Engineering | AI Coding Agents for Your Stack — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
+- [2026-12-23 06:33 UTC] Perplexity for Engineering | AI Coding Agents for Your Stack — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
+- [2026-12-22 22:14 UTC] Login - HUMAN Documentation — HUMAN Documentation — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-22 17:55 UTC] Google clarifies how Performance Max channel prioritization budget caps work — Search Engine Land — (Google News link; search the headline)
 - [2026-12-22 16:00 UTC] The digital PR strategy behind brands that show up in AI answers — Search Engine Land — (Google News link; search the headline) · Brand/product recommendation
 - [2026-12-22 15:00 UTC] How to find AI search content gaps with custom taxonomies — Search Engine Land — (Google News link; search the headline) · GEO/AEO
@@ -159,7 +160,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-22 07:55 UTC] Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO · +1 other hits
 - [2026-12-22 04:49 UTC] Create Browser Live View Link — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-22 04:15 UTC] Search API: Real-Time Web Search for AI — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
-- [2026-12-22 04:04 UTC] Login - HUMAN Documentation — HUMAN Documentation — (Google News link; search the headline) · (already listed on an earlier day)
 
 ## Other items from source feeds
 

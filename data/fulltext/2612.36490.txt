@@ -1,0 +1,1172 @@
+Are You an Agent? MAC-Layer Detection of LLM-Agent Traffic with O-RAN dApps
+https://arxiv.org/abs/2612.36490
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Are You an Agent? MAC-Layer Detection of LLM-Agent Traffic with O-RAN dApps
+
+Thanks: 
+This work is supported by the Chips Joint Undertaking (JU), European Union (EU) HORIZON-JU-IA, under grant agreement No. 101140087 (SMARTY). Results presented in this paper were obtained using the Chameleon testbed supported by the National Science Foundation.
+
+Valerio Triolo
+1
+, Emilio Paolini
+1
+, Luca Valcarenghi
+1
+
+Affiliation: 
+1
+Scuola Superiore Sant’Anna, Pisa, Italy
+
+Affiliation: 
+valerio.triolo@santannapisa.it
+
+Abstract
+
+Large Language Model (LLM) agents are a new kind of traffic source: they autonomously chain model calls and tool invocations, with no human in the loop between steps. A Radio Access Network (RAN) that recognizes this traffic could handle it with specific policies (e.g., dedicated scheduling or slicing). However, packet encryption, such as Encrypted Client Hello and DNS over HTTPS, prevents the gNB from using payload or server names for traffic classification. Nevertheless, the signature of an agent lies in its reasoning loop, which reacts to each response within milliseconds. Within the RAN, this rhythm is visible in the activity of the gNB at the level of individual MAC Protocol Data Units (PDUs), but is lost in the aggregated KPIs exported to O-RAN xApps. To capture it, we make two contributions. First, we implement in OpenAirInterface a custom E3 service model that streams one record per MAC PDU to an O-RAN dApp. Second, we design a dApp that classifies the traffic of each User Equipment (UE) as agent or non-agent in real time. To evaluate the dApp, we build a traffic dataset of live agents solving GAIA tasks, human chatbot sessions and Android applications.
+We compare four classifiers: XGBoost and a Multilayer Perceptron relying on handcrafted traffic statistics, and a Convolutional Neural Network (CNN) and a Transformer learning temporal patterns. With 30 s observation windows and a 5% false positive rate, the CNN achieves the highest detection rate (98.5%) and is the most robust to background traffic, maintaining a detection rate of 85.3% even at the highest background traffic intensity. XGBoost, instead, is the most robust to radio channel degradation, maintaining a detection rate above 87%. All four classifiers complete feature extraction and inference in less than 5 ms on a single CPU core, meeting the 10 ms real-time budget of dApps.
+
+Index Terms: 
+O-RAN, Radio Access Network, 5G, LLM Agents, traffic classification, network measurement
+
+I 
+Introduction
+
+In the last few years, building on the planning capabilities of 
+Large Language Models (LLMs)
+, Artificial Intelligence (AI) agents have become part of everyday life. Instead of returning a single response to a prompt, an agent lets the 
+LLM
+ iteratively decide the next action, such as a web search, code execution or an API call, to autonomously pursue a goal 
+[
+1
+]
+. A single agentic task may thus trigger many model calls and tool invocations, generating up to 450% more traffic than equivalent human-driven interactions, and agents continuously upload prompts, context and multimodal inputs, shifting traffic towards the uplink of 
+Radio Access Networks (RANs)
+ dimensioned for downlink-dominated services 
+[
+2
+]
+. As agents move to smartphones, recognizing their traffic becomes the first step towards managing it: a network that knows a 
+User Equipment (UE)
+ is running an agent can adapt 
+Medium Access Control (MAC)
+ scheduling decisions or assign it to a dedicated slice.
+
+However, operators cannot count on agents to identify themselves, and must recognize them from their traffic, which is not trivial 
+[
+3
+]
+. Agentic applications are recent, and public measurements are still limited. Moreover, the traffic of an agent depends on several factors, such as the framework, the model, the task and the available tools, which affect how many requests are sent, how large they are and how they are spaced in time. Finally, this traffic is opaque to the network: agents reach remote models and tools through TLS or QUIC connections, and within the 
+RAN
+ the payload is further encrypted at the 
+Packet Data Convergence Protocol (PDCP)
+ layer. With TLS Encrypted Client Hello (ECH) 
+[
+4
+]
+ and DNS over HTTPS 
+[
+5
+]
+, even the names of the requested servers are hidden, so that neither deep packet inspection nor domain-based classification can be applied.
+
+Although the payload is hidden, the gNB still observes when and how much each 
+UE
+ transmits, and the autonomous loop of an agent leaves a distinctive rhythm in both, as each response is followed by a new transmission within milliseconds. This rhythm, however, is often visible only per 
+Protocol Data Unit (PDU)
+ at the 
+MAC
+ layer, i.e., inside the gNB 
+[
+6
+]
+. Current 
+Open Radio Access Network (O-RAN)
+ intelligence cannot see it: xApps and rApps run in the 
+RAN Intelligent Controllers (RICs)
+ 
+[
+7
+]
+ and receive only 
+Key Performance Indicators (KPIs)
+ aggregated over the E2 and O1 interfaces, which average the rhythm away. Exporting per-PDU records to the 
+RICs
+, instead, would be costly in bandwidth and would expose the activity of individual users outside the gNB. The 
+User Plane Function (UPF)
+ also sees every packet, but it lies outside the RAN, and misses the buffer status and scheduling decisions that the MAC both exposes and acts upon. dApps solve this issue by running directly on the 
+Central Unit (CU)
+ or 
+Distributed Unit (DU)
+ 
+[
+8
+]
+, where the 
+MAC
+ records are available, but bring constraints of their own: each decision must fit within a 10 ms real-time budget, on hardware shared with the 
+RAN
+ functions, so the detector must be lightweight while still able to separate agents from both chatbots and conventional applications.
+
+To meet these constraints, we implement in 
+OpenAirInterface (OAI)
+ a custom E3 
+Service Model (SM)
+ that streams one compact record per MAC 
+PDU
+ to the dApp, which computes on the fly the bursts, silences and reaction times that make up the rhythm of the agent loop. On a dataset of agents solving GAIA tasks, human chatbot sessions and Android applications, all observed by the same gNB and service model, we compare four classifiers: XGBoost and a 
+Multilayer Perceptron (MLP)
+, which rely on handcrafted traffic statistics, and a 1-D 
+Convolutional Neural Network (CNN)
+ and a small Transformer, which learn temporal patterns. With 30 s observation windows, the dApp achieves a detection rate of up to 98.5% at a 5% 
+False Positive Rate (FPR)
+. Our results show that statistical and temporal traffic representations offer complementary advantages: the 
+CNN
+ is the most robust to background traffic, while XGBoost is the least affected by radio channel degradation.
+
+II 
+Background and Related Work
+
+Our work relates to encrypted traffic classification, to the analysis of 
+LLM
+ and agent traffic, and to traffic classification in the 
+RAN
+.
+
+Encrypted traffic classification has long moved from payload inspection to models that learn from the size and timing of packets, ranging from flow statistics with classical machine learning to deep and pre-trained foundation models 
+[
+9
+]
+. Their reported accuracies, however, can be inflated when models learn differences between capture setups rather than between applications 
+[
+10
+]
+. To mitigate this risk, we replay all traffic traces through the same gNB, ensuring that both agentic and non-agentic traffic are observed under identical measurement conditions. Moreover, these classifiers operate on IP packets or flows, observed at the client or in the core network. The 
+MAC
+ layer offers a different vantage point: it sees the traffic of each 
+UE
+ as a whole, already separated by 
+Radio Network Temporary Identifier (RNTI)
+, without IP addresses or ports; it exposes signals absent at the IP level, such as the buffer status that announces an upload before it is sent; and it hosts the scheduler, so that a detection can be turned into an action within the same slot.
+
+Within the broader literature on encrypted traffic analysis, recent studies have specifically investigated 
+LLM
+ traffic from two perspectives. Measurement works characterize conversational assistants 
+[
+11
+]
+ and, more recently, agents 
+[
+12
+, 
+13
+]
+, showing, e.g., that model requests in multi-agent systems depend on the coordination topology 
+[
+13
+]
+. Side-channel works show that packet sizes and timing of encrypted 
+LLM
+ and agent traffic leak prompts, responses and user traits 
+[
+14
+, 
+15
+]
+. Both, however, start from traffic already known to come from an 
+LLM
+ or an agent, often identified by its domains. Whether a device is running an agent at all, the question that precedes them, remains open.
+
+Within the 
+RAN
+, traffic classification has so far relied on xApps running in the near-real-time 
+RIC
+: TRACTOR 
+[
+16
+]
+ and UNICORN 
+[
+17
+]
+ classify 
+UE
+ traffic using standardized 
+KPIs
+ aggregated over time (e.g., 250 ms in TRACTOR), masking the millisecond-scale interactions that characterize agentic traffic. dApps could access finer data, but have so far targeted physical-layer tasks, such as spectrum classification 
+[
+18
+]
+ and uplink interference detection 
+[
+19
+]
+. We close this gap by running agent detection in a dApp, at the granularity and timescale that the 
+RIC
+ cannot reach.
+
+II-A
+ 
+Why Agents Are Detectable
+
+Agents differ from human-driven traffic in both what they send and when they send it. Fig. 
+1
+ compares agent, chatbot and Android application sessions through two metrics: the mean uplink transport block size, and the think time, i.e., the share of the session spent between the end of a downlink response and the next request. Agents send larger uplink transport blocks, with a median of 373 B against 143 B for chatbots and 257 B for Android applications, since at each step they upload the whole conversation. Timing separates them even more clearly: 92% of agent sessions have a think time below 10%, as each step starts as soon as the previous one ends, whereas human users spend a median of 50% of the session reading and writing, from 27% for Copilot to 98% for Gemini. These metrics summarize entire sessions; the next section shows how the dApp captures the same behavior within a few seconds.
+
+Fig. 1: 
+CDF of (a) the mean uplink transport block size and (b) the think time percentage, for agents, human chatbot sessions and Android applications.
+
+III 
+System Architecture
+
+We consider the scenario in Fig. 
+2
+, where the agent runs on the 
+UE
+ together with its harness and tools, while the 
+LLM
+ is hosted in the data network, as is typical when inference is offloaded to a remote server. Both the model calls and the web traffic of the tools therefore traverse the 
+RAN
+. At the gNB, a custom E3 
+SM
+ streams one record per MAC 
+PDU
+ to a dApp, which tracks the traffic of each 
+UE
+ by its 
+RNTI
+, reconstructs the behavior of its applications from bursts, reaction times and buffer status, and classifies the 
+UE
+ as agent or non-agent in real time.
+
+Fig. 2: 
+System architecture. The thicker red arrow on the 
+Uu
+ interface indicates the larger uplink volume of agentic traffic.
+
+III-A
+ 
+Custom Service Model
+
+In 
+O-RAN
+, SMs define the data and control information exchanged between the 
+RAN
+ and its applications. Existing E3 SMs expose either physical-layer data, such as I/Q samples, or aggregated metrics 
+[
+8
+]
+, and neither offers the 
+MAC
+ view needed to characterize traffic. We therefore implement in the 
+OAI
+ gNB a new E3 SM that streams to subscribed dApps one record for every UL PDU decoded and every DL PDU transmitted. Two taps in the MAC scheduler feed the SM, one on the UL path after the 
+Cyclic Redundancy Check (CRC)
+ and one on the DL path when the transport block enters the 
+Hybrid Automatic Repeat Request (HARQ)
+ buffer. To avoid delaying the scheduler, the taps write to a ring buffer, which the E3 agent reads asynchronously.
+
+TABLE I: 
+Main fields of the per-PDU record exported by the E3 SM.
+
+Field
+
+Bits
+
+Description
+
+Timestamp
+
+64
+
+Time the MAC handled the PDU
+
+RNTI
+
+16
+
+UE identifier
+
+Direction
+
+8
+
+UL or DL
+
+HARQ round
+
+8
+
+Index for new transmissions
+
+TBS
+
+32
+
+Transport Block Size
+
+SDU bytes
+
+32
+
+User and signalling bytes
+
+LCID mask
+
+64
+
+Logical channels in the PDU
+
+BSR bytes
+
+32
+
+UL buffer status report
+
+Each PDU record streamed by the SM, summarized in Table 
+I
+, contains the timestamp, direction and size of the PDU, together with additional MAC metadata. The 
+HARQ
+ round allows retransmissions to be identified and excluded from traffic-volume calculations, as they repeat previously counted data and primarily reflect channel conditions. The 
+Logical Channel Identifier (LCID)
+ mask distinguishes PDUs carrying user data from control-only PDUs, while the 
+Buffer Status Report (BSR)
+ reports the data queued at the UE awaiting transmission, potentially revealing pending uploads such as an agent prompt. Records carry no payload, only metadata the scheduler already handles, so the dApp never accesses user content. Each record takes about 42 B once encoded, so a typical UE adds about 2 kB/s to the E3 interface, and even the busiest UE in our dataset carries less than 60 kB/s.
+
+III-B
+ 
+dApp Design
+
+Incoming MAC records are grouped by 
+RNTI
+ into per-
+UE
+ sliding windows of length 
+, evaluated every 
+ seconds. While 
+ determines the amount of traffic observed for each decision, 
+ trades detection reactivity for computational load. We use 
+ s and 
+ s, and evaluate window lengths from 5 to 30 s. To compare statistical and temporal approaches to classification, we consider three input representations.
+
+The first is a set of 20 handcrafted features, used by XGBoost and the 
+MLP
+, targeting the agent loop: the number and size of UL and DL bursts, i.e., groups of consecutive data 
+PDUs
+ in the same direction; the median reaction time and the fraction of reactions below 100 ms, characterizing automated interactions; the number of large UL bursts (at least 8 kB), indicative of prompt uploads; and 
+BSR
+ statistics, reflecting pending UL traffic. The second is a multichannel time series of 100 ms bins, with UL and DL data volumes, 
+PDU
+ counts and maximum 
+BSR
+, from which a 
+CNN
+ learns temporal patterns. The third is a sequence of bursts, each described by direction, duration, bytes, number of 
+PDUs
+, preceding silence, reaction time and position, allowing a Transformer to learn inter-burst relationships.
+
+IV 
+Experimental Setup & Dataset Creation
+
+IV-A
+ 
+Testbed
+
+We deploy a 5G standalone network with 
+OAI
+, consisting of the gNB compiled with the custom 
+SM
+ and the E3 agent, the OAI 5G Core Network, and an 
+OAI
+ 
+UE
+ connected through the RF simulator (band n78, 106 PRBs). For each run, a fresh gNB and UE are started, and the 
+UE
+ executes a single traffic source, an agent or a non-agentic trace, with background traffic. We place the LLM on the Data Network and we serve Qwen3-VL-30B-A3B-Instruct on an NVIDIA Tesla P100 as the backend of the agent, using 
+ tokens as context window, a temperature of 
+ and the maximum tokens per call set as 
+. All components run on a single server with two Intel Xeon E5-2670 v3 CPUs (24 cores in total) and 125 GB of RAM.
+
+IV-B
+ 
+Dataset creation
+
+We build a dataset that pairs agents with the two kinds of traffic they are most likely to be confused with: human sessions with the same 
+LLM
+ services, and conventional mobile applications.
+1
+1
+
+1
+
+              
+              
+            The dataset and code used in this study are publicly available at 
+https://github.com/valeriot30/agentic-traffic-5g
+.
+
+Agentic traffic.
+ We run a Hugging Face smolagents 
+CodeAgent
+ 
+[
+20
+]
+ on the 
+UE
+, equipped with web search, web browsing and attachment-reading tools (documents, spreadsheets, images, audio), with at most 10 steps per task. At each step, the agent sends the whole conversation to the 
+LLM
+, executes the returned code, which may invoke the tools, and appends the result. As tasks, we use the first 296 questions of the GAIA test split 
+[
+21
+]
+, across all three levels, whose real-world questions require several steps of search, browsing and file processing, so the 
+LLM
+ cannot answer them without tools. We avoid the validation split, whose reference answers are available online and could be retrieved by the agent. Every task runs live, so the model calls, the web traffic of the tools and the DNS queries are all real traffic of the 
+UE
+.
+
+Non-agentic traffic.
+ As the hardest negatives, we use the 242 sessions of MIRAGE-GenAI-2025 
+[
+11
+]
+, in which human users interact with ChatGPT, Copilot, Gemini and 
+LLM
+ bots on Telegram and WhatsApp: they involve the same kind of services as agents, but at human pace. To cover everyday usage, we add 100 traces of 50 popular Android applications 
+[
+22
+]
+, including video, music, messaging, social networks, maps, browsers and games. Overall, the dataset includes 638 runs, i.e., about 9,600 windows of 30 s, 20% of which are agentic.
+
+IV-C
+ 
+Traffic Replay
+
+The non-agentic traces were captured on other devices and networks, while the agents run on our testbed. A classifier could therefore learn to separate the two setups rather than the two behaviors. To prevent this, we replay all traces through our testbed, so that every run crosses the same gNB and is recorded by the same 
+SM
+. A custom generator reads each trace, from PCAP files or MIRAGE records 
+[
+11
+]
+, and sends every original IPv4 packet, TCP ACKs included, as a UDP datagram with the same IP length at its original time offset. The replay runs in open loop, i.e., it does not react to the network, so the size and timing of the application are reproduced as captured. Replay, however, introduces a second difference: agent runs would be live, and all others replayed. We therefore replay the agent runs as well, using the captures at the 
+UE
+, so that all the results are obtained on replayed traffic only.
+
+IV-D
+ 
+Background traffic
+
+An agent rarely runs alone: other applications on the same 
+UE
+ transmit concurrently, and the gNB sees their 
+PDUs
+ mixed with those of the agent under the same 
+RNTI
+. We therefore add to every run synthetic background traffic from the same 
+UE
+, over separate flows and starting before the run. The background is an ON/OFF source, as in interactive mobile applications. The following parameters are chosen according to 
+[
+23
+]
+. Each ON period is a request-response exchange, in which the DL response follows the UL request after a 
+ RTT, representative of mobile access to cloud servers, plus an exponential server time with mean 
+. Request and response sizes are lognormal, with medians of 
+ and 
+ and log-scale standard deviations of 1 and 1.2. These values represent the typical background activities, such as notifications and synchronizations. OFF period duration is represented as a random variable 
+ with shape 
+, as measured for inactive periods of network traffic, and scale 
+, capped at 
+, to ensure that every 30 s window contains background traffic and that the mean inter-exchange gap remains finite.
+A single parameter 
+ sets the mean UL rate of the background, 
+. Since an ON period carries on average 
+ in UL, requests and ACKs included, the mean OFF duration must be 
+, neglecting the short ON periods. We obtain 
+ by numerically solving 
+. Fig. 
+3
+ illustrates the resulting UL background traffic for three intensity levels, generated from the same trace using the same random seed.
+
+Fig. 3: 
+Uplink traffic of the synthetic background at three intensity levels.
+
+V 
+Performance evaluation
+
+V-A
+ 
+Evaluation Methodology
+
+Each run is split into sliding windows of different lengths, and each window is labeled as agent or non-agent according to the traffic source of the run.
+
+We consider four classifiers of increasing expressiveness: (i) an 
+XGBoost
+ model that operates on the 
+ features described in Sec. 
+III-B
+, with 
+ trees of depth 4 and a learning rate of 
+; (ii) an 
+MLP
+ that uses the same features with two hidden layers of 64 and 32 units, respectively; (iii) a 
+CNN
+ that operates on the binned series of the window and learns its own temporal patterns through three convolutional layers (32, 64 and 64 filters, with kernel sizes 7, 5 and 5, respectively), each followed by max pooling, a global max pooling over time and a linear output layer for classification; (iv) a 
+Transformer
+ that processes the sequence of bursts within each window, learning their temporal relationships, e.g., reaction times, through self-attention. Each burst is a token represented by 7 features, embedded in 64 dimensions and processed by two encoder layers with four attention heads, having the input limited to the 
+ most recent bursts to bound the cost of attention. All hyperparameters are selected by grid search. All models are trained with a class-weighted loss to compensate for the smaller share of agent windows and are evaluated with a 5-fold 
+StratifiedGroupKFold
+ cross-validation, grouping windows by applications to prevent samples from the same execution from appearing in both training and test sets.
+
+V-B
+ 
+Accuracy of the models
+
+Fig. 4: 
+TPR@5%FPR of the four models with MAC-layer features, for windows of 5, 10 and 30 s, without
+background (
+) and with the synthetic background at 
+, 1 and 3. Bars show the
+95% bootstrap confidence intervals.
+
+We report the true positive rate at 5% false positive rate (TPR@5%FPR), i.e., the fraction of agent windows correctly detected at a threshold yielding a 5% FPR on non-agent windows. We compute 95% confidence intervals through bootstrap resampling of runs within each application class, with 200 iterations.
+
+Figure 
+4
+ shows TPR@5%FPR across window lengths and background traffic levels. Without background traffic (
+), the CNN achieves the highest TPR with 30 s windows (98.5%), whereas XGBoost performs best with 5 s windows (93.3%). As background traffic increases, detection performance degrades, particularly with shorter windows. Averaged across the four models, TPR drops by 8.5, 16.3 and 34.8 percentage points (pp) at 
+, 1 and 3, respectively, with 5 s windows, compared with 2.8, 8.7 and 18.4 pp with 30 s windows. At 
+, all models lose at most 3.3 pp with 30 s windows, and the CNN still achieves 96.9% TPR. When the background UL rate matches the reference agent rate (
+), XGBoost, CNN and Transformer achieve approximately 90% TPR with 30 s windows, whereas all models fall to 65–73% with 5 s windows.
+
+At the highest background level (
+), the performance gap between window lengths becomes even more pronounced: TPR ranges from 45% to 54% with 5 s windows, compared with 72% to 85% with 30 s windows. Increasing the window length from 5 to 30 s improves average TPR by 26.8 pp, against 10.4 pp without background traffic. Model robustness also drops. XGBoost suffers the largest degradation, dropping from 93.3% to 51.0% with 5 s windows and from 96.8% to 74.4% with 30 s windows. Thus, it retains only 77% of its baseline TPR with 30 s windows, compared with 87% for the CNN (85.3% TPR) and 80% for the Transformer (77.8% TPR). The MLP achieves the lowest TPR in nearly all conditions. These results suggest that longer observation windows help disentangle agentic behavior from concurrent traffic, while learning temporal patterns, as in the CNN, provides greater robustness than relying on aggregated traffic statistics.
+
+V-C
+ 
+Robustness to the radio channel
+
+Fig. 5: 
+TPR@5%FPR of the four models using MAC-layer features, for 5, 10 and 30 s windows, without background traffic (
+). Models are trained under reference channel conditions and tested under the same conditions and with 9 and 12 dB attenuation.
+
+We enable the RF simulator channel model and replay all runs under a reference channel and with 9 and 12 dB attenuation. At 9 dB, the DL MCS is halved and transport blocks shrink by about 25%. At 12 dB, the MCS reaches its minimum, transport blocks shrink by 70%, and 10–25% of DL transmissions are retransmitted. Fig. 
+5
+ shows that at 9 dB all models lose at most 6 pp relative to the reference channel, except the Transformer with 5 s windows, which loses 10.7 pp. At 12 dB, model performance drops. XGBoost is the most robust, with losses of only 7.3, 4.2, and 4.0 pp for 5, 10, and 30 s windows, respectively, and maintains a TPR above 87%. The CNN exceeds 90% TPR only with 30 s windows and loses up to 20.8 pp with 5 s windows. The Transformer and MLP perform worse, remaining below 75% TPR at all window lengths.
+
+XGBoost is more resilient to channel degradation than the MLP, despite using the same features, because it relies mainly on the BSR and the size of UL bursts, whereas the MLP relies on the share of reactions shorter than 100 ms, which rises for agents from 0 to 0.17 at 12 dB as HARQ retransmissions fragment the DL bursts (restoring this feature alone brings the MLP from 66% to 95% with 30 s windows). In contrast, temporal patterns help distinguish agentic traffic from background traffic, but are more affected by the same fragmentation. Combining both types of features could therefore improve detection in the presence of both channel degradation and background traffic.
+
+V-D
+ 
+Inference and dApp budget
+
+Since dApps run on the gNB host, they share computing resources with the 
+RAN
+ functions and must complete their processing within a real-time budget of 10 ms, which includes both feature extraction and model inference.
+
+TABLE II: 
+CPU detection latency (ms) for different window lengths.
+
+Model
+
+5 s
+
+10 s
+
+30 s
+
+MLP
+
+1.87
+
+2.49
+
+4.74
+
+XGBoost
+
+1.33
+
+1.98
+
+4.10
+
+CNN
+
+0.85
+
+1.25
+
+3.11
+
+Transformer
+
+1.93
+
+2.07
+
+2.85
+
+Table 
+II
+ shows the end-to-end detection latency of each model on a single CPU core as a function of the window length. For XGBoost, the 
+MLP
+ and the 
+CNN
+, the model itself is fast and nearly constant (below 0.5 ms at every window length), since their input has a fixed size once the features are extracted. The latency is instead dominated by feature extraction, which grows with the number of MAC records in the window, from about 6.7k at 5 s to 13.2k at 10 s and 30.6k at 30 s: the total grows from 1.33 to 4.10 ms for XGBoost, from 1.87 to 4.74 ms for the 
+MLP
+ and from 0.85 to 3.11 ms for the 
+CNN
+. The Transformer is the slowest model at 5 s (1.93 ms), partly due to the fixed cost of attention (0.6 ms). However, its latency grows the least with the window length, since its input is limited to 128 bursts, making it the fastest at 30 s (2.85 ms). In conclusion, all models complete their decision within 4.8 ms, less than half of the 10 ms budget, and an attention-based model becomes viable at the gNB once the raw MAC records are summarized into bursts.
+
+VI 
+Conclusion
+
+This paper showed that 
+LLM
+ agents can be recognized inside the 
+RAN
+ despite encryption, from the rhythm of their reasoning loop, which is visible per 
+PDU
+ at the 
+MAC
+ layer. We implemented in 
+OAI
+ a custom E3 
+SM
+ that streams PDU records to a dApp, which reconstructs bursts, reaction times, and buffer status, and classifies each 
+UE
+ in real time. With 30 s windows, the 
+CNN
+ identifies 98.5% of agent windows at 5% FPR in isolation, and the four models identify between 72% and 85% when other applications share the 
+UE
+, with feature extraction and inference completing within dApp budget constraints. Aggregated traffic statistics and temporal patterns exhibit complementary robustness to channel degradation and concurrent traffic, respectively, motivating their combination to improve detection under both conditions.
+
+Future work will validate the detector over the air with commercial 
+UEs
+, extend the dataset to other agent frameworks and 
+LLMs
+, and close the loop with agent-aware scheduling and slicing policies.
+
+References
+
+[1]
+
+L. Wang, C. Ma, X. Feng, Z. Zhang, H. Yang, J. Zhang, Z. Chen, J. Tang, X. Chen, Y. Lin, W. X. Zhao, Z. Wei, and J. Wen
+ (2024)
+
+A Survey on Large Language Model based Autonomous Agents
+.
+
+Frontiers of Computer Science
+ 
+18
+ (
+6
+), 
+pp. 186345
+.
+
+External Links: 
+Document
+
+Cited by: 
+§I
+.
+
+[2]
+
+Cisco Systems
+ (2026)
+
+AI impact on wide area networks
+.
+
+Technical report
+
+ 
+Cisco Systems
+.
+
+Note: 
+Accessed: 2026-11-13
+
+External Links: 
+Link
+
+Cited by: 
+§I
+.
+
+[3]
+
+T. Meunier and S. Major
+ (2026)
+
+HTTP message signatures for automated traffic
+.
+
+Note: 
+Internet-Draft draft-ietf-webbotauth-httpsig-protocol-01, IETFWork in Progress
+
+External Links: 
+Link
+
+Cited by: 
+§I
+.
+
+[4]
+
+E. Rescorla, K. Oku, N. Sullivan, and C. A. Wood
+ (2026)
+
+TLS Encrypted Client Hello
+.
+
+ 
+IETF
+.
+
+Note: 
+RFC 9849
+
+External Links: 
+Link
+
+Cited by: 
+§I
+.
+
+[5]
+
+P. Hoffman and P. McManus
+ (2018)
+
+DNS queries over HTTPS (DoH)
+.
+
+ 
+IETF
+.
+
+Note: 
+RFC 8484
+
+External Links: 
+Link
+
+Cited by: 
+§I
+.
+
+[6]
+
+E. Paolini, L. Valcarenghi, L. Maggiani, and N. Andriolli
+ (2024)
+
+Real-time network packet classification exploiting computer vision architectures
+.
+
+IEEE Open Journal of the Communications Society
+ 
+5
+, 
+pp. 1155–1166
+.
+
+Cited by: 
+§I
+.
+
+[7]
+
+M. Polese, L. Bonati, S. D’Oro, S. Basagni, and T. Melodia
+ (2023)
+
+Understanding O-RAN: Architecture, Interfaces, Algorithms, Security, and Research Challenges
+.
+
+IEEE Communications Surveys & Tutorials
+ 
+25
+ (
+2
+), 
+pp. 1376–1411
+.
+
+External Links: 
+Document
+
+Cited by: 
+§I
+.
+
+[8]
+
+S. D’Oro, M. Polese, L. Bonati, H. Cheng, and T. Melodia
+ (2022)
+
+dApps: Distributed Applications for Real-Time Inference and Control in O-RAN
+.
+
+IEEE Communications Magazine
+ 
+60
+ (
+11
+), 
+pp. 52–58
+.
+
+External Links: 
+Document
+
+Cited by: 
+§I
+,
+
+§III-A
+.
+
+[9]
+
+R. Enisoglu and B. A. Inan
+ (2026)
+
+Network traffic classification from handcrafted features to foundation models: a comprehensive survey
+.
+
+Computer Networks
+ 
+287
+, 
+pp. 112578
+.
+
+External Links: 
+ISSN 1389-1286
+,
+
+Document
+,
+
+Link
+
+Cited by: 
+§II
+.
+
+[10]
+
+Y. Zhao, G. Dettori, M. Boffa, L. Vassio, and M. Mellia
+ (2025)
+
+The sweet danger of sugar: debunking representation learning for encrypted traffic classification
+.
+
+In 
+Proceedings of the ACM SIGCOMM 2025 Conference
+,
+
+SIGCOMM ’25
+, 
+New York, NY, USA
+, 
+pp. 296–310
+.
+
+External Links: 
+ISBN 9798400715242
+,
+
+Link
+,
+
+Document
+
+Cited by: 
+§II
+.
+
+[11]
+
+A. Montieri, A. Nascita, and A. Pescapè
+ (2026)
+
+From Prompts to Packets: A View from the Network on ChatGPT, Copilot, and Gemini
+.
+
+Computer Networks
+, 
+pp. 112237
+.
+
+External Links: 
+ISSN 1389-1286
+
+Cited by: 
+§II
+,
+
+§IV-B
+,
+
+§IV-C
+.
+
+[12]
+
+W. Nixon, M. Tian, Y. Zheng, H. S. Gunawi, and J. Yang
+ (2026)
+
+From requests to sessions: a large-scale characterization of human-driven agentic workloads
+.
+
+Note: 
+Preprint
+
+External Links: 
+Link
+
+Cited by: 
+§II
+.
+
+[13]
+
+D. Lamagna, B. Serracanta, A. Rodriguez-Natal, G. Rétvári, and A. Cabellos
+ (2026)
+
+Towards Traffic Modelling of Multi-Agent Systems: The Role of Coordination Topology
+.
+
+In 
+Proc. ACM SIGCOMM 2026 Conference
+,
+
+pp. 2060–2066
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II
+.
+
+[14]
+
+S. Pouryousef, J. Lopez, S. R. Nowmi, M. M. Kamol, M. Hossain, M. Tran, and M. S. Rahman
+ (2026)
+
+A large-scale benchmark and risk assessment of traffic analysis attacks on cloud LLM services
+.
+
+arXiv preprint arXiv:2609.31877
+.
+
+Cited by: 
+§II
+.
+
+[15]
+
+H. Jeong, M. Teymoorianfard, A. Kumar, A. Houmansadr, and E. Bagdasarian
+ (2026)
+
+Network-Level Prompt and Trait Leakage in Local Research Agents
+.
+
+In 
+35th USENIX Security Symposium (USENIX Security 26)
+,
+
+pp. 6485–6504
+.
+
+Cited by: 
+§II
+.
+
+[16]
+
+J. Groen, M. Belgiovine, U. Demir, B. Kim, and K. Chowdhury
+ (2024)
+
+TRACTOR: Traffic Analysis and Classification Tool for Open RAN
+.
+
+In 
+ICC 2024 - IEEE International Conference on Communications
+,
+
+Vol. 
+, 
+pp. 4894–4899
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II
+.
+
+[17]
+
+N. Soltani, D. LoPriore, J. Groen, and K. Chowdhury
+ (2025)
+
+UNICORN: URLLC Network Traffic Classification and OOD Detection for O-RAN
+.
+
+In 
+2025 IEEE International Conference on Machine Learning for Communication and Networking (ICMLCN)
+,
+
+Vol. 
+, 
+pp. 1–6
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II
+.
+
+[18]
+
+F. Olimpieri, N. Giustini, A. Lacava, S. D’Oro, T. Melodia, and F. Cuomo
+ (2025)
+
+LibIQ: Toward Real-Time Spectrum Classification in O-RAN dApps
+.
+
+In 
+2025 23rd Mediterranean Communication and Computer Networking Conference (MedComNet)
+,
+
+Vol. 
+, 
+pp. 1–6
+.
+
+External Links: 
+Document
+
+Cited by: 
+§II
+.
+
+[19]
+
+N. Neasamoni Santhi, D. Villa, M. Polese, and T. Melodia
+ (2025)
+
+InterfO-RAN: Real-Time In-band Cellular Uplink Interference Detection with GPU-Accelerated dApps
+.
+
+In 
+Proceedings of the Twenty-Sixth International Symposium on Theory, Algorithmic Foundations, and Protocol Design for Mobile Networks and Mobile Computing
+,
+
+MobiHoc ’25
+, 
+New York, NY, USA
+, 
+pp. 71–80
+.
+
+External Links: 
+ISBN 9798400713538
+,
+
+Link
+,
+
+Document
+
+Cited by: 
+§II
+.
+
+[20]
+
+A. Roucher, A. V. del Moral, T. Wolf, L. von Werra, and E. Kaunismäki
+ (2025)
+
+‘SmolAgents‘: a smol library to build great agentic systems.
+.
+
+Note: 
+https://github.com/huggingface/smolagents
+
+Cited by: 
+§IV-B
+.
+
+[21]
+
+G. Mialon, C. Fourrier, C. Swift, T. Wolf, Y. LeCun, and T. Scialom
+ (2024)
+
+GAIA: a benchmark for general AI assistants
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§IV-B
+.
+
+[22]
+
+M. Bayat, J. Garshasbi, M. Mehdizadeh, 
+et al.
+ (2024)
+
+ITC-Net-blend-60: a comprehensive dataset for robust network traffic classification in diverse environments
+.
+
+BMC Research Notes
+ 
+17
+, 
+pp. 165
+.
+
+External Links: 
+Document
+
+Cited by: 
+§IV-B
+.
+
+[23]
+
+P. Barford and M. Crovella
+ (1998)
+
+Generating representative web workloads for network and server performance evaluation
+.
+
+In 
+Proceedings of the 1998 ACM SIGMETRICS joint international conference on Measurement and modeling of computer systems
+,
+
+pp. 151–160
+.
+
+Cited by: 
+§IV-D
+.
+

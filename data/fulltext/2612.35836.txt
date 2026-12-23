@@ -1,0 +1,954 @@
+Improving Both Active and New Shopping Mission Engagement with Lightweight Interest Modeling
+https://arxiv.org/abs/2612.35836
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+\correspondingauthor
+
+Improving Both Active and New Shopping Mission Engagement with Lightweight Interest Modeling
+Note: 
+Accepted at WSDM 2027
+
+CCS: 
+Information systems Recommender systems
+CCS: 
+Information systems Learning to rank
+CCS: 
+Computing methodologies Neural networks
+
+Hao Xu
+
+email: 
+hxu@etsy.com
+
+Affiliation: 
+Etsy Inc.
+, 
+Brooklyn
+, 
+NY
+, 
+USA
+
+, 
+
+Siyun Wang
+
+email: 
+swang@etsy.com
+
+Affiliation: 
+Etsy Inc.
+, 
+Brooklyn
+, 
+NY
+, 
+USA
+
+, 
+
+Yuqing Pan
+
+email: 
+ypan@etsy.com
+
+Affiliation: 
+Etsy Inc.
+, 
+Brooklyn
+, 
+NY
+, 
+USA
+
+, 
+
+Harshal Chaudhari
+
+email: 
+hchaudhari@etsy.com
+
+Affiliation: 
+Etsy Inc.
+, 
+Brooklyn
+, 
+NY
+, 
+USA
+
+ and 
+
+Kailin Weng
+
+email: 
+kweng@etsy.com
+
+Affiliation: 
+Etsy Inc.
+, 
+Brooklyn
+, 
+NY
+, 
+USA
+
+Abstract.
+
+Inspiring new shopping interests while improving engagement with active missions is important for customer lifetime value and business growth on e-commerce platforms. While recent practices increasingly rely on complex sequential ranking architectures to model evolving buyer interests, the serving cost and latency overhead can limit deployment at scale. We present a lightweight modeling approach, which improves both objectives simultaneously without expensive sequential components. Specifically, we propose MINT, a Mission-aware Interest Network with Temporal attention. MINT builds on the computational efficiency of Deep Interest Network (DIN), while introducing four elements for dual-mission modeling: 1) taxonomy-level multi-head interest representation to capture diverse user interests, 2) time-aware interest evolution through recency embeddings, 3) parallel interest towers over heterogeneous user activity histories, and 4) gated active and new mission engagement tasks.
+
+MINT has been evaluated through both offline and online experiments, and subsequently deployed into production. It increases both active and new mission engagement metrics. Alongside the performance gains, MINT shows comparable serving latency and cost to a baseline wide&deep network with last-N interaction embeddings. Our solution offers practical guidance for e-commerce platforms seeking to improve multi-mission engagement without sacrificing serving efficiency.
+
+Keywords: 
+Recommendation system, Ranking, Sequential modeling, Interest network, Lightweight modeling
+
+1. 
+Introduction
+
+Traditional e-commerce ranking focuses on active shopping missions by recommending items that match what a buyer is currently shopping for. On discovery-oriented surfaces such as HomeFeed, however, buyers also browse for inspiration and new ideas. Ranking systems should therefore surface relevant items from categories the buyer has not recently engaged with, to discover new shopping missions. Balancing both active and new shopping mission candidates requires understanding diverse and evolving buyer interests, from heterogeneous behavior histories such as past clicks, favorites, and purchases 
+(
+Liu et al., 2023
+)
+.
+
+User behavior modeling has consequently become an important component in ranking 
+(
+Lee et al., 2026
+; 
+Zhou et al., 2018a
+; 
+Boka et al., 2024
+; 
+Mishra et al., 2015
+)
+. Deep Interest Network (DIN) 
+(
+Zhou et al., 2018b
+)
+ introduced candidate-aware attention over historical interactions, using multilayer perceptrons (MLP) to extract user interest. Later work increasingly incorporated sequential interaction to capture richer temporal patterns. DIEN 
+(
+Zhou et al., 2019
+)
+ modeled user interest evolution using recurrent networks; SIM 
+(
+Pi et al., 2020
+)
+ extended interest modeling to long behavior sequences through target-aware input filtering. Session-based approaches 
+(
+Feng et al., 2019
+; 
+Jin et al., 2025
+)
+ modeled the intra- and inter-session shopping pattern separately. Transformer-style models 
+(
+Wu et al., 2020
+; 
+Qin et al., 2023
+; 
+Li et al., 2021
+; 
+Yang et al., 2022
+)
+ captured longer-range and more complex sequential dependencies through self- or cross- attention mechanisms. DMIN 
+(
+Xiao et al., 2020
+)
+ combines multi-interest extraction with self-attention to capture cross-interest dependencies. TWIN 
+(
+Chang et al., 2023
+)
+ and sampling-based sequential models 
+(
+Cao et al., 2022
+)
+ improved both long- and short-term interest modeling through segmented user activity representations.
+
+However, complex sequential architectures introduce extra computational cost and serving latency 
+(
+Pan et al., 2026
+)
+. Such overhead can be a concern for large-scale and latency-sensitive ranking systems on many platforms. Also, the existing approaches optimize general engagement, rather than explicitly modeling the distinction between active shopping missions and future needs. This leads to our question: 
+Can we improve both new mission and active mission engagement without complex sequential models or sacrificing serving efficiency?
+
+We propose Mission-aware Interest Network with Temporal attention (MINT), a lightweight model designed for dual-mission ranking. MINT introduces four computationally efficient components on top of DIN. First, multi-head and taxonomy-level interest representations capture diverse user interests using MLP-based attention layers. Second, time-aware interest modeling incorporates recency embeddings into the multi-head interest vector aggregation. Third, parallel interest towers model heterogeneous behavior histories, including searches, clicks, favorites, carts, and purchases. Finally, gated mission-aware tasks explicitly separate active and new mission clicks, while jointly learning post-click engagements including favorite, cart, and purchase.
+
+MINT is designed to preserve serving efficiency. Its attention operations are MLP-based, and its multi-head and multi-interaction interest representations are computed in parallel without recurrent or autoregressive dependencies. While our goal is NOT to call MINT a replacement for advanced sequential architectures, MINT outperforms DIN, DIEN, DMIN and two more Transformer-style models regarding NDCG in our offline experiments.
+
+MINT has been deployed in Etsy’s HomeFeed ranking system, after large-scale offline and online experiments. Online experiments show significant improvements in both active and new mission engagement, including 3.95% more users with active engaged clicks, 4.16% more with new mission engaged clicks, 4.55% more with high purchase-intent clicks, 1.92% more with listing favorite, and neutral-to-positive purchase metrics in a 7-day experimentation window. Moreover, these gains come with comparable serving latency and computational cost compared to the production baseline – a last-N interaction embedded wide&deep network. In brief, the contributions of this paper include:
+
+•
+
+We propose MINT, a lightweight modeling approach that targets both active mission and new mission engagement without complex sequential architectures.
+
+•
+
+MINT introduces taxonomy-level, multi-head, and recency-embedding integrated interest modeling, parallel heterogeneous interest towers, and mission-aware tasks within a computationally efficient network.
+
+•
+
+We validate MINT through both offline and online experiments on Etsy’s HomeFeed ranking system, demonstrating significant dual-mission gains without sacrificing serving latency or cost.
+
+2. 
+Definition of active and new shopping missions
+
+Discovery-oriented surfaces on e-commerce platforms, such as HomeFeed, aim to engage buyers with both their ongoing shopping interests and potential new interests. In general, active mission represents the product categories that a buyer is currently shopping for, while new mission represents those outside of the current interests but potentially relevant to future needs.
+
+Since a buyer’s current shopping intent cannot be explicitly observed, we use recent interaction history as a proxy to distinguish active and new missions. Specifically, we define mission state at the taxonomy level (i.e., the product category of a listing on Etsy), considering whether there is any interaction in a certain look-back window. While we understand there is no universal rule in the look-back selection, a 3-month window is used in this paper based on historical buyer behavior analyses. Figure 1 illustrates the definition of active and new mission candidate listings. In the figure, the buyer interacted with “T-shirts” within the last 3 months, but had no interaction with “Hoodies”. The top two candidate listings in the mobile simulator therefore are considered active mission candidates, while the bottom two are new mission candidates.
+
+New mission candidates lack direct interaction signals, which makes their relevance harder to estimate compared to active mission candidates. Nevertheless, new mission relevance can be inferred from interactions with those related taxonomies, through learned similarities and underlying shopping trends. For example, a buyer who recently engaged with sports accessories and T-shirts may also like athletic hoodies, despite having no prior interaction with that category. This motivates our approach of learning multiple time-evolving interest representations, and estimating both new and active mission candidate relevance via attention over a buyer’s heterogeneous interaction histories.
+
+Figure 1. 
+Example active and new mission candidates. Top two listings belong to the previously interacted “T-shirts” taxonomy, while bottom two belong to the unseen “Hoodies” taxonomy. (Listings are shown for illustrative purposes only)
+
+3. 
+MINT: A lightweight interest model targeting both active and new missions
+
+Our approach is inspired by DIN, which efficiently models candidate-aware user interests by MLP-based attention over interaction histories. The vanilla DIN has several limitations for dual-mission ranking. First, DIN does not capture interaction recency, which means old and recent interactions contribute similarly to the interest representation 
+(
+Li et al., 2020
+)
+. Second, a single interest vector from DIN cannot capture the diverse relevance associated with active and new mission candidates 
+(
+Li et al., 2019
+)
+. Third, heterogeneous interaction types like clicks, searches, and purchases can represent different user interests or intents 
+(
+Li et al., 2019
+)
+. Finally, neither DIN nor extensions of DIN consider the balance between active and new mission ranking objectives.
+
+Figure 2. 
+Proposed MINT architecture for Etsy HomeFeed ranking.
+
+ is an if-else gate distinguishing active and new mission
+clicks. 
+ denotes the prediction score from each task
+tower, with scores combined at inference
+
+We propose MINT as shown in Figure 2 to address all these limitations while retaining computational efficiency. First we create learnable multi-head and time-aware interest representations at the taxonomy level. For each interaction history, we bucket the time interval between each action and the current request, and learn a recency embedding. Multiple independent attentions are calculated considering the taxonomy and recency embeddings as inputs. Let 
+ denote the number of attention heads and 
+ the sequence length of one interaction history. The 
+’th attention for the 
+’th interaction is obtained by
+
+(1)
+
+where 
+ and 
+ are embeddings of the 
+’th interacted and the candidate taxonomy, respectively; and 
+ is the recency embedding. The activation function of the last MLP layer is Sigmoid, such that 
+ is bounded between 0 and 1. Figure 3 illustrates how 
+ is obtained for the 
+’th interaction event (e.g., the 
+’th click).
+
+Figure 3. 
+An attention module with 
+ parallel heads for each type of interaction history
+
+Next, we apply 
+ attention-weighted pooling operations of concatenated taxonomy and recency embeddings via
+
+(2)
+
+This returns 
+ interest vectors [
+,…,
+]. Each 
+ is one interest representation as shown in Figure 4.
+
+Figure 4. 
+One interest vector obtained from attention-weighted pooling with concatenated taxonomy and recency embeddings. Same process for each attention head
+
+Table 1. 
+Relative NDCG@10 changes compared with the production baseline (top two results for each metric in bold)
+
+Model
+
+New mission
+
+click
+
+Active mission
+
+click
+
+Favorite
+
+Cart
+
+Purchase
+
+Overall
+
+DIN (4-task)
+
+-0.49%
+
++1.36%
+
+-0.01%
+
++0.28%
+
++0.38%
+
++0.30%
+
+DIN (5-task)
+
++4.81%
+
++1.49%
+
++0.03%
+
++0.33%
+
++0.32%
+
++1.39%
+
+DIEN
+
++6.25%
+
++1.04%
+
++0.96%
+
++1.70%
+
++0.62%
+
++2.11%
+
+DMIN
+
++6.62%
+
++1.29%
+
++0.43%
+
++1.74%
+
++0.77%
+
++2.17%
+
+Transformer, bidirectional
+
++6.47%
+
++2.22%
+
++0.57%
+
++1.68%
+
++0.57%
+
++2.30%
+
+Transformer, unidirectional
+
++6.91%
+
++1.80%
+
++1.43%
+
++1.41%
+
++0.38%
+
++2.38%
+
+MINT w/o recency
+
++6.28%
+
++1.26%
+
++1.37%
+
++0.83%
+
++0.48%
+
++2.04%
+
+MINT w/o multi-head
+
++5.59%
+
++0.58%
+
++0.19%
+
++0.89%
+
++0.83%
+
++1.61%
+
+MINT
+
++7.24%
+
++2.21%
+
++1.00%
+
++2.25%
+
++1.07%
+
++2.75%
+
+We independently apply the above mechanism to each interaction type, including past clicks, favorites, searches, carts, and purchases. This allows us to distinguish the action type impacts on active and new mission candidate relevance. The resulting interest vectors are then concatenated and fed into downstream layers or task towers.
+
+In addition, an if-else gate (i.e., 
+ in Figure 2) is applied to the new mission and active mission click task towers (i.e., 
+ and 
+) in training, since each candidate belongs to exactly one mission group in a request. The corresponding loss function from the network is defined as follows,
+
+(3)
+
+where 
+ for active mission listings and 0 otherwise; 
+ and 
+ are losses of active mission and new mission click, respectively; 
+, 
+, and 
+ are losses of favorite, cart, and purchase tasks.
+
+Since deep engagement events (e.g., purchases) are typically sparser than shallow engagement events (e.g., clicks), resampling or weighting can be applied to balance the contributions of different tasks. These techniques along with the training procedure follow standard multi-task ranking practices 
+(
+Zhang and Yang, 2021
+)
+. At inference, we use a weighted sum to obtain the final ranking score. We tested combining click scores with and without mission gating (after calibration), and observed comparable offline performance, despite the substantial benefit of mission gating during training.
+
+4. 
+Offline and online experiments
+
+4.1. 
+Model training and offline evaluation
+
+We trained MINT on 28 days of Etsy’s mobile HomeFeed user activity data, while the last day was used for validation. MINT builds five taxonomy-level interest towers as mentioned earlier, with 3 attention heads per tower. The input taxonomies use a vocabulary size of 4096 with 16-dimensional embeddings, while recency is represented by 8-dimensional embeddings. Each MLP-based attention layer contains 1 hidden layer with 16 units. These parameters were selected through grid-search hyper-parameter tuning. In addition to the interest tower inputs, the model also considers user-, shop-, listing-, and taxonomy-level features, pretrained listing embeddings, long-term user activity embeddings, and seasonal signals.
+
+For comparison, the following models were trained using the same data and feature inputs: 1) a baseline wide&deep network with last-N interaction embeddings; 2) two DIN models in which one has 4 tasks (no mission separation), and the other has 5 tasks that separate new and active mission clicks; 3) a DIEN model which augments the 5-task DIN with GRU-based interest evolution; 4) a DMIN model which applies multi-interest extraction; and 5) two more Transformer-based models which calculate uni-directional and bi-directional attentions over the interaction histories, respectively. Meanwhile, we also trained MINT without recency embeddings and with a single attention head, to assess the contributions of different components.
+
+We evaluated all the above models on next-day hold-out data through NDCG@10 of different types of interactions. We selected NDCG@10 because it has historically shown a good alignment with the online ranking performance in our practice. Table 1 shows the relative changes from different models over the baseline ranker, and below are the key findings.
+
+First, vanilla DIN provides negligible gains over the baseline, while separating missions substantially improves new mission click without hurting the other tasks. This result shows the benefit of adding mission-specific learning objectives. We observed similar patterns in other models, although not presented for brevity. Second, DIEN, DMIN and the two Transformer variants show overall better metrics than DINs. This implies the benefit from richer interaction history modeling. Third, MINT achieves the strongest overall improvement. It outperforms all the compared models in most metrics. This suggests that multi-interest modeling with candidate-aware temporal attention, together with mission-gated tasks, effectively captures the diverse and evolving user interests.
+
+The ablation results further show the contributions of recency embeddings and multi-head attention mechanism in MINT. Removing recency embeddings reduces the overall NDCG improvement from +2.75% to +2.04%, while removing multi-head attention reduces it to +1.61%. This larger drop from removing multi-head mechanism suggests that learning multiple interest representations is particularly important in dual-mission ranking.
+
+4.2. 
+Online experiment
+
+We conducted a 7-day online experiment on Etsy’s mobile HomeFeed (i.e., the same module where MINT was trained), comparing MINT with the production baseline. Online traffic was randomly split into control and treatment groups by user IDs. We primarily evaluated the percentage of users with active mission engaged clicks, new mission engaged clicks, high purchase-intent clicks, and listing favorite, along with a mean HomeFeed purchase rate. Engaged clicks were clicks with sufficient dwell time or post-click actions, such as watching a product video, visiting the shop, or sharing the listing. High purchase-intent clicks were those with further actions strongly associated with future purchases, such as adding to cart or filling in personalization information.
+
+As shown in the table, MINT significantly improved both the active and the new mission metrics. More users made high purchase-intent clicks, indicating that the improvement was beyond exploratory browsing. The mean HomeFeed purchase rate increased slightly, although the change was not statistically significant over the 7-day window. We also observed improvements in many secondary metrics, including more site-wide listing favorites, fewer users exiting after HomeFeed impressions, and higher mean click-through rates on both active and new mission listings. Moreover, we observed comparable cost and serving latency to the baseline, with median latency of 38.3ms vs 37.9ms and p95 latency of 81.7ms vs 81.1ms. This supports MINT’s computational efficiency in production ranking.
+
+Table 2. 
+Key online metrics from the MINT experiment
+
+Metric
+
+Change
+
+95% CI
+
+Sig.
+
+Users with active mission engaged click
+
++3.95%
+
+[+3.0%, +4.9%]
+
+Yes
+
+Users with new mission engaged click
+
++4.16%
+
+[+3.3%, +5.0%]
+
+Yes
+
+Users with high purchase-intent click
+
++4.55%
+
+[+3.5%, +5.6%]
+
+Yes
+
+Users with listing favorite
+
++1.92%
+
+[+0.7%, +3.2%]
+
+Yes
+
+Mean HomeFeed purchase
+
++0.57%
+
+[-4.5%, +5.6%]
+
+No
+
+5. 
+Conclusion
+
+We proposed MINT, a lightweight model for improving both new and active shopping mission engagement. MINT enhanced the dual-mission ranking performance by MLP-based multi-head attentions, recency and taxonomy embeddings, heterogeneous interest towers, and mission-gated tasks. In the offline evaluation, MINT outperformed the production baseline, two DIN models, and all the compared sequential models. Ablation results confirmed the contributions from both the recency and the multi-head mechanism. In the online experiment, MINT showed significant improvement across almost all the key metrics, without sacrificing cost or latency. We hope this work provides practical insights for e-commerce platforms seeking to engage buyers with multiple shopping missions, while maintaining computational efficiency in ranking.
+
+Ethical Considerations
+
+To the best of our knowledge, we have not identified any
+privacy, fairness, or other negative societal impacts
+arising from this work.
+
+References
+
+Boka 
+et al.
+ (2024)
+
+T. F. Boka, Z. Niu, and R. B. Neupane
+
+A survey of sequential recommendation systems: techniques, evaluation, and future directions
+.
+
+Information Systems
+ 
+125
+, 
+pp. 102427
+.
+
+Cited by: 
+§1
+.
+
+Cao 
+et al.
+ (2022)
+
+Y. Cao, X. Zhou, J. Feng, P. Huang, Y. Xiao, D. Chen, and S. Chen
+
+Sampling is all you need on modeling long-term user behaviors for ctr prediction
+.
+
+In 
+Proceedings of the 31st ACM International Conference on Information and Knowledge Management
+,
+
+pp. 2974–2983
+.
+
+Cited by: 
+§1
+.
+
+Chang 
+et al.
+ (2023)
+
+J. Chang, C. Zhang, Z. Fu, X. Zang, L. Guan, J. Lu, 
+et al.
+
+TWIN: two-stage interest network for lifelong user behavior modeling in ctr prediction at kuaishou
+.
+
+In 
+Proceedings of the 29th ACM SIGKDD Conference on Knowledge Discovery and Data Mining
+,
+
+pp. 3785–3794
+.
+
+Cited by: 
+§1
+.
+
+Feng 
+et al.
+ (2019)
+
+Y. Feng, F. Lv, W. Shen, M. Wang, F. Sun, Y. Zhu, and K. Yang
+
+Deep session interest network for click-through rate prediction
+.
+
+In 
+Proceedings of the 28th International Joint Conference on Artificial Intelligence
+,
+
+pp. 2301–2307
+.
+
+Cited by: 
+§1
+.
+
+Jin 
+et al.
+ (2025)
+
+J. Jin, C. Li, and L. Jiang
+
+Cross-session interest extraction for recommendation
+.
+
+Expert Systems with Applications
+, 
+pp. 129625
+.
+
+Cited by: 
+§1
+.
+
+Lee 
+et al.
+ (2026)
+
+G. Lee, H. Yoo, J. Hwang, S. Kang, and H. Yu
+
+Capturing user interests from data streams for continual sequential recommendation
+.
+
+In 
+Proceedings of the Nineteenth ACM International Conference on Web Search and Data Mining
+,
+
+pp. 313–323
+.
+
+Cited by: 
+§1
+.
+
+Li 
+et al.
+ (2019)
+
+C. Li, Z. Liu, M. Wu, Y. Xu, H. Zhao, P. Huang, 
+et al.
+
+Multi-interest network with dynamic routing for recommendation at tmall
+.
+
+In 
+Proceedings of the 28th ACM International Conference on Information and Knowledge Management
+,
+
+pp. 2615–2623
+.
+
+Cited by: 
+§3
+.
+
+Li 
+et al.
+ (2020)
+
+J. Li, Y. Wang, and J. McAuley
+
+Time interval aware self-attention for sequential recommendation
+.
+
+In 
+Proceedings of the 13th International Conference on Web Search and Data Mining
+,
+
+pp. 322–330
+.
+
+Cited by: 
+§3
+.
+
+Li 
+et al.
+ (2021)
+
+Y. Li, T. Chen, P. F. Zhang, and H. Yin
+
+Lightweight self-attentive sequential recommendation
+.
+
+In 
+Proceedings of the 30th ACM International Conference on Information and Knowledge Management
+,
+
+pp. 967–977
+.
+
+Cited by: 
+§1
+.
+
+Liu 
+et al.
+ (2023)
+
+H. Liu, J. Ding, Y. Zhu, F. Tang, J. Yu, R. Jiang, and Z. Guo
+
+Modeling multi-aspect preferences and intents for multi-behavioral sequential recommendation
+.
+
+Knowledge-Based Systems
+ 
+280
+, 
+pp. 111013
+.
+
+Cited by: 
+§1
+.
+
+Mishra 
+et al.
+ (2015)
+
+R. Mishra, P. Kumar, and B. Bhasker
+
+A web recommendation system considering sequential information
+.
+
+Decision Support Systems
+ 
+75
+, 
+pp. 1–10
+.
+
+Cited by: 
+§1
+.
+
+Pan 
+et al.
+ (2026)
+
+L. W. Pan, W. K. Pan, M. Y. Wei, H. Z. Yin, and Z. Ming
+
+A survey on sequential recommendation
+.
+
+Frontiers of Computer Science
+ 
+20
+ (
+3
+), 
+pp. 2003606
+.
+
+Cited by: 
+§1
+.
+
+Pi 
+et al.
+ (2020)
+
+Q. Pi, G. Zhou, Y. Zhang, Z. Wang, L. Ren, Y. Fan, 
+et al.
+
+Search-based user interest modeling with lifelong sequential behavior data for click-through rate prediction
+.
+
+In 
+Proceedings of the 29th ACM International Conference on Information and Knowledge Management
+,
+
+pp. 2685–2692
+.
+
+Cited by: 
+§1
+.
+
+Qin 
+et al.
+ (2023)
+
+C. Qin, J. Xie, Q. Jiang, and X. Chen
+
+A novel interest evolution network based on transformer and a gated residual for ctr prediction in display advertising
+.
+
+Neural Computing and Applications
+ 
+35
+ (
+35
+), 
+pp. 24665–24680
+.
+
+Cited by: 
+§1
+.
+
+Wu 
+et al.
+ (2020)
+
+L. Wu, S. Li, C. Hsieh, and J. Sharpnack
+
+SSE-pt: sequential recommendation via personalized transformer
+.
+
+In 
+Proceedings of the 14th ACM conference on recommender systems
+,
+
+pp. 328–337
+.
+
+Cited by: 
+§1
+.
+
+Xiao 
+et al.
+ (2020)
+
+Z. Xiao, L. Yang, W. Jiang, Y. Wei, Y. Hu, and H. Wang
+
+Deep multi-interest network for click-through rate prediction
+.
+
+In 
+Proceedings of the 29th ACM International Conference on Information and Knowledge Management
+,
+
+pp. 2265–2268
+.
+
+Cited by: 
+§1
+.
+
+Yang 
+et al.
+ (2022)
+
+Y. Yang, C. Huang, L. Xia, Y. Liang, Y. Yu, and C. Li
+
+Multi-behavior hypergraph-enhanced transformer for sequential recommendation
+.
+
+In 
+Proceedings of the 28th ACM SIGKDD conference on knowledge discovery and data mining
+,
+
+pp. 2263–2274
+.
+
+Cited by: 
+§1
+.
+
+Zhang and Yang (2021)
+
+Y. Zhang and Q. Yang
+
+A survey on multi-task learning
+.
+
+IEEE transactions on knowledge and data engineering
+ 
+34
+ (
+12
+), 
+pp. 5586–5609
+.
+
+Cited by: 
+§3
+.
+
+Zhou 
+et al.
+ (2018a)
+
+C. Zhou, J. Bai, J. Song, X. Liu, Z. Zhao, X. Chen, and J. Gao
+
+Atrank: an attention-based user behavior modeling framework for recommendation
+.
+
+In 
+Proceedings of the AAAI conference on artificial intelligence
+,
+
+Vol. 
+32
+.
+
+Cited by: 
+§1
+.
+
+Zhou 
+et al.
+ (2019)
+
+G. Zhou, N. Mou, Y. Fan, Q. Pi, W. Bian, C. Zhou, 
+et al.
+
+Deep interest evolution network for click-through rate prediction
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+
+Vol. 
+33
+, 
+pp. 5941–5948
+.
+
+Cited by: 
+§1
+.
+
+Zhou 
+et al.
+ (2018b)
+
+G. Zhou, X. Zhu, C. Song, Y. Fan, H. Zhu, X. Ma, 
+et al.
+
+Deep interest network for click-through rate prediction
+.
+
+In 
+Proceedings of the 24th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining
+,
+
+pp. 1059–1068
+.
+
+Cited by: 
+§1
+.
+
