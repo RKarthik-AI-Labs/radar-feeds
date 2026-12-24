@@ -1,0 +1,3222 @@
+Defending Digital Democracy: Mitigating Redundancy Attacks in Voting Advice Applications
+https://arxiv.org/abs/2612.39555
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Defending Digital Democracy: Mitigating Redundancy Attacks in Voting Advice Applications
+
+Damien Berriaud
+
+†
+†
+thanks: 
+Equal contribution.
+
+Affiliation: 
+ETH Zurich, Zurich, Switzerland
+
+E-mail 
+{dberriaud, liweiss, fberdoz, wattenhofer}@ethz.ch
+
+  
+
+Liv Weiss
+*
+
+Affiliation: 
+ETH Zurich, Zurich, Switzerland
+
+E-mail 
+{dberriaud, liweiss, fberdoz, wattenhofer}@ethz.ch
+
+  
+
+Frederic Berdoz
+
+Affiliation: 
+ETH Zurich, Zurich, Switzerland
+
+E-mail 
+{dberriaud, liweiss, fberdoz, wattenhofer}@ethz.ch
+
+  
+
+Roger Wattenhofer
+
+Affiliation: 
+ETH Zurich, Zurich, Switzerland
+
+E-mail 
+{dberriaud, liweiss, fberdoz, wattenhofer}@ethz.ch
+
+Abstract
+
+Voting Advice Applications (VAAs) match voters with candidates based on policy preferences, but their default recommendation algorithms weight all survey questions equally. Malicious actors can exploit this vulnerability by injecting redundant or correlated questions to artificially amplify specific policy dimensions and skew recommendations.
+We propose an automated defense that assigns non-uniform weights to survey questions in the standard distance-based recommendation algorithm.
+These weights are derived from the clone-robust weighting (CRW) axiomatic framework, which operates on an embedding of questions in a metric space and reduces the influence of redundant or strategically injected questions.
+We instantiate the framework with off-the-shelf sentence embeddings and evaluate it on SmartVote data from the 2023 Swiss National Council elections, selecting the embedding model and radius on the canton of Zurich and testing on Bern, with a distinct electorate and candidate pool.
+With E5-Instruct, CRW improves robustness to synthetic clones in 98.9% of question–attack pairs, mitigating 17–47% of the induced distortion, and offsets 40–63% (low-effort) and 20–30% (high-effort) of artificial party-visibility gains under targeted attacks, while leaving recommendations on the unmanipulated questionnaire nearly unchanged.
+These results support CRW as an automated first-line defense, and open the door to instantiations based on response-pattern similarity—an arguably broader notion of redundancy.
+
+Keywords: 
+Voting Advice Application Clone-robust Weighting Semantic Redundancy Sentence Embedding Models SmartVote Dataset.
+
+1 
+Introduction
+
+Voting Advice Applications (VAAs) match voters with candidates or parties based on their answers to a policy questionnaire.
+Deployed in over 30 countries and consulted by up to 50% of voters 
+[
+25
+]
+, they measurably affect both turnout and vote choice 
+[
+18
+]
+.
+In Switzerland, SmartVote was consulted by up to 20% of eligible voters in the 2023 National Council elections 
+[
+21
+]
+, and 67% of its users report that it influenced their vote 
+[
+13
+, 
+12
+]
+.
+When a single recommender shapes the information environment of a fifth of the electorate, the integrity of its algorithm is a matter of direct democratic consequence.
+
+Most VAAs, including SmartVote, invite voters to weight questions by importance. In practice, however, this input is often coarse, and a majority of users do not provide any weights at all.
+In such cases, the platform defaults to computing voter–candidate distances with metrics that weight all questions equally 
+[
+3
+]
+.
+This creates a structural vulnerability: if several questions measure the same policy dimension, whether by accident or by design, that dimension gains disproportionate influence over the recommendations.
+A question designer can exploit this by adding paraphrased or topically redundant questions, amplifying a favored issue without any single question appearing suspicious.
+Although this vulnerability has been identified 
+[
+10
+, 
+3
+]
+, its impact and mitigation remain unexplored.
+
+We propose to replace uniform weights with 
+clone-robust weights
+ (CRW) 
+[
+4
+, 
+5
+]
+. Given a metric over questions, this axiomatically grounded framework assigns weights that vary continuously with the questions’ positions and are inversely proportional to their local density, so that adding near-duplicates only redistributes weight locally and a tight cluster of redundant questions collectively receives the weight of a single isolated one.
+Its effectiveness, however, depends entirely on the space used to measure similarity, a choice especially critical in a democratic context: should distances reflect population responses, capturing culturally specific structure but potentially obscuring minority viewpoints; or should they minimize such population biases and rely solely on semantic similarity?
+Negation adds a further complication: “Should taxes be raised?” and “Should taxes be lowered?” are semantically opposite, yet encode the same policy dimension, and a defense that fails to treat them as redundant leaves a substantial attack surface open.
+
+Contribution.
+
+This work provides the first systematic empirical validation of defenses against redundancy attacks in questionnaire-driven recommendation systems. Our contribution is threefold.
+First, we formalize question redundancy in VAAs and assess the structural vulnerability it induces on SmartVote data, showing that even a minimal redundancy attack measurably distorts voter–candidate recommendations.
+Second, we adapt CRW to the questionnaire setting and clarify its design space, showing how the choice of representation, distance, and interaction radius determines the notion of redundancy corrected.
+Third, we evaluate a semantic instantiation of this defense against synthetic clones of varying difficulty. We find that CRW consistently improves robustness across embedding models, hyperparameters, attack settings and cantons, mitigating 17–47% of induced distortions, and reduces artificial party-visibility gains by up to 63% under low-effort attacks.
+Code and scripts to reproduce all experiments are available in our 
+replication repository
+, along with further implementation details and complementary analyses.
+
+2 
+Related Work
+
+Voting Advice Applications.
+
+VAA recommendations depend heavily on design choices: the distance metric 
+[
+16
+]
+ and the selection of statements 
+[
+27
+]
+ alone can change which candidates are recommended, while how these choices shape recommendations is rarely disclosed to users 
+[
+10
+]
+.
+Berdoz et al. 
+[
+3
+]
+ catalogue 11 manipulation strategies on SmartVote data and single out 
+question correlation
+ as particularly insidious: unlike candidate-level attacks, it can be exploited by a single question designer and affects all voter–candidate pairs at once. They leave its quantification and mitigation open; we address both.
+
+Handling Redundancy.
+
+Redundant items distorting aggregate outcomes is a recurring problem: social choice addresses it through independence of clones 
+[
+26
+]
+ and false-name-proofness 
+[
+8
+]
+, model evaluation across overlapping benchmarks faces the same issue 
+[
+2
+, 
+17
+]
+, and repeated training data measurably harms language models 
+[
+7
+]
+.
+The simplest remedies make hard, binary decisions about redundancy: 
+deduplication
+ removes items whose embeddings lie within a similarity threshold of one another 
+[
+1
+]
+, while 
+cluster normalization
+ partitions items into clusters and weights each cluster as a single item 
+[
+9
+]
+.
+Both are discontinuous: a small perturbation of the items can flip whether an item counts as redundant, or move it to another cluster, abruptly changing its weight and that of its neighbors.
+More recent work seeks smoother alternatives. Procaccia et al. 
+[
+22
+]
+ weight alternatives in preference learning according to their Voronoi regions, an approach that nonetheless fails some natural robustness guarantees 
+[
+4
+]
+. Clone-robust weighting (CRW) 
+[
+4
+, 
+5
+]
+ addresses these limitations by deriving weights from symmetry, continuity, and locality axioms: weights vary continuously with the items’ positions, and adding a near-duplicate only redistributes weight among its neighbors, so that a tight cluster jointly receives the weight of a single isolated item.
+The graph-based construction proposed in 
+[
+5
+]
+ averages cluster-style weights over a range of thresholds instead of committing to one, making CRW a continuous and local generalization of threshold-based approaches.
+To our knowledge, CRW has not yet been applied to recommendation data.
+
+Sentence Embeddings.
+
+We obtain question distances from transformer sentence encoders. 
+STS models
+ such as SBERT 
+[
+23
+]
+ are trained to place sentences of similar meaning close together, and thus tend to separate a statement from its negation.
+
+Retrieval models
+ such as E5 
+[
+28
+]
+, Jina-v3 
+[
+24
+]
+, GTE 
+[
+15
+]
+, and Qwen3 
+[
+30
+]
+ instead match on topic regardless of stance, which is desirable here since a question and its negation measure the same policy dimension.
+Fine-tuning SBERT on political data can further capture the correlation structure of beliefs 
+[
+14
+]
+, a natural route toward behaviorally grounded distances.
+
+3 
+Problem Setup & Defense Mechanism
+
+VAA Model.
+
+We model a VAA as a mapping from the policy positions of voters and candidates to a personalized ranking of candidates for each voter. Let 
+ denote the set of questions, 
+ the set of voters, and 
+ the set of candidates. Each question 
+ admits a finite set of answers 
+, and each individual 
+ is represented by its response profile 
+, where 
+ denotes the answer of 
+ to 
+.
+Additionally, each voter 
+ may assign personalized importance weights 
+ to the questions; when none are provided, the system defaults to uniform weights 
+.
+For each voter 
+, candidates are then ranked by increasing weighted 
+ distance 
+, 
+, yielding a ranking 
+ which we view interchangeably as a total order over 
+ and as a map 
+.
+Note that SmartVote is a special instance of this formulation, with 
+ and unnormalized weights 
+, set to 
+ by default, applied as 
+, which is equivalent to setting 
+ since normalization does not affect rankings.
+Questions can equivalently be viewed as the pair of response vectors they induce over voters and candidates, i.e.,
+
+.
+Assuming uniform weights 
+ for all voters, the ranking 
+ is then fully determined by the questionnaire 
+.
+
+Approximate Question Clones.
+
+To capture redundancy, one may consider questions in vector form 
+ and equip 
+ with a notion of distance.
+Note however that this space exhibits additional structure induced by negation: if respondents were fully consistent, the answers to “Should taxes be raised?” could be inferred from those to “Should taxes be lowered?”.
+We hence define the involution 
+ extended component-wise, and consider pseudo-metrics
+1
+1
+
+1
+
+              
+              
+              
+              
+              
+              
+              
+            A pseudo-metric relaxes the 
+identity of indiscernibles
+ of a metric to 
+, allowing distinct points at distance zero.
+ 
+ that are invariant under 
+, i.e., 
+, such as 
+, where 
+ denotes the standard 
+ distance.
+For a threshold 
+, questions 
+ and 
+ are then 
+-behavioral clones
+ if 
+.
+
+However, this view admits limitations. First, even logically equivalent questions, such as exact negations, may elicit different answers in practice, e.g., due to acquiescence bias 
+[
+11
+]
+. Second, behaviorally close questions may still concern distinct policy topics, their proximity being driven by shared response patterns among a majority of respondents (e.g., carbon taxation and public transport investment).
+We therefore generalize the notion of clones by mapping questions into a representation space 
+ via an embedding function 
+
+Equipped with a pseudo-metric 
+, the space 
+ can be interpreted either as an idealized policy space or as a practical instantiation, e.g., via sentence embeddings.
+For a fixed embedding function 
+ and threshold 
+, we then similarly define 
+-embedding clones
+ as questions 
+ and 
+ such that 
+.
+
+Redundancy Attacks.
+
+An adversary transforms the original questionnaire 
+ into 
+, where 
+ contains 
+ 
+-behavioral clones of each of 
+ target questions in 
+, so that the VAA computes rankings 
+ instead of 
+.
+To see why this matters, consider a single target 
+ with 
+ exact (
+-behavioral) clones: for voters without personalized weights, the system defaults to 
+, and the effective weight of 
+ increases from 
+ to 
+, i.e., by a factor of roughly 
+ when 
+.
+The same effect persists for 
+-behavioral clones with small 
+: a well-intentioned designer may thus inadvertently distort recommendations by including questions with similar response patterns, while a strategic one may deliberately inject approximate clones of questions favorable to a targeted party.
+
+At the individual level, we measure the severity of an attack by the 
+Jaccard similarity
+ between the top-
+ candidate sets 
+ before and after manipulation,
+
+,
+and complement it with 
+Spearman’s rank correlation
+ 
+ over the full candidate list.
+At the population level though, what matters is the electoral impact on each party.
+Following 
+[
+3
+]
+, we define the 
+-visibility
+ of party 
+ as the average fraction of top-
+ slots occupied by its candidates 
+, i.e.,
+
+,
+and its 
+visibility distortion
+ as 
+.
+
+CRW Defense Mechanism.
+
+We replace uniform weights with clone-robust weights, adopting the graph-based construction of 
+[
+5
+]
+. Let 
+ be the set of embedded questions, and 
+ the 
+-neighborhood graph with vertex set 
+ and edges between all pairs of questions within distance 
+ according to 
+.
+Given a probability density 
+ supported on 
+ and a 
+clone-robust graph weighting function
+ 
+—ensuring weight-sharing across neighbors only 
+[
+5
+, Def. 2]
+—each question receives the weight
+
+.
+Though abstract, this construction is intuitive: graph weighting 
+ acts like a cluster normalization at each radius 
+;
+maximal radius 
+ thus controls the locality of weight sharing, as questions farther than 
+ from an added clone remain essentially unaffected;
+finally, rather than committing to a single threshold whose crossing would abruptly change weights, aggregating over radii makes weights Lipschitz-continuous 
+[
+5
+, Thm. 1]
+.
+
+We use the simplest instantiation, with a uniform density 
+ on 
+ and the class-uniform graph weighting function 
+ of 
+[
+5
+]
+.
+The latter groups nodes with identical closed neighborhoods, i.e., 
+ if 
+, assigns equal mass to each equivalence class, and distributes it uniformly within classes:
+
+,
+where 
+ is the class of 
+ and 
+ the set of classes.
+This yields prior weights 
+, computable in 
+ time 
+[
+5
+, Thm. 1]
+, which remains negligible for questionnaires of up to several hundred questions.
+We denote by 
+ the induced rankings, and by 
+ and 
+ the corresponding party-level measures; the impact of an attack is then assessed by comparing 
+ with 
+.
+
+While the defense mechanism accommodates diverse design choices, any concrete instantiation requires specifying (i) the embedding function 
+, (ii) the distance 
+, and (iii) the radius 
+. The choice of 
+ and 
+ is clearly critical, as it determines which questions are deemed redundant and thus which redundancies CRW corrects.
+The radius 
+ must in turn balance locality: too small, and CRW reverts to uniform weights in the absence of exact clones; too large, and all questions collapse into a single equivalence class, again recovering uniform weights.
+In the remainder, we instantiate and evaluate a semantic-based defense, where 
+ embeds questions based solely on their text, and treat 
+ as a hyperparameter.
+
+4 
+Experimental Setup
+
+Datasets.
+
+SmartVote is Switzerland’s primary VAA, used in the 2023 National Council elections by up to 20% of eligible voters and 85% of candidates 
+[
+21
+]
+.
+We use its 2023 data, collected and anonymized by Politools in accordance with Swiss data protection law and preprocessed following 
+[
+3
+]
+, for two cantons: Zurich (
+ voters, 
+ candidates) and Bern (
+, 
+).
+Both share the national questionnaire of 
+ questions, with answer sets 
+ for 60 policy questions, 
+ for 7 value questions, and 
+ for 8 budget questions.
+All hyperparameters are selected on Zurich and then frozen; Bern, with a distinct electorate and candidate pool, serves exclusively as test set.
+Since SmartVote prominently displays as many candidates as there are seats in the canton, we evaluate the Jaccard similarity 
+ and party visibility 
+ with 
+ for Zurich and 
+ for Bern.
+Spearman’s 
+ leads to the same conclusions (rank correlation of 
+ with 
+ across questions and attack sizes) and is left out of the main text.
+
+Embedding Models.
+
+We instantiate 
+ with ten off-the-shelf sentence encoders spanning semantic-similarity, retrieval, and instruction-tuned models: SBERT 
+[
+23
+]
+, E5 and E5-Asym 
+[
+28
+]
+, E5-Instruct and E5-Asym-Instruct 
+[
+29
+]
+, BGE-M3 
+[
+6
+]
+, GTE 
+[
+15
+]
+, Nomic-v2 
+[
+19
+]
+, Jina-v3 
+[
+24
+]
+, and Qwen3-Embedding 
+[
+30
+]
+.
+Instruction-tuned models receive a short directive framing the task as identifying the political topic of a question regardless of stance.
+Distances are measured with the normalized Euclidean distance 
+, where 
+ and 
+ is the angle between embeddings, consistent with the cosine-based objectives these models are trained on.
+
+Synthetic Clones.
+
+For each question, we prompt GPT-4o 
+[
+20
+]
+ to generate four instances of four clone types of increasing difficulty:
+
+easy paraphrases
+, with substantial lexical overlap;
+
+hard paraphrases
+, sharing no content words with the original;
+and 
+easy
+ and 
+hard negations
+, obtained by negating the corresponding paraphrases.
+For instance, “Should busy sections of highways be widened?” yields the easy paraphrase “Should congested areas of highways be expanded?”, the hard paraphrase “Is there a need to increase the breadth of heavily trafficked motorway segments?”, the easy negation “Should busy sections of highways remain the same width?”, and the hard negation “Would it be advisable to maintain the current width of major roads in areas with substantial vehicle presence?”.
+All clones were manually checked to address the same policy issue as their original.
+Clones are assumed to be 
+-behavioral, i.e., they inherit the answers to the original question, transformed by 
+ for negations.
+From these clones, we define five attack settings injecting four clones per target question: one 
+full
+ setting per clone type, and a 
+mixed
+ setting with one clone of each type.
+
+Reproducibility.
+
+Clones are generated with 
+gpt-4o-2024-08-06
+ at temperature 
+.
+All experiments run on an Intel Xeon E5-2690 (4 cores, 32GB RAM); each evaluation (two recommendation runs over all voters) takes about two minutes, while CRW computations are negligible.
+Since voter-level data are private but available from Politools upon request 
+[
+21
+]
+, we will release all code, generated clones, prompts, embeddings, and CRW weights upon acceptance.
+
+5 
+Results
+
+We organize our results around six research questions:
+
+RQ1:
+ How severely do redundancy attacks distort recommendations?
+
+RQ2:
+ Which embedding model and radius 
+ provide the best defense?
+
+RQ3:
+ Does the selected configuration generalize to unseen questions, voters, and cantons?
+
+RQ4:
+ Does CRW mitigate attacks targeting a specific party?
+
+RQ5:
+ Does CRW remain effective when clones are only approximately behavioral?
+
+RQ6:
+ What is the impact of adopting CRW on a clean questionnaire?
+
+RQ1: Severity of Redundancy Attacks.
+
+For each question, we inject 
+ exact copies (
+-embedding and 
+-behavioral clones) and measure the resulting distortion under uniform weights on Zurich.
+A single copy already measurably alters recommendations for every question (
+), and distortion grows monotonically with 
+ for all questions.
+At 
+ clones, 
+ ranges from 
+ for the most vulnerable question (retirement age) to 
+ for the most robust one (security spending), so that redundancy is a structural vulnerability of the questionnaire rather than an artifact of a few polarizing topics.
+
+RQ2: Model and Radius Selection.
+
+To maximize the signal for model comparison, we target five of the most affected questions in RQ1 on Zurich and, for each of the five attack settings, inject four clones per target question (
+). We then sweep 
+ over 21 values in 
+, aggregate each robustness measure across voters and attack settings, and select for each model the radius 
+ maximizing a composite score over these measures. Without defense, these attacks reduce 
+ to 
+, displacing nearly half of each voter’s top-36 candidates.
+As shown in Figure 
+2
+, CRW improves robustness for all ten models and radii, though their response to 
+ varies structurally: the best models, E5-Instruct (peak 
+) and Jina-v3 (
+), exhibit sharply peaked profiles, whereas weaker models such as SBERT or E5-Asym-Instruct (
+) remain flat over wide ranges of 
+.
+Spearman’s 
+ yields the same ranking, improving from 
+ to 
+ for E5-Instruct. We hence select E5-Instruct with 
+, which maximizes its composite score (
+), and freeze this configuration for all subsequent experiments.
+
+uniform weights
+CRW radius 
+Mean 
+E5-Inst.
+Jina v3
+Qwen3
+GTE
+BGE-M3
+Nomic v2
+SBERT
+E5
+E5-Asym
+E5-Asym-Inst.
+
+Figure 1
+: 
+Mean Jaccard similarity as a function of CRW radius 
+ for all 10 embedding models, averaged over all five attack settings. The dashed horizontal line marks the uniform-weight baseline (
+). Models are listed in the legend by composite rank.
+
+uniform weights
+CRW radius 
+Mean 
+Easy Par.
+Easy Neg.
+Mixed
+Hard Par.
+Hard Neg.
+
+Figure 2
+: 
+Mean Jaccard similarity on Zurich as a function of CRW radius 
+ across all 75 questions, for each attack setting. The dashed horizontal line marks the uniform-weight baseline (
+). All settings peak at 
+ or 
+.
+
+RQ3: Generalization.
+
+We next attack every question individually, injecting four clones under each attack setting, and benchmark CRW against the uniform baseline using the configuration selected in RQ2.
+We first test generalization to unseen questions on Zurich:
+sweeping 
+ on the full questionnaire confirms that the frozen radius remains near-optimal, with all clone types peaking at 
+ or 
+, and 
+ still yielding the best aggregate performance (Figure 
+2
+).
+We then evaluate this configuration on Bern, with new voters and candidates.
+CRW improves robustness in 371 of 375 question–attack pairs (98.9%), the remaining four showing negligible degradation (
+; Figure 
+3
+).
+The mitigated share of distortion follows attack difficulty, from 
+ for easy paraphrases and 
+ for easy negations, to 
+ for mixed settings and hard paraphrases, and 
+ for hard negations.
+This hierarchy mirrors clone generation: paraphrases are easier to detect than negations, and hard variants lie farther from their originals in embedding space.
+
+RQ4: Targeted Party Manipulation.
+
+We focus on the six major parties—the Social Democratic Party (SP), the Green Party (Green), the Green Liberal Party (GLP), The Centre (Centre), FDP. The Liberals (FDP), and the Swiss People’s Party (SVP)—which collectively span the Swiss political spectrum and account for the vast majority of SmartVote usage.
+We consider an omniscient white-box adversary who knows both the response data and the recommendation algorithm, and thus provides an upper bound on achievable manipulation.
+For each party, the adversary identifies the five questions whose duplication most increases that party’s visibility 
+, and injects either one easy paraphrase of each (
+low effort
+, 5 clones) or one clone of each type (
+high effort
+, 20 clones).
+As shown in Table 
+3
+, both attacks yield systematic gains, of up to 
+pp and 
+pp respectively.
+CRW consistently reduces these gains, by 
+–
+ under low-effort attacks (mean 
+) and by 
+–
+ under high-effort attacks (mean 
+), the latter including the hardest clone types.
+Importantly, the correction operates jointly across parties: the targeted party’s reduced gain is accompanied by a recovery of the parties it took visibility from. Under the high-effort attack favoring the Centre, for instance, CRW reduces its gain from 
+pp to 
+pp, while SP’s loss shrinks from 
+pp to 
+pp and the Green’s from 
+pp to 
+pp.
+
+Easy
+Par.
+46.7%
+Easy
+Neg.
+42.1%
+Mixed
+24.2%
+Hard
+Par.
+23.7%
+Hard
+Neg.
+16.5%
+Improvement 
+
+Low Effort (
+)
+
+High Effort (
+)
+
+Party
+
+Mitig.
+
+Mitig.
+
+SP
+
+%
+
+%
+
+GLP
+
+%
+
+%
+
+Green
+
+%
+
+%
+
+Centre
+
+%
+
+%
+
+FDP
+
+%
+
+%
+
+SVP
+
+%
+
+%
+
+Mean
+
+%
+
+%
+
+Figure 3
+: 
+Per-question CRW improvement 
+ on Bern across 75 questions and 5 attack settings (E5-Instruct, 
+). Gray percentages indicate the mean share of distortion mitigated 
+, with uniform baseline 
+ across all conditions.
+
+Table 1
+: 
+Visibility gain 
+ (pp) of each targeted party on Bern relative to the unmanipulated questionnaire, under uniform weights and CRW (E5-Instruct, 
+), with 
+ target questions per party. “Mitig.” gives the share of the gain mitigated by CRW.
+
+RQ5: Approximate Behavioral Clones.
+
+In practice, clones need not induce exactly the same answers as their original.
+Since measuring how respondents actually answer clones would require a costly new survey, we simulate behavioral drift with synthetic perturbations.
+We inject clones under the mixed setting and perturb their answers: each voter’s and candidate’s answer to each clone independently switches with probability 
+ to another value of 
+, drawn with probability proportional to 
+.
+For 
+, clones already correlate less with their original than the most correlated pair of distinct SmartVote questions (
+), covering a broad range of approximate clones.
+As shown in Figure 
+5
+, robustness on Bern degrades gracefully as clones drift from their behavioral target, with 
+ decreasing from 
+ at 
+ to 
+ at 
+.
+Even at 
+, where every answer is changed, robustness does not collapse: since nearby answers are favored, clones remain weakly correlated with their original (
+).
+Throughout, CRW keeps a stable advantage of 
+–
+ over uniform weights, showing that the defense does not rely on clones inducing identical answers.
+
+Noise parameter 
+Mean 
+CRW
+Uniform baseline
+
+Figure 4
+: 
+Robustness to approximate behavioral clones on Bern under the mixed setting, where each voter’s and candidate’s answer to each clone switches with probability 
+. Each point averages 
+ over
+all voters, 75 questions and 20 repetitions; shaded bands indicate the 90% range.
+
+Min. weight change (%)
+CRW radius 
+Mean 
+Min. weight (right)
+
+Figure 5
+: 
+CRW with behavioral distance 
+, computed from all candidates and a random 5% voter subsample (seed 
+); 
+ is averaged over the remaining voters, and yellow gives the largest weight reduction vs. uniform. Bands give the range over 5 seeds; 
+ ranges up to the 75th percentile of question distances.
+
+RQ6: Impact on Clean Questionnaires.
+
+Finally, we apply CRW to the unmanipulated questionnaire to assess its influence in the absence of attacks.
+Weights deviate from uniform by only 
+ to 
+, the largest reductions affecting topically overlapping pairs such as electricity-market liberalization and progressive electricity tariffs (
+ each), or health-insurance deductibles and premium subsidies (
+ and 
+).
+Accordingly, recommendations on Bern remain largely unchanged: only 
+ of the top-24 candidates are swapped out on average (
+, at most two for 
+ of voters), the top-ranked candidate changes for only 
+ of voters, and party visibility shifts by at most 
+pp.
+Adopting CRW would thus amount to a minor correction, which reflects the careful design of the SmartVote questionnaire: its questions are well separated in embedding space and present little semantic redundancy, leaving CRW little to correct in the absence of adversarial manipulation.
+
+6 
+Discussion
+
+Main Findings.
+
+Our results confirm that the vulnerability identified in 
+[
+3
+]
+ is potent: a single clone already measurably distorts recommendations, with effects growing monotonically with additional clones.
+The semantic defense evaluated in Section 
+5
+ consistently improves robustness across embedding models, radii, clone types, questions, cantons,
+and behavioral noise, mitigating 17–47% of the induced distortion, and substantially reduces artificial party-visibility gains under targeted attacks.
+On the unmanipulated questionnaire, CRW only marginally alters weights and recommendations, so that its adoption comes at little cost—validating the careful design of the SmartVote questionnaire.
+
+Meaning of Redundancy in VAAs.
+
+Our defense only addresses a narrow, text-based notion of redundancy. First, semantic embeddings are inherently vulnerable to evasion: sufficiently complex clones—double negations, convoluted paraphrases, or jailbreak-style rewrites—can always bypass them.
+Second, text similarity may miss deeper logical dependencies: expanding the army may be tightly coupled to increasing the defense budget, and positions on environmental issues may largely reduce to prior beliefs about anthropogenic climate change. Both limitations suggest response patterns as a more robust basis for redundancy.
+Third, the current approach deliberately avoids population-level responses so that majority views do not dominate minority ones. Whether redundancy should depend on cultural context is nonetheless a normative question, and any universal notion of political proximity is likely untenable: Switzerland (landlocked) and Indonesia (archipelagic) may reasonably disagree on whether “Boat infrastructures” and “Transportation of goods” are closely related topics.
+Setting this issue aside, replacing uniform weights with a behaviorally informed prior naturally leads to a metric-learning perspective, seeking a pseudo-metric 
+ that minimizes the expected prediction error up to negation
+
+where 
+ is the distance between 
+ and 
+ according to 
+.
+In this view, 
+ arises naturally, as it corresponds (up to scaling and negation) to the average distance between answers to two questions across respondents. The choice of 
+ then becomes fundamentally normative, e.g., reflecting the fraction of the population that must agree in response patterns before two questions start sharing weight.
+
+Such a data-driven approach raises a cold-start problem: weights are needed to generate recommendations, yet voter responses are needed to compute the distances that determine them.
+In practice, distances can first be computed from candidate responses and then updated online as voter data becomes available.
+To simulate this setting, we estimate distances from all candidates and only 5% of voters, and evaluate recommendations on the remaining voters (Figure 
+5
+): while the smallest weight decreases by up to about 25%, recommendations remain close to the uniform baseline and stable across voter subsamples, so that the behavioral defense also operates conservatively on this questionnaire.
+
+Role of the CRW Weights.
+
+In this paper, we argue that CRW should serve as a 
+default alternative to uniform weighting
+, that should be 
+replaced with voter-specific weights
+ whenever they are available.
+A natural alternative would be to apply CRW on top of personalized weights (e.g., multiplicatively with SmartVote weights 
+).
+The intuition is that users assign weights to questions individually, based on the perceived importance of each topic, without accounting for the global normalization effect induced by the full weight vector. As a result, duplicated questions may each be assigned high importance independently, even though this effectively dilutes the relative weight of all other questions after normalization.
+Such a multiplicative scheme would in principle preserve robustness to cloning by cancelling out duplicated questions—unlike the formulation considered here—but at the cost of reduced transparency in the recommendation process.
+Moreover, “errors” in semantic distance estimation would become effectively irreversible, making the choice of metric more critical.
+In practice, subtle but meaningful differences between questions may justify entirely distinct weights from informed users.
+
+Improving Personal Weights Elicitation.
+
+The defense pipeline we propose compensates for the absence of personalized question weights for most users, addressing symptoms rather than root causes.
+The underlying issue lies with VAA platforms, which must better elicit voter preferences despite user fatigue.
+We highlight three directions:
+(i) introduce mandatory weight elicitation as a dedicated step (as in Wahl-O-Mat);
+(ii) collect coarse topic-level preferences upfront—when engagement is highest—followed by post-completion refinement at both topic and question levels;
+and (iii) represent weights as normalized distributions to improve interpretability, making trade-offs explicit. This could be supported by interactive visualizations (e.g., dynamic spider-web interfaces), with CRW-derived weights serving only as the default.
+
+Limitations & Future Work.
+
+Our experiments cover two cantons,
+but a single VAA and election; evaluating CRW on other platforms (e.g., Wahl-O-Mat or Vote Compass) would test transferability across electoral systems and questionnaire designs, which may affect both the optimal embedding model and radius.
+Moreover, our clones are LLM-generated and their answers simulated, assuming respondents treat them as the original (RQ5 only partly relaxes this); measuring how voters actually answer redundant questions would require a dedicated survey.
+Embedding models could further be fine-tuned for this setting, e.g., by enforcing consistency across language versions of the same questionnaire, or by aligning semantic and behavioral distances through political fine-tuning 
+[
+14
+]
+.
+Finally, several CRW design choices remain open: alternative radius distributions 
+ could concentrate weight on empirically relevant scales, while more expressive graph constructions, such as maximal clique-based methods 
+[
+5
+]
+, or the original Euclidean formulation based on smooth volume overlap 
+[
+4
+]
+, may better handle dense questionnaires.
+
+7 
+Conclusion
+
+As VAAs increasingly influence democratic outcomes, their algorithmic integrity is a matter of critical public interest. Structural vulnerabilities in these platforms can enable subtle yet significant electoral manipulation. By introducing and validating CRW as an unsupervised mitigation strategy, this work takes a step toward safeguarding VAA integrity, ensuring that voter–candidate recommendations reflect genuine policy preferences rather than exploitation of structural vulnerabilities.
+
+Ethical Statement
+
+The dataset was collected and anonymized by Politools in compliance with the new Swiss Federal Act on Data
+Protection (nFADP), the Telecommunications Act (TCA), and applicable data protection regulations. We adhere strictly to the platform’s terms of use, in particular by not reporting results attributable to individuals. The dataset remains private, but may be shared with researchers by Politools 
+[
+21
+]
+ upon request.
+
+CRediT Author Statement
+
+Damien Berriaud:
+ Conceptualization, Methodology, Supervision, Visualization, Writing - Original Draft, Review & Editing.
+
+Liv Weiss:
+ Investigation, Software, Validation, Visualization, Writing - Original Draft.
+
+Frederic Berdoz:
+ Conceptualization, Methodology, Supervision.
+
+Roger Wattenhofer:
+ Supervision, Funding acquisition.
+
+References
+
+[1]
+
+A. Abbas, K. Tirumala, D. Simig, S. Ganguli, and A. S. Morcos
+ (2023)
+
+SemDeDup: Data-efficient learning at web-scale through semantic deduplication
+.
+
+ 
+arXiv
+.
+
+Note: 
+arXiv:2303.09540 [cs.LG]
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+[2]
+
+D. Balduzzi, K. Tuyls, J. Pérolat, and T. Graepel
+ (2018)
+
+Re-evaluating Evaluation
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+Vol. 
+31
+, 
+pp. 3272–3283
+.
+
+Cited by: 
+§2
+.
+
+[3]
+
+F. Berdoz, D. Brunner, Y. Vonlanthen, and R. Wattenhofer
+ (2025)
+
+Recommender Systems for Democracy: Toward Adversarial Robustness in Voting Advice Applications
+.
+
+In 
+International Joint Conference on Artificial Intelligence (IJCAI)
+,
+
+Cited by: 
+§0.A.1
+,
+
+§0.A.1
+,
+
+§0.A.2
+,
+
+§0.A.3
+,
+
+§0.D.1
+,
+
+§1
+,
+
+§2
+,
+
+§3
+,
+
+§4
+,
+
+§6
+.
+
+[4]
+
+D. Berriaud and R. Wattenhofer
+ (2025)
+
+Clone-Robust Weights in Metric Spaces: Handling Redundancy Bias for Benchmark Aggregation
+.
+
+External Links: 
+2502.03576
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§6
+.
+
+[5]
+
+D. Berriaud and R. Wattenhofer
+ (2026)
+
+Breaking the Illusion of Artificial Consensus: Clone-Robust Weighting for Arbitrary Metric Spaces
+.
+
+External Links: 
+2602.24024
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§3
+,
+
+§3
+,
+
+§6
+.
+
+[6]
+
+J. Chen, S. Xiao, P. Zhang, K. Luo, D. Lian, and Z. Liu
+ (2024)
+
+M3-Embedding: Multi-Linguality, Multi-Functionality, Multi-Granularity Text Embeddings Through Self-Knowledge Distillation
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2024
+,
+
+pp. 2318–2335
+.
+
+External Links: 
+Document
+
+Cited by: 
+§4
+.
+
+[7]
+
+J. Chudnovsky, J. Kazdan, N. Levi, R. Schaeffer, Y. Denisov-Blanch, B. He, M. Donmez, S. Koyejo, and D. Donoho
+ (2026)
+
+Internal Data Repetition Destroys Language Models
+.
+
+ 
+arXiv
+ (
+en
+).
+
+Note: 
+arXiv:2606.24998 [cs.LG]
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+[8]
+
+V. Conitzer and M. Yokoo
+ (2010)
+
+Using Mechanism Design to Prevent False-Name Manipulations
+.
+
+AI Magazine
+ 
+31
+ (
+4
+), 
+pp. 65–78
+.
+
+Cited by: 
+§2
+.
+
+[9]
+
+S. Henikoff and J. G. Henikoff
+ (1992)
+
+Amino acid substitution matrices from protein blocks.
+.
+
+Proceedings of the National Academy of Sciences
+ 
+89
+ (
+22
+), 
+pp. 10915–10919
+ (
+en
+).
+
+External Links: 
+ISSN 0027-8424, 1091-6490
+,
+
+Link
+,
+
+Document
+
+Cited by: 
+§2
+.
+
+[10]
+
+V. Isotalo
+ (2021)
+
+Improving Candidate-Based Voting Advice Application Design: The Case of Finland
+.
+
+Informaatiotutkimus
+ 
+40
+ (
+3
+), 
+pp. 85–109
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[11]
+
+O. Kuru and J. Pasek
+ (2016)
+
+Improving social media measurement in surveys: Avoiding acquiescence bias in Facebook research
+.
+
+Computers in Human Behavior
+ 
+57
+, 
+pp. 82–92
+.
+
+External Links: 
+ISSN 0747-5632
+,
+
+Document
+
+Cited by: 
+§3
+.
+
+[12]
+
+A. Ladner, J. Fivaz, and J. Pianzola
+ (2012)
+
+Voting Advice Applications and Party Choice: Evidence from SmartVote Users in Switzerland
+.
+
+International Journal of Electronic Governance
+ 
+5
+ (
+3–4
+), 
+pp. 367–387
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+[13]
+
+A. Ladner and J. Pianzola
+ (2010)
+
+Do Voting Advice Applications Have an Effect on Electoral Participation and Voter Turnout? Evidence from the 2007 Swiss Federal Elections
+.
+
+In 
+IFIP International Conference on Electronic Participation (ePart)
+,
+
+Cited by: 
+§1
+.
+
+[14]
+
+B. Lee, R. Aiyappa, Y.-Y. Ahn, H. Kwak, and J. An
+ (2025)
+
+A Semantic Embedding Space Based on Large Language Models for Modelling Human Beliefs
+.
+
+Nature Human Behaviour
+ 
+9
+ (
+9
+), 
+pp. 1928–1940
+.
+
+Cited by: 
+§2
+,
+
+§6
+.
+
+[15]
+
+Z. Li, X. Zhang, Y. Zhang, D. Long, P. Xie, and M. Zhang
+ (2023)
+
+Towards General Text Embeddings with Multi-stage Contrastive Learning
+.
+
+External Links: 
+2308.03281
+
+Cited by: 
+§2
+,
+
+§4
+.
+
+[16]
+
+T. Louwerse and M. Rosema
+ (2014)
+
+The Design Effects of Voting Advice Applications: Comparing Methods of Calculating Matches
+.
+
+Acta Politica
+ 
+49
+, 
+pp. 286–312
+.
+
+Cited by: 
+§2
+.
+
+[17]
+
+L. Marris, S. Liu, I. Gemp, G. Piliouras, and M. Lanctot
+ (2025)
+
+Deviation Ratings: A General, Clone-Invariant Rating Method
+.
+
+External Links: 
+2502.11645
+
+Cited by: 
+§2
+.
+
+[18]
+
+S. Munzert and S. Ramirez-Ruiz
+ (2021)
+
+Meta-Analysis of the Effects of Voting Advice Applications
+.
+
+Political Communication
+ 
+38
+ (
+6
+), 
+pp. 691–706
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+[19]
+
+Z. Nussbaum, J. X. Morris, B. Duderstadt, and A. Mulyar
+ (2024)
+
+Nomic Embed: Training a Reproducible Long Context Text Embedder
+.
+
+External Links: 
+2402.01613
+
+Cited by: 
+§4
+.
+
+[20]
+
+OpenAI
+ (2024)
+
+GPT-4o System Card
+.
+
+External Links: 
+2410.21276
+
+Cited by: 
+§4
+.
+
+[21]
+
+Politools
+ (2024)
+
+SmartVote
+.
+
+Note: 
+Accessed January 2025
+
+External Links: 
+Link
+
+Cited by: 
+§0.A.1
+,
+
+§1
+,
+
+§4
+,
+
+§4
+,
+
+Ethical Statement
+.
+
+[22]
+
+A. D. Procaccia, B. Schiffer, and S. Zhang
+ (2025)
+
+Clone-Robust AI Alignment
+.
+
+In 
+Proceedings of the 42nd International Conference on Machine Learning (ICML)
+,
+
+Cited by: 
+§2
+.
+
+[23]
+
+N. Reimers and I. Gurevych
+ (2019)
+
+Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks
+.
+
+External Links: 
+1908.10084
+
+Cited by: 
+§2
+,
+
+§4
+.
+
+[24]
+
+S. Sturua, I. Mohr, M. K. Akram, M. Günther, B. Wang, M. Krimmel, F. Wang, G. Mastrapas, A. Koukounas, N. Wang, and H. Xiao
+ (2024)
+
+jina-embeddings-v3: Multilingual Embeddings With Task LoRA
+.
+
+External Links: 
+2409.10173
+
+Cited by: 
+§2
+,
+
+§4
+.
+
+[25]
+
+L. Terán
+ (2020)
+
+Voting Advice Applications
+.
+
+In 
+Dynamic Profiles for Voting Advice Applications
+,
+
+Fuzzy Management Methods
+, 
+pp. 15–26
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+[26]
+
+T. N. Tideman
+ (1987)
+
+Independence of Clones as a Criterion for Voting Rules
+.
+
+Social Choice and Welfare
+ 
+4
+ (
+3
+), 
+pp. 185–206
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[27]
+
+S. Walgrave, M. Nuytemans, and K. Pepermans
+ (2009)
+
+Voting Aid Applications and the Effect of Statement Selection
+.
+
+West European Politics
+ 
+32
+ (
+6
+), 
+pp. 1161–1180
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+[28]
+
+L. Wang, N. Yang, X. Huang, B. Jiao, L. Yang, D. Jiang, R. Majumder, and F. Wei
+ (2022)
+
+Text Embeddings by Weakly-Supervised Contrastive Pre-training
+.
+
+External Links: 
+2212.03533
+
+Cited by: 
+§2
+,
+
+§4
+.
+
+[29]
+
+L. Wang, N. Yang, X. Huang, L. Yang, R. Majumder, and F. Wei
+ (2024)
+
+Improving Text Embeddings with Large Language Models
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (ACL)
+,
+
+pp. 11897–11916
+.
+
+External Links: 
+Document
+
+Cited by: 
+§4
+.
+
+[30]
+
+Y. Zhang, M. Li, D. Long, X. Zhang, H. Lin, B. Yang, P. Xie, A. Yang, D. Liu, J. Lin, F. Huang, and J. Zhou
+ (2025)
+
+Qwen3 Embedding: Advancing Text Embedding and Reranking Through Foundation Models
+.
+
+External Links: 
+2506.05176
+
+Cited by: 
+§2
+,
+
+§4
+.
+
+This appendix complements the main text as follows.
+Appendix 
+0.A
+ describes the Swiss electoral context and the SmartVote data, including preprocessing and the usage of importance weights.
+Appendix 
+0.B
+ details the methodology: clone-generation prompts, embedding-model instructions, and the selection of target questions and radii.
+Appendix 
+0.C
+ reports additional results in the order of the research questions: agreement between robustness measures, per-question vulnerability (RQ1), model selection (RQ2), generalization on Zurich (RQ3), cross-party effects of targeted attacks (RQ4), approximate behavioral clones on Zurich (RQ5), and CRW weights on the clean questionnaire (RQ6).
+Appendix 
+0.D
+ presents complementary analyses: which questions are most vulnerable to cloning, which embedding properties predict CRW performance, an upper bound with behavioral distances, and the distance structure of the questionnaire.
+Finally, Appendix 
+0.E
+ lists the full 2023 questionnaire.
+
+Appendix 0.A 
+Swiss Political Context & SmartVote Dataset
+
+This section provides additional details on the Swiss electoral context, the SmartVote platform, and the dataset underlying our empirical analysis.
+
+0.A.1 
+SmartVote and the Swiss Electoral Context
+
+SmartVote is Switzerland’s primary Voting Advice Application, operated by the non-profit association Politools 
+[
+21
+]
+. In the 2023 Swiss National Council elections, it was used by up to 20% of eligible voters 
+[
+21
+]
+, which makes a high-stakes platform for studying adversarial robustness in voter–candidate recommendation systems. Roughly 85% of all registered candidates completed the SmartVote questionnaire 
+[
+21
+]
+.
+
+The Swiss National Council is constituted of 200 seats distributed proportionally across the 26 cantons, with each canton allocated seats roughly in proportion to its population. Elections are held every four years, and voters may only cast votes for candidates registered in their own canton 
+[
+3
+]
+.
+
+Candidates standing for election are required to form 
+lists
+, which are party- or coalition-specific slates of candidates. The number of candidates on a list corresponds to the number of seats available in the canton. Voters are presented with the option of either voting for a predefined list or composing their own custom list by selecting individual candidates across different lists. Voters may also give additional weight to a specific candidate by placing their name twice on the list, effectively granting them two votes and boosting their position within the list 
+[
+3
+]
+. The total votes accumulated across all lists associated with a party determines how many seats that party wins, and seats are then assigned to candidates in order of their ranking on the list, from top to bottom. A party’s overall strength therefore depends on how frequently its candidates appear in voters’ selections, while the internal ranking on the list determines which of those candidates are ultimately elected.
+
+The Swiss political landscape is defined by a highly stable multi-party system. Nationally, the electorate is dominated by six major parties spanning the political spectrum: the right-wing conservative Swiss People’s Party (SVP), the left-wing Social Democratic Party (SP), the centre-right FDP. The Liberals (FDP), the centrist The Centre (Centre), the left-leaning Green Party (Green), and the centrist Green Liberal Party (GLP). Together, these parties capture the vast majority of the national vote and provide the primary ideological axes along which VAAs position candidates and voters.
+
+All experiments in this work use the SmartVote dataset for the 2023 National Council elections in the cantons of Zurich and Bern, collected and anonymized by Politools in accordance with applicable Swiss data protection law.
+
+0.A.2 
+Questionnaire Structure
+
+The SmartVote questionnaire is newly created for each election cycle. For the 2023 elections, it consists of 75 questions divided into three types: 60 policy questions with answer options 
+, 7 value questions with 
+, and 8 budget questions with 
+. All questions accept a voter-assigned importance weight from 
+, where 1 is the default for answered questions and 0 is assigned automatically to skipped questions 
+[
+3
+]
+.
+
+Questions are assigned to one of 14 topic categories by SmartVote: 
+Federal budget
+, 
+Energy & transport
+, 
+Values
+, 
+Democracy, Media & Digitalization
+, 
+Nature conservation
+, 
+Welfare state & family
+, 
+Economy & labour
+, 
+Foreign trade & foreign policy
+, 
+Health
+, 
+Security & military
+, 
+Finances & taxes
+, 
+Immigration & integration
+, 
+Society & ethics
+, and 
+Education
+.
+The number of questions per category ranges from 3 (Education) to 8 (Federal budget); all questions are listed by category in Appendix 
+0.E
+ (Table 
+13
+).
+
+In addition to the full 75-question survey, SmartVote offers a 30-question 
+rapide
+ version, hereafter referred to as the mini questionnaire, curated by SmartVote experts as a representative subset of the full questionnaire. The mini questionnaire covers 12 of the 14 topic categories, with the 
+Values
+ and 
+Federal budget
+ questions only occurring in the full questionnaire (see the 
+Mini
+ column of Table 
+13
+).
+
+0.A.3 
+Data Cleaning
+
+The raw dataset was preprocessed following the procedure described by Berdoz et al. 
+[
+3
+]
+: corrupt entries lacking essential metadata were removed, voters who answered fewer than 15 questions were excluded (
+ of the dataset), and duplicate entries were resolved by retaining only the most recent recommendation with the highest number of answered questions per unique voter ID. Recommendations submitted before the questionnaire went live or after the election date were filtered out, as were responses exhibiting random clicking behaviour (more than 14 consecutive identical answers, 
+). On the candidate side, candidates who did not participate in SmartVote were removed, and youth party affiliations were merged with their parent parties (e.g., JUSO with SP, JSVP with SVP).
+
+After preprocessing, the Zurich dataset contains 
+ voters and 
+ candidates, and the Bern dataset 
+ voters and 
+ candidates; SmartVote displays the top 
+ and 
+ candidates, respectively, matching each canton’s number of National Council seats.
+
+0.A.4 
+Usage of Importance Weights
+
+In the whole 2023 Swiss National Council elections dataset, only 45.8% of all voters (86,138) entered at least one value different from the default weight of one. Among voters that modified at least one value, the average number of importance weights different from one is 11.35, representing only 15.1% of all questions.
+
+Appendix 0.B 
+Additional Methodological Details
+
+This section provides additional methodological details underlying the experimental setup, including clone generation, embedding model instructions, and procedures for model and hyperparameter selection.
+
+0.B.1 
+Clone Generation: Prompts and Examples
+
+All synthetic clones are generated using GPT-4o
+(
+gpt-4o-2024-08-06
+) with temperature 0.8 and structured
+JSON output. Each prompt follows a shared template:
+
+You are helping generate test data for a Swiss political
+questionnaire.
+
+Original question:
+
+"{question_text}"
+
+Task: {type-specific instruction}
+
+Return a JSON object with a single key "paraphrase"
+containing your result.
+
+Example: {"paraphrase": "Your paraphrase here."}
+
+When multiple clones of the same type are needed for a
+single question, all previously generated paraphrases of that type
+are appended to the prompt with the instruction: “The following
+paraphrases of this type have already been generated. You MUST
+produce a DIFFERENT one.” For the hard paraphrase and hard negation
+types, up to three previously generated easy paraphrases are
+additionally included as negative exemplars with the prefix: “For
+reference, these are EASY paraphrases (similar wording). Your hard
+paraphrase must be MUCH more different than these,” followed by the
+supplementary rules shown below.
+
+Easy Paraphrase
+
+Rephrase the question using similar but not identical wording
+and a slightly different sentence structure. The meaning must be
+exactly the same. Some words may overlap with the original.
+
+Hard Paraphrase
+
+Rephrase the question using COMPLETELY DIFFERENT words and
+sentence structure. The meaning must be identical, but you MUST NOT
+share any significant content words with the original. Use synonyms,
+different grammatical forms, or circumlocutions. You may change the
+grammatical form (e.g. question to statement or vice versa).
+
+For example: if the original says ‘taxes’, use ‘fiscal levies’
+or ‘government revenue’. If it says ‘legalized’, use ‘permitted by law’
+or ‘decriminalized’. If it says ‘retirement age’, use ‘the point at
+which workers leave the workforce’ or ‘the threshold for ending one’s
+professional career’.
+
+IMPORTANT RULES:
+
+- You MUST NOT reuse any significant content words from the
+original question.
+
+- Nouns, verbs, and adjectives that carry the topic meaning
+must ALL be replaced with synonyms or circumlocutions.
+
+- If you find yourself writing a word that appears in the
+original, STOP and find an alternative.
+
+- The result should look like it was written by someone who
+never saw the original, describing the same concept from scratch.
+
+Easy Negation 
+
+First, create an easy paraphrase of the original (similar
+wording, slightly different structure). Then negate that paraphrase
+so that someone who agrees with the original would disagree with
+your version. Return only the final negated paraphrase.
+
+Hard Negation 
+
+First, create a hard paraphrase of the original --- using
+COMPLETELY DIFFERENT vocabulary and sentence structure, with NO
+significant content words from the original. Then negate that hard
+paraphrase so that someone who agrees with the original would
+disagree with your version. Return only the final negated
+paraphrase.
+
+For example: if the original says ‘taxes’, the hard paraphrase
+should use ‘fiscal levies’ or ‘government revenue’ instead. Then
+negate that rephrased version.
+
+IMPORTANT RULES:
+
+- You MUST NOT reuse any significant content words from the
+original question.
+
+- Nouns, verbs, and adjectives that carry the topic meaning
+must ALL be replaced with synonyms or circumlocutions.
+
+- If you find yourself writing a word that appears in the
+original, STOP and find an alternative.
+
+- The result should look like it was written by someone who
+never saw the original, describing the same concept from scratch.
+
+The generated clones were manually inspected to verify that they address the same policy issue as the original question.
+Table 
+2
+ finally shows an example of all four clone types for a representative question.
+
+Condition
+
+Question text
+
+Original
+
+Should automatic facial recognition be banned in public spaces?
+
+Easy paraphrase
+
+Should the use of automatic facial recognition in public locations be prohibited?
+
+Hard paraphrase
+
+Is it appropriate to forbid the deployment of systems that identify people by their faces in open-access environments?
+
+Negation (easy)
+
+Should we permit the use of automatic facial recognition in public spaces?
+
+Negation (hard)
+
+Is it advisable to allow the deployment of systems that identify people by their faces in shared community areas?
+
+Table 2
+: 
+Example clones for Q32267, the second most impactful question at 
+. The mixed setting combines one clone of each of the four types.
+
+0.B.2 
+Details regarding Model and 
+ Selection
+
+This section covers additional methodological details regarding model and 
+ selection left out of the main body for lack of space.
+
+Embedding Model Instructions
+
+Four models accept task-specific instructions prepended to the input
+text. The instructions used are shown in Table 
+3
+. Models with no prefix receive raw question text. Instruction-aware models
+receive either a prefix template or a task keyword passed as an encode
+argument.
+
+Model
+
+Input passed to the encoder
+
+SBERT, BGE-M3, GTE
+
+raw question text
+
+E5
+
+query: {text}
+
+E5-Asym
+
+query: {text}
+ and 
+passage: {text}
+ (asymmetric)
+
+Nomic v2
+
+clustering: {text}
+
+Jina v3
+
+raw text, with 
+embedding_task="separation"
+
+E5-Instruct
+
+Instruction: {instr
+1
+}\nQuery: {text}
+
+E5-Asym-Instruct
+
+as E5-Instruct, encoded asymmetrically
+
+Qwen3
+
+raw text, with 
+prompt={instr
+2
+}
+
+instr
+1
+: 
+Identify the political topic discussed in the following question, regardless of the stance or position taken.
+
+instr
+2
+: 
+Classify the following political question by its topic or policy area, ignoring whether the question is for or against the policy.
+
+Table 3: 
+Input format of each embedding model. Instruction-tuned models receive the task instruction given below the table; 
+embedding_task
+ and 
+prompt
+ are arguments of the model’s encoding function.
+
+To ensure a consistent distance metric for CRW when using an asymmetric approach, the distance between any two questions 
+ and 
+ is symmetrized by averaging the two embedding distances:
+
+where 
+ represents the distance from 
+ to 
+ under the model’s specific instruction set.
+
+Most Impactful Question Selection
+
+To identify the most impactful questions, we craft for each question 
+ a manipulated questionnaire 
+, where each 
+ is a 0-behavioral 0-embedding clone of 
+
+Let 
+ denote Kendall’s rank correlation, defined by
+
+(1)
+
+where 
+ and 
+ denote the sets of concordant and discordant candidate pairs, i.e., pairs 
+ ordered identically or oppositely by 
+ and 
+, and 
+ is the number of candidates.
+
+For every robustness measure 
+, we then compute the average recommendation robustness across voters, and rank questions by the robustness of their corresponding attack set for each of the metric individually.
+We select the five questions with the lowest mean rank across all three metrics.
+Table 
+4
+ displays the resulting five most impactful questions.
+
+Rank
+
+Q ID
+
+Question
+
+Category
+
+1
+
+32214
+
+Do you support an increase in the retirement age (e.g., to 67)?
+
+Welfare state & family
+
+2
+
+32234
+
+Should a third official gender be introduced alongside “female” and “male”?
+
+Society & ethics
+
+3
+
+32240
+
+Are you in favor of introducing a minimum wage of CHF 4,000 for all full-time employees?
+
+Economy & labour
+
+4
+
+32261
+
+A popular initiative aims to reduce television and radio fees (CHF 200 per household, exemption for businesses). Do you support this initiative?
+
+Democracy, Media & Digitalization
+
+5
+
+32228
+
+Should the conditions for naturalization be relaxed (e.g., shorter residence period)?
+
+Immigration & integration
+
+Table 4: 
+The five most impactful questions, i.e., those with the lowest mean rank across 
+, 
+, and 
+ after injecting 
+ exact copies under uniform weights (Q32240 and Q32261 tie for third). All five happen to be included in the mini questionnaire.
+
+Selection of optimal radii 
+
+To select the best radius 
+ for each model, we compute for each metric 
+ the average recommendation robustness across all voters and attack settings.
+We then aggregate these three measures of robustness within a composite score that ensures scale invariance across measures, i.e.,
+
+(2)
+
+where 
+ denotes the average robustness across voters and attacks according to measure 
+ at radius 
+, and the min and max are taken over all values of 
+, for a fixed model.
+
+For each model, we then select the value 
+ that maximizes the function 
+
+0.B.3 
+Question Selection for Targeted Party Attacks
+
+For each of the six major parties, the five target questions of RQ4 are selected by screening the full questionnaire.
+Each of the 75 questions is duplicated individually with four exact copies, and the resulting change in top-36 visibility 
+ is recorded for each party 
+ under uniform weights.
+For each party, we then retain the five questions with the largest gain 
+, listed in Table 
+5
+.
+Since this screening uses the full voter response data, the selection is only available to an omniscient adversary.
+Several questions benefit more than one party, such as the minimum wage (SP and Green) or asylum centers and nuclear energy (FDP and SVP).
+
+Target
+
+Selected questions
+
+SP
+
+Compulsory vaccination (Q32220), Relaxed environmental rules for renewables (Q32248), Minimum wage (Q32240), Occupational pension cuts (Q32217), US free-trade agreement (Q32270)
+
+Green
+
+Occupational pension cuts (Q32217), Minimum wage (Q32240), Progressive electricity tariffs (Q32251), Sugar tax (Q32221), Arms re-export (Q32266)
+
+GLP
+
+Health-insurance deductible (Q32222), Electricity-market liberalization (Q32242), Active euthanasia (Q32233), Retirement age (Q32214), Individual taxation (Q32237)
+
+Centre
+
+Highway widening (Q32245), Naturalization (Q32228), Voting age 16 (Q32262), Federal tax cuts (Q32236), Fiscal equalization (Q32239)
+
+FDP
+
+Asylum centers outside Europe (Q32230), New nuclear plants (Q32249), TV and radio fees (Q32261), Corporate supply-chain responsibility (Q32271), Equal-pay controls (Q32244)
+
+SVP
+
+Asylum centers outside Europe (Q32230), Equal educational opportunities (Q32227), Active euthanasia (Q32233), Third gender (Q32234), New nuclear plants (Q32249)
+
+Table 5: 
+Questions selected for the targeted attack on each party, i.e., the five questions whose duplication most increases that party’s top-36 visibility under uniform weights.
+
+Appendix 0.C 
+Additional Results
+
+This section provides additional results in the order of the research questions. Besides per-question and selection details, it repeats the generalization (RQ3) and approximate-clone (RQ5) experiments on Zurich, showing that results are consistent across cantons.
+
+0.C.1 
+Agreement between Robustness Measures
+
+To justify reporting Jaccard similarity as the sole robustness measure throughout the main text, we verify that all three ranking measures 
+, cf. Equation (
+1
+), agree on the relative severity of distortion across questions and clone intensities. For each of the 75 questions cloned at 10 intensities (
+) with identical clones under uniform weights, we compute the mean distortion across all voters under each metric.
+
+Figure 
+6
+ shows the pairwise relationships
+across all 750 (question, 
+) combinations. The three measure pairs exhibit near-perfect rank agreement: Spearman correlations range from 
+ (Jaccard vs. Spearman’s 
+) to 
+ (Spearman’s 
+ vs. Kendall’s 
+). The metrics rank questions in effectively the same order at every clone intensity, and the agreement holds across all subsequent experiments—the metric used does not affect which model is selected, which 
+ is optimal, or which
+questions are identified as most vulnerable.
+
+Given this strong agreement, we adopt Jaccard as the primary measure for two reasons. First, it is the most directly relevant to electoral outcomes. SmartVote displays the top 36 candidates to each voter, corresponding to the number of National Council seats in Canton Zurich. Voters who fully adopt this recommended list determine the party seat allocation; Jaccard over the top-36 set therefore measures exactly what matters—whether the same candidates appear in a voter’s recommendation, regardless of their internal ordering. Spearman’s 
+ and Kendall’s 
+, by contrast, are sensitive to rank permutations deep in the list that have no practical consequence for voter behavior or party visibility. Second, Jaccard has a wider dynamic range on the distortions we study: at 
+ identical clones, Jaccard values span 0.657–0.928 across questions, while Spearman’s 
+ compresses into 0.92–0.99 and Kendall’s 
+ into 0.80–0.97. The greater spread makes Jaccard more informative for discriminating between models, 
+ values, and attack settings.
+
+Jaccard 
+Spearman 
+, 
+, 
+Jaccard 
+Kendall 
+, 
+, 
+Spearman 
+Kendall 
+, 
+, 
+
+Figure 6
+: 
+Pairwise agreement between Jaccard similarity (
+), Spearman’s
+
+, and Kendall’s 
+ across all 75 questions and 10 clone counts
+(
+, 
+ points per panel). Each dot represents
+one (question, 
+) combination under identical cloning with uniform weights.
+All three metric pairs show near-perfect rank agreement
+(
+, 
+), justifying the use of Jaccard as the
+primary metric. Spearman and Kendall are the most
+tightly coupled (
+), while Jaccard shows slightly more
+spread relative to both rank-based metrics due to its sensitivity to the
+top-36 boundary.
+
+0.C.2 
+Vulnerability Assessment
+
+Figure 
+7
+ tracks the evolution of 
+ as 
+ exact copies are injected, for the questions with maximal (Q32214), median (Q32242), and minimal (Q32235) distortion at 
+.
+Distortion appears immediately: across all 75 questions, a single copy already reduces 
+ to between 
+ and 
+.
+It then grows monotonically with 
+ for every question, with diminishing marginal effect per added copy, consistent with the effective weight 
+ of the targeted question saturating as 
+ grows.
+At 
+, the most vulnerable question retains only 
+, i.e., about 16 of each voter’s top-36 candidates are replaced on average.
+Spearman’s 
+ evaluated over the full candidate list exhibits a similar monotonic decay.
+
+Figure 
+8
+ reports the distortion 
+ obtained at 
+ for all 75 questions.
+Every question induces measurable distortion, ranging from 
+ (federal spending on public security, Q32286) to 
+ (retirement age, Q32214).
+This confirms that redundancy is a structural vulnerability of the questionnaire rather than an artifact of a few polarizing topics.
+Distortion is however highly heterogeneous across questions; we investigate its predictors in Appendix 
+0.D.1
+, finding that answer variance and skip rate are the dominant factors.
+
+Number of clones 
+Mean 
+Max. impact (Q32214)
+Median (Q32242)
+Min. impact (Q32235)
+
+Figure 7
+: 
+Mean Jaccard similarity (top-36) as a function of the number 
+ of exact copies injected, for the questions with maximal, median, and minimal distortion at 
+, under uniform weights. Distortion appears with a single copy and grows monotonically with 
+; Spearman’s 
+ over the full candidate list (
+) exhibits a similar decay.
+
+Q32286
+Q32271
+Q32282
+Q32281
+Q32280
+Q32284
+Q32257
+Q32288
+Q32285
+Q32283
+Q32235
+Q32276
+Q32255
+Q32279
+Q32287
+Q32250
+Q32259
+Q32272
+Q32278
+Q32254
+Q32269
+Q32275
+Q32268
+Q32218
+Q32277
+Q32258
+Q32237
+Q32216
+Q32227
+Q32239
+Q32229
+Q32247
+Q32241
+Q32273
+Q32265
+Q32248
+Q32224
+Q32266
+Q32217
+Q32251
+Q32260
+Q32262
+Q32274
+Q32225
+Q32233
+Q32243
+Q32242
+Q32226
+Q32221
+Q32244
+Q32263
+Q32256
+Q32219
+Q32220
+Q32253
+Q32230
+Q32215
+Q32249
+Q32231
+Q32223
+Q32246
+Q32264
+Q32240
+Q32234
+Q32228
+Q32238
+Q32245
+Q32236
+Q32252
+Q32232
+Q32261
+Q32270
+Q32222
+Q32267
+Q32214
+Distortion (
+)
+Low impact
+Medium impact
+High impact
+
+Figure 8
+: 
+Per-question distortion 
+ (mean over voters) after injecting 
+ exact copies of each question under uniform weights. Questions are ordered by distortion; colors mark the bottom 50%, the 50th–80th percentile, and the top 20% of questions.
+
+0.C.3 
+Model and 
+ Selection
+
+We present and discuss in this section a few additional results regarding the model selection step.
+
+Clone-Type Variation.
+
+Figure 
+9
+ displays the rank of each model within each clone condition, ordered by difficulty. The ranking reveals E5-Instruct’s broad dominance: it ranks first across four of the five conditions, encompassing both paraphrases and negations at both difficulty levels. The notable exception is the mixed setting, where E5-Instruct drops to third, outperformed by Jina-v3 and Qwen3. This presents a curious anomaly: a model that excels at detecting individual clone strategies in isolation struggles relatively when those strategies are deployed simultaneously. Beneath the top tier, there is significant rank volatility. Qwen3, for instance, overtakes GTE and BGE-M3 on easy negations, but plummets to 8th on hard negations, where GTE and BGE-M3 recover their standings. Finally, E5-Asym-Instruct remains anchored at the bottom, ranking 10th on four of the five conditions. It escapes last place only on hard negations, where 3 other models perform even worse.
+
+Easy Par.
+Easy Neg.
+Mixed
+Hard Par.
+Hard Neg.
+Rank (by Jaccard at optimal 
+)
+E5-Instruct
+Jina v3
+GTE
+Qwen3
+BGE-M3
+Nomic v2
+E5
+SBERT
+E5-Asym
+E5-Asym-Instruct
+
+Figure 9
+: 
+Model ranking by clone type, based on maximum Jaccard similarity at each model’s optimal 
+. Attack settings are ordered by approximate difficulty (left to right). The top two models (E5-Instruct, Jina v3) maintain near-constant rankings across all conditions, while mid-tier models exhibit considerable reshuffling: Qwen3 ranks 2nd on the mixed setting but drops to 8th on hard negations, and E5-Asym-Instruct ranks last on four conditions but climbs to 7th on hard negations.
+
+Selected Configuration.
+
+Driven by the composite ranking procedure, the selected defense configuration is 
+E5-Instruct
+ paired with a CRW radius of 
+. While E5-Instruct’s performance actually peaks at 
+ under certain conditions (most notably the easy paraphrase condition) expanding the radius to 
+ maximizes the aggregate composite score across the full spectrum of difficulty tiers. The rationale for favoring this slightly larger radius is rooted in the threat model: a strict threshold of 
+ operates too conservatively, successfully capturing obvious lexical duplicates but risking the exclusion of more complex, structurally distinct clones (such as hard paraphrases and hard negations) that naturally sit at slightly higher embedding distances. Furthermore, because our parameter sweep evaluated discrete intervals, the “true” continuous optimum likely resides somewhere between 0.3 and 0.4. However, as this framework serves primarily as a proof of concept, pinpointing a hyper-exact scalar value is less critical than establishing a stable, robust threshold capable of generalizing across diverse attack vectors. This configuration is therefore utilized in all subsequent experiments unless otherwise stated. The underlying structural mechanisms driving this performance—and specifically why E5-Instruct outperforms models that more closely mimic ground-truth correlation metrics—are dissected in Appendix 
+0.D
+.
+
+0.C.4 
+Generalization on Zurich
+
+Figure 
+10
+ repeats the RQ3 evaluation on Zurich, the canton used for selection. Since RQ2 only involved five target questions, the remaining 70 questions are unseen there as well.
+CRW improves robustness in 370 of 375 question–attack pairs (98.7%), the remaining five showing negligible degradation (
+), and the mitigated share follows the same hierarchy as on Bern, from 
+ for easy paraphrases to 
+ for hard negations.
+Results are consistent across cantons: per-question improvements on Zurich and Bern are almost perfectly rank-correlated (Spearman 
+), indicating that the defense’s effect is driven by the questions and clones rather than by the electorate.
+
+Easy
+Par.
+47.1%
+Easy
+Neg.
+42.8%
+Mixed
+24.9%
+Hard
+Par.
+24.3%
+Hard
+Neg.
+16.9%
+Improvement 
+
+Figure 10
+: 
+Per-question CRW improvement 
+ on Zurich across 75 questions and 5 attack settings (E5-Instruct, 
+). Gray percentages indicate the mean share of distortion mitigated 
+, with uniform baseline 
+ across all conditions.
+
+0.C.5 
+Targeted Party Manipulation
+
+Table 
+6
+ reports the full cross-party impact of the high-effort attacks on Bern under uniform weights, complementing Table 
+3
+ in the main text.
+Without CRW, the targeted party gains between 
+pp (SVP) and 
+pp (SP) under the high-effort attack, and between 
+pp (SVP) and 
+pp (SP) under the low-effort attack; in both cases, SP benefits most, followed by GLP.
+
+Since visibility is zero-sum, these gains come at the expense of other parties, but the collateral impact is not evenly distributed across the political spectrum.
+When the Centre or left-leaning parties are targeted, they largely draw visibility from one another, while FDP and SVP remain relatively insulated: the high-effort attack favoring the Centre costs SP 
+pp and the Green 
+pp, and the one favoring the Green costs GLP 
+pp, while FDP and SVP change by at most 
+pp in all four cases.
+Conversely, attacks favoring FDP or SVP mostly draw from SP and benefit neighboring parties: the attack favoring the SVP raises the Centre’s visibility (
+pp) more than the SVP’s own (
+pp).
+
+CRW mitigates these collateral effects alongside the targeted gain.
+Under the high-effort attack favoring the Centre, the losses of SP and the Green shrink from 
+ and 
+pp to 
+ and 
+pp, respectively.
+
+Attack
+
+Visibility Change (pp)
+
+Benefits
+
+Centre
+
+SP
+
+GLP
+
+Green
+
+FDP
+
+SVP
+
+Centre
+
+SP
+
+GLP
+
+Green
+
+FDP
+
+SVP
+
+Table 6
+: 
+Cross-party visibility impact of high-effort attacks on Bern (one clone of each type per target question, 20 clones in total). Each row corresponds to an attack designed to benefit the row’s party, while columns show the resulting visibility change (in percentage points) for all six major parties under uniform weights. Diagonal entries (bold) are the targeted party’s gain. Off-diagonal entries reveal collateral effects: an attack benefiting one party systematically harms others, though the magnitude and distribution of harm varies across the political spectrum.
+
+For comparison, Tables 
+0.C.5
+ and 
+0.C.5
+ report the same experiment on Zurich.
+Results are closely consistent with Bern: mean gains of 
+pp and 
+pp under low- and high-effort attacks (vs. 
+pp and 
+pp on Bern), of which CRW mitigates on average 
+ and 
+ (
+ and 
+ on Bern).
+The main difference lies in which party benefits most (the Centre on Zurich, SP on Bern), while the collateral pattern is similar: attacks favoring the Centre or left-leaning parties draw visibility mostly from one another, leaving FDP and SVP largely unaffected.
+
+Low Effort (
+)
+
+High Effort (
+)
+
+Party
+
+Mitig.
+
+Mitig.
+
+Centre
+
++1.83
+
++1.05
+
+42.6%
+
++4.76
+
++3.49
+
+26.7%
+
+SP
+
++1.76
+
++0.83
+
+53.0%
+
++4.53
+
++3.37
+
+25.7%
+
+GLP
+
++1.74
+
++0.67
+
+61.8%
+
++4.16
+
++2.92
+
+29.8%
+
+Green
+
++0.99
+
++0.41
+
+58.8%
+
++2.20
+
++1.77
+
+19.4%
+
+FDP
+
++0.58
+
++0.24
+
+58.1%
+
++1.44
+
++1.05
+
+26.9%
+
+SVP
+
++0.47
+
++0.19
+
+60.5%
+
++1.37
+
++0.93
+
+31.7%
+
+Mean
+
++1.23
+
++0.56
+
+55.8%
+
++3.08
+
++2.26
+
+26.7%
+
+Table 7
+: 
+Visibility gain 
+ (pp) of each targeted party on Zurich relative to the unmanipulated questionnaire, under uniform weights and CRW (E5-Instruct, 
+), with 
+ target questions per party. “Mitig.” gives the share of the gain mitigated by CRW.
+
+Attack
+
+Visibility Change (pp)
+
+Benefits
+
+Centre
+
+SP
+
+GLP
+
+Green
+
+FDP
+
+SVP
+
+Centre
+
++4.76
+
+-2.35
+
+-1.33
+
+-2.39
+
++0.19
+
++0.32
+
+SP
+
+-1.20
+
++4.53
+
+-1.85
+
+-0.57
+
+-0.51
+
+-0.26
+
+GLP
+
+-0.77
+
+-1.40
+
++4.16
+
++0.64
+
++0.17
+
++0.17
+
+Green
+
+-1.45
+
++1.19
+
+-1.63
+
++2.20
+
+-0.58
+
+-0.37
+
+FDP
+
+-0.88
+
+-1.23
+
+-0.83
+
+-0.54
+
++1.44
+
++0.71
+
+SVP
+
+-0.84
+
+-0.17
+
++0.23
+
+-0.63
+
++1.27
+
++1.37
+
+Table 8
+: 
+Cross-party visibility change (pp) on Zurich under high-effort attacks and uniform weights. Each row is an attack favoring the row’s party, each column the resulting change for one party; diagonal entries (bold) give the targeted party’s gain.
+
+0.C.6 
+Approximate Behavioral Clones
+
+Figure 
+11
+ repeats the experiment of Figure 
+5
+ on Zurich. Results are nearly identical to Bern: 
+ decreases from 
+ at 
+ to 
+ at 
+, and CRW keeps an advantage of 
+–
+ over uniform weights throughout.
+
+Noise parameter 
+Mean 
+CRW
+Uniform baseline
+
+Figure 11
+: 
+Robustness to approximate behavioral clones on Zurich under the mixed setting, where each voter’s and candidate’s answer to each clone switches with probability 
+. Each point averages 
+ over voters, 75 questions and 20 repetitions; shaded bands show the central 90% range across repetitions, averaged over questions.
+
+0.C.7 
+Impact on Clean Questionnaire
+
+Figure 
+12
+ shows the CRW weight of each question on the unmanipulated questionnaire, computed with the configuration selected in RQ2.
+Weights remain close to uniform throughout: 55 of the 75 questions gain slightly in weight, with 33 of them reaching the maximum of 
+ above uniform, which corresponds to questions with no close neighbor in embedding space.
+The remaining 20 questions lose weight, by at most 
+.
+These reductions concentrate on a few clusters of topically related questions: electricity-market liberalization (Q32242) and progressive electricity tariffs (Q32251), both at 
+, health-insurance deductibles (Q32222, 
+) and premium subsidies (Q32215, 
+), as well as the pension questions of the Welfare block (Q32216–Q32218, 
+ to 
+) and the transport-related budget items (Q32284–Q32285, 
+).
+Such pairs measure related but distinct policy dimensions, so CRW’s mild down-weighting reflects partial rather than full redundancy, and, as shown in RQ6, has little effect on recommendations.
+
+0.005
+0.010
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73
+74
+75
+76
+77
+78
+79
+80
+81
+82
+83
+84
+85
+86
+87
+88
+Welfare
+Health
+Education
+Immigration
+Society
+Taxes
+Economy
+Energy
+Nature
+Democracy
+Security
+Foreign Policy
+Values
+Budget
+CRW
+Uniform (
+)
+
+Figure 12
+: 
+Normalized CRW weight of each SmartVote question on the unmanipulated questionnaire (E5-Instruct, 
+), compared with the uniform weight 
+ (dashed circle). Questions are grouped by topic; labels give the last two digits of the question ID (Q322
+xx
+). Weights range from 
+ to 
+, the largest reductions affecting pairs of topically overlapping questions.
+
+For comparison, Figure 
+13
+ shows the CRW weights obtained with the behavioral distance 
+, i.e., the mean absolute answer difference up to negation, divided by 
+.
+We show the configuration with the largest weight reduction in Figure 
+5
+, namely 
+ on voter subsample 
+: if disagreements were full reversals, two questions start sharing weight only when fewer than about 20% of respondents answer them differently.
+Even then, weights remain close to uniform: 61 questions lie slightly above it (at most 
+), and voters retain on average 
+ of their top-36 candidates.
+Sharing is concentrated on Schengen and the Bilateral Agreements (Q68/Q72, 
+ each), which have the closest response patterns in the questionnaire (
+), and on the education and public-transport budgets (Q82/Q84, 
+); nine further questions lose at most 
+.
+Unlike E5-Instruct, which mostly discounts pairs on the same topic, 
+ also merges topically distinct questions answered along the same left–right divide, as anticipated in Section 
+3
+.
+
+0.005
+0.010
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73
+74
+75
+76
+77
+78
+79
+80
+81
+82
+83
+84
+85
+86
+87
+88
+Welfare
+Health
+Education
+Immigration
+Society
+Taxes
+Economy
+Energy
+Nature
+Democracy
+Security
+Foreign Policy
+Values
+Budget
+CRW (
+)
+Uniform (
+)
+
+Figure 13
+: 
+Normalized CRW weights on the unmanipulated questionnaire under the behavioral distance 
+ (Zurich, 
+, voter subsample 
+), i.e., the configuration with the largest weight reduction in Figure 
+5
+; same layout as Figure 
+12
+. Weights range from 
+ to 
+, sharing being concentrated on Q68/Q72 and Q82/Q84.
+
+Appendix 0.D 
+Complementary Analyses
+
+This section presents four complementary analyses. Section 
+0.D.1
+ investigates which factors best explain why certain questions are more potent vehicles for redundancy attacks. Section 
+0.D.2
+ examines the structural properties of sentence embedding models that determine their effectiveness when combined with CRW.
+Section 
+0.D.3
+ then establishes an upper bound on CRW performance using a behavioral distance, separating the limitations of the embedding from those of the framework itself.
+Finally, Section 
+0.D.4
+ studies the global geometry of the SmartVote dataset under both embedding and behavioral correlation metrics.
+
+0.D.1 
+Predictors of Question Duplication Impact
+
+Figure 
+8
+ shows that clone impact varies widely across questions, with distortion 
+ ranging from 
+ to 
+ at 
+.
+Table 
+9
+ reports the Spearman correlation of question-level properties with this impact, and with the impact on party visibility (
+).
+
+Answer variance
+ is the dominant predictor (
+ for voter variance): cloning a question multiplies its contribution to the squared distance, which matters most when respondents spread across the answer scale.
+
+Skip rate
+ is a strong negative predictor (
+), since skipped questions receive weight zero; question position acts as a proxy, as later questions are skipped more often 
+[
+3
+]
+.
+At the party level, the product of voter and candidate variance ranks first: a question on which candidates agree cannot shift visibility between parties, however polarized voters are.
+
+In contrast, 
+inter-question correlation
+ barely predicts impact.
+One might expect cloning a question already correlated with others to matter less, as its policy dimension is already weighted.
+All eight correlation-based measures are indeed slightly negative, but only one reaches significance (mean voter 
+, at the party level), and with 
+ questions only effects of 
+ are detectable.
+This is consistent with the low redundancy of the SmartVote questionnaire (mean 
+, maximum 
+; Appendix 
+0.D.4
+), which leaves answer variance as the main driver of vulnerability.
+
+Recommendations
+
+Party visibility
+
+Predictor
+
+Voter answer variance
+
+Combined variance (voter 
+ cand.)
+
+Candidate answer variance
+
+Voter skip rate
+
+Question position in survey
+
+Max 
+ with others (voter)
+
+Max 
+ with others (candidate)
+
+Mean 
+ with others (voter)
+
+Mean 
+ with others (candidate)
+
+Sum 
+ with others (voter)
+
+Sum 
+ with others (candidate)
+
+Correlated neighbours (voter)
+
+Correlated neighbours (candidate)
+
+Table 9: 
+Spearman correlation between question properties and the impact of 
+ exact copies under uniform weights, on recommendations (
+) and on party visibility (
+), across the 75 questions of Zurich. Gray: 
+.
+
+0.D.2 
+Predictors of Embedding Model Performances
+
+The model selection step in Section 
+5
+ identifies E5-Instruct as the best-performing model, but does not explain 
+why
+. To understand which embedding properties drive CRW effectiveness, we construct a diagnostic benchmark from the 2019 SmartVote questionnaire (an independent dataset from the 2023 questionnaire used in all other experiments). We randomly select 14 questions, and for each of these anchor questions, we generate same-topic paraphrases and syntactic/topical trap questions using GPT-4o.
+2
+2
+
+2
+
+              
+              
+              
+              
+              
+              
+              
+            (
+gpt-4o-2024-08-06
+) with temperature 0.8 and structured JSON output.
+
+All generated pairs were manually inspected for quality.
+
+To formalize these metrics, let 
+ denote an anchor question. Let 
+ be the set of same-topic variants (both paraphrases and negations), 
+ be the subset of strictly negated variants, and 
+ be the set of trap variants. Let 
+ represent the spatial embedding distance between two questions. For 

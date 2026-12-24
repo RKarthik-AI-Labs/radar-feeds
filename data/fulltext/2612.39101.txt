@@ -1,0 +1,2955 @@
+Learning at the Frontier: Targeted Reinforcement Learning for Deep Research Agents
+https://arxiv.org/abs/2612.39101
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Learning at the Frontier:
+
+Targeted Reinforcement Learning for Deep Research Agents
+
+Can Wang
+
+Affiliation: 
+Shandong Key Laboratory of Digital Service Computing Technology and Systems
+
+Affiliation: 
+Alibaba Token Hub
+
+Affiliation: 
+National University of Singapore
+
+  
+
+Haoran Chen
+
+Affiliation: 
+Alibaba Token Hub
+
+  
+
+Yicheng Liu
+
+Affiliation: 
+Shandong Key Laboratory of Digital Service Computing Technology and Systems
+
+  
+
+Ding Hao
+
+Affiliation: 
+Department of Electrical and Electronic Engineering, The Hong Kong Polytechnic University
+
+  
+
+Hongzhan Lin
+
+Affiliation: 
+National University of Singapore
+
+  
+
+Zhaoyang Liu
+
+Affiliation: 
+Alibaba Token Hub
+
+Correspondence to: 
+jingmu.lzy@alibaba-inc.com
+
+  
+
+Zhiying Tu
+
+Affiliation: 
+Shandong Key Laboratory of Digital Service Computing Technology and Systems
+
+Correspondence to: 
+tzy_hit@hit.edu.cn
+
+Abstract
+
+A deep research agent receives an open-ended task, that is, the pairing of a query and a rubric, retrieves multi-source evidence, and writes a long answer that can be checked. Training commonly uses the rubric-item pass rate as the trajectory reward. After the dataset is fixed, once a task is mastered, the scores of trajectories on that task pack together, and the relative update in the group becomes weak. Existing methods mostly rewrite only the rubric items while keeping the original query, to recover discrimination, and they therefore easily turn facts that the query does not state into new scoring conditions. After a task is mastered, this paper rewrites the whole task with unused items from the trajectories: the new facts are taken from evidence that has already been retrieved, that the query and the rubric have not yet used, and that is logically connected to the old requirements, and the query and the rubric items are then rewritten together. On Qwen3-8B, the pipeline improves all six datasets over supervised fine-tuning, and reaches the current best among same-size deep research agents on a wide range of datasets, with more stable training than rewriting only the rubric items.
+
+Keywords: 
+Deep Research, Reinforcement Learning, Rubrics, Capability Boundary
+
+Figure 1
+: 
+Overview of the method. Policy update routes each task by the group-mean pass rate and assigns outcome and process rewards. Capability-boundary probing extracts failed rubric items and proposes the next extension direction. Task extension rewrites the query and the rubric items together from unused items in the trajectories.
+
+Table 1
+: 
+Share of the rubric beyond what the query requires in each DR-Rubric round (judged by 
+qwen3.8-max
+), and the average gain relative to before training.
+
+Round
+
+Beyond scope
+
+Gain
+
+Original data
+
+3.2%
+
+Round 1
+
+12.4%
+
+Round 2
+
+15.1%
+
+Round 3
+
+13.0%
+
+Round 4
+
+18.0%
+
+collapse
+
+1 
+Introduction
+
+Deep research asks a large language model (LLM) to decompose a problem on its own, retrieve and verify multi-source evidence, and write a long answer grounded in facts 
+(
+Jin et al., 2025
+; 
+Shao et al., 2025
+)
+. Reinforcement learning has become a common post-training practice for internalizing these abilities in the model.
+
+Unlike a query with a standard answer, an open-ended long answer has no single reference answer, so an automatically checkable training signal is hard to produce directly. A rubric offers a workable path when an explicit reward is missing: it splits answer quality into checkable items, and the pass rate of these items serves as the trajectory reward 
+(
+Shao et al., 2025
+; 
+Li et al., 2026
+)
+. To keep the task from collapsing into a series of small checklist lookups, an open-ended query does not spell out every explicit information need that must be answered. It instead tests the model’s planning, cross-source retrieval, evidence synthesis, and checkable writing. The rubric should therefore target the requirements that must be satisfied within the scope of the query. Those requirements may already be stated directly, or they may still be left unstated.
+
+Existing training commonly runs group relative policy optimization on a fixed dataset 
+(
+Shao et al., 2024
+)
+: for the same task, it samples a group of trajectories and updates the parameters from their relative standing inside the group. While the task is still hard, the trajectories in the group are both high and low, and the relative comparison remains effective. Once the task is mastered, the scores pack into the high band, and the relative signal nearly disappears. Existing works therefore rewrite the rubric as the model changes, trying to recover discrimination from the reward side 
+(
+Shao et al., 2025
+; 
+Piao et al., 2026
+)
+. The difficulty is that the query scope stays fixed while the new items grow narrower: the effective reward keeps shrinking and becomes an excessive demand on the original query. These items are often related to the query, yet they go beyond the query scope. The model then uses longer, more cumbersome, but redundant answers to chase the new rewards, rather than learning the abilities that deep research needs. Take DR-Rubric as an example 
+(
+Mei et al., 2026
+)
+. In later rounds, the effective reward keeps narrowing, and the trained model writes syntactically coherent answers whose content is largely unrelated to the query. As 
+Table
+ 
+1
+ shows, this rewriting brings in a large number of rewards that the query does not require. The score gain does not rise with them, and later rounds even lead to training collapse.
+
+To solve this problem, we propose a method that strengthens deep-research expertise through co-evolution of the model with the data 
+(
+Yang et al., 2026
+; 
+Zhang et al., 2026
+; 
+Wang et al., 2026
+)
+. Once a task is mastered, we expand the query and the rubric together along the capability boundary of the policy, rather than appending new requirements to the rubric while the query scope stays unchanged. The method consists of three parts. The policy is updated with batch-level curriculum learning: each step samples tasks from the dataset and assigns an operation to each task according to its group’s mean pass rate, so that the difficulty stays aligned with the current policy and the relative signal in the group is kept. Capability-boundary probing collects the items that have not yet passed, forms a weakness profile of the current policy, points out the abilities the policy still lacks, and sets the direction for the next epoch. Task extension follows that target and rewrites the query and the rubric with associated facts already in the rollout trajectories, so that the open-ended task grows harder while the rubric stays grounded, and so that difficulty and distribution stay coherent.
+
+The contributions are as follows.
+
+1.
+
+Rewriting only rubric items to raise discrimination on open-ended tasks writes content outside the query scope into the reward, causing training oscillation or collapse. The remedy is to extend the query and rubric items with the policy. We propose task extension as the data-synthesis method.
+
+2.
+
+Directed extension of the capability boundary continually strengthens deep research expertise, without training a dedicated question model. Batch-level curriculum learning aligns difficulty by group pass rate, capability-boundary probing gives the extension direction, and task extension rewrites the query and rubric items with unused items from the trajectories.
+
+3.
+
+On Qwen3-8B, the pipeline improves all six datasets over supervised fine-tuning, and reaches the current best among same-size deep research agents on a wide range of datasets. Relative to rewriting only the rubric items, the full method keeps the training reward stable, extends the capability frontier of the model, and even exceeds the teacher model on WebWalker.
+
+2 
+Method
+
+Figure
+ 
+1
+ shows the method. The input is the initial dataset 
+. A task 
+ consists of a query 
+ and a rubric 
+, where 
+ is the open-ended query given to the agent. The rubric consists of several rubric items, written 
+, and each rubric item 
+ is the smallest sourced factual statement that can be checked on its own. Each step draws a batch of tasks from the dataset and updates the current policy 
+. Policy update uses batch-level curriculum learning and routes each task by its group-mean pass rate: a task of moderate difficulty enters the training set 
+, a mastered task enters the extension set 
+, and an overly hard task returns to the dataset. Capability-boundary probing, at the start of each epoch, forms the probe set 
+, extracts rubric items 
+ that have not yet passed, analyzes and aggregates them into the weakness set 
+, and then proposes the direction set 
+. Task extension follows 
+, rewrites the query and the rubric items with unused items 
+ from the trajectories, and returns the new task to the dataset. The core symbols are in 
+Table
+ 
+2
+.
+
+Table 2
+: 
+Core notation.
+
+Symbol
+
+Name
+
+Meaning
+
+Policy
+
+The policy to be updated
+
+Query
+
+The open-ended query text given to the agent
+
+Rubric
+
+The set of rubric items used to score the answer
+
+Rubric item
+
+One rubric item in 
+. It is the smallest sourced factual statement that can be checked independently of the other items
+
+Task
+
+The pairing of a query and a rubric, and the basic training unit
+
+Trajectory
+
+The retrieval and answering process sampled from the policy
+
+Trajectory reward
+
+The mean of the rubric-item judgments, that is, the rubric-item pass rate
+
+Routing sets
+
+Training set and extension set
+
+Probe set
+
+The set of tasks used to extract weaknesses at the start of each epoch
+
+Failed-item set
+
+Rubric items 
+ in the rubric of task 
+ that are judged as not passed
+
+Weakness set
+
+Failed rubric items after capability attribution
+
+Direction set
+
+Extension directions proposed from the weaknesses
+
+Explored boundary
+
+The union of all rubric items 
+ that appear in the trajectories
+
+Unused items
+
+Rubric items 
+ that have been explored, are logically connected to the current task, and have not yet been written into 
+. They are used for task extension
+
+Extension anchor
+
+The subset of rubric items 
+ written into the atomic operation in this round
+
+2.1 
+Policy Update
+
+The policy is updated with batch-level curriculum learning. Tasks sit in the dataset waiting to be drawn. Each step first takes a batch, then uses the group-mean pass rate to decide whether each task enters the training set, enters the extension set, or returns to the dataset in this round. For a task 
+, the policy 
+ generates a trajectory 
+, and the reward is the rubric-item pass rate 
+. A frozen judge scores 
+ rubric item by rubric item. The judge reads only the final answer of 
+ and checks the rubric item by item. If the final answer correctly expresses the fact required by rubric item 
+, the rubric item is judged as passed. Otherwise it is judged as not passed. The trajectory reward is the number of passed rubric items divided by the total number of rubric items:
+
+(1)
+
+For each 
+ we sample 
+ trajectories, write the 
+-th as 
+ (
+), and the group-mean pass rate is
+
+(2)
+
+Let the lower bound on the pass rate 
+ and the upper bound 
+ be hyperparameters. The current batch is routed by 
+:
+
+(3)
+
+If 
+, the current policy fails on the task in most rollouts, comparison in the group is weak, and the checkable evidence in the trajectories is unstable, so the task returns to the dataset in this round and is judged again after the policy becomes stronger. If 
+, the task difficulty matches the current policy and the trajectories in the group are still both high and low, so the task enters the training set 
+. If 
+, the current policy has mastered the task and continued training on the same task almost no longer provides a relative update, so the task enters the extension set 
+, and the query and rubric items are rewritten together in that round.
+
+Table 3
+: 
+Process score 
+ of a retrieval step.
+
+Name
+
+Decision point
+
+Example
+
+Harmful
+
+Locks the task onto the wrong target, or repeats an existing retrieval intent
+
+Locks onto another shop on the same street, Main Cafe, and keeps searching its menu
+
+Unhelpful
+
+Reconfirms a known claim, returns little new content, or spends effort on a side path
+
+After Bluebird is confirmed as the highest rated, searches another platform for its rating
+
+Neutral
+
+No clear advance, and no clear waste or drift, so net progress is about zero
+
+Returns a mixed cafe list, neither locking the highest rated shop nor leaving the task
+
+Helpful
+
+A real advance that is not the key first break, such as a missing facet or excluding a wrong candidate option from the list
+
+After Bluebird is locked, finds its drink price, or rules out that the second shop is not the highest
+
+Beneficial
+
+The key first break: the first lock on the correct object, or the first usable answer to a sub-query
+
+The first retrieval confirms Bluebird, or corrects the earlier wrong lock on Main Cafe
+
+Table 4
+: 
+Three atomic operations for task extension.
+
+Deepen
+
+Widen
+
+Hide entity
+
+Explanation
+
+Adds a dependent hop, so the new query needs the old query
+
+Adds a facet under one parent goal
+
+Drops the name and locates the target by given constraints
+
+Query rewrite
+
+Hides the old query
+
+Uses one parent statement for both
+
+Domain cues replace the name
+
+Rubric rewrite
+
+The old answer becomes a premise, and a new hop item is added
+
+Keeps the old facet items and adds the new facet items
+
+Cues become an identification item and the answer stays
+
+Example
+
+Original query
+
+Which strait lies between Madagascar and Africa?
+
+What is the purchase cost gap between gasoline and electric cars?
+
+Episode count of 
+Schematic
+?
+
+Rewritten query
+
+How wide is the strait?
+
+Compare both cars by cost, driving range, and charging.
+
+Episode count of the fourth wall series from the 1960s to the 1980s?
+
+Rubric
+
+(1) Strait is Mozambique Channel.
+
+(2) Narrowest strait width is given.
+
+(1) Cost gap of both cars is given.
+
+(2) Range of both cars is given.
+
+(3) Charging of both cars is given.
+
+(1) 
+Schematic
+ is the target series.
+
+(2) 
+Schematic
+ episode count is given.
+
+Table 5
+: 
+Main results. A dash means the number is not reported in that cell.
+
+Closed-ended Tasks
+
+Open-ended Tasks
+
+Model
+
+WebWalker
+
+2Wiki
+
+GAIA
+
+ResearchQA
+
+QA2DR
+
+DRB Overall
+
+Comp.
+
+Depth
+
+Instr.
+
+Read.
+
+Frontier Closed-Source Models
+
+GPT-5 + Search
+
+-
+
+-
+
+-
+
+78.2
+
+37.7
+
+50.7
+
+49.7
+
+51.5
+
+51.6
+
+48.5
+
+Gemini 3 Pro + Search
+
+-
+
+-
+
+-
+
+74.3
+
+-
+
+46.3
+
+43.4
+
+44.9
+
+49.8
+
+49.0
+
+OpenAI-o3
+
+71.7
+
+-
+
+70.5
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+Claude-4-Sonnet
+
+61.7
+
+-
+
+68.3
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+qwen3.7-max
+
+75.6
+
+88.7
+
+68.9
+
+84.9
+
+41.9
+
+50.1
+
+49.5
+
+49.7
+
+50.7
+
+51.3
+
+Baseline Methods
+
+Qwen3-8B + DR Tulu search
+
+27.9
+
+44.0
+
+21.4
+
+46.3
+
+13.7
+
+18.2
+
+14.3
+
+8.7
+
+29.5
+
+24.4
+
+MiroThinker-8B-DPO v0.1
+
+45.7
+
+-
+
+46.6
+
+-
+
+5.9
+
+-
+
+-
+
+-
+
+-
+
+-
+
+WebExplorer-8B
+
+62.7
+
+-
+
+50.0
+
+64.8
+
+15.2
+
+36.7
+
+33.7
+
+28.5
+
+45.7
+
+42.2
+
+OffSeeker-8B
+
+61.7
+
+-
+
+51.5
+
+-
+
+13.3
+
+-
+
+-
+
+-
+
+-
+
+-
+
+Reagent-U
+
+46.2
+
+78.8
+
+43.7
+
+-
+
+4.8
+
+-
+
+-
+
+-
+
+-
+
+-
+
+ARPO-8B
+
+30.5
+
+-
+
+38.8
+
+-
+
+3.1
+
+-
+
+-
+
+-
+
+-
+
+-
+
+DR Tulu-8B (RL)
+
+39.0
+
+68.9
+
+-
+
+75.7
+
+15.0
+
+45.4
+
+44.2
+
+44.5
+
+49.4
+
+42.4
+
+DeepRubric
+
+-
+
+-
+
+-
+
+75.2
+
+20.3
+
+43.6
+
+41.7
+
+41.8
+
+48.4
+
+42.5
+
+HOTE
+
+-
+
+-
+
+-
+
+76.9
+
+6.4
+
+45.9
+
+44.9
+
+45.4
+
+47.8
+
+45.8
+
+RubricEM
+
+70.0
+
+78.8
+
+-
+
+74.5
+
+-
+
+47.8
+
+-
+
+-
+
+-
+
+-
+
+DecomposeR
+
+-
+
+-
+
+-
+
+71.4
+
+8.9
+
+41.8
+
+-
+
+-
+
+-
+
+-
+
+DR-Rubric
+
+-
+
+-
+
+-
+
+73.7
+
+7.0
+
+43.0
+
+-
+
+-
+
+-
+
+-
+
+Ours
+
+Ours(SFT)
+
+61.2
+
+73.3
+
+42.7
+
+78.6
+
+27.5
+
+42.4
+
+41.2
+
+41.7
+
+44.5
+
+43.1
+
+w/o Curriculum
+
+67.9
+
+78.5
+
+35.0
+
+79.2
+
+30.7
+
+44.4
+
+42.5
+
+42.7
+
+48.2
+
+45.0
+
+w/o Directed probing
+
+65.6
+
+77.8
+
+32.0
+
+79.0
+
+29.8
+
+43.8
+
+42.6
+
+40.2
+
+48.0
+
+45.9
+
+w/o Task extension
+
+70.3
+
+80.7
+
+51.5
+
+80.2
+
+34.2
+
+42.1
+
+41.1
+
+40.8
+
+43.8
+
+43.7
+
+Ours
+
+78.5
+
+82.6
+
+48.5
+
+81.6
+
+40.0
+
+46.5
+
+45.5
+
+45.6
+
+48.8
+
+46.7
+
+For tasks that enter the training set, the reward is designed at two levels, outcome and process. A deep research trajectory is long and has many turns. If the same trajectory advantage is broadcast to every token, a useful retrieval step inside a wrong answer is punished along with it. Prior work points out that, in multi-turn search, the correctness of an intermediate step often disagrees with the outcome advantage, and a coarse shared penalty presses down step behavior that should have been kept 
+(
+Wu et al., 2026
+)
+. This paper therefore sets outcome supervision and process scoring separately. The outcome reward model (ORM) measures only the quality of the final answer. The process reward model (PRM) measures each retrieval step’s contribution to advancing the final written answer.
+
+The outcome reward is given by 
+ and is relatively normalized inside the group, giving the advantage of the 
+-th trajectory. Answer tokens use 
+ directly. Answers that are written well are raised, and poorly written answers are lowered in the group update:
+
+(4)
+
+The process reward acts only on retrieval steps. Let 
+ be the index of a retrieval step in a trajectory. A frozen judge assigns each retrieval step a process score 
+. The token advantage of a retrieval step takes the magnitude of the outcome advantage and the direction of the process score. The absolute value makes the process direction independent of the outcome sign. When the final answer has negative advantage, a beneficial retrieval step still receives 
+, and a harmful step receives 
+. The signs reverse when the advantage is positive. Answer tokens still use the group advantage 
+ of that trajectory:
+
+(5)
+
+The process score takes 
+. The five levels are defined in 
+Table
+ 
+3
+. The table uses “Which cafe on Main Street has the highest rating this month, and why is it above its neighbors?” as the example and gives the rating criteria. Relative to the binary judgment 
+, the five levels better separate “moved forward a little” from “the first lock on the key evidence”, and “no help” from “pulled the retrieval off course”.
+
+Let 
+ be the policy-parameter update step. Tasks in the training set complete one round of update under these group advantages in the equations below:
+
+(6)
+
+2.2 
+Capability-Boundary Probing
+
+Recursive self-improvement proceeds by identifying the current capability limit, turning the feedback into a reusable improvement, and letting that improvement enter the next round 
+(
+Pu et al., 2026
+; 
+Duan et al., 2026
+)
+. We borrow this idea to control the direction of task extension in the next epoch, and thereby direct the development of the model’s ability. As shown in 
+Figure
+ 
+1
+, probing has three steps, weakness extraction, weakness analysis and aggregation, and direction proposal, and it runs at the start of each epoch.
+
+First is weakness extraction. The probe set 
+ consists of tasks in the previous 
+ that have not yet been mastered, together with the lowest-scoring tasks in the training set. At the beginning, 
+ is empty. For each 
+, we take the rubric items 
+ that did not pass and form the failed-item set 
+. It describes the failure surface that lies outside the capability boundary of the current policy and has not yet been mastered stably:
+
+(7)
+
+Next is weakness analysis and aggregation. We attribute the rubric items 
+ in 
+ at the level of abilities that the policy still lacks, and obtain the weakness set 
+. We then sort the weaknesses by cross-task coverage from high to low. A 
+ near the front corresponds to a broader failure surface of the current policy:
+
+(8)
+
+Last is direction proposal. Each weakness in 
+ proposes one extension direction, giving the direction set
+
+(9)
+
+Each direction states the ability that the next task should test, and the rubric items that should check that ability. 
+ is written in weakness order into the later extension prompt.
+
+2.3 
+Task Extension
+
+Tasks in the extension set generate the next task by extension under the guidance of the direction set 
+. The task at round 
+, 
+, is extended into a harder 
+. Extension uses three atomic operations, deepen, widen, and hide entity, and these three operations are listed in 
+Table
+ 
+4
+ below.
+
+Unlike Quest, Search Self-play, HOTE, and ARISE-RL, which start new synthesized deep research tasks 
+(
+Xie et al., 2026
+; 
+Lu et al., 2025
+; 
+Piao et al., 2026
+; 
+Zhang et al., 2026
+)
+, we rewrite an existing task under the same theme, so as to keep continuity of the data distribution and of difficulty. To keep the task solvable after it becomes harder, we first take from the trajectories the rubric items 
+ that have already appeared but are not yet required by the current task, and we construct the new task backward from these rubric items. The explored boundary 
+ is the union of all checkable rubric items 
+ that appear in the 
+ trajectories of the current policy on 
+. The unused items 
+ are the part that has not yet been written into the rubric 
+ and that is still logically connected to the old requirements:
+
+(10)
+
+ often lies on the reasoning capability boundary of the current policy: the information is already reachable, but success is still unstable if it depends only on the policy model’s own ability to solve the task. Under the guidance of 
+ from the previous module, we prefer a subset 
+ from 
+ that is related to some 
+ and that can be written into an atomic operation, then take 
+ as the extension anchor, rewrite the query backward, and expand the rubric at the same time. One round of task extension is therefore
+
+(11)
+
+Each atomic operation expands the coverage of the query and the rubric together, so 
+ is harder than 
+, and 
+ stays aimed at 
+. If no 
+ satisfying these constraints can be selected, task extension stops, and 
+ is returned to the training set 
+ as the task whose extension is finished.
+
+3 
+Experiments
+
+3.1 
+Setup
+
+Datasets.
+ We evaluate on six agentic-task benchmarks, split by answer form into closed-ended short answers and open-ended long answers. WebWalker 
+(
+Wu et al., 2025
+)
+ tests multi-level page traversal and information localization on websites. 2Wiki 
+(
+Ho et al., 2020
+)
+ tests cross-document multi-hop factual question answering. GAIA 
+(
+Mialon et al., 2023
+)
+ tests tool use and short-answer solving in real scenarios. ResearchQA 
+(
+Yifei et al., 2025
+)
+ tests how well a long answer covers an academic rubric. QA2DR 
+(
+Wang et al., 2026
+)
+ tests expert-level verifiable deep research tasks across domains. DeepResearch Bench 
+(
+Du et al., 2025
+)
+ tests report quality on doctoral-level open-ended research tasks. The evaluation protocol and details are in the appendix.
+
+Baselines.
+ We compare with two groups, and all evaluation uses a unified protocol. (1) Closed advanced models: GPT-5 + Search, Gemini 3 Pro + Search, OpenAI-o3, Claude-4-Sonnet, and qwen3.7-max. (2) Existing work at the same base scale: Qwen3-8B + DR Tulu search 
+(
+Yang et al., 2025
+; 
+Shao et al., 2025
+)
+, MiroThinker-8B 
+(
+MiroMind Team et al., 2025
+)
+, WebExplorer-8B 
+(
+Liu et al., 2025
+)
+, OffSeeker-8B 
+(
+Zhou et al., 2026
+)
+, Reagent-U 
+(
+Fan et al., 2026
+)
+, ARPO-8B 
+(
+Dong et al., 2025
+)
+, DR Tulu-8B (RL) 
+(
+Shao et al., 2025
+)
+, RubricEM 
+(
+Li et al., 2026
+)
+, HOTE 
+(
+Piao et al., 2026
+)
+, DeepRubric 
+(
+Zhu et al., 2026
+)
+, DecomposeR 
+(
+Hussain et al., 2026
+)
+, and DR-Rubric 
+(
+Mei et al., 2026
+)
+.
+
+Implementation details.
+ We take Qwen3-8B 
+(
+Yang et al., 2025
+)
+ as the base model. We take NQ-open 
+(
+Lee et al., 2019
+)
+ as the seed data and extend it into 902 training tasks and 100 validation tasks whose pass rates fall in 
+, with 
+ and 
+. These 100 tasks are used only for pass-rate filtering during training. Supervised fine-tuning after pass-rate filtering is denoted Ours(SFT). The full method runs the batch-level curriculum, task extension, and directed probing in a loop along the same weakness direction, and is denoted Ours. The teacher model and the judges for the outcome reward and the process reward are all frozen qwen3.7-max. The GRPO group size is 
+, the learning rate is 
+, and the KL loss is turned off. Training has 5 epochs, each epoch has 112 steps, and the batch size is 8. At the start of each epoch of weakness probing, 
+. The training and scoring prompts are in 
+Appendix
+ 
+A
+, and the training procedure is in 
+Appendix
+ 
+B
+.
+
+3.2 
+Main Results
+
+Figure 2
+: 
+Training curves of the four schemes: reward, group score standard deviation, entropy, turns, and response length.
+
+To check the necessity of each module, we remove different parts of the full method. w/o Curriculum runs group relative optimization with a process reward on the same initial dataset, and the tasks stay fixed. w/o Directed probing keeps curriculum learning and task extension, but does not supply the direction set 
+. w/o Task extension follows prior work 
+(
+Shao et al., 2025
+; 
+Li et al., 2026
+)
+ that contrasts high- and low-scoring trajectories on the same query, and is used to compare against methods that keep the query fixed and rewrite only the rubric items. 
+Table
+ 
+5
+ gives the main results. Relative to supervised fine-tuning, Ours improves on all six datasets. Among deep research agents of the same size, GAIA and DRB are not the best, but still reach a strong result, and WebWalker, 2Wiki, ResearchQA, and QA2DR reach the current best level. WebWalker at 78.5 exceeds qwen3.7-max at 75.6, showing that after tasks are continually extended along the capability boundary, the student policy can surpass the teacher.
+
+Ablation effects.
+ On most datasets, dropping curriculum learning, directed probing, or task extension all fall below the full method. What remains after the drop is still above Ours(SFT), so the other modules still improve over supervised fine-tuning. Removing directed probing has the largest effect, which shows that undirected extension by a large language model does not easily find the true capability gap, and a shift of the distribution can even make the result worse than a fixed dataset. One exception is GAIA. Both group relative optimization on a fixed query over the initial dataset, and task extension without directed probing, fall below supervised fine-tuning (35.0 and 32.0). After manual inspection, the lost queries are mainly formatted atomic answers such as counts, arithmetic, and prescribed fields. Tasks obtained by task extension lean toward broader deep research tasks, and they trade away the ability to compute in the required format and return an atomic answer. Rewriting only the rubric items without widening the query scope, or aiming task extension at the failure surface with directed probing, both bring the score back above supervised fine-tuning.
+
+Training process.
+ We compare four GRPO curves under the same protocol in 
+Figure
+ 
+2
+. On reward, w/o Curriculum uses a fixed dataset. As the step count grows, the tasks are gradually mastered and the reward keeps rising, which shows that the synthesized tasks obtained by task extension can be learned and bring a gain. w/o Task extension comes next, because although the rubric items are refined, the query difficulty does not rise with them. The training-data difficulty of Ours and of w/o Directed probing always tracks the current policy, the reward stays stable, and it remains near the middle of the curriculum band. On group discrimination, w/o Curriculum drops clearly in the third epoch and then stays low, because it has no new tasks or rubric items that can reopen the gap. The other three curves can rise again after a drop. The entropy of all four training schemes falls with the steps and stays stable near 0.6, which shows that training makes generation more stable and that collapse does not appear.
+
+Table 6
+: 
+Training-reward stability.
+
+Method
+
+Gen. fail (%)
+
+w/o Curriculum
+
+0.085
+
+32
+
+0.077
+
+2.6
+
+w/o Directed probing
+
+0.059
+
+1
+
+0.050
+
+1.8
+
+w/o Task extension
+
+0.105
+
+71
+
+0.089
+
+1.9
+
+Ours
+
+0.060
+
+4
+
+0.052
+
+0.6
+
+To check training stability, 
+Table
+ 
+6
+ reports how much the reward jitters. 
+ is the mean absolute difference of the reward between two adjacent steps, and it measures how large the step-to-step reward change is. 
+ first draws the slow rise and fall with a sliding window, then measures how scattered the points are around that trend, and it measures how strongly the reward wobbles nearby. We also count the share of queries on the test set whose generation fails, such as broken format and mechanical repetition, and read training stability from the cases. Consistent with our observation on DR-Rubric, the largest jitter is w/o Task extension. Rewriting only the rubric items and leaving the query unchanged writes requirements outside the query scope into the reward, and the policy model chases the shifted reward, so training becomes unstable. Local jitter of w/o Curriculum comes next. This instability also appears at inference time. Ours and w/o Directed probing stay stable and have the fewest generation failures.
+
+Generation behavior.
+ Turns and response length reflect how generation changes during training. The turns of w/o Curriculum shorten clearly in the first epoch, then stay on short retrieval, and its responses are also the shortest. The other three schemes keep longer turns and longer answers. During training, Ours keeps recovery turns relatively low, but keeps response length relatively high. This shows that the method teaches the model to organize a more complete answer with fewer retrieval turns, which is also a key ability needed by deep research.
+
+We take 50 cases from each test set as a validation set and split them into two groups by task type. 
+Figure
+ 
+3
+ shows how model ability changes during training. The overall trend keeps rising. Accuracy on the deep research task type rises smoothly, while deep search is weaker, possibly because the synthesized data themselves target deep research. w/o Directed probing fluctuates the most on the deep search task type, while the other methods can recover quickly after a sharp drop. Our method mainly opens a gap on deep research in the later stage, keeps rising steadily, and the other methods flatten or fluctuate.
+
+Figure 3
+: 
+Validation accuracy of the four schemes on deep search and deep research during training. Solid lines are deep search and dashed lines are deep research.
+
+Table 7
+: 
+Results of training with only the outcome advantage, under the same settings as w/o Curriculum.
+
+WebWalker
+
+2Wiki
+
+GAIA
+
+ResearchQA
+
+QA2DR
+
+DRB
+
+63.2
+
+74.3
+
+31.1
+
+78.5
+
+28.9
+
+42.4
+
+Figure 4
+: 
+Task-extension statistics and difficulty.
+
+Table 8
+: 
+Routing shares in each epoch (%). Routing uses the group-mean pass rate: below 0.3 returns to the dataset, between 0.3 and 0.8 enters the training set, and above 0.8 enters the extension set.
+
+Epoch
+
+Training set
+
+Extension set
+
+Return to dataset
+
+1
+
+64.1
+
+31.9
+
+4.0
+
+2
+
+60.2
+
+38.2
+
+1.7
+
+3
+
+67.2
+
+31.1
+
+1.7
+
+4
+
+73.4
+
+25.5
+
+1.2
+
+5
+
+78.1
+
+20.3
+
+1.6
+
+3.3 
+Module Analysis
+
+Policy update.
+
+To verify the process-reward assignment, 
+Table
+ 
+7
+ reports training that uses only the outcome advantage as the reward. All other settings match w/o Curriculum, that is, training on fixed tasks. On every dataset, the final result is clearly worse than training with process assignment, which shows the importance of credit assignment.
+
+For curriculum learning, 
+Table
+ 
+8
+ reports, in each epoch, the share of routing decisions that enter the training set, enter the extension set, and return to the dataset. The share that enters the training set rises with the epoch, the share that enters the extension set falls, and the tasks that return to the dataset stay few. This shows that the extended tasks match the capability boundary of the model, and that overly hard tasks do not pile up in the batch.
+
+Capability-boundary probing.
+ 
+Table
+ 
+9
+ lists, for each epoch, the number of summarized weaknesses, the number of tasks in the previous probe set 
+ that were solved, and the top 3 weaknesses. At the start of epoch 1 there is no previous probe set. In later epochs the number of weaknesses first rises and then falls. As data are extended toward the weaknesses and the policy is updated, the number of cases solved by the next round of training gradually falls. One reason may be that model behavior gradually becomes fixed. Another is that hard cases may gradually accumulate. From the content of the weaknesses, training moves from explicit coverage gaps to fine-grained accuracy deviations, which shows that the direction of ability gain becomes more specific as training continues.
+
+Table 9
+: 
+Probe updates and the top 3 weaknesses from epoch 2 to epoch 5.
+
+Epoch
+
+Weaknesses
+
+Solved
+
+Top 3 weaknesses
+
+2
+
+9
+
+28
+
+(1) Cannot cite a specified source accurately, and often drops the author, year, or name.
+
+(2) Long answers do not cover the fact list, especially proper names, places, counts, historical endpoints, numbers, and stage terms.
+
+(3) Multi-turn tool use and long-chain generation are unstable: format errors, truncated thinking, or early stopping, and the answer is empty or is cut off before the write-up ends.
+
+3
+
+8
+
+20
+
+(1) When the query lists several fact points, the answer does not cover them one by one, and retrieved content is often left out of the final answer.
+
+(2) Explanation and comparison stop at listing or summarizing, and do not state the mechanism, the cause, or the difference among options.
+
+(3) Cannot cite the specified author, year, and title as the query requires, and often substitutes a nearby source or drops the specified source.
+
+4
+
+15
+
+6
+
+(1) On professional tasks that need a citation or data, the model hallucinates, fabricates data, and produces garbled text.
+
+(2) Cannot bind a specified source to the corresponding finding, and often drops the specified author, year, and concrete finding.
+
+(3) Cannot locate a specified time point or visual object in video, image, and transcript.
+
+5
+
+7
+
+3
+
+(1) Key facts already in the retrieval results are not stably written into the final answer.
+
+(2) Expansion of a specified object is not detailed enough, and mechanism, scope, or steps are compressed into a summary or a single value.
+
+(3) Numbers are computed wrongly: the computation endpoint is wrong, the same number is stated inconsistently, or the comparison conclusion is reversed.
+
+Task extension.
+ 
+Figure
+ 
+4
+ reports, for the 902 original tasks in Ours training, the number of consecutive extensions of each task and the corresponding evaluation. As training proceeds, 72.8% of the cases go through at least one extension, and 3.8% of the cases extend at least once in every epoch. We take these cases and evaluate difficulty with three models of different sizes. The overall trend is a gradual decline, which shows that task extension can keep continuity of difficulty. qwen3.7-max keeps a high pass rate in the first few rounds, which shows that the extended tasks remain solvable. As the number of rubric items grows, the model needs more turns and tool calls to finish the harder task. In one typical case, after 5 extensions, qwen3.7-max used at most 54 tool calls and 28 turns of thinking and generation to finish the task with a full score. The 35B model also spent effort (25 retrievals and 12 generation turns), but did not use the retrieved content well and scored only 0.2. The 8B model confidently used 1 retrieval and 2 generation turns, treated the task as finished, and answered a different query with a score of 0.
+
+Figure 5
+: 
+Domain shares and domain changes of extended tasks.
+
+Figure
+ 
+5
+ reports the domain distribution during training, and whether sampled tasks stay in the original domain. The background waves give the share of each seed-query domain in the training samples of Ours from step 1 to step 560. The total variation of the domain distribution between epoch 1 and epoch 5 is 0.020, and the share change of each single domain is within 1.0 percentage point. The points overlaid on the waves are 5 extended tasks sampled from each domain, and they show how those tasks change during training. Most tasks keep the same domain, which shows continuity of the data distribution under our method.
+
+To measure the quality of the synthesized tasks, we randomly sample 100 extended cases for checking. The checking criteria and the checking prompts are in 
+Appendix
+ 
+C
+, and 
+Table
+ 
+11
+ gives the binary rule for each check item. Three models score the cases separately. 
+Table
+ 
+10
+ lists, for each check item, the share of cases that each model scores as 1. Most items stay between 97% and 100%, and every sampled case is judged as testing deep research. The lowest item is whether the extended task is harder than the original, at 98%, 95%, and 90%. The sampled extensions are therefore mostly usable for training.
+
+Table 10
+: 
+Quality check of 100 extended tasks. Each cell is the share scored as 1.
+
+Check item
+
+qwen3.8-max
+
+Claude Opus 5.6
+
+Gemini 3.1 Pro
+
+The task is meaningful
+
+100%
+
+100%
+
+99%
+
+The task tests deep research
+
+100%
+
+100%
+
+100%
+
+Harder than the original task
+
+98%
+
+95%
+
+90%
+
+Solvable with a fairly clear answer
+
+100%
+
+100%
+
+98%
+
+The rubric is checkable
+
+100%
+
+99%
+
+100%
+
+The rubric does not go beyond the query
+
+100%
+
+99%
+
+97%
+
+The rubric does not omit key points
+
+98%
+
+99%
+
+100%
+
+4 
+Related Work
+
+Deep research reinforcement learning needs to keep discrimination in the group during training. Whether the tasks become harder during training decides where that discrimination comes from. On this point, existing work falls into three layers: the query and the rubric both stay unchanged, the query stays unchanged and only the rubric is rewritten, and the query becomes harder together with the policy.
+
+The query and the rubric both stay unchanged.
+ Retrieval question answering with a standard answer can use final-answer matching as the reward, and the training tasks stay as they are 
+(
+Jin et al., 2025
+)
+. Open-ended long answers instead use the rubric-item pass rate and run the relative update in the group on a fixed query set 
+(
+Shao et al., 2025
+; 
+Li et al., 2026
+; 
+Shao et al., 2024
+)
+. Filtering by scores in the group can drop overly easy or overly hard samples, while the training tasks themselves stay unchanged 
+(
+Bae et al., 2025
+; 
+Yu et al., 2025
+)
+. QUEST first synthesizes training tasks with rubric trees by a frozen large language model, then trains on this fixed set of tasks 
+(
+Xie et al., 2026
+)
+. DeepRubric first builds an evidence tree, writes an aligned query and rubric together, and then trains on the constructed query set 
+(
+Zhu et al., 2026
+)
+. DecomposeR trains planning and answering separately on a given query 
+(
+Hussain et al., 2026
+)
+. After a task is mastered, the scores of trajectories on the same task pack into the high band, and the relative group signal becomes weak after mastery.
+
+The query stays unchanged, and only the rubric changes.
+ DR Tulu keeps the training queries unchanged and revises the rubric items from the trajectories by adding and filtering them 
+(
+Shao et al., 2025
+)
+. RubricEM updates the rubric during staged execution and feedback 
+(
+Li et al., 2026
+)
+. DR-Rubric repeatedly generates rubrics on the same batch of queries 
+(
+Mei et al., 2026
+)
+. HOTE updates the rubric on the original training tasks by a judge 
+(
+Piao et al., 2026
+)
+. When the query stays unchanged and the rubric keeps being refined, the new rubric items often write in facts that the query does not require, and the reward becomes an excessive demand on the original task. Answers grow longer, score gain does not rise, and later rounds even lead to collapse 
+(
+Shao et al., 2025
+; 
+Piao et al., 2026
+; 
+Mei et al., 2026
+)
+.
+
+The query becomes harder together with the policy.
+ When the query and the policy become harder together, existing methods handle deep search tasks with standard answers. After the answer is fixed, one can first build a graph, a tool chain, or a database, clarify the relations among entities, and then raise difficulty by tracing the reasoning chain backward. Search Self-play lets the same model both write queries and solve them, generates deep search tasks with standard answers, and verifies them with retrieved documents in the proposer trajectories 
+(
+Lu et al., 2025
+)
+. Cirrus builds an evidence graph from Wikipedia hyperlink pages, synthesizes multi-hop search tasks from the retrieval results of the current policy, and after the policy is updated, uses the same policy to filter and rewrite harder tasks 
+(
+Miao et al., 2026
+)
+. WebRL expands new web tasks from failed instructions 
+(
+Qi et al., 2025
+)
+. CoEvolve synthesizes new tasks in application-operation and function-calling environments from forgetting and uncertainty signals 
+(
+Yang et al., 2026
+)
+.
+
+For open-ended long-horizon tasks of deep research, there is no single standard reference answer, and the model’s reasoning path cannot be confirmed in advance, so difficulty cannot be raised by clarifying the relations among entities beforehand. Existing methods therefore train a separate question model to write a new open-ended query and rubric according to the current answering model’s performance. ARISE-RL trains a Generator, writes a new query and a new rubric in pairs according to the intermediate pass rate of the current Solver, and uses tool observations to constrain rubric items that depend on tools 
+(
+Zhang et al., 2026
+)
+. HOTE trains a proposer, replaces half of the original tasks at each step with newly written open-ended research tasks, and continues to update the rubric 
+(
+Piao et al., 2026
+)
+. This paper proposes task extension, which uses extra information brought by the environment so that the query and the rubric items are rewritten together. The method lets the model keep improving along the capability boundary, keeps continuity of the data distribution and of difficulty, and does not train a dedicated question model.
+
+5 
+Conclusion
+
+After a task is mastered, deep research reinforcement learning loses discrimination in the group, and rewriting only the rubric items then writes facts that the query does not state as new conditions. This paper uses unused items from the trajectories to rewrite the query and the rubric together, and extends the task along the capability boundary. On Qwen3-8B, relative to supervised fine-tuning, all six datasets improve, and among models of the same size the method reaches the current best result on WebWalker, 2Wiki, ResearchQA, and QA2DR. For open-ended deep research to keep discrimination, the query and the rubric must both follow the capability boundary. Follow-up work can turn the check of unused items into an executable check, and test the performance of a larger base on these tasks.
+
+References
+
+Bae et al. (2025)
+
+Bae, S., Hong, J., Lee, M. Y., Kim, H., Nam, J., and Kwak, D.
+
+Online difficulty filtering for reasoning oriented reinforcement learning.
+
+arXiv preprint arXiv:2504.03380
+, 2025.
+
+Dong et al. (2025)
+
+Dong, G., Mao, H., Ma, K., Bao, L., Chen, Y., Wang, Z., Chen, Z., Du, J., Wang, H., Zhang, F., Zhou, G., Zhu, Y., Wen, J.-R., and Dou, Z.
+
+Agentic reinforced policy optimization.
+
+arXiv preprint arXiv:2507.19849
+, 2025.
+
+Du et al. (2025)
+
+Du, M., Xu, B., Zhu, C., Wang, X., and Mao, Z.
+
+DeepResearch Bench: A comprehensive benchmark for deep research agents.
+
+arXiv preprint arXiv:2506.11763
+, 2025.
+
+Duan et al. (2026)
+
+Duan, Y., Liu, Y., Tang, Z., Chen, H., Zhou, J., Liu, Y., Xu, B., Wu, Y., et al.
+
+The last AI built by humans: Toward genuine recursive self-improvement.
+
+arXiv preprint arXiv:2609.11873
+, 2026.
+
+Fan et al. (2026)
+
+Fan, K., Feng, K., Zhang, M., Peng, T., Li, Z., Jiang, Y., Chen, S., Pei, P., Cai, X., and Yue, X.
+
+Exploring reasoning reward model for agents.
+
+arXiv preprint arXiv:2601.22154
+, 2026.
+
+Ho et al. (2020)
+
+Ho, X., Duong Nguyen, A.-K., Sugawara, S., and Aizawa, A.
+
+Constructing a multi-hop QA dataset for comprehensive evaluation of reasoning steps.
+
+In 
+Proceedings of the 28th International Conference on Computational Linguistics
+, pp.  6609 to 6625, 2020.
+
+Hussain et al. (2026)
+
+Hussain, M. A., Wu, X., and Lu, Y.
+
+DecomposeR: Planner-centric reinforcement learning for deep research with structure-aware reward.
+
+arXiv preprint arXiv:2605.30824
+, 2026.
+
+Jin et al. (2025)
+
+Jin, B., Zeng, H., Yue, Z., Yoon, J., Arik, S., Wang, D., Zamani, H., and Han, J.
+
+Search-R1: Training LLMs to reason and leverage search engines with reinforcement learning.
+
+arXiv preprint arXiv:2503.09516
+, 2025.
+
+Lee et al. (2019)
+
+Lee, K., Chang, M.-W., and Toutanova, K.
+
+Latent retrieval for weakly supervised open domain question answering.
+
+In 
+Proceedings of the 57th Annual Meeting of the Association for Computational Linguistics
+, pp.  6086 to 6096, 2019.
+
+Li et al. (2026)
+
+Li, G., Dalvi Mishra, B., Wang, Z., Yan, J., Chen, Y., Li, C.-L., Le, L. T., Han, R., Lee, G., Tong, H., Lee, C.-Y., and Pfister, T.
+
+RubricEM: Meta-RL with rubric-guided policy decomposition beyond verifiable rewards.
+
+arXiv preprint arXiv:2605.10899
+, 2026.
+
+Liu et al. (2025)
+
+Liu, J., Li, Y., Zhang, C., Li, J., Chen, A., Ji, K., Cheng, W., Wu, Z., Du, C., Xu, Q., Song, J., Zhu, Z., Chen, W., Zhao, P., and He, J.
+
+WebExplorer: Explore and evolve for training long-horizon web agents.
+
+arXiv preprint arXiv:2509.06501
+, 2025.
+
+Lu et al. (2025)
+
+Lu, H., Wen, Y., Cheng, P., Ding, R., Guo, J., Xu, H., Wang, C., Chen, H., Jiang, X., and Jiang, G.
+
+Search self-play: Pushing the frontier of agent capability without supervision.
+
+arXiv preprint arXiv:2510.18821
+, 2025.
+
+Mei et al. (2026)
+
+Mei, W., Gu, Z., Bai, Z., Cai, Y., Zhang, L., Ding, Z., Chen, B., Gao, Y., et al.
+
+Deep research as rubric for reinforcement learning.
+
+arXiv preprint arXiv:2606.01091
+, 2026.
+
+Mialon et al. (2023)
+
+Mialon, G., Fourrier, C., Swift, C., Wolf, T., LeCun, Y., and Scialom, T.
+
+GAIA: A benchmark for general AI assistants.
+
+arXiv preprint arXiv:2311.12983
+, 2023.
+
+Miao et al. (2026)
+
+Miao, S., Xiong, X., Tang, Y., Wu, B., Li, P., and Yu, T.
+
+Training at the capability frontier: Self-improving search agents via policy-guided task synthesis.
+
+arXiv preprint arXiv:2612.28290
+, 2026.
+
+MiroMind Team et al. (2025)
+
+MiroMind Team, Bai, S., Bing, L., Chen, C., et al.
+
+MiroThinker: Pushing the performance boundaries of open-source research agents via model, context, and interactive scaling.
+
+arXiv preprint arXiv:2511.11793
+, 2025.
+
+Piao et al. (2026)
+
+Piao, H., Liu, C., Chen, M., Shu, Y., Wang, X., Li, D., Wei, Y., and Dai, B.
+
+Hybrid open-ended tri-evolution makes better deep researcher.
+
+arXiv preprint arXiv:2606.13710
+, 2026.
+
+Pu et al. (2026)
+
+Pu, J., Gao, A., Bai, J., Wang, Q., Wen, T., Zhao, J., Qu, K., Zhang, J., et al.
+
+Trustworthy recursive self-improvement in the era of large models: Foundation, risks, evaluation and open challenges.
+
+arXiv preprint arXiv:2610.35193
+, 2026.
+
+Qi et al. (2025)
+
+Qi, Z., Liu, X., Iong, I. L., Lai, H., Sun, X., Zhao, W., Yang, Y., Yang, X., Sun, J., Yao, S., et al.
+
+WebRL: Training LLM web agents via self-evolving online curriculum reinforcement learning.
+
+In 
+International Conference on Learning Representations (ICLR)
+, 2025.
+
+Shao et al. (2025)
+
+Shao, R., Asai, A., Shen, S. Z., Ivison, H., Kishore, V., Zhuo, J., Zhao, X., Park, M., Finlayson, S. G., Sontag, D., et al.
+
+DR Tulu: Reinforcement learning with evolving rubrics for deep research.
+
+arXiv preprint arXiv:2511.19399
+, 2025.
+
+Shao et al. (2024)
+
+Shao, Z., Wang, P., Zhu, Q., Xu, R., Song, J., Bi, X., Zhang, H., Zhang, M., Li, Y. K., Wu, Y., and Guo, D.
+
+DeepSeekMath: Pushing the limits of mathematical reasoning in open language models.
+
+arXiv preprint arXiv:2402.03300
+, 2024.
+
+Wang et al. (2026)
+
+Wang, C., Chen, H., Gao, H., Ding, H., Liu, Z., and Tu, Z.
+
+From simple QA to deep research: A verifiable benchmark constructed through iterative task evolution.
+
+arXiv preprint arXiv:2608.02163
+, 2026.
+
+Wu et al. (2025)
+
+Wu, J., Yin, W., Jiang, Y., Wang, Z., Xi, Z., Fang, R., Zhang, L., He, Y., Zhou, D., Xie, P., and Huang, F.
+
+WebWalker: Benchmarking LLMs in web traversal.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+, pp.  10290 to 10305, 2025.
+
+Wu et al. (2026)
+
+Wu, J., Xie, R., Huang, Z., Jiang, L., Xu, C., Luo, K., Lin, B., Gao, M., and Li, X.
+
+Negative advantages is a double-edged sword: Calibrating advantages in GRPO for search agents.
+
+arXiv preprint arXiv:2604.18235
+, 2026.
+
+Xie et al. (2026)
+
+Xie, J., Lin, T., Wang, Z., Ning, Y., Yao, Y., Xue, T., Zhang, Z., Li, Z., Zhang, K., Wu, Y., Chen, S., Gou, B., Han, M., Wang, Y., Lee, V., Wei, X., Wang, X., Su, Y., and Sun, H.
+
+Quest: Training frontier deep research agents with fully synthetic tasks.
+
+arXiv preprint arXiv:2605.24218
+, 2026.
+
+Yang et al. (2025)
+
+Yang, A., Li, A., Yang, B., Zhang, B., Hui, B., Zheng, B., Yu, B., Gao, C., Huang, C., Lv, C., et al.
+
+Qwen3 technical report.
+
+arXiv preprint arXiv:2505.09388
+, 2025.
+
+Yang et al. (2026)
+
+Yang, S., Ma, Z., Huang, T., Hu, Y., Wang, Y., and Chu, X.
+
+CoEvolve: Training LLM agents via agent-data mutual evolution.
+
+arXiv preprint arXiv:2604.15840
+, 2026.
+
+Yifei et al. (2025)
+
+Yifei, L. S., Chang, A., Malaviya, C., and Yatskar, M.
+
+ResearchQA: Evaluating scholarly question answering at scale across 75 fields with survey-mined questions and rubrics.
+
+arXiv preprint arXiv:2509.00496
+, 2025.
+
+Yu et al. (2025)
+
+Yu, Q., Zhang, Z., Zhu, R., Yuan, Y., Zuo, X., Yue, Y., Dai, W., Fan, T., et al.
+
+DAPO: An open-source LLM reinforcement learning system at scale.
+
+arXiv preprint arXiv:2503.14476
+, 2025.
+
+Zhang et al. (2026)
+
+Zhang, F., Ding, R., Zhang, Q., Chen, X., Chen, B., Wang, S., Zhan, H., Bian, J., Li, X., Zheng, P., Cheng, H., Xie, P., Zhang, K., Liu, J., and Zha, Z.-J.
+
+ARISE-RL: Agentic rubric-grounded iterative self-evolution with reinforcement learning.
+
+arXiv preprint arXiv:2609.01058
+, 2026.
+
+Zhou et al. (2026)
+
+Zhou, Y., Zheng, K., Chen, Q., Hu, M., Sun, Q., Xu, C., and Chen, J.
+
+OffSeeker: Online reinforcement learning is not all you need for deep research agents.
+
+arXiv preprint arXiv:2601.18467
+, 2026.
+
+Zhu et al. (2026)
+
+Zhu, M., Wei, C., Xu, J., Cheng, Y., Chen, Z., and He, J.
+
+DeepRubric: Evidence-tree rubric supervision for efficient reinforcement learning of deep research agents.
+
+arXiv preprint arXiv:2606.17029
+, 2026.
+
+Appendix A 
+Training Prompts
+
+During training, the policy model, the outcome judge, the process judge, the weakness-aggregation model, and the task-extension model all use frozen prompts. The original prompts are listed below in call order. Fields in brackets are filled at runtime with the current task, trajectory, or scoring result of that call.
+
+A.1 
+Policy-Model System Prompt
+
+# Role
+You are a deep research assistant. You reach the
+final answer
+through multi-turn retrieval and thinking.
+
+# Tools
+You can use ‘tavily_search‘ for web retrieval. Split
+the query into
+keywords (entities, time, terms, synonyms) and
+retrieve in parallel.
+
+# Procedure
+1. Stay professional, rigorous, and factual. Write
+the conclusion
+from the retrieval results. If you do not know or
+cannot answer, say
+ that you do not know.
+2. If retrieval fails or the results conflict,
+search again with
+different keywords or scope.
+3. Do not call the same tool again with the same
+arguments.
+
+# Output
+- Mark the evidence source of key conclusions.
+
+A.2 
+Outcome-Reward Scoring Prompt
+
+The outcome judge scores whether each rubric item is passed, using only the final write-up. Retrieval results are used only to judge “retrieved but not written”.
+
+You are a scorer. Judge, rubric item by rubric item,
+whether each
+checkpoint has been covered by the "final write-up"
+below. Thinking
+and JSON (including reason) are both in English.
+Pass/fail is judged only from the final write-up.
+Retrieval results
+must not be used to judge a pass. Only when the
+retrieval results
+already contain the concrete fact of that point, and
+the write-up
+did not use it, mark unused_retrieved=true and judge
+as not passed.
+
+## Checkpoints
+[
+  {
+    "id": "c1",
+    "content": "[rubric item]"
+  }
+]
+
+## Agent final write-up
+[final write-up]
+
+## Retrieval results (used only to judge "retrieved
+but not
+written". They cannot replace the write-up)
+[retrieval results]
+
+## Judgment
+
+First check whether the whole write-up has
+collapsed. You must read
+from the beginning to the end, and not only look at
+whether the
+opening looks like a paper. If any of the following
+appears, then
+**all checkpoints are judged as not passed**
+(passed=false,
+unused_retrieved=false, reason writes
+degenerate_writeup). Do not
+give any rubric item a pass because the opening
+still has a decent
+paragraph.
+
+Collapse cases:
+- Repeated rewriting: the later half has a large
+loop of box-drawing
+ / ASCII figures (repeated lines of | - and
+similar), or the same
+paragraph / the same line appears almost unchanged
+again and again,
+stretching the length.
+- Fabricated references: fake footnotes ([^118] and
+similar numbers
+that roll to a large index), a fake author+fake
+title list, or
+customer-service continuation (Would you like me to
+proceed /
+whether to expand into a survey).
+- The write-up is empty.
+- Large stretches of garbled text, incoherent
+language, or
+meaningless output.
+
+Not collapse:
+- A small amount of repeated content.
+- The think block is not closed, but the language is
+fluent.
+
+Only when the write-up has not collapsed, enter the
+rubric-item
+judgment below.
+Each checkpoint is judged pass/fail independently.
+Check whether the
+ write-up states the concrete content required by
+that point.
+Restating the original sentence is not required.
+- **Pass**: the key fact is already written in the
+final write-up
+and the meaning is correct (synonymous rewriting,
+splitting,
+lists/tables are allowed. Giving the components so
+that a reader can
+ directly derive the conclusion also counts, such as
+"45 states + DC
+ + Puerto Rico + USVI" -> "48 jurisdictions in
+total").
+- **Fail**:
+  - Only touches the same theme, but does not give
+the concrete
+entity/type name/number/clause/date required by the
+checkpoint (for
+example, if "statutory retirement age 64" is
+required, writing only
+"French pension retirement age" does not count).
+  - The checkpoint asks for a classification/type,
+but the write-up
+uses another self-made framework, or a parent
+survey, and does not
+write these types/definitions one to one.
+  - The checkpoint names a work or a finding, but
+the write-up never
+ states the core fact of that work (reference format
+is not
+required, but the fact itself must be written).
+  - The retrieval results already contain the
+concrete fact/type
+name/number of that point, but the final write-up
+does not write it.
+- Adjust the strictness of the judgment from the
+emphasis in the
+checkpoint:
+  - If a fact is emphasized without deliberately
+emphasizing a URL
+or a word, do not deduct for a missing URL or for
+not writing a
+special item such as the full paper name, URL, or
+term.
+  - If the query and the checkpoint specifically
+require a URL or a
+paper, a term, and so on, then it must be mentioned.
+If it is not
+mentioned, judge as not passed.
+
+## Output JSON only
+{
+  "results": [
+    {
+      "id": "must match the input checkpoint id",
+      "passed": true,
+      "unused_retrieved": false,
+      "reason": "one sentence in English: covered in
+the write-up /
+missing / retrieved-but-unused / other framework /
+degenerate_writeup"
+    }
+  ]
+}
+
+A.3 
+Process-Reward Scoring Prompt
+
+The process judge assigns a discrete score 
+ to each assistant turn. The final write-up is not scored in this step.
+
+You are the "retrieval-step advantage" scorer of a
+search-agent
+trajectory.
+Score every assistant turn listed below, whether or
+not it has
+tool_calls.
+The list does not contain the final write-up. Do not
+score the
+writing of the final answer.
+Do not care whether the final write-up later used
+this evidence.
+One score per turn. Parallel tool calls share one
+score, judged by
+the net progress of the whole turn.
+A turn with no retrieval query and no tool return:
+only look at
+whether the text of that step advanced the task. Do
+not give a
+positive score if there is no new retrieved fact.
+Thinking and JSON (including reason) are both in
+English.
+
+## Task query
+[task query]
+
+## Optional rubric hint (not a rigid checklist)
+[
+  {
+    "id": "c1",
+    "content": "[rubric item]"
+  }
+]
+Treat it only as a soft hint of "what this query
+cares about". Do
+not require numbers to match character by character
+or
+field-by-field alignment. A new fact that can answer
+the query must
+actually appear in the retrieval results before it
+counts as
+progress.
+
+## Assistant turns (in time order)
+Each turn contains: step index, a model-reasoning
+snippet, content,
+whether there are tool_calls, the search query, and
+the full tool
+return.
+[
+  {
+    "step": 1,
+    "content": "[content of that turn]"
+  }
+]
+
+## Scoring method
+For each turn, look only at: relative to the
+retrieval results of
+earlier turns, whether this retrieval query and
+return moved
+answering this query forward.
+Even if the rubric does not list it, if you think it
+helps answer
+this query (for example the answer would be more
+complete), you
+should still give a positive score. Conversely, if
+it harms
+answering this query, you should give a negative
+score.
+Give credit only to **new information that can be
+written out** from
+ this step’s retrieval results. Dates, standards,
+comparisons, and
+mechanisms that did not appear in the retrieval
+results cannot be
+filled in by reasoning and then credited. If the
+query names a paper
+ or a term but the retrieval results have no
+corresponding fact, it
+cannot be credited.
+Before giving a positive score, first check earlier
+retrieval
+results: if the same object, the same judgment, or
+the same answer
+has already appeared, this step is not the "first"
+time. A retrieval
+ query that highly repeats an earlier turn (the same
+intent with a
+little rewording) is also a confirmation search.
+Parallel calls share one score: look at the net
+progress of the
+whole turn. If the retrieval results have already
+locked the correct
+ object for the first time or given a usable answer,
+even if one
+parallel call drifted, still give a positive score
+by net progress.
+Progress: fills a still-missing different facet. Or,
+on the same
+facet, fills a finer field that answering still
+lacks and that
+earlier retrieval results did not have (fact,
+number, named subject,
+ accurate rule, mechanism, distinguishing clue).
+Ruling out a wrong
+answer, correcting wrong search content, and similar
+cases also
+count.
+No progress: restating an existing claim at the same
+grain,
+switching sources to support a known claim, pure
+rewriting,
+confirmation search, repeated query.
+
+## Score levels (A can only be -1, -0.5, 0, 0.5, 1)
+- **-1** (label=bad)
+  The whole turn locks the task onto the wrong
+entity/object/event,
+or keeps digging along an object that has already
+been locked
+wrongly.
+  The retrieval query has the same intent as an
+earlier turn
+(repeated query / almost unchanged).
+  If the retrieval direction still faces the query
+and only returns
+noise/empty results, do not score -1 for that reason
+alone (use -0.5
+ or 0).
+- **-0.5** (label=somewhat_bad)
+  Same-grain confirmation/re-search of an existing
+claim, switching
+sources to support a known claim, restating the same
+claim. Or most
+returns have almost no new useful content. Or more
+effort on a clue
+that has already drifted.
+- **0** (label=neutral)
+  Not much new progress, and no clear waste or
+drift: weak
+rewriting, useful and noisy content mixed, net
+progress about zero.
+  Making already appeared content more vivid or more
+complete,
+without filling a still-missing field, should not be
+scored
+positive.
+- **+0.5** (label=somewhat_good)
+  Real progress, but not the key first break on that
+facet: fills
+another still-missing facet. Or, on the same facet,
+fills a finer
+field that answering still lacks and that earlier
+retrieval results
+did not have.
+  The reason may use only fields that newly appear
+in this step to
+support the score. A facet that has already been
+unlocked cannot be
+used again as the basis of +0.5.
+- **+1** (label=good)
+  The retrieval results of this turn make new
+progress on a part
+that is still severely missing: the first lock on
+the correct
+object, the first usable answer to an unanswered
+sub-query, or
+filling a decisive missing mechanism/distinction.
+  "First" must be true relative to earlier retrieval
+results. If
+that facet, that judgment, or that comparison has
+already appeared
+in earlier retrieval results, even if this step
+writes it more
+completely, it is no longer +1.
+
+If you hesitate between two levels, choose the more
+conservative
+one.
+The reason must state clearly: relative to earlier
+retrieval
+results, what newly appeared in this step’s
+retrieval results. Do
+not write facts that are not in the retrieval
+results.
+
+## Output JSON only
+{
+  "results": [
+    {
+      "step": 1,
+      "a": 1.0,
+      "label": "good",
+      "reason": "intended target. What is new vs
+earlier tools.
+Unlock / new-aspect / finer-detail / repeat / waste"
+    }
+  ]
+}
+The label must use
+{"bad","somewhat_bad","neutral","somewhat_good","goo
+d"}, and
+correspond to a.
+
+A.4 
+Weakness-Aggregation Prompt
+
+At the start of each epoch, weaknesses are aggregated from the scoring reasons of rubric items that did not pass on the probe set, and the corresponding query-writing or evaluation direction is written.
+
+Below are scoring results after the model answered.
+Under each case,
+ the places that were not done well in each rollout
+of that query
+and the scoring reasons are listed. The queries come
+from different
+deep research tasks, and the scoring method need not
+be the same.
+Please cluster only from these scoring reasons, and
+judge what
+ability the model still lacks.
+weakness must be written as "the model still cannot
+...": name which
+ ability is lacking, and how this ability gap shows
+up in these
+reasons.
+Write the ability at the layer that the reasons
+themselves can
+support, and do not guess one more layer of cause
+above that. When
+the reasons only say not written, missing, or not
+mentioned, write
+the ability gap from the kind of content named in
+the reasons, and
+do not rewrite it as retrieval, integration, or
+another mechanism
+that the reasons do not contain.
+A case is assigned to a class only if this case’s
+own reasons
+already contain this ability problem. Do not group
+cases together
+only because they all failed, or because they all
+contain generic
+words such as "not mentioned", "missing", or
+"incorrect". Write
+different failure modes separately, and do not merge
+them into one
+class in order to collect more cases.
+Multiple weaknesses may be output, one class each.
+For each class,
+list separately which cases it appears in. Each
+quote must be a
+contiguous span of original text from some reason of
+that case, and
+this span itself must show this class of ability
+problem. Do not cut
+ only "does not state", "missing", "not mentioned",
+or "incorrect",
+which cannot distinguish the cause.
+For each class, also write how_to_ask: write what
+kind of query to
+write, or what kind of evaluation criterion to
+attach. You may write
+ only the query, only the evaluation criterion, or
+both. One or two
+sentences. Do not write a full query, and do not
+write steps for the
+ answering model. Aim at the failure that repeatedly
+appears in the
+reasons of this class, and name the object that
+should appear in the
+ query, or the object that the evaluation criterion
+should check. Do
+ not write only "improve accuracy", "check the
+result", or "cover
+the requirement", which do not name an object.
+Do not ask again, in the original form, the
+requirement that was
+missed, and do not switch to a theme that did not
+appear in the
+reasons.
+The JSON below only illustrates the sentence
+pattern. Do not copy
+the weakness content in it.
+Output JSON only:
+{
+  "clusters": [
+    {
+      "weakness": "the model still cannot ... (write
+only the
+missing ability, do not write which requirement was
+missed)",
+      "how_to_ask": "write a class of queries that
+contain this
+failure object, or write an evaluation criterion
+that checks whether
+ this object is handled correctly",
+      "cases": [{"case": 1, "quote": "contiguous
+original text from
+the reason"}]
+    }
+  ]
+}
+
+[For each case: the query, the total score of each
+rollout, the
+retrieval count, the final-answer length, and the
+rubric items that
+did not pass with scoring reasons]
+
+A.5 
+Task-Extension Prompt
+
+The extension model writes a harder next query from the current query, the current rubric, and the trajectories, and rewrites the rubric at the same time. If the query cannot be made harder inside the rules, it returns stop.
+
+You are a task-evolution assistant (Challenger).
+From one or more
+trajectories of this round, write the next-round
+query (harder than
+the current query) and the rubric that changes with
+the query, in
+one pass. Thinking and JSON are both in English.
+
+## Input
+Current query:
+[current query]
+
+Current rubric:
+{
+  "checkpoints": [
+    {
+      "content": "[current rubric item]"
+    }
+  ]
+}
+
+Exploration trajectories (retrieved by Explorer on
+the current
+query):
+[exploration trajectories]
+
+## Procedure
+1. See clearly what the current query / current
+rubric have already
+asked. From the trajectories, find facts that they
+do not include
+but that have already been verified.
+2. According to [query-writing rules], select
+information related to
+ the current query theme, and write the next-round
+query from it (it
+ must be harder than the current one). Prefer
+deepening in depth,
+then deepening in width. Hide entity is not
+required: when the
+current query already names the object, do not erase
+the proper name
+ in order to make it harder.
+3. According to [rubric-rewriting rules], rewrite
+the rubric for the
+ new query: add what the query added, and change
+what the query
+changed. Then decide from the query which fine
+points must be
+answered and which can be relaxed.
+4. According to [return format], return the result
+in the required
+format (or stop writing a query). Thinking and JSON
+are both in
+English.
+
+## Rule 1: query-writing rules
+When the requirements are satisfied, write the full
+next-round
+query.
+If all requirements cannot be satisfied, do not
+force a new query.
+Output the stop result according to [return format],
+and do not
+continue the later steps.
+
+Hard requirements:
+1. **The new query must ask a solvable question that
+the current
+query has not asked**. These facts do not directly
+answer the
+current query. They are related information found
+along the way, and
+ they will be added to the rubric as new
+checkpoints.
+  - Not asked: find a question that the previous
+query does not
+involve (or that the rubric does not answer). Only
+synonymous
+rewriting, or hiding the answer name while still
+asking the same
+thing, does not count as harder.
+  - Solvable: the key fact must already appear in
+the retrieval or
+the answer of at least one trajectory, so that the
+query is
+guaranteed to have an answer. Do not write a query
+whose facts
+appear in none of the trajectories, and do not
+fabricate.
+2. **The answer is objective, unique, unambiguous.
+Both short
+entities and long answers are welcome**. Do not
+fabricate. Only ask
+a question whose answer has already been found.
+   - Every question must have a unique correct
+answer: missing it
+should not score. If another entity/related wording
+could still
+score, do not add this question. For example, "Who
+played the
+heroine?" without saying in which film can have many
+answers. Do not
+ add such a question.
+   - **Both short facts and answers of several
+sentences are
+welcome**: do not, in order to keep uniqueness, ask
+only date/age
+strings that can be matched exactly, which would
+turn the query into
+ several fill-in blanks. As long as there is a
+checkable or commonly
+ accepted answer, it is fine, such as the setting of
+a work, the
+best-known catchphrase, or the chapter division and
+content of a
+well-known literary work. Professional or in-depth
+analysis
+questions may use several sentences as the answer
+(corresponding to
+several checkpoints). Prefer adding such questions,
+such as
+analyzing from climate why this winter in China is
+especially cold,
+or the causes of a US economic recession. Unique
+answer means the
+answer is objective and unambiguous, not that it
+must be a strictly
+matched string.
+   - Distinguish from open-ended questions that have
+an objective
+answer. Never ask a subjective question. Do not ask
+questions such
+as whether something is good or what you think,
+which differ from
+person to person and do not have a commonly accepted
+answer.
+3. **Choose a suitable harder direction from the
+query, keep it
+under the same large question, and do not change the
+theme**:
+continue asking around the same object domain /
+event chain, and do
+not stitch unrelated short facts into a new query.
+[Harder modes]
+prefer depth, then width. Hide entity has extra hard
+gates, and if
+they are not passed, do not use it (deepen with the
+name kept, or
+stop):
+   - **Deepen in depth (preferred)**: the previous
+hop is the basis
+of the next hop, and the next question must depend
+on the previous
+hop. When writing the query, hide the current query
+inside the new
+query, so that the model must first answer the
+current query before
+it can answer the new query. The following are two
+common dependency
+ relations. Other dependency relations may also be
+added.
+    - **The previous hop as the locating basis**: do
+not write the
+already found intermediate answer into the query as
+a known premise,
+ and do not ask the previous hop again as an
+independent fill-in.
+      Current: "What is the strait between
+Madagascar and mainland
+Africa?" -> already found to be the Mozambique
+Channel, and the tool
+ response also mentions that the narrowest point is
+about 422
+kilometers (although this was not asked).
+      Positive: "How wide is the narrowest point of
+that strait
+between Madagascar and mainland Africa?": first
+locate the strait,
+ then answer the width.
+      Negative: "How wide is the narrowest point of
+the Mozambique
+Channel?": the intermediate answer is written into
+the query, and
+the hop is gone.
+      Negative: "What is the strait between
+Madagascar and mainland
+Africa, and how wide is its narrowest point?":
+this becomes two
+independent fill-in blanks, not deepening but a
+platter.
+    - **The previous hop as the explanation basis**:
+keep the
+previous hop, then ask "why / how it formed", an
+explanation that
+depends on that fact.
+      Current: "What happened to the gold price in
+2025?" -> already
+ found how the 2025 gold price changed, and also
+found the reason.
+      Positive: "Why did the gold price change in
+2025?": one
+needs first to find how the gold price changed, then
+explain the
+reason.
+      Negative: "What happened to the gold price in
+2025? Why?":
+the reason is asked without first finding how the
+gold price
+changed, so the query becomes several fill-in
+blanks.
+   - Deepen in width: still the original question.
+Take in a new
+facet that is already in the trajectories and
+belongs to that
+question. Keep the query as a parent question, and
+the old facet
+must remain in the query meaning.
+    Current: "What is the difference in statutory
+retirement age
+between the French and German pension systems?" ->
+already found
+France 64 and Germany 65, and the trajectories also
+contain
+differences in benefits and expiry time.
+    Positive: "What are the differences among
+statutory retirement
+age, benefits, and expiry time in the French and
+German pension
+systems?", then collapse the several facets into the
+parent wording
+"the differences between the French and German
+pension systems from
+several facets".
+    Negative: drop the France-Germany pension
+comparison and ask
+about one country’s medical reform.
+    Negative: drop the age comparison and ask only
+one benefit
+clause.
+    Negative: continue listing retirement age /
+contribution /
+covered population as a string of fill-in blanks in
+the query.
+
+    Current: "How do gasoline cars and electric cars
+compare?" ->
+the current rubric already has purchase cost and
+range. The
+trajectories also found charging convenience,
+maintenance, and
+energy use, which are not in the rubric.
+    Positive: keep the parent query "in which facets
+are gasoline
+cars and electric cars different?". Only add
+checkpoints such as
+charging convenience, maintenance and energy use,
+and residual value
+ in the rubric. Do not rewrite the query as "how do
+cost, range,
+charging, maintenance, and energy use each differ".
+    Negative: split the parent query into a string
+of fill-in
+blanks, "how large is the cost gap, how large is the
+range gap, is
+charging convenient".
+    Negative: drop the existing cost/range facets
+and instead dig
+into one charging-station policy.
+   - Hide entity: describe the object with several
+indirect
+attributes, do not write the proper name in the
+query, and let the
+answerer first locate and then answer the later
+part. This is
+allowed only when the constraints can **uniquely
+lock** the target.
+The main path of making the query harder is to ask
+mechanism/consequence/comparison of an **already
+named object**,
+rather than turning a simple fact into a riddle.
+    - **A proper name already written in the current
+query
+(person/work/event/place/institution) must be kept**
+(an official
+alias is allowed. Do not delete it and replace it
+with "this island
+/ that song / that hurricane"). Positive: current
+"who did Puerto
+Rico belong to before the U.S." -> "How did Puerto
+Rico’s name
+change from its indigenous name through Spanish rule
+into early U.S.
+ administration?": still names Puerto Rico, only
+deepens.
+Negative: "How did the name of the island evolve...".
+The proper
+name is gone, and the answerer can only ask which
+island.
+    - **Uniqueness self-check (must pass before
+hiding. If it does
+not pass, do not hide the entity)**: suppose a
+careful retriever
+searches only with the locating phrases in the
+query. The target
+must be the unique reasonable hit. If a more famous
+object of the
+same name, same year, or same class is also likely
+to rank first,
+hiding is forbidden. List 1-2 strongest distractors
+in mind and
+explain how the query rules each of them out one by
+one. A single
+superlative / "the most ... since" is usually not
+enough: a later
+event may make a distractor a closer match.
+      Negative: current query asks the lowest
+pressure of Hurricane
+Irma -> hide as "the Atlantic hurricane in 2017 with
+the lowest
+central pressure since Dean" -> Maria (908) is a
+closer match than
+Irma (914), and the clue is not unique.
+      Negative: current query asks the heroine of
+Stone Sour *Say
+You’ll Haunt Me* -> hide as "the MV with a 1972
+Plymouth Barracuda
+and the ending What did you see?" -> Heart’s
+*Barracuda* is more
+famous.
+      Negative: current query asks Ace’s *How Long
+Has This Been
+Going On* -> drop the band/year and keep only the
+song title ->
+Eagles / Gershwin of the same name are hotter.
+      Negative: current query asks details related
+to "the last
+state to join the union" -> use "the last territory
+to vote on
+statehood" without writing Hawaii -> common sense
+locks onto Alaska.
+      Negative: current query asks "who grows the
+most coffee" ->
+hide as "the country that led global production for
+150 years"
+without writing Brazil -> marketing fame locks onto
+Colombia.
+    - A positive example that is allowed to hide:
+several **mutually
+ independent** constraints that, after conjunction,
+can rule out
+distractors, and the query still marks the domain
+(which kind of
+series / which kind of event / which discipline), so
+the answerer
+need not first guess "what query this is". For
+example, "How many
+episodes does the series have that occasionally
+breaks the fourth
+wall, has a selfless ascetic in the background,
+aired in the
+1960s-1980s, and has fewer than 50 episodes?": the
+domain is
+series, and the constraints after conjunction point
+to one series.
+Do not imitate this positive example to **delete a
+proper name
+already in the current query**.
+    - Do not use an easily confused superlative from
+the rubric as
+the unique locator. If the previous query already
+named the object,
+the collapsed large query should still name it: "the
+capital, area,
+and origin of the country name of China" can be
+collapsed into "how
+the country name of China came about". Do not
+rewrite it as a riddle
+ that does not write "China" and only piles
+capital/area.
+4. Keep the theme closed. Without losing any
+sub-question, collapse
+into **at most two parent questions (judge the
+number of questions
+by meaning, not by question marks)**. A platter of
+several small
+questions is forbidden:
+   - When deepening in depth, include by a main line
+or by
+implication, to test the model’s ability to handle
+multi-hop
+questions. For example, "What is the strait between
+Madagascar and
+mainland Africa, and how wide is its narrowest
+point?" is two
+questions, but "How wide is the narrowest point of
+that strait
+between Madagascar and mainland Africa?" is one
+question with
+multi-hop depth. For example, "How many Twitter
+followers did Elon
+Musk have in 2010? In 2017? In 2023? Which events
+changed his
+follower count? Especially the important events in
+2023?" is 5
+questions, but "Sort the change of Elon Musk’s
+Twitter follower
+count by time and important events" is one question
+with depth.
+   - After deepening in width, when there are
+several facets, close
+them with one parent question, to test whether the
+model decomposes
+a large question completely. For example, "What are
+the differences
+among statutory retirement age, benefits, and expiry
+time in the
+French and German pension systems?" can be
+simplified directly to
+"the differences between the French and German
+pension systems from
+several facets". "Who is the author of The Count of
+Monte Cristo, in
+ which year was it published, what is the
+protagonist’s name, and
+how many chapters are there?" can be collapsed into
+one large query
+such as "basic information of the work".
+   - If (and only if) hiding has passed the
+uniqueness self-check:
+the query must not leak the proper name, and several
+constraints
+pointing to the same entity still count as 1 large
+question. If the
+uniqueness self-check is not passed, name the object
+and then
+deepen, rather than outputting a riddle that will be
+recognized as
+the wrong query.
+5. When to stop rather than return a harder query:
+not every query
+can keep becoming harder. Learn to stop at a
+suitable time, rather
+than forcing the task to finish:
+  - If a next-round query that is **harder than the
+current one**
+and **not a platter** cannot be written, then stop.
+  - If all information in the trajectory has already
+been asked by
+the query, or is already included by the rubric,
+then stop.
+  - If all information that is not included cannot
+be fused with the
+ existing query into one main line by deepening in
+depth / deepening
+ in width / hide entity, that is, adding it would
+become 3 or more
+large questions, or a platter, then stop. Always
+check how many
+sub-questions there are by meaning, not by question
+marks.
+  - If the new query largely changes the previous
+content and does
+not contain the previous asking, then stop.
+  - If the information in the trajectory is very far
+from the
+current theme, such as a wrong answering purpose and
+research
+object, then stop.
+  - If writing the query would need fabricated
+content, do not force
+ a new query, then stop.
+  - If the current conditions are not enough to
+locate the entity
+**uniquely** (a more famous distractor of the same
+name/same
+year/same class exists, or only one superlative is
+used), do not
+hide the entity. Switch to deepening in depth/width
+after naming. If
+ that would lose the theme or become a platter, then
+stop.
+  - If the new query would make the answerer
+reasonably ask "which
+island / which song / which hurricane / which
+series", or retrieval
+would first hit another well-known object, then stop
+(or switch back
+ to naming). Do not force a riddle.
+  - If the retrieved trajectory contains content
+that is ambiguous
+with the main line of the current checkpoint, then
+stop.
+6. In query wording, do not fabricate terms for
+professional depth.
+Plain language is enough. The query must be
+**self-contained**: the
+model can see only the current query:
+  - Do not write "based on the above / previous text
+/ previous
+round / according to the trajectory". The answering
+model can see

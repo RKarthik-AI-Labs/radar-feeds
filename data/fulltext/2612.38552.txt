@@ -1,0 +1,3879 @@
+When Does Symbolic Structure Help Retrieval from Meeting Archives? Comparing Evidence Gathering and Precedent Search
+https://arxiv.org/abs/2612.38552
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+When Does Symbolic Structure Help Retrieval from Meeting Archives?
+
+Comparing Evidence Gathering and Precedent Search
+
+Takumi Yamaguchi
+
+  
+
+Kazuki Takasan
+
+  
+
+Daisuke Hashimoto
+
+Abstract
+
+Advances in large language models (LLMs) and retrieval-augmented
+generation (RAG) have made grounded question answering widely practical.
+In enterprise settings, a natural application is supporting
+decision-making over meeting archives. Such archives face two distinct
+retrieval needs: gathering broad evidence across meetings, and finding
+historical precedents from a current situation and task alone.
+Unstructured summaries blend context, actions, and outcomes into one
+vector, whereas open entity-relation graphs add extraction and LLM cost
+without fixed type boundaries. We study a 
+Schema-Fixed, Content-Open
+
+neuro-symbolic episodic memory that structures episodes into
+utterance-grounded Situation (
+), Task (
+), Action (
+), and Result
+(
+) types, forming the STAR schema, and extracts STAR-typed concept
+tags separately from 
+ and 
+ at write time. Across two within-series
+dense-retrieval benchmarks on 55 International Computer Science
+Institute (ICSI) meetings totaling 1,145 episodes, structuring reveals a
+task- and budget-dependent trade-off. For broad evidence gathering,
+unstructured summaries achieved the highest criterion recall under dense
+retrieval at the largest retrieval budget we tested, whereas BM25 and
+hybrid search showed no such advantage. In an exploratory
+precedent-retrieval study, combining episode text with concept tags from
+STAR’s 
+ and 
+ fields achieved the highest Recall@1 in our main
+comparison. STAR 
+ tags also substantially beat untyped summary tags, and swapping 
+ alignments reduced Recall@1.
+These results suggest typed schemas best serve queries targeting specific episode parts,
+while unstructured text remains a strong default for broad dense evidence
+gathering. Finally, we share an enterprise use case and
+preliminary expert evaluation on real organizational decision-support
+data.
+
+Woven by Toyota, Inc.
+
+{takumi.yamaguchi, kazuki.takasan, daisuke.hashimoto}@woven.toyota
+
+1 
+Introduction
+
+Rapid progress in large language models (LLMs), paired with
+retrieval-augmented generation (RAG) 
+(
+Lewis et al. 2020
+)
+, has
+made grounded question answering over external document collections
+widely practical. In enterprise settings, a compelling application is
+using LLM-based assistants to support decision-making over accumulated
+meeting records. Doing so, however, spans two distinct retrieval regimes:
+tracing how a decision unfolded requires assembling broad evidence across
+meetings, whereas finding a historical precedent requires matching a
+current situation and goal before actions or outcomes are known.
+Unstructured summaries blend background, proposals, actions, and outcomes
+into one vector, letting action and outcome vocabulary obscure a
+situation match, whereas open-schema entity-relation graphs add
+extraction and LLM costs without enforcing type boundaries
+
+(
+Edge et al. 2024
+; 
+Guo et al. 2025
+)
+.
+
+We study a 
+Schema-Fixed, Content-Open
+ neuro-symbolic design that
+pairs neural extraction and embeddings with explicit symbolic rules
+(
+Symbolic[Neuro]
+ in 
+Kautz 2022
+). Each meeting
+episode is structured into four utterance-grounded types, Situation
+(
+), Task (
+), Action (
+), and Result (
+), forming STAR, and the
+writer extracts typed concept tags with one-sentence descriptions
+separately from 
+ and 
+ at write time. Four symbolic rules govern
+unknown outcomes, supporting quotes, typed channel routing, and boolean
+evidence evaluation (Section 
+3.2
+).
+
+Rather than assuming fixed schemas always help, we ask: 
+under
+which tasks, routing and fusion rules, and query-compute budgets do STAR
+types and typed concept tags help or harm dense retrieval?
+ Evaluating on two
+within-series benchmarks from the International Computer Science
+Institute (ICSI) meeting corpus, we find three main patterns:
+
+1.
+
+Broad evidence favors unstructured summaries at the largest
+dense retrieval budget (Section 
+5
+).
+ Unguided 
+Unstructured
+ achieves the
+highest criterion recall under dense retrieval (vs. 
+Joint STAR
+ at 24K:
+nominal 
+, Holm-adjusted 
+), whereas BM25 and hybrid
+dense–BM25 show no such advantage and direct tags hurt 
+Unstructured
+. Three
+diagnostics align with this gap: homogenization, fewer packed episodes,
+and secondary-topic loss.
+
+2.
+
+STAR 
+-derived tags aid precedent retrieval
+(Section 
+6
+, exploratory).
+ In our main comparison on
+
+-only queries, combining episode text with STAR 
+ concept tags
+achieves the highest Recall@1 (top-1 complete match), and STAR 
+
+tags substantially beat untyped 
+Unstructured
+ tags under raw and split
+queries.
+
+3.
+
+Ablations isolate field distinction, fusion, and tag
+descriptions (Sections 
+6.3
+, 
+7
+).
+ Swapping 
+ and 
+
+causes large drops across modes, while pooling STAR 
+ tags retains
+accuracy under directional tag-to-tag matching (T2T, Mode B). Mean
+cosine beats reciprocal rank fusion (RRF), and tag descriptions beat
+bare names. Section 
+7
+ presents an enterprise use case.
+
+2 
+Related Work
+
+Retrieval-augmented generation (RAG) and agent memory.
+
+GraphRAG builds entity-relation graphs and community summaries
+
+(
+Edge et al. 2024
+)
+, RAPTOR builds recursive summary trees
+
+(
+Sarthi et al. 2024
+)
+, and LightRAG combines graph and vector indexes
+
+(
+Guo et al. 2025
+)
+; A-Mem adds contextual notes and tags
+
+(
+Xu et al. 2025
+)
+. Our T2T matching parallels LightRAG/A-Mem
+tag-description matching but extracts grounded tags from fixed STAR
+
+ slots against matched untyped controls. HippoRAG 2 studies
+continual memory 
+(
+Jiménez Gutiérrez et al. 2025
+)
+. GraphRAG-Bench finds
+task-dependent structural gains 
+(
+Xiang et al. 2026
+)
+. Our slots relate to
+aspect matching in Aspire 
+(
+Mysore, Cohan, and Hope 2022
+)
+ and retrieval-unit
+granularity in Dense X 
+(
+Chen et al. 2024
+)
+. HyDE generates and embeds
+a hypothetical relevant document 
+(
+Gao et al. 2023
+)
+, whereas our query
+split 
+ retains only the stated situation and task.
+
+Structured cases and meeting corpora.
+
+Case-based reasoning separates problems from solutions
+
+(
+Aamodt and Plaza 1994
+)
+. CBR-RAG applies case attributes to legal question
+answering 
+(
+Wiratunga et al. 2024
+)
+, SEEM stores structured event
+frames linked to source passages 
+(
+Lu et al. 2026
+)
+, and PolyInterview
+uses STAR for interview evaluation 
+(
+Wen et al. 2026
+)
+. In the
+
+Symbolic[Neuro]
+ taxonomy of 
+Kautz (2022)
+, our design
+pairs neural extraction and embeddings with symbolic field typing,
+grounding checks, and routing. We evaluate on ICSI meetings
+
+(
+Janin et al. 2003
+)
+ from the QMSum meeting-summarization splits
+
+(
+Zhong et al. 2021
+)
+, measuring utterance access under token budgets.
+Answer generation remains future work.
+
+Fixed episode boundary
+ (
+, mean 869.9 tok)
+Unstructured
+Single paragraph
+mean 95.0 w
+(no type split)
+Untyped tags
+ (1–4/ep)
+STAR (1,145 ep)
+S
+ Situation
+T
+ Task
+A
+ Action
+R
+ Result
+ tags
+ tags
+Full 
+: 96.3 w
+Write
+Write
+
+Figure 1: 
+Two summaries of each episode 
+ (mean 869.9 tokens):
+
+Unstructured
+ (95.0 words) and STAR (Situation, Task, Action, Result;
+96.3 words, 1,145 nonempty; 
+ is left empty in 61.9% of generations
+when no outcome is observed). Tag sets (
+) pair
+names and descriptions with supporting quotes from each nonempty
+generated situation or task (mean 1.41/1.24 tags), or from the
+unstructured paragraph (2.88).
+
+3 
+STAR Memory and Concept-Tag Retrieval
+
+3.1 
+Grounded Write-Time Construction
+
+The unstructured-summary and STAR writers share each episode
+
+ in meeting 
+, where 
+ lists source utterance
+identifiers in order (Figure 
+1
+). Each writer reads
+the meeting transcript to resolve references, grounds claims inside
+
+, and has no access to evaluation queries or gold labels. 
+Unstructured
+
+produces a single paragraph 
+. The STAR memory 
+ pairs each field type
+with its supporting utterances:
+
+(1)
+
+with 
+ for 
+. 
+ records starting
+conditions and constraints; 
+ states the goal or decision problem;
+
+ records actions proposed, agreed, executed, or rejected; and 
+
+records only explicitly observed or reported outcomes (remaining empty
+otherwise). Joining nonempty fields with newlines and no headers yields
+the full STAR text 
+.
+
+3.2 
+Typed Concept Tags and Symbolic Constraints
+
+A domain-neutral prompt with no access to queries or gold labels
+extracts 1–2 concept tags per nonempty 
+ or 
+ (at most 4 per
+episode). Each tag contains a short 
+name
+ (2–6 words), a
+transferable one-sentence 
+description
+, and a
+
+support_quote
+. Admission requires the quote to be an exact
+substring of the generated field after whitespace normalization (note
+that this verifies field grounding, not transcript-level entailment).
+The unstructured control extracts 1–4 untyped tags per 
+ under the
+same admission rule.
+
+Neuro-symbolic division of labor.
+
+Following the taxonomy of 
+Kautz (2022)
+, neural models supply
+open-vocabulary text and embeddings, while our four symbolic rules
+constrain admission and routing: (1) prompted epistemic emptiness (leave
+
+ unless observed), (2)
+deterministic normalized-substring tag admission, (3) same-type matching
+in routed configurations (
+ to 
+, 
+ to 
+), and (4) boolean AND/OR
+utterance provenance evaluation.
+
+3.3 
+Dense-Only Retrieval Modes and Scoring
+
+Match
+Fuse / rank output
+Query
+Index (DB)
+Fuse
+Output
+(a) 
+Joint STAR
+ + Tags
+ (
+ or 
+)
+ or
+ / 
+ tags
+Fuse
+Ranked
+Ep.
+(b) 
+Type-matched STAR
+ + Tags
+ (
+ only)
+,
+,
+Fuse
+Ranked
+Ep.
+
+Figure 2: 
+Within-series dense search (Bed 270, Bro 424, Bmr 451 episodes).
+Dashed arrows score matches; solid arrows fuse scores and return 
+.
+(a) Both variants score joined STAR text: raw 
+ averages separate 
+
+tag MaxSim (
+3b
+, 0 query-time LLM [Q-LLM] stages), while
+
+ scores their union via T2T (
+3f
+, 1 stage). (b) Split
+queries match 
+ to 
+ and 
+ to 
+.
+
+Each text is mapped to a unit-length (L2-normalized) dense embedding
+
+, with each concept tag embedded as
+“
+name
+: 
+description
+”. Within-series search breaks
+score ties by episode identifier, returns all source utterances 
+
+even when scoring omits 
+ and 
+, and stops packing before the next
+episode would exceed the token budget.
+
+Let 
+ denote cosine similarity
+(defined as 0 when either text is empty).
+In scoring equations, 
+ contains the name-and-description
+vectors for tags extracted from text 
+: 
+, 
+, and 
+ for episode 
+,
+and 
+, 
+, and 
+ for the full or split query. A query text 
+
+scores its closest tag vector in memory set 
+ by
+
+(zero for an empty set).
+For directional tag-to-tag matching (T2T), we adapt token-level MaxSim
+
+(
+Khattab and Zaharia 2020
+)
+ by averaging the best match for each query
+tag:
+
+(2)
+
+defined as 0 if either tag set is empty. Because untyped tags form a
+single wider pool than tags from an individual type, maxima can shift
+score distributions across pool sizes, prompts, or splits without
+guaranteeing better gold ranks.
+
+Over the same STAR memory index, we compare 
+Unstructured
+ (paragraph 
+)
+with two STAR layouts (Figure 
+2
+): 
+Joint STAR
+ scores the
+full joined text 
+, whereas 
+Type-matched STAR
+ decomposes 
+
+into self-contained situation and task descriptions 
+
+(retaining only stated 
+ rather than generating a hypothetical
+document as in HyDE; 
+Gao et al. 2023
+) and matches only 
+ and
+
+. Table 
+1
+ lists 17 main configurations
+(
+1a
+–
+3i
+) with fixed weights in three blocks:
+text only, tags only, and text plus tags. The two blocks with tags use one of two
+tag-matching modes. 
+Mode A
+ matches
+query text (
+ or LLM-decomposed 
+) directly against stored
+episode tags via 
+ without
+tagging the query; and 
+Mode B
+ extracts query tags (
+
+or 
+) via query-time LLM calls and matches them
+against stored episode tags via Eq. 
+2
+.
+
+ID
+
+Memory Representation
+
+Query Matching (Mode, Q-LLM)
+
+Scoring Formula
+
+1. Text-Only
+
+1a
+
+Unstructured
+
+Raw 
+ (—, 0)
+
+1b
+
+Joint STAR
+
+Raw 
+ (—, 0)
+
+1c
+
+Type-matched STAR
+
+Split 
+ (—, 1)
+
+2. Tags-Only
+ 
+(Mode A: 
+; Mode B: 
+, Eq. 
+2
+)
+
+2a
+
+Unstructured
+ (untyped tags)
+
+Raw 
+ tags (A, 0)
+
+2b
+
+STAR (
+ tags)
+
+Raw 
+ tags (A, 0)
+
+2c
+
+STAR (
+ tags)
+
+Split 
+ tags (A, 1)
+
+2d
+
+Unstructured
+ (untyped tags)
+
+Whole-query T2T (B, 1)
+
+2e
+
+STAR (
+ tags)
+
+Split-query T2T (B, 2*)
+
+3. Text + Tags Combined
+ 
+(mean cosine fusion; Mode A direct query-to-tag, Mode B directional T2T)
+
+3a
+
+Unstructured
+ + untyped tags
+
+Raw 
+ (A, 0)
+
+3b
+
+Joint STAR
+ + 
+ tags
+
+Raw 
+ (A, 0)
+
+3c
+
+Type-matched STAR
+ + 
+ tags
+
+Split 
+ (A, 1)
+
+3d
+
+Joint STAR
+ + 
+ tags
+
+Split 
+ (A, 1)
+
+3e
+
+Unstructured
+ + untyped tags
+
+Whole-query T2T (B, 1)
+
+3f
+
+Joint STAR
+ + 
+ tags
+
+Whole-query T2T (B, 1)
+
+3g
+
+Unstructured
+ + untyped tags
+
+Split-query T2T (B, 2*)
+
+3h
+
+Joint STAR
+ + 
+ tags
+
+Split-query T2T (B, 2*)
+
+3i
+
+Type-matched STAR
+ + 
+ tags
+
+Split-query T2T (B, 2*)
+
+Table 1: 
+Scoring formulas for the 17 main dense-only configurations
+(
+1a
+–
+3i
+; fixed weights, positive constants omitted).
+Q-LLM counts query-time LLM stages (0: raw 
+; 1: split or tag 
+;
+2*: split then parallel-tag 
+, single-call merge untested).
+
+4 
+Experimental Setup
+
+Corpus, models, and token budgets.
+
+GPT-6.1 Sol segmented 57 ICSI meetings 
+(
+Janin et al. 2003
+)
+ once into
+1,199 episodes covering 78.42% of raw utterances. Provider filtering
+and an unrecoverable span error excluded 2 meetings, leaving 55 meetings
+and 1,145 episodes across three meeting series (Bed, Bro, Bmr:
+270/424/451 episodes; 57-meeting corpus: 301/424/474; mean 869.9 packed
+tokens, median 672, range 58–5,941). GPT-6 Astra generated three
+independent memory replicates (
+) for 
+Unstructured
+ (2 repair
+calls) and STAR (47 repair calls), plus all grounded concept tags.
+All embeddings use 
+text-embedding-3-large
+ (3,072 dimensions),
+and token packing uses 
+cl100k_base
+ at 4K, 12K, or 24K token
+budgets. We average scores over three memory
+replicates per query, then across queries;
+Appendix 
+A
+ summarizes the workflow and prompts.
+
+Write-time and query-time statistics.
+
+Both writers target 80–120 words (
+Unstructured
+ paragraph 
+: mean 95.01
+words, standard deviation (SD) 8.05, range 26–106). STAR targets 80–120 words across 
+,
+
+, and 
+ with 
+ separate, yielding 1,145 nonempty 
+
+summaries per replicate (3,435 total, averaging 96.27 words, SD 17.47,
+range 21–161). Across 3,435 generations, 
+ stays empty in 2,125
+cases (61.86%), 
+ in 34, 
+ in 70, and 
+ in 7. All 578/578 tag batches (572 document across 
+–
+, 6 query)
+succeeded on attempt 0 (0 repairs), and all 19,015 tags passed the
+substring check (100%; 18,890 episode, 125 query). Nonempty 
+ and 
+
+averaged 1.41 and 1.24 tags (2.62/episode; 16.10/16.60 words), vs. 2.88
+untyped tags/episode (17.20 words) for 
+Unstructured
+. Across 28 Exp. 2
+queries, direct tagging (2 batches) yielded 1.89 tags/query (2,744/2,984
+in/out tokens); decompose-then-tag yielded 2.57 tags/query using
+4,567/4,491 tokens for post-split tagging (4 batches) and 17,441/6,470
+end-to-end including 28 decomposition calls (12,874/1,979; one-call
+merging untested).
+
+Statistical inference and multiplicity.
+
+The 44 Exp. 2 variants, including ablations, share the full set of
+28 queries (All-28) and reuse query tags across 
+–
+. Replicates measure
+write-time generation variance only, and we treat the Exp. 2
+tag-retrieval analysis as 
+exploratory
+. Primary 
+-values use
+nominal two-sided exact question-level sign-flip tests (26 clusters, 2
+duplicates in Exp. 2). Descriptive 95% confidence intervals (CIs) use a 10,000-resample paired percentile bootstrap;
+CIs can exclude 0 when exact 
+. To account for multiplicity, step-down Holm-Bonferroni
+adjustment 
+(
+Holm 1979
+)
+ is reported over post-hoc 6-contrast and
+8-contrast families for Recall@1 and mean reciprocal rank (MRR) as well as across all 
+215
+
+All-28 tests (43 contrasts 
+ 5 metrics).
+
+ID
+
+Memory (Raw 
+, 0 Q-LLM)
+
+4K
+
+12K
+
+24K
+
+1. Text-Only
+
+–
+
+Raw Transcript
+ (57 meetings)
+
+4.65
+
+19.60
+
+34.09
+
+–
+
+Raw Transcript
+ (55 meetings)
+
+4.65
+
+19.60
+
+34.85
+
+1a
+
+Unstructured
+ (95.0 w)
+
+6.03
+
+23.89
+
+40.13
+
+–
+
+Unstructured
+ (guided)
+
+7.88
+
+24.49
+
+36.31
+
+1b
+
+Joint STAR
+ (96.3 w)
+
+7.71
+
+21.04
+
+34.04
+
+2. Tags-Only
+ 
+(Raw 
+ tags, Mode A)
+
+2a
+
+Unstructured
+ (untyped tags)
+
+3.20
+
+10.72
+
+17.93
+
+2b
+
+STAR (
+ tags)
+
+7.73
+
+15.91
+
+24.07
+
+3. Text + Tags Combined
+ 
+(Mode A)
+
+3a
+
+Unstructured
+ + untyped tags
+
+5.17
+
+18.94
+
+30.24
+
+3b
+
+Joint STAR
+ + 
+ tags
+
+8.64
+
+18.75
+
+32.96
+
+Table 2: 
+Experiment 1 criterion recall (CR, % of evidence criteria
+met per question) on 33 cross-meeting questions, 111 criteria. IDs match
+Table 
+1
+ (– denotes Exp. 1-specific baselines). Vector
+search stays within series at 4K, 12K, and 24K token budgets
+(three-replicate mean), using raw 
+ directly (0 Q-LLM; Mode A for tag
+channels). Guided 
+Unstructured
+ preserves status and conditions; w denotes
+words. Bold marks maxima.
+
+5 
+Experiment 1: Retrospective Evidence
+
+5.1 
+Task, Baselines, and Dense-Only Results
+
+Experiment 1 covers 33 model-drafted, cross-audited questions (30 drafted
+by GPT-6 Astra and audited by Claude Opus 5.5, 3 reversed; author
+spot-checked before evaluation), 111 evidence criteria, and 31 topic
+clusters. Criterion recall (CR) averages the fraction of criteria met per question.
+A criterion requires all cited utterances (anchors) in any one sufficient
+alternative (AND within, OR across alternatives). At 55 meetings the
+macro ceiling is 88.64% (micro: 99/111 = 89.19%): 5 criteria need
+utterances outside episode spans and 7 need excluded meetings; 68/111
+span meetings. Baselines include unsummarized episode text (
+Raw Transcript
+),
+unguided 
+Unstructured
+, status-guided 
+Unstructured
+ (preserving negation,
+proposal/decision status, and conditions), 
+Joint STAR
+, and Mode A tags
+with the full query.
+
+Benchmark audit.
+
+In a human audit of all 33 questions (111 criteria), 28/33 (84.8%)
+questions and 84/111 (75.7%) criteria were rated valid, with 0 invalid
+(23/33 
+all-valid
+, where both the question and every criterion were
+rated valid; remaining items were marked ambiguous due to unfamiliar
+terminology or missing context). For utterance grounding
+across all 195 alternatives, a custom automated check adapting RAGAS
+Faithfulness 
+(
+Es et al. 2024
+)
+ to our AND/OR rule (atomic claim
+entailment over merged anchor turns, OR across alternatives) achieved
+0.976 mean best-alternative faithfulness, with 101/111 (91.0%) criteria
+fully supported. Restricting 24K evaluation to the 101 supported
+criteria preserves all conclusions (
+Joint STAR
+ vs. 
+Unstructured
+ 
+
+percentage points [pp], 
+); on the 23 all-valid questions, 
+Joint STAR
+ still trails both
+
+Unstructured
+ variants (
+ to 
+ pp, 
+) while guided
+
+Unstructured
+ narrowly leads (36.76% vs. 35.97%) and STAR tags still beat
+untyped tags (
+ pp, 
+).
+
+In dense search (Table 
+2
+), 
+Joint STAR
+ leads 
+Unstructured
+ at 4K
+(
+ pp, 
+), trails guided 
+Unstructured
+ at 12K (
+ pp,
+CI 
+, exact 
+), and trails unguided 
+Unstructured
+ at
+24K (
+ pp, 
+, wins/losses/ties [W/L/T] 8/16/9,
+nominal 
+; Holm across 3 budgets 
+). Mode A tags
+give STAR the highest 4K recall (8.64%). At 12K and 24K, adding tags
+reduces 
+Unstructured
+ recall (
+ pp, 
+; 
+ pp,
+
+) and slightly lowers STAR recall (12K 
+ pp, 
+;
+24K 
+ pp, 
+). STAR tags alone beat untyped tags at 4K
+(
+ pp, 
+) and 24K (
+ pp, 
+;
+12K 
+ pp, 
+, non-significant). Unguided 
+Unstructured
+ led overall at 24K (40.13%) and guided 
+Unstructured
+ at 12K
+(24.49%). This 24K lead is specific to dense search: under BM25 (STAR 22.85% vs. 
+Unstructured
+ 22.27%, 
+ pp, 
+) or equal-weight RRF of dense and BM25 rankings
+(33.67% vs. 33.48%, 
+ pp, 
+), both scored below dense
+
+Unstructured
+ and differed by 
+ pp; at 12K, hybrid nominally favored STAR
+(
+ pp, 
+) yet trailed dense 
+Unstructured
+ (23.05% vs. 23.89%; full table in Appendix 
+C
+).
+
+5.2 
+Factors Consistent with the 24K Dense Loss
+
+Three descriptive diagnostics address STAR’s 
+ pp 24K dense deficit:
+
+1.
+
+Schema-induced homogenization.
+ Pooled within-series
+cross-meeting pairwise cosine similarity is higher for STAR (0.4944)
+than 
+Unstructured
+ (0.4568), narrowing the same-meeting minus cross-meeting
+gap from 0.0390 to 0.0260 (a 
+ larger gap for 
+Unstructured
+).
+Of 111 criteria, 53 require combining 
+ episodes, making mid-rank
+separation critical. At a fixed top-22 cutoff across all three
+replicates, 27 of STAR’s 31-hit net deficit in retrieved gold-bearing
+episodes relative to 
+Unstructured
+ (632 vs. 663 hits) occur on episodes
+where STAR already cited all required utterances at write time (577
+vs. 604), indicating weaker ranking separation rather than missing
+citations.
+
+2.
+
+Length-packing effect.
+ STAR ranks longer episodes higher,
+packing fewer distinct episodes into 24K tokens. Matching STAR’s packed
+episode count to 
+Unstructured
+ raises STAR from 34.04% to 35.51% (and
+matching 
+Unstructured
+ to STAR lowers 
+Unstructured
+ to 38.37%), accounting for
+24–29% of the 24K gap (changing total tokens).
+
+3.
+
+Secondary-topic loss.
+ Mean within-episode utterance
+coverage (over episode–replicate pairs) is 89.68% for STAR vs. 98.29% for 
+Unstructured
+ (maximum recall from cited spans alone: 79.29%
+vs. 85.94%). Even when an utterance is cited, fitting an episode into
+fixed STAR slots can drop a secondary topic: for example, in a meeting
+episode whose long utterance discusses both staffing human operators for
+a Wizard-of-Oz study and the SmartKom multimodal dialogue project, 
+Unstructured
+ retains both topics and ranks the episode
+6th–10th across generations, whereas STAR focuses on the primary topic
+and ranks it 236th–260th.
+
+ID
+
+Memory Representation
+
+Query Matching
+
+Q-LLM
+
+R@1
+
+R@4
+
+R@8
+
+MRR
+
+Bud
+
+C20
+
+ R@1
+
+1. Text-Only
+ 
+(episode summaries only; no concept tags)
+
+1a
+
+Unstructured
+ (baseline, 95.0 w)
+
+Raw 
+
+0
+
+63.10
+
+88.10
+
+88.10
+
+.7380
+
+90.48
+
+60.0
+
+67.9/46.4/75.0
+
+1b
+
+Joint STAR
+ (
+, 96.3 w)
+
+Raw 
+
+0
+
+75.00
+
+89.29
+
+92.86
+
+.8140
+
+94.05
+
+76.7
+
+64.3/82.1/78.6
+
+1c
+
+Type-matched STAR
+ (
+ only)
+
+Split 
+
+1
+
+70.24
+
+80.95
+
+90.48
+
+.7652
+
+94.05
+
+73.3
+
+67.9/75.0/67.9
+
+2. Tags-Only
+ 
+(typed STAR 
+ tags vs. untyped tags from 
+Unstructured
+)
+
+2a
+
+Unstructured
+ (untyped tags)
+
+Raw 
+ tags (Mode A)
+
+0
+
+35.71
+
+65.48
+
+73.81
+
+.4964
+
+73.81
+
+38.3
+
+46.4/25.0/35.7
+
+2b
+
+STAR (
+ tags)
+
+Raw 
+ tags (Mode A)
+
+0
+
+64.29
+
+79.76
+
+84.52
+
+.7189
+
+86.90
+
+68.3
+
+75.0/60.7/57.1
+
+2c
+
+STAR (
+ tags)
+
+Split 
+ tags (Mode A)
+
+1
+
+64.29
+
+83.33
+
+88.10
+
+.7421
+
+90.48
+
+65.0
+
+75.0/57.1/60.7
+
+2d
+
+Unstructured
+ (untyped tags)
+
+Whole-query T2T (Mode B)
+
+1
+
+67.86
+
+85.71
+
+92.86
+
+.7695
+
+94.05
+
+70.0
+
+71.4/53.6/78.6
+
+2e
+
+STAR (
+ tags)
+
+Split-query T2T (Mode B)
+
+2*
+
+84.52
+
+96.43
+
+98.81
+
+.8976
+
+100.0
+
+88.3
+
+82.1/82.1/89.3
+
+3. Text + Tags Combined
+ 
+(mean cosine fusion; ordered by Q-LLM budget so matched pairs sit adjacent)
+
+3a
+
+Unstructured
+ + untyped tags
+
+Raw 
+ (Mode A)
+
+0
+
+60.71
+
+82.14
+
+88.10
+
+.7146
+
+90.48
+
+56.7
+
+71.4/57.1/53.6
+
+3b
+
+Joint STAR
+ + 
+ tags
+
+Raw 
+ (Mode A)
+
+0
+
+73.81
+
+88.10
+
+91.67
+
+.8055
+
+91.67
+
+75.0
+
+71.4/75.0/75.0
+
+3c
+
+Type-matched STAR
+ + 
+ tags (no 
+)
+
+Split 
+ (Mode A)
+
+1
+
+72.62
+
+90.48
+
+95.24
+
+.8054
+
+95.24
+
+78.3
+
+75.0/75.0/67.9
+
+3d
+
+Joint STAR
+ + 
+ tags (with 
+)
+
+Split 
+ (Mode A)
+
+1
+
+79.76
+
+90.48
+
+97.62
+
+.8549
+
+98.81
+
+81.7
+
+82.1/82.1/75.0
+
+3e
+
+Unstructured
+ + untyped tags
+
+Whole-query T2T (Mode B)
+
+1
+
+80.95
+
+92.86
+
+98.81
+
+.8694
+
+98.81
+
+81.7
+
+85.7/75.0/82.1
+
+3f
+
+Joint STAR
+ + 
+ tags
+
+Whole-query T2T (Mode B)
+
+1
+
+86.90
+
+96.43
+
+97.62
+
+.9151
+
+100.0
+
+91.7
+
+82.1/92.9/85.7
+
+3g
+
+Unstructured
+ + untyped tags
+
+Split-query T2T (Mode B)
+
+2*
+
+82.14
+
+92.86
+
+96.43
+
+.8766
+
+96.43
+
+83.3
+
+85.7/78.6/82.1
+
+3h
+
+Joint STAR
+ + 
+ tags (with 
+)
+
+Split-query T2T (Mode B)
+
+2*
+
+86.90
+
+98.81
+
+98.81
+
+.9244
+
+98.81
+
+88.3
+
+89.3/89.3/82.1
+
+3i
+
+Type-matched STAR
+ + 
+ tags (no 
+)
+
+Split-query T2T (Mode B)
+
+2*
+
+88.10
+
+96.43
+
+98.81
+
+.9231
+
+100.0
+
+91.7
+
+85.7/89.3/89.3
+
+Table 3: 
+Experiment 2 exploratory within-series dense search (All-28,
+three-replicate mean; IDs and Q-LLM match Table 
+1
+). Mode A
+matches query text to tags; Mode B uses T2T (Eq. 
+2
+). Bud =
+12K hit rate (%), C20 = Clean-20 R@1 (%), 
+ = per-rep R@1
+(%). Bold marks within-block maxima.
+
+6 
+Experiment 2: Precedent Retrieval
+
+6.1 
+Benchmark, Metrics, and Leakage Audit
+
+Experiment 2 reuses the exact same Experiment 1 episodic memories
+without regeneration. Separate GPT-6 Astra calls drafted and audited
+queries from the 55 raw meeting transcripts and their fixed episode
+spans (restricting gold anchors to covered utterances, with no access to
+memories or rankings). Each query describes only a past situation and
+task, omitting the resulting actions and outcomes. To prevent answer
+leakage and trivial identifier matching, stem filters rejected queries
+containing action/result terms, meeting identifiers, or speaker names
+from every query; post-split validation required zero repairs.
+
+Question-only probe and stratification.
+
+Because ICSI is public and some problems have standard solutions, we gave
+each query 
+alone
+ (no context) to GPT-6 Astra before retrieval and
+checked if its 
+probe answer
+ matched the gold action or result.
+Across 80 candidates (79 probed; 26 missed across 22 clusters), grounding,
+completeness, and leakage audits kept 28 queries across 26 clusters (5
+Bed, 9 Bmr, 14 Bro; 127 alternatives): 11 queries missed by the probe (Unguessed 11,
+11 clusters, mean 3.00 alternatives) and 17 answered correctly
+(Guessed 17, mean 5.53). Excluding 8 queries whose probe
+answers matched corpus terms (e.g., FrameNet, Aurora) defines
+
+Clean-20
+ as a stricter pretraining-exposure proxy.
+
+Metrics.
+
+Recall@
+ (R@
+) scores 1 if the top 
+ episodes jointly cover all required
+utterances of any gold alternative, else 0; Bud applies the same rule
+within 12K tokens. MRR averages the reciprocal rank of the first
+
+single
+ episode covering a complete alternative (no partial credit).
+
+Query-tag leakage and human audit.
+
+Because Mode B generates query tags without applying the answer-term
+filter, we checked all 125 query tags for leakage of gold action or
+result terms: 0 of 11 unguessed queries and only 2 of 17 guessed queries
+showed any term overlap, defining 
+No-Leak-26
+ (
+;
+Section 
+6.4
+). In a two-stage human audit of all 28
+questions and 127 alternatives (first rating answer predictability from
+each query alone, then checking answer leakage and binary validity
+against the cited source utterances), all 28 original questions passed
+the human leakage check and all 127 alternatives were rated valid (16
+with reviewer reservations across 8 queries), while 22/28 (78.6%) were
+rated hard to predict (
+Human-Hard
+; 10/11 in Unguessed 11, 0
+easy).
+
+6.2 
+Main Results Across Retrieval Modes
+
+Table 
+3
+ reports all 17 All-28 configurations
+(
+1a
+–
+3i
+, matching Table 
+1
+) across three
+blocks.
+
+1. Text-Only (Block 1).
+
+Joint STAR
+ and 
+Unstructured
+ achieve comparable Recall@4, while 
+Joint STAR
+ trends
+higher on Recall@1 (75.00% vs. 63.10%, 
+ pp, 
+;
+Clean-20 
+ pp, 
+). Mean cosine lifts 
+Type-matched STAR
+ over RRF
+(
+), though omitting 
+ leaves text-only 
+Type-matched STAR
+ (70.24%)
+behind 
+Joint STAR
+.
+
+2. Tags-Only: STAR vs. Untyped (Block 2).
+
+Tags derived from STAR 
+ and 
+ fields strongly outperform untyped
+tags from 
+Unstructured
+ in both modes, including under identical split
+queries (Table 
+4
+D: Mode A 
+ pp Recall@1,
+global 
+; Mode B 
+ pp, nominal
+
+). At 0 Q-LLM (Mode A, raw 
+), STAR 
+ tags beat
+untyped tags by 
+ pp Recall@1 (64.29% vs. 35.71%, 
+)
+and 
+ MRR (
+); splitting 
+ keeps the same
+
+ pp lead over raw untyped tags (6-contrast Holm 
+).
+Under Mode B T2T, STAR 
+ tags also beat unsplit untyped tags on
+Recall@1 (84.52% vs. 67.86%, 
+ pp, 
+), Recall@4
+(
+ pp, 
+), and MRR (
+, 6-contrast Holm
+
+).
+
+(1) Default
+
+(2) Ablated
+
+Nominal 
+
+Setting (Table 
+1
+ ID)
+
+R@1 (%)
+
+MRR
+
+R@1 (%)
+
+MRR
+
+R@1
+
+R@1
+
+MRR
+
+A. Type-Routing Alignment:
+ 
+(1) Type-matched (
+) vs. (2) Swapped (
+)
+
+Text-only (
+1c
+)
+
+70.24
+
+.765
+
+48.81
+
+.610
+
+.0034
+
+.0012
+
+Mode A combined (
+3c
+)
+
+72.62
+
+.805
+
+48.81
+
+.605
+
+.0079
+
+.0020
+
+Mode B combined (
+3i
+)
+
+88.10
+
+.923
+
+65.48
+
+.758
+
+.0017
+
+.0007
+
+B. Score Fusion Rule:
+ 
+(1) Mean Cosine vs. (2) RRF (
+) on 
+Type-matched STAR
+
+Text-only (
+1c
+)
+
+70.24
+
+.765
+
+60.71
+
+.712
+
+.0078
+
+.0042
+
+Mode A combined (
+3c
+)
+
+72.62
+
+.805
+
+65.48
+
+.749
+
+.188
+
+.0411
+
+Mode B combined (
+3i
+)
+
+88.10
+
+.923
+
+77.38
+
+.856
+
+.0156
+
+.0039
+
+C. Tag Content:
+ 
+(1) Tag Name + 1-Sentence Description vs. (2) Tag Name Only
+
+Mode A tag-only (
+2c
+)
+
+64.29
+
+.742
+
+28.57
+
+.434
+
+.0001
+
+.0001
+
+Mode B tag-only (
+2e
+)
+
+84.52
+
+.898
+
+50.00
+
+.595
+
+.0001
+
+.0001
+
+Mode B combined (
+3i
+)
+
+88.10
+
+.923
+
+78.57
+
+.843
+
+.176
+
+.0527
+
+D. Same split query:
+ (1) STAR field tags vs. (2) untyped 
+Unstructured
+ tags
+
+Mode A tag-only (
+2c
+; query text 
+)
+
+64.29
+
+.742
+
+26.19
+
+.412
+
+.0001
+
+.0001
+
+Mode B tag-only (
+2e
+; query tags 
+)
+
+84.52
+
+.898
+
+70.24
+
+.781
+
+.0200
+
+.0138
+
+Table 4: 
+Pairwise controlled ablations on All-28 (three-replicate mean);
+
+R@1 
+ (1) 
+ (2) (pp). Nominal 
+: two-sided exact sign-flip
+test. Query-level R@1 wins/losses: RRF 0/8 (
+1c
+), 0/7
+(
+3i
+) in Axis B; STAR 7/0 vs. untyped tags on Clean-20 in
+Axis D Mode B (
+).
+
+3. Text + Tags Combined (Block 3).
+
+(1) 
+Mode A (0–1 Q-LLM):
+ Split-query Mode A fusion yields
+non-significant All-28 Recall@1 differences (72.62–79.76%); fusion with the raw full query (73.81%) slightly trails text-only 
+Joint STAR
+.
+(2) 
+Mode B vs. text-only 
+Unstructured
+:
+ Fused STAR+tag T2T reaches
+86.90–88.10% Recall@1 and 0.915–0.924 MRR, with a 
+ pp R@1
+difference between 
+3i
+ and 
+3h
+ (exact 
+). Over text-only 
+Unstructured
+ (63.10%, Block 1),
+
+Joint STAR
+ + 
+ tags (T2T) gains 
+ pp Recall@1 (
+) and
+
+ MRR (
+), and 
+the MRR gain survives global
+Holm correction across all 215 All-28 tests (
+).
+
+Low 
+Unstructured
+ Recall@1 in 
+ (46.4%) amplifies the 3-rep Recall@1
+margin.
+(3) 
+Stage-matched vs. tagged 
+Unstructured
+:
+ Because query tagging
+also lifts 
+Unstructured
+ (80.95% at 1 Q-LLM; 82.14% at 2* Q-LLM), STAR’s
+margins over adjacent tagged 
+Unstructured
+ rows are smaller and positive
+(
+ to 
+ pp All-28; 
+ to 
+ pp Clean-20) but
+non-significant at 
+ (
+–
+; all 95% CIs include 0).
+
+6.3 
+Mechanism and Fairness Ablations
+
+To isolate which design choices drive the Mode A and Mode B gains,
+Table 
+4
+ runs four controlled ablations on all 28
+evaluation queries:
+
+1.
+
+Field distinction and routing (Axis A).
+
+Matched types (
+) strongly beat 
+Swapped
+
+(
+), which drops R@1 by 21–24 pp across modes
+(
+; Table 
+4
+A), showing distinct,
+non-interchangeable 
+ semantics. Against 
+4-Way
+ averaging
+(forcing half the weight onto cross-type pairs), matched routing gains
+
+–
+ pp R@1 (text-only: R@1 
+, MRR 
+;
+Mode B MRR 
+; Mode A/B R@1 n.s.). Conversely, pooling generated STAR tags (
+) lets
+T2T select the closest document tag for each query tag, retaining 84.52% tag-only R@1 (
+
+vs. 
+2e
+) and 88.10–89.29% when fused with STAR text (matching
+or exceeding routed 
+3h
+/
+3i
+; details in
+Appendix 
+C
+). Thus 
+ carry distinct cues (swapping
+cuts R@1; pooling keeps Mode B accuracy), leaving write-time separation
+a hypothesis.
+
+2.
+
+Score fusion rule (Axis B).
+
+Comparing raw cosine averaging (
+Mean Cosine
+) against rank-only
+reciprocal rank fusion (
+RRF
+, 
+; 
+Cormack, Clarke, and Büttcher 2009
+)
+on 
+Type-matched STAR
+, preserving cosine magnitudes wins on MRR in every mode
+(
+) and lifts Mode B Recall@1 by 
+ pp (
+;
+Table 
+4
+B).
+
+3.
+
+Tag content: name plus description vs. name only (Axis C).
+
+Stripping the one-sentence description to embed 
+name
+ alone
+causes a steep drop in tag-only Recall@1 (
+ pp in Mode A, 
+
+pp in Mode B; 
+), though episode text cushions most of the
+loss (Table 
+4
+C).
+
+4.
+
+Write-time tag typing under identical split queries (Axis D).
+
+To test whether 
+2c
+/
+2e
+ won merely because STAR splits
+queries into 
+, we feed the 
+exact same
+ 
+ inputs
+and query tags into 
+Unstructured
+’s untyped tags 
+. Even with
+identical split queries, STAR 
+ tags stay far ahead in Mode A
+(
+ pp R@1, global 
+) and Mode B
+(
+ pp, 
+; Table 
+4
+D, and
+
+–
+ pp when STAR tags are pooled, 
+). Thus
+query splitting alone does not explain the gap; because source text and
+tagging prompts also differ from 
+Unstructured
+, isolating 
+ exclusion from
+per-field 
+/
+ extraction under matched text and tag counts remains a
+future 
+ control.
+
+6.4 
+Robustness, Replicate Spread, and Worked Cases
+
+Unguessed strata and leakage sensitivity.
+
+Table 
+5
+ summarizes the two strictest robustness
+subsets and 3-rep spread. On Unguessed 11 (11 queries 
+ 3 reps
+
+ trials), fused STAR+tag systems retain a large lead over text-only
+
+Unstructured
+ (
+ pp R@1 for 
+Joint STAR
++
+, 
+), while
+stage-matched margins over tagged 
+Unstructured
+ are exploratory (
+ pp
+for 
+3f
+ vs. 
+3e
+, 29/33 vs. 25/33, 
+;
+
+ pp for 
+3h
+/
+3i
+ vs. 
+3g
+, 28/33 vs. 26/33, each 
+). On No-Leak-26 (
+), Mode B fused
+STAR+tag (
+3f
+/
+3h
+/
+3i
+) still beats text-only
+
+Unstructured
+ (R@1 
+, MRR 
+)
+and Mode B tag-only MRR stays significant (
+), while smaller
+R@1 contrasts cross just above 
+. On 
+Human-Hard
+
+(
+), 
+Type-matched STAR
++
+ tags (T2T) leads text-only 
+Unstructured
+ by
+
+ pp R@1 (
+); omitting all 16 alternatives with
+reviewer reservations (
+, 111 alternatives) yields 
+ pp
+(
+).
+
+ID
+
+Method
+
+Ung. 11
+
+NL-26
+
+SD
+
+(R@1/MRR)
+
+(R@1/MRR)
+
+(pp)
+
+Text-Only
+
+1a
+
+Unstructured
+
+57.6/.671
+
+62.8/.731
+
+14.87
+
+1b
+
+Joint STAR
+
+66.7/.739
+
+75.6/.819
+
+9.45
+
+Mode B: Directional Tag-to-Tag
+
+2d
+
+Untyped tags
+
+57.6/.702
+
+69.2/.776
+
+12.88
+
+2e
+
+STAR 
+ tags
+
+72.7/.828
+
+83.3/.890
+
+4.12
+
+3e
+
+Unstructured
++T2T
+
+75.8/.837
+
+82.1/.872
+
+5.46
+
+3f
+
+Joint STAR
++
+
+87.9
+/
+.919
+
+87.2/.915
+
+5.46
+
+3g
+
+Unstructured
++split T2T
+
+78.8/.848
+
+83.3/.880
+
+3.57
+
+3h
+
+Joint STAR
++
+
+84.8/.917
+
+87.2/
+.925
+
+4.12
+
+3i
+
+Type-matched STAR
++
+
+84.8/.909
+
+88.5
+/.924
+
+2.06
+
+Table 5: 
+Exp. 2 strata (three-replicate means; IDs in Table 
+1
+).
+Ung. 11 (Unguessed 11) comprises queries whose gold action/result the
+question-only probe missed; NL-26 (No-Leak-26) excludes the two queries
+with tag-stem overlap. SD is All-28 R@1 sample SD across replicates.
+Bold marks best.
+
+Case 1 (Exp. 2, Unguessed 11):
+
+Q
+ (abridged): Why does ASR degrade in overlapping close-talking
+speech, and how are extra errors attributed? 
+Query tags
+: 
+
+“Overlapping speech recognition degradation”; 
+ “Interference error
+attribution.” 
+STAR tags
+: 
+ “Background speech insertion
+errors” (
+“…background speech insertions accounted for most
+additional recognition error during overlap”
+); 
+ “Region-restricted
+error evaluation.” 
+Ranks
+: 
+Unstructured
+ (
+1a
+) 1/2/4; +T2T
+(
+3e
+) 1/2/2; 
+Joint STAR
+ (
+1b
+) 8/1/3; 
++whole-Q
+(
+3f
+) 1/1/1; 
+Type-matched STAR
++T2T (
+3i
+) 1/1/1
+.
+
+Case 2 (Exp. 2, Unguessed 11):
+
+Q
+ (abridged): Cabling mistake drops one speaker’s track; recover
+usable audio. 
+Untyped tag (absorbs 
+)
+: “Residual signal
+reconstruction” (
+“…subtracting known components from a mixed
+signal”
+). 
+STAR tags
+: 
+ “Signal routing selection error”;
+
+ “Channel recovery from recordings.” 
+Ranks
+: 
+Unstructured
+
+(
+1a
+) 4/4/1; +T2T (
+3e
+) 5/4/1; 
+Type-matched STAR
+ (
+1c
+)
+13/9/6; 
+Joint STAR
++split-Q (
+3h
+) 1/1/2; +whole-Q (
+3f
+)
+3/1/1; 
+Type-matched STAR
++T2T (
+3i
+) 2/1/3.
+
+Case 3 (Exp. 1, Multi-topic failure):
+
+Long utterance mixes staffing the Wizard-of-Oz operator role with
+SmartKom dialogue. 
+Unstructured
+ ranks it 6/7/10 vs. 
+Joint STAR
+ 236/260/259.
+
+Table 6: 
+Worked examples (
+ ranks; Cases 1–2: best gold
+ranks, IDs match Table 
+3
+; Case 3: rank of the
+illustrated gold-bearing episode).
+
+Observed spread across three replicates.
+
+Across 
+–
+ with fixed query tags (Table 
+5
+),
+text-only 
+Unstructured
+ (
+1a
+, 46.4–75.0%, SD 14.87; rank-1-to-2
+slips in 
+) and untyped T2T (
+2d
+, SD 12.88) fluctuated most.
+Mode B T2T narrowed observed 3-rep spread for both representations
+(
+3e
+ 5.46, 
+3g
+ 3.57; 
+3f
+ 5.46, 
+3h
+ 4.12,
+
+3i
+ 2.06, aided by near-ceiling scores); with 
+ replicates,
+this records observed spread rather than a general stability guarantee.
+Table 
+6
+ shows two unguessed precedent cases and the Exp. 1
+multi-topic failure.
+
+Answer concentration and discrete-graph sparsity.
+
+Across 393 (alternative, episode, replicate) triples (4 of 127
+alternatives match two episodes), 
+ citations covered every required
+utterance in 301 triples (76.59%) vs. 185 (47.07%) for 
+, citing
+59.84% vs. 49.15% of episode utterances on average. In an 
+ pilot
+discrete tag graph (cosine 
+), only 11 
+-tag and 10 
+-tag
+within-series pairs reached cosine 
+ (7 cross-meeting each),
+and 1-hop expansion slightly lowered R@8 and MRR, favoring continuous
+T2T at this scale.
+
+7 
+Discussion and Enterprise Use Case
+
+Conditional design rules.
+
+Write-time structuring is regime-dependent rather than universally
+beneficial:
+
+1.
+
+Why fixed slots can hurt broad gathering (Exp. 1).
+
+STAR compresses episodes into canonical slots. For broad multi-topic
+coverage, three observations align with STAR’s lower dense recall: higher
+cross-meeting similarity, fewer packed episodes, and dropped secondary
+details. Unguided 
+Unstructured
+ led at 24K and guided at 12K, unlike
+BM25/hybrid (Section 
+5.1
+), while tags diluted 
+Unstructured
+.
+
+2.
+
+Why write-time STAR 
+ tagging helps precedents (Exp. 2).
+
+The same role-focused compression may help on 
+-only queries by
+filtering out answer-side vocabulary (a hypothesis consistent with 
+
+concentration and cabling-error Case 2 in Table 
+6
+, though
+Case 1 shows 
+ tags can retain result-like wording; an 
+
+control remains future work). Pooling kept Mode B accuracy as T2T picks
+the closest tag (Section 
+6.3
+). STAR tags+T2T+text
+lead main-table R@1 (86.9–88.1%; matched 
+–
+ pp n.s.;
+
+/
+ pp on Unguessed 11).
+
+Enterprise SRAR-Tag use case.
+
+An enterprise prototype adapts this pattern into a
+Situation–Reasoning–Action–Result (
+SRAR-Tag
+) graph
+(Figure 
+3
+), replacing Task with Reasoning and
+traversing 
+ (following 
+ only from Action
+nodes). Queries enter field nodes and typed tags before multi-hop
+traversal over thousands of recurring episodes (vs. 55 sparse ICSI
+meetings). In a 21-question expert A/B check, experts preferred SRAR-Tag
+RAG over existing RAG 11 vs. 6 with 4 ties (
+, exact sign
+test), citing broader precedents and richer reasoning. Because ICSI did
+not test Reasoning, Action tags, multi-hop traversal, or generation, this
+is a use case, not a controlled benchmark.
+
+Episode 0
+Episode 1
+Episode 2
+Episode 3
+Situation
+Reasoning
+Action
+Result
+Query
+also searches tags
+
+Figure 3: 
+SRAR-Tag traversal. The situation query 
+ searches situation
+nodes (solid) and tags (dashed). Diamonds link visited nodes (filled) by
+situation, reasoning, or action tags (
+).
+Dotted links retrieve other types (open).
+
+8 
+Limitations and Conclusion
+
+8.1 
+Limitations
+
+Sample size, multiplicity, and controls.
+
+Exp. 2 tests 44 variants on 28 queries (26 clusters, 11 unguessed; 215
+tests; Exp. 1: 33 queries, 31 clusters). Mode B margins over tagged
+
+Unstructured
+ are n.s. (
+–
+), while margins over text-only
+
+Unstructured
+ are amplified by its low 
+ R@1 (46.4%); 7/215 survive
+global Holm (Appendix 
+B
+). Larger benchmarks and an
+
+ control remain future work.
+
+Gold labels and audit scope.
+
+Gold labels are LLM-generated (GPT-6 Astra drafted/audited Exp. 2 and
+generated memories/tags). One non-expert reviewer audited both sets
+(precluding inter-annotator agreement; 16 Exp. 2 alternatives flagged;
+narrower Exp. 1 24K gap on the 23 all-valid questions), and Exp. 1
+grounding used same-family RAGAS (Appendix 
+B
+).
+
+Incomplete relevance judgments.
+
+Without broad human relevance pooling, a blind cross-family LLM audit of
+all 39 unique Exp. 2 Mode B Top-1 misses found 1/39 (consensus) to 3/39
+(union) valid precedents: STAR kept higher observed R@1 than
+stage-matched 
+Unstructured
+, while the top STAR variant shifted among
+
+3f
+/
+3h
+/
+3i
+ (Appendix 
+B
+).
+
+Model and segmentation scope.
+
+Runs share one embedder (
+text-embedding-3-large
+), one generator,
+and coarse ICSI spans; Clean-20 and Unguessed 11 overlap.
+
+8.2 
+Conclusion
+
+Evaluating a 
+Schema-Fixed, Content-Open
+ neuro-symbolic memory on
+meeting archives reveals a task-, budget-, and retriever-conditional
+trade-off. For broad gathering, unguided unstructured summaries led dense
+recall at our largest tested budget, unlike BM25/hybrid. For 
+-only
+precedents, combining episode text with STAR 
+ concept tags achieved
+the highest Recall@1 in our main comparison; STAR 
+ tags beat
+untyped tags and swapping 
+ cut Recall@1, consistent with distinct
+field cues. Symbolic type boundaries may thus suit write-time targeting
+while open dense vectors capture content; enterprise SRAR-Tag corpora,
+
+ controls, multiple model families, and multi-annotator
+benchmarks remain future work.
+
+References
+
+Aamodt and Plaza (1994)
+
+Aamodt, A.; and Plaza, E. 1994.
+
+Case-Based Reasoning: Foundational Issues, Methodological
+Variations, and System Approaches.
+
+AI Communications
+, 7(1): 39–59.
+
+Chen et al. (2024)
+
+Chen, T.; Wang, H.; Chen, S.; Yu, W.; Ma, K.; Zhao, X.; Zhang, H.; and Yu, D.
+2024.
+
+Dense X Retrieval: What Retrieval Granularity Should We Use?
+
+In 
+Proceedings of the 2024 Conference on Empirical Methods in
+Natural Language Processing (EMNLP)
+, 15159–15177.
+
+Cormack, Clarke, and Büttcher (2009)
+
+Cormack, G. V.; Clarke, C. L. A.; and Büttcher, S. 2009.
+
+Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank
+Learning Methods.
+
+In 
+Proceedings of the 32nd International ACM SIGIR Conference
+on Research and Development in Information Retrieval (SIGIR)
+, 758–759.
+
+Edge et al. (2024)
+
+Edge, D.; Trinh, H.; Cheng, N.; Bradley, J.; Chao, A.; Mody, A.; Truitt, S.;
+Metropolitansky, D.; Ness, R. O.; and Larson, J. 2024.
+
+From Local to Global: A Graph RAG Approach to Query-Focused
+Summarization.
+
+arXiv:2404.16130.
+
+Es et al. (2024)
+
+Es, S.; James, J.; Espinosa Anke, L.; and Schockaert, S. 2024.
+
+RAGAs: Automated Evaluation of Retrieval Augmented Generation.
+
+In 
+Proceedings of the 18th Conference of the European Chapter
+of the Association for Computational Linguistics: System Demonstrations
+(EACL)
+, 150–158.
+
+Gao et al. (2023)
+
+Gao, L.; Ma, X.; Lin, J.; and Callan, J. 2023.
+
+Precise Zero-Shot Dense Retrieval without Relevance Labels.
+
+In 
+Proceedings of the 61st Annual Meeting of the Association
+for Computational Linguistics (Volume 1: Long Papers)
+, 1762–1777.
+
+Guo et al. (2025)
+
+Guo, Z.; Xia, L.; Yu, Y.; Ao, T.; and Huang, C. 2025.
+
+LightRAG
+: Simple and Fast Retrieval-Augmented Generation.
+
+In 
+Findings of the Association for Computational Linguistics:
+EMNLP 2025
+, 10746–10761.
+
+Holm (1979)
+
+Holm, S. 1979.
+
+A Simple Sequentially Rejective Multiple Test Procedure.
+
+Scandinavian Journal of Statistics
+, 6(2): 65–70.
+
+Janin et al. (2003)
+
+Janin, A.; Baron, D.; Edwards, J.; Ellis, D. P. W.; Gelbart, D.; Morgan, N.;
+Peskin, B.; Pfau, T.; Shriberg, E.; Stolcke, A.; and Wooters, C. 2003.
+
+The ICSI Meeting Corpus.
+
+In 
+Proceedings of the 2003 IEEE International Conference on
+Acoustics, Speech, and Signal Processing (ICASSP)
+, volume 1, I–364–I–367.
+
+Jiménez Gutiérrez et al. (2025)
+
+Jiménez Gutiérrez, B.; Shu, Y.; Qi, W.; Zhou, S.; and Su, Y. 2025.
+
+From RAG to Memory: Non-Parametric Continual Learning for Large
+Language Models.
+
+In 
+Proceedings of the 42nd International Conference on Machine
+Learning (ICML)
+, volume 267 of 
+Proceedings of Machine Learning
+Research
+, 21497–21515.
+
+Kautz (2022)
+
+Kautz, H. A. 2022.
+
+The Third AI Summer: AAAI Robert S. Engelmore Memorial Lecture.
+
+AI Magazine
+, 43(1): 105–125.
+
+Khattab and Zaharia (2020)
+
+Khattab, O.; and Zaharia, M. 2020.
+
+ColBERT: Efficient and Effective Passage Search via Contextualized
+Late Interaction over BERT.
+
+In 
+Proceedings of the 43rd International ACM SIGIR Conference
+on Research and Development in Information Retrieval (SIGIR)
+, 39–48.
+
+Lewis et al. (2020)
+
+Lewis, P.; Perez, E.; Piktus, A.; Petroni, F.; Karpukhin, V.; Goyal, N.;
+Küttler, H.; Lewis, M.; Yih, W.-t.; Rocktäschel, T.; Riedel, S.; and
+Kiela, D. 2020.
+
+Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks.
+
+Advances in Neural Information Processing Systems
+, 33:
+9459–9474.
+
+Lu et al. (2026)
+
+Lu, Z.; Li, D.; Shi, Y.; Wang, B.; Wang, L.; and Hu, B. 2026.
+
+Structured Episodic Event Memory.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association
+for Computational Linguistics (Volume 1: Long Papers)
+, 6125–6141.
+
+Mysore, Cohan, and Hope (2022)
+
+Mysore, S.; Cohan, A.; and Hope, T. 2022.
+
+Multi-Vector Models with Textual Guidance for Fine-Grained
+Scientific Document Similarity.
+
+In 
+Proceedings of the 2022 Conference of the North American
+Chapter of the Association for Computational Linguistics: Human Language
+Technologies (NAACL)
+, 4453–4470.
+
+Sarthi et al. (2024)
+
+Sarthi, P.; Abdullah, S.; Tuli, A.; Khanna, S.; Goldie, A.; and Manning, C. D.
+2024.
+
+RAPTOR: Recursive Abstractive Processing for Tree-Organized
+Retrieval.
+
+In 
+Proceedings of the Twelfth International Conference on
+Learning Representations (ICLR)
+, 32628–32649.
+
+Wen et al. (2026)
+
+Wen, Z.; Cao, J.; Chan, K.; Wang, Z.; Chen, C.; Liu, X.; Yin, J.; and Li, Z.
+2026.
+
+PolyInterview: An LLM-based Platform for Immersive Mock Interview
+Practice with Comprehensive Multimodal Assessment.
+
+arXiv:2607.10310.
+
+Wiratunga et al. (2024)
+
+Wiratunga, N.; Abeyratne, R.; Jayawardena, L.; Martin, K.; Massie, S.;
+Nkisi-Orji, I.; Weerasinghe, R.; Liret, A.; and Fleisch, B. 2024.
+
+CBR-RAG: Case-Based Reasoning for Retrieval Augmented Generation in
+LLMs for Legal Question Answering.
+
+In 
+Case-Based Reasoning Research and Development (ICCBR 2024)
+,
+volume 14775 of 
+Lecture Notes in Computer Science
+, 445–460.
+
+Xiang et al. (2026)
+
+Xiang, Z.; Wu, C.; Zhang, Q.; Chen, S.; Hong, Z.; Huang, X.; and Su, J. 2026.
+
+When to use Graphs in RAG: A Comprehensive Analysis for Graph
+Retrieval-Augmented Generation.
+
+In 
+Proceedings of the Fourteenth International Conference on
+Learning Representations (ICLR)
+, 66145–66178.
+
+Xu et al. (2025)
+
+Xu, W.; Liang, Z.; Mei, K.; Gao, H.; Tan, J.; and Zhang, Y. 2025.
+
+A-Mem: Agentic Memory for LLM Agents.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, volume 38, 17577–17604.
+
+Zhong et al. (2021)
+
+Zhong, M.; Yin, D.; Yu, T.; Zaidi, A.; Mutuma, M.; Jha, R.; Awadallah, A. H.;
+Celikyilmaz, A.; Liu, Y.; Qiu, X.; and Radev, D. 2021.
+
+QMSum: A New Benchmark for Query-based Multi-domain Meeting
+Summarization.
+
+In 
+Proceedings of the 2021 Conference of the North American
+Chapter of the Association for Computational Linguistics: Human Language
+Technologies (NAACL)
+, 5905–5921.
+
+Appendix A 
+Evaluation Workflow and Prompt Summary
+
+ICSI Corpus
+57 mtgs
+(55 kept,
+1,145 ep.
+GPT-6.1 Sol)
+Write-Time Memory & Tag Indexing (3 replicates 
+–
+, zero Q/gold access)
+Memory Writers
+GPT-6 Astra:
+Unstructured
+ vs. STAR
+Grounded Tagging
+ vs. untyped
+(substring gate)
+Dense Index
+Ep. & tag vecs
+(3,072-d, L2)
+Writers: no Q/gold access; benchmarks: no retrieval outputs
+Exp. 1 Benchmark (Retrospective Evidence: 33 Qs, 111 criteria)
+Catalog & Draft
+Series catalogs 
+cross-mtg Qs
+Dual Survey
+Astra / Opus 5.5
+AND/OR anchors
+Audit & Ground
+Human (33 Qs)
++ RAGAS check
+Exp. 2 Benchmark (Precedent Retrieval: 28 Qs, 127 alternatives)
+Create (
+)
+Present-tense Q
+ banned stems
+Shard & Probe
+Raw scan +
+Q-only probe
+Gate & Audit
+Stem filter +
+2-stage human
+Offline
+Dense-Only
+Eval
+4K/12K/24K
+R@
+/MRR
+Sign-flip 
+& Holm
+
+Figure A1: 
+End-to-end memory indexing and benchmark evaluation workflow.
+Memory and tag generation (top) and benchmark construction (middle,
+bottom) precede dense-only scoring. The index uses
+
+text-embedding-3-large
+. After scoring, the blind pooling audit judges non-gold top-ranked
+episodes (Appendix 
+B
+).
+
+Stage
+
+Input
+
+Core Instructions and Constraints
+
+Output Schema
+
+Unstructured
+ writer
+
+Full transcript +
+episode spans
+
+Ordinary 80–120w single paragraph proportional to prominence; no status/negation guidance; facts grounded inside spans; zero Q/gold access.
+
+{episode_id, text,
+
+evidence_spans}
+
+STAR writer
+
+Full transcript +
+episode spans
+
+Grounded 
+ prose (80–120w across 
+; 
+ separate); leave unsupported fields empty (
+ if unobserved); preserve negation, status, uncertainty; field spans.
+
+{episode_id, S, T,
+
+A, R}
+ (text, spans)
+
+Concept-tag extraction
+
+Single 
+
+or 
+
+Extract 1–2 tags per 
+ (1–4 per 
+ or 
+): reusable 2–6w 
+name
+, 1-sentence 
+description
+, verbatim 
+support_quote
+ substring; no person/project IDs or invented 
+.
+
+{item_id, tags:[name,
+
+description, support_quote]}
+
+Query decomposition
+
+Raw query 
+
+alone
+
+Split stated 
+ into self-contained 
+ (1–2 sentences each); use stated facts only; strictly forbid proposing or guessing 
+ (no HyDE).
+
+{S_query, T_query}
+
+Exp. 1 dataset construction
+
+Series transcripts
+(no episodes)
+
+6-stage pipeline: Catalog (schema-free) 
+ Draft (cross-meeting Q + minimal criteria) 
+ dual-model Survey 
+ transcript Reconcile 
+ Quality (AND/OR supports) 
+ Topics dedup.
+
+{Q, criteria,
+
+AND/OR anchors}
+
+Exp. 2 query creation & audits
+
+Raw transcripts
++ episode spans
+
+Present-tense 
+-only Q + 
+ forbidden 
+ stems; exhaustive raw shard Audit collecting all valid OR alternatives with exact quotes; Final Audit for grounding, no-leak, completeness, and clustering.
+
+{Q, forbidden_terms,
+
+alternatives:[
+
+anchors, quotes,
+
+specific_ar]}
+
+Exp. 2 question-only probe
+
+Raw query 
+
+(no context)
+
+Single best concrete guess of historical mechanism, tool, or outcome (no generic advice); Final Audit sets 
+guessed_specific_ar
+ to split Unguessed 11 vs. Guessed 17.
+
+{specific_ar_guess}
+
+Table A1: 
+Compact summary of all generation, tagging, query-splitting,
+and benchmark-construction prompts (full verbatim text and SHA-256
+manifests will accompany the artifact release).
+
+Figure 
+A1
+ summarizes our workflow separating
+write-time memory and tag indexing from Exp. 1 and Exp. 2
+benchmark construction, and Table 
+A1
+ summarizes all
+seven prompt families. Document tagging used 572 batches across the three replicates (1,067,541
+input, 1,121,679 output, and 11,915 reasoning tokens; 0 repairs). Query
+processing for the 28 Exp. 2 precedent queries used 6 tagging batches
+(2 whole-query: 2,744 input / 2,984 output / 24 reasoning tokens; 2
+situation + 2 task: 4,567 input / 4,491 output / 130 reasoning tokens;
+0 repairs) plus 28 decomposition calls (12,874 input / 1,979 output / 0
+reasoning tokens; 17,441 input and 6,470 output tokens end-to-end for
+decompose-then-tag). Offline replay verifies all 1,608 archived files and
+three ablation bundles via SHA-256 checksums across 37,873 tag vectors
+(35,754 unique strings; plus frozen episode and summary vectors) and
+passes 79 unit/contract tests.
+
+Appendix B 
+Detailed Limitations Analyses
+
+Multiplicity, Holm survivors, and control scope.
+
+Across all 215 All-28 Exp. 2 tests (designated 43 contrasts 
+ 5
+metrics), only 7 survive global step-down Holm-Bonferroni adjustment: 4
+bare-name ablations (Axis C), 2 Mode A split-query tag controls
+(Axis D), and 
+Joint STAR
+ + 
+ tags (T2T) vs. text-only 
+Unstructured
+ on MRR
+(
+). In the post-hoc 6-contrast family
+(
+1a
+/
+1b
+/
+1c
+ vs. 
+3i
+, 
+1a
+ vs. 
+3f
+, 
+2a
+ vs. 
+2c
+, 
+2d
+ vs. 
+2e
+),
+all six MRR contrasts survive (
+); in the
+8-contrast family (adding 
+3e
+ vs. 
+3f
+ and 
+3g
+
+vs. 
+3i
+), five of six survive (
+,
+with 
+Joint STAR
+ 
+1b
+ vs. 
+3i
+ at 
+), while stage-matched
+Mode B margins over tagged 
+Unstructured
+ remain non-significant (
+–
+;
+8-contrast Holm-adjusted 
+ for 
+3f
+ vs. 
+3e
+ and
+
+3i
+ vs. 
+3g
+). Low 
+ 
+Unstructured
+ R@1 (46.4%) amplifies 3-rep
+margins over text-only 
+Unstructured
+. Separating write-time 
+ exclusion
+from 
+/
+ splitting via a matched concatenated 
+
+untyped-tag control remains future work.
+
+Gold-label construction and human audit scope.
+
+Because GPT-6 Astra both drafted/audited Exp. 2 and generated all
+memories and tags, same-family affinity cannot be excluded. Human audits
+of Exp. 1 (33 queries, 111 criteria) and Exp. 2 (28 queries, 127
+alternatives) were performed blindly by a single non-expert reviewer
+without inter-annotator agreement: Exp. 2 used a binary rubric with 16
+alternatives across 8 queries carrying reviewer reservations, and
+Exp. 1’s 24K STAR deficit narrows on the 23 all-valid queries (
+
+to 
+ pp, 
+). Exp. 1 utterance grounding used custom
+same-family RAGAS Faithfulness adapted to our AND/OR rule across all 195
+alternatives without human grounding calibration.
+
+Post-hoc blind Top-1 pooling audit (Exp. 2).
+
+To test whether incomplete relevance judgments distort Exp. 2 rankings,
+we collected every non-gold Top-1 episode returned by the five Mode B
+combined systems in Table 
+3
+ (
+3e
+–
+3i
+,
+28 queries 
+ 3 replicates 
+ 5 systems 
+ trials),
+yielding 63 miss trials and 39 unique 
+
+pairs across 11 queries (0 partial gold overlaps; 10/39 in the same
+meeting as a gold alternative). Two independent cross-family LLM judges,
+GPT-6.2 Astra (same model family as the gold creator) and Claude
+Opus 5.5, audited all 39 pairs without system IDs, ranks, candidate
+generated summaries, or prior verdicts, while receiving the query,
+existing gold alternative summaries, candidate episode ID, same-meeting
+flag, and raw candidate utterances under a 3-tier rubric:
+
+T1
+ (clear unlabeled valid precedent satisfying both 
+ and 
+
+constraints with concrete historical 
+), 
+T2
+ (partial,
+adjacent, or domain-related miss lacking a key constraint), and
+
+T3
+ (clearly irrelevant wrong hit).
+
+The two judges achieved 
+82.1%
+ exact 3-tier agreement
+(32/39) and 
+94.9%
+ binary agreement on T1 versus the other
+tiers (37/39, Cohen’s 
+). Tier counts were T1/T2/T3 
+ 1/26/12 for Claude
+Opus 5.5 and 3/29/7 for GPT-6.2 Astra. Both judges flagged the same
+pair, a Bmr episode immediately preceding its gold episode in the same
+meeting (3/63 miss trials across 
+3e
+, 
+3f
+, and
+
+3g
+); GPT-6.2 Astra additionally flagged one Bmr and one Bro
+pair. As Table 
+A2
+ shows, rescuing T1 hits leaves the
+1-Q-LLM margin (
+3f
+ vs. 
+3e
+) unchanged at 
+ pp
+and preserves STAR’s higher observed R@1 over stage-matched 
+Unstructured
+ at
+2* Q-LLM (
+ to 
+ pp). However, top-rank ordering among STAR
+variants shifts across gold definitions: 
+3i
+ leads alone under
+original gold (74/84, 88.10%), 
+3f
+ and 
+3i
+ tie for
+first under the consensus T1=1 expansion (74/84 each, 88.10%), and
+
+3h
+ leads under the union T1=3 expansion (76/84, 90.48%, ahead
+of 
+3f
+ and 
+3i
+ at 75/84, 89.29%, where all 
+ trials
+for 
+3h
+ come from the single Bro pair flagged only by GPT-6.2
+Astra). Most non-gold Top-1
+hits (26–29/39) are T2 near-misses that share the domain yet violate a
+query constraint. All 39 blinded inputs and 78 per-pair LLM judge
+verdicts and rationales are archived in the offline audit bundle and
+verified against Table 
+A2
+.
+
+Consensus
+
+Union
+
+ID
+
+Mode B combined system
+
+Orig. R@1
+
+Misses
+
+Rescued trials
+
+Adj. R@1
+
+Rescued trials
+
+Adj. R@1
+
+3e
+
+Unstructured
+ + Whole-query T2T (1 Q-LLM)
+
+80.95
+
+16
+
+1
+
+82.14
+
+2
+
+83.33
+
+3f
+
+Joint STAR
+ + 
+ tags T2T (1 Q-LLM)
+
+86.90
+
+11
+
+1
+
+88.10
+
+2
+
+89.29
+
+3g
+
+Unstructured
+ + Split-query T2T (2* Q-LLM)
+
+82.14
+
+15
+
+1
+
+83.33
+
+2
+
+84.52
+
+3h
+
+Joint STAR
+ + 
+ tags T2T (2* Q-LLM)
+
+86.90
+
+11
+
+0
+
+86.90
+
+3
+
+90.48
+
+3i
+
+Type-matched STAR
+ + 
+ tags T2T (2* Q-LLM)
+
+88.10
+
+10
+
+0
+
+88.10
+
+1
+
+89.29
+
+Table A2: 
+Post-hoc blind Top-1 pooling sensitivity on Experiment 2
+(
+3e
+–
+3i
+, 84 trials each). Consensus added one distinct query–episode pair judged T1 by both
+judges; union added three judged T1 by either judge. Misses and rescued
+trials are counts; original and adjusted R@1 are percentages. Bold marks
+the highest R@1 under each gold definition.
+
+Appendix C 
+Additional Sensitivity Analyses
+
+Experiment 1 sensitivity to retriever choice.
+
+Table 
+A3
+ compares unguided 
+Unstructured
+ and 
+Joint STAR
+
+(
+) across dense-only retrieval, BM25 (
+,
+
+), and equal-weight hybrid RRF (
+) on the same 33
+Experiment 1 questions and three replicates at 12K and 24K token budgets.
+Unguided 
+Unstructured
+ under dense-only search attains the highest 24K recall
+overall (40.13%), whereas STAR and 
+Unstructured
+ differ by under 1 pp at
+24K under either BM25 (
+ pp, 
+) or hybrid RRF
+(
+ pp, 
+). At 12K, hybrid RRF nominally favors STAR over
+hybrid 
+Unstructured
+ (
+ pp, bootstrap CI 
+, exact
+sign-flip 
+, non-significant), while hybrid STAR (23.05%)
+still trails dense-only 
+Unstructured
+ (23.89%) and guided 
+Unstructured
+ (24.49%).
+At 4K, recall remains near floor (5.13–7.71%; across the three
+within-retriever STAR vs. 
+Unstructured
+ contrasts, all 
+).
+
+12K Budget
+
+24K Budget
+
+Retriever
+
+Unstructured
+
+STAR
+
+ [95% CI] (
+)
+
+Unstructured
+
+STAR
+
+ [95% CI] (
+)
+
+Dense only
+
+23.89
+
+21.04
+
+ [
+] (.149)
+
+40.13
+
+34.04
+
+ [
+] (.040)
+
+BM25 only
+
+15.99
+
+15.51
+
+ [
+] (.801)
+
+22.27
+
+22.85
+
+ [
+] (.814)
+
+Hybrid (RRF)
+
+19.73
+
+23.05
+
+ [
+] (.065)
+
+33.48
+
+33.67
+
+ [
+] (.938)
+
+Table A3: 
+Experiment 1 criterion recall (%) by retriever on the
+same 33 questions and three replicates (unguided 
+Unstructured
+ vs. 
+Joint STAR
+
+). 
+ (pp, computed
+before rounding); brackets report question-level 10,000-resample paired
+percentile bootstrap 95% CIs; parentheses report nominal two-sided exact
+sign-flip 
+-values (24K dense 3-budget Holm 
+). Bold marks
+within-budget maxima across the six reported cells (for reference,
+guided 
+Unstructured
+ dense scores 24.49% at 12K and 36.31% at 24K; on the
+23 human-audited all-valid questions at 24K, STAR minus unguided
+
+Unstructured
+ is 
+, 
+, and 
+ pp for dense-only, BM25, and
+hybrid retrieval, respectively).
+
+Experiment 2 frozen-vector pooled-tag diagnostic.
+
+In Table 
+4
+A, 
+Swapped
+ forbids same-type
+matching (
+, 
+) and 
+4-Way
+ forces half of
+the score weight onto cross-type pairs. To isolate query-time tag channel
+routing from the write-time STAR 
+ tag set itself,
+Table 
+A4
+ evaluates pooling already-generated STAR
+episode tags (
+), ignoring their type labels
+at retrieval and reusing the frozen embeddings. Mode B tag-only Recall@1
+was 84.52% with equal weight per query field (balanced, 
+ vs. routed 
+2e
+) and 83.33% with equal weight per query tag (flat).
+Pooled tags outperformed matched untyped tags from 
+Unstructured
+ by
+13.10–14.29 pp (
+). Combined with STAR text, pooled tags
+achieved 88.10–89.29% R@1 (
+ vs. routed tags). In Mode A direct query-to-tag matching, routed
+
+2c
+ trends 
+ pp above pooled STAR (
+), while
+pooled STAR still leads matched untyped 
+Unstructured
+ by 
+ pp
+(
+). Thus, the large Swapped drops indicate non-interchangeable 
+ cues,
+while Mode B T2T accuracy is preserved even when generated STAR 
+
+tags are pooled without hard query-time channel walls (isolating
+write-time 
+ exclusion from per-field 
+/
+ extraction remains a
+future 
+ control). All pooled comparisons in
+Table 
+A4
+ are post-hoc and outside the 215 main
+All-28 tests.
+
+Setting
+
+Rule over Generated STAR Tags
+
+R@1
+
+MRR
+
+R@1 routed (
+)
+
+R@1 
+Unstructured
+ (
+)
+
+Mode A tag
+
+Routed (
+2c
+: 
+)
+
+64.29
+
+.742
+
+—
+
+ (
+.0001; Holm .018)
+
+Mode A tag
+
+Pooled (
+, split 
+)
+
+55.95
+
+.673
+
+ (.311)
+
+ (.0023)
+
+Mode B tag
+
+Routed (
+2e
+: 
+)
+
+84.52
+
+.898
+
+—
+
+ (.0200)
+
+Mode B tag
+
+Pooled, bal. (
+)
+
+84.52
+
+.903
+
+ (1.00)
+
+ (.0099)
+
+Mode B tag
+
+Pooled, flat (
+)
+
+83.33
+
+.898
+
+ (1.00)
+
+ (.0168)
+
+Mode B (
+3h
+)
+
+Joint STAR
+ + Routed 
+ tags
+
+86.90
+
+.924
+
+—
+
+ (.547)
+
+Mode B comb.
+
+Joint STAR
+ + Pooled (bal. / flat)
+
+89.29
+
+.933
+
+ (.797)
+
+ (.188)
+
+Mode B (
+3i
+)
+
+Type-matched STAR
+ + Routed 
+ tags
+
+88.10
+
+.923
+
+—
+
+ (.395)
+
+Mode B comb.
+
+Type-matched STAR
+ + Pooled (bal. / flat)
+
+88.10
+
+.922/.921
+
+ (1.00)
+
+ (.250)
+
+Table A4: 
+Experiment 2 frozen-vector diagnostic comparing typed query-time
+tag routing against pooling already-generated STAR tags
+(
+) on All-28 (three-replicate mean). Differences are in percentage points.
+Balanced
+pooling averages 
+ and
+
+ equally; flat pooling
+computes 
+
+(identical R@1 and 
+ in combined rows; MRR .9327/.9325 and .9221/.9215).
+Matched 
+Unstructured
+ baselines use identical split inputs (
+prose_tag_sqtq
+,
+
+prose_tag_st_t2t
+, and 
+3g
+); parentheses report
+post-hoc nominal two-sided exact sign-flip 
+-values (not part of the
+215 main All-28 tests).
+

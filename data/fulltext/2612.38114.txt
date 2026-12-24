@@ -1,0 +1,3012 @@
+Robust Causal Predict-Then-Optimize: Linking Short-Term and Long-Term Metrics in E-Commerce for Cost-Aware Impression Allocation
+https://arxiv.org/abs/2612.38114
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Robust Causal Predict-Then-Optimize: Linking Short-Term and Long-Term Metrics in E-Commerce for Cost-Aware Impression Allocation
+
+Keerthi Gopalakrishnan
+
+  
+
+Yiming Che
+
+  
+
+Parisa Kaghazgaran
+
+Affiliation: 
+Yokila Arora, Sushant Kumar, Kannan Achan
+
+November 2025
+
+Abstract
+
+E-commerce platforms allocate scarce impressions across member benefits and campaigns using short-term engagement signals, yet the business cares about long-term outcomes such as gross merchandise value (GMV) and retention. Optimizing the short-term proxy directly, or plugging correlational predictions of the long-term metric into an optimizer, systematically misallocates spend. We propose 
+Robust Causal Predict-Then-Optimize
+ (RC-PTO), a framework that (i) treats short-term usage as a continuous causal 
+dose
+ on a causal chain from impressions to usage to long-term value and estimates segment-level average dose-response functions (ADRFs) with a cross-fitted doubly robust estimator; (ii) discretizes the dose space so that non-concave, saturating, and even harmful (fatiguing) responses enter a multiple-choice knapsack linear program whose relaxation is 
+exact
+ for randomized traffic-splitting policies; and (iii) propagates causal uncertainty through a hierarchical, correlation-preserving scenario generator into a mean–Conditional-Value-at-Risk (CVaR) objective that remains a linear program and admits a distributionally robust interpretation. We prove a sparsity bound on fractional allocations, an estimation-to-regret bound that explains why local linearization fails, and a dual characterization that turns the allocation into a serving-time arbitration score. On a semi-synthetic benchmark with 8 benefits 
+ 4 member segments, confounded logs, and structural deployment uncertainty, causal PTO raises realized long-term GMV uplift by 54% over engagement maximization and by 39% over correlational PTO. The robust layer keeps the expected uplift (83.6% vs. 83.5% of the oracle) while improving the lower tail (CVaR
+0.05
+ +5%, shortfall probability 
+), with larger gains under tight budgets (CVaR
+0.1
+ +17% to +34%). Extensive ablations isolate the contribution of each component.
+
+1 
+Introduction
+
+Modern e-commerce platforms continuously allocate scarce resources such as homepage impressions, promotions, or advertising budgets to maximize long-term business value. These decisions are typically guided by short-term behavioral signals, e.g., clicks, add-to-carts, or seven-day engagement metrics, that are only imperfectly correlated with key business outcomes such as Gross Merchandise Value (GMV), user retention, or lifetime value (LTV). Bridging this gap between short-term engagement and long-term impact is essential for principled, value-aligned decision-making.
+
+Impression allocation in membership e-commerce.
+
+Consider a membership program that offers a portfolio of 
+benefits
+: free delivery from store, free shipping without minimum, back-in-stock alerts, cart reminders, fuel discounts, a bundled streaming service, member-only deals, and so on. Each benefit is promoted through on-site surfaces (splash and home pages), CRM e-mails and push notifications. Every surface has finite capacity, every impression has an opportunity cost, and many benefits carry a direct subsidy when used (e.g., the fulfillment cost of free shipping). An arbitration layer must therefore decide 
+how much
+ exposure each benefit receives in each member segment. Three empirical facts make this hard. First, the response of the long-term metric to usage is 
+non-linear
+: it saturates for most benefits and can turn negative for reminder-style messages that fatigue members 
+(
+TODO Last and Last, 2027
+)
+. Second, logged usage is heavily 
+confounded
+: engaged members both use more benefits and spend more, so the correlation between usage and GMV vastly overstates the causal effect of increasing usage. Third, the causal effects of newly launched benefits are estimated from little data and may not 
+transport
+ from the launch period to steady-state deployment.
+
+Related practice.
+
+Industrial budget allocation is commonly posed as a constrained optimization over predicted responses, from real-time bidding 
+(
+Zhang et al., 2014
+)
+ and online ad allocation 
+(
+Mehta, 2013
+; 
+Agrawal et al., 2014
+)
+ to unified marketing-budget allocation 
+(
+Zhao et al., 2019
+)
+. Uplift modeling replaces response predictions by incremental effects 
+(
+Radcliffe, 2007
+; 
+Künzel et al., 2019
+)
+ and has been combined with budget constraints for binary or multi-valued treatments 
+(
+Goldenberg et al., 2020
+; 
+Ai et al., 2022
+)
+. These lines of work, however, (a) typically optimize the short-term response itself, (b) treat treatments as discrete arms rather than continuous intensities, and (c) optimize point estimates, ignoring the uncertainty of the causal model.
+
+A prevalent industrial solution follows the predict-then-optimize (PTO) paradigm: first train a predictive model to estimate the relevant business outcome from observed features, then feed these predictions into an optimization layer that allocates impressions or budgets under operational constraints. While conceptually simple, such two-stage pipelines often degrade in practice because prediction errors and model misspecification propagate non-linearly into suboptimal decisions 
+(
+Smith and Winkler, 2006
+)
+. Recent studies have begun to integrate prediction and optimization more tightly, namely decision-focused learning through differentiable end-to-end pipelines that backpropagate through optimization layers 
+(
+Donti et al., 2017
+; 
+Mandi et al., 2020
+; 
+Huang and Gupta, 2024
+)
+ or convex surrogate losses 
+(
+Elmachtoub and Grigas, 2022
+; 
+Shah et al., 2022
+; 
+Schutte et al., 2024
+)
+; see 
+Mandi et al. (2024)
+ for a survey. However, these approaches largely assume deterministic optimization layers, are trained on 
+observed
+ outcomes rather than interventional ones, and do not fully propagate uncertainty into the decision process.
+
+To address these limitations, we propose a robust causal predict-then-optimize (RC-PTO) framework that explicitly links short-term behavioral “doses” to long-term outcomes through continuous-treatment causal inference and embeds the resulting causal knowledge within a risk-aware optimization layer. Our work is inspired by the continuous-treatment uplift modeling framework of 
+De Vos et al. (2025)
+, which introduced a predict-then-optimize formulation for treatment allocation under budget and fairness constraints. We extend this line of research along several key dimensions:
+
+1.
+
+Short-term metrics as interventions on a causal chain.
+ Rather than treating short-term metrics as predictive features, we model them as continuous interventions on an explicit chain 
+impressions 
+ usage 
+ long-term value
+. We estimate segment-level average dose-response functions (ADRFs) with a cross-fitted doubly robust estimator 
+(
+Kennedy et al., 2017
+)
+ and compose them with an exposure-response curve, so that the optimizer reasons in the currency it controls (impressions and dollars) while the objective is measured in the currency the business cares about (long-term GMV). This causal layer provides interpretable local sensitivities (
+causal weights
+).
+
+2.
+
+Exact discretized allocation.
+ We discretize the dose space and solve a multiple-choice knapsack LP 
+(
+Sinha and Zoltners, 1979
+)
+. Unlike the local linearization commonly used to turn causal weights into ranking scores, the discretized program represents saturating and 
+non-monotone
+ responses, and we show its LP relaxation is exact for randomized traffic-splitting policies with at most a handful of split arms (
+Proposition
+ 
+1
+).
+
+3.
+
+Optimization-centric robustness.
+ We embed the estimated causal uplifts into a budget-constrained program whose objective is a mean–CVaR trade-off 
+(
+Rockafellar and Uryasev, 2000
+; 
+Rockafellar and Uryasev, 2002
+)
+. Scenarios come from a 
+hierarchical
+ generator that combines Bayesian-bootstrap sampling uncertainty with benefit-level structural (transportability) shocks shared across segments, which preserves the correlations that matter for tail risk. The resulting allocations are both cost-efficient and resilient to worst-case underperformance, and the program admits a distributionally robust interpretation (
+Proposition
+ 
+3
+). This shift from prediction-centric to optimization-centric robustness distinguishes our work from existing decision-focused learning (DFL) literature.
+
+4.
+
+Operational structure and serving.
+ The linear structure of RC-PTO allows seamless integration of practical business constraints, e.g., usage caps, slot capacity, minimum exposure for new benefits, share caps and multi-objective trade-offs, while preserving convexity and scalability. Its budget dual is a 
+causal return-on-spend threshold
+ that converts the offline allocation into an online arbitration score (
+Proposition
+ 
+4
+).
+
+By unifying causal estimation, budgeted optimization, and robust risk control within a single pipeline, RC-PTO provides a principled bridge between data-driven inference and operational decision-making. In contrast to existing PTO or DFL methods that optimize expected value alone, our framework produces distributionally robust allocation policies that remain effective under uncertainty about causal effects. Semi-synthetic experiments and ablation studies show that RC-PTO achieves higher and more stable long-term uplift than standard predict-then-optimize baselines, particularly when budgets are tight and when effects of new benefits are uncertain.
+
+Our main contributions are:
+
+1.
+
+A causal predict-then-optimize framework that connects short-term behavioral interventions to long-term business metrics via continuous-treatment causal inference on an explicit impressions–usage–value chain (
+Sections
+ 
+3
+ and 
+4.1
+).
+
+2.
+
+A dose-space discretization whose LP relaxation is exact for randomized traffic splitting, with a sparsity guarantee and an estimation-to-regret bound that explains the failure of linearized causal weights (
+Sections
+ 
+4.2
+ and 
+4.5
+).
+
+3.
+
+A CVaR-based robust optimization layer with a hierarchical, correlation-preserving scenario generator that yields risk-averse, budget-feasible allocations under causal uncertainty, together with its distributionally robust and dual interpretations (
+Sections
+ 
+4.3
+ and 
+4.5
+).
+
+4.
+
+An interpretable, scalable methodology suitable for real-world impression-allocation and marketing-mix optimization, a serving-time arbitration rule (
+Section
+ 
+4.6
+), and a semi-synthetic benchmark with extensive ablations (
+Section
+ 
+5
+).
+
+2 
+Related Work
+
+Budget and impression allocation.
+
+Online advertising has a long tradition of constrained allocation: bid optimization under budget constraints 
+(
+Zhang et al., 2014
+)
+, online matching and ad allocation with competitive guarantees 
+(
+Mehta, 2013
+)
+, and online linear programming with dual price learning 
+(
+Agrawal et al., 2014
+)
+. Marketing-budget allocation frameworks 
+(
+Zhao et al., 2019
+)
+ model response curves per segment and solve a resource-allocation problem. Value-based recommendation moves in the same direction by ranking items or offers by their expected customer value instead of engagement alone; 
+Gopalakrishnan et al. (2025)
+ combine latent customer segmentation with a two-stage value model trained under missing labels. On the labeling side, 
+Che et al. (2026)
+ use LLM-guided product-type attribution to build user–campaign purchase labels for campaign ranking. Our work shares this optimization and value-alignment backbone but replaces predicted short-term response with the causal effect on a long-term outcome, mediated by a short-term dose.
+
+Uplift modeling under budgets.
+
+Uplift models estimate incremental effects of treatments 
+(
+Radcliffe, 2007
+; 
+Künzel et al., 2019
+; 
+Wager and Athey, 2018
+)
+. Budget-constrained variants select whom to treat under ROI constraints 
+(
+Goldenberg et al., 2020
+)
+ or embed budget constraints directly into causal forests 
+(
+Ai et al., 2022
+)
+. 
+De Vos et al. (2025)
+ extend uplift modeling to continuous treatments within a predict-then-optimize pipeline. These methods optimize expected uplift of point estimates; RC-PTO adds a chain from controllable exposure to the dose, explicit uncertainty propagation and tail-risk control.
+
+Continuous-treatment causal inference.
+
+The generalized propensity score 
+(
+Hirano and Imbens, 2004
+)
+, inverse-density weighting for marginal structural models 
+(
+Robins et al., 2000
+)
+, propensity stratification 
+(
+Brown et al., 2021
+)
+, double/debiased machine learning 
+(
+Chernozhukov et al., 2018
+; 
+Colangelo and Lee, 2020
+)
+ and doubly robust pseudo-outcome regression 
+(
+Kennedy et al., 2017
+)
+ estimate ADRFs under unconfoundedness. RC-PTO is estimator-agnostic; we use an augmented estimator in the spirit of 
+Kennedy et al. (2017)
+ and quantify its uncertainty with the Bayesian bootstrap 
+(
+Rubin, 1981
+)
+.
+
+Short-term proxies for long-term outcomes.
+
+Surrogate endpoints 
+(
+Prentice, 1989
+)
+ and the surrogate index 
+(
+Athey et al., 2019
+)
+ combine short-term proxies to predict long-term treatment effects; 
+Wang et al. (2022)
+ learn surrogates of long-term user experience in recommender systems. We use the short-term metric not only as a surrogate for evaluation but as the decision variable’s 
+dose
+, and we optimize over it.
+
+Message fatigue and cadence.
+
+Repeated exposure does not help indefinitely: members tire of frequent nudges and recover when exposure pauses. 
+TODO Last and Last (2027)
+ model these fatigue–recovery dynamics with a transformer to decide when 
+not
+ to send a cross-channel message. RC-PTO is complementary: it works at the planning level, where fatigue appears as the non-monotone part of the dose-response curve, and the discretized program simply avoids the doses whose estimated uplift turns negative. A member-level cadence model of this kind can sit downstream of RC-PTO, timing individual messages inside the quotas the allocation sets.
+
+Predict-then-optimize and decision-focused learning.
+
+SPO+ 
+(
+Elmachtoub and Grigas, 2022
+)
+, task-based learning 
+(
+Donti et al., 2017
+)
+, and their successors 
+(
+Mandi et al., 2020
+; 
+Shah et al., 2022
+; 
+Huang and Gupta, 2024
+; 
+Schutte et al., 2024
+)
+ train predictors for downstream decision quality; prescriptive analytics 
+(
+Bertsimas and Kallus, 2020
+)
+ learns decisions directly from covariates. These methods require supervision on realized outcomes of the decision-relevant parameters, which, for interventional quantities like dose-response slopes, are never observed. RC-PTO instead places robustness in the optimization layer.
+
+Risk-averse and robust optimization.
+
+Robust optimization 
+(
+Ben-Tal et al., 2009
+; 
+Bertsimas and Sim, 2004
+)
+, CVaR optimization 
+(
+Rockafellar and Uryasev, 2000
+; 
+Rockafellar and Uryasev, 2002
+)
+ and distributionally robust optimization 
+(
+Mohajerin Esfahani and Kuhn, 2018
+; 
+Shapiro et al., 2009
+)
+ protect decisions against parameter uncertainty and the optimizer’s curse 
+(
+Smith and Winkler, 2006
+)
+. We specialize the scenario-based mean–CVaR program to causal uplift uncertainty and show which uncertainty structure (sampling vs. structural, independent vs. correlated) it needs to be useful.
+
+3 
+Problem Formulation
+
+Arms.
+
+Let 
+ be the set of benefits and 
+ a set of member segments (e.g., tenure or engagement tiers, or latent value-based segments learned from behavior 
+(
+Gopalakrishnan et al., 2025
+)
+). A decision 
+arm
+ is a pair 
+ with population share 
+. Segment-level arms allow the dose-response to vary with member type while keeping the program small; finer arms (micro-segments, surfaces) only enlarge 
+.
+
+Causal chain.
+
+For a member in arm 
+, the platform controls the weekly number of impressions 
+; impressions move the short-term usage rate 
+ (e.g., 7-day benefit usage), which in turn moves the long-term outcome 
+ (e.g., 90-day GMV). We write the chain as
+
+(1)
+
+where 
+ is the 
+exposure-response
+ curve and 
+ the 
+average dose-response function
+ (ADRF) of 
+Equation
+ 
+3
+. The exposure response is typically estimated from randomized exposure experiments or holdouts, which are inexpensive to run on short horizons; the ADRF must be learned from observational logs because long-horizon randomized experiments on every benefit are prohibitively slow.
+
+Assumption 1
+ 
+(Identification)
+.
+
+For each arm 
+, with covariates 
+: (i) 
+consistency
+, 
+; (ii) 
+weak unconfoundedness
+, 
+ for all 
+; (iii) 
+positivity
+, the conditional density 
+ is bounded away from zero on the decision range; (iv) 
+dose sufficiency
+, impressions affect 
+ only through 
+; and (v) 
+additivity
+, uplifts of different arms add up (no cross-benefit interference at the scale of the decision).
+
+Conditions (i)–(iii) are the standard ADRF identification conditions 
+(
+Hirano and Imbens, 2004
+; 
+Kennedy et al., 2017
+)
+; (iv) is the surrogacy/exclusion condition that licenses optimizing over the dose 
+(
+Prentice, 1989
+; 
+Athey et al., 2019
+)
+; (v) makes the portfolio objective separable. We discuss relaxations in 
+Section
+ 
+6
+.
+
+Objective.
+
+Let 
+ be the per-member cost of operating arm 
+ at dose 
+: impression opportunity cost 
+ plus the benefit’s usage subsidy 
+. The planner chooses a dose for each arm to maximize the long-term uplift relative to the current operating point 
+,
+
+(2)
+
+plus the operational constraints of 
+Section
+ 
+4.4
+. Problem 
+Equation
+ 
+2
+ is non-convex whenever some 
+ is not concave, and its coefficients are unknown. RC-PTO addresses both.
+
+4 
+Methodology
+
+We propose a 
+Robust Causal Predict-Then-Optimize (RC-PTO)
+ framework to link short-term behavioral metrics to long-term business metrics in e-commerce for cost-aware impression allocation. The framework combines continuous-treatment causal modeling with discretized, budget-constrained optimization, while explicitly accounting for uncertainty and tail risk. The RC-PTO pipeline (
+Figure
+ 
+1
+) consists of three stages: (i) estimate dose-response functions (DRFs) and their uncertainty from historical user-benefit interactions; (ii) discretize the feasible space of short-term metrics and formulate a linear optimization problem; and (iii) incorporate uncertainty and operational constraints via a Conditional Value-at-Risk (CVaR) robust optimization objective 
+(
+Rockafellar and Uryasev, 2002
+)
+.
+
+Stage 1: causal
+
+Stage 2–3: robust LP
+
+Deployment
+
+Observational logs
+
+Exposure tests
+
+Cross-fitted DR
+
+ADRF 
+
+Hierarchical scenarios
+
+Dose grid 
+
+uplift 
+, cost 
+
+Mean–CVaR LP
+
++ constraints
+
+Traffic-split
+
+allocation 
+
+AE serving score
+
+Figure 1: 
+The RC-PTO pipeline. Observational logs feed a doubly robust continuous-treatment estimator whose uncertainty is summarized by a hierarchical scenario set; exposure tests calibrate the impressions-to-usage curve that prices each dose level. A mean–CVaR linear program returns a traffic-split allocation, whose budget dual parameterizes the Arbitration Engine’s (AE) serving score.
+
+4.1 
+Stage 1: Causal Modeling
+
+For each benefit type 
+ (and, more generally, each arm 
+), let 
+ denote a short-term user engagement metric (e.g., 7-day usage rate), treated as a continuous “dose”, and let 
+ denote a long-term business metric such as gross merchandise value (GMV) or user retention. The causal relationship between 
+ and 
+ is characterized by the Average Dose Response Function (ADRF):
+
+(3)
+
+which represents the expected long-term outcome under a hypothetical intervention that sets the usage of benefit 
+ to 
+. The ADRF generalizes the concept of treatment effects to continuous intensities and can be estimated using causal inference methods such as generalized propensity scores (GPS) 
+(
+Hirano and Imbens, 2004
+; 
+Brown et al., 2021
+)
+, double machine learning (DML) 
+(
+Chernozhukov et al., 2018
+; 
+Colangelo and Lee, 2020
+)
+, or causal forests 
+(
+Wager and Athey, 2018
+)
+. These approaches balance observed confounders and estimate counterfactual outcomes throughout the treatment continuum.
+
+Doubly robust ADRF estimation.
+
+Under 
+Assumption
+ 
+1
+, 
+ with outcome regression 
+, and equivalently 
+ with the stabilized density ratio 
+. We combine both representations in an augmented estimator,
+
+(4)
+
+where 
+ is a spline regression of the cross-fitted residuals 
+ on 
+ with weights 
+, and the superscript 
+ denotes nuisance models fitted on the folds not containing 
+ 
+(
+Chernozhukov et al., 2018
+)
+. Because 
+ for any working model 
+ when 
+ is correct, the correction removes the bias of a misspecified outcome model; conversely, if 
+ is correct the correction has mean zero. Hence 
+Equation
+ 
+4
+ is consistent if 
+either
+ nuisance is correct 
+(
+Kennedy et al., 2017
+)
+. The density ratio is computed from a generalized propensity model on the logit of the usage rate, whose Jacobian cancels in the ratio. In practice we trim the ratio at its 99.9th percentile.
+
+Causal weights.
+
+At the baseline usage level 
+, we define causal weight as the local marginal effect of usage on the long-term metric:
+
+(5)
+
+which quantifies the incremental change in the expected long-term outcome per unit increase in short-term usage. The causal weight can be viewed as the slope of the ADRF at the current operating point, analogous to a local elasticity, and is the quantity an arbitration engine needs to convert predicted engagement into long-term value.
+
+Local linearization.
+
+Around 
+, the ADRF can be locally approximated by its first-order Taylor expansion 
+. Hence, the incremental uplift relative to the baseline is
+
+(6)
+
+which provides a linear causal approximation linking small changes in usage to expected changes in GMV. This linearization is attractive for ranking but, as 
+Proposition
+ 
+2
+ and 
+Section
+ 
+5.3
+ show, it is accurate only for 
+small
+ moves; for budget-scale reallocations it ignores saturation and fatigue and can be badly wrong. Stage 2 therefore keeps the full ADRF.
+
+Uncertainty quantification.
+
+We represent estimation uncertainty by 
+ Bayesian-bootstrap replicates 
+(
+Rubin, 1981
+)
+: for each replicate we draw weights 
+ and refit both the outcome regression and the residual correction of 
+Equation
+ 
+4
+ with weights 
+ (resp. 
+). The Bayesian bootstrap is cheap (weighted least squares per replicate), smooth (no duplicated observations), and, crucially for Stage 3, can be drawn 
+jointly
+ across arms that share members.
+
+4.2 
+Stage 2: Dose-Space Discretization and Linear Optimization
+
+Discretization.
+
+To handle nonlinear ADRFs and operational constraints in a tractable manner, we discretize each benefit’s feasible usage interval 
+ into 
+ dose levels 
+, with 
+ and 
+. At each grid point, we evaluate the estimated ADRF to obtain the predicted long-term outcome 
+ and define the incremental uplift as 
+. Let 
+ be the expected number of impressions required to reach usage 
+ (from the exposure-response curve of 
+Equation
+ 
+1
+), and let 
+ denote the unit cost per impression. The total cost of choosing level 
+ for benefit 
+ is then 
+, to which we add the usage subsidy 
+ when the benefit itself is costly. For segment-level arms, all quantities are multiplied by the population share 
+.
+
+Decision variables.
+
+For each benefit and dose level, define binary decision variables 
+ indicating whether usage level 
+ is selected for benefit 
+. The simplex constraint 
+ ensures that exactly one level is chosen per benefit. Relaxing to 
+ yields a continuous linear program (LP). We give the relaxation an operational meaning: 
+ is the 
+fraction of the arm’s members
+ randomly assigned to dose level 
+ (traffic splitting). Because the ADRF is a population average and assignment is random, the expected uplift and cost of a split policy are exactly linear in 
+, so the LP is not an approximation but the exact problem over randomized policies (
+Proposition
+ 
+1
+).
+
+Optimization objective.
+
+The baseline optimization problem maximizes total expected long-term uplift subject to a global cost budget:
+
+(7)
+
+Problem 
+Equation
+ 
+7
+ is the LP relaxation of a multiple-choice knapsack problem 
+(
+Sinha and Zoltners, 1979
+)
+. Since the grid includes 
+ with zero uplift and zero cost, “do nothing” is always feasible, and non-monotone ADRFs are handled naturally: a fatiguing benefit simply never selects the levels where 
+. Alternatively, a dual formulation minimizes total cost subject to achieving a target uplift 
+:
+
+(8)
+
+Both formulations are linear and can be efficiently solved using standard LP solvers. In practice, the cost-minimization formulation is particularly suitable when the business target is a fixed uplift (e.g., 12% GMV growth).
+
+4.3 
+Stage 3: Uncertainty-Aware and Robust Optimization
+
+Causal estimates 
+ and uplifts 
+ are subject to sampling variability and model uncertainty. Plugging point estimates into 
+Equation
+ 
+7
+ triggers the 
+optimizer’s curse
+ 
+(
+Smith and Winkler, 2006
+)
+: the optimizer preferentially selects arms whose uplift is overestimated, so the planned uplift is biased upward and the realized uplift has a heavy lower tail. To obtain allocations that are both reliable (meeting targets across most plausible worlds) and risk-averse (protecting against severe underperformance), we extend the LP with a CVaR-based robust objective.
+
+Hierarchical scenario representation.
+
+Let 
+ denote the uplift estimate for scenario 
+. We generate scenarios from two layers of uncertainty:
+
+(9)
+
+The sampling layer captures finite-sample error of 
+Equation
+ 
+4
+. The structural layer captures uncertainty that no amount of logged data removes: novelty effects that decay after launch, drift between the training window and deployment, and residual confounding. Because such shocks act on the 
+benefit
+, they are shared by all segments 
+; independently perturbing arms would let the optimizer “diversify away” a risk that is in fact common. The scale 
+ encodes prior knowledge, e.g., the historical dispersion between launch-period estimates and steady-state effects, and is larger for newly launched benefits. The uplift realized in scenario 
+ under decision 
+ is 
+. These scenario outcomes define an empirical distribution of possible GMV uplifts.
+
+CVaR-robust risk aversion.
+
+The Conditional Value-at-Risk (CVaR) at confidence level 
+ is the expected uplift in the worst 
+ fraction of scenarios:
+
+(10)
+
+Maximizing CVaR improves the average performance in adverse scenarios, thereby controlling tail risk. Following the Rockafellar–Uryasev formulation 
+(
+Rockafellar and Uryasev, 2000
+)
+, we linearize CVaR via auxiliary variables 
+:
+
+(11)
+
+Here, 
+ represents the value-at-risk (VaR) threshold and 
+ measures the shortfall of scenario 
+ below 
+.
+
+Composite objective: mean–CVaR trade-off.
+
+To balance expected performance and tail robustness, we combine the mean uplift and the CVaR objective:
+
+(12)
+
+The trade-off parameter 
+ controls the relative emphasis on robustness versus expected uplift. A higher 
+ increases aversion to low-performing scenarios, while 
+ reduces to the nominal expected-value LP. This composite formulation is an LP with 
+ variables, preserving convexity and tractability even with uncertainty.
+
+4.4 
+Operational Constraints
+
+Real-world deployment requires additional business constraints, which integrate naturally in the LP form without affecting its tractability:
+
+•
+
+Budget:
+ 
+.
+
+•
+
+Usage caps:
+ enforce 
+ for grid levels exceeding the operational maximum usage 
+, or bound cost per benefit.
+
+•
+
+Slot capacity:
+ each segment 
+ sees at most 
+ impressions per week across benefits, 
+.
+
+•
+
+Minimum exposure / exploration:
+ guarantee a minimal investment for strategic or newly launched benefits, 
+, or a minimal uplift, 
+.
+
+•
+
+Fairness / share caps:
+ limit any single arm’s impression share, 
+, which is linear because both sides are linear in 
+.
+
+•
+
+Multi-objective targeting:
+ optimize a weighted combination of GMV and retention uplift, 
+ with a conversion factor 
+ (e.g., value per retained member), or trace the Pareto frontier by varying 
+.
+
+4.5 
+Theoretical Properties
+
+We collect properties that make RC-PTO well suited for production. Proofs are in 
+Appendix
+ 
+A
+. Let 
+ be the number of coupling constraints (budget, capacity, exposure and share constraints) and write 
+ for the true and 
+ for the estimated objective.
+
+Proposition 1
+ 
+(Exact relaxation and sparsity)
+.
+
+Under random assignment within arms, the expected uplift and cost of any traffic-split policy equal the linear functions of 
+ in 
+Equation
+ 
+7
+, so the LP optimum is the optimal randomized policy. Moreover, a basic optimal solution of 
+Equation
+ 
+7
+ with 
+ coupling constraints splits traffic in at most 
+ arms; for the mean–CVaR program 
+Equation
+ 
+12
+, at most 
+ arms are split. In particular, with only a budget constraint at most one arm is split, between two adjacent vertices of its upper concave envelope.
+
+Proposition 2
+ 
+(From estimation error to decision regret)
+.
+
+Let 
+ and let 
+ maximize 
+ and 
+ maximize 
+ over the same feasible set. Then
+
+If 
+ uses the linearization 
+Equation
+ 
+6
+ with exact causal weights and 
+ on the dose range, then 
+, which does not vanish with more data.
+
+Proposition
+ 
+2
+ separates two error sources: 
+statistical
+ error, which shrinks with sample size and is what the robust layer protects against, and 
+approximation
+ error of the linearized objective, which grows quadratically with the size of the reallocation. It explains why ranking by causal weights is adequate for marginal tweaks but not for budget-scale moves.
+
+Proposition 3
+ 
+(Distributionally robust interpretation)
+.
+
+For the empirical scenario distribution, 
+ with 
+. Hence 
+Equation
+ 
+12
+ maximizes 
+: a blend of the nominal objective and the worst-case expected uplift over all reweightings of the plausible causal worlds whose likelihood ratio to 
+ is at most 
+. Furthermore, along the optimal path the planned mean 
+ is non-increasing and the planned CVaR is non-decreasing in 
+.
+
+Proposition 4
+ 
+(Causal return-on-spend threshold)
+.
+
+Consider 
+Equation
+ 
+7
+ with a single budget constraint and let 
+ be its optimal dual. Then an optimal allocation selects, for every arm, a level in 
+, and 
+ equals the marginal long-term uplift per dollar of budget. Arms are thus decoupled given one scalar, which can be estimated offline and enforced online by pacing.
+
+4.6 
+From Allocation to Serving: Integration in the Arbitration Engine
+
+RC-PTO operates at the arm level and on a planning cadence (e.g., weekly), while member-level decisions are made online by an 
+Arbitration Engine
+ (AE) that chooses which benefit to show to which member on each surface. The AE already maintains, for each member 
+ and eligible benefit 
+, a predicted click probability 
+ and a predicted conversion (usage) probability 
+. Training such models for campaigns requires knowing which purchases a campaign is responsible for; scalable labels can be built by attributing campaigns to product types with LLM-guided retrieval 
+(
+Che et al., 2026
+)
+. 
+Proposition
+ 
+4
+ suggests the serving score
+
+(13)
+
+where 
+ is the 
+robust marginal value
+ of one additional unit of usage in arm 
+, i.e., the slope of the segment of the (robust) upper concave envelope at the level chosen by RC-PTO, and 
+ the per-impression cost. Compared with the naive score 
+, 
+Equation
+ 
+13
+ weighs engagement by its causal long-term value; compared with using the local causal weight 
+ of 
+Equation
+ 
+5
+, it uses the marginal value 
+at the planned operating point
+, so that saturated or fatiguing benefits are automatically down-weighted once their planned quota is reached. Business priorities enter through RC-PTO’s constraints and objective weights, so they can change without retraining the engagement models. 
+Algorithm
+ 
+1
+ summarizes the end-to-end procedure.
+
+Algorithm 1
+ 
+ RC-PTO: offline planning and online arbitration
+
+1:
+
+              
+              
+            logs 
+, exposure curves 
+, costs, budget 
+, 
+, priors 
+
+2:
+
+for
+ each arm 
+ 
+do
+
+3:
+
+              
+              
+              fit cross-fitted outcome model 
+ and density ratio 
+; form 
+ by 
+Equation
+ 
+4
+
+4:
+
+              
+              
+              set grid 
+; compute 
+, 
+, 
+
+5:
+
+              
+              
+              draw 
+ Bayesian-bootstrap replicates 
+
+6:
+
+end
+ 
+for
+
+7:
+
+              
+              
+            draw benefit-level shocks 
+ and form scenarios by 
+Equation
+ 
+9
+
+8:
+
+              
+              
+            solve the mean–CVaR LP 
+Equation
+ 
+12
+ with operational constraints 
+ 
+, dual 
+
+9:
+
+              
+              
+            convert 
+ into per-arm traffic splits and impression quotas; compute 
+
+10:
+
+online:
+ for member 
+, show 
+ of 
+Equation
+ 
+13
+; pace 
+ to meet quotas
+
+5 
+Experiments
+
+Evaluating long-term allocation policies requires knowing the counterfactual long-term outcome of 
+every
+ candidate allocation, which no production log provides. We therefore build a semi-synthetic benchmark whose structure mirrors a membership-benefit portfolio and whose ground-truth ADRFs are known, and we use it to (i) compare RC-PTO against industrial and academic baselines and (ii) ablate each component. All code is in Python; LPs and MILPs are solved with HiGHS 
+(
+Huangfu and Hall, 2018
+)
+.
+
+5.1 
+Benchmark
+
+Arms.
+
+We consider 
+ benefits (free delivery, free shipping, back-in-stock alerts, cart reminders, fuel discounts, streaming, member deals, rewards cash) and 
+ segments (new, casual, regular, power members; population shares 20/35/30/15%), for 
+ arms. Two benefits (member deals, rewards cash) are 
+newly launched
+. Appendix 
+Table
+ 
+4
+ lists all parameters.
+
+Ground truth.
+
+The true ADRF of arm 
+ is saturating with optional fatigue, 
+, with 
+ ($ of 90-day GMV) decreasing from new to power members; the cart-reminder benefit is strongly fatiguing and harms GMV beyond its current dose. Impressions move usage along 
+; costs combine an impression opportunity cost with a benefit-specific usage subsidy.
+
+Observational logs.
+
+For each arm we draw 
+ members with five covariates 
+. Usage follows a logit-normal generalized propensity, 
+, so that engaged members use more. The outcome is 
+ with a non-linear, interacting baseline 
+ that is strongly correlated with usage; the per-member effect is heterogeneous but averages to 
+. Established benefits have 
+; new benefits have 
+.
+
+Deployment world.
+
+The realized uplift of an allocation is 
+, where 
+ is the true expected uplift of arm 
+ and 
+ is a benefit-level structural shock (novelty decay or transportability error) with 
+ for established and 
+ for new benefits. Shocks have mean zero, so a risk-neutral planner with perfect knowledge is still optimal in expectation. 
+Section
+ 
+5.3
+ also reports a 
+sampling-only
+ world with 
+.
+
+Protocol.
+
+We draw 40 independent log datasets; for each we fit all estimators, plan all policies at budget 
+ maximum spend with slot capacity of 6 impressions per member-week, and evaluate each policy against 200 deployment shocks. Unless stated otherwise RC-PTO uses 
+, 
+, 
+, 
+ and the structural prior equal to the true 
+ (misspecification is ablated). Uplift is reported in $ of 90-day GMV per member per quarter (equivalently $M per million members).
+
+Baselines.
+
+Engagement-max
+ maximizes the population-weighted increase in the short-term metric, the status quo of optimizing a proxy. 
+Correlational PTO
+ regresses 
+ on usage without adjustment, i.e., uses the short-term metric as a predictive feature. 
+GPS PTO
+ and 
+G-comp PTO
+ plug the inverse-density-weighted 
+(
+Robins et al., 2000
+)
+ and outcome-regression ADRFs into the nominal LP. 
+Causal-linear
+ ranks with doubly robust causal weights and the linearization 
+Equation
+ 
+6
+. 
+Causal PTO
+ is RC-PTO with 
+ (doubly robust ADRF, nominal LP). 
+LCB-PTO
+ replaces each 
+ by its scenario mean minus 
+ standard deviations, a per-cell pessimistic plug-in. 
+RC-PTO (G-comp)
+ applies the robust layer on top of G-computation. 
+Oracle
+ solves the nominal LP with the true ADRFs.
+
+Metrics.
+
+Expected realized uplift (mean over datasets and shocks) and its percentage of the oracle; CVaR
+0.1
+ and CVaR
+0.05
+ of the realized uplift (mean of the worst 10% / 5% of dataset–shock outcomes); and the shortfall probability, 
+.
+
+5.2 
+Main Results
+
+Table 1: 
+Main results at 
+ (40 datasets 
+ 200 deployment shocks). Uplift in $ of 90-day GMV per member per quarter. Best non-oracle value in bold.
+
+Method
+
+Mean 
+
+% oracle 
+
+CVaR
+0.1
+ 
+
+CVaR
+0.05
+ 
+
+Shortfall (%) 
+
+Spend
+
+Proxy / correlational
+
+Engagement-max
+
+9.85
+
+54.2
+
+5.17
+
+4.37
+
+38.74
+
+15.15
+
+Correlational PTO
+
+10.90
+
+60.0
+
+6.88
+
+6.15
+
+22.00
+
+15.15
+
+Causal, nominal
+
+GPS PTO
+
+14.86
+
+81.8
+
+10.96
+
+10.24
+
+0.57
+
+15.15
+
+G-comp PTO
+
+14.83
+
+81.6
+
+10.82
+
+10.10
+
+0.54
+
+15.15
+
+Causal-linear
+
+11.16
+
+61.4
+
+7.54
+
+6.73
+
+13.43
+
+15.15
+
+Causal PTO (
+)
+
+15.17
+
+83.5
+
+10.97
+
+10.25
+
+0.56
+
+15.15
+
+Causal, risk-aware
+
+LCB-PTO
+
+10.50
+
+57.8
+
+7.74
+
+7.40
+
+18.77
+
+11.08
+
+RC-PTO (G-comp)
+
+14.95
+
+82.3
+
+11.42
+
+10.76
+
+0.12
+
+15.15
+
+RC-PTO
+ (ours)
+
+15.20
+
+83.6
+
+11.41
+
+10.76
+
+0.20
+
+15.15
+
+Oracle
+
+18.19
+
+100.0
+
+14.18
+
+13.51
+
+0.00
+
+15.15
+
+Table
+ 
+1
+ summarizes the comparison and 
+Figure
+ 
+4
+ shows the full distributions.
+
+Causality is the first-order effect.
+
+Optimizing the short-term proxy captures only 54% of the achievable long-term uplift: it saturates cheap, highly “engaging” benefits such as cart reminders, which in truth erode GMV (
+Figure
+ 
+5
+). Correlational PTO is barely better (60%) because confounding inflates the estimated uplift curves by an order of magnitude (
+Figure
+ 
+2
+), so the ranking reflects who uses benefits rather than what benefits do. Any adjusted ADRF closes most of the gap (82–84%); Causal PTO raises the expected uplift by 54% over engagement maximization and by 39% over correlational PTO.
+
+The full dose-response matters.
+
+Causal-linear uses the 
+same
+ doubly robust estimates as Causal PTO but only their slope at the baseline; it recovers just 61% of the oracle. The linearization over-invests in benefits with steep initial slopes that saturate quickly and cannot express fatigue, illustrating the approximation term of 
+Proposition
+ 
+2
+.
+
+Robustness improves the tail at no cost in mean.
+
+At 
+, RC-PTO matches the expected uplift of Causal PTO (15.20 vs. 15.17) while improving CVaR
+0.1
+ by 4.0% and CVaR
+0.05
+ by 5.0%, and cutting the shortfall probability from 0.56% to 0.20% (
+). The robust layer is complementary to the estimator: applied to G-computation it gives the same tail gain. In contrast, the per-cell pessimistic plug-in LCB-PTO is over-conservative: penalizing each cell independently ignores diversification across arms, so it leaves 27% of the budget unspent and loses 31% of the expected uplift.
+
+The optimizer’s curse is real.
+
+On the scenario set, Causal PTO 
+plans
+ an uplift of 33.4 but realizes 15.2; the planned-minus-realized gap measured against the doubly robust point estimate is 18.5, versus 17.8 for RC-PTO (
+) and 14.5 at 
+. The robust layer therefore also makes promises to the business more honest.
+
+Figure 2: 
+Estimated vs. true ADRFs for three arms of one dataset, centered at the baseline usage 
+ (vertical line); the shaded region is the decision range. Correlational estimates are dominated by confounding. G-computation with a linear working model is biased upward on established benefits. The doubly robust estimate tracks the truth, and its Bayesian-bootstrap band widens appropriately for the newly launched benefit (c).
+
+Figure 3: 
+Distribution of realized uplift across datasets and deployment shocks as % of the oracle’s expected uplift (boxes: quartiles; whiskers: 5th–95th percentiles).
+
+Figure 4: 
+Wall-clock LP solve time vs. number of decision variables (
+) for the nominal and mean–CVaR programs.
+
+Figure 5: 
+Average selected dose per arm (0 = keep baseline, 1 = maximum dose) over 40 datasets. Engagement-max pushes the fatiguing cart reminder and cheap alerts to the maximum; Causal PTO and RC-PTO follow the oracle’s pattern of investing in new and casual members. RC-PTO invests slightly less aggressively in the uncertain new benefits (member deals, rewards cash).
+
+5.3 
+Ablation Studies
+
+Budget regimes.
+
+Figure
+ 
+6
+ sweeps the budget from 10% to 80% of the maximum spend. The causal methods dominate the proxy and correlational baselines at every budget. The value of robustness is largest when budgets are tight: at 
+, RC-PTO improves the mean by 7.5% and CVaR
+0.1
+ by 34% over Causal PTO, and at 
+ by 5.1% and 17%, because a scarce budget concentrated in one overestimated arm is costly. When budgets are loose (
+) every high-value arm is funded anyway, the tail no longer depends on the choice, and robustness costs 1.5–2.3% of the mean with an essentially unchanged CVaR. The per-cell pessimistic LCB-PTO is the most protective policy at the tightest budgets (at 
+ it attains the best mean and CVaR, and at 
+ the best CVaR), but it plateaus at 10.5 for larger budgets because its pessimism refuses to spend; RC-PTO is the only policy that is competitive across the whole range.
+
+Figure 6: 
+Realized uplift (a) and its CVaR
+0.1
+ (b) as a function of the budget.
+
+Risk weight 
+ and tail level 
+.
+
+Figure
+ 
+7
+(a) shows the in-sample mean–CVaR frontier traced by 
+, which is monotone as predicted by 
+Proposition
+ 
+3
+. Out of sample (
+Figure
+ 
+7
+(b)), increasing 
+ from 0 to 1 raises the realized CVaR
+0.1
+ from 10.97 to 11.95 (+8.9%) at a cost of 1.8% of the mean; 
+ is a free lunch (no mean loss). For the tail level, smaller 
+ is more protective: CVaR
+0.1
+ is 11.53, 11.41, 11.34, 11.27 and 11.16 for 
+, with the mean flat between 15.12 and 15.22.
+
+Figure 7: 
+Effect of the risk weight 
+. (a) Planned mean and CVaR on the scenario set. (b) Realized mean and CVaR
+0.1
+ in deployment.
+
+Scenario generation.
+
+Table
+ 
+2
+ isolates the structure of the scenario set. With bootstrap-only scenarios, RC-PTO already improves CVaR
+0.1
+ to 11.35 (vs. 10.97). Adding structural shocks helps only if they are 
+correlated within a benefit
+: independent per-arm shocks are largely diversified away by the optimizer. A misspecified prior degrades gracefully; underestimating 
+ by half still beats the nominal plan, and overestimating it by 
+ is 
+more
+ protective (CVaR
+0.1
+ 11.79) without losing mean uplift, suggesting erring on the side of larger structural uncertainty for new launches. In a sampling-only world (
+), RC-PTO and Causal PTO are statistically indistinguishable (mean 15.11 vs. 15.15, CVaR
+0.1
+ 13.39 vs. 13.28): with independent errors across many arms, the portfolio diversifies estimation noise, and the robust layer correctly costs almost nothing.
+
+Table 2: 
+Scenario-generator ablation for RC-PTO (
+). True deployment world has benefit-correlated shocks.
+
+Scenario generator
+
+Mean
+
+CVaR
+0.1
+
+CVaR
+0.05
+
+Shortfall (%)
+
+Split arms
+
+Nominal plan (Causal PTO)
+
+15.17
+
+10.97
+
+10.25
+
+0.56
+
+1.2
+
+Bootstrap only
+
+15.12
+
+11.35
+
+10.69
+
+0.24
+
+3.9
+
++ structural, independent per arm
+
+15.14
+
+11.38
+
+10.72
+
+0.19
+
+4.3
+
++ structural, benefit-correlated (default)
+
+15.20
+
+11.41
+
+10.76
+
+0.20
+
+3.6
+
+Prior misspecified (
+)
+
+15.14
+
+11.32
+
+10.66
+
+0.19
+
+3.9
+
+Prior misspecified (
+)
+
+15.19
+
+11.79
+
+11.23
+
+0.05
+
+4.0
+
+Causal estimator.
+
+The relative RMSE of the estimated uplift curves is 5.23 for the unadjusted regression, 1.08 for GPS weighting, 0.85 for G-computation and 1.24 for the doubly robust estimator. The aggregate is dominated by the four small-sample new-benefit arms, where inverse-density weights inflate the doubly robust variance (relative RMSE 2.10 vs. 1.35 for G-computation); on established benefits all three adjusted estimators are within 0.47–0.53. Yet the doubly robust plan yields the highest expected uplift (
+Table
+ 
+1
+): G-computation’s error is a 
+systematic
+ upward bias on established benefits (
+Figure
+ 
+2
+), which consistently misranks arms, whereas the doubly robust error is mostly variance on small arms, which the robust layer then discounts. Estimation accuracy and decision quality are therefore not interchangeable, echoing the motivation of decision-focused learning.
+
+Dose-grid resolution and scenario count.
+
+Figure
+ 
+8
+(a) varies the number of dose levels. A binary on/off decision (
+) attains only 12.7; three levels already recover 14.9, and the gains saturate around 
+–
+ (15.1–15.2), well above Causal-linear (11.2) at every resolution. 
+Figure
+ 
+8
+(b) varies the number of bootstrap scenarios: 
+ captures most of the benefit (CVaR
+0.1
+ 11.27 vs. 11.41 at 
+), whereas 
+ overfits the scenario set and loses 2% of the mean. Solve time stays below 25 ms per instance for all 
+.
+
+Figure 8: 
+(a) Realized uplift vs. dose levels per arm 
+; the dashed line is Causal-linear. (b) Realized mean and CVaR
+0.1
+ vs. number of scenarios 
+.
+
+Data scarcity.
+
+Figure
+ 
+9
+ rescales all training samples by 
+ to 
+ (20 datasets each). All causal plans improve with data, from 72% to 85% of the oracle for Causal PTO. RC-PTO’s tail advantage over Causal PTO is stable across sample sizes, +2.7 to +3.0 points of CVaR
+0.1
+ (as % of the oracle), and its mean advantage is largest when data are scarce (+1.2 points at 
+) and vanishes when data are plentiful (
+ points at 
+), where the nominal estimates are already accurate. G-computation is competitive at the extremes, its low variance helping at 
+, which again shows that the robust layer, not a particular estimator, carries the tail protection. LCB-PTO is far behind at every size.
+
+Figure 9: 
+Effect of training-sample size on (a) expected realized uplift and (b) its CVaR
+0.1
+, both as % of the oracle.
+
+Operational constraints.
+
+Table
+ 
+3
+ adds constraints one at a time. Slot capacity and a 20% share cap are not binding at the operating point and cost nothing. A minimum-exposure guarantee for the two new benefits (half of their maximum impressions) costs 3.5% of the expected uplift for Causal PTO and 3.2% for RC-PTO; this is the explicit “price of exploration” the business pays to learn about new launches, and the LP quantifies it before deployment. RC-PTO retains its tail advantage under every constraint set.
+
+Table 3: 
+Price of operational constraints (mean / CVaR
+0.1
+ of realized uplift).
+
+Constraint set
+
+Causal PTO
+
+RC-PTO
+
+Budget only
+
+15.17 / 10.96
+
+15.22 / 11.43
+
++ slot capacity (6 imp./member-week)
+
+15.17 / 10.97
+
+15.20 / 11.41
+
++ minimum exposure for new benefits
+
+14.64 / 9.89
+
+14.71 / 10.28
+
++ share cap (
+)
+
+15.17 / 10.97
+
+15.21 / 11.42
+
+All constraints
+
+14.64 / 9.89
+
+14.71 / 10.28
+
+Integrality and the budget dual.
+
+Over 30 instances the nominal LP splits traffic in 1.2 arms on average (maximum 2, within the bound 
+ of 
+Proposition
+ 
+1
+) and the mean–CVaR LP in 3.7 arms (maximum 7). Forcing a single dose per arm with a MILP changes the objective by only 0.05% (nominal) and 0.34% (mean–CVaR), and the realized uplift by less than 0.3%, so either the randomized or the rounded policy can be deployed. The budget dual is 
+: at the margin, one more dollar of spend buys $0.89 of long-term GMV, an actionable signal for budget negotiations and the pacing threshold of 
+Equation
+ 
+13
+.
+
+Scalability.
+
+Figure
+ 
+4
+ shows that the nominal LP with 22,528 variables (2,048 arms) solves in 0.27 s and the mean–CVaR LP with 
+ in 3.9 s on a 2-core machine, so segment-level planning for thousands of arms fits comfortably in a daily or weekly cadence. At 8,192 arms (90,112 variables) the nominal LP takes 3.9 s and the mean–CVaR LP 16–60 s for 
+–
+; beyond this size, the per-arm decoupling of 
+Proposition
+ 
+4
+ allows a dual-decomposition solver.
+
+6 
+Discussion and Limitations
+
+When does robustness pay off?
+
+Our ablations give a nuanced answer. When estimation errors are independent across many arms, the portfolio diversifies them and the nominal plan is near-optimal; RC-PTO then costs almost nothing. Robustness pays off when uncertainty is 
+shared
+ (benefit-level novelty or drift), when budgets are tight enough that a single misjudged arm matters, and for portfolios with newly launched benefits. Because the robust layer never reduced the mean by more than 2.3% in our experiments, a moderate 
+ is a sensible default.
+
+Identification.
+
+Unconfoundedness of usage given covariates is untestable; in production we recommend (i) rich pre-period covariates (past spend, tenure, channel), (ii) sensitivity analysis, and (iii) calibrating ADRF slopes against randomized exposure tests, which identify 
+ directly at a few points. Dose sufficiency fails if impressions themselves have a direct effect (e.g., brand awareness); the chain 
+Equation
+ 
+1
+ can then be augmented with a direct path estimated from exposure tests. Additivity across benefits can be relaxed by defining arms as 
+bundles
+ of benefits, at the cost of a larger 
+.
+
+Scope of the evaluation.
+
+Our results are semi-synthetic by necessity, because no log reveals the long-term counterfactual of every allocation. The benchmark is designed to reflect qualitative facts of membership portfolios (saturation, fatigue, confounding by engagement, scarce data on new launches), but absolute numbers should not be read as production estimates. Online validation via holdout-based A/B tests that compare AE serving with and without the RC-PTO score is the natural next step.
+
+Extensions.
+
+The scenario LP can be replaced by Wasserstein DRO 
+(
+Mohajerin Esfahani and Kuhn, 2018
+)
+ when scenario counts are small; dose levels can be made member-specific by combining 
+Equation
+ 
+13
+ with conditional dose-response models; and decision-focused fine-tuning of the ADRF estimator 
+(
+Elmachtoub and Grigas, 2022
+; 
+Mandi et al., 2024
+)
+ could be performed with doubly robust pseudo-outcomes as surrogate labels.
+
+7 
+Conclusion
+
+The RC-PTO framework unifies causal estimation, budgeted optimization, and robust risk management:
+(i) causal weights and full dose-response functions encode the sensitivities between short-term usage and long-term outcomes, estimated with doubly robust continuous-treatment methods on an explicit impressions–usage–value chain;
+(ii) dose-space discretization converts nonlinear, possibly non-monotone causal effects into a linear allocation problem that is exact for randomized traffic splitting; and
+(iii) CVaR-based optimization over hierarchical, correlation-preserving scenarios yields allocations that are both cost-efficient and resilient to model uncertainty, with a dual that plugs directly into an online arbitration engine.
+Semi-synthetic experiments show that causal modeling is the dominant source of value (+54% over engagement maximization), that the full dose-response is needed beyond local causal weights, and that the robust layer improves the lower tail without sacrificing expected uplift, most strongly under tight budgets and uncertain new launches. This pipeline supports interpretable, scalable, and risk-aware decision-making for e-commerce impression allocation.
+
+References
+
+Agrawal 
+et al.
+ (2014)
+
+S. Agrawal, Z. Wang, and Y. Ye
+
+A dynamic near-optimal algorithm for online linear programming
+.
+
+Operations Research
+ 
+62
+ (
+4
+), 
+pp. 876–890
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Ai 
+et al.
+ (2022)
+
+M. Ai, B. Li, H. Gong, Q. Yu, S. Xue, Y. Zhang, Y. Zhang, and P. Jiang
+
+LBCF: a large-scale budget-constrained causal forest algorithm
+.
+
+In 
+Proceedings of the ACM Web Conference 2022
+,
+
+pp. 2310–2319
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Athey 
+et al.
+ (2019)
+
+S. Athey, R. Chetty, G. W. Imbens, and H. Kang
+
+The surrogate index: combining short-term proxies to estimate long-term treatment effects more rapidly and precisely
+.
+
+Technical report
+
+Technical Report 
+26463
+,  
+National Bureau of Economic Research
+.
+
+Cited by: 
+§2
+,
+
+§3
+.
+
+Ben-Tal 
+et al.
+ (2009)
+
+A. Ben-Tal, L. El Ghaoui, and A. Nemirovski
+
+Robust optimization
+.
+
+ 
+Princeton University Press
+.
+
+Cited by: 
+§2
+.
+
+Bertsimas and Kallus (2020)
+
+D. Bertsimas and N. Kallus
+
+From predictive to prescriptive analytics
+.
+
+Management Science
+ 
+66
+ (
+3
+), 
+pp. 1025–1044
+.
+
+Cited by: 
+§2
+.
+
+Bertsimas and Sim (2004)
+
+D. Bertsimas and M. Sim
+
+The price of robustness
+.
+
+Operations Research
+ 
+52
+ (
+1
+), 
+pp. 35–53
+.
+
+Cited by: 
+§2
+.
+
+Brown 
+et al.
+ (2021)
+
+D. W. Brown, T. J. Greene, M. D. Swartz, A. V. Wilkinson, and S. M. DeSantis
+
+Propensity score stratification methods for continuous treatments
+.
+
+Statistics in Medicine
+ 
+40
+ (
+5
+), 
+pp. 1189–1203
+.
+
+Cited by: 
+§2
+,
+
+§4.1
+.
+
+Che 
+et al.
+ (2026)
+
+Y. Che, M. R. Mane, K. Gopalakrishnan, P. Kaghazgaran, M. M. K. Dandu, A. Venkatachalapathy, S. Subramaniam, Y. Arora, E. Korpeoglu, S. Kumar, and K. Achan
+
+Campaign-2-PT-RAG: LLM-guided semantic product type attribution for scalable campaign ranking
+.
+
+In 
+Companion Proceedings of the ACM Web Conference 2026 (WWW Companion ’26)
+,
+
+Dubai, United Arab Emirates
+.
+
+External Links: 
+ISBN 979-8-4007-2308-7
+,
+
+Document
+
+Cited by: 
+§2
+,
+
+§4.6
+.
+
+Chernozhukov 
+et al.
+ (2018)
+
+V. Chernozhukov, D. Chetverikov, M. Demirer, E. Duflo, C. Hansen, W. Newey, and J. Robins
+
+Double/debiased machine learning for treatment and structural parameters
+.
+
+The Econometrics Journal
+ 
+21
+ (
+1
+), 
+pp. C1–C68
+.
+
+Cited by: 
+§2
+,
+
+§4.1
+,
+
+§4.1
+.
+
+Colangelo and Lee (2020)
+
+K. Colangelo and Y. Lee
+
+Double debiased machine learning nonparametric inference with continuous treatments
+.
+
+arXiv preprint arXiv:2004.03036
+.
+
+Cited by: 
+§2
+,
+
+§4.1
+.
+
+De Vos 
+et al.
+ (2025)
+
+S. De Vos, C. Bockel-Rickermann, S. Lessmann, and W. Verbeke
+
+Uplift modeling with continuous treatments: a predict-then-optimize approach
+.
+
+arXiv preprint arXiv:2412.09232
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Donti 
+et al.
+ (2017)
+
+P. L. Donti, B. Amos, and J. Z. Kolter
+
+Task-based end-to-end model learning in stochastic optimization
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+30
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Elmachtoub and Grigas (2022)
+
+A. N. Elmachtoub and P. Grigas
+
+Smart “predict, then optimize”
+.
+
+Management Science
+ 
+68
+ (
+1
+), 
+pp. 9–26
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§6
+.
+
+Goldenberg 
+et al.
+ (2020)
+
+D. Goldenberg, J. Albert, L. Bernardi, and P. Estevez
+
+Free lunch! retrospective uplift modeling for dynamic promotions recommendation within ROI constraints
+.
+
+In 
+Proceedings of the 14th ACM Conference on Recommender Systems
+,
+
+pp. 486–491
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Gopalakrishnan 
+et al.
+ (2025)
+
+K. Gopalakrishnan, T. Dong, C. Ho, Y. Arora, T. Biswas, J. Cho, S. Kumar, and K. Achan
+
+Latent customer segmentation and value-based recommendation leveraging a two-stage model with missing labels
+.
+
+In 
+Companion Proceedings of the ACM on Web Conference 2025 (WWW Companion ’25)
+,
+
+Sydney, NSW, Australia
+, 
+pp. 221–227
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2
+,
+
+§3
+.
+
+Hirano and Imbens (2004)
+
+K. Hirano and G. W. Imbens
+
+The propensity score with continuous treatments
+.
+
+In 
+Applied Bayesian Modeling and Causal Inference from Incomplete-Data Perspectives
+,  
+A. Gelman and X. Meng (Eds.)
+,
+
+pp. 73–84
+.
+
+Cited by: 
+§2
+,
+
+§3
+,
+
+§4.1
+.
+
+Huang and Gupta (2024)
+
+M. Huang and V. Gupta
+
+Decision-focused learning with directional gradients
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+37
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Huangfu and Hall (2018)
+
+Q. Huangfu and J. A. J. Hall
+
+Parallelizing the dual revised simplex method
+.
+
+Mathematical Programming Computation
+ 
+10
+ (
+1
+), 
+pp. 119–142
+.
+
+Cited by: 
+§5
+.
+
+Kennedy 
+et al.
+ (2017)
+
+E. H. Kennedy, Z. Ma, M. D. McHugh, and D. S. Small
+
+Non-parametric methods for doubly robust estimation of continuous treatment effects
+.
+
+Journal of the Royal Statistical Society: Series B (Statistical Methodology)
+ 
+79
+ (
+4
+), 
+pp. 1229–1245
+.
+
+Cited by: 
+item 1
+,
+
+§2
+,
+
+§3
+,
+
+§4.1
+.
+
+Künzel 
+et al.
+ (2019)
+
+S. R. Künzel, J. S. Sekhon, P. J. Bickel, and B. Yu
+
+Metalearners for estimating heterogeneous treatment effects using machine learning
+.
+
+Proceedings of the National Academy of Sciences
+ 
+116
+ (
+10
+), 
+pp. 4156–4165
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Mandi 
+et al.
+ (2024)
+
+J. Mandi, J. Kotary, S. Berden, M. Mulamba, V. Bucarey, T. Guns, and F. Fioretto
+
+Decision-focused learning: foundations, state of the art, benchmark and future opportunities
+.
+
+Journal of Artificial Intelligence Research
+ 
+80
+, 
+pp. 1623–1701
+.
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+Mandi 
+et al.
+ (2020)
+
+J. Mandi, P. J. Stuckey, and T. Guns
+
+Smart predict-and-optimize for hard combinatorial optimization problems
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+
+Vol. 
+34
+, 
+pp. 1603–1610
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Mehta (2013)
+
+A. Mehta
+
+Online matching and ad allocation
+.
+
+Foundations and Trends in Theoretical Computer Science
+ 
+8
+ (
+4
+), 
+pp. 265–368
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Mohajerin Esfahani and Kuhn (2018)
+
+P. Mohajerin Esfahani and D. Kuhn
+
+Data-driven distributionally robust optimization using the Wasserstein metric: performance guarantees and tractable reformulations
+.
+
+Mathematical Programming
+ 
+171
+ (
+1
+), 
+pp. 115–166
+.
+
+Cited by: 
+§2
+,
+
+§6
+.
+
+Prentice (1989)
+
+R. L. Prentice
+
+Surrogate endpoints in clinical trials: definition and operational criteria
+.
+
+Statistics in Medicine
+ 
+8
+ (
+4
+), 
+pp. 431–440
+.
+
+Cited by: 
+§2
+,
+
+§3
+.
+
+Radcliffe (2007)
+
+N. J. Radcliffe
+
+Using control groups to target on predicted lift: building and assessing uplift models
+.
+
+Direct Marketing Analytics Journal
+ 
+1
+, 
+pp. 14–21
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Robins 
+et al.
+ (2000)
+
+J. M. Robins, M. Á. Hernán, and B. Brumback
+
+Marginal structural models and causal inference in epidemiology
+.
+
+Epidemiology
+ 
+11
+ (
+5
+), 
+pp. 550–560
+.
+
+Cited by: 
+§2
+,
+
+§5.1
+.
+
+Rockafellar and Uryasev (2000)
+
+R. T. Rockafellar and S. Uryasev
+
+Optimization of conditional value-at-risk
+.
+
+Journal of Risk
+ 
+2
+ (
+3
+), 
+pp. 21–41
+.
+
+Cited by: 
+item 3
+,
+
+§2
+,
+
+§4.3
+.
+
+Rockafellar and Uryasev (2002)
+
+R. T. Rockafellar and S. Uryasev
+
+Conditional value-at-risk for general loss distributions
+.
+
+Journal of Banking & Finance
+ 
+26
+ (
+7
+), 
+pp. 1443–1471
+.
+
+Cited by: 
+Appendix A
+,
+
+item 3
+,
+
+§2
+,
+
+§4
+.
+
+Rubin (1981)
+
+D. B. Rubin
+
+The Bayesian bootstrap
+.
+
+The Annals of Statistics
+ 
+9
+ (
+1
+), 
+pp. 130–134
+.
+
+Cited by: 
+§2
+,
+
+§4.1
+.
+
+Schutte 
+et al.
+ (2024)
+
+N. Schutte, K. Postek, and N. Yorke-Smith
+
+Robust losses for decision-focused learning
+.
+
+In 
+Proceedings of the Thirty-Third International Joint Conference on Artificial Intelligence (IJCAI)
+,
+
+pp. 4868–4875
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Shah 
+et al.
+ (2022)
+
+S. Shah, K. Wang, B. Wilder, A. Perrault, and M. Tambe
+
+Decision-focused learning without decision-making: learning locally optimized decision losses
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+35
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Shapiro 
+et al.
+ (2009)
+
+A. Shapiro, D. Dentcheva, and A. Ruszczyński
+
+Lectures on stochastic programming: modeling and theory
+.
+
+ 
+SIAM
+.
+
+Cited by: 
+Appendix A
+,
+
+§2
+.
+
+Sinha and Zoltners (1979)
+
+P. Sinha and A. A. Zoltners
+
+The multiple-choice knapsack problem
+.
+
+Operations Research
+ 
+27
+ (
+3
+), 
+pp. 503–515
+.
+
+Cited by: 
+Appendix A
+,
+
+item 2
+,
+
+§4.2
+.
+
+Smith and Winkler (2006)
+
+J. E. Smith and R. L. Winkler
+
+The optimizer’s curse: skepticism and postdecision surprise in decision analysis
+.
+
+Management Science
+ 
+52
+ (
+3
+), 
+pp. 311–322
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§4.3
+.
+
+TODO Last and Last (2027)
+
+F. TODO Last and F. Last
+
+Learning when not to nudge: transformer-based fatigue–recovery modeling for cross-channel messaging cadence in e-commerce
+.
+
+In 
+Companion of the Twentieth ACM International Conference on Web Search and Data Mining (WSDM Companion ’27)
+,
+
+Hong Kong, China
+.
+
+Note: 
+To appear
+
+External Links: 
+ISBN 979-8-4007-3118-1
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Wager and Athey (2018)
+
+S. Wager and S. Athey
+
+Estimation and inference of heterogeneous treatment effects using random forests
+.
+
+Journal of the American Statistical Association
+ 
+113
+ (
+523
+), 
+pp. 1228–1242
+.
+
+Cited by: 
+§2
+,
+
+§4.1
+.
+
+Wang 
+et al.
+ (2022)
+
+Y. Wang, M. Sharma, C. Xu, S. Badam, Q. Sun, L. Richardson, L. Chung, E. H. Chi, and M. Chen
+
+Surrogate for long-term user experience in recommender systems
+.
+
+In 
+Proceedings of the 28th ACM SIGKDD Conference on Knowledge Discovery and Data Mining
+,
+
+pp. 4100–4109
+.
+
+Cited by: 
+§2
+.
+
+Zhang 
+et al.
+ (2014)
+
+W. Zhang, S. Yuan, and J. Wang
+
+Optimal real-time bidding for display advertising
+.
+
+In 
+Proceedings of the 20th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining
+,
+
+pp. 1077–1086
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Zhao 
+et al.
+ (2019)
+
+K. Zhao, J. Hua, L. Yan, Q. Zhang, H. Xu, and C. Yang
+
+A unified framework for marketing budget allocation
+.
+
+In 
+Proceedings of the 25th ACM SIGKDD International Conference on Knowledge Discovery & Data Mining
+,
+
+pp. 1820–1830
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Appendix A 
+Proofs
+
+Proof of 
+Proposition
+ 
+1
+.
+
+Exactness.
+ Let members of arm 
+ be assigned independently to level 
+ with probability 
+. By the law of total expectation and random assignment, the expected outcome of the arm is 
+, and the same argument applies to expected cost and impressions. Hence every randomized policy has the linear objective and constraints of the LP, and every feasible LP point is implementable; the LP optimum is the optimal randomized policy.
+
+Sparsity.
+ The LP 
+Equation
+ 
+7
+ with 
+ coupling inequality constraints has 
+ simplex equalities. Adding slacks, a basic feasible solution has at most 
+ positive basic variables. Every arm needs at least one positive 
+; hence at most 
+ arms can have two or more positive entries. For 
+Equation
+ 
+12
+, the 
+ scenario constraints add 
+ rows and the variables 
+, giving at most 
+ positive basic variables and hence at most 
+ split arms. With a single budget constraint, the LP over arm 
+’s simplex only uses points on the upper concave envelope of 
+ (any interior combination is dominated), and the unique split arm mixes two adjacent envelope vertices 
+[
+Sinha and Zoltners, 1979
+]
+.  
+
+Proof of 
+Proposition
+ 
+2
+.
+
+For any 
+ in the feasible set, 
+ and 
+, so 
+. Then
+
+, since 
+ maximizes 
+. For the linearization, Taylor’s theorem with Lagrange remainder gives 
+.  
+
+Proof of 
+Proposition
+ 
+3
+.
+
+For a discrete uniform distribution over 
+ outcomes, the Rockafellar–Uryasev representation 
+ is the LP dual of 
+ 
+[
+Rockafellar and Uryasev, 2002
+, 
+Shapiro et al., 2009
+]
+; strong duality holds because both problems are feasible and bounded. Substituting gives the stated max–min form. For monotonicity, let 
+ with optimal solutions 
+ and write 
+, 
+. Optimality gives 
+ and 
+. Adding the two inequalities yields 
+, and rearranging each inequality separately gives 
+ and 
+.  
+
+Proof of 
+Proposition
+ 
+4
+.
+
+Dualizing only the budget constraint with multiplier 
+, the Lagrangian 
+ separates across arms and is maximized over each simplex by any 
+. Since the LP is feasible and bounded, strong duality holds; at 
+, complementary slackness implies that an optimal primal solution is supported on these maximizers, and by the envelope theorem 
+ wherever the optimal value is differentiable in 
+.  
+
+Appendix B 
+Benchmark Details
+
+Table 4: 
+Benefit parameters. 
+: saturation level of 90-day GMV uplift ($, before segment multiplier); 
+: curvature; 
+: fatigue; 
+: impressions per member-week to reach 63% of the usage headroom; usage subsidy in $ per unit of usage rate; 
+: logged members per arm before the segment multiplier.
+
+Benefit
+
+Subsidy
+
+New
+
+Free delivery
+
+34
+
+4.0
+
+10
+
+2.0
+
+30
+
+40,000
+
+Free shipping
+
+26
+
+5.0
+
+6
+
+1.6
+
+24
+
+40,000
+
+Back-in-stock alert
+
+12
+
+7.0
+
+2
+
+0.8
+
+0
+
+30,000
+
+Cart reminder
+
+16
+
+6.0
+
+30
+
+0.6
+
+0
+
+30,000
+
+Fuel discount
+
+22
+
+3.0
+
+0
+
+2.4
+
+18
+
+25,000
+
+Streaming
+
+18
+
+3.5
+
+4
+
+3.0
+
+8
+
+25,000
+
+Member deals
+
+30
+
+3.0
+
+8
+
+1.2
+
+20
+
+2,000
+
+✓
+
+Rewards cash
+
+28
+
+4.5
+
+12
+
+1.4
+
+22
+
+1,600
+
+✓
+
+Segments.
+
+New, casual, regular and power members have population shares 
+, uplift multipliers 
+ on 
+ and 
+, baseline propensity shifts 
+ on the logit scale and sample-size multipliers 
+. Arm-level parameters are perturbed by 
+.
+
+Data-generating process.
+
+; 
+, 
+, 
+; 
+; 
+. The baseline dose 
+ is the median logged usage (
+–
+ across arms); the decision range is 
+; the exposure headroom is 
+.
+
+Estimators.
+
+The working outcome model is linear in 
+, a cubic B-spline (5 knots) in 
+, and a 
+ interaction, fitted by ridge-regularized least squares; it is misspecified by design. The generalized propensity model is a Gaussian linear model on 
+. Doubly robust estimates use 2-fold cross-fitting, density ratios trimmed at the 99.9th percentile, and a spline residual regression; 
+ Bayesian-bootstrap replicates are drawn per arm.
+
