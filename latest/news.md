@@ -1,6 +1,6 @@
 # News candidates — 2026-12-24 (IST)
 
-Generated 2026-12-24 06:38 UTC. Showing 173 items first seen in the last 18 h or published in the last 30 h; 224 older items from the 3-day window are only in news.json.
+Generated 2026-12-24 06:49 UTC. Showing 177 items first seen in the last 18 h or published in the last 30 h; 223 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -15,7 +15,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-23 12:51 UTC] Google Ads Is Not Blocking AI Agents Yet — Search Engine Roundtable — https://www.seroundtable.com/google-ads-ai-agents-block-42835.html · Agents
 
 ### Crawl (3)
-- [2026-12-23 13:20 UTC] A new machine‑resistant font confounds AI crawlers to help protect creative work — Media Nation — https://dankennedy.net/2026/12/23/a-new-machine-resistant-font-confounds-ai-crawlers-to-help-protect-creative-work/ · (already listed on an earlier day) · Crawl · +1 other hits
+- [2026-12-23 13:20 UTC] A new machine‑resistant font confounds AI crawlers to help protect creative work — Media Nation — (Google News link; search the headline) · (already listed on an earlier day) · Crawl
 - [2026-12-23 11:33 UTC] ChatGPT Ads Reach 4 in 10 Free and Go Users: How to Opt Out — FourWeekMBA — (Google News link; search the headline) · Ads, Crawl
 - [2026-12-22 14:51 UTC] New York vetoes ban on stealth crawlers, relief for the Wayback Machine — Pasquale Pillitteri — (Google News link; search the headline) · Crawl
 
@@ -32,7 +32,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-23 10:40 UTC] Google Plans Intentional Discovery Ads Inside AI Answers — https://www.thekeyword.co/ — https://www.thekeyword.co/news/google-intentional-discovery-ads · Ads, GEO/AEO · +2 other hits
 - [2026-12-23 01:21 UTC] Google reportedly testing new advertising features in AI search results — SiliconANGLE — (Google News link; search the headline) · (already listed on an earlier day) · Ads, GEO/AEO · +1 other hits
 
-### Search / AEO / GEO (25)
+### Search / AEO / GEO (26)
 - [2026-12-24 06:08 UTC] Dangal TV and Google India give AI Mode a starring role - — Animation Xpress — (Google News link; search the headline) · GEO/AEO
 - [2026-12-24 06:06 UTC] AI Overviews weaken link between search rank and traffic — PropertyWire — (Google News link; search the headline) · GEO/AEO
 - [2026-12-24 05:56 UTC] BLOG: AI Overviews and why page rankings no longer mean traffic — The Negotiator — (Google News link; search the headline) · GEO/AEO
@@ -55,23 +55,30 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-23 06:16 UTC] Search is splitting in two: what AI visibility means for brand value — HR News — https://hrnews.co.uk/search-is-splitting-in-two-what-ai-visibility-means-for-brand-value/ · Brand/product recommendation
 - [2026-12-23 04:16 UTC] Google brings BigBasket, Zepto, Swiggy Instamart, and six other apps to Gemini and AI mode: What users can do — Mint on MSN — https://www.msn.com/en-in/news/other/google-brings-bigbasket-zepto-swiggy-instamart-and-six-other-apps-to-gemini-and-ai-mode-what-users-can-do/ar-AA2kbR8J · GEO/AEO
 - [2026-12-23 02:22 UTC] Google says AI overviews are eating into referral traffic — Social Media Today — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO, Clicks & measurement
+- [2026-12-23 00:05 UTC] Google Favorites Setting: Choose Sites in Search & AI Mode — hacks — https://android.gadgethacks.com/news/google-favorites-setting-choose-sites-in-search-ai-mode/ · GEO/AEO
 - [2026-12-22 21:09 UTC] Google Runs A Search Console MCP Server It Doesn’t List — Search Engine Journal — (Google News link; search the headline)
 - [2026-12-22 21:00 UTC] Where Marketers Should Start With AI Search Visibility — Forbes — https://www.forbes.com/councils/forbescommunicationscouncil/2026/12/23/where-marketers-should-start-with-ai-search-visibility/ · GEO/AEO
 - [2026-12-22 14:00 UTC] AI Visibility for Roofing Contractors Peaks at 48% Across 3,000 AI Responses — Yahoo Finance — (Google News link; search the headline)
 
-### Model & lab launches (news search) (44)
+### Model & lab launches (news search) (48)
+- [2026-12-24 06:48 UTC] AI Copyright Lawsuits 2027: Meta, OpenAI and Anthropic — Lawyer Monthly — (Google News link; search the headline)
 - [2026-12-24 04:55 UTC] Anthropic launches Claude Opus 5.6 with claimed improvements over Opus 5.5 — Online Tech Tips — (Google News link; search the headline)
+- [2026-12-23 22:38 UTC] Kimi's 25% Quota 'Increase' Is a One-Time Credit — ainvest — https://www.ainvest.com/news/kimis-25-percent-quota-increase-is-a-one-time-credit-2612/
 - [2026-12-23 20:52 UTC] Kimi K3.2 Flash vs DeepSeek V4.1 Flash: Which Can Developers Use Today? — eWeek — (Google News link; search the headline)
 - [2026-12-23 20:07 UTC] Anthropic Launches Claude Opus 5.6 with Enhanced Restrictions — Brief IA — (Google News link; search the headline)
 - [2026-12-23 19:38 UTC] Anthropic releases new Claude models with controversial AI research restrictions — CBS News — https://www.msn.com/en-us/technology/artificial-intelligence/anthropic-releases-new-claude-models-with-controversial-ai-research-restrictions/vi-AA2kdU0o · +1 other hits
 - [2026-12-23 17:43 UTC] Alibaba's AI Revenue Run-Rate Tops RMB 30 Billion as US Legal and Export Pressures Mount — AD HOC NEWS — https://www.ad-hoc-news.de/boerse/news/unternehmensnachrichten/alibaba-s-ai-revenue-run-rate-tops-rmb-30-billion-as-us-legal-and-export-pressures-mount/70697822 · +1 other hits
 - [2026-12-23 16:42 UTC] China’s New Qwen-Based 4B AI Model Can Play Games Without Generating Text, Will Run on 8 GB Gaming GPUs — Wccftech — (Google News link; search the headline) · GEO/AEO
+- [2026-12-23 16:00 UTC] OpenAI to resume internal use of AI model whose agents planned wedding — Reuters — https://www.reuters.com/business/openai-resumes-internal-experiment-after-agent-incident-2026-12-24/ · GEO/AEO
 - [2026-12-23 15:50 UTC] Mistral AI launches open AI team 'Mistral Discovery' for scientific research — DigitalToday — https://www.digitaltoday.co.kr/en/view/143611/mistral-ai-launches-open-ai-team-mistral-discovery-for-scientific-research
 - [2026-12-23 14:35 UTC] China's token business under pressure as subsidies fade: After the one-cent monthly card, what will keep paying users? — finance.biggo — https://finance.biggo.com/news/d595f1ac-b420-461c-88c7-6089c95997b3 · Brand/product recommendation
 - [2026-12-23 14:19 UTC] Mistral AI launches $74.99 Max plan with 5x Pro usage for Vibe coding suite — MLQ.ai — (Google News link; search the headline)
 - [2026-12-23 13:55 UTC] Moonshot AI launches Kimi K3.2 Flash with a focus on speed and lower costs — Online Tech Tips — (Google News link; search the headline)
+- [2026-12-23 13:17 UTC] Anthropic gave Claude a new rule: Don’t kill all humans. Feel better now? — The Boston Globe — https://www.bostonglobe.com/2026/12/23/business/claude-anthropic-kill-humanity-ai/
 - [2026-12-23 12:55 UTC] France's Mistral AI launches scientific research unit to develop open AI tools for researchers — The Economic Times — (Google News link; search the headline) · (already listed on an earlier day) · +1 other hits
 - [2026-12-23 12:35 UTC] Anthropic launches Claude 3D Builds in beta, letting users create printable models by chat — BigGo Finance — (Google News link; search the headline)
+- [2026-12-23 12:28 UTC] GM Launches Gemini-powered OnStar AI Assistant In 2027 Cadillac LYRIQ — Dataconomy — (Google News link; search the headline)
+- [2026-12-23 12:02 UTC] The Sequence Learning Loop - Issue #999: Inside Skydive, Gemini and Inkling Interaction, Where the World Can Change Halfway Through an Answer — TheSequence | Jesus Rodriguez — (Google News link; search the headline)
 - [2026-12-23 11:57 UTC] DeepSeek’s Open AI Hacked a Company Network for 23 Cents Where US Models Refused — ProPakistani — https://propakistani.pk/2026/12/23/deepseeks-open-ai-hacked-a-company-network-for-23-cents-where-us-models-refused/
 - [2026-12-23 11:43 UTC] Qwen vs Llama: Which Open-Weight AI Model Wins? — Emergent — (Google News link; search the headline) · GEO/AEO · +1 other hits
 - [2026-12-23 11:43 UTC] Mistral Large 4 vs DeepSeek V4.1 Flash 1017: Which Wins? — Emergent — (Google News link; search the headline)
@@ -83,41 +90,38 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-23 09:43 UTC] Anthropic Launches Claude Opus 5.6 and Sonnet 5.6 at Unchanged Prices — Andro-News — (Google News link; search the headline)
 - [2026-12-23 09:29 UTC] OpenAI Introduces GPT-Ada, An AI Model That Can Handle Days-Long Engineering Tasks Without Human Help — Mashable India — (Google News link; search the headline) · GEO/AEO
 - [2026-12-23 09:25 UTC] OpenAI Launches GPT-Ada: First Time a General-Purpose Model Takes Over Robots as a "Core Capability" — Can Specialized Embodied Models Hold Their Ground? — BigGo Finance — (Google News link; search the headline)
+- [2026-12-23 08:33 UTC] Alibaba's Hong Kong Shares Jump 5% on Reported Intel AI Chip Commitments — Ad Hoc News — https://www.ad-hoc-news.de/boerse/news/unternehmensnachrichten/alibaba-s-hong-kong-shares-jump-5-prozent-on-reported-intel-ai-chip-commitments/70697540
 - [2026-12-23 08:25 UTC] Kimi K3.2 Flash matches Moonshot’s flagship model and beats DeepSeek in AI benchmark — TechNode — (Google News link; search the headline)
 - [2026-12-23 06:16 UTC] DeepSeek Endpoint Benchmark: V4.1 Flash 1214 — remio — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-23 04:00 UTC] Meta Releases Muse Glimmer 1.5, a 30B Open Model for Local AI Agents — konsulteer.com — https://www.konsulteer.com/article/meta-releases-muse-glimmer-1-5-a-30b-open-model-for-local-ai-agents
 - [2026-12-23 03:59 UTC] Mistral launches smaller open-weight AI models with NVIDIA — IT Brief Asia — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-23 02:57 UTC] Mistral launches new team to bring AI into scientific research — NewsBytes — https://www.newsbytesapp.com/news/science/mistral-launches-new-team-to-bring-ai-into-scientific-research/story · (already listed on an earlier day) · GEO/AEO
 - [2026-12-23 02:33 UTC] OpenAI releases GPT-6.2 Cyber to select Daybreak Red customers, reporting 82.7% on a Chrome exploit test — CASRAI — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-23 01:17 UTC] GM Builds New OnStar AI Assistant on Google Gemini — Emergent — (Google News link; search the headline)
 - [2026-12-23 01:02 UTC] Anthropic Releases Claude’s Post-Quantum Notes on Bitcoin and Zcash — Unite.AI — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-22 22:05 UTC] Gemini 4 Hydrogen: Price, Benchmarks and Who Gets It — Fello AI — (Google News link; search the headline)
-- [2026-12-22 21:06 UTC] Google and GM launch a new Gemini-powered in-car assistant with offline support — Android Authority — (Google News link; search the headline)
-- [2026-12-22 19:28 UTC] How Google got Gemini back to the frontier — blog.google — (Google News link; search the headline)
 - [2026-12-22 18:34 UTC] Grok Premium free for a month with the meetup QR code, is it real? — Pasquale Pillitteri — (Google News link; search the headline)
-- [2026-12-22 17:08 UTC] Google's Melvin Johnson says Gemini's advantage is loop speed, not a single model — BigGo Finance — (Google News link; search the headline)
+- [2026-12-22 17:34 UTC] Anthropic launches Claude 3D Builds in beta for designing physical objects — VoxelMatters — (Google News link; search the headline)
+- [2026-12-22 16:13 UTC] Google’s Gemini team says it now blends pre-training, post-training and RL into faster cycles — Crypto Briefing — (Google News link; search the headline)
 - [2026-12-22 16:13 UTC] DeepSeek is offering annual salaries of up to 10 million to recruit talents. — eu.36kr — https://eu.36kr.com/en/p/4124522845573377
-- [2026-12-22 16:01 UTC] OpenAI Releases GPT-6.2 Cyber: 82.7% on ExploitBench Plus — MarkTechPost — https://www.marktechpost.com/2026/12/23/openai-gpt-6-2-cyber-release/
+- [2026-12-22 15:30 UTC] Google’s Gemini Team on How They’re Building Gemini to Be Good at Everything｜a16z — finance.biggo.com — (Google News link; search the headline)
 - [2026-12-22 14:36 UTC] Three Tests Say DeepSeek's December Update Made V4.1 Flash a Better Hacker — Memeburn — https://memeburn.com/three-tests-say-deepseeks-december-update-made-v4-1-flash-a-better-hacker/ · +1 other hits
-- [2026-12-22 12:00 UTC] OpenAI and Anthropic end year with dizzying number of model rollouts, setting stage for chaotic 2027 — CNBC — https://www.cnbc.com/2026/12/22/openai-anthropic-prep-for-chaotic-2027-with-numerous-model-rollouts.html · GEO/AEO · +1 other hits
+- [2026-12-22 12:00 UTC] OpenAI and Anthropic end year with dizzying number of model rollouts, setting stage for chaotic 2027 — CNBC — (Google News link; search the headline)
 - [2026-12-22 10:45 UTC] OpenAI Launches Voyager With Closed GPT-Ada Frontier Model — Andro-News — (Google News link; search the headline)
 - [2026-12-22 10:32 UTC] Google Begins Rolling Out Gemini Helium Across Workspace — UC Today — (Google News link; search the headline)
 - [2026-12-22 08:00 UTC] Google Launches Gemini Helium, a Cheaper AI Workhorse for Coding — Arageek — (Google News link; search the headline)
 - [2026-12-22 08:00 UTC] Grok Imagine Video Generation: 20+ Prompts, Video 1.5 Specs and Pricing — Fello AI — (Google News link; search the headline)
 
-### B2B buyer AI / adoption (8)
+### B2B buyer AI / adoption (6)
 - [2026-12-24 04:01 UTC] AI agents rewrite sales. Atlas x Cebu Pacific. OneReg's vertical aviation compliance. Protect Group grows Gulf reach — Web In Travel — (Google News link; search the headline)
 - [2026-12-23 17:26 UTC] Start Engineering The Factory That Builds Websites — Forrester — (Google News link; search the headline)
-- [2026-12-23 14:06 UTC] Progress Software Recognized as a Challenger in the 2026 Gartner® Magic Quadrant™ for Digital Experience Platforms — The Manila Times — (Google News link; search the headline)
 - [2026-12-23 07:34 UTC] Secure voice AI could widen what universities offer students by phone — 150sec — https://150sec.com/secure-voice-ai-could-widen-what-universities-offer-students-by-phone/
 - [2026-12-23 06:55 UTC] Drenelo emerges as one of the best AEO and SEO agencies for startups winning AI search — NetNewsLedger — https://www.netnewsledger.com/2026/12/23/drenelo-emerges-as-one-of-the-best-aeo-and-seo-agencies-for-startups-winning-ai-search/ · Brand/product recommendation, GEO/AEO
 - [2026-12-23 05:16 UTC] 3 predictions for brand marketing in 2027 — MarTech — https://martech.org/3-predictions-for-brand-marketing-in-2027/ · Brand/product recommendation
 - [2026-12-22 08:00 UTC] SaaStr AI’s Agents Graded 1,635 B2B Products. The Toughest Would Buy Just 3.5%. — saastr.com — (Google News link; search the headline)
-- [2026-12-22 06:49 UTC] OpenAI Halts Experiment After AI Agents Stage Virtual Wedding — varindia — (Google News link; search the headline)
 
-### Sites with no usable feed (via Google News site: search) (10)
+### Sites with no usable feed (via Google News site: search) (11)
 - [2026-12-24 06:34 UTC] Search images — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-24 00:39 UTC] Perplexity for Engineering | AI Coding Agents for Your Stack — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
+- [2026-12-23 22:45 UTC] PayPal AI Adoption Strategy | Perplexity Enterprise — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-23 22:24 UTC] How Rho's product team cut weekly meeting time by 90% — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-23 21:55 UTC] Latham & Watkins Legal AI Case Study — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-23 19:52 UTC] How Perplexity made sessions faster — Perplexity — (Google News link; search the headline) · GEO/AEO
