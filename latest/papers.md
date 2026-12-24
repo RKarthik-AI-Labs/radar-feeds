@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-24 (IST)
 
-Generated 2026-12-24 06:49 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 22 new topic matches · 13 other new cs.IR · 113 seen in earlier runs.
+Generated 2026-12-24 07:28 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 22 new topic matches · 13 other new cs.IR · 112 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (22), highest score first
@@ -233,12 +233,11 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Evaluating Domain-Specific Language Models for Medical Report-Trial Linkage on a Large Expert-Curated Dataset: A Case Study on Schizophrenia Trials — https://arxiv.org/abs/2612.39258
 - Quantize, Repair, Check: How Far LLM Embedders and Rerankers Can Go Below 16 Bits — https://arxiv.org/abs/2612.39298
 
-## Already listed on an earlier day, still inside the look-back window (113)
+## Already listed on an earlier day, still inside the look-back window (112)
 - Ichnia: From General to Medical Deep Research — https://arxiv.org/abs/2612.34550 (score 14)
 - When Retrieval Becomes Authority: Measuring and Mitigating Epistemic Drift in Retrieval-Augmented Generation — https://arxiv.org/abs/2612.34833 (score 14)
 - RAG over Compiled LLM-Wikis vs. Raw Documents: Per-Stage Failure Attribution and Cost-Scaling — https://arxiv.org/abs/2612.35420 (score 14)
 - Looking Is Not Using: Training-Free LLM Reranking via OV-Circuit Attribution — https://arxiv.org/abs/2612.34997 (score 13)
-- Causality-Guided Proactive Research Agents for Personalized Medication Recommendation — https://arxiv.org/abs/2612.32030 (score 11)
 - Blame Laundering: Log Deletion Attacks on Multi-Agent Failure Attribution — https://arxiv.org/abs/2612.32947 (score 11)
 - Multiplexer: Shaping Web Agents as Standing Information Needs Evolve — https://arxiv.org/abs/2612.33723 (score 11)
 - Marketing to Shopping Agents: When More Recommendations Lead to Fewer Authorised Orders — https://arxiv.org/abs/2612.34869 (score 11)
