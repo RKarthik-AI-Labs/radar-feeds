@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-25 (IST)
 
-Generated 2026-12-25 07:06 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 21 new topic matches · 6 other new cs.IR · 137 seen in earlier runs.
+Generated 2026-12-25 07:42 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 21 new topic matches · 6 other new cs.IR · 136 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (21), highest score first
@@ -217,7 +217,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - The Scalpel Edit: Targeted Weight Editing for LLM Rankers in Tencent Yuanbao Search — https://arxiv.org/abs/2612.40698
 - Shared Sparse Semantic IDs for Autoregressive and Parallel Generative Recommendation — https://arxiv.org/abs/2612.41137
 
-## Already listed on an earlier day, still inside the look-back window (137)
+## Already listed on an earlier day, still inside the look-back window (136)
 - DRA-PULSE: How Writer Inputs Redirect Persona Attribution in a Deep Research Agent — https://arxiv.org/abs/2612.38410 (score 18)
 - Ichnia: From General to Medical Deep Research — https://arxiv.org/abs/2612.34550 (score 14)
 - When Retrieval Becomes Authority: Measuring and Mitigating Epistemic Drift in Retrieval-Augmented Generation — https://arxiv.org/abs/2612.34833 (score 14)
@@ -285,7 +285,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - HAT-RAG: A Hierarchical Agentic Retrieval-Augmented Generation Framework for Reliable Industrial Knowledge Question Answering — https://arxiv.org/abs/2612.37492 (score 6)
 - Efficient Assertion Judgment Needs More than a Good Detector: A Measurement Audit of Budget-Constrained Agentic Verification — https://arxiv.org/abs/2612.37895 (score 6)
 - BabelTox: A Multilingual Benchmark of Tool-Poisoning Defenses and Where They Fail — https://arxiv.org/abs/2612.39352 (score 6)
-- ViMELD: Vietnamese Multi-view Enhanced Legal Decoupling Framework for Legal Document Retrieval — https://arxiv.org/abs/2612.32971 (score 5)
 - The Hidden Cost of Telling a Retrieval-Augmented Model Its Own Answer — https://arxiv.org/abs/2612.39682 (score 5)
 - Beat It, Then Like It: What Online Ratings Tell Users Who Might Fail — https://arxiv.org/abs/2612.33965 (score 4)
 - UniMixer-V2: Co-Scaling Feature Interaction and Sequence Modeling in Recommenders — https://arxiv.org/abs/2612.34300 (score 4)
