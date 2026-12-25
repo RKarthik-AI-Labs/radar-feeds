@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-25 (IST)
 
-Generated 2026-12-25 06:53 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 21 new topic matches · 6 other new cs.IR · 138 seen in earlier runs.
+Generated 2026-12-25 07:06 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 21 new topic matches · 6 other new cs.IR · 137 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (21), highest score first
@@ -217,7 +217,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - The Scalpel Edit: Targeted Weight Editing for LLM Rankers in Tencent Yuanbao Search — https://arxiv.org/abs/2612.40698
 - Shared Sparse Semantic IDs for Autoregressive and Parallel Generative Recommendation — https://arxiv.org/abs/2612.41137
 
-## Already listed on an earlier day, still inside the look-back window (138)
+## Already listed on an earlier day, still inside the look-back window (137)
 - DRA-PULSE: How Writer Inputs Redirect Persona Attribution in a Deep Research Agent — https://arxiv.org/abs/2612.38410 (score 18)
 - Ichnia: From General to Medical Deep Research — https://arxiv.org/abs/2612.34550 (score 14)
 - When Retrieval Becomes Authority: Measuring and Mitigating Epistemic Drift in Retrieval-Augmented Generation — https://arxiv.org/abs/2612.34833 (score 14)
@@ -225,7 +225,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - What does utm_source=chatgpt.com on a visit prove? Measurements on one site, December 2026 — https://arxiv.org/abs/2612.28568 (score 13)
 - Looking Is Not Using: Training-Free LLM Reranking via OV-Circuit Attribution — https://arxiv.org/abs/2612.34997 (score 13)
 - (Why) Are AI Models Dishonest? — https://arxiv.org/abs/2612.37768 (score 13)
-- Blame Laundering: Log Deletion Attacks on Multi-Agent Failure Attribution — https://arxiv.org/abs/2612.32947 (score 11)
 - Multiplexer: Shaping Web Agents as Standing Information Needs Evolve — https://arxiv.org/abs/2612.33723 (score 11)
 - Marketing to Shopping Agents: When More Recommendations Lead to Fewer Authorised Orders — https://arxiv.org/abs/2612.34869 (score 11)
 - Entropy Signatures of Adversarial Suffixes for Indirect Prompt Injection in Tool-Using LLM Agents — https://arxiv.org/abs/2612.36512 (score 11)
