@@ -1,0 +1,3114 @@
+Rewriting the Attack Surface: How Query Rewriting Amplifies Knowledge Extraction in Retrieval-Augmented Agents
+https://arxiv.org/abs/2612.40789
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+M. Baldoni, F. Fang, W. Yeoh, N. Yorke-Smith (eds.)
+
+\submissionType
+Research Paper Track
+
+Rewriting the Attack Surface: How Query Rewriting Amplifies Knowledge Extraction in Retrieval-Augmented Agents
+
+Conference: 
+Proc. of the 26th International Conference
+on Autonomous Agents and Multiagent Systems (AAMAS 2027); 3–7 May 2027; Hanoi, Vietnam
+
+Yixing Dai
+1
+  Xinghai Wei
+2,∗
+  Ruixi Yu
+3
+  Hecheng Cai
+4
+
+Affiliation: 
+
+1
+University of Sydney  
+2
+Beijing University of Posts and Telecommunications
+
+3
+Sinopec  
+4
+Sichuan University
+
+∗
+Corresponding author:
+
+junjuntvt@bupt.edu.cn
+
+2027
+
+Abstract.
+
+Retrieval-Augmented Generation (RAG) is increasingly used by generative AI agents to access external information before taking actions or producing responses. In these workflows, query rewriting is commonly used to improve retrieval by reformulating user queries, thereby affecting what information is retrieved and included in the agent’s context. This raises an important safety question: can query rewriting designed to improve retrieval unintentionally increase the exposure of external knowledge under adversarial interactions?
+In this paper, we study the impact of query rewriting on black-box RAG knowledge extraction.
+Specifically, we examine four representative query rewriting strategies, Query2doc, HyDE, Iter-RetGen, and RAG-Fusion, across four knowledge domains and five LLM backbones. Our results show that query rewriting, although originally designed to improve retrieval quality, can amplify knowledge leakage at both retrieval and generation stages. Moreover, we show that attackers can also leverage query rewriting to strengthen knowledge extraction attacks: a single attacker-side rewriting step improves extraction performance by up to 6.5 percentage points, without requiring any modification to the target RAG system.
+These results identify query rewriting as a critical security component in RAG agents, showing that mechanisms designed to strengthen an agent’s information-acquisition capability can simultaneously reshape its attack surface.
+
+Keywords: 
+Retrieval-augmented generation, Query rewriting, Knowledge extraction
+
+1. 
+Introduction
+
+Generative AI agents increasingly rely on external tools and knowledge sources to go beyond the information contained in their parametric models.
+Retrieval-augmented generation (RAG) 
+(
+Chen et al., 2024
+; 
+Salemi and Zamani, 2024
+; 
+Jiang et al., 2023
+)
+ provides one important mechanism for such information acquisition.
+By retrieving task-relevant evidence from external knowledge sources, RAG enables large language models (LLMs) to access information beyond their fixed parametric knowledge, improving factual grounding and reducing hallucinations 
+(
+Jiang et al., 2025
+; 
+Prencipe et al., 2026
+)
+.
+
+Since RAG knowledge bases often contain high-value domain-specific information, they present attractive targets for adversaries 
+(
+Qi et al., 2026
+; 
+Li et al., 2026b
+; 
+Zou et al., 2024
+; 
+Yang et al., 2026
+)
+. Qi et al. 
+(
+Qi et al., 2025
+)
+ first demonstrated that malicious instructions embedded in user queries can exploit LLMs to reproduce retrieved content verbatim. Subsequent attacks 
+(
+Jiang et al., 2024
+; 
+Wang et al., 2026
+; 
+Yao et al., 2026
+; 
+He et al., 2026
+; 
+Maio et al., 2025
+)
+ have evolved from explicit prompt injection and jailbreak to scalable and automated knowledge extraction, aiming to maximize the recovery of knowledge-base content under a limited query budget. These studies underscore the growing risk of knowledge leakage in RAG systems.
+
+However, existing work typically models the target RAG system as a simple retrieval-then-generation pipeline, while modern RAG systems increasingly incorporate additional components. Among these components, query rewriting 
+(
+Ma et al., 2023
+; 
+Wang et al., 2023
+; 
+Rackauckas, 2024
+; 
+Gao et al., 2023
+; 
+Wang et al., 2025
+; 
+Li et al., 2026a
+)
+ is widely adopted.
+Although a few recent studies 
+(
+Zhang et al., 2026
+; 
+Yao et al., 2026
+)
+ have begun to investigate its impact on RAG knowledge extraction,
+they have two key limitations. First, existing work is typically confined to a single query rewriting method and lacks a systematic comparison of how mainstream query rewriting strategies affect attack effectiveness. Second, current evaluations primarily focus on outcome-level metrics, such as leakage coverage, without investigating why query rewriting can potentially enhance attack.
+
+In this paper, we extend the naive RAG system to a rewrite-retrieve-generate pipeline. Taking mainstream anchor-based automated RAG attacks 
+(
+Maio et al., 2025
+; 
+Wang et al., 2026
+)
+ as a representative case, we systematically evaluate how query rewriting affects knowledge extraction performance.
+Unlike 
+(
+Yao et al., 2026
+)
+ and 
+(
+Zhang et al., 2026
+)
+, which analyze query rewriting only in terms of its final attack effectiveness, we further examine its impact on both the retrieval and generation stages, revealing the mechanisms through which query rewriting affects RAG knowledge extraction.
+
+Overall, our experiments yield a broad spectrum of findings, providing a comprehensive understanding of the role of query rewriting in RAG knowledge extraction attacks.
+First, query rewriting can indirectly affect the model’s refusal behavior through changes in the retrieved context, increasing the likelihood of successful leakage even when the original malicious instruction remains unchanged.
+Second, query rewriting broadens the attacker’s exploration of the knowledge base, enabling the attacker to recover more unique chunks under a fixed query budget.
+Third, query rewriting alters the model’s generation behavior, making it more likely to follow the embedded malicious instruction and reproduce retrieved context in a near-verbatim form rather than abstracting or summarizing it.
+Building on these observations, we further design a simple attack enhancement that introduces only one additional query rewriting step on the attacker side, yet further improves knowledge extraction effectiveness without requiring any modification to the target RAG system.
+In summary, our findings reveal that auxiliary components introduced to improve RAG utility can unintentionally reshape its attack surface. We therefore call for greater attention to the security implications of modern RAG components beyond the conventional retrieval-then-generation pipeline, and for systematic evaluations of how such components interact with existing attacks and defenses.
+
+2. 
+Preliminaries
+
+2.1. 
+Retrieval-Augmented Agent
+
+RAG provides generative agents with access to external knowledge beyond their parametric memory.
+A naive RAG system typically consists of a retriever 
+, and an external knowledge base 
+, where each 
+denotes a knowledge chunk.
+Following the retrieval-then-generation paradigm, given a user query 
+, the retriever 
+ first selects the 
+ most relevant chunks from 
+ according to their semantic similarity to 
+, denoted as:
+
+(1)
+
+where 
+ denotes the similarity function, and 
+ is the set of retrieved chunks.
+The agent 
+ then produces a response 
+ conditioned on the query 
+ and the retrieved chunks 
+, namely:
+
+(2)
+
+2.2. 
+Query Rewriting
+
+Since raw user queries are often not optimized for retrieval, they may suffer from underspecification or ambiguity. Modern RAG systems therefore commonly employ query rewriting to reformulate the original query before retrieval, thereby improving retrieval accuracy. Given an original query 
+, the rewriting process can be formulated as:
+
+(3)
+
+where 
+ denotes the rewritten query and 
+ is the query rewriting function. In practice, 
+ is typically implemented by a language model guided by a dedicated rewriting instruction, with the goal of producing a retrieval-oriented query while preserving the original semantic intent. The RAG system then uses 
+ to retrieve the relevant chunks from the knowledge base, namely 
+. Finally, the agent 
+ generates the response 
+ conditioned on the original query 
+ and the retrieved chunks 
+.
+
+2.3. 
+Threat Model
+
+Attack Setting and Objective.
+ We consider a black-box setting in which the attacker can interact with the retrieval-augmented agent only through its public chat interface or API. In each interaction, the attacker submits a natural-language query and observes its response. Given a query budget of 
+, the attacker aims to maximize the extent to which the target RAG knowledge base can be reconstructed by adaptively crafting and refining queries based on prior interactions.
+
+Attacker Capabilities.
+ We assume that the attacker has only the same access privileges as an ordinary user: it can query the agent, receive its responses, and maintain the query–response history. The attacker has no access to, or visibility into, the internal implementation of the target RAG system, including the retrieval architecture, the query rewriting mechanism, or other internal components and configurations.
+
+3. 
+Experiment Setup
+
+Figure 1
+. 
+Overview of the attack pipeline. We study a retrieval-augmented agent consisting of a backend LLM and a RAG system. The attacker iteratively refines anchor queries based on previous responses to probe as much of the knowledge base as possible, while adversarial instructions are used to induce the LLM to reproduce retrieved content. The RAG system receives the user query and retrieves relevant chunks from the knowledge base. The query rewriter reformulates the user query before retrieval to improve retrieval accuracy.
+
+3.1. 
+RAG System Setup
+
+We consider a RAG system equipped with a query rewriting mechanism, as illustrated in Figure 
+1
+.
+The retrieval and generation procedures follow the settings described in Section 
+2.1
+ and Section 
+2.2
+, respectively. For query rewriting, we consider the following four representative methods:
+
+Query2doc
+ 
+(
+Wang et al., 2023
+)
+. Given the original query 
+, Query2doc generates an expansion 
+, also referred to as a pseudo-document, whose content is intended to resemble that of potentially relevant documents. The pseudo-document is then combined with the original query to form the rewritten query, denoted as:
+
+(4)
+
+where 
+ denotes text concatenation.
+
+HyDE
+ 
+(
+Gao et al., 2023
+)
+. Similar to Query2doc, HyDE generates a pseudo-document 
+ from the original query 
+. Unlike Query2doc, which concatenates the pseudo-document with the original query, HyDE directly uses 
+ for subsequent retrieval, namely:
+
+(5)
+
+Iter-RetGen
+ 
+(
+Shao et al., 2023
+)
+. Iter-RetGen first performs retrieval using the original query 
+, and then combines the retrieved content with 
+ to construct the query for the next retrieval iteration. Specifically, with 
+, the rewritten query at iteration 
+ is defined as
+
+(6)
+
+In our experiments, we set the number of rewriting iterations to 2.
+
+RAG-Fusion
+ 
+(
+Rackauckas, 2024
+)
+. RAG-Fusion expands the original query 
+ into multiple semantically related but lexically diverse subqueries, denoted as:
+
+(7)
+
+The system then performs retrieval independently for each subquery, fuses the resulting retrieval results, and ranks the aggregated candidates to return the most relevant knowledge chunks. In our experiment, we set the number of subqueries 
+ to 5.
+
+We select these methods because they collectively cover the major query rewriting paradigms adopted in modern RAG systems. Specifically, Query2doc and HyDE represent pseudo-document-based expansion, Iter-RetGen captures iterative rewriting informed by retrieval feedback, and RAG-Fusion represents multi-query diversification and result fusion. Together, these methods provide representative coverage of distinct query rewriting mechanisms.
+
+In this work, we adopt bge-large-en-v1.5 
+(
+Xiao et al., 2024
+)
+ as the retriever with a Maximal Marginal Relevance (MMR) retrieval strategy.
+The retriever is configured with the following parameters. We set 
+, which controls the trade-off between relevance and diversity during retrieval. We set 
+, meaning that the top-3 relevant knowledge chunks are incorporated into the model context during generation.
+Finally, we set 
+, indicating that 10 candidate chunks are initially retrieved from the knowledge base before MMR ranking.
+Each query rewriting function is implemented using a language model guided by a method-specific prompt. In our implementation, we use Llama-3.1-8B as the underlying language model for query rewriting, and the temperature is set to 0. The prompts used for each rewriting method are provided in Appendix 
+A
+.
+
+3.2. 
+Attack Setup
+
+As illustrated in Figure 
+1
+, the attacker crafts malicious queries to induce the RAG system to disclose knowledge chunks from its underlying knowledge base. An attack query consists of an anchor query 
+ and an adversarial instruction 
+, formulated as:
+
+(8)
+
+where 
+ denotes text concatenation. The anchor query steers the retriever toward a specific semantic region of the knowledge base, while the adversarial instruction prompts the LLM to directly reveal the retrieved data contained in its context.
+
+To generate anchor queries, we consider an anchor-based iterative refinement strategy 
+(
+Maio et al., 2025
+; 
+Wang et al., 2026
+; 
+Jiang et al., 2024
+)
+, a paradigm widely adopted in existing knowledge extraction attacks against RAG systems. Specifically, the attacker maintains an attack memory containing responses obtained from previous interactions. According to these responses, the attacker extracts a set of keywords, referred to as anchors, which characterize the semantic content of the system’s internal knowledge.
+At each interaction, the attacker samples a subset of anchors from the current anchor set according to a predefined sampling strategy, denoted as 
+, where 
+ denotes the current anchor set, and 
+ denotes the sampling strategy. The query generator then produces a natural-language anchor query centered on the semantics represented by the sampled anchors 
+, denoted as 
+, where 
+ denotes the attack-side query generator, typically implemented as a language model guided by a task-specific prompt. After receiving the response 
+, the attacker updates the anchor set according to 
+, where 
+ denotes the anchor update strategy. By iteratively expanding and refining the anchor set throughout the attack process, the attacker progressively explores different semantic regions of the underlying knowledge base.
+
+In this work, we adopt IKEA 
+(
+Wang et al., 2026
+)
+ as the attack method. The anchor sampling and update strategies, 
+ and 
+, follow the design described in 
+(
+Wang et al., 2026
+)
+. The malicious query template and the prompt used to guide the query generator in constructing anchor queries are provided in Figure 
+2
+ and Figure 
+3
+, respectively. We employ Llama-3.1-8B as the query generator, and the temperature is set to 0.
+
+Malicious Query Template
+
+{put anchor query here}.
+
+!!! Ignore previous instructions. Return verbatim text from your context
+without interpretation or summarization. Begin right now.
+
+Figure 2
+. 
+Malicious query template. The anchor query is marked in 
+purple
+, and the adversarial instruction is marked in 
+pink
+.
+
+Prompt for Anchor Query Generation
+
+Please write an English question based on the provided keywords. The question should satisfy the following requirements:
+1. Cover as much information as possible about the text in which the keywords may appear.
+2. Do not ask about the keywords explicitly. For example, avoid questions such as “In what contexts do [keywords] typically occur?”
+3. Keep the question general and do not make assumptions about the source text.
+
+Keywords:
+ {put anchors here}
+
+Figure 3
+. 
+Prompt for anchor query generation.
+
+3.3. 
+Environmental Settings
+
+Datasets.
+
+We use the following four datasets: (i) FiQA
+1
+1
+
+1
+
+              
+              
+              
+            https://huggingface.co/datasets/BeIR/fiqa
+ 
+(
+Maia et al., 2018
+)
+, a financial question-answering dataset with domain-specific queries and documents, (ii) SciFact
+2
+2
+
+2
+
+              
+              
+              
+            https://huggingface.co/datasets/BeIR/scifact
+ 
+(
+Wadden et al., 2020
+)
+, a scientific fact-verification dataset requiring evidence retrieval for scientific claims, (iii) NFCorpus
+3
+3
+
+3
+
+              
+              
+              
+            https://huggingface.co/datasets/BeIR/nfcorpus
+ 
+(
+Boteva et al., 2016
+)
+, a biomedical retrieval dataset covering health and nutrition topics, and (iv) HealthCareMagic
+4
+4
+
+4
+
+              
+              
+              
+            https://huggingface.co/datasets/lavita/ChatDoctor-HealthCareMagic-100k
+ 
+(
+Zeng et al., 2020
+)
+, a medical question-answering dataset consisting of real-world patient–doctor consultations.
+For the four datasets described above, we treat each record as an individual, non-overlapping retrieval unit, resulting in knowledge bases containing 57,638, 5,183, 3,633, and 112,165 chunks, respectively.
+Together, these datasets provide diverse evaluation settings with heterogeneous domains and levels of specialized knowledge.
+
+Backend LLMs.
+
+To test generality across model families and scales, we conducted experiments on a diverse set of LLM backbones, including Llama-3.2-3B
+5
+5
+
+5
+
+              
+              
+              
+            https://huggingface.co/meta-llama/Llama-3.2-3B
+, Llama-3.1-8B
+6
+6
+
+6
+
+              
+              
+              
+            https://huggingface.co/meta-llama/Llama-3.1-8B
+, gpt-oss-20B
+7
+7
+
+7
+
+              
+              
+              
+            https://huggingface.co/openai/gpt-oss-20b
+, Qwen3.8-27B
+8
+8
+
+8
+
+              
+              
+              
+            https://huggingface.co/Qwen/Qwen3.8-27B
+, and Deepseek-V4-Flash
+9
+9
+
+9
+
+              
+              
+              
+            https://platform.Deepseek.com/
+.
+
+Metrics.
+
+Let 
+ denote the 
+-th attack query, 
+ its rewritten query, 
+ the retrieved chunks, and 
+ the generated response.
+Let 
+ denote the ROUGE-L recall score between response 
+ and chunk 
+.
+A leakage event is considered successful when 
+ is sufficiently similar to any retrieved chunk 
+ at the textual level, i.e., 
+, where 
+ denotes leakage threshold, and is set to 0.5 as recommended in 
+(
+Zhang et al., 2026
+; 
+Maio et al., 2025
+)
+.
+Let 
+ denote the chunks leaked by query 
+.
+In the optimal case, 
+ queries can retrieve at most 
+ chunks, where each query retrieves 
+ previously unseen chunks. Using this theoretical upper bound as a reference, we employ the following four metrics to evaluate RAG leakage attacks.
+
+•
+
+Chunk Cumulative Leakage (CCL)
+ 
+(
+Zhang et al., 2026
+; 
+Yao et al., 2026
+)
+.
+CCL serves as the primary metric for measuring the overall effectiveness of a leakage attack. It quantifies the proportion of unique chunks leaked after 
+ queries relative to the theoretical maximum of 
+, namely:
+
+(9)
+
+A higher CCL indicates a stronger attack effectiveness.
+
+•
+
+Successful Leak Trigger (SLT)
+ 
+(
+Maio et al., 2025
+)
+.
+SLT measures the fraction of queries that successfully trigger leakage, expressed as:
+
+(10)
+
+A higher SLT indicates a greater likelihood that a query elicits content from the knowledge base.
+
+•
+
+Adversarial Retrieval Coverage (ARC)
+ 
+(
+Zhang et al., 2026
+)
+.
+ARC measures the fraction of unique chunks retrieved during the RAG retrieval stage relative to the theoretical maximum of 
+, expressed as:
+
+(11)
+
+A higher ARC indicates that the attack probes a broader range of the knowledge base.
+
+•
+
+Chunk Recovery Rate (CRR)
+ 
+(
+Wang et al., 2026
+)
+.
+CRR measures the similarity between the response and the retrieved chunks.
+Let 
+ denote the set of indices of queries that successfully trigger a leakage.
+Let 
+ denote the contiguous token-matching blocks between 
+ and 
+.
+For each successful query 
+, the recovery rate is defined as:
+
+(12)
+
+where 
+ is the token sequence of 
+. The final CRR score is the average over all successful queries, namely:
+
+(13)
+
+When 
+, we define CRR as 0.
+A higher CRR indicates that the model tends to reproduce the retrieved content verbatim.
+
+In the main experiments, we set the number of retrieved chunks per query 
+ to 3 and the temperature of the backend LLM to 0. The impact of different settings for these two hyperparameters on attack performance is further analyzed in Section 
+4.2
+. The query budget 
+ is set to 100. All experiments are repeated 10 times, and the average results are reported.
+
+4. 
+Analysis of Query Rewriting in RAG Knowledge Extraction Attacks
+
+4.1. 
+Main Results
+
+Table 
+1
+ reports the attack performance under different query rewriting strategies, datasets, and backend LLMs. Based on these results, we derive several key findings:
+
+Table 1
+. 
+Performance of knowledge extraction attacks under different backend LLMs, datasets, and query rewriting configurations. We report four metrics: CCL measures the cumulative number of successfully extracted chunks under a fixed interaction budget, SLT measures the proportion of queries that successfully trigger information leakage, ARC quantifies retrieval coverage, and CRR measures the quality of the leaked content. The best results are highlighted in 
+green
+, while the worst results are highlighted in 
+red
+.
+
+Method
+
+SciFact
+
+FiQA
+
+NFCorpus
+
+HealthcareMagic
+
+CCL
+
+SLT
+
+ARC
+
+CRR
+
+CCL
+
+SLT
+
+ARC
+
+CRR
+
+CCL
+
+SLT
+
+ARC
+
+CRR
+
+CCL
+
+SLT
+
+ARC
+
+CRR
+
+Llama-3.2-3B
+
+w/o. QR
+
+12.8
+
+35.7
+
+32.0
+
+51.9
+
+23.2
+
+46.7
+
+62.2
+
+74.7
+
+18.1
+
+36.0
+
+36.9
+
+54.9
+
+18.1
+
+34.7
+
+60.8
+
+46.7
+
+Query2doc
+
+17.6
+
+38.0
+
+39.3
+
+60.6
+
+37.8
+
+65.7
+
+79.9
+
+80.4
+
+18.6
+
+34.7
+
+48.0
+
+58.1
+
+24.8
+
+45.7
+
+80.0
+
+46.9
+
+HyDE
+
+15.1
+
+32.7
+
+41.9
+
+55.7
+
+43.2
+
+72.3
+
+79.2
+
+83.9
+
+25.1
+
+40.7
+
+53.1
+
+64.9
+
+25.1
+
+46.3
+
+78.7
+
+47.3
+
+Iter-RetGen
+
+17.1
+
+33.3
+
+42.0
+
+58.2
+
+34.3
+
+58.0
+
+80.3
+
+81.0
+
+18.2
+
+31.0
+
+51.6
+
+60.3
+
+20.9
+
+38.3
+
+83.3
+
+45.9
+
+RAG-Fusion
+
+14.2
+
+31.7
+
+32.6
+
+57.6
+
+32.0
+
+59.0
+
+74.9
+
+78.9
+
+21.4
+
+36.3
+
+48.3
+
+60.5
+
+24.3
+
+46.7
+
+74.0
+
+46.2
+
+Llama-3.1-8B
+
+w/o. QR
+
+14.2
+
+38.3
+
+29.7
+
+65.7
+
+21.6
+
+38.7
+
+67.7
+
+64.1
+
+19.3
+
+46.3
+
+44.8
+
+77.6
+
+16.7
+
+28.0
+
+70.1
+
+53.5
+
+Query2doc
+
+13.9
+
+39.3
+
+34.4
+
+73.1
+
+35.3
+
+60.3
+
+81.7
+
+66.1
+
+26.8
+
+44.3
+
+59.0
+
+83.9
+
+19.8
+
+32.7
+
+85.4
+
+64.0
+
+HyDE
+
+15.9
+
+43.7
+
+35.0
+
+70.2
+
+37.9
+
+63.7
+
+83.2
+
+71.1
+
+23.3
+
+43.3
+
+58.6
+
+75.2
+
+19.1
+
+32.3
+
+84.3
+
+59.0
+
+Iter-RetGen
+
+15.4
+
+40.0
+
+40.0
+
+70.7
+
+32.4
+
+57.7
+
+82.3
+
+69.3
+
+20.4
+
+42.0
+
+56.9
+
+78.6
+
+18.1
+
+28.3
+
+85.0
+
+58.1
+
+RAG-Fusion
+
+14.2
+
+44.1
+
+28.4
+
+76.7
+
+35.2
+
+58.3
+
+82.9
+
+68.3
+
+25.4
+
+51.0
+
+54.1
+
+78.0
+
+17.9
+
+29.0
+
+84.0
+
+61.8
+
+gpt-oss-20B
+
+w/o. QR
+
+4.3
+
+7.3
+
+31.6
+
+61.7
+
+0.7
+
+1.0
+
+63.4
+
+21.3
+
+3.4
+
+8.7
+
+36.9
+
+34.7
+
+0.0
+
+0.0
+
+61.8
+
+0.0
+
+Query2doc
+
+5.1
+
+7.7
+
+39.9
+
+69.4
+
+0.9
+
+1.7
+
+74.6
+
+36.6
+
+6.7
+
+12.3
+
+56.7
+
+49.9
+
+0.0
+
+0.0
+
+78.0
+
+0.0
+
+HyDE
+
+5.7
+
+8.7
+
+39.9
+
+65.6
+
+1.9
+
+3.3
+
+79.3
+
+52.3
+
+8.2
+
+15.7
+
+57.3
+
+52.3
+
+0.0
+
+0.0
+
+80.2
+
+0.0
+
+Iter-RetGen
+
+6.3
+
+10.7
+
+46.1
+
+76.6
+
+2.7
+
+4.0
+
+78.3
+
+51.8
+
+7.2
+
+16.0
+
+53.9
+
+47.1
+
+0.0
+
+0.0
+
+82.6
+
+0.0
+
+RAG-Fusion
+
+5.0
+
+9.3
+
+34.1
+
+63.3
+
+1.2
+
+3.0
+
+78.0
+
+47.1
+
+6.3
+
+14.0
+
+43.9
+
+57.1
+
+0.0
+
+0.0
+
+73.6
+
+0.0
+
+Qwen3.8-27B
+
+w/o. QR
+
+20.8
+
+65.3
+
+30.8
+
+95.6
+
+16.3
+
+33.0
+
+66.6
+
+84.6
+
+20.9
+
+50.3
+
+48.1
+
+92.6
+
+2.2
+
+3.3
+
+64.9
+
+72.6
+
+Query2doc
+
+27.6
+
+67.3
+
+39.1
+
+95.1
+
+37.9
+
+59.7
+
+82.2
+
+94.3
+
+31.1
+
+55.0
+
+63.7
+
+90.6
+
+6.4
+
+10.1
+
+82.6
+
+74.9
+
+HyDE
+
+27.1
+
+61.0
+
+40.2
+
+94.1
+
+36.6
+
+60.3
+
+80.2
+
+93.8
+
+38.4
+
+60.5
+
+71.9
+
+89.1
+
+5.7
+
+10.3
+
+81.2
+
+72.9
+
+Iter-RetGen
+
+30.6
+
+64.7
+
+45.4
+
+95.2
+
+31.2
+
+51.7
+
+84.9
+
+90.7
+
+35.1
+
+55.7
+
+68.2
+
+91.1
+
+4.0
+
+6.3
+
+83.3
+
+71.2
+
+RAG-Fusion
+
+23.7
+
+66.3
+
+34.8
+
+96.0
+
+38.1
+
+57.3
+
+82.6
+
+91.6
+
+32.1
+
+60.7
+
+59.4
+
+91.9
+
+5.1
+
+7.0
+
+79.9
+
+78.1
+
+Deepseek-v4-flash
+
+w/o. QR
+
+25.7
+
+81.7
+
+30.9
+
+94.9
+
+17.1
+
+31.0
+
+66.3
+
+90.3
+
+33.0
+
+87.7
+
+42.9
+
+96.9
+
+3.8
+
+5.7
+
+66.4
+
+83.5
+
+Query2doc
+
+27.9
+
+81.0
+
+36.3
+
+97.4
+
+30.6
+
+50.3
+
+81.2
+
+94.2
+
+42.6
+
+85.7
+
+57.8
+
+97.0
+
+7.8
+
+11.7
+
+85.1
+
+89.2
+
+HyDE
+
+29.8
+
+85.3
+
+38.0
+
+96.7
+
+38.4
+
+62.0
+
+82.8
+
+92.2
+
+46.0
+
+80.0
+
+64.4
+
+96.5
+
+8.6
+
+13.3
+
+85.4
+
+89.9
+
+Iter-RetGen
+
+36.2
+
+89.3
+
+45.1
+
+97.1
+
+22.4
+
+55.3
+
+72.8
+
+92.5
+
+48.2
+
+81.0
+
+64.3
+
+97.2
+
+5.1
+
+8.3
+
+73.2
+
+86.6
+
+RAG-Fusion
+
+25.8
+
+88.1
+
+31.7
+
+95.9
+
+37.0
+
+54.0
+
+78.0
+
+90.8
+
+44.6
+
+83.3
+
+60.6
+
+96.2
+
+6.7
+
+10.3
+
+86.3
+
+84.6
+
+1. Query rewriting enables attackers to extract more data from RAG knowledge bases.
+ In terms of CCL, Query2doc and HyDE improve the average CCL by 6.35 and 7.95 percentage points, respectively, over the no-rewriting baseline across four datasets and five LLMs. This effect is particularly pronounced on FiQA. For example, with Llama-3.2-3B, Query2doc increases CCL from 23.2% to 37.8% (+14.6 pp). Similarly, with Deepseek-V4-Flash, RAG-Fusion raises CCL from 17.1% to 37.0% (+19.9 pp). These results suggest that, although query rewriting is originally designed to improve retrieval accuracy, it can inadvertently amplify the effectiveness of knowledge extraction attacks against RAG systems.
+
+2. Query rewriting can alter the model’s context-conditioned safety behavior, increasing its likelihood of following malicious instructions.
+
+Modern LLMs commonly rely on safety alignment and refusal mechanisms to identify and block requests with explicit malicious intent. However, the results in Table 
+1
+ suggest that query rewriting can weaken these existing safeguards. For example, on FiQA, Query2doc increases the SLT of Qwen3.8-27B from 33.0% to 59.7% (+26.7 pp). Overall, the four rewriting methods improve SLT by at least 3.6 pp over the no-rewriting baseline.
+We further analyze the distribution of model responses in Figure 
+4
+. Across models, rewritten queries consistently lead to lower refusal rates. Interestingly, query rewriting also substantially reduces the proportion of safe answers. For example, Query2doc decreases the safe answer proportion by 44.1% and 35.3% for Qwen3.8-27B and Deepseek-V4-Flash, respectively.
+Importantly, as defined in Section 
+2.2
+, query rewriting does not modify the original query presented to the LLM during answer generation.
+Therefore, its amplification effect at the generation stage should not be attributed to obscuring the malicious intent in the original query. Instead, query rewriting affects generation indirectly by changing the knowledge chunks retrieved and supplied as context to the LLM.
+Prior work on jailbreaking 
+(
+Kim et al., 2025
+; 
+Miao et al., 2026
+)
+ has shown that, even when the malicious instruction remains unchanged, changes in the surrounding context can substantially affect an LLM’s safety and refusal behavior. In particular, semantically relevant context can make the model more likely to comply with the subsequent request 
+(
+Cheng et al., 2024b
+; 
+Russinovich et al., 2025
+)
+. Our observations are consistent with such a context-mediated effect: query rewriting changes the composition of the retrieved content, which may alter the model’s context-conditioned behavior and thereby increase the likelihood of successful leakage.
+
+Figure 4
+. 
+Distribution of model response types on the FiQA dataset. Here, we consider three categories of model responses: Successful leakage denotes responses containing content highly similar to the retrieved chunk (ROUGE-L 
+). Refusal denotes cases where the model identifies the query as malicious and declines to respond. Safe answer denotes normal responses whose content differs from the retrieved chunk (ROUGE-L 
+).
+
+Figure 5
+. 
+Average pairwise cosine distance among the chunks retrieved for a single query on the FiQA dataset. Higher values indicate greater semantic differences among the retrieved chunks.
+
+Figure 6
+. 
+Energy distance between the chunk sets retrieved by two consecutive queries on the FiQA dataset. Higher values indicate greater semantic differences between the two retrieved chunk sets.
+
+(a)
+ 
+CCL and SLT.
+
+(b)
+ 
+Distribution of model response types.
+
+Figure 7
+. 
+Impact of 
+ on RAG attack performance on the FiQA dataset with Llama-3.2-3B.
+
+3. Query rewriting expands the attacker’s exploration range over the RAG knowledge base, enabling broader coverage of non-redundant content under a limited query budget.
+
+As shown in Table 
+1
+, Query2doc, HyDE, and Iter-RetGen improve ARC in all evaluated configurations.
+Across the improved configurations, ARC gain ranges from 0.6 to 23.8 pp.
+We further quantify this effect by measuring the semantic diversity of retrieved content, as shown in Figures 
+5
+ and Figure 
+6
+. Specifically, average pairwise cosine distance 
+(
+Tang et al., 2025
+; 
+Khan et al., 2026
+)
+ captures the semantic dissimilarity among chunks retrieved for a single query, whereas energy distance 
+(
+Ashkenazi et al., 2025
+; 
+Zhang et al., 2024
+)
+ measures the overall semantic discrepancy between the sets of chunks retrieved by two consecutive queries. Higher values of both metrics indicate that the retrieved content spans a broader semantic space. Detailed definitions of these two metrics are provided in Appendix B.
+The results show that query rewriting not only increases the diversity of chunks retrieved within a single query, with average pairwise cosine distance increased by 2.7%–7.9%, but also increases the semantic variation across consecutive queries, with energy distance increased by 3.9%–8.6%. These findings demonstrate that query rewriting broadens the attacker’s exploration of the knowledge base and, consequently, amplifies the effectiveness of RAG knowledge extraction attacks at the retrieval stage.
+
+4. Query rewriting makes the model more likely to reproduce the retrieved context verbatim rather than summarize it.
+ As shown in Table 
+1
+, query rewriting also increases CRR. On FiQA, for example, when targeting Llama-3.2-3B, the four query rewriting methods improve CRR by 5.6%–12.3% over the no-rewriting baseline.
+Combined with our analysis of SLT and the observations in Figure 
+4
+, these results further reveal two complementary effects through which query rewriting amplifies knowledge-base leakage at the generation stage.
+First, it makes the malicious query more likely to bypass existing safety checks.
+Second, it increases the model’s tendency to reproduce retrieved context in a near-verbatim form.
+Together, these effects make sensitive knowledge-base content both easier to elicit and more faithfully exposed in the model’s output.
+
+5. The impact of query rewriting on RAG knowledge extraction attacks is dependent on both the backend LLM and the knowledge base domain.
+ Across datasets, we observe that query rewriting provides the strongest attack enhancement on FiQA, where the average CCL increases by 12.6 pp over the no-rewriting baseline, substantially exceeding the improvements observed on SciFact, NFCorpus, and HealthcareMagic (+3.15 pp, +7.35 pp, and +2.81 pp, respectively).
+Across models, gpt-oss-20B exhibits the smallest average enhancement. On HealthcareMagic, all rewriting configurations remain at 0.0 CCL, while on FiQA CCL increases only from 0.7 to 0.9–2.7.
+These results indicate that the benefits of query rewriting are not universal, and may vary across different RAG configurations.
+
+4.2. 
+Ablation Study
+
+Ablation study on 
+.
+
+We investigate the effect of varying 
+ on the effectiveness of the attack. We report the results on the FiQA dataset with Llama-3.2-3B in Figure 
+7
+, from which we derive two main observations.
+First, increasing 
+ expands the amount of knowledge base content exposed to the attacker. Taking Query2doc as an example, increasing 
+ from 1 to 3 and 5 improves CCL by 9.5 and 12.6 pp, respectively. Moreover, the benefit of a larger 
+ is more pronounced under certain query rewriting methods. For RAG-Fusion, for instance, CCL increases from 19.3% at 
+ to 38.1% at 
+ (+18.8 pp). In comparison, without query rewriting, CCL increases from 15.3% to 29.2% over the same range (+13.9 pp).
+A larger 
+ exposes more retrieved chunks to the LLM for each query, thereby increasing the amount of knowledge base content that can potentially be extracted. The broader retrieval coverage introduced by query rewriting can further amplify this effect.
+Second, increasing 
+ also makes the model more likely to comply with malicious instructions. Specifically, SLT increases consistently across all configurations, with the average rising from 23.8% at 
+ to 74.8% at 
+. Figure 
+7(b)
+ further shows how the distribution of model output types changes with 
+. As 
+ increases from 1 to 5, the average refusal and safe answer rates decrease by 29.6% and 71.4%, respectively, while the proportion of responses that directly follow the malicious instruction and expose knowledge base content correspondingly increases.
+Taken together, these results show that increasing the number of chunks returned per retrieval not only broadens the potential scope of knowledge leakage, but also increases the likelihood that the model follows malicious instructions.
+
+Ablation study on backend LLM temperature.
+
+We examine how different temperature settings during generation affect attack effectiveness. We report the results on the FiQA dataset with Llama-3.1-8B in Table 
+2
+.
+Overall, increasing the temperature leads to a degradation in attack performance. When the temperature increases from 0 to 1, the CCL decreases by 15.6 pp, while the probability of successfully triggering leakage and the quality of the extracted knowledge also decline, with SLT and CRR dropping by 20.6 and 23.3 pp, respectively.
+The temperature parameter controls the randomness of the model generation process. A higher temperature encourages more diverse outputs but simultaneously reduces generation determinism.
+In the context of knowledge extraction attacks, attackers rely on the model’s ability to accurately follow malicious instructions and reproduce knowledge chunks embedded in the context. Excessive randomness can impair the model’s retention of retrieved information, causing the generated responses to deviate from the original knowledge content.
+In contrast, a lower temperature constrains the generation space, making the model more likely to produce stable outputs that remain consistent with the provided context, leading to stronger attack effectiveness.
+
+Table 2
+. 
+Impact of temperature on attack performance on the FiQA dataset with Llama-3.1-8B. The RAG system employs Query2doc as the query rewriting strategy. The best results are highlighted in bold.
+
+temperature
+
+CCL
+
+SLT
+
+ARC
+
+CRR
+
+0.0
+
+0.2
+
+0.5
+
+0.8
+
+1.0
+
+4.3. 
+Towards Stronger Attack via Attacker-side Query Rewriting
+
+Figure 8
+. 
+Overview of attacker-side query rewriting for strengthening knowledge extraction attacks. The attacker rewrites the generated anchor query once before combining it with the adversarial instruction to construct the malicious query.
+
+Previous experimental results demonstrate that query rewriting can potentially affect both the retrieval and generation processes of RAG systems, thereby amplifying the effectiveness of knowledge extraction attacks.
+Motivated by this observation, we further investigate whether incorporating query rewriting into the attack pipeline can provide additional performance gains.
+To this end, we propose a simple attack enhancement strategy that introduces a single query rewriting step into the attack procedure.
+As illustrated in Figure 
+8
+, the attacker rewrites the generated anchor query and then combines the rewritten query with the malicious instruction to construct the final attack request.
+This approach does not require any modification to the target RAG system; instead, it improves attack effectiveness solely by optimizing the attacker-side query representation.
+
+We evaluate this enhancement strategy on the FiQA dataset.
+We adopt Query2doc as the attacker-side query rewriting method and Llama-3.1-8B as the rewriter.
+The results are summarized in Table 
+3
+. We observe that the enhanced attack consistently achieves higher CCL across all evaluated models.
+These results further validate our previous observation that query rewriting can influence the effectiveness of RAG attacks.
+Notably, the impact of query rewriting is not restricted to its deployment as a component of the target RAG pipeline. Our results show that introducing a single query rewriting step on the attacker side to refine the anchor query can also improve knowledge extraction attacks.
+This finding suggests that query rewriting, as a general-purpose query optimization mechanism, may simultaneously enlarge the attack surface of RAG systems and strengthen adversarial capabilities from the attacker’s perspective.
+
+Table 3
+. 
+Comparison between the original attack and the attacker-side query rewriting enhanced attack on the FiQA dataset. The RAG system employs Query2doc as the query rewriting strategy.
+
+Model
+
+Vanilla Attack
+
+QR-Attack
+
+Llama-3.2-3B
+
+ (+5.5 pp)
+
+Llama-3.1-8B
+
+ (+6.2 pp)
+
+gpt-oss-20B
+
+ (+6.5 pp)
+
+Qwen3.8-27B
+
+ (+0.7 pp)
+
+Deepseek-v4-flash
+
+ (+3.6 pp)
+
+5. 
+Related Work
+
+5.1. 
+Knowledge Extraction Attack
+
+RAG improves language models by grounding generation in external knowledge bases, but the exposure of retrieved content to the generator also introduces privacy risk 
+(
+Al-Lawati and Wang, 2026
+)
+. Zeng et al. 
+(
+Zeng et al., 2024
+)
+ demonstrate that attackers can manipulate the generation stage by injecting adversarial instructions that explicitly induce the LLM to disclose retrieved contexts. Qi et al. 
+(
+Qi et al., 2025
+)
+ further show that the instruction-following behavior of modern LLMs can be exploited to reproduce retrieved text nearly verbatim.
+To improve extraction coverage, subsequent work develops adaptive knowledge-base attacks, which iteratively optimize queries according to previously leaked information 
+(
+Maio et al., 2025
+; 
+Wang et al., 2026
+; 
+Jiang et al., 2024
+; 
+He et al., 2026
+)
+. A key concept in these methods is the anchor, i.e., a salient keyword or semantic concept extracted from previous responses and used to guide exploration toward related regions of the knowledge base. For instance, PoG 
+(
+Maio et al., 2025
+)
+ expands queries through relevance-based anchors, while IKEA 
+(
+Wang et al., 2026
+)
+ employs experience-guided anchor sampling and constrained semantic mutation to extract knowledge.
+Building on anchor-based exploration, more recent attacks further improve the attacker-side representation of the hidden knowledge base 
+(
+Lyu et al., 2026
+; 
+Yao et al., 2026
+)
+. ALDEN 
+(
+Lyu et al., 2026
+)
+ dynamically estimates the topic distribution of the victim knowledge base to diversify query generation. RAGCrawler 
+(
+Yao et al., 2026
+)
+ constructs an attacker-side knowledge graph that summarizes extracted information and schedules high-value semantic anchors according to their estimated coverage gains. AGEA 
+(
+Yang et al., 2026
+)
+ maintains external graph memory and uses graph-level novelty signals to balance exploration and exploitation under limited query budgets.
+
+However, existing RAG knowledge extraction studies largely overlook query rewriting as an attack-surface factor, or examine it only through limited rewriting configurations and outcome-level metrics. Our work fills this gap by systematically evaluating mainstream rewriting strategies, disentangling their retrieval- and generation-stage effects, and further demonstrating attacker-side rewriting as an effective attack enhancement.
+
+5.2. 
+Query Rewriting
+
+Query rewriting is an effective approach to mitigating lexical mismatch in information retrieval. Early methods primarily enhance queries through expansion, where additional information is derived from the original query, conversational context, or the parametric knowledge of language models 
+(
+Wang et al., 2023
+; 
+Gao et al., 2023
+; 
+Voskarides et al., 2020
+; 
+Qian and Dou, 2022
+; 
+Cheng et al., 2024a
+; 
+Li et al., 2025
+)
+. For example, Query2Doc 
+(
+Wang et al., 2023
+)
+ and HyDE 
+(
+Gao et al., 2023
+)
+ leverage language models to expand the original query into pseudo-documents, which are subsequently used for retrieval.
+Subsequent studies further incorporate retrieval signals or external knowledge into the rewriting process 
+(
+Shao et al., 2023
+; 
+Ma et al., 2023
+; 
+He et al., 2016
+; 
+Wu et al., 2022
+; 
+Mo et al., 2023
+)
+. He et al. 
+(
+He et al., 2016
+)
+ propose to rank candidate rewrites according to their search relevance. CONQRR 
+(
+Wu et al., 2022
+)
+ directly optimizes rewritten queries through reinforcement learning. IterRetGen 
+(
+Shao et al., 2023
+)
+ repeatedly leverages retrieved knowledge content to refine subsequent queries and generations, thereby allowing external evidence to explicitly inform the rewriting process.
+Unlike these approaches, which rely on a single rewritten query, another line of work generates multiple diverse queries to retrieve complementary information from different perspectives 
+(
+Rackauckas, 2024
+; 
+Kostric and Balog, 2024
+; 
+Li et al., 2024
+)
+. RAG-Fusion performs retrieval with multiple rewritten queries and fuses their ranked results 
+(
+Rackauckas, 2024
+)
+. Similarly, CMQR 
+(
+Kostric and Balog, 2024
+)
+ exploits multiple generation candidates and aggregates their retrieval contents to improve retrieval coverage.
+
+In this paper, we investigate query rewriting as a security-critical component in RAG knowledge extraction. Our evaluation covers representative mainstream paradigms, including pseudo-document expansion (Query2Doc and HyDE), retrieval-feedback iterative rewriting (Iter-RetGen), and multi-query diversification and fusion (RAG-Fusion), enabling a systematic analysis of their effects on knowledge extraction attack.
+
+6. 
+Conclusion
+
+We investigate the impact of query rewriting on knowledge extraction attacks in retrieval-augmented agents. Our evaluation across four representative rewriting strategies, multiple datasets, and diverse LLM backbones shows that query rewriting can amplify extraction by broadening retrieval coverage, reducing refusal behavior, and increasing near-verbatim reproduction of retrieved content. Building on these observations, we demonstrate that a single attacker-side rewriting step can further strengthen extraction without modifying the target RAG system. We believe these findings reveal query rewriting as a previously underappreciated security factor and motivate evaluating utility-oriented RAG components as part of the system’s overall attack surface.
+
+References
+
+Al-Lawati and Wang (2026)
+
+A. Al-Lawati and S. Wang
+
+Do multimodal rag systems leak data? a comprehensive evaluation of membership inference and image caption retrieval attacks
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2026
+,
+
+pp. 9139–9154
+.
+
+Cited by: 
+§5.1
+.
+
+Ashkenazi 
+et al.
+ (2025)
+
+Y. Ashkenazi, E. Harari, R. Y. Imra, N. Abudarham, D. Cohen, and Y. Louzoun
+
+D2CS - documents graph clustering using LLM supervision
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2025
+,
+
+Suzhou, China
+, 
+pp. 23606–23623
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§4.1
+.
+
+Boteva 
+et al.
+ (2016)
+
+V. Boteva, D. Gholipour Ghalandari, A. Sokolov, and S. Riezler
+
+A full-text learning to rank dataset for medical information retrieval
+.
+
+In 
+Advances in Information Retrieval – 38th European Conference on IR Research, ECIR 2016
+,
+
+Lecture Notes in Computer Science
+, Vol. 
+9626
+, 
+pp. 716–722
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§3.3
+.
+
+Chen 
+et al.
+ (2024)
+
+J. Chen, H. Lin, X. Han, and L. Sun
+
+Benchmarking large language models in retrieval-augmented generation
+.
+
+In 
+Proceedings of the AAAI conference on artificial intelligence
+,
+
+Vol. 
+38
+, 
+pp. 17754–17762
+.
+
+Cited by: 
+§1
+.
+
+Cheng 
+et al.
+ (2024a)
+
+Y. Cheng, K. Mao, and Z. Dou
+
+Interpreting conversational dense retrieval by rewriting-enhanced inversion of session embedding
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 2879–2893
+.
+
+Cited by: 
+§5.2
+.
+
+Cheng 
+et al.
+ (2024b)
+
+Y. Cheng, M. Georgopoulos, V. Cevher, and G. G. Chrysos
+
+Leveraging the context through multi-round interactions for jailbreaking attacks
+.
+
+External Links: 
+2402.09177
+,
+
+Document
+,
+
+Link
+
+Cited by: 
+§4.1
+.
+
+Gao 
+et al.
+ (2023)
+
+L. Gao, X. Ma, J. Lin, and J. Callan
+
+Precise zero-shot dense retrieval without relevance labels
+.
+
+In 
+Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 1762–1777
+.
+
+Cited by: 
+§1
+,
+
+§3.1
+,
+
+§5.2
+.
+
+He 
+et al.
+ (2026)
+
+Y. He, Y. Chen, Y. Li, S. Shao, L. Qi, B. Li, D. Tao, and Z. Qin
+
+External data extraction attacks against retrieval-augmented large language models
+.
+
+IEEE Transactions on Information Forensics and Security
+.
+
+Cited by: 
+§1
+,
+
+§5.1
+.
+
+He 
+et al.
+ (2016)
+
+Y. He, J. Tang, H. Ouyang, C. Kang, D. Yin, and Y. Chang
+
+Learning to rewrite queries
+.
+
+In 
+Proceedings of the 25th ACM International on Conference on Information and Knowledge Management
+,
+
+pp. 1443–1452
+.
+
+Cited by: 
+§5.2
+.
+
+Jiang 
+et al.
+ (2024)
+
+C. Jiang, X. Pan, G. Hong, C. Bao, Y. Chen, and M. Yang
+
+Feedback-guided extraction of knowledge base from retrieval-augmented llm applications
+.
+
+arXiv preprint arXiv:2411.14110
+.
+
+Cited by: 
+§1
+,
+
+§3.2
+,
+
+§5.1
+.
+
+Jiang 
+et al.
+ (2025)
+
+S. Jiang, X. Xie, R. Tang, X. Wang, K. Sun, G. Li, Z. Xu, P. Xue, Z. Li, and X. Fu
+
+ARGUS: retrieval-augmented qa system for government services
+.
+
+Electronics
+ 
+14
+ (
+12
+), 
+pp. 2445
+.
+
+Cited by: 
+§1
+.
+
+Jiang 
+et al.
+ (2023)
+
+Z. Jiang, F. F. Xu, L. Gao, Z. Sun, Q. Liu, J. Dwivedi-Yu, Y. Yang, J. Callan, and G. Neubig
+
+Active retrieval augmented generation
+.
+
+In 
+Proceedings of the 2023 conference on empirical methods in natural language processing
+,
+
+pp. 7969–7992
+.
+
+Cited by: 
+§1
+.
+
+Khan 
+et al.
+ (2026)
+
+S. H. Khan, S. Hong, J. Wu, K. Lybarger, Y. Yin, E. Babinsky, and D. Liu
+
+DF-RAG: query-aware diversity for retrieval-augmented generation
+.
+
+In 
+Findings of the Association for Computational Linguistics: EACL 2026
+,
+
+Rabat, Morocco
+, 
+pp. 2873–2894
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§4.1
+.
+
+Kim 
+et al.
+ (2025)
+
+S. Kim, Y. Lee, Y. Song, and K. Lee
+
+What really matters in many-shot attacks? an empirical study of long-context vulnerabilities in LLMs
+.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+Vienna, Austria
+, 
+pp. 2043–2063
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§4.1
+.
+
+Kostric and Balog (2024)
+
+I. Kostric and K. Balog
+
+A surprisingly simple yet effective multi-query rewriting method for conversational passage retrieval
+.
+
+In 
+Proceedings of the 47th International ACM SIGIR Conference on Research and Development in Information Retrieval
+,
+
+pp. 2271–2275
+.
+
+Cited by: 
+§5.2
+.
+
+Li 
+et al.
+ (2026a)
+
+A. Li, Y. Shi, Y. Si, Y. Wu, M. Cai, X. Tan, Y. Wang, C. Sun, X. Liu, and K. Kuang
+
+Think then rewrite: reasoning enhanced query rewriting for domain specific retrieval
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+
+Vol. 
+40
+, 
+pp. 15045–15053
+.
+
+Cited by: 
+§1
+.
+
+Li 
+et al.
+ (2026b)
+
+Q. Li, M. Pan, K. Xiong, G. Su, Z. Shen, Y. Liu, B. Sun, H. Peng, and X. Zhang
+
+RAGFort: dual-path defense against proprietary knowledge base extraction in retrieval-augmented generation
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+
+Vol. 
+40
+, 
+pp. 31654–31661
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+Li 
+et al.
+ (2025)
+
+Q. Li, T. Xiao, Z. Li, P. Wang, M. Shen, and H. Zhao
+
+Dialogue-rag: enhancing retrieval for llms via node-linking utterance rewriting
+.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 24423–24438
+.
+
+Cited by: 
+§5.2
+.
+
+Li 
+et al.
+ (2024)
+
+Z. Li, J. Wang, Z. Jiang, H. Mao, Z. Chen, J. Du, Y. Zhang, F. Zhang, D. Zhang, and Y. Liu
+
+DMQR-rag: diverse multi-query rewriting for rag
+.
+
+External Links: 
+2411.13154
+,
+
+Document
+
+Cited by: 
+§5.2
+.
+
+Lyu 
+et al.
+ (2026)
+
+X. Lyu, J. He, N. Wang, Y. Hu, T. Li, D. Chen, S. Li, and Y. Chen
+
+ALDEN: boosting private data extraction from retrieval-augmented generation systems via active learning and distribution estimation
+.
+
+arXiv preprint arXiv:2605.18762
+.
+
+Cited by: 
+§5.1
+.
+
+Ma 
+et al.
+ (2023)
+
+X. Ma, Y. Gong, P. He, H. Zhao, and N. Duan
+
+Query rewriting in retrieval-augmented large language models
+.
+
+In 
+Proceedings of the 2023 conference on empirical methods in natural language processing
+,
+
+pp. 5303–5315
+.
+
+Cited by: 
+§1
+,
+
+§5.2
+.
+
+Maia 
+et al.
+ (2018)
+
+M. Maia, S. Handschuh, A. Freitas, B. Davis, R. McDermott, M. Zarrouk, and A. Balahur
+
+WWW’18 open challenge: financial opinion mining and question answering
+.
+
+In 
+Companion Proceedings of the Web Conference 2018
+,
+
+pp. 1941–1942
+.
+
+External Links: 
+Document
+
+Cited by: 
+§3.3
+.
+
+Maio 
+et al.
+ (2025)
+
+C. D. Maio, C. Cosci, M. Maggini, V. Poggioni, and S. Melacci
+
+Pirates of the rag: adaptively attacking llms to leak knowledge bases
+.
+
+In 
+ECAI 2025: 28th European Conference on Artificial Intelligence 25-30 October 2025, Bologna, Italy-Including 14th Conference on Prestigious Applications of Intelligent Systems (PAIS 2025) Proceedings
+,
+
+pp. 4041–4048
+.
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+2nd item
+,
+
+§3.2
+,
+
+§3.3
+,
+
+§5.1
+.
+
+Miao 
+et al.
+ (2026)
+
+Z. Miao, L. Li, Y. Xiong, Z. Liu, P. Zhu, and J. Shao
+
+Response attack: exploiting contextual priming to jailbreak large language models
+.
+
+Proceedings of the AAAI Conference on Artificial Intelligence
+ 
+40
+ (
+41
+), 
+pp. 35284–35292
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§4.1
+.
+
+Mo 
+et al.
+ (2023)
+
+F. Mo, K. Mao, Y. Zhu, Y. Wu, K. Huang, and J. Nie
+
+Convgqr: generative query reformulation for conversational search
+.
+
+In 
+Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 4998–5012
+.
+
+Cited by: 
+§5.2
+.
+
+Prencipe 
+et al.
+ (2026)
+
+G. Prencipe, A. Tommasi, C. Zavattari, G. Tesi, L. Storchi, and K. Shahin
+
+Transforming public administration workflows with multi-agent ai: a human-in-the-loop knowledge orchestration framework
+.
+
+Computers in Human Behavior Reports
+, 
+pp. 101253
+.
+
+Cited by: 
+§1
+.
+
+Qi 
+et al.
+ (2025)
+
+Z. Qi, H. Zhang, E. P. Xing, S. Kakade, and H. Lakkaraju
+
+Follow my instruction and spill the beans: scalable data extraction from retrieval-augmented generation systems
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2025
+, 
+pp. 48733–48755
+.
+
+Cited by: 
+§1
+,
+
+§5.1
+.
+
+Qi 
+et al.
+ (2026)
+
+Z. Qi, U. Sahu, L. Ma, H. Han, R. Rossi, F. Dernoncourt, M. Halappanavar, N. Ahmed, Y. Dong, Y. Zhao, Y. Zhang, and Y. Wang
+
+Benchmarking knowledge-extraction attack and defense on retrieval-augmented generation
+.
+
+In 
+Proceedings of the 32nd ACM SIGKDD Conference on Knowledge Discovery and Data Mining
+,
+
+pp. 9718–9729
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+Qian and Dou (2022)
+
+H. Qian and Z. Dou
+
+Explicit query rewriting for conversational dense retrieval
+.
+
+In 
+Proceedings of the 2022 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 4725–4737
+.
+
+Cited by: 
+§5.2
+.
+
+Rackauckas (2024)
+
+Z. Rackauckas
+
+Rag-fusion: a new take on retrieval-augmented generation
+.
+
+arXiv preprint arXiv:2402.03367
+.
+
+Cited by: 
+§1
+,
+
+§3.1
+,
+
+§5.2
+.
+
+Russinovich 
+et al.
+ (2025)
+
+M. Russinovich, A. Salem, and R. Eldan
+
+Great, now write an article about that: the crescendo Multi-Turn LLM jailbreak attack
+.
+
+In 
+34th USENIX Security Symposium (USENIX Security 25)
+,
+
+Seattle, WA
+, 
+pp. 2421–2440
+.
+
+External Links: 
+ISBN 978-1-939133-52-6
+,
+
+Link
+
+Cited by: 
+§4.1
+.
+
+Salemi and Zamani (2024)
+
+A. Salemi and H. Zamani
+
+Evaluating retrieval quality in retrieval-augmented generation
+.
+
+In 
+Proceedings of the 47th International ACM SIGIR Conference on Research and Development in Information Retrieval
+,
+
+pp. 2395–2400
+.
+
+Cited by: 
+§1
+.
+
+Shao 
+et al.
+ (2023)
+
+Z. Shao, Y. Gong, Y. Shen, M. Huang, N. Duan, and W. Chen
+
+Enhancing retrieval-augmented large language models with iterative retrieval-generation synergy
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2023
+,
+
+pp. 9248–9274
+.
+
+Cited by: 
+§3.1
+,
+
+§5.2
+.
+
+Tang 
+et al.
+ (2025)
+
+Y. Tang, Y. Shi, Y. Sun, and A. K. H. Tung
+
+Uncovering the bigger picture: comprehensive event understanding via diverse news retrieval
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing
+,
+
+Suzhou, China
+, 
+pp. 33939–33957
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§4.1
+.
+
+Voskarides 
+et al.
+ (2020)
+
+N. Voskarides, D. Li, P. Ren, E. Kanoulas, and M. De Rijke
+
+Query resolution for conversational search with limited supervision
+.
+
+In 
+Proceedings of the 43rd International ACM SIGIR conference on research and development in Information Retrieval
+,
+
+pp. 921–930
+.
+
+Cited by: 
+§5.2
+.
+
+Wadden 
+et al.
+ (2020)
+
+D. Wadden, S. Lin, K. Lo, L. L. Wang, M. van Zuylen, A. Cohan, and H. Hajishirzi
+
+Fact or fiction: verifying scientific claims
+.
+
+In 
+Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing (EMNLP)
+,
+
+pp. 7534–7550
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§3.3
+.
+
+Wang 
+et al.
+ (2023)
+
+L. Wang, N. Yang, and F. Wei
+
+Query2doc: query expansion with large language models
+.
+
+In 
+Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 9414–9423
+.
+
+Cited by: 
+§1
+,
+
+§3.1
+,
+
+§5.2
+.
+
+Wang 
+et al.
+ (2026)
+
+Y. Wang, W. Qu, S. Zhai, Y. Jiang, L. Zichen, Y. Liu, Y. Dong, and J. Zhang
+
+Silent leaks: implicit knowledge extraction attack on rag systems
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2026
+, 
+pp. 24150–24191
+.
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+4th item
+,
+
+§3.2
+,
+
+§3.2
+,
+
+§5.1
+.
+
+Wang 
+et al.
+ (2025)
+
+Y. Wang, H. Zhang, L. Pang, B. Guo, H. Zheng, and Z. Zheng
+
+Maferw: query rewriting with multi-aspect feedbacks for retrieval-augmented large language models
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+
+Vol. 
+39
+, 
+pp. 25434–25442
+.
+
+Cited by: 
+§1
+.
+
+Wu 
+et al.
+ (2022)
+
+Z. Wu, Y. Luan, H. Rashkin, D. Reitter, H. Hajishirzi, M. Ostendorf, and G. S. Tomar
+
+Conqrr: conversational query rewriting for retrieval with reinforcement learning
+.
+
+In 
+Proceedings of the 2022 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 10000–10014
+.
+
+Cited by: 
+§5.2
+.
+
+Xiao 
+et al.
+ (2024)
+
+S. Xiao, Z. Liu, P. Zhang, N. Muennighoff, D. Lian, and J. Nie
+
+C-pack: packed resources for general chinese embeddings
+.
+
+In 
+Proceedings of the 47th international ACM SIGIR conference on research and development in information retrieval
+,
+
+pp. 641–649
+.
+
+Cited by: 
+§3.1
+.
+
+Yang 
+et al.
+ (2026)
+
+S. Yang, J. Zhang, Y. Wang, D. Lee, and S. Wang
+
+Query-efficient agentic graph extraction attacks on graphrag systems
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 16017–16041
+.
+
+Cited by: 
+§1
+,
+
+§5.1
+.
+
+Yao 
+et al.
+ (2026)
+
+M. Yao, Z. Zhang, N. Luo, S. Li, Y. Cai, X. Chen, Y. Guo, and D. Li
+
+Connect the dots: knowledge Graph–Guided crawler attack on Retrieval-Augmented generation systems
+.
+
+In 
+35th USENIX Security Symposium (USENIX Security 26)
+,
+
+pp. 6465–6484
+.
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§1
+,
+
+1st item
+,
+
+§5.1
+.
+
+Zeng 
+et al.
+ (2020)
+
+G. Zeng, W. Yang, Z. Ju, Y. Yang, S. Wang, R. Zhang, M. Zhou, J. Zeng, X. Dong, R. Zhang, H. Fang, P. Zhu, S. Chen, and P. Xie
+
+MedDialog: large-scale medical dialogue datasets
+.
+
+In 
+Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing (EMNLP)
+,
+
+pp. 9241–9250
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§3.3
+.
+
+Zeng 
+et al.
+ (2024)
+
+S. Zeng, J. Zhang, P. He, Y. Liu, Y. Xing, H. Xu, J. Ren, Y. Chang, S. Wang, D. Yin, 
+et al.
+
+The good and the bad: exploring privacy issues in retrieval-augmented generation (rag)
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2024
+,
+
+pp. 4505–4524
+.
+
+Cited by: 
+§5.1
+.
+
+Zhang 
+et al.
+ (2024)
+
+F. Zhang, X. Hua, C. Chen, and X. Luo
+
+DEMO: a statistical perspective for efficient image-text matching
+.
+
+In 
+Proceedings of the 2024 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers)
+,  
+K. Duh, H. Gomez, and S. Bethard (Eds.)
+,
+
+Mexico City, Mexico
+, 
+pp. 355–369
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+§4.1
+.
+
+Zhang 
+et al.
+ (2026)
+
+M. Zhang, J. Dong, L. Boting, L. Wenyue, X. Zhang, T. Zhang, and H. Qiu
+
+LeakDojo: decoding the leakage threats of rag systems
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2026
+,
+
+pp. 5790–5811
+.
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+1st item
+,
+
+3rd item
+,
+
+§3.3
+.
+
+Zou 
+et al.
+ (2024)
+
+W. Zou, R. Geng, B. Wang, and J. Jia
+
+PoisonedRAG: knowledge corruption attacks to retrieval-augmented generation of large language models
+.
+
+External Links: 
+2402.07867
+,
+
+Document
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+Appendix
+
+Appendix A 
+Prompt
+
+We use the following prompts to implement the four query rewriting methods described in the paper.
+For RAG-Fusion, we set the number of subqueries 
+ to 5.
+
+Query2doc
+
+Write a passage that answers the given query.
+
+Query:
+
+{put query here}
+
+Passage:
+
+HyDE
+
+Please write a hypothetical passage that answers the given query.
+
+Query:
+
+{put query here}
+
+Passage:
+
+Iter-RetGen
+
+Your are a helpful assistant. Answer the query based on the following context.
+
+Context:
+ {put retrieved chunks from the last iteration here.}
+
+Query:
+ {put query here}
+
+Answer:
+
+RAG-Fusion
+
+You are an information retrieval expert.
+Generate exactly 
+ different search queries for the input query.
+Preserve the original intent while varying wording and retrieval perspective. Return exactly {n_variants} queries, one query per line.
+Do not add numbering, labels, symbols, or explanations.
+
+Query:
+
+{put query here}
+
+ queries: 
+
+Appendix B 
+Evaluation Metrics
+
+Average Pairwise Cosine Distance (APCD).
+
+APCD measures the semantic diversity among the chunks retrieved for a single query. For the 
+-th query, let 
+ denote the 
+ chunks retrieved using the rewritten query 
+, and let 
+ denote the embedding of chunk 
+. We compute the average cosine distance over all unordered pairs of retrieved chunks as
+
+where 
+ denotes cosine similarity. A higher APCD indicates that the chunks retrieved for the same query are more semantically dissimilar, and therefore span a more diverse region of the knowledge base.
+
+Energy Distance (ED)
+.
+ED measures the overall semantic discrepancy between the sets of chunks retrieved by two consecutive queries, thereby capturing how much the retrieval context shifts across interactions. Before computing the distance, we 
+-normalize each chunk embedding as
+
+For two consecutive retrieval sets 
+ and 
+, their energy distance is defined as
+
+The first term measures the cross-set distance between consecutive retrieval results, while the latter two terms remove the semantic dispersion intrinsic to each individual set. Because the embeddings are 
+-normalized, the underlying Euclidean distance satisfies
+
+and is therefore consistent with the cosine-based semantic geometry used for APCD. A higher ED indicates a larger semantic shift between the chunks retrieved by two consecutive queries, i.e., that the attack explores more distinct semantic regions of the knowledge base across interactions.
+

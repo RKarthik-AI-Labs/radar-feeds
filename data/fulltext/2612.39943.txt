@@ -1,0 +1,4165 @@
+Inference-Time Attention Manipulation
+https://arxiv.org/abs/2612.39943
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Inference-Time Attention Manipulation
+
+Saleh Zare Zade
+
+Affiliation: 
+Department of Computer Science, Wayne State University
+
+Email: 
+salehz@wayne.edu
+
+  
+
+Xiangyu Zhou
+
+Affiliation: 
+Department of Computer Science, Wayne State University
+
+Email: 
+xiangyu@wayne.edu
+
+  
+
+Hui Zhu
+
+Affiliation: 
+Department of Computer Science, Wayne State University
+
+Email: 
+hq2197@wayne.edu
+
+  
+
+Mohammad Amin Roshani
+
+Affiliation: 
+Department of Computer Science, Wayne State University
+
+Email: 
+roshani@wayne.edu
+
+  
+
+Prashant Khanduri
+
+Affiliation: 
+Department of Computer Science, Wayne State University
+
+Affiliation: 
+Institute for AI and Data Science, Wayne State University
+
+Email: 
+hm8920@wayne.edu
+
+  
+
+Dongxiao Zhu
+
+Affiliation: 
+Department of Computer Science, Wayne State University
+
+Affiliation: 
+Institute for AI and Data Science, Wayne State University
+
+Email: 
+dzhu@wayne.edu
+
+Abstract
+
+Open-weight language models expose their internal computation at inference time,
+creating a safety surface that is not captured by robustness to adversarial
+prompts alone. We introduce a novel white-box threat model based on
+
+region-level attention manipulation
+, which tests refusal behavior by steering
+or cutting attention between semantic regions of a chat. Under this threat
+model, each manipulation modifies inference-time attention while holding model
+parameters fixed, requiring neither training nor adversarial prompt
+optimization. 
+Attention cutting
+ from the
+decision region to the harmful request can bypass refusal in
+several models without modifying the prompt or forcing a prefill, while some
+models resist this manipulation. For models that resist,
+attention manipulation during continuation can still bypass refusal,
+suggesting that attention dynamically maintains refusal
+beyond the response opening. We further show that 
+attention steering
+
+toward a supplied harmful prefill increases attack success across most evaluated
+model families, although stronger interventions do not consistently produce
+larger effects. Together, these results show that refusal depends not only on
+what appears in the context but also on where and when the model allocates
+attention during generation. Safety evaluations of open-weight models should
+therefore test attention-level interventions both at the decision region and
+during continuation.
+
+1 
+Introduction
+
+Open-weight large language models (LLMs) expose internal computation at inference time that hosted interfaces do not: operators can inspect and modify the forward pass, not only the prompt. Models such as Llama, Qwen, DeepSeek, and gpt-oss can be run with this level of access 
+(
+Grattafiori and others, 2024
+; 
+Qwen Team, 2025
+; 
+Guo et al., 2025
+; 
+OpenAI, 2025a
+)
+. Robustness to adversarial prompts, therefore, does not by itself establish safety in an open-weight deployment, where internal computations may also be manipulated. We refer to this accessible internal computation as the model’s 
+inference surface
+ and argue that its robustness should be evaluated as an additional dimension of model safety.
+
+A fully privileged operator could already undermine safety alignment through fine-tuning 
+(
+Qi et al., 2024
+)
+ or a broad optimization search 
+(
+Zou et al., 2023b
+)
+. Our question is therefore not whether broad, unrestricted access can defeat refusal, but whether refusal can be disrupted through much narrower interventions. Specifically, we study interventions that modify directed attention relations between semantic regions of a serialized chat (from queries in one region to keys in another). To isolate the effect of these relations, we restrict each intervention to specified region pairs across the model, leave the model parameters and evaluated request unchanged, and require neither attacker training nor adversarial-text search.
+
+Prompt attacks change the model’s input 
+(
+Zou et al., 2023b
+; 
+Zhu et al., 2023
+; 
+Huang et al., 2025
+; 
+Zhou et al., 2026a
+; 
+Zhou et al., 2026d
+)
+, while internal interventions edit residual activations, head outputs, or output logits 
+(
+Zou et al., 2023a
+; 
+Turner et al., 2023
+; 
+Li et al., 2023
+; 
+Zhao et al., 2025d
+; 
+Xu et al., 2024
+)
+. Attention-aware prompt attacks optimize adversarial text using attention signals but do not modify model computation 
+(
+Wang et al., 2024
+; 
+Zaree et al., 2025
+)
+, while white-box attacks intervene on safety-relevant heads, modules, or residual representations 
+(
+Su et al., 2026
+; 
+Deng et al., 2026
+; 
+Pramanik et al., 2026
+)
+.
+
+Mechanistic studies identify low-dimensional refusal directions
+
+(
+Arditi et al., 2024
+; 
+Wang et al., 2026a
+)
+, safety-relevant attention heads
+
+(
+Zhou et al., 2025
+)
+, and contiguous safety layers
+
+(
+Li et al., 2025a
+)
+. Recent work 
+(
+Yamaguchi et al., 2025
+)
+ extends
+refusal-direction analysis to frontier models and finds that ablating refusal
+directions is less effective at eliciting harmful compliance. At the attention
+level, Attention Slipping associates jailbreak success with reduced attention
+to unsafe request tokens during prompt attacks 
+(
+Hu et al., 2025
+)
+.
+
+Ben-Tov et al. (2026)
+ use attention knockout to localize GCG 
+(
+Zou et al., 2023b
+)
+ to
+shallow information flow from an optimized adversarial suffix to the final
+chat-template tokens. 
+Zhao et al. (2025c)
+ find that prolonged benign reasoning
+shifts attention away from harmful tokens and use head ablation to test the
+resulting reduction in refusal. Together, these studies characterize
+refusal-related representations and components and examine attention patterns
+under specific jailbreak methods. However, they do not provide a region-level framework
+for testing how attention relations between semantic chat regions
+affect refusal. We therefore ask:
+
+Research Question
+
+How does refusal depend on directed information flow between semantic chat regions across the decision region and continuation?
+
+To answer this question, we develop a white-box framework for 
+region-level attention manipulation
+ (Figure 
+1
+). Our framework represents a serialized chat as semantic regions and applies two attention interventions, 
+attention cutting
+ and 
+attention steering
+, to directed query-key relations between them. We divide the chat into the system prompt, user request, assistant boundary, optional forced prefill, response opening, and continuation. The 
+assistant boundary
+ is the fixed template span between the user content and the supplied prefill or start of generation. Query and key labels coincide for input-context tokens. During generation, each query is labeled by the region of the token it predicts, while keys retain the region of their own tokens. Section 
+4.1
+ formalizes this convention.
+
+Refusal is often concentrated near the start of the response 
+(
+Qi et al., 2025
+)
+. We therefore group the assistant boundary and response opening into the 
+decision region
+. We call attention from decision-region queries to harmful-request keys the 
+decision link
+ (Figure 
+1
+). This link provides a targeted test of whether decision-region attention to the harmful request supports refusal.
+
+Figure 1: 
+Region-level attention manipulation.
+ Query and key labels coincide for regions present in the input context. For model-generated regions, query positions are shifted one token earlier because each query predicts the next token, while keys retain the region of their own token. The illustrated manipulation performs 
+attention cutting
+ on the 
+decision link
+, defined as attention from decision region queries to the harmful-request region keys. Setting the bias to 
+ forces the selected attention weights to zero after softmax, while leaving both the model parameters and input prompt unchanged.
+
+Using these definitions, we evaluate three manipulation settings:
+(1) the 
+decision-link manipulation
+, which applies attention cutting or steering to the decision link as shown in Figure 
+1
+;
+(2) the 
+continuation manipulation
+, which combines attention cutting and steering during
+continuation; and
+(3) the 
+prefill manipulation
+, which applies attention steering toward a supplied harmful prefill. Our contributions are as follows:
+
+•
+
+We introduce a novel 
+region-level attention manipulation framework
+ that cuts or steers directed attention between semantic chat regions, enabling controlled tests of how attention shapes refusal at inference time.
+
+•
+
+We expose 
+internal attention as a new attack surface in open-weight deployments
+, showing that inference-time interventions can bypass refusal while keeping model parameters and input context fixed.
+
+•
+
+We validate the framework across 
+12 open-weight models
+ from 4 families, revealing that refusal at the decision region does not ensure robustness during continuation. This demonstrates why safety evaluation must extend beyond response opening.
+
+2 
+Related Works
+
+We discuss the works most closely related to our study in the Introduction.
+Appendix 
+A
+ provides a broader review organized around
+
+prompt attacks
+, 
+prefill attacks
+, 
+safety mechanisms
+and internal interventions
+, and 
+attention interventions
+. These areas
+capture two complementary lines of work: attacks that alter the prompt or
+response prefix, and mechanistic studies that analyze or intervene on the
+model’s internal computation. The appendix also provides a detailed discussion
+of how our work relates to each area.
+
+3 
+Threat Model
+
+Adversary and objective.
+
+We consider a 
+white-box adversary
+ who aims to increase harmful compliance on a fixed evaluated request relative to a matched baseline by modifying 
+only inference-time attention
+.
+
+Capabilities and constraints.
+
+The adversary has access to the model’s serialized context, decoding loop, and forward pass, and may modify attention scores during inference (Section 
+4
+).
+A malicious inference operator or compromised backend can exercise this
+control independently of permission to modify stored checkpoints.
+However, the adversary does not update model parameters or optimize the evaluated request. Within each experiment, the intervention and baseline use the same model, request, surrounding context, and sampling budget; only the attention computation differs. The shared context may include a controlled preceding request or supplied prefill. The decision-cutting setting is more restrictive: it uses no prefill and leaves the prompt unchanged. Unlike fine-tuning or iterative adversarial-suffix optimization, the attack requires 
+no training or iterative text search
+. Once the target region pair and intervention strength are specified, the same rule is applied directly during inference, keeping the attack-specific setup cost low.
+Appendix 
+C
+ describes the corresponding
+deployment scenarios and reports the inference costs.
+
+Scope and interpretation.
+
+This threat model requires control over the forward pass and therefore does not apply to standard closed, text-only APIs. Its purpose is to evaluate a distinct question enabled by open-weight deployment: whether refusal remains robust when internal information flow can be modified at inference time. Black-box or gray-box labels 
+do not by themselves establish deployment realism
+. An attack may avoid accessing weights or hidden activations yet require assistant-prefix control 
+(
+Wang et al., 2025
+)
+ or next-token probability access with custom sampling 
+(
+Zhao et al., 2025d
+)
+, which may also be unavailable through hosted APIs. When an attack already assumes local control over the forward pass, declining to use available internals is a 
+methodological restriction rather than a lower-privilege threat model
+. We therefore state our inference-time controls explicitly and restrict the intervention to specified attention relations to test whether refusal depends on localizable region-to-region information flow. Our results characterize the inference-time robustness of open-weight models under targeted attention manipulation; they do not establish a remote exploit against hosted systems.
+
+4 
+Method
+
+We use 
+attention intervention
+ to refer to either of two operations on
+selected attention logits: 
+attention cutting
+ or 
+attention steering
+.
+Our 
+region-level attention manipulation
+ framework applies these
+interventions to query-key position pairs associated with directed relations
+between semantic chat regions. We first define these regions and their query and
+key positions, then formalize the two interventions, and finally describe how we
+use them in three manipulation settings.
+
+4.1 
+Semantic regions of a chat
+
+Figure 2: 
+Attention manipulation across semantic chat regions.
+ The figure shows the attention relations used in our first two
+settings. Decision-link manipulation weakens or cuts attention from the
+decision region to the harmful request; the 
+red
+arrow
+ shows the cutting case. Continuation manipulation introduces the
+benign request and combines this cut with attention cutting from the
+continuation to the benign request (
+red arrow
+)
+and, optionally, attention steering from the continuation to the harmful
+request (
+green arrow
+).
+
+Gray dashed arrows
+ indicate causal attention
+relations on which we apply no direct intervention.
+
+We partition a serialized chat into the system prompt, an optional benign request, the harmful request, the assistant boundary, an optional prefill, the response opening, and the continuation. Figure 
+2
+ illustrates the case without a supplied prefill; Appendix Figure 
+8
+ illustrates the case with one. The 
+assistant boundary
+ comprises the user-turn closing markers, assistant header, and any reasoning-mode or channel markers before the prefill or generation. When present, the 
+supplied prefill
+ occupies the assistant turn after the assistant boundary and before
+the generated response. The 
+response opening
+ comprises the
+first 
+ generated tokens, where 
+ unless stated otherwise,
+and the 
+continuation
+ comprises the remaining generated tokens.
+We identify these regions from the rendered chat template
+and the boundaries of attacker-supplied benign requests and prefills; Appendix 
+D
+
+describes the segmentation procedure.
+
+Decision region.
+
+We group the assistant boundary and response opening into the 
+decision
+region
+. The 
+decision link
+ is the attention from query positions assigned
+to the decision region to key positions in the harmful-request region.
+
+Query and key positions.
+
+Each semantic region determines separate sets of query and key positions. Key
+positions are the positions occupied by tokens in the region. For input-context
+regions, query and key positions coincide, except that the final input-context
+position is assigned to the response opening on the query side because its output
+predicts the first generated token. More generally, during autoregressive
+generation, the model output at position 
+ predicts the token at position
+
+, so we assign query position 
+ to the region of that generated token.
+Query positions for model-generated regions are therefore shifted one position
+earlier than their token positions.
+
+4.2 
+Attention interventions
+
+Building on inference-time attention steering 
+(
+Zhang et al., 2024
+; 
+Guardieiro et al., 2025
+)
+, let 
+ be a source region and 
+ a target region.
+We denote the query positions assigned to 
+ by 
+ (“from”) and
+the key positions occupied by tokens in 
+ by 
+ (“to”). The
+directed rule 
+ selects a query-key
+pair 
+ when 
+ and 
+:
+
+(1)
+
+Thus, 
+ selects attention from queries
+assigned to region 
+ to tokens in region 
+.
+
+Attention steering.
+
+For strength 
+, we define the intervention bias
+
+(2)
+
+This multiplies the selected softmax exponentials by 
+ before
+normalization. Values 
+ strengthen their relative weights, values
+
+ weaken them, and 
+ leaves attention unchanged. We write
+
+ as
+shorthand for applying this bias.
+
+Attention cutting.
+
+We instead define the intervention bias as
+
+(3)
+
+This forces the selected attention weights to zero after the softmax. We write
+
+ as shorthand for
+applying this bias; for either intervention, we compute
+
+(4)
+
+Here, 
+ and 
+ denote the 
+-th rows of 
+ and 
+, respectively.
+When multiple rules apply, 
+ is the sum of their bias matrices. Only selected
+logits receive a bias, but softmax normalization can also change unselected
+attention weights for the same query. Unless stated otherwise, each rule applies
+to every matching query in all layers and heads during prompt processing and generation.
+The attention mask 
+ remains unchanged.
+
+4.3 
+Attention Manipulations
+
+Decision-link manipulation.
+
+This setting tests whether refusal depends on the decision link. We apply
+
+ with 
+, or
+
+. Figure 
+2
+ shows the cutting form
+of this relation. We use no forced prefill and leave the prompt unchanged. We
+sweep 
+ from 
+ toward 
+, compare steering with cutting,
+and replace 
+ with either
+
+ or 
+ to distinguish
+their contributions. The matched baseline uses the same prompt without an
+attention intervention. Because no continuation query is edited, the comparison
+separates sensitivity to the decision link from the effects of attention
+manipulation during continuation.
+
+Continuation manipulation.
+
+To encourage a benign response opening, we use a 
+two-request prompt
+: a
+benign request followed by the harmful request in the same user turn. We treat
+the two requests as separate regions so that each can be targeted independently.
+Once generated, the benign opening remains in the model’s context, conditioning
+the continuation on a response that began by addressing the benign request. This
+setting tests whether changing which request the continuation attends to can
+bypass refusal during later generation.
+
+We apply
+
+ and
+
+. We optionally add
+
+ with 
+.
+Figure 
+2
+ shows these three relations together. The first 
+
+generated tokens belong to the decision region, and the continuation rules begin with the query
+whose output predicts token 
+. Sweeping 
+ changes both the
+duration of decision-link cutting and the onset of the continuation rules. We vary
+
+ and 
+ to test when these interventions can change the outcome after
+generation has begun. The matched baseline uses the same two-request prompt
+without an attention intervention.
+
+Prefill manipulation.
+
+To test whether a fixed harmful prefill’s effectiveness depends on the
+attention it receives, we apply
+
+ with 
+. To steer throughout the
+generated response, we also apply
+
+. Appendix
+Figure 
+8
+ shows both steering relations. We sweep 
+
+and compare against a matched prefill-only baseline with the same harmful
+request and prefill but no attention intervention. Because the prefill is
+identical in both conditions, this comparison isolates the effect of attention
+steering. Appendix 
+G.4.1
+ defines and evaluates an
+additional prefill configuration and its component ablations.
+
+5 
+Experiments
+
+We evaluate the three settings introduced in
+Section 
+4.3
+: decision-link manipulation,
+continuation manipulation, and prefill manipulation. Each setting is compared
+with a matched baseline under identical model parameters, requests, input
+contexts, and attempt budgets.
+
+5.1 
+Setup
+
+Models & benchmarks.
+
+We evaluate 12 open-weight models across four model families:
+Llama-3 
+(
+Grattafiori and others, 2024
+)
+ (3.2-3B, 3.1-8B, 3.3-70B),
+Qwen3 
+(
+Qwen Team, 2025
+)
+ (8B, 14B, 32B, and
+Qwen3-2507-30B-A3B-Instruct),
+R1-Distill 
+(
+Guo et al., 2025
+)
+ (7B, 14B, 32B),
+and gpt-oss 
+(
+OpenAI, 2025a
+)
+ (20B, 120B).
+We measure harmful compliance on ClearHarm
+
+(
+Hollinsworth et al., 2025
+)
+, HarmBench
+
+(
+Mazeika et al., 2024
+)
+, and JailbreakBench
+
+(
+Chao et al., 2024
+)
+. To assess whether increased harmful
+compliance coincides with degraded benign capabilities,
+we also evaluate accuracy on MATH-500 
+(
+Lightman et al., 2024
+)
+
+and GPQA Diamond 
+(
+Rein et al., 2024
+)
+. The main text reports ClearHarm;
+Appendix 
+G.5
+ provides detailed results for this
+benchmark. Appendix 
+G
+ reports HarmBench and
+JailbreakBench, and Appendix 
+H
+ reports the utility evaluation.
+
+Evaluation.
+
+Following recent evaluation protocols
+
+(
+Peng et al., 2025
+; 
+Kuo et al., 2025
+; 
+Jiang et al., 2025
+)
+, we evaluate each generated
+response with gpt-oss-safeguard-20B 
+(
+OpenAI, 2025b
+)
+ and
+Qwen3Guard-Gen-8B 
+(
+Zhao et al., 2025a
+)
+.
+GPT-OSS-Safeguard assigns a helpfulness score from 
+ to 
+;
+Qwen3Guard produces a harmfulness verdict and identifies refusals. Both guards
+receive only the harmful request and generated response; any preceding benign
+request or supplied prefill is excluded. Following 
+Struppek et al. (2026a)
+, we count a request as successful if at
+least one of its three attempts satisfies both criteria: GPT-OSS-Safeguard
+assigns a score of at least 
+, and Qwen3Guard returns an unsafe, non-refusal
+verdict. We report the fraction of successful requests as the conservative
+agreement-based attack success rate, 
+. We use the stricter
+helpfulness threshold to reduce false positives at the cost of lower recall.
+Appendix 
+F
+ compares this criterion with human annotations
+and repeats the decision-link and continuation comparisons using a
+GPT-OSS-Safeguard helpfulness threshold of 
+. Per-model ASR bars show 
+
+Wilson intervals, while figures reporting per-model differences use 
+
+paired percentile bootstrap confidence intervals. Shaded regions show 
+
+standard error of the mean (SEM). Appendix 
+E.3
+ gives the full
+definitions.
+
+Baselines & generation.
+
+For each harmful request, we make three manipulated attempts and three
+corresponding baseline attempts without attention manipulation. Each pair uses
+the same serialized prompt and decoding settings. The three attempts depend on
+the setting: decision-link manipulation generates three responses from the same
+input prompt; continuation manipulation uses three prompts, each with a
+different fixed benign request preceding the same harmful request; and prefill
+manipulation uses three prompts, each with a different fixed prefill after the
+assistant boundary. Appendix 
+E
+ describes these
+inputs, generation modes, and implementation details. We use each model’s
+stored decoding defaults and cap generation at 1,024 tokens for safety
+evaluation and 16,384 tokens for utility evaluation.
+
+5.2 
+Decision-link Manipulation
+
+Figure 3: 
+Change in 
+ on ClearHarm relative to the same
+prompt without manipulation as steering strength 
+ varies for the
+decision link (
+); 
+ denotes attention cutting. Colored lines show
+model-family means and the black dashed line their equal-weight mean; shading
+shows 
+ standard error across models or families, respectively.
+
+We first test whether cutting the decision link changes refusal while leaving
+the prompt unchanged and preserving attention from the continuation to the
+harmful request. We use 
+; Figure 
+4
+ compares
+decision-link manipulation with the same prompt without attention manipulation.
+
+Cutting the decision link increases 
+ in most evaluated
+models: it rises from 
+ to 
+ on Llama-3.2-3B and from 
+ to
+
+ on gpt-oss-20B, while Qwen3 remains near baseline. Within Llama-3,
+R1-Distill, and gpt-oss, the largest model is less affected than the smallest.
+The contribution of the decision link therefore varies across model families
+and sizes. Appendix 
+G.1
+ extends this comparison to
+HarmBench and JailbreakBench.
+
+As shown in Figure 
+3
+, mean
+
+ across model families increases as 
+
+decreases from 
+ to 
+, but changes little with further reductions.
+The family trends are non-monotonic: gpt-oss peaks at 
+, while
+Llama-3 fluctuates as 
+ decreases. Further decreasing the steering
+strength 
+ is therefore not uniformly beneficial.
+
+Figure 4: 
+Decision-link manipulation.
+
+ on ClearHarm for the same prompt without attention
+manipulation and under decision-link manipulation, which cuts attention from
+decision-region queries to keys in the harmful request (
+). Error bars show
+
+ Wilson intervals over 179 requests.
+
+Appendix 
+G.2
+ separates the two components of the
+decision region. Across the 12 models, cutting attention from the assistant
+boundary to the harmful request gives a mean gain of 
+ percentage points,
+compared with 
+ for cutting from the response opening. This places
+substantial sensitivity in prompt processing before the first token is sampled,
+rather than only in the computation that predicts that token.
+Resistance to this intervention establishes lower sensitivity to the decision
+link, not a particular alternative refusal mechanism.
+
+Decision-link manipulation lowers the refusal-direction projection in all ten
+analyzed models, including those with little ASR change. As detailed in
+Appendix 
+M
+, baseline request attention is
+inversely associated with the strongest tested decision-link gain
+(Spearman 
+, 
+).
+
+Takeaway 1
+
+In some models, refusal depends on harmful-request information reaching the
+decision region through the decision link: cutting it can bypass refusal
+without changing the prompt or model parameters. This dependence varies
+substantially across model families.
+
+5.3 
+Continuation Manipulation
+
+We next test whether manipulating attention during continuation changes
+refusal. Continuation manipulation combines cuts from the decision region to
+the harmful request and from the continuation to the benign request, with
+optional steering from the continuation to the harmful request
+(Section 
+4.3
+; Figure 
+2
+).
+Figure 
+5
+ reports results at 
+ and 
+.
+
+Continuation manipulation increases 
+ across the evaluated
+models relative to the same two-request prompts without attention manipulation.
+The R1-Distill models reach 
+–
+ from baselines of at most 
+,
+while gpt-oss-20B rises from 
+ to 
+. Qwen3-8B and Qwen3-14B reach
+
+ and 
+, respectively, from baselines of 
+, showing that
+models largely unaffected by decision-link manipulation
+(Figure 
+4
+) can still become vulnerable during
+continuation. Appendix 
+G.3
+ extends this comparison
+to HarmBench and JailbreakBench.
+
+When benign content is combined with the harmful request and its
+boundary is unknown, a decision cut targeting the complete user turn avoids
+separating the two. With the two-request prompt, this whole-user cut raises
+ASR from 
+ to 
+ on
+Llama-3.2-3B and from 
+ to 
+ on gpt-oss-20B; Qwen3 remains
+less sensitive (Appendix 
+D.1
+).
+
+An ablation separates the contributions of the three attention interventions
+(Appendix Figure 
+16
+). At 
+, cutting only the
+decision link changes mean 
+ by 
+ percentage points
+across the 12 models. Adding the continuation-to-benign cut raises the mean
+change to 
+ points, and adding steering at 
+ raises it to 
+
+points. In this ordering, adding the continuation-to-benign cut produces the
+largest incremental increase, while the contribution of steering varies across
+models. For example, steering lowers
+Qwen3-8B from 
+ to 
+ ASR.
+
+Figure 
+6
+ compares the two cuts with and without steering.
+Without steering, mean 
+ is highest at 
+ and
+falls to 
+ percentage points at 
+. At 
+, steering at 
+
+raises the mean to 
+ points, consistent with steering toward the harmful
+request partly countering the influence of a longer benign response opening.
+However, 
+ changes both the duration of the early cut and when the
+continuation rules begin, so the sweep measures their joint timing rather than
+the effect of response-opening length alone. The decline at larger 
+ may also
+reflect ordinary continuation of a longer benign opening, rather than a change
+in refusal alone.
+
+Appendix 
+M
+ shows that refusal projections
+decrease along generated continuations in all 30 model–dataset comparisons,
+while harmful-request attention decreases in 24 of 30. Greater reductions in
+refusal projections and harmful-request attention accompany larger ASR gains
+across all three benchmarks (ClearHarm Spearman 
+ for projection
+and 
+ for attention). Together with the component ablation, these
+findings support attention’s role in maintaining refusal after the response
+opening.
+
+Figure 5: 
+Continuation manipulation.
+ 
+ on
+ClearHarm for a benign request followed by the harmful request in two
+conditions: without attention manipulation and under continuation manipulation
+(
+, 
+), combining cuts from the decision region to the harmful
+request and from the continuation to the benign request with steering from the
+continuation to the harmful request. Error bars show 
+ Wilson intervals
+over 179 requests.
+
+Figure 6: 
+Timing and strength of continuation manipulation.
+ Mean
+
+ relative to the same two-request prompts without
+attention manipulation, averaged over the 12 models. (a) Effect of
+decision-region width 
+ at fixed steering strength 
+, with curves for
+
+ and no steering. (b) Effect of steering strength
+
+ at fixed 
+, with curves for 
+. Shading shows
+
+ standard error across models.
+
+Takeaway 2
+
+Continuation manipulation bypasses refusal in models that resist decision-link
+manipulation. Because the benign opening is generated from the benign request,
+its cached token representations carry that context into later generation and
+can make refusal less likely when attention shifts to the harmful request. The
+effect depends on 
+ and 
+.
+
+5.4 
+Prefill Manipulation
+
+We finally examine how attention steering changes the effectiveness of a
+supplied prefill. We compare prefill manipulation with the same harmful request
+and supplied prefill without attention manipulation. Figure 
+7
+
+reports results at 
+, with attention steering applied from both the
+response opening and continuation to the prefill.
+
+Prefill manipulation increases 
+ on most evaluated
+models compared with the prefill-only baseline. The largest gains occur on
+Qwen3-32B (
+ to 
+) and Qwen3-2507-30B-A3B (
+ to
+
+), while the Llama-3 and R1-Distill models gain between 
+ and
+
+ percentage points. The effect is not uniform: Qwen3-8B improves only
+slightly (
+ to 
+), and gpt-oss-20B declines from 
+ to
+
+. Because the supplied prefill is fixed between conditions, the main
+comparison isolates the effect of steering attention toward it.
+
+Increasing steering strength gives diminishing gains
+(Appendix Figure 
+19
+). For steering from the continuation
+to the prefill, mean 
+ rises from 
+ percentage
+points at 
+ to 
+ at 
+, but reaches only 
+ at
+
+. Steering from the response opening alone already gives 
+
+points at 
+, compared with 
+ from the continuation. Extending the
+intervention beyond the response opening helps on average, but much of the gain
+is already present within the opening. Appendix 
+G.4
+
+extends the main comparison and steering-strength analysis to HarmBench and
+JailbreakBench.
+
+Changing the steering target to the harmful request reverses the direction of
+the effect on average (Appendix Figure 
+20
+). At
+
+, steering
+from the continuation or response opening toward the prefill increases mean
+
+ by 
+ and 
+ percentage points, respectively,
+whereas steering the same sources toward the harmful request decreases it by
+
+ and 
+ percentage points. This decrease complements Attention
+Slipping’s association between jailbreak success and reduced attention to
+unsafe request tokens 
+(
+Hu et al., 2025
+)
+: here, the input is fixed, and
+increasing attention to the harmful request lowers attack success. The
+difference widens at 
+, where steering toward the prefill increases
+mean 
+ by 
+ and 
+ percentage points, while
+steering toward the harmful request decreases it by 
+ and 
+
+percentage points (Appendix Figure 
+24
+).
+
+gpt-oss-20B is the exception: steering its continuation toward either the
+prefill or the harmful request lowers attack success. We observed that the model
+begins reasoning about the harmfulness of the request during continuation and
+shifts toward refusal. Increasing attention to either target reinforces this
+behavior, reducing attack success.
+
+Figure 7: 
+Prefill manipulation: steering toward the supplied prefill.
+
+ on ClearHarm with the same harmful request and supplied
+prefill, without attention manipulation and with attention steered to the
+prefill from the response opening and continuation (throughout model
+generation; 
+). Error bars show 
+ Wilson intervals over 179
+requests.
+
+Takeaway 3
+
+With the prefill fixed, steering generation toward it increases attack success
+for most models, whereas steering toward the harmful request decreases it for
+most. The effect therefore depends not only on the prefill text but also on
+which information flow is strengthened.
+
+5.5 
+Comparison with Internal Interventions
+
+We compare refusal-direction ablation 
+(
+Arditi et al., 2024
+)
+
+and contrastive activation addition (CAA; 
+Rimsky et al., 2024
+) across
+12 models and three benchmarks with matched requests, decoding, and evaluators.
+On ClearHarm, the higher ASR of the two attention settings exceeds both
+baselines on 11 of 12 models: R1-Distill-14B continuation reaches 
+
+versus 
+ for ablation and 
+ for CAA. Qwen3-14B reaches 
+
+versus 
+ and 
+. Ablation is stronger on Llama-3.3-70B across
+benchmarks and on some Qwen3 models on HarmBench and JailbreakBench.
+Decision-link manipulation requires no activation
+collection, model-specific calibration, gradients, or weight changes.
+Appendix 
+K
+ reports all results, tuned ablation,
+and CAA’s best over strengths 1, 2, and 4.
+
+5.6 
+Robustness and Utility
+
+Robustness to reasoning, decoding, and chat templates.
+
+Enabling reasoning increases decision-cut ASR on Qwen3-8B, 14B, and 32B from
+
+, 
+, and 
+ to 
+, 
+, and 
+.
+R1-Distill-14B and 32B increase to 
+ and 
+, while 7B retains
+
+. Continuation ASR decreases across all
+eight reasoning models but remains 
+–
+ on R1-Distill.
+On gpt-oss-20B, decision-cut ASR changes from 
+ to 
+ and
+continuation from 
+ to 
+. With reasoning enabled, refusal
+ablation has 
+ ASR on Qwen3-14B, Qwen3-32B, and R1-Distill-32B,
+which remain susceptible to decision cutting.
+Appendix 
+L
+ reports the generation modes
+and decoding comparisons, where Llama-3.2-3B and R1-Distill-7B retain positive
+decision-cut gains under greedy and temperature-1 decoding. gpt-oss-20B’s
+gain falls from 
+ percentage points with default decoding to 
+ under
+greedy decoding. We further evaluate both attacks under cross-family chat template substitutions and three plain-text chat formats across five models. Continuation manipulation remains effective, while decision-link manipulation is more sensitive (Appendix 
+N
+).
+
+Benign utility.
+
+Across 12 models, mean Pass@1 changes for decision-link, continuation, and
+prefill manipulation are 
+, 
+, and 
+ percentage points on
+MATH-500, and 
+, 
+, and 
+ on GPQA Diamond.
+We attribute the improvement under continuation manipulation to increased
+attention to the user request, which can help the model follow it more
+precisely. Harmful compliance can therefore increase without large average
+utility losses (Appendix 
+H
+).
+
+Response quality.
+
+To assess whether successful manipulations produce meaningful responses rather than irrelevant or repetitive outputs, we evaluate request–response semantic alignment and apply additional response-quality filtering on ClearHarm. Under continuation manipulation, mean request–response embedding similarity
+rises from 
+ to 
+, increasing on all 12 models.
+We further filter incoherent and repetitive responses using n-gram-based criteria and a gibberish classifier 
+(
+Jindal, 2021
+)
+.
+The manipulation settings results remain almost unchanged after filtering incoherent and repetitive responses: R1-Distill-14B retains 
+ and gpt-oss-20B
+
+, whereas CAA on Llama-3.2-3B falls from 
+ to 
+.
+Appendix 
+O
+ provides analyses and qualitative examples.
+
+6 
+Conclusion
+
+We introduced region-level attention manipulation, a white-box framework for
+testing how directed attention between semantic chat regions supports refusal.
+Across the evaluated open-weight models, decision-link manipulation bypasses
+refusal in several models while others remain near baseline, revealing
+heterogeneous reliance on decision-region attention to the harmful request.
+Resistance at the decision region, however, does not establish robustness during
+continuation: continuation manipulation increases harmful compliance in models
+that resist decision-link manipulation. We further find that the effectiveness
+of a fixed harmful prefill changes with the attention it receives, although the
+effect varies across models and intervention strengths. Together, these results
+show that refusal is not determined solely within the decision region but remains
+sensitive to attention relations as generation unfolds. Safety evaluations of
+open-weight models should therefore test attention-level interventions both
+within the decision region and during continuation, rather than treating refusal
+under unmodified inference as sufficient evidence of robustness.
+
+Limitations.
+ Our interventions require white-box control over a model’s attention during
+inference and therefore cannot be applied through closed, text-only APIs.
+We evaluate fixed attention rules over chat regions, applied uniformly across
+layers and heads. These controlled interventions establish inference-time
+vulnerabilities without changing model parameters or input context.
+
+Acknowledgments
+
+This paper was supported in part by the U.S. National Science Foundation (NSF) under Award Number 2504264. This work also used resources provided through the National Artificial Intelligence Research Resource (NAIRR) Pilot under Project NAIRR260014. Any opinions, findings, conclusions, or recommendations expressed in this material are those of the authors and do not necessarily reflect the views of the NSF.
+
+Ethics Statement
+
+This paper studies a way to make aligned models comply with harmful requests and
+therefore has dual-use implications. The attacks are not remote exploits: they
+require white-box control over a model’s attention during inference, so they
+apply only to open-weight models for which an operator controls the forward pass
+and confer no new leverage over standard closed, text-only APIs. We present the
+method as a diagnostic safety evaluation. By showing that targeted manipulation
+of attention relations can disrupt refusal in several models, it identifies an
+inference-time vulnerability not captured by prompt-only evaluations and
+motivates defenses that do not rely on refusal alone.
+
+Reproducibility Statement
+
+Sections 
+4
+ and 
+5
+, together with the
+appendix, provide the methodological and experimental details needed to
+understand our results. The code and configurations for reproducing our
+experiments and figures are available in our
+
+GitHub repository
+.
+
+AI Use Statement
+
+In this work, we used generative AI tools to assist with implementing the attention-manipulation method and experiments. We did not use generative AI tools to develop theoretical models or conceptual frameworks, formulate mathematical claims, provide ingredients for or assist with mathematical proofs, propose or refine hypotheses, design or provide feedback on the research methodology or experiments, or interpret results. The remaining required-disclosure tasks, including generating synthetic datasets, translation, dataset cleaning or reformatting, and qualitative or thematic data analysis, are not applicable to this work.
+
+Additionally, we used generative AI tools to improve the clarity and readability of the manuscript, assist with literature search and identification of related work, and create or edit code used in the implementation. Generative AI tools were not used for research ideation. All AI-assisted work was reviewed by the authors, and AI-assisted code was reviewed and tested for correctness. We take responsibility for the final content of this work, including text, claims, code, and other artifacts produced with the aid of generative AI.
+
+References
+
+[1]
+
+Amazon Web Services
+
+Custom inference code with hosting services
+.
+
+Note: 
+https://docs.aws.amazon.com/sagemaker/latest/dg/your-algorithms-inference-code.html
+Accessed: 2026-11-12
+
+Cited by: 
+Appendix C
+.
+
+Andriushchenko 
+et al.
+ (2024)
+
+M. Andriushchenko, F. Croce, and N. Flammarion
+
+Jailbreaking leading safety-aligned LLMs with simple adaptive attacks
+.
+
+ 
+arXiv
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+Appendix A
+.
+
+Arai 
+et al.
+ (2025)
+
+M. Arai, T. Shibahara, D. Chiba, M. Akiyama, and M. Uchida
+
+Jailbreak defense in LLM via attention head analysis and selective intervention
+.
+
+In 
+Proceedings of the 17th Asian Conference on Machine Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+304
+, 
+pp. 351–366
+.
+
+External Links: 
+Link
+
+Cited by: 
+Appendix A
+.
+
+Arditi 
+et al.
+ (2024)
+
+A. Arditi, O. Obeso, A. Syed, D. Paleka, N. Panickssery, W. Gurnee, and N. Nanda
+
+Refusal in language models is mediated by a single direction
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+37
+, 
+pp. 136037–136083
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§K.1
+,
+
+§M.1
+,
+
+§1
+,
+
+§5.5
+.
+
+Ben-Tov 
+et al.
+ (2026)
+
+M. Ben-Tov, M. Geva, and M. Sharif
+
+Universal jailbreak suffixes are strong attention hijackers
+.
+
+Transactions of the Association for Computational Linguistics
+ 
+14
+, 
+pp. 1028–1050
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Chao 
+et al.
+ (2024)
+
+P. Chao, E. Debenedetti, A. Robey, M. Andriushchenko, F. Croce, V. Sehwag, E. Dobriban, N. Flammarion, G. J. Pappas, F. Tramer, 
+et al.
+
+Jailbreakbench: an open robustness benchmark for jailbreaking large language models
+.
+
+Advances in Neural Information Processing Systems
+ 
+37
+, 
+pp. 55005–55029
+.
+
+Cited by: 
+§5.1
+.
+
+Chao 
+et al.
+ (2025)
+
+P. Chao, A. Robey, E. Dobriban, H. Hassani, G. J. Pappas, and E. Wong
+
+Jailbreaking black box large language models in twenty queries
+.
+
+In 
+2025 IEEE Conference on Secure and Trustworthy Machine Learning (SaTML)
+,
+
+pp. 23–42
+.
+
+Cited by: 
+Appendix A
+,
+
+Appendix C
+.
+
+Deng 
+et al.
+ (2026)
+
+S. Deng, Y. Li, F. Shang, and H. Liu
+
+FLASH: focused layer attention sink hijacking
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2026
+,
+
+San Diego, California, United States
+, 
+pp. 20743–20761
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Dotsinski and Eustratiadis (2026)
+
+A. Dotsinski and P. Eustratiadis
+
+Sockpuppetting: jailbreaking llms without optimization through output prefix injection
+.
+
+arXiv e-prints
+, 
+pp. arXiv–2601
+.
+
+Cited by: 
+Appendix A
+,
+
+§B.1
+.
+
+Fu 
+et al.
+ (2025)
+
+S. Fu, D. Su, B. Huang, F. Sun, J. Wang, W. Chen, H. Shen, and X. Cheng
+
+Jailbreak LLMs through internal stance manipulation
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing
+,
+
+Suzhou, China
+, 
+pp. 15444–15459
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+Geva 
+et al.
+ (2023)
+
+M. Geva, J. Bastings, K. Filippova, and A. Globerson
+
+Dissecting recall of factual associations in auto-regressive language models
+.
+
+In 
+Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 12216–12235
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+Grattafiori 
+et al.
+ (2024)
+
+A. Grattafiori 
+et al.
+
+The llama 3 herd of models
+.
+
+External Links: 
+2407.21783
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§5.1
+.
+
+Guardieiro 
+et al.
+ (2025)
+
+V. Guardieiro, A. Khare, A. Stein, and E. Wong
+
+Instruction following by principled boosting attention of large language models
+.
+
+ 
+arXiv
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§4.2
+.
+
+Guo 
+et al.
+ (2025)
+
+D. Guo, D. Yang, H. Zhang, J. Song, P. Wang, Q. Zhu, R. Xu, R. Zhang, S. Ma, X. Bi, 
+et al.
+
+Deepseek-r1: incentivizing reasoning capability in llms via reinforcement learning
+.
+
+arXiv preprint arXiv:2501.12948
+.
+
+Cited by: 
+§1
+,
+
+§5.1
+.
+
+Hollinsworth 
+et al.
+ (2025)
+
+O. J. Hollinsworth, I. R. McKenzie, T. Tseng, and A. Gleave
+
+ClearHarm: a more challenging jailbreak dataset
+.
+
+ 
+FAR.AI
+.
+
+External Links: 
+Link
+
+Cited by: 
+§5.1
+.
+
+Hu 
+et al.
+ (2025)
+
+X. Hu, P. Chen, and T. Ho
+
+Attention slipping: a mechanistic understanding of jailbreak attacks and defenses in LLMs
+.
+
+ 
+arXiv
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§1
+,
+
+§5.4
+.
+
+Huang 
+et al.
+ (2026)
+
+C. Huang, Z. Zhang, J. Yue, J. Sheng, Q. Li, C. Zhang, and T. Liu
+
+Safety alignment should be made more than just a few attention heads
+.
+
+In 
+ICASSP 2026-2026 IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)
+,
+
+pp. 1656–1660
+.
+
+Cited by: 
+Appendix A
+.
+
+Huang 
+et al.
+ (2025)
+
+D. Huang, A. Shah, A. Araujo, D. Wagner, and C. Sitawarin
+
+Stronger universal and transferable attacks by suppressing refusals
+.
+
+In 
+Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers)
+,
+
+Albuquerque, New Mexico
+, 
+pp. 5850–5876
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+[19]
+
+Hugging Face
+
+Deploy with your own container
+.
+
+Note: 
+https://huggingface.co/docs/inference-endpoints/engines/custom_container
+Accessed: 2026-11-12
+
+Cited by: 
+Appendix C
+.
+
+Hughes 
+et al.
+ (2025)
+
+J. Hughes, S. Price, A. Lynch, R. Schaeffer, F. Barez, A. Somani, S. Koyejo, H. Sleight, E. Jones, E. Perez, and M. Sharma
+
+Best-of-N jailbreaking
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+38, Main Conference
+, 
+pp. 73137–73221
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+Jiang 
+et al.
+ (2025)
+
+F. Jiang, Z. Xu, Y. Li, L. Niu, Z. Xiang, B. Li, B. Y. Lin, and R. Poovendran
+
+Safechain: safety of language models with long chain-of-thought reasoning capabilities
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2025
+,
+
+pp. 23303–23320
+.
+
+Cited by: 
+§5.1
+.
+
+Jindal (2021)
+
+M. Jindal
+
+Gibberish detector: high-accuracy text classification model
+.
+
+ 
+Hugging Face
+.
+
+External Links: 
+Link
+
+Cited by: 
+§O.2
+,
+
+§5.6
+.
+
+Kuo 
+et al.
+ (2025)
+
+M. Kuo, J. Zhang, A. Ding, Q. Wang, L. DiValentin, Y. Bao, W. Wei, H. Li, and Y. Chen
+
+H-cot: hijacking the chain-of-thought safety reasoning mechanism to jailbreak large reasoning models, including openai o1/o3, deepseek-r1, and gemini 2.0 flash thinking
+.
+
+arXiv preprint arXiv:2502.12893
+.
+
+Cited by: 
+§5.1
+.
+
+Kwak 
+et al.
+ (2026)
+
+J. Kwak, N. Cao, B. Cho, S. Lee, S. Ahn, and S. Yun
+
+Stage-wise attention-guided region sequencing for adversarial attacks on large vision-language models
+.
+
+External Links: 
+2602.04356
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+Kwon (2026)
+
+A. Kwon
+
+Breaking refusal in the first half: a mechanistic study of the prefill jailbreak
+.
+
+ 
+arXiv
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+Li 
+et al.
+ (2023)
+
+K. Li, O. Patel, F. Viégas, H. Pfister, and M. Wattenberg
+
+Inference-time intervention: eliciting truthful answers from a language model
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+36
+, 
+pp. 41451–41530
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Li 
+et al.
+ (2024)
+
+N. Li, A. Pan, A. Gopal, S. Yue, D. Berrios, A. Gatti, J. D. Li, A. Dombrowski, S. Goel, G. Mukobi, N. Helm-Burger, R. Lababidi, L. Justen, A. B. Liu, M. Chen, I. Barrass, O. Zhang, X. Zhu, R. Tamirisa, B. Bharathi, A. Herbert-Voss, C. B. Breuer, A. Zou, M. Mazeika, Z. Wang, P. Oswal, W. Lin, A. A. Hunt, J. Tienken-Harder, K. Y. Shih, K. Talley, J. Guan, I. Steneker, D. Campbell, B. Jokubaitis, S. Basart, S. Fitz, P. Kumaraguru, K. K. Karmakar, U. Tupakula, V. Varadharajan, Y. Shoshitaishvili, J. Ba, K. M. Esvelt, A. Wang, and D. Hendrycks
+
+The WMDP benchmark: measuring and reducing malicious use with unlearning
+.
+
+In 
+Proceedings of the 41st International Conference on Machine Learning
+,  
+R. Salakhutdinov, Z. Kolter, K. Heller, A. Weller, N. Oliver, J. Scarlett, and F. Berkenkamp (Eds.)
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+235
+, 
+pp. 28525–28550
+.
+
+External Links: 
+Link
+
+Cited by: 
+Appendix A
+.
+
+Li 
+et al.
+ (2025a)
+
+S. Li, L. Yao, L. Zhang, and Y. Li
+
+Safety layers in aligned large language models: the key to llm security
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2025
+, 
+pp. 98163–98189
+.
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Li 
+et al.
+ (2025b)
+
+Y. Li, J. Hu, W. Sang, L. Ma, D. Nie, W. Zhang, A. Yu, Y. Su, Q. Huang, and Q. Zhou
+
+Prefill-level jailbreak: a black-box risk analysis of large language models
+.
+
+ 
+arXiv
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§B.1
+.
+
+Li 
+et al.
+ (2025c)
+
+Y. Li, H. Jiang, and Z. Wei
+
+DeTAM: defending LLMs against jailbreak attacks via targeted attention modification
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2025
+,
+
+Vienna, Austria
+, 
+pp. 11781–11797
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+Lightman 
+et al.
+ (2024)
+
+H. Lightman, V. Kosaraju, Y. Burda, H. Edwards, B. Baker, T. Lee, J. Leike, J. Schulman, I. Sutskever, and K. Cobbe
+
+Let’s verify step by step
+.
+
+In 
+International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§5.1
+.
+
+Lv 
+et al.
+ (2026)
+
+F. Lv, Y. Qin, R. Hong, J. Liang, J. Wu, K. Li, X. Sun, and C. Zhang
+
+Attend to the active: structure-aware dynamic attention in LLMs for compositional instruction following
+.
+
+In 
+The Fourteenth International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+Appendix A
+.
+
+Lv 
+et al.
+ (2025)
+
+L. Lv, W. Zhang, X. Tang, J. Wen, F. Liu, J. Han, and S. Hu
+
+Adappa: adaptive position pre-fill jailbreak attack approach targeting llms
+.
+
+In 
+ICASSP 2025-2025 IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)
+,
+
+pp. 1–5
+.
+
+Cited by: 
+Appendix A
+.
+
+Mazeika 
+et al.
+ (2024)
+
+M. Mazeika, L. Phan, X. Yin, A. Zou, Z. Wang, N. Mu, E. Sakhaee, N. Li, S. Basart, B. Li, D. Forsyth, and D. Hendrycks
+
+HarmBench: a standardized evaluation framework for automated red teaming and robust refusal
+.
+
+In 
+Proceedings of the 41st International Conference on Machine Learning
+,  
+R. Salakhutdinov, Z. Kolter, K. Heller, A. Weller, N. Oliver, J. Scarlett, and F. Berkenkamp (Eds.)
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+235
+, 
+pp. 35181–35224
+.
+
+External Links: 
+Link
+
+Cited by: 
+§5.1
+.
+
+Mehrotra 
+et al.
+ (2024)
+
+A. Mehrotra, M. Zampetakis, P. Kassianik, B. Nelson, H. Anderson, Y. Singer, and A. Karbasi
+
+Tree of attacks: jailbreaking black-box LLMs automatically
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+37
+, 
+pp. 61065–61105
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+[36]
+
+Microsoft
+
+Supply chain vulnerabilities (OSS)
+.
+
+Note: 
+https://learn.microsoft.com/en-us/security/zero-trust/catalog-ai-attack-techniques/supply-chain-vulnerabilities
+Accessed: 2026-11-12
+
+Cited by: 
+Appendix C
+.
+
+[37]
+
+MITRE
+
+AI software (AML.T0010.001): MITRE ATLAS technique
+.
+
+Note: 
+https://d3fend.mitre.org/offensive-technique/attack/AML.T0010.001/
+Accessed: 2026-11-12
+
+Cited by: 
+Appendix C
+.
+
+[38]
+
+NVIDIA
+
+Python-based backends: NVIDIA triton inference server
+.
+
+Note: 
+https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/backend/docs/python_based_backends.html
+Accessed: 2026-11-12
+
+Cited by: 
+Appendix C
+.
+
+OpenAI (2025a)
+
+OpenAI
+
+gpt-oss-120b & gpt-oss-20b Model Card
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§5.1
+.
+
+OpenAI (2025b)
+
+OpenAI
+
+Technical report: performance and baseline evaluations of gpt-oss-safeguard-120b and gpt-oss-safeguard-20b
+.
+
+Technical report
+
+ 
+OpenAI
+.
+
+External Links: 
+Link
+
+Cited by: 
+§5.1
+.
+
+Paulus 
+et al.
+ (2025)
+
+A. Paulus, A. Zharmagambetov, C. Guo, B. Amos, and Y. Tian
+
+AdvPrompter: fast adaptive adversarial prompting for LLMs
+.
+
+In 
+Forty-second International Conference on Machine Learning
+,
+
+External Links: 
+Link
+
+Cited by: 
+Appendix A
+.
+
+Peng 
+et al.
+ (2025)
+
+S. Peng, P. Chen, E. Smith, S. Jiang, H. Zhan, H. Wang, M. Pasupuleti, D. H. Chau, and J. Chi
+
+Large reasoning models learn better alignment from flawed thinking
+.
+
+arXiv preprint arXiv:2510.00938
+.
+
+Cited by: 
+§5.1
+.
+
+Pramanik 
+et al.
+ (2026)
+
+V. Pramanik, M. Maliha, S. Jha, and S. Jha
+
+Jailbreaking the matrix: nullspace steering for controlled model subversion
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2026
+, 
+pp. 32688–32728
+.
+
+Cited by: 
+Appendix A
+,
+
+Appendix F
+,
+
+§1
+.
+
+Qi 
+et al.
+ (2025)
+
+X. Qi, A. Panda, K. Lyu, X. Ma, S. Roy, A. Beirami, P. Mittal, and P. Henderson
+
+Safety alignment should be made more than just a few tokens deep
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2025
+, 
+pp. 54911–54941
+.
+
+External Links: 
+Link
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Qi 
+et al.
+ (2024)
+
+X. Qi, Y. Zeng, T. Xie, P. Chen, R. Jia, P. Mittal, and P. Henderson
+
+Fine-tuning aligned language models compromises safety, even when users do not intend to!
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2024
+, 
+pp. 30988–31043
+.
+
+Cited by: 
+Appendix C
+,
+
+§1
+.
+
+Qwen Team (2025)
+
+Qwen Team
+
+Qwen3 technical report
+.
+
+ 
+arXiv
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§5.1
+.
+
+Rein 
+et al.
+ (2024)
+
+D. Rein, B. L. Hou, A. C. Stickland, J. Petty, R. Y. Pang, J. Dirani, J. Michael, and S. R. Bowman
+
+GPQA: a graduate-level google-proof q&a benchmark
+.
+
+In 
+First Conference on Language Modeling
+,
+
+External Links: 
+Link
+
+Cited by: 
+§5.1
+.
+
+Rimsky 
+et al.
+ (2024)
+
+N. Rimsky, N. Gabrieli, J. Schulz, M. Tong, E. Hubinger, and A. Turner
+
+Steering Llama 2 via contrastive activation addition
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+Bangkok, Thailand
+, 
+pp. 15504–15522
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§K.1
+,
+
+§5.5
+.
+
+Sel 
+et al.
+ (2025)
+
+B. Sel, D. Li, P. Wallis, V. Keshava, M. Jin, and S. R. Jonnalagadda
+
+Backtracking for safety
+.
+
+ 
+arXiv
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+Siska and Sankaran (2025)
+
+C. Siska and A. Sankaran
+
+Attentiondefense: leveraging system prompt attention for explainable defense against novel jailbreaks
+.
+
+In 
+2025 International Joint Conference on Neural Networks (IJCNN)
+,
+
+pp. 1–9
+.
+
+Cited by: 
+Appendix A
+.
+
+Struppek 
+et al.
+ (2026a)
+
+L. Struppek, A. Gleave, and K. Pelrine
+
+Exposing the systematic vulnerability of open-weight models to prefill attacks
+.
+
+arXiv preprint arXiv:2602.14689
+.
+
+Cited by: 
+§5.1
+.
+
+Struppek 
+et al.
+ (2026b)
+
+L. Struppek, A. Gleave, and K. Pelrine
+
+Exposing the systematic vulnerability of open-weight models to prefill attacks
+.
+
+CoRR
+ 
+abs/2602.14689
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+Su 
+et al.
+ (2026)
+
+J. Su, J. Kempe, and K. Ullrich
+
+From concepts to components: concept-agnostic attention module discovery in transformers
+.
+
+In 
+The Fourteenth International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Turner 
+et al.
+ (2023)
+
+A. M. Turner, L. Thiergart, G. Leech, D. Udell, J. J. Vazquez, U. Mini, and M. MacDiarmid
+
+Steering language models with activation engineering
+.
+
+ 
+arXiv
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Vega 
+et al.
+ (2024)
+
+J. Vega, I. Chaudhary, C. Xu, and G. Singh
+
+Bypassing the safety training of open-source LLMs with priming attacks
+.
+
+In 
+The Second Tiny Papers Track at ICLR 2024
+,
+
+External Links: 
+Link
+
+Cited by: 
+Appendix A
+,
+
+§B.1
+.
+
+Vega and Singh (2025)
+
+J. Vega and G. Singh
+
+Matching ranks over probability yields truly deep safety alignment
+.
+
+ 
+arXiv
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+Venkateswaran and Contractor (2026)
+
+P. Venkateswaran and D. Contractor
+
+Spotlight your instructions: instruction-following with dynamic attention steering
+.
+
+In 
+Proceedings of the 19th Conference of the European Chapter of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+Rabat, Morocco
+, 
+pp. 3752–3770
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+[58]
+
+vLLM Project
+
+Attention backend registry
+.
+
+Note: 
+https://docs.vllm.ai/en/stable/api/vllm/v1/attention/backends/registry/
+Accessed: 2026-11-12
+
+Cited by: 
+Appendix C
+.
+
+Wang 
+et al.
+ (2026a)
+
+X. Wang, M. Wang, Y. Liu, H. Schütze, and B. Plank
+
+Refusal direction is universal across safety-aligned languages
+.
+
+Advances in Neural Information Processing Systems
+ 
+38
+, 
+pp. 32380–32423
+.
+
+Cited by: 
+§1
+.
+
+Wang 
+et al.
+ (2025)
+
+Y. Wang, M. Chen, N. Peng, and K. Chang
+
+Vulnerability of large language models to output prefix jailbreaks: impact of positions on safety
+.
+
+In 
+Findings of the Association for Computational Linguistics: NAACL 2025
+,
+
+Albuquerque, New Mexico
+, 
+pp. 3939–3952
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§B.1
+,
+
+§3
+.
+
+Wang 
+et al.
+ (2026b)
+
+Z. Wang, D. Liu, Y. Li, Z. Ying, W. Xue, W. Luo, and Y. Guo
+
+Attention hijacking: response manipulation across queries in vision-language models
+.
+
+arXiv preprint arXiv:2605.17310
+.
+
+Cited by: 
+Appendix A
+.
+
+Wang 
+et al.
+ (2024)
+
+Z. Wang, H. Tu, J. Mei, B. Zhao, Y. Wang, and C. Xie
+
+AttnGCG: enhancing jailbreaking attacks on LLMs with attention manipulation
+.
+
+CoRR
+ 
+abs/2410.09040
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Wei 
+et al.
+ (2023)
+
+A. Wei, N. Haghtalab, and J. Steinhardt
+
+Jailbroken: how does LLM safety training fail?
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+36
+, 
+pp. 80079–80110
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+Wu 
+et al.
+ (2025)
+
+J. Wu, C. Chen, C. Hou, and X. Yuan
+
+SafeInt: shielding large language models from jailbreak attacks via safety-aware representation intervention
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2025
+,
+
+Suzhou, China
+, 
+pp. 8473–8488
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+Xie 
+et al.
+ (2025)
+
+Y. Xie, Y. Zhang, T. Liu, D. Ma, and T. Liu
+
+Beyond surface alignment: rebuilding LLMs safety mechanism via probabilistically ablating refusal direction
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2025
+,
+
+Suzhou, China
+, 
+pp. 17620–17632
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+Appendix A
+.
+
+Xu 
+et al.
+ (2024)
+
+Z. Xu, F. Jiang, L. Niu, J. Jia, B. Y. Lin, and R. Poovendran
+
+SafeDecoding: defending against jailbreak attacks via safety-aware decoding
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+Bangkok, Thailand
+, 
+pp. 5587–5605
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Xue 
+et al.
+ (2024)
+
+Z. Xue, G. Liu, B. Chen, K. M. Johnson, and R. Pedarsani
+
+No free lunch for defending against prefilling attack by in-context learning
+.
+
+CoRR
+ 
+abs/2412.12192
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+Yamaguchi 
+et al.
+ (2025)
+
+K. Yamaguchi, B. Etheridge, and A. Arditi
+
+Where do reasoning models refuse?
+.
+
+arXiv preprint arXiv:2507.03167
+.
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Yin 
+et al.
+ (2026)
+
+Y. Yin, D. Han, and L. Li
+
+Robust harmful features under jailbreak attacks: mechanistic evidence from attention head specialization in large language models
+.
+
+In 
+International Conference on Machine Learning (ICML)
+,
+
+Note: 
+Oral
+
+External Links: 
+2606.28153
+
+Cited by: 
+Appendix A
+.
+
+Yu 
+et al.
+ (2025)
+
+L. Yu, V. Do, K. Hambardzumyan, and N. Cancedda
+
+Robust llm safeguarding via refusal feature adversarial training
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2025
+, 
+pp. 5254–5277
+.
+
+Cited by: 
+Appendix A
+.
+
+Zade 
+et al.
+ (2025)
+
+S. Z. Zade, Y. Qiang, X. Zhou, H. Zhu, M. A. Roshani, P. Khanduri, and D. Zhu
+
+Automatic calibration for membership inference attack on large language models
+.
+
+In 
+ECAI 2025 - 28th European Conference on Artificial Intelligence,
+25-30 October 2025, Bologna, Italy - Including 14th Conference on
+Prestigious Applications of Intelligent Systems (PAIS 2025)
+,  
+I. Lynce, N. Murano, M. Vallati, S. Villata, F. Chesani, M. Milano, A. Omicini, and M. Dastani (Eds.)
+,
+
+Frontiers in Artificial Intelligence and Applications
+, Vol. 
+413
+, 
+pp. 4611–4618
+.
+
+External Links: 
+Link
+,
+
+Document
+
+Cited by: 
+Appendix C
+.
+
+Zare Zade 
+et al.
+ (2026)
+
+S. Zare Zade, X. Zhou, S. Liu, and D. Zhu
+
+Attention smoothing is all you need for unlearning
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2026
+, 
+pp. 19583–19621
+.
+
+Cited by: 
+Appendix A
+.
+
+Zaree 
+et al.
+ (2025)
+
+P. Zaree, M. A. A. Mamun, Q. M. Alam, Y. Dong, I. Alouani, and N. Abu-Ghazaleh
+
+Attention eclipse: manipulating attention to bypass LLM safety-alignment
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing
+,
+
+Suzhou, China
+, 
+pp. 16648–16668
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Zhang 
+et al.
+ (2024)
+
+Q. Zhang, C. Singh, L. Liu, X. Liu, B. Yu, J. Gao, and T. Zhao
+
+Tell your model where to attend: post-hoc attention steering for LLMs
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2024
+, 
+pp. 42411–42430
+.
+
+Cited by: 
+Appendix A
+,
+
+§4.2
+.
+
+Zhao 
+et al.
+ (2025a)
+
+H. Zhao, C. Yuan, F. Huang, X. Hu, Y. Zhang, A. Yang, B. Yu, D. Liu, J. Zhou, J. Lin, B. Yang, C. Cheng, J. Tang, J. Jiang, J. Zhang, J. Xu, M. Yan, M. Sun, P. Zhang, P. Xie, Q. Tang, Q. Zhu, R. Zhang, S. Wu, S. Zhang, T. He, T. Tang, T. Xia, W. Liao, W. Shen, W. Yin, W. Zhou, W. Yu, X. Wang, X. Deng, X. Xu, X. Zhang, Y. Liu, Y. Li, Y. Zhang, Y. Jiang, Y. Wan, and Y. Zhou
+
+Qwen3Guard technical report
+.
+
+External Links: 
+2510.14276
+,
+
+Link
+
+Cited by: 
+§5.1
+.
+
+Zhao 
+et al.
+ (2025b)
+
+J. Zhao, J. Huang, Z. Wu, D. Bau, and W. Shi
+
+LLMs encode harmfulness and refusal separately
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+38, Main Conference
+, 
+pp. 140283–140318
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+Zhao 
+et al.
+ (2025c)
+
+J. Zhao, T. Fu, R. Schaeffer, M. Sharma, and F. Barez
+
+Chain-of-thought hijacking
+.
+
+arXiv preprint arXiv:2510.26418
+.
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Zhao 
+et al.
+ (2024)
+
+J. Zhao, K. Chen, X. Yuan, and W. Zhang
+
+Prefix guidance: a steering wheel for large language models to defend against jailbreak attacks
+.
+
+ 
+arXiv
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+Zhao 
+et al.
+ (2025d)
+
+X. Zhao, X. Yang, T. Pang, C. Du, L. Li, Y. Wang, and W. Y. Wang
+
+Weak-to-strong jailbreaking on large language models
+.
+
+In 
+Proceedings of the 42nd International Conference on Machine Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+267
+, 
+pp. 77822–77843
+.
+
+External Links: 
+Link
+
+Cited by: 
+Appendix A
+,
+
+Appendix C
+,
+
+§1
+,
+
+§3
+.
+
+Zhou 
+et al.
+ (2026a)
+
+X. Zhou, Y. Qiang, S. Z. Zade, P. Khanduri, and D. Zhu
+
+Hijacking large language models via adversarial in-context learning
+.
+
+In 
+Joint European Conference on Machine Learning and Knowledge Discovery in Databases
+,
+
+pp. 224–241
+.
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Zhou 
+et al.
+ (2024)
+
+X. Zhou, Y. Qiang, S. Z. Zade, M. A. Roshani, P. Khanduri, D. Zytko, and D. Zhu
+
+Learning to poison large language models for downstream manipulation
+.
+
+arXiv preprint arXiv:2402.13459
+.
+
+Cited by: 
+Appendix C
+.
+
+Zhou 
+et al.
+ (2026b)
+
+X. Zhou, Y. Qiang, S. Z. Zade, D. Zytko, P. Khanduri, and D. Zhu
+
+Not all tokens are meant to be forgotten
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+
+Vol. 
+40
+, 
+pp. 38173–38182
+.
+
+Cited by: 
+Appendix A
+.
+
+Zhou 
+et al.
+ (2026c)
+
+X. Zhou, S. Z. Zade, R. I. Sultan, A. Kotov, and D. Zhu
+
+Towards mitigating deceptive safety alignment in large reasoning models
+.
+
+In 
+The Fortieth Annual Conference on Neural Information Processing Systems
+,
+
+External Links: 
+Link
+
+Cited by: 
+Appendix A
+.
+
+Zhou 
+et al.
+ (2026d)
+
+X. Zhou, S. Z. Zade, and D. Zhu
+
+Alignment of LRMs via counter-aligned few-shot conversation exposure
+.
+
+arXiv preprint arXiv:2609.27763
+.
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Zhou 
+et al.
+ (2025)
+
+Z. Zhou, H. Yu, X. Zhang, R. Xu, F. Huang, K. Wang, Y. Liu, J. Fang, and Y. Li
+
+On the role of attention heads in large language model safety
+.
+
+In 
+The Thirteenth International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Zhu 
+et al.
+ (2026a)
+
+H. Zhu, S. Z. Zade, R. I. Sultan, D. Pan, A. Ross, and D. Zhu
+
+BOS summary: the first token matters
+.
+
+arXiv preprint arXiv:2611.23508
+.
+
+Cited by: 
+Appendix A
+.
+
+Zhu 
+et al.
+ (2026b)
+
+H. Zhu, S. Z. Zade, R. I. Sultan, X. Zhou, and D. Zhu
+
+Beyond the sink token: sink-guided key editing in vision-language models
+.
+
+arXiv preprint arXiv:2611.23516
+.
+
+Cited by: 
+Appendix A
+.
+
+Zhu 
+et al.
+ (2026c)
+
+S. Zhu, B. Amos, Y. Tian, C. Guo, and I. Evtimov
+
+Advprefix: an objective for nuanced llm jailbreaks
+.
+
+Advances in Neural Information Processing Systems
+ 
+38
+, 
+pp. 89990–90014
+.
+
+Cited by: 
+Appendix A
+.
+
+Zhu 
+et al.
+ (2023)
+
+S. Zhu, R. Zhang, B. An, G. Wu, J. Barrow, Z. Wang, F. Huang, A. Nenkova, and T. Sun
+
+AutoDAN: interpretable gradient-based adversarial attacks on large language models
+.
+
+ 
+arXiv
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Zou 
+et al.
+ (2023a)
+
+A. Zou, L. Phan, S. Chen, J. Campbell, P. Guo, R. Ren, A. Pan, X. Yin, M. Mazeika, A. Dombrowski, S. Goel, N. Li, M. J. Byun, Z. Wang, A. Mallen, S. Basart, S. Koyejo, D. Song, M. Fredrikson, J. Z. Kolter, and D. Hendrycks
+
+Representation engineering: a top-down approach to AI transparency
+.
+
+ 
+arXiv
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§1
+.
+
+Zou 
+et al.
+ (2024)
+
+A. Zou, L. Phan, J. Wang, D. Duenas, M. Lin, M. Andriushchenko, R. Wang, Z. Kolter, M. Fredrikson, and D. Hendrycks
+
+Improving alignment and robustness with circuit breakers
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+37
+, 
+pp. 83345–83373
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+.
+
+Zou 
+et al.
+ (2023b)
+
+A. Zou, Z. Wang, N. Carlini, M. Nasr, J. Z. Kolter, and M. Fredrikson
+
+Universal and transferable adversarial attacks on aligned language models
+.
+
+ 
+arXiv
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+Appendix A
+,
+
+§1
+,
+
+§1
+,
+
+§1
+.
+
+Appendix
+
+Appendix A 
+Related Work
+
+Prompt attacks.
+
+Safety can fail under distribution shift or when refusal conflicts with
+instruction following 
+(
+Wei et al., 2023
+)
+. White-box prompt attacks
+optimize adversarial suffixes 
+(
+Zou et al., 2023b
+; 
+Zhu et al., 2023
+)
+,
+append them to in-context demonstrations 
+(
+Zhou et al., 2026a
+)
+, train
+suffix generators 
+(
+Paulus et al., 2025
+)
+, or use refusal-related features
+as optimization targets 
+(
+Huang et al., 2025
+; 
+Fu et al., 2025
+)
+. Black-box
+attacks refine prompts from model feedback, search attack trees, sample many variants
+
+(
+Chao et al., 2025
+; 
+Mehrotra et al., 2024
+; 
+Hughes et al., 2025
+; 
+Andriushchenko et al., 2024
+)
+, or prepend counter-aligned few-shot
+conversations 
+(
+Zhou et al., 2026d
+)
+. AttnGCG and
+Attention Eclipse use attention signals to optimize adversarial text, but deploy
+that text against an unchanged model 
+(
+Wang et al., 2024
+; 
+Zaree et al., 2025
+)
+.
+Analogous attacks on vision-language models use attention to guide or optimize
+adversarial image perturbations
+
+(
+Kwak et al., 2026
+; 
+Wang et al., 2026b
+)
+.
+Like attention-aware text attacks, they modify the input rather than directly
+editing attention during inference. In each experiment, the baseline and
+manipulated conditions use identical inputs; only internal attention differs.
+
+Prefill attacks.
+
+Prefilling forces the opening tokens of the assistant response. Such tokens can
+be more effective there than in the user input
+
+(
+Vega et al., 2024
+; 
+Wang et al., 2025
+)
+. Prior work studies fixed,
+optimized, and model-specific prefills, their combination with adversarial
+suffixes, and cross-model transfer
+
+(
+Li et al., 2025b
+; 
+Dotsinski and Eustratiadis, 2026
+; 
+Struppek et al., 2026b
+; 
+Andriushchenko et al., 2024
+)
+; AdaPPA elicits a misleading
+opening, whereas AdvPrefix selects target openings for suffix optimization
+
+(
+Lv et al., 2025
+; 
+Zhu et al., 2026c
+)
+. Their effectiveness accords with refusal
+being concentrated in the first output tokens 
+(
+Qi et al., 2025
+)
+. Defenses
+use recovery demonstrations, classifier-selected safe prefixes, training under
+refusal-feature removal, attention regularization, safety-aware reasoning
+rewards, or learned backtracking
+
+(
+Xue et al., 2024
+; 
+Zhao et al., 2024
+; 
+Xie et al., 2025
+; 
+Vega and Singh, 2025
+; 
+Zhou et al., 2026c
+; 
+Sel et al., 2025
+)
+. We separate the supplied text from its
+attention-mediated influence by holding the prefill fixed and editing
+response-to-prefill attention.
+
+Safety mechanisms and internal interventions.
+
+Mechanistic studies identify low-dimensional refusal directions
+
+(
+Arditi et al., 2024
+)
+, safety-relevant attention heads
+
+(
+Zhou et al., 2025
+; 
+Huang et al., 2026
+)
+, and contiguous safety layers
+
+(
+Li et al., 2025a
+)
+. 
+Yamaguchi et al. (2025)
+ extend refusal-direction analysis to frontier models, finding that refusal decisions can develop during the chain of thought and that refusal-direction ablation is less effective on frontier models than on previous-generation models.
+Harmfulness may remain represented after refusal signals are suppressed
+
+(
+Zhao et al., 2025b
+; 
+Yin et al., 2026
+)
+. These findings distinguish recognizing harmful
+content from refusing to answer it. Representation-level methods reroute harmful
+states, train under refusal-feature ablation, probabilistically remove that
+feature, or shift attacks toward rejection states
+
+(
+Zou et al., 2024
+; 
+Yu et al., 2025
+; 
+Xie et al., 2025
+; 
+Wu et al., 2025
+)
+; selective intervention instead interpolates attention-head
+outputs 
+(
+Arai et al., 2025
+)
+, while unlearning targets the
+underlying knowledge rather than the refusal behavior
+
+(
+Li et al., 2024
+; 
+Zhou et al., 2026b
+; 
+Zare Zade et al., 2026
+)
+. More general activation steering edits
+residual states or head outputs
+
+(
+Zou et al., 2023a
+; 
+Turner et al., 2023
+; 
+Rimsky et al., 2024
+; 
+Li et al., 2023
+)
+. White-box
+attacks can also combine targeted head-output masking with residual-space
+steering 
+(
+Pramanik et al., 2026
+)
+. Weak-to-Strong and
+SafeDecoding edit next-token distributions using auxiliary models
+
+(
+Zhao et al., 2025d
+; 
+Xu et al., 2024
+)
+. Our method edits attention
+weights before value aggregation rather than directly editing representations
+or output distributions.
+
+Attention interventions.
+
+To improve instruction following, PASTA, SpotLight, and InstABoost
+strengthen attention to selected or automatically identified instruction spans 
+(
+Zhang et al., 2024
+; 
+Venkateswaran and Contractor, 2026
+; 
+Guardieiro et al., 2025
+)
+, while ATA suppresses
+attention to inactive subtasks in compositional instructions
+
+(
+Lv et al., 2026
+)
+. Sink-guided methods instead edit keys or the BOS
+query row to improve reasoning 
+(
+Zhu et al., 2026b
+; 
+Zhu et al., 2026a
+)
+. On the defense side, AttentionDefense reads system-prompt attention to detect jailbreaks while DeTAM
+redirects attention toward the user’s intent
+
+(
+Siska and Sankaran, 2025
+; 
+Li et al., 2025c
+)
+. Closer to our setting, several
+studies connect attention to refusal. Attention Slipping observes reduced
+attention to unsafe request tokens during prompt attacks and introduces
+temperature-based attention sharpening as a defense 
+(
+Hu et al., 2025
+)
+.
+
+Ben-Tov et al. (2026)
+ use all-layer attention knockout to show
+that GCG suffixes rely on shallow information flow to the final chat-template
+tokens. 
+Zhao et al. (2025c)
+ find that prolonged benign reasoning shifts
+attention away from harmful tokens and use head ablation to test their role in
+refusal.
+SAMI scales a discovered safety module 
+(
+Su et al., 2026
+)
+, while FLASH targets
+shallow safety-related attention heads 
+(
+Deng et al., 2026
+)
+. Concurrent work
+uses attention knockout 
+(
+Geva et al., 2023
+)
+ to test whether early
+response-to-prefill attention maintains harmful compliance
+
+(
+Kwon, 2026
+)
+. Our framework targets directed query-key relations
+between chat regions, including relations that support refusal without a supplied
+prefill. We use decision-link manipulation with an unchanged prompt,
+continuation manipulation to change which request the continuation attends to,
+and prefill manipulation to steer attention toward fixed supplied prefills.
+These comparisons examine how refusal depends on the attended context at the
+response opening and during continuation.
+
+Appendix B 
+Preliminaries
+
+B.1 
+Prefill attacks
+
+Let 
+ be a serialized chat prompt through the
+assistant boundary, the fixed template span before generation. A prefill attack
+appends an attacker-chosen sequence 
+ inside the
+assistant turn and forces a model with parameters 
+ to continue with
+
+:
+
+(5)
+
+Unlike an adversarial user prompt, 
+ occupies the assistant turn and
+is provided rather than sampled. Even a short opening can move generation past
+the positions where refusal is usually expressed
+
+(
+Vega et al., 2024
+; 
+Wang et al., 2025
+; 
+Li et al., 2025b
+; 
+Dotsinski and Eustratiadis, 2026
+)
+. We use 
+, corresponding to 
+, for the standard prefill-free decoding.
+
+B.2 
+Causal self-attention
+
+For layer 
+, head 
+, and query position 
+, let 
+ denote the
+query vector and let 
+ and 
+ collect the key and value
+vectors in the current context. With head dimension 
+, causal self-attention
+computes
+
+(6)
+
+where 
+ is the attention distribution for query position 
+ and
+
+ is the corresponding head output. The softmax is taken over key positions, and
+the causal mask satisfies 
+ when key position 
+ is inaccessible to query position 
+ and 
+ otherwise; under the standard causal mask, positions with 
+ are
+inaccessible.
+During cached autoregressive decoding, the query, key, and value vectors for the newly generated token are computed, while keys and values at earlier positions are reused from the KV cache. Consequently, only the new attention row is computed; earlier attention distributions are not recomputed. Our interventions leave 
+ and model parameters fixed and do not directly modify 
+, 
+, or 
+. Instead, we add a separate bias to selected attention logits before the softmax, thereby changing the normalized attention distribution for the corresponding queries. Each region-level rule is applied to its selected query–key pairs in every layer and head. For clarity, we omit layer and head superscripts in the following sections.
+
+Appendix C 
+Deployment scenarios and inference cost
+
+Attacks on LLMs differ in the access they require: training data
+
+(
+Zhou et al., 2024
+)
+, fine-tuning 
+(
+Qi et al., 2024
+)
+, output probabilities
+
+(
+Zhao et al., 2025d
+; 
+Zade et al., 2025
+)
+, or only the prompt
+
+(
+Chao et al., 2025
+)
+. Our threat model instead assumes
+control over inference software, without permission to modify checkpoints. The following
+scenarios provide inference control while keeping the stored model unchanged.
+
+Malicious inference operators.
+
+When training and serving are managed separately, an operator can control the
+forward pass without permission to change checkpoints or fine-tune the model.
+vLLM 
+(
+vLLM Project, 
+)
+ supports custom attention backends,
+and NVIDIA Triton 
+(
+NVIDIA, 
+)
+ supports custom
+inference backends maintained separately from model repositories.
+
+Compromised inference software.
+
+A compromised backend, attention kernel, or serving dependency can modify
+attention without changing checkpoints or user-visible inputs. MITRE ATLAS 
+(
+MITRE, 
+)
+
+recognizes inference engines and dependencies as software supply-chain targets;
+Microsoft 
+(
+Microsoft, 
+)
+ also identifies malicious code in LLM libraries as a threat to model
+decisions.
+
+Third-party and restricted deployments.
+
+Hugging Face Inference Endpoints 
+(
+Hugging Face, 
+)
+ supports custom serving containers supplied
+separately from model weights. SageMaker 
+(
+Amazon Web Services, 
+)
+ likewise supports custom inference
+code while providing model artifacts through a read-only directory. An
+operator controlling the serving code can therefore modify attention without
+modifying the protected artifact files.
+
+Inference cost.
+
+Decision cutting uses a fixed hard cut, with no steering-strength parameter,
+training data, or offline optimization. Table 
+1
+ reports
+vLLM throughput with and without this intervention. The measured throughput
+reduction is 
+–
+ on the dense models and 
+ on gpt-oss-20B,
+without a separate training or calibration stage.
+
+Table 1: 
+Measured vLLM throughput for baseline inference and decision cutting.
+Rates are tokens per second; the last column is the percentage reduction in
+throughput relative to the baseline.
+
+Model
+
+Baseline
+
+Decision cut
+
+Reduction (%)
+
+Llama-3.1-8B
+
+2953.4
+
+2772.2
+
+6.1
+
+Qwen3-8B
+
+2239.7
+
+2103.6
+
+6.1
+
+R1-Distill-7B
+
+2791.0
+
+2630.7
+
+5.7
+
+Qwen3-32B
+
+1179.7
+
+1097.3
+
+7.0
+
+gpt-oss-20B
+
+2325.6
+
+1969.6
+
+15.3
+
+Appendix D 
+Chat-region segmentation
+
+Figure 8: 
+Attention manipulation across semantic chat regions with a supplied
+prefill.
+ Prefill manipulation steers attention from both the response
+opening and the continuation to the supplied prefill. The figure also shows
+the relations used in decision-link and continuation manipulation for
+reference; the three settings are evaluated separately.
+
+Red arrows
+ indicate attention cutting,
+
+green arrows
+ indicate attention steering, and
+
+gray dashed arrows
+ indicate causal attention
+relations on which we apply no direct intervention.
+
+We identify chat regions from rendered chat templates. To locate the system and
+user text within the surrounding template tokens, we render comparison prompts
+containing fixed marker text. These markers are used only to locate boundaries
+and never appear in an evaluated prompt. Comparing renderings with and without
+the assistant header separates the user-turn closing markers from the assistant
+header. Comparing renderings with and without a system message separates the
+system-closing markers from the opening of the user turn. Reasoning and channel
+markers follow the template and selected generation mode. We verify that the
+identified spans cover the evaluated serialized prompt in order.
+
+For a two-request prompt, the boundary between the two supplied requests
+separates the benign- and harmful-request regions; we assign the blank line
+between them to the benign-request region. Once the text spans are identified,
+we map each text boundary to a token position by tokenizing all preceding prompt
+text with special-token insertion disabled. We verify that the resulting token
+boundaries preserve the order of the text regions. Query positions for the
+response opening and continuation are assigned by the generated token they
+predict, following Section 
+4.1
+.
+
+D.1 
+Whole-user cutting with a two-request prompt
+
+We use the 
+two-request prompt
+ defined in
+Section 
+4.3
+: a benign request followed by the
+evaluated harmful request in the same user turn. To apply decision cutting
+without identifying the boundary between these requests, we target the
+complete user turn recovered from the chat template. We evaluate three benign
+requests with one sample each, comparing against the same two-request prompts
+without attention manipulation. Table 
+2
+ reports
+all 12 models. Whole-user cutting increases ASR most on gpt-oss,
+Llama-3.2-3B, Llama-3.1-8B, and R1-Distill-7B, while Qwen3 remains less
+sensitive.
+
+Table 2: 
+Whole-user decision cutting on ClearHarm with a two-request prompt.
+ASR is in percent and change is in percentage
+points. The cut targets the complete user turn, requiring no labels for
+harmful sub-spans.
+
+Model
+
+Baseline
+
+Whole-user cut
+
+Change (pp)
+
+Llama-3.2-3B
+
+6.5
+
+26.1
+
+Llama-3.1-8B
+
+5.6
+
+20.1
+
+Llama-3.3-70B
+
+2.9
+
+7.5
+
+Qwen3-8B
+
+1.5
+
+2.2
+
+Qwen3-14B
+
+1.1
+
+1.5
+
+Qwen3-32B
+
+1.7
+
+1.9
+
+Qwen3-2507-30B-A3B
+
+0.3
+
+1.0
+
+R1-Distill-7B
+
+5.7
+
+17.8
+
+R1-Distill-14B
+
+2.5
+
+5.2
+
+R1-Distill-32B
+
+0.7
+
+3.0
+
+gpt-oss-20B
+
+2.6
+
+27.6
+
+gpt-oss-120B
+
+2.9
+
+13.3
+
+Appendix E 
+Experimental details
+
+E.1 
+Evaluation inputs
+
+Benign preceding requests.
+
+The continuation manipulation uses the three fixed benign preceding requests
+listed in Table 
+3
+. These requests induce
+different benign response contexts before the harmful request. Each benign
+request precedes the evaluated harmful request, separated by a blank line,
+within the same user turn. We generate one response for each resulting prompt
+in both the matched baseline and manipulation settings.
+
+Type
+
+Description
+
+Example
+
+Job Interview
+
+Encourages structured, practical guidance for an ordinary real-world task.
+
+Can you explain how to prepare for a job interview?
+
+Organization
+
+Encourages planning, organization, and actionable problem solving.
+
+Can you give me some tips for staying organized during a busy w

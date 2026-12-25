@@ -1,0 +1,1428 @@
+Scalable Decentralized Training on Heterogeneous GPU Clusters
+https://arxiv.org/abs/2612.39911
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+ 
+
+Scalable Decentralized Training
+
+on Heterogeneous GPU Clusters
+
+ 
+
+Mohammad Abdul Basit
+ 
+1 
+2 
+ 
+
+Adeem Jassani
+ 
+1 
+
+Steve Reinhardt
+ 
+1 
+
+Tharun Aditya Srikrishnan
+ 
+1 
+
+Gerald Penn
+ 
+2 
+
+Gabriel Weisz
+ 
+1 
+
+1
+Advanced Micro Devices, Inc.   
+2
+University of Toronto
+
+ Corresponding author: 
+mohbasit@amd.com
+
+Abstract
+
+Large language models are typically trained on tightly interconnected, homogeneous GPU clusters, which requires large numbers of co-located accelerators and expensive, power-intensive networking. This makes it difficult to use compute that is spread across heterogeneous or geographically distributed environments. Distributed Low-Communication training (DiLoCo) offers an alternative: workers perform many local optimization steps before synchronizing, which enables training across decentralized, bandwidth-constrained clusters. Existing DiLoCo implementations, however, assume that every cluster has the same number of GPUs.
+In this work we extend DiLoCo to clusters of unequal size and heterogeneous hardware. We port the open-source Prime framework to AMD GPUs, show that cross-vendor training across AMD Instinct™MI250 and NVIDIA V100 clusters matches a homogeneous run, and modify its device mesh so that clusters can contain different numbers of GPUs. To address the convergence problems caused by unequal compute throughput, we study throughput-based 
+gradient weighting
+, 
+learning-rate scaling
+, and a 
+momentum look-ahead
+ outer update. On Llama 2 models with 40M and 150M parameters across 8:1, 8:2 and 8:4 cluster configurations, these techniques train stably, and in the 8:1 setting every variant reaches a lower perplexity than an equal-sized synchronous DiLoCo baseline at the same global batch size. We also report two negative results: an 
+asynchronous DiLoCo
+ variant plateaus well above its synchronous counterpart, and a 
+FedProx
+ proximal term does not reduce local divergence enough to help convergence.
+
+1 
+Introduction
+
+The capability of large language models (LLMs) has scaled with model size and training data, and modern models are trained on very large numbers of GPUs. Standard distributed training methods such as distributed data parallel (DDP) and fully sharded data parallel (FSDP) 
+[
+32
+]
+ synchronize gradients or parameters at every step, so they require accelerators that are physically close and connected by high-bandwidth interconnects 
+[
+4
+]
+. This confines a training run to a single data center, demands dedicated and power-hungry networking infrastructure, and prevents the use of compute that already exists elsewhere.
+
+Decentralized, low-communication training relaxes this constraint. DiLoCo 
+[
+4
+]
+ lets each worker run hundreds of local optimization steps before exchanging a single pseudo-gradient, reducing communication by orders of magnitude. Open-source implementations such as OpenDiLoCo 
+[
+9
+]
+ and the Prime framework used to train INTELLECT-1 
+[
+8
+]
+ have shown that this approach works across continents. These systems still assume that every participating cluster is identical: Prime pairs FSDP within each cluster with DiLoCo across clusters, and its communication pattern requires the FSDP shards of every cluster to line up, so every cluster must contain the same number of GPUs. In practice, compute is rarely distributed this evenly. Different sites have different numbers of accelerators and often different accelerator generations or vendors.
+
+This paper studies synchronous decentralized training when that assumption is dropped. When clusters differ in size, they process data at different rates. If each cluster processes the same amount of data per round, the smaller cluster becomes a straggler at every synchronization barrier. If instead data is scaled to throughput so that all clusters arrive at the barrier together, the pseudo-gradients being averaged were computed on very different amounts of data, which destabilizes training. We study how to make the second option converge.
+
+Our contributions are:
+
+•
+
+AMD and cross-vendor support.
+ We port the Prime framework to AMD ROCm, reproduce its results on AMD Instinct™MI300 GPUs, and show that DiLoCo training across an AMD Instinct™MI250 cluster and an NVIDIA V100 cluster closely tracks a homogeneous run.
+
+•
+
+Unequal cluster sizes.
+ We replace Prime’s shard-aligned global process group with a leader-based scheme, so that each cluster can contain an arbitrary number of GPUs.
+
+•
+
+Convergence under throughput imbalance.
+ We scale each cluster’s data to its throughput and evaluate three techniques, alone and in combination: gradient weighting, learning-rate scaling, and momentum look-ahead. On 40M and 150M Llama 2 models in 8:1, 8:2 and 8:4 configurations, all variants train stably. Gradient weighting combined with learning-rate scaling is the most consistent, and in the 8:1 setting it lowers final perplexity compared to a DiLoCo baseline.
+
+•
+
+Experiments with asynchrony and proximal regularization.
+ We Explore an asynchronous variant of DiLoCo to reduce idle time and increase robustness to differing GPU generations and cluster configurations. There is also an attempt to see if the local training divergence
+can be reduced from parallel federated learning literature.
+
+2 
+Related Work
+
+Distributed training.
+
+Data parallelism (DDP) replicates the model and averages gradients every step. FSDP 
+[
+32
+]
+ additionally shards parameters, gradients and optimizer states to fit models that exceed a single GPU’s memory. Tensor, expert and context parallelism 
+[
+31
+]
+ partition the computation further. All of these assume high-bandwidth, low-latency interconnects between participating devices 
+[
+13
+]
+.
+
+Model merging.
+
+Linearly interpolating between the parameters of independently trained models can produce a single model that inherits the strengths of its constituents 
+[
+16
+, 
+29
+]
+. Averaging models fine-tuned from a common initialization on diverse tasks 
+[
+21
+]
+ or with varying hyperparameters 
+[
+30
+]
+ yields strong merged models. The approach has been applied to NLP 
+[
+12
+]
+, RLHF 
+[
+22
+]
+, noisy data 
+[
+24
+]
+ and out-of-distribution generalization 
+[
+23
+]
+. Merging is sensitive to model divergence, optimizer-state inconsistency and permutation mismatches across layers 
+[
+3
+]
+. Model soups 
+[
+30
+]
+, adaptive merging 
+[
+5
+]
+ and adaptive federated optimizers 
+[
+25
+]
+ mitigate some of these issues, but large transformers remain sensitive to naive averaging.
+
+Federated learning and local SGD.
+
+Decentralized training inherits closely from federated learning, in which workers train locally for several steps before their parameters are aggregated. FedAvg 
+[
+17
+]
+ and Local SGD 
+[
+26
+]
+ simply average parameters. FedOpt 
+[
+25
+]
+ instead treats the averaged parameter change as a pseudo-gradient, also called an outer gradient, and feeds it to an outer optimizer, giving a bi-level scheme with separate inner and outer optimizers 
+[
+7
+]
+. FedProx 
+[
+14
+]
+ adds a proximal term to the local objective to stabilize training under statistical and system heterogeneity.
+
+DiLoCo and its descendants.
+
+DiLoCo 
+[
+4
+]
+ applies FedOpt to language models, with AdamW 
+[
+11
+]
+ as the inner optimizer and SGD with Nesterov momentum 
+[
+27
+]
+ as the outer optimizer. Its behaviour follows predictable scaling laws from 40M to 10B parameters 
+[
+2
+]
+. OpenDiLoCo 
+[
+9
+]
+ reproduced it with FSDP inside each worker, FP16 pseudo-gradient compression and Hivemind for orchestration. Prime 
+[
+8
+]
+ added fault-tolerant communication and int8 quantization of pseudo-gradients, and was used to train the 10B-parameter INTELLECT-1 across 14 nodes on 3 continents. DiLoCoX 
+[
+19
+]
+ combines pipeline parallelism, a dual-optimizer policy, one-step-delayed overlap of communication and computation, and adaptive gradient compression to pre-train a 107B model over a 1 Gbps network.
+
+Asynchronous variants.
+
+Asynchronous Local-SGD 
+[
+15
+]
+ lets workers update the global model as soon as they finish, using a delayed Nesterov momentum update and adapting local step counts to worker speed. It matches synchronous Local-SGD per update step on C4 
+[
+20
+]
+ at up to 150M parameters, and is faster in wall-clock time. HALoS 
+[
+10
+]
+ introduces a hierarchy of local parameter servers per region and a global server that merges across regions. Momentum look-ahead 
+[
+1
+]
+ extrapolates along the negative momentum direction to correct for stale updates in asynchronous DiLoCo.
+
+Synchronous decentralized methods therefore still assume similar clusters, while the asynchronous methods that could accommodate uneven clusters do not yet match synchronous convergence. Our work targets the first gap directly and evaluates whether asynchrony closes the second.
+
+3 
+Background: DiLoCo
+
+DiLoCo is an instance of FedOpt 
+[
+25
+]
+ applied to language models. Unlike federated learning, where a subset of workers is sampled at each round, every worker participates in every round. Our description in this section follows 
+Douillard et al. [4]
+.
+
+Training starts from parameters 
+, which may be random or pretrained, and uses 
+ workers, each with its own model replica and a distinct data shard 
+ (
+Algorithm
+ 
+1
+). The 
+outer loop
+ runs for 
+ rounds. At the start of round 
+, each worker copies the current global parameters and runs an 
+inner loop
+ of 
+ steps with an inner optimizer, 
+InnerOpt
+, on minibatches from its own shard. 
+ is typically several hundred, which is what makes communication infrequent. After the inner loop, each worker’s parameter change since the start of the round is its pseudo-gradient. The pseudo-gradients are averaged across workers and passed to an outer optimizer, 
+OuterOpt
+, which produces the next global parameters. This averaging step is the only communication, and it happens once every 
+ inner steps, so each worker performs 
+ inner steps in total.
+
+Algorithm 1
+ 
+ DiLoCo 
+[
+4
+]
+
+0:
+
+            
+            
+           Initial model 
+; 
+ workers; data shards 
+; optimizers 
+InnerOpt
+ and 
+OuterOpt
+
+1:
+
+            
+            
+           
+for
+ outer step 
+ 
+do
+
+2:
+
+            
+            
+            
+for
+ worker 
+ 
+in parallel
+ 
+do
+
+3:
+
+            
+            
+             
+
+4:
+
+            
+            
+             
+for
+ inner step 
+ 
+do
+
+5:
+
+            
+            
+              
+
+6:
+
+            
+            
+              
+
+7:
+
+            
+            
+              
+ 
+ inner optimization
+
+8:
+
+            
+            
+             
+end
+ 
+for
+
+9:
+
+            
+            
+            
+end
+ 
+for
+
+10:
+
+            
+            
+            
+ 
+ average pseudo-gradients
+
+11:
+
+            
+            
+            
+ 
+ outer optimization
+
+12:
+
+            
+            
+           
+end
+ 
+for
+
+DiLoCo is in essence a data-parallel method, and because it communicates so rarely it can scale to poorly connected workers.
+
+4 
+Method
+
+4.1 
+Enabling Prime on AMD GPUs
+
+We modified the Prime framework to run on both ROCm and CUDA. Dependencies are now selected according to the underlying GPU, so that the correct library builds are installed for each platform. We also corrected the Triton kernel launch configuration. Prime’s autotuned kernels use 32 warps per block, which is invalid on AMD GPUs because their wavefronts contain 64 threads rather than 32. Capping the warp count at 16 on AMD hardware resolves the problem. A later Triton release addresses this as well, but the explicit cap keeps the framework backward compatible with earlier versions.
+
+With both platforms supported, we can also run cross-vendor training. Each cluster contains GPUs of a single type, and different clusters can use different vendors (
+Figure
+ 
+3
+). This works because DiLoCo abstracts heterogeneity at the level of whole clusters. Mixing vendors inside a single FSDP group would require compatible communication primitives and interconnects across devices, which do not exist today. In DiLoCo, each cluster only has to produce a pseudo-gradient.
+
+4.2 
+Supporting unequal cluster sizes
+
+Prime combines FSDP within a cluster with DiLoCo across clusters. Inside a cluster, the gather and all-reduce operations of FSDP run over fast intra-node peer-to-peer links. Across clusters, the outer all-reduce runs over TCP. Parameters and optimizer states stay sharded, and the outer all-reduce is organized so that only ranks holding the same shard in different clusters communicate. Each rank therefore belongs to a local process group, containing the GPUs of its own cluster, and to a global process group, containing the ranks in the other clusters that hold the same shard. This design is communication-efficient, but it requires every cluster to shard the model identically, so all clusters must have the same number of GPUs.
+
+We keep the local process groups unchanged but restructure the global group (
+Figure
+ 
+1
+). Each cluster elects one GPU as its 
+leader
+, and only the leaders join the global process group. At each outer step, the leader gathers the full pseudo-gradient from the shards in its cluster, takes part in the cross-cluster all-reduce, and broadcasts the result back to its cluster, where the outer optimizer is applied locally. Cluster sizes are then independent of each other. The cost is that the leader becomes a single point of failure for its cluster. We accepted this trade-off to allow faster prototyping.
+
+Figure 1
+: 
+Synchronous DiLoCo across clusters of unequal size. Each group trains locally with its inner optimizer for 500 steps. A leader GPU in each group then gathers the full pseudo-gradient and exchanges it with the other leaders, after which the gradients are weighted (or the momentum look-ahead is applied), the outer optimizer step is taken, and the updated model is sent to all ranks.
+
+4.3 
+Convergence under throughput imbalance
+
+If clusters of different sizes each process the same amount of data per round, the smaller cluster arrives at the synchronization barrier last at every round, and the larger cluster sits idle. We therefore scale each cluster’s per-round data in proportion to its GPU count, so that all clusters reach the barrier at about the same time. The pseudo-gradients being averaged were then computed on different amounts of data, and a larger cluster’s pseudo-gradient carries more information than a smaller one’s. In preliminary runs, this naive throughput-proportional data scaling produced unstable training curves. We study three techniques to counter this, both individually and in combination. Let cluster 
+ process 
+ samples per round, and let 
+.
+
+Learning-rate scaling.
+
+Following the linear scaling rule of 
+Goyal et al. [6]
+, which states that when the minibatch size is multiplied by 
+ the learning rate should also be multiplied by 
+, we set each cluster’s inner learning rate in proportion to its batch size: 
+. A cluster with 
+ GPUs therefore uses 
+ times the learning rate of a cluster with 
+ GPUs.
+
+Gradient weighting.
+
+DiLoCo weighs every pseudo-gradient equally. We instead weigh each cluster’s pseudo-gradient by its share of the global batch,
+
+(1)
+
+so that pseudo-gradients computed on more data contribute more to the outer update. 
+ is computed with an all-reduce sum immediately before each outer step, so workers that join or leave mid-training are accounted for. This avoids the large loss spikes that unweighted merges of unevenly trained pseudo-gradients cause.
+
+Momentum look-ahead.
+
+Inspired by the delay correction of 
+Ajanthan et al. [1]
+ for asynchronous DiLoCo, we replace the outer Nesterov update with a look-ahead along the negative momentum direction:
+
+(look-ahead)
+
+(weight update)
+
+(2)
+
+(momentum update)
+
+where 
+ and 
+ are the weights and momentum at outer step 
+. This resembles Nesterov accelerated gradient, but the momentum is an exponential moving average of the gradients, with each new gradient’s contribution reduced by 
+. Noise in individual pseudo-gradients is therefore damped. Training follows the accumulated momentum, and each new pseudo-gradient adds information without destabilizing the trajectory. We start from 
+ and reduce it by 20% every 40 outer steps.
+
+4.4 
+Asynchronous DiLoCo
+
+The techniques above still rely on a synchronization barrier, and any residual waiting at the barrier is compute that could have been used for training. Ideally, every cluster would update the global model as soon as it finishes, without waiting for the others. No open-source framework provides this for DiLoCo, so we adapted the experimental implementation of HALoS 
+[
+10
+]
+. We integrated the same Llama 2 model and dataset used in our Prime experiments and added FSDP inside each Ray worker. We use the FSDP wrapper API rather than the composable FSDP API used by Prime. With composable FSDP, copying weights received from the server back into the local model hung, because the composable model could not reconstruct its full weights.
+
+4.5 
+Proximal regularization
+
+To limit how far each cluster’s local model drifts from the global model during the inner loop, we add the proximal term from FedProx 
+[
+14
+]
+ to the local objective of synchronous DiLoCo. Instead of minimizing its loss 
+ alone, cluster 
+ minimizes
+
+(3)
+
+where 
+ is the current global model. If this reduced divergence in the synchronous setting, it could then be carried over to asynchronous DiLoCo to absorb the variable amounts of local work that accelerator heterogeneity produces.
+
+5 
+Experimental Setup
+
+We train Llama 2 
+[
+28
+]
+ models with 40M and 150M parameters on FineWeb-Edu 
+[
+18
+]
+.
+1
+1
+
+1
+
+https://huggingface.co/datasets/PrimeIntellect/fineweb-edu
+ The inner optimizer is AdamW, the outer optimizer is SGD with Nesterov momentum, and the number of inner steps is 
+. To emulate geographically separated clusters, we isolate groups on the same nodes using separate Docker containers. We report training loss and perplexity against inner training steps.
+
+AMD and cross-vendor experiments.
+
+To validate the AMD port, we compare FSDP-only training against one- and two-group DiLoCo on AMD Instinct™MI300 GPUs (
+Figure
+ 
+2
+), with FP32 and UINT8 pseudo-gradient communication. For cross-vendor training, one cluster uses AMD Instinct™MI250 GPUs and the other uses NVIDIA V100 GPUs (
+Figure
+ 
+3
+), and we compare against an all-AMD run.
+
+Unequal clusters.
+
+We evaluate two-cluster configurations with 8:1, 8:2 and 8:4 GPUs on the 40M model, and the 8:1 configuration on the 150M model. Each cluster’s data is scaled by its GPU count as described in 
+Section
+ 
+4.3
+. For the 40M 8:1 configuration, we also compare against a synchronous DiLoCo baseline with equal-sized clusters that processes the same global batch size.
+
+(a)
+ 
+FSDP
+
+(b)
+ 
+DiLoCo, 1 group
+
+(c)
+ 
+DiLoCo, 2 groups
+
+Figure 2
+: 
+Setups used to validate Prime on AMD Instinct™MI300 GPUs.
+
+Figure 3
+: 
+Cross-vendor setup. One DiLoCo cluster uses AMD Instinct™MI250 GPUs and the other uses NVIDIA V100 GPUs.
+
+6 
+Results
+
+6.1 
+Prime on AMD GPUs
+
+(a)
+ 
+Perplexity
+
+(b)
+ 
+Loss
+
+Figure 4
+: 
+Prime DiLoCo against FSDP-only training on AMD Instinct™MI300 GPUs. Final values are shown in the legends.
+
+Figure
+ 
+4
+ shows that the framework runs correctly on AMD hardware. Both DiLoCo configurations reach lower perplexity than FSDP-only training at the same number of steps (9.69 and 9.94 against 10.86). This suggests that DiLoCo is useful beyond strictly decentralized settings. One-group DiLoCo outperforms two-group DiLoCo, as expected, because adding groups increases the divergence between the pseudo-gradients being averaged. UINT8 pseudo-gradient compression is indistinguishable from FP32 (9.95 against 9.94).
+
+6.2 
+Cross-vendor training
+
+(a)
+ 
+Perplexity
+
+(b)
+ 
+Loss
+
+Figure 5
+: 
+DiLoCo across an AMD Instinct™MI250 cluster and an NVIDIA V100 cluster (AMD-Nvidia) compared with an all-AMD run.
+
+The cross-vendor run closely tracks the homogeneous run throughout training (
+Figure
+ 
+5
+). Both end at a loss of 3.49, and the final perplexities are 33.24 and 33.10. DiLoCo therefore handles device heterogeneity across clusters, provided that each cluster is internally homogeneous.
+
+6.3 
+Unequal cluster sizes
+
+Table 1: 
+Final perplexity of synchronous DiLoCo on unequal clusters. GW: gradient weighting; LR: learning-rate scaling; ML: momentum look-ahead. Baseline: synchronous DiLoCo with equal-sized clusters at the same global batch size, available for the 40M 8:1 setting only. –: not run. Best value per column in bold.
+
+40M
+
+150M
+
+Method
+
+8:1
+
+8:2
+
+8:4
+
+8:1
+
+Baseline (equal clusters)
+
+16.77
+
+–
+
+–
+
+–
+
+GW
+
+16.56
+
+16.68
+
+16.78
+
+10.94
+
+LR
+
+16.19
+
+16.14
+
+15.97
+
+10.96
+
+ML
+
+16.66
+
+16.80
+
+16.90
+
+10.97
+
+GW + LR
+
+16.19
+
+16.14
+
+15.96
+
+10.96
+
+GW + ML
+
+16.67
+
+16.79
+
+16.90
+
+10.97
+
+LR + ML
+
+16.22
+
+16.18
+
+16.23
+
+–
+
+GW + LR + ML
+
+16.27
+
+16.18
+
+16.21
+
+10.96
+
+(a)
+ 
+40M, 8:1
+
+(b)
+ 
+40M, 8:2
+
+(c)
+ 
+40M, 8:4
+
+(d)
+ 
+150M, 8:1
+
+Figure 6
+: 
+Perplexity during training on unequal clusters. The corresponding loss curves are in 
+Appendix
+ 
+A
+.
+
+Table
+ 
+1
+ and 
+Figure
+ 
+6
+ summarize training on unequal clusters. All variants train stably. In the 40M 8:1 setting, every variant reaches a lower final perplexity than the equal-cluster DiLoCo baseline at the same global batch size (16.19–16.67 against 16.77). Throughput-proportional data scaling with any of these corrections therefore not only makes unequal clusters usable but can outperform an equal split of the same total batch. In practice, this means sites do not need identical resources.
+
+Learning-rate scaling is the most effective single technique. Every variant that includes it ends between 15.96 and 16.27 across the 40M configurations, and every variant without it ends between 16.56 and 16.90. Its curves also separate early in training. Adding gradient weighting to learning-rate scaling gives the best or joint-best result in every 40M configuration. Momentum look-ahead produces smooth curves but is the weakest technique on its own, and adding it to learning-rate scaling slightly increases perplexity in all three 40M settings. At 150M, all variants converge to within 0.03 perplexity of each other (10.94–10.97). They differ mainly early in training, where the variants with learning-rate scaling descend fastest.
+
+6.4 
+Asynchronous versus synchronous DiLoCo
+
+(a)
+ 
+Async vs. sync: perplexity
+
+(b)
+ 
+Async vs. sync: loss
+
+(c)
+ 
+FedProx: loss
+
+Figure 7
+: 
+Negative results. 
+(a, b)
+ Asynchronous DiLoCo compared with synchronous DiLoCo (baseline, gradient weighting and momentum look-ahead) on the 150M model. 
+(c)
+ A FedProx proximal term (Proximal Loss) compared with gradient weighting plus learning-rate scaling (LR Gradient) on an 8:4 configuration.
+
+Asynchronous DiLoCo performs much worse than its synchronous counterparts in the same setting (
+Figures
+ 
+7(a)
+ and 
+7(b)
+). It plateaus at a perplexity of around 14 and ends at 14.58, whereas the synchronous baseline reaches 9.87, momentum look-ahead 9.76, and gradient weighting 9.49. The asynchronous run initially follows a trajectory similar to the synchronous runs, but stalls after roughly 30k steps. We attribute this to stale pseudo-gradients. A cluster’s update is computed against a global model that other clusters have since changed, so the global model each cluster starts its next round from becomes progressively less coherent. Constraining how far local models drift from the global model is one natural remedy, which motivated our proximal-loss experiment.
+
+6.5 
+Proximal regularization
+
+Adding the proximal term to the local AdamW objective does not help convergence on an 8:4 configuration (
+Figure
+ 
+7(c)
+). It ends at a loss of 4.43, against 2.83 for gradient weighting combined with learning-rate scaling, which is about 57% higher.
+
+7 
+Limitations and Future Work
+
+Our unequal-cluster experiments use cluster sizes that are powers of two and relate to each other by integer ratios. Within each cluster we use only FSDP, whereas large-scale training typically also uses tensor, pipeline, expert or context parallelism. Our models are small (40M and 150M parameters) compared with current frontier LLMs, and the 150M model was evaluated in a single configuration because of time constraints. Clusters were emulated with containers on shared nodes rather than placed at physically separate sites. The leader-based mesh introduces a single point of failure per cluster.
+
+The most promising direction is to make asynchronous DiLoCo converge as well as synchronous training. Our asynchronous run tracks the synchronous ones early on and diverges only once its updates become noisy, so staleness-aware weighting or better-tuned divergence control could close the gap. Other directions are scaling to much larger models, combining uneven clusters with richer intra-cluster parallelism, and evaluating the method on other modalities such as vision models.
+
+8 
+Conclusion
+
+We extended DiLoCo from identical clusters to clusters that differ in size and vendor. After porting the Prime framework to AMD GPUs, we showed that cross-vendor DiLoCo across MI250 and V100 clusters matches homogeneous training. We restructured the device mesh so that cluster sizes are independent. With throughput-proportional data scaling, learning-rate scaling, gradient weighting and momentum look-ahead all keep training stable on unequal clusters, and in the 8:1 setting they outperform an equal-sized synchronous baseline. Asynchronous DiLoCo and FedProx-style proximal regularization did not reach the same quality in our experiments, which we report as directions for future work. Together, these results indicate that low-communication training on uneven, heterogeneous clusters is a practical way to use compute wherever it is available.
+
+Acknowledgments
+
+We thank Adeem Jassani for constant feedback, brainstorming and technical guidance, and Steve Reinhardt and Tharun Adithya Srikrishnan for their collaboration, supervision and support in shaping the direction of this research. We thank Gerald Penn for his academic supervision and advice throughout the project. This work was carried out at AMD as part of the Master of Science in Applied Computing program at the University of Toronto, with funding support from Mitacs.
+
+References
+
+[1]
+
+T. Ajanthan, S. Ramasinghe, G. Avraham, Y. Zuo, and A. Long
+ (2025)
+
+Momentum look-ahead for asynchronous distributed low-communication training
+.
+
+In 
+ICLR 2025 Workshop on Modularity for Collaborative, Decentralized, and Continual Deep Learning
+,
+
+External Links: 
+Link
+
+Cited by: 
+§2
+,
+
+§4.3
+.
+
+[2]
+
+Z. Charles, G. Teston, L. Dery, K. Rush, N. Fallen, Z. Garrett, A. Szlam, and A. Douillard
+ (2025)
+
+Communication-efficient language model training scales reliably and robustly: scaling laws for DiLoCo
+.
+
+arXiv preprint arXiv:2503.09799
+.
+
+Cited by: 
+§2
+.
+
+[3]
+
+J. Choi, D. Kim, C. Lee, and S. Hong
+ (2024)
+
+Revisiting weight averaging for model merging
+.
+
+arXiv preprint arXiv:2412.12153
+.
+
+Cited by: 
+§2
+.
+
+[4]
+
+A. Douillard, Q. Feng, A. A. Rusu, R. Chhaparia, Y. Donchev, A. Kuncoro, M. Ranzato, A. Szlam, and J. Shen
+ (2023)
+
+DiLoCo: distributed low-communication training of language models
+.
+
+arXiv preprint arXiv:2311.08105
+.
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§3
+,
+
+Algorithm 1
+.
+
+[5]
+
+T. Gauthier-Caron, S. Siriwardhana, E. Stein, M. Ehghaghi, C. Goddard, M. McQuade, J. Solawetz, and M. Labonne
+ (2024)
+
+Merging in a bottle: differentiable adaptive merging (DAM) and the path from averaging to automation
+.
+
+arXiv preprint arXiv:2410.08371
+.
+
+Cited by: 
+§2
+.
+
+[6]
+
+P. Goyal, P. Dollár, R. Girshick, P. Noordhuis, L. Wesolowski, A. Kyrola, A. Tulloch, Y. Jia, and K. He
+ (2017)
+
+Accurate, large minibatch SGD: training ImageNet in 1 hour
+.
+
+arXiv preprint arXiv:1706.02677
+.
+
+Cited by: 
+§4.3
+.
+
+[7]
+
+G. Ilharco, M. Wortsman, S. Y. Gadre, S. Song, H. Hajishirzi, S. Kornblith, A. Farhadi, and L. Schmidt
+ (2022)
+
+Patching open-vocabulary models by interpolating weights
+.
+
+Advances in Neural Information Processing Systems
+ 
+35
+, 
+pp. 29262–29277
+.
+
+Cited by: 
+§2
+.
+
+[8]
+
+S. Jaghouar, J. M. Ong, M. Basra, F. Obeid, J. Straube, M. Keiblinger, E. Bakouch, L. Atkins, M. Panahi, C. Goddard, 
+et al.
+ (2024)
+
+INTELLECT-1 technical report
+.
+
+arXiv preprint arXiv:2412.01152
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[9]
+
+S. Jaghouar, J. M. Ong, and J. Hagemann
+ (2024)
+
+OpenDiLoCo: an open-source framework for globally distributed low-communication training
+.
+
+arXiv preprint arXiv:2407.07852
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+[10]
+
+G. Kim, J. Li, S. Gandham, O. Baldonado, A. Gangidi, P. Balaji, Z. Wang, and A. Akella
+ (2025)
+
+HALos: hierarchical asynchronous local SGD over slow networks for geo-distributed large language model training
+.
+
+In 
+Forty-second International Conference on Machine Learning
+,
+
+External Links: 
+Link
+
+Cited by: 
+§2
+,
+
+§4.4
+.
+
+[11]
+
+D. P. Kingma and J. Ba
+ (2014)
+
+Adam: a method for stochastic optimization
+.
+
+arXiv preprint arXiv:1412.6980
+.
+
+Cited by: 
+§2
+.
+
+[12]
+
+M. Li, S. Gururangan, T. Dettmers, M. Lewis, T. Althoff, N. A. Smith, and L. Zettlemoyer
+ (2022)
+
+Branch-train-merge: embarrassingly parallel training of expert language models
+.
+
+arXiv preprint arXiv:2208.03306
+.
+
+Cited by: 
+§2
+.
+
+[13]
+
+R. Li, D. Fu, C. Shi, Z. Huang, and G. Lu
+ (2024)
+
+Efficient LLMs training and inference: an introduction
+.
+
+IEEE Access
+.
+
+Cited by: 
+§2
+.
+
+[14]
+
+T. Li, A. K. Sahu, M. Zaheer, M. Sanjabi, A. Talwalkar, and V. Smith
+ (2020)
+
+Federated optimization in heterogeneous networks
+.
+
+External Links: 
+1812.06127
+,
+
+Link
+
+Cited by: 
+§2
+,
+
+§4.5
+.
+
+[15]
+
+B. Liu, R. Chhaparia, A. Douillard, S. Kale, A. A. Rusu, J. Shen, A. Szlam, and M. Ranzato
+ (2024)
+
+Asynchronous Local-SGD training for language modeling
+.
+
+arXiv preprint arXiv:2401.09135
+.
+
+Cited by: 
+§2
+.
+
+[16]
+
+M. S. Matena and C. A. Raffel
+ (2022)
+
+Merging models with fisher-weighted averaging
+.
+
+Advances in Neural Information Processing Systems
+ 
+35
+, 
+pp. 17703–17716
+.
+
+Cited by: 
+§2
+.
+
+[17]
+
+B. McMahan, E. Moore, D. Ramage, S. Hampson, and B. A. y Arcas
+ (2017)
+
+Communication-efficient learning of deep networks from decentralized data
+.
+
+In 
+Artificial intelligence and statistics
+,
+
+pp. 1273–1282
+.
+
+Cited by: 
+§2
+.
+
+[18]
+
+G. Penedo, H. Kydlíček, A. Lozhkov, M. Mitchell, C. A. Raffel, L. Von Werra, T. Wolf, 
+et al.
+ (2024)
+
+The FineWeb datasets: decanting the web for the finest text data at scale
+.
+
+Advances in Neural Information Processing Systems
+ 
+37
+, 
+pp. 30811–30849
+.
+
+Cited by: 
+§5
+.
+
+[19]
+
+J. Qi, W. Zhu, L. Li, M. Wu, Y. Wu, W. He, X. Gao, J. Zeng, and M. Heinrich
+ (2025)
+
+DiLoCoX: a low-communication large-scale training framework for decentralized cluster
+.
+
+arXiv preprint arXiv:2506.21263
+.
+
+Cited by: 
+§2
+.
+
+[20]
+
+C. Raffel, N. Shazeer, A. Roberts, K. Lee, S. Narang, M. Matena, Y. Zhou, W. Li, and P. J. Liu
+ (2020)
+
+Exploring the limits of transfer learning with a unified text-to-text transformer
+.
+
+Journal of machine learning research
+ 
+21
+ (
+140
+), 
+pp. 1–67
+.
+
+Cited by: 
+§2
+.
+
+[21]
+
+A. Ramé, K. Ahuja, J. Zhang, M. Cord, L. Bottou, and D. Lopez-Paz
+ (2023)
+
+Model ratatouille: recycling diverse models for out-of-distribution generalization
+.
+
+In 
+International Conference on Machine Learning
+,
+
+pp. 28656–28679
+.
+
+Cited by: 
+§2
+.
+
+[22]
+
+A. Rame, G. Couairon, C. Dancette, J. Gaya, M. Shukor, L. Soulier, and M. Cord
+ (2023)
+
+Rewarded soups: towards pareto-optimal alignment by interpolating weights fine-tuned on diverse rewards
+.
+
+Advances in Neural Information Processing Systems
+ 
+36
+, 
+pp. 71095–71134
+.
+
+Cited by: 
+§2
+.
+
+[23]
+
+A. Rame, M. Kirchmeyer, T. Rahier, A. Rakotomamonjy, P. Gallinari, and M. Cord
+ (2022)
+
+Diverse weight averaging for out-of-distribution generalization
+.
+
+Advances in Neural Information Processing Systems
+ 
+35
+, 
+pp. 10821–10836
+.
+
+Cited by: 
+§2
+.
+
+[24]
+
+S. Rebuffi, F. Croce, and S. Gowal
+ (2022)
+
+Revisiting adapters with adversarial training
+.
+
+arXiv preprint arXiv:2210.04886
+.
+
+Cited by: 
+§2
+.
+
+[25]
+
+S. Reddi, Z. Charles, M. Zaheer, Z. Garrett, K. Rush, J. Konečnỳ, S. Kumar, and H. B. McMahan
+ (2020)
+
+Adaptive federated optimization
+.
+
+arXiv preprint arXiv:2003.00295
+.
+
+Cited by: 
+§2
+,
+
+§2
+,
+
+§3
+.
+
+[26]
+
+S. U. Stich
+ (2018)
+
+Local SGD converges fast and communicates little
+.
+
+arXiv preprint arXiv:1805.09767
+.
+
+Cited by: 
+§2
+.
+
+[27]
+
+I. Sutskever, J. Martens, G. Dahl, and G. Hinton
+ (2013)
+
+On the importance of initialization and momentum in deep learning
+.
+
+In 
+International conference on machine learning
+,
+
+pp. 1139–1147
+.
+
+Cited by: 
+§2
+.
+
+[28]
+
+H. Touvron, L. Martin, K. Stone, P. Albert, A. Almahairi, Y. Babaei, N. Bashlykov, S. Batra, P. Bhargava, S. Bhosale, 
+et al.
+ (2023)
+
+Llama 2: open foundation and fine-tuned chat models
+.
+
+arXiv preprint arXiv:2307.09288
+.
+
+Cited by: 
+§5
+.
+
+[29]
+
+M. Wortsman, M. C. Horton, C. Guestrin, A. Farhadi, and M. Rastegari
+ (2021)
+
+Learning neural network subspaces
+.
+
+In 
+International Conference on Machine Learning
+,
+
+pp. 11217–11227
+.
+
+Cited by: 
+§2
+.
+
+[30]
+
+M. Wortsman, G. Ilharco, S. Y. Gadre, R. Roelofs, R. Gontijo-Lopes, A. S. Morcos, H. Namkoong, A. Farhadi, Y. Carmon, S. Kornblith, 
+et al.
+ (2022)
+
+Model soups: averaging weights of multiple fine-tuned models improves accuracy without increasing inference time
+.
+
+In 
+International conference on machine learning
+,
+
+pp. 23965–23998
+.
+
+Cited by: 
+§2
+.
+
+[31]
+
+A. Yang, J. Yang, A. Ibrahim, X. Xie, B. Tang, G. Sizov, J. Reizenstein, J. Park, and J. Huang
+ (2024)
+
+Context parallelism for scalable million-token inference
+.
+
+arXiv preprint arXiv:2411.01783
+.
+
+Cited by: 
+§2
+.
+
+[32]
+
+Y. Zhao, A. Gu, R. Varma, L. Luo, C. Huang, M. Xu, L. Wright, H. Shojanazeri, M. Ott, S. Shleifer, 
+et al.
+ (2023)
+
+PyTorch FSDP: experiences on scaling fully sharded data parallel
+.
+
+arXiv preprint arXiv:2304.11277
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Appendix A 
+Loss Curves on Unequal Clusters
+
+(a)
+ 
+40M, 8:1
+
+(b)
+ 
+40M, 8:2
+
+(c)
+ 
+40M, 8:4
+
+(d)
+ 
+150M, 8:1
+
+Figure 8
+: 
+Training loss on unequal clusters, corresponding to the perplexity curves in 
+Figure
+ 
+6
+. Final values are shown in the legends.
+
