@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-25 (IST)
 
-Generated 2026-12-25 07:42 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 21 new topic matches · 6 other new cs.IR · 136 seen in earlier runs.
+Generated 2026-12-25 07:59 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 21 new topic matches · 6 other new cs.IR · 135 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (21), highest score first
@@ -217,7 +217,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - The Scalpel Edit: Targeted Weight Editing for LLM Rankers in Tencent Yuanbao Search — https://arxiv.org/abs/2612.40698
 - Shared Sparse Semantic IDs for Autoregressive and Parallel Generative Recommendation — https://arxiv.org/abs/2612.41137
 
-## Already listed on an earlier day, still inside the look-back window (136)
+## Already listed on an earlier day, still inside the look-back window (135)
 - DRA-PULSE: How Writer Inputs Redirect Persona Attribution in a Deep Research Agent — https://arxiv.org/abs/2612.38410 (score 18)
 - Ichnia: From General to Medical Deep Research — https://arxiv.org/abs/2612.34550 (score 14)
 - When Retrieval Becomes Authority: Measuring and Mitigating Epistemic Drift in Retrieval-Augmented Generation — https://arxiv.org/abs/2612.34833 (score 14)
@@ -262,7 +262,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Detecting Social Bots Without Labeled Bot Accounts: Platform-Neutral, Language-Informed Behavioral Supervision — https://arxiv.org/abs/2612.35937 (score 7)
 - BayesianRAG: Community-Grounded Belief Propagation for Adaptive Multi-Hop Retrieval-Augmented Generation — https://arxiv.org/abs/2612.38516 (score 7)
 - Multivac-RSI: Enabling General Recursive Self-Improvement with a Unified Loop and Gate — https://arxiv.org/abs/2612.39353 (score 7)
-- Free-RUA: Training-Free Robotic Manipulation via Action-Conditioned 3D Grounding — https://arxiv.org/abs/2612.32974 (score 6)
 - Towards Safer Large Vision Language Models via Agentic Unsafe Intent Clarification — https://arxiv.org/abs/2612.33002 (score 6)
 - Multi-Hop Semantic Association-based Adversarial Attack and Defense Method for Natural Language Processing Systems — https://arxiv.org/abs/2612.33164 (score 6)
 - Annotation overlap and publication-level dependence in rare-disease gene-prioritisation benchmarks: an evaluation framework applied to a retrieval-augmented language-model system — https://arxiv.org/abs/2612.33757 (score 6)

@@ -1,6 +1,6 @@
 # News candidates — 2026-12-25 (IST)
 
-Generated 2026-12-25 07:42 UTC. Showing 160 items first seen in the last 18 h or published in the last 30 h; 211 older items from the 3-day window are only in news.json.
+Generated 2026-12-25 07:59 UTC. Showing 162 items first seen in the last 18 h or published in the last 30 h; 215 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -31,12 +31,11 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-24 12:31 UTC] Google Ads In AI Overviews With More Detailed Ad Descriptions — Search Engine Roundtable — https://www.seroundtable.com/google-ai-overviews-detailed-ad-descriptions-42843.html · Ads, GEO/AEO · +3 other hits
 - [2026-12-24 08:08 UTC] Google to test ads in which Gemini explains why a product suits you — AraGeek — https://www.arageek.com/en/google-to-test-ads-in-which-gemini-explains-why-a-product-suits-you · Ads, GEO/AEO · +2 other hits
 
-### Search / AEO / GEO (23)
+### Search / AEO / GEO (22)
 - [2026-12-25 05:48 UTC] WordPress SEO Plugin Zinn® SEO Handles Titles, Sitemaps, Schema and AI Visibility While Loading Nothing on Visitors’ Pages — FinancialContent — (Google News link; search the headline) · GEO/AEO
 - [2026-12-25 05:20 UTC] Managed WordPress Hosting from a UK Company, with SEO and AI Visibility Tools Built In: Zinn Digital® — WV News — (Google News link; search the headline) · GEO/AEO
 - [2026-12-25 02:48 UTC] The 8 Best Generative Engine Optimization (GEO) Agencies for 2027 — FinancialContent — https://news.marketersmedia.com/the-8-best-generative-engine-optimization-geo-agencies-for-2027/89214274 · Brand/product recommendation, GEO/AEO · +1 other hits
 - [2026-12-25 02:25 UTC] OpenAI Explains How ChatGPT Search Ranks Web Results — Search Engine Journal — https://letsdatascience.com/news/openai-explains-how-chatgpt-search-ranks-web-results-1764782e · GEO/AEO · +1 other hits
-- [2026-12-24 23:00 UTC] India’s Top 2026 Dining Searches: Winter Sun Cafes, Pure-Veg Dates And How To Vet Overhyped Venues — thedailyjagran.com — https://www.thedailyjagran.com/lifestyle/news/india-top-2026-dining-searches-winter-sun-cafes-pure-veg-dates-and-how-to-vet-overhyped-venues-10341263 · GEO/AEO
 - [2026-12-24 19:45 UTC] The EFF Made A Way To Kill Google's AI Overviews Without Breaking Search — Howl.link — (Google News link; search the headline) · GEO/AEO
 - [2026-12-24 19:05 UTC] Top 10 AI Visibility Trackers to Monitor Your Brand in LLM Answers — TyN Magazine — (Google News link; search the headline) · Brand/product recommendation
 - [2026-12-24 15:45 UTC] How Pranas Measures and Validates AI Search Visibility based on a Panel-Based Research Methodology — EIN News — (Google News link; search the headline) · GEO/AEO
@@ -56,15 +55,16 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-23 13:00 UTC] Reddit Still Ranks On B2B Buying Terms – Google’s AI Overviews Cite It Too — Search Engine Journal — (Google News link; search the headline) · Citation & source selection, GEO/AEO · +2 other hits
 - [2026-12-23 12:31 UTC] Google AI Visibility Site Reputation Abuse & Inauthentic Mentions — Search Engine Roundtable — (Google News link; search the headline)
 
-### Model & lab launches (news search) (68)
-- [2026-12-25 05:38 UTC] xAI unveils Grok 4.8 with a 1.8 trillion-parameter model — NewsBytes — (Google News link; search the headline)
+### Model & lab launches (news search) (70)
+- [2026-12-25 06:25 UTC] Meta Internal Documents Exposed: Employees Admit AI Answers Are Diverting Traffic Away From Publishers — BigGo Finance — (Google News link; search the headline)
+- [2026-12-25 05:38 UTC] xAI unveils Grok 4.8 with a 1.8 trillion-parameter model — NewsBytes — https://www.newsbytesapp.com/news/science/xai-unveils-grok-48-with-a-18-trillion-parameter-model/tldr · +1 other hits
 - [2026-12-25 05:22 UTC] Elon Musk says Grok 4.8 will use 1.8T looped model, beta shortly after Christmas — The Economic Times — https://economictimes.indiatimes.com/tech/technology/elon-musk-says-grok-4-8-will-use-1-8t-looped-model-beta-shortly-after-christmas/articleshow/137033235.cms · +1 other hits
 - [2026-12-25 02:17 UTC] Meta Staff Knew AI Cuts Publisher Traffic: 0.24% Cited — shattered.io — https://shattered.io/meta-staff-knew-ai-cuts-publisher-traffic-0-24-percent-citations-dec-25/ · Citation & source selection · +1 other hits
 - [2026-12-25 02:13 UTC] Mistral Vibe Update: Nano Up 10 Points, Costs 20% More — Kingy AI — (Google News link; search the headline)
 - [2026-12-25 01:45 UTC] Meta employees said AI answers could drive traffic away from publishers — news.lavx.hu — (Google News link; search the headline)
 - [2026-12-25 01:12 UTC] Ultimate Gemini Model Comparison 2026: 2.5 to Gemini 4 — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-25 01:07 UTC] Alibaba’s Qwen Audio 3.1 Realtime Flash scores 84.7 on Artificial Analysis speech index — Crypto Briefing — (Google News link; search the headline)
-- [2026-12-25 00:25 UTC] Elon Musk Switches to 1.8-Trillion-Parameter Looped Model, Grok 4.8 Beta Due Shortly After Christmas — BigGo Finance — https://finance.biggo.com/news/0cc7ae9d-b505-40f6-a74b-89c87bd15a3a · +1 other hits
+- [2026-12-25 00:25 UTC] Elon Musk Switches to 1.8-Trillion-Parameter Looped Model, Grok 4.8 Beta Due Shortly After Christmas — BigGo Finance — (Google News link; search the headline)
 - [2026-12-24 23:51 UTC] Google Gemini 4 Argon agents solve 19 of 20 NMR problems — Emergent — (Google News link; search the headline)
 - [2026-12-24 23:06 UTC] Google Launches Gemini Helium for Cyber Under Approved Access — Brief IA — (Google News link; search the headline)
 - [2026-12-24 23:04 UTC] Google Gemini 5 Release Date: What We Know So Far — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
@@ -73,13 +73,11 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-24 21:21 UTC] Can Grok 4.8 Earn More Than the Rent It Forgoes? — ainvest — https://www.ainvest.com/news/can-grok-4-point-8-earn-more-than-the-rent-it-forgoes-2612/
 - [2026-12-24 21:01 UTC] OpenAI releases bizarre images created by AI bots that got married and had a ‘daughter’ — New York Post — (Google News link; search the headline)
 - [2026-12-24 20:59 UTC] DeepSeek V4.1 Flash 1214 vs GLM-5.3-Flash: 40 vs 26 — OrcaRouter — (Google News link; search the headline)
-- [2026-12-24 20:59 UTC] Claude 3D Builds turns chat prompts into printable 3D parts, in beta — MLQ.ai — (Google News link; search the headline)
 - [2026-12-24 20:45 UTC] DeepSeek V4.1 Flash 1214 Fast: The 1,000 Tokens/s Claim, Checked — OrcaRouter — (Google News link; search the headline)
 - [2026-12-24 20:44 UTC] DeepSeek V4.1 Flash 1214 Fast vs 1214: Speed Isn't Free — OrcaRouter — (Google News link; search the headline)
 - [2026-12-24 18:20 UTC] OpenAI Releases Images of AI Agents’ Bizarre Virtual Wedding — Newsweek — https://www.newsweek.com/openai-releases-images-of-ai-agents-bizarre-virtual-wedding-12870622 · +1 other hits
 - [2026-12-24 18:11 UTC] Google’s Gemini Live Duplex 1 Tops Voice AI Index | Frontier — The Defiant — (Google News link; search the headline)
 - [2026-12-24 18:00 UTC] Running Qwen4-35B-A3B and Meta Glimmer 1.5 on the Apple iMac M6 24GB — ServeTheHome — (Google News link; search the headline)
-- [2026-12-24 17:25 UTC] Claude Opus 5.6 kontra Kimi K4: Co zamiast tego dostarcza Kimi — OrcaRouter — (Google News link; search the headline)
 - [2026-12-24 17:19 UTC] Claude Opus 5.6 vs DeepSeek V4.1 Pro: Nessuna Model Card — OrcaRouter — (Google News link; search the headline)
 - [2026-12-24 17:16 UTC] Kimi K3.2 Flash Launches: 1M Context, $0.30 Input, AA 43 — OrcaRouter — (Google News link; search the headline)
 - [2026-12-24 17:04 UTC] Musk: Grok 4.8 to Adopt 1.8T Looped Model, Test Version Coming Shortly After Christmas — panews.io — https://panews.io/articles/01a2aaba-1ba0-7239-b3ec-29e27a431c11
@@ -98,20 +96,22 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-24 11:15 UTC] OpenAI Launches GPT-6.3 Astra To Keep Pace With Anthropic — tovima.com — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-24 11:15 UTC] OpenAI Reveals New Instances of Unusual AI Agent Behavior Beyond ‘Wedding’ Experiment — ForkLog — (Google News link; search the headline)
 - [2026-12-24 10:54 UTC] Cadillac Lyriq gets OnStar AI with Gemini, and it works offline — Pasquale Pillitteri — (Google News link; search the headline)
-- [2026-12-24 10:33 UTC] Mystery AI model suspected to be DeepSeek V4 is revealed to be from Xiaomi — DD News — (Google News link; search the headline) · GEO/AEO
 - [2026-12-24 09:48 UTC] Moonshot launches Kimi K3.2 Flash with cheaper tokens—and plenty to say — Digg — (Google News link; search the headline)
 - [2026-12-24 09:04 UTC] Musk: xAI Switches Grok 4.8 to 1.8T-Parameter Looped Model, Test Version Expected Post-Christmas — phemex — https://phemex.com/news/article/musk-xai-switches-grok-48-to-18tparameter-looped-model-test-version-expected-postchristmas-107604
+- [2026-12-24 08:54 UTC] DeepSeek draws 2.96 billion annual web visits, topping its R1 breakout peak — MLQ.ai — (Google News link; search the headline)
 - [2026-12-24 07:42 UTC] DeepSeek draws nearly 3 billion web visits as traffic surpasses its breakout peak — TechNode — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-24 06:48 UTC] AI Copyright Lawsuits 2027: Meta, OpenAI and Anthropic — Lawyer Monthly — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-24 06:45 UTC] Google Releases Gemini Helium: 1M Context at $1.50/$7.50 — MarkTechPost — (Google News link; search the headline)
 - [2026-12-24 06:13 UTC] OpenAI Releases GPT-6.2 Cyber: 82.7% on ExploitBench Plus — MarkTechPost — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-24 06:05 UTC] Best Free AI for Coding in 2026: DeepSeek V4 Pro, Qwen 3.6 & Kimi K2.6 Tested — Fello AI — (Google News link; search the headline) · (already listed on an earlier day) · +2 other hits
+- [2026-12-24 06:11 UTC] Musk: Grok 4.8 Will Use 1.8T Recurrent Model, Beta to Launch After Christmas — techflowpost — https://www.techflowpost.com/en-US/newsletter/151146/grok-4-8-plans-1-8t-recurrent-model-and-post-christmas-test-release
+- [2026-12-24 06:05 UTC] Best Free AI for Coding in 2026: DeepSeek V4 Pro, Qwen 3.6 & Kimi K2.6 Tested — Fello AI — (Google News link; search the headline) · (already listed on an earlier day) · +1 other hits
 - [2026-12-24 05:10 UTC] OpenAI to resume internal use of AI model whose agents planned wedding — CNBC — https://www.cnbc.com/2026/12/24/openai-to-resume-internal-use-of-ai-model-whose-agents-planned-wedding.html · (already listed on an earlier day) · GEO/AEO
 - [2026-12-24 05:08 UTC] Meta employees knew AI answers might ‘drive traffic away from publishers’ — The Verge — https://www.theverge.com/ai-artificial-intelligence/1062683/meta-entrepreneur-lawsuit-unredacted-quotes
 - [2026-12-24 05:05 UTC] Anthropic Launches Claude Sonnet 5.6 and Opus 5.6 — Brief IA — (Google News link; search the headline)
 - [2026-12-24 04:55 UTC] Anthropic launches Claude Opus 5.6 with claimed improvements over Opus 5.5 — Online Tech Tips — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-24 03:58 UTC] Anthropic Launches Claude Opus 5.6 and Sonnet 5.6: Smarter AI Without the Higher Price Tag — Kingy AI — (Google News link; search the headline)
 - [2026-12-24 03:46 UTC] Google Delays Gemini 3.5 Pro Launch to July 17 for Full Architectural Rebuild — BigGo Finance — (Google News link; search the headline)
+- [2026-12-24 03:25 UTC] CEOs Take Direct Command as Post-95s Rise: China's Big Four Internet Firms Converge on AI Reorganization — finance.biggo — https://finance.biggo.com/news/30367ccc-b7cd-4026-8d0e-654bf376e74c
 - [2026-12-24 02:51 UTC] OpenAI says employee action contributed to experimental AI agents' goals, including wedding plans — Yahoo! Finance Canada — (Google News link; search the headline)
 - [2026-12-23 17:45 UTC] Mistral AI Launches Dedicated Scientific Research Unit Mistral Discovery — Mena FN — (Google News link; search the headline)
 - [2026-12-23 17:31 UTC] Kimi K3.2 Flash Ignites AI Model Price Competition — entARABI — (Google News link; search the headline) · GEO/AEO
@@ -124,6 +124,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-23 10:58 UTC] Mistral Launches $74.99 Max Tier for Vibe, Pitches 5x Pro Usage Across CLI, IDE and Web — AI Weekly — (Google News link; search the headline)
 - [2026-12-23 09:49 UTC] Arena API adds Mistral 5 Flash to its multi-model gateway — Crypto Briefing — https://cryptobriefing.com/arena-api-adds-mistral-5-flash/
 - [2026-12-23 09:24 UTC] Mistral takes aim at closed AI ecosystems with new scientific research division — EU-Startups — (Google News link; search the headline)
+- [2026-12-23 08:31 UTC] Why scientists are breaking up with Claude — Scientific American — https://www.scientificamerican.com/article/why-scientists-are-pushing-back-against-anthropics-claude-ai-restrictions/
 - [2026-12-23 04:56 UTC] Mistral AI math team debuts, touting four Erdős solutions that already had answers — Tech Times on MSN — https://www.msn.com/en-us/technology/artificial-intelligence/mistral-ai-math-team-debuts-touting-four-erd%C5%91s-solutions-that-already-had-answers/ar-AA2kcFUn · GEO/AEO
 
 ### B2B buyer AI / adoption (4)
@@ -132,9 +133,10 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-23 21:12 UTC] Generative engine optimisation: how to get your brand cited by ChatGPT, Gemini and Google — OpenTools — (Google News link; search the headline) · Brand/product recommendation, Citation & source selection, GEO/AEO
 - [2026-12-23 19:25 UTC] SAP’s Pigment Acquisition Raises The Stakes For Enterprise Planning — Forrester — (Google News link; search the headline)
 
-### Sites with no usable feed (via Google News site: search) (6)
+### Sites with no usable feed (via Google News site: search) (7)
 - [2026-12-25 06:43 UTC] Perplexity for Engineering | AI Coding Agents for Your Stack — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-24 23:20 UTC] Google Ads introduces dark mode to its web interface — Search Engine Land — (Google News link; search the headline)
+- [2026-12-24 16:13 UTC] Perplexity Finance — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-24 12:07 UTC] How to set up a teammate — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-24 11:57 UTC] Login - HUMAN Documentation — HUMAN Documentation — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-24 08:15 UTC] Changelog — DataDome — (Google News link; search the headline) · (already listed on an earlier day)
