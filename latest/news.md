@@ -1,6 +1,6 @@
 # News candidates — 2026-12-26 (IST)
 
-Generated 2026-12-26 07:19 UTC. Showing 155 items first seen in the last 18 h or published in the last 30 h; 160 older items from the 3-day window are only in news.json.
+Generated 2026-12-26 07:45 UTC. Showing 156 items first seen in the last 18 h or published in the last 30 h; 160 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -37,6 +37,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-25 07:03 UTC] Google to test ads in AI answers where Gemini explains why a product suits you — 3News — (Google News link; search the headline) · (already listed on an earlier day) · Ads · +1 other hits
 
 ### Search / AEO / GEO (15)
+- [2026-12-25 19:50 UTC] AI Visibility Scores Can Miss the Sentiment Behind a Brand Mention — WeRSM — https://wersm.com/ai-visibility-sentiment-brand-mentions/ · Brand/product recommendation · +1 other hits
 - [2026-12-25 17:54 UTC] Rankin AI – AI Search Visibility Platform, Brand Tracking & Citation Analysis — quasa.io — (Google News link; search the headline) · Brand/product recommendation, Citation & source selection, GEO/AEO
 - [2026-12-25 17:24 UTC] ChatGPT adapta sus búsquedas con datos personales, ubicación y memoria — DiarioBitcoin — https://www.diariobitcoin.com/tecnologia/chatgpt-adapta-sus-busquedas-con-datos-personales-ubicacion-y-memoria/ · GEO/AEO
 - [2026-12-25 16:56 UTC] Viral SEO – Managed SEO Service, AI Search Visibility & Link Building — Quasa.io — (Google News link; search the headline) · GEO/AEO
@@ -45,7 +46,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-25 15:11 UTC] ChatGPT Search Personalization: What Stays On With Memory Off — DigitBin — (Google News link; search the headline) · GEO/AEO
 - [2026-12-25 15:07 UTC] OpenAI Details the Data Driving ChatGPT Search — Brief IA — (Google News link; search the headline) · GEO/AEO
 - [2026-12-25 15:00 UTC] You've probably heard of SEO, but have you heard of GEO? It's the latest AI-driven strategy gaining attention in the marketing world, and brands are starting to take notice. Chief correspondent Lara O'Reilly explores why GEO, or generative engine optimization, — LinkedIn — (Google News link; search the headline) · Brand/product recommendation, GEO/AEO
-- [2026-12-25 11:41 UTC] AI Visibility Scores Can Miss the Sentiment Behind a Brand Mention — wersm — https://wersm.com/ai-visibility-sentiment-brand-mentions/ · Brand/product recommendation
 - [2026-12-25 10:39 UTC] Google Tests AI-Written Ad Summaries Inside AI Overviews — https://www.thekeyword.co/ — (Google News link; search the headline) · GEO/AEO
 - [2026-12-25 07:23 UTC] How Online Stores Can Show Up in ChatGPT and AI Overviews — Big News Network.com — (Google News link; search the headline) · GEO/AEO
 - [2026-12-25 05:20 UTC] Managed WordPress Hosting from a UK Company, with SEO and AI Visibility Tools Built In: Zinn Digital® — WV News — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
@@ -57,8 +57,8 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-26 04:35 UTC] Google Gemini 5 Release Date: What We Know So Far — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-26 03:49 UTC] Gemini 4 Models Compared: Which One Do You Get? — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-26 01:47 UTC] Ultimate Gemini Model Comparison 2026: 2.5 to Gemini 4 — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-25 22:46 UTC] XAI's 3.7% Bounce Is Thin-Market Noise. Its Chain Holds $4,180 in DeFi. — ainvest — https://www.ainvest.com/news/xais-3-point-7-percent-bounce-is-thin-market-noise-its-chain-holds-4-180-in-defi-2612/
 - [2026-12-25 22:19 UTC] Mistral's Voxtral 3.1 claims 37% fewer transcription errors than ElevenLabs — MLQ.ai — (Google News link; search the headline)
-- [2026-12-25 20:33 UTC] Elon Musk on why Grok needs more time to catch up with ChatGPT and Claude; says: I created OpenAI as a side hustle simply because Larry Page didn’t seem to care about … — The Times of India — https://timesofindia.indiatimes.com/technology/tech-news/elon-musk-on-why-grok-needs-more-time-to-catch-up-with-chatgpt-and-claude-says-i-created-openai-as-a-side-hustle-simply-because-larry-page-didnt-seem-to-care-about-/articleshow/137053546.cms
 - [2026-12-25 20:17 UTC] DeepSeek vs Qwen: $0.30 vs $0.06 Input per 1M Tokens — shattered.io — (Google News link; search the headline) · +1 other hits
 - [2026-12-25 19:43 UTC] Grok 3.6T Training: What Musk’s 20-Day Claim Means — Tesla North — (Google News link; search the headline)
 - [2026-12-25 18:04 UTC] Mistral Vibe Max costs $74.99 a month — OpenTools — (Google News link; search the headline)
@@ -111,22 +111,24 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-24 10:53 UTC] Anthropic introduces restrictions on AI-powered search. Altman: a federal agency is needed — Il Sole 24 ORE — (Google News link; search the headline) · GEO/AEO
 - [2026-12-24 07:52 UTC] Bugatti Channels Century-Old Prestige Into the One-of-One W16 Mistral Royale — Hypebeast — (Google News link; search the headline)
 
-### B2B buyer AI / adoption (1)
+### B2B buyer AI / adoption (2)
+- [2026-12-26 07:39 UTC] AI Agents in 2027: Adoption, Costs, and Enterprise Trends — Techgenyz — https://techgenyz.com/artificial-intelligence/ai-agents-in-2027/ · +1 other hits
 - [2026-12-24 16:59 UTC] Reddit’s B2B Search Visibility Persists as AI Changes Discovery — WeRSM — https://wersm.com/reddit-b2b-search-visibility-ai-discovery/ · Brand/product recommendation · +1 other hits
 
 ### Sites with no usable feed (via Google News site: search) (8)
 - [2026-12-26 04:30 UTC] Zuper — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-25 20:58 UTC] Perplexity AI — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
-- [2026-12-25 20:52 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO · +1 other hits
+- [2026-12-25 17:53 UTC] Ultragenyx Founder And CEO Emil Kakkis Retires; CFO Howard Horn Named Interim CEO — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-25 14:11 UTC] Advanced Micro Devices, Inc. Stock Price: Quote, Forecast, Splits & News (AMD) — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-25 13:42 UTC] Web Fetch — DeepSeek — (Google News link; search the headline)
 - [2026-12-25 13:11 UTC] Dell Technologies Inc. Stock Price: Quote, Forecast, Splits & News (DELL) — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
-- [2026-12-24 17:18 UTC] CoStar Group, Inc. Stock Price: Quote, Forecast, Splits & News (CSGP) — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-25 05:56 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO · +1 other hits
 - [2026-12-24 08:00 UTC] Who will be in the 2026 NFL Christmas Day halftime show? — Perplexity — (Google News link; search the headline) · GEO/AEO
 
 ## Other items from source feeds
 
 ### Labs (official feeds + trackers) (18)
+- [2026-12-26 07:30 UTC] A look at the global spread of the $500B/year online scam industry, from its Southeast Asian epicenter to prisons in Russia, Africa, South America, and the US (Wall Street Journal) — Techmeme — https://www.techmeme.com/261226/p5#a261226p5
 - [2026-12-26 06:55 UTC] Lawyers and insurers warn of a rising number of cyberattacks on luxury yachts, including outsiders hijacking onboard tech and hacking CCTV systems for blackmail (Josh Spero/Financial Times) — Techmeme — https://www.techmeme.com/261226/p4#a261226p4
 - [2026-12-26 06:40 UTC] Filing: Meta spends "somewhere north of $100M in an annual run rate" for news content, including an October 2024 deal worth $11.2M/year for "real-time AI use" (Lara O'Reilly/Business Insider) — Techmeme — https://www.techmeme.com/261226/p3#a261226p3
 - [2026-12-26 06:05 UTC] Chinese state media: China's National Data Administration plans to fast-track rules supporting the use of legally obtained data for AI training and inference (Bloomberg) — Techmeme — https://www.techmeme.com/261226/p2#a261226p2
@@ -143,7 +145,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-25 14:35 UTC] Coinbase says attackers exploited a bug to steal a "small amount" of corporate cash, not customer funds, after an analyst flagged ~$80M in withdrawals (Helen Partz/Cointelegraph) — Techmeme — https://www.techmeme.com/261225/p9#a261225p9
 - [2026-12-25 14:20 UTC] China threatens "resolute countermeasures" if Trump signs the chip controls bill; Trump earlier played down risks, saying "China and I have a good relationship" (Reuters) — Techmeme — https://www.techmeme.com/261225/p8#a261225p8
 - [2026-12-25 13:05 UTC] Sources: the Frontier Model Forum is coordinating AI firms' compliance with Trump's voluntary safety accord, retaining outside counsel to formalize its work (The Information) — Techmeme — https://www.techmeme.com/261225/p7#a261225p7
-- [2026-12-25 11:50 UTC] AI recording device maker Plaud raised a $73M Series A from investors including Vertex and Carbide at a $1B valuation; it has 3M users and 8K business customers (Aaron Mok/Inc) — Techmeme — https://www.techmeme.com/261225/p6#a261225p6
 - [2026-12-25 11:31 UTC] How I build and release Datasette plugins (Datasette Advent Day 25) — Simon Willison — https://simonwillison.net/2026/Dec/25/building-datasette-plugins/
 
 ### SEO / search press (38)
