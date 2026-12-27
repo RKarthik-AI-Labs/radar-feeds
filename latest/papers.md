@@ -1,14 +1,14 @@
 # Paper candidates — 2026-12-27 (IST)
 
-Generated 2026-12-27 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 0 new topic matches · 0 other new cs.IR · 90 seen in earlier runs.
+Generated 2026-12-27 06:24 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 0 new topic matches · 0 other new cs.IR · 81 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (0), highest score first
 
 ## Other new cs.IR papers, title only (0)
 
-## Already listed on an earlier day, still inside the look-back window (90)
+## Already listed on an earlier day, still inside the look-back window (81)
 - DRA-PULSE: How Writer Inputs Redirect Persona Attribution in a Deep Research Agent — https://arxiv.org/abs/2612.38410 (score 18)
 - (Why) Are AI Models Dishonest? — https://arxiv.org/abs/2612.37768 (score 13)
 - Rewriting the Attack Surface: How Query Rewriting Amplifies Knowledge Extraction in Retrieval-Augmented Agents — https://arxiv.org/abs/2612.40789 (score 12)
@@ -21,8 +21,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Focal Credit Assignment for Ultra Long-Horizon Agentic Reinforcement Learning — https://arxiv.org/abs/2612.37570 (score 9)
 - Scalable Decentralized Training on Heterogeneous GPU Clusters — https://arxiv.org/abs/2612.39911 (score 9)
 - Clarification Timing under a Fixed Search Budget — https://arxiv.org/abs/2612.41080 (score 9)
-- ProcEvo: Self-Evolving Multi-Agent Orchestration via Process-Guided Attribution — https://arxiv.org/abs/2612.36225 (score 8)
-- Leveraging Dialogues for Contribution Attribution in Human-AI Co-Writing — https://arxiv.org/abs/2612.36315 (score 8)
 - Are You an Agent? MAC-Layer Detection of LLM-Agent Traffic with O-RAN dApps — https://arxiv.org/abs/2612.36490 (score 8)
 - Arguing about Responsibility: Defeasible Responsibility Attribution in Probabilistic Multiagent Systems with Imperfect Information — https://arxiv.org/abs/2612.37674 (score 8)
 - Beyond Markup: Interactivity-Aware DOM Filtering for LLM-Based Web Agents — https://arxiv.org/abs/2612.38033 (score 8)
@@ -35,9 +33,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - BayesianRAG: Community-Grounded Belief Propagation for Adaptive Multi-Hop Retrieval-Augmented Generation — https://arxiv.org/abs/2612.38516 (score 7)
 - Multivac-RSI: Enabling General Recursive Self-Improvement with a Unified Loop and Gate — https://arxiv.org/abs/2612.39353 (score 7)
 - An Empirical Study of Blockchain Application Attacks — https://arxiv.org/abs/2612.40408 (score 7)
-- Self-Persisting Prompt Injection and Suffix-Cache Staleness in Context Language Models — https://arxiv.org/abs/2612.36131 (score 6)
-- Caught, Missed, or Mislabeled? An Audit of Dynamic Chrome Extension Analysis — https://arxiv.org/abs/2612.36273 (score 6)
-- CoRePo: Co-optimized Refinement Poisoning Attacks on Sequential Recommenders — https://arxiv.org/abs/2612.36097 (score 6)
 - HingeTrace: Learning Transferable 3D Motion Guidance for Articulated Object Manipulation — https://arxiv.org/abs/2612.36514 (score 6)
 - SMT-Guided Low-Rank Defense Against Data Poisoning in Vertical Federated Learning — https://arxiv.org/abs/2612.38117 (score 6)
 - HAT-RAG: A Hierarchical Agentic Retrieval-Augmented Generation Framework for Reliable Industrial Knowledge Question Answering — https://arxiv.org/abs/2612.37492 (score 6)
@@ -50,7 +45,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Ask2Attack: Manipulating LLM Tool Selection through Self-Reported Preferences — https://arxiv.org/abs/2612.40575 (score 6)
 - AWKN-Mark: A Stage-Level Benchmark for Whole-Body Humanoid Loco-Manipulation with Real-to-Sim Validation — https://arxiv.org/abs/2612.41209 (score 6)
 - The Hidden Cost of Telling a Retrieval-Augmented Model Its Own Answer — https://arxiv.org/abs/2612.39682 (score 5)
-- Scale-aware Identifiers for Generative Recommendation — https://arxiv.org/abs/2612.36146 (score 4)
 - lit-acquisition: An Open Multi-source Multilingual Biomedical Literature Acquisition System and Multi-Truth Coverage Study — https://arxiv.org/abs/2612.36477 (score 4)
 - B2B-Parts-Rec: A Novel Dataset to Study Business-to-Business Recommendation Problems — https://arxiv.org/abs/2612.36801 (score 4)
 - BR-Tax-Law: A Test Collection for Statutory Article Retrieval in Brazilian Portuguese — https://arxiv.org/abs/2612.37623 (score 4)
@@ -64,7 +58,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Overview of the NTCIR-19 R2C2 (RAG Responses: Confident and Correct?) Task — https://arxiv.org/abs/2612.38304 (score 2)
 - DocLayout-MM-RAG Bench: A Provenance-Linked Benchmark for Document-Structure Representation, Supporting-Evidence Retrieval, and Answer Generation — https://arxiv.org/abs/2612.38955 (score 2)
 - Causal Hypergraph Memory for Self-Evolving Multimodal Multilingual Agentic RAG — https://arxiv.org/abs/2612.39079 (score 2)
-- Averaging, Not Adding: A Second Relevant Passage Can Lower an LLM Reader's Odds — https://arxiv.org/abs/2612.36181 (score 1)
 - Title Anchors Help, Tested Co-occurrence Edges Do Not: A Component Analysis of LLM-Free Entity Graphs on Wikipedia Multi-Hop Benchmarks — https://arxiv.org/abs/2612.36692 (score 1)
 - Break the Chain, Gain a Margin: A Theory of Multi-Step Reasoning in LLMs — https://arxiv.org/abs/2612.36729 (score 1)
 - HighwayRAG: Compiling Entity-Mediated Walks into a Passage Graph for Millisecond Multi-Hop Retrieval — https://arxiv.org/abs/2612.36907 (score 1)
