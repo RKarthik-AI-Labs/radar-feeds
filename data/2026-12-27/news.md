@@ -1,6 +1,6 @@
 # News candidates — 2026-12-27 (IST)
 
-Generated 2026-12-27 06:24 UTC. Showing 150 items first seen in the last 18 h or published in the last 30 h; 155 older items from the 3-day window are only in news.json.
+Generated 2026-12-27 06:40 UTC. Showing 255 items first seen in the last 18 h or published in the last 30 h; 154 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -8,17 +8,17 @@ Each item appears once, in the first section it matches. Dates are as reported b
 ### Mentions of you (0)
 - nothing new
 
-### Query fan-out (0)
-- nothing new
+### Query fan-out (1)
+- [date unknown] Product Agentic Search. More accurate and efficient results from your AI systems. The retrieval layer that helps AI systems navigate, read, and verify information inside and across even the most complex documents. August — Mistral News — https://mistral.ai/news/agentic-search/ · Query fan-out
 
-### Agents (4)
+### Agents (3)
 - [2026-12-26 16:52 UTC] Microsoft Retires ‘Copilot Mode’ as Edge Gets Built-In AI Tools — TechRepublic — (Google News link; search the headline) · Agents
 - [2026-12-26 16:00 UTC] 2026’s 5 Biggest AI Flops: Sora Lasted 8 Months — shattered.io — https://shattered.io/biggest-ai-flops-2026-sora-eight-months-atlas-aug-9-dec-27/ · Agents
-- [2026-12-25 23:31 UTC] Bots outnumber humans as Claude leads agentic requests in Cloudflare Radar 2026 — news.lavx.hu — https://news.lavx.hu/article/bots-outnumber-humans-as-claude-leads-agentic-requests-in-cloudflare-radar-2026 · Agents
 - [2026-12-25 19:35 UTC] FlashCUA is a fast, open-source alternative to OpenAI's Skydive for computer use — The Decoder — (Google News link; search the headline) · Agents
 
-### Crawl (2)
+### Crawl (3)
 - [2026-12-27 06:17 UTC] Chinese podcast host WavPub blocks Claude after 11,857 crawler requests — MLQ.ai — (Google News link; search the headline) · Crawl · +1 other hits
+- [2026-12-26 16:00 UTC] Most UK news sites block AI crawlers but not Google-Extended — resultsense — https://www.resultsense.com/news/2026-12-27-hasdata-uk-news-sites-ai-crawlers-google-extended/ · Crawl · +1 other hits
 - [2026-12-26 11:28 UTC] WavPub blocks Claude after reporting nearly 12,000 crawler requests — Tech Edition — (Google News link; search the headline) · Crawl
 
 ### Ads (7)
@@ -30,13 +30,14 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-26 11:51 UTC] Pinterest made a $167,000 profit across eight EU countries in 2025 — PPC Land — https://ppc.land/pinterest-made-a-167-000-profit-across-eight-eu-countries-in-2025/ · Ads
 - [2026-12-26 11:30 UTC] 3 key takeaways investors should know about Phoenix New Media stock — The Motley Fool on MSN — https://www.msn.com/en-us/money/economy/3-key-takeaways-investors-should-know-about-phoenix-new-media-stock/ar-AA2knG8Y · Ads, GEO/AEO
 
-### Search / AEO / GEO (6)
+### Search / AEO / GEO (7)
 - [2026-12-26 23:54 UTC] Dangal TV integrates Google Search AI Mode into two of its series — Foro3D — (Google News link; search the headline) · GEO/AEO
 - [2026-12-26 13:35 UTC] Google SEO Updates 2026: What SEO Professionals Should Do — Daily Sun — https://www.daily-sun.com/sci-tech/916892/google-seo-updates-2026-what-seo-professionals-should-do · GEO/AEO, Manipulation
 - [2026-12-26 12:00 UTC] Did You Know Perplexity Released Its Answer Engine, Ask, in December 2022? — UrduPoint — (Google News link; search the headline) · GEO/AEO
 - [2026-12-26 07:35 UTC] 7 best AI visibility tools compared for marketers — ContentGrip — (Google News link; search the headline)
 - [2026-12-26 03:53 UTC] OpenAI Explains How ChatGPT Search Selects and Ranks Results and Uses Personal Memory — Digital Information World — (Google News link; search the headline) · GEO/AEO
 - [2026-12-26 00:00 UTC] ChatGPT Search Personalization: Memory Off Is Not Neutral — explainx.ai — (Google News link; search the headline) · GEO/AEO
+- [2026-12-25 16:08 UTC] Finally.. Perplexity Personal Computer is now available to everyone on Mac — آي-فون إسلام — (Google News link; search the headline) · GEO/AEO
 
 ### Model & lab launches (news search) (55)
 - [2026-12-27 05:46 UTC] Anthropic introduces Claude Opus 5.6 and Claude Sonnet 5.6 — iTWire — (Google News link; search the headline)
@@ -105,14 +106,15 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-27 00:39 UTC] Code with multiple models at once in Perplexity — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-26 20:57 UTC] Perplexity AI — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-26 08:35 UTC] Alphabet Inc. Stock Price: Quote, Forecast, Splits & News (GOOGL) — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-26 07:05 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
+- [2026-12-26 07:05 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-26 04:30 UTC] Zuper — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-26 00:45 UTC] BTIG Reiterates Buy on Humacyte, Maintains $2 Price Target — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-25 18:10 UTC] BE Semiconductor Industries N.V. Price: Quote, Forecast, Charts & News (BESI.AS) — Perplexity — (Google News link; search the headline) · GEO/AEO
 
 ## Other items from source feeds
 
-### Labs (official feeds + trackers) (17)
+### Labs (official feeds + trackers) (116)
+- [2026-12-27 06:30 UTC] Caixin: hackers used AI tools to attack settlement accounts linked to 50+ Chinese third-party payment institutions, with one company losing several million yuan (Bloomberg) — Techmeme — https://www.techmeme.com/261227/p5#a261227p5
 - [2026-12-27 06:25 UTC] USPTO tries dismantling inter partes review, boosting patent trolls; Sec. of Commerce Lutnick has 50+ patents pending, and his kids' firm sues with his patents (Mike Masnick/Techdirt) — Techmeme — https://www.techmeme.com/261227/p4#a261227p4
 - [2026-12-27 06:20 UTC] Circle partners with Hyperliquid competitor Variational Research in a $300M deal, including a $100M initial investment, bringing it to Circle's Arc blockchain (Ben Weiss/Bloomberg) — Techmeme — https://www.techmeme.com/261227/p3#a261227p3
 - [2026-12-27 06:15 UTC] Kawasaki Heavy Industries' CEO calls humanoids "almost meaningless" in mass production tasks, arguing general-purpose robots cannot beat specialized hardware (Harry Dempsey/Financial Times) — Techmeme — https://www.techmeme.com/261227/p2#a261227p2
@@ -128,8 +130,106 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-26 06:05 UTC] Chinese state media: China's National Data Administration plans to fast-track rules supporting the use of legally obtained data for AI training and inference (Bloomberg) — Techmeme — https://www.techmeme.com/261226/p2#a261226p2 · (already listed on an earlier day)
 - [2026-12-26 05:55 UTC] Amazon Leo has completed just over half of its 20 planned launches for 2026, with ~431 satellites in space, versus SpaceX Starlink's 11K+ active satellites (Rafe Rosner-Uddin/Financial Times) — Techmeme — https://www.techmeme.com/261226/p1#a261226p1 · (already listed on an earlier day)
 - [2026-12-26 05:10 UTC] Quoting Sholto Douglas, Anthropic — Simon Willison — https://simonwillison.net/2026/Dec/26/sholto-douglas/ · (already listed on an earlier day)
-- [2026-12-26 02:50 UTC] Investigation: hackers behind North Korea's FaceStealer scheme, tied by the FBI to $400M+ in crypto theft, used US AI tools to write malware and lure targets (Wall Street Journal) — Techmeme — https://www.techmeme.com/261225/p16#a261225p16 · (already listed on an earlier day)
 - [2026-12-25 08:57 UTC] datasette-sparklines 0.1 — Simon Willison — https://simonwillison.net/2026/Dec/25/datasette-sparklines/
+- [date unknown] Announcements — Anthropic News — https://www.anthropic.com/news/announcements
+- [date unknown] Features — Anthropic News — https://www.anthropic.com/news/features
+- [date unknown] Safeguards — Anthropic News — https://www.anthropic.com/news/safeguards
+- [date unknown] Security — Anthropic News — https://www.anthropic.com/news/security
+- [date unknown] Expanding our partnership with GSA to bring Claude to all levels of government — Anthropic News — https://www.anthropic.com/news/expanding-partnership-gsa
+- [date unknown] Partnerships — Anthropic News — https://www.anthropic.com/news/partnerships
+- [date unknown] Donating Agent Skills to the Agentic AI Foundation — Anthropic News — https://www.anthropic.com/news/donating-agent-skills-to-the-agentic-ai-foundation
+- [date unknown] Open call for guest investigators in the life sciences — Anthropic News — https://www.anthropic.com/news/open-call-guest-investigators-life-sciences
+- [date unknown] Physicist Christopher Stubbs joins Anthropic's Long-Term Benefit Trust — Anthropic News — https://www.anthropic.com/news/christopher-stubbs-joins-long-term-benefit-trust
+- [date unknown] An update on independent evaluators — Anthropic News — https://www.anthropic.com/news/an-update-on-independent-evaluators
+- [date unknown] Preparing for the 2026 US midterms — Anthropic News — https://www.anthropic.com/news/2026-us-midterms
+- [date unknown] Company Mistral Advances AI for Engineering with NVIDIA Mistral is collaborating with NVIDIA to develop a new generation of AI-native engineering workflows powered by NVIDIA accelerated computing. October 21, 2026 By Mis — Mistral News — https://mistral.ai/news/mistral-nvidia-ai-for-industrial-engineering/
+- [date unknown] Research Voxtral 3 Build agents that can listen, reason, speak, and act, with Voxtral 3. October 20, 2026 By Mistral — Mistral News — https://mistral.ai/news/voxtral-3/
+- [date unknown] Research Introducing Timestral State-of-the-art probabilistic forecasts with just 209M parameters, outperforming larger models on CPU. October 15, 2026 By Mistral — Mistral News — https://mistral.ai/news/timestral/
+- [date unknown] Research Introducing Mistral Large 4 October 6, 2026 By Mistral — Mistral News — https://mistral.ai/news/mistral-large-4/
+- [date unknown] Company Hallo, Deutschland! Mistral Opens German Hub in Munich to Advance Industrial AI in Europe’s Largest Economy September 28, 2026 By Mistral — Mistral News — https://mistral.ai/news/hallo-deutschland/
+- [date unknown] Company Mistral and Mozilla are bringing open, private and multilingual AI to your web browser Mozilla and Mistral are partnering to bring open, private and multilingual AI to Firefox Smart Window. September 16, 2026 By  — Mistral News — https://mistral.ai/news/mistral-x-mozilla/
+- [date unknown] Company Cloudera and Mistral Partner to Bring Specialized, Sovereign Intelligence to Enterprise Data September 10, 2026 By Mistral — Mistral News — https://mistral.ai/news/mistral-x-cloudera/
+- [date unknown] Solutions Modernizing complex legacy code with AI agents. Lessons from 40,000 lines of Fortran. September 9, 2026 By Carlo Antonio Patti & Rasul Alakbarli — Mistral News — https://mistral.ai/news/legacy-code-modernization/
+- [date unknown] Company Mistral raises €3B to make sovereign, open-weight AI the technology frontier Mistral today announced that it has raised €3 billion in a Series D funding round at a post-money valuation of more than €21 billion. S — Mistral News — https://mistral.ai/news/mistral-makes-sovereign-open-weight-ai-to-frontier/
+- [date unknown] Company Mistral x HUMAIN August 24, 2026 By Mistral — Mistral News — https://mistral.ai/news/mistral-x-humain/
+- [date unknown] Company In-region inference, open models, and new European infrastructure for sovereign AI. Mistral is bringing together the inference infrastructure, open models, and long-term commitments Europe needs to control its AI — Mistral News — https://mistral.ai/news/regional-inference-open-models-new-compute/
+- [date unknown] Solutions Introducing Shieldstral. August 4, 2026 By Mistral — Mistral News — https://mistral.ai/news/shieldstral/
+- [date unknown] Product Your Prompts and Skills need a system of record. Studio gives AI prompts & skills a system of record—versioned, owned, and traceable. July 9, 2026 By Mistral — Mistral News — https://mistral.ai/news/manage-prompts-and-skills-in-studio/
+- [date unknown] Research Introducing Robostral Navigate Robostral Navigate, our first model built for embodied navigation. July 8, 2026 By Mistral — Mistral News — https://mistral.ai/news/robostral-navigate/
+- [date unknown] Research Leanstral 1.5: Proof Abundance for All July 2, 2026 By Leanstral Team at Mistral — Mistral News — https://mistral.ai/news/leanstral-1-5/
+- [date unknown] Engineering Bringing more control over your connectors June 24, 2026 By Mistral — Mistral News — https://mistral.ai/news/more-control-over-connectors/
+- [date unknown] Research Introducing Mistral OCR 4 State of the art document intelligence model. June 23, 2026 By Mistral — Mistral News — https://mistral.ai/news/ocr-4/
+- [date unknown] Company AI Now Summit 2026 Innovations for global enterprises solving the world’s hardest problems. May 28, 2026 By Mistral — Mistral News — https://mistral.ai/news/ai-now-summit-2026/
+- [date unknown] Product Vibe gets to work. The unified agent for long-horizon productivity and coding, launching with Work and Code modes. Plus, a new Vibe VS Code extension. May 28, 2026 By Mistral — Mistral News — https://mistral.ai/news/vibe-agent/
+- [date unknown] Product Introducing Search Toolkit Production search pipelines, anywhere. May 28, 2026 By Mistral — Mistral News — https://mistral.ai/news/search-toolkit/
+- [date unknown] Solutions Introducing physics AI at Mistral: the foundation for engineering acceleration. A new class of AI models that predict the behavior of physical systems, powering the engineers and hardware products of tomorrow.  — Mistral News — https://mistral.ai/news/introducing-physics-ai-at-mistral/ · GEO/AEO
+- [date unknown] Research Physics AI research that’s shaping the industry. Published breakthroughs pushing the state of the art. May 27, 2026 By Mistral — Mistral News — https://mistral.ai/news/physics-ai-research/
+- [date unknown] Company Emmi joins Mistral to accelerate the AI-native industry May 23, 2026 By Mistral — Mistral News — https://mistral.ai/news/accelerate-ai-native-industry/
+- [date unknown] Product Remote agents in Vibe. Powered by Mistral Medium 3.5. Introducing Mistral Medium 3.5, remote coding agents in Vibe, plus new Work mode in Le Chat for complex tasks. May 22, 2026 By Mistral — Mistral News — https://mistral.ai/news/vibe-remote-agents-mistral-medium-3-5/
+- [date unknown] Product Connect the dots: Build with built-in and custom MCPs in Studio Connect enterprise data to your AI applications with reusable connectors, direct tool calling, and human-in-the-loop approval controls. May 22, 2026 — Mistral News — https://mistral.ai/news/connectors/
+- [date unknown] Product Workflows for work that runs the business Workflows is now in public preview. April 27, 2026 By Mistral — Mistral News — https://mistral.ai/news/workflows/
+- [date unknown] Research Speaking of Voxtral Voxtral TTS: A frontier, open-weights text-to-speech model that’s fast, instantly adaptable, and produces lifelike speech for voice agents. March 23, 2026 By Mistral — Mistral News — https://mistral.ai/news/voxtral-tts/
+- [date unknown] Product Introducing Forge Today, we’re introducing Forge, a system for enterprises to build frontier-grade AI models grounded in their proprietary knowledge. March 17, 2026 By Mistral — Mistral News — https://mistral.ai/news/forge/ · GEO/AEO
+- [date unknown] Research Introducing Mistral Small 4 March 16, 2026 By Mistral — Mistral News — https://mistral.ai/news/mistral-small-4/
+- [date unknown] Company Mistral partners with NVIDIA to accelerate open frontier models March 16, 2026 By Mistral — Mistral News — https://mistral.ai/news/mistral-ai-and-nvidia-partner-to-accelerate-open-frontier-models/
+- [date unknown] Research Leanstral: Open-Source foundation for trustworthy vibe-coding March 16, 2026 By Mistral — Mistral News — https://mistral.ai/news/leanstral/
+- [date unknown] Solutions Rails testing on autopilot: Building an agent that writes what developers won't March 11, 2026 By Maxime Langelier & Mathis Grosmaitre - Applied AI - Proto team — Mistral News — https://mistral.ai/news/rails-testing-on-autopilot-building-an-agent-that-writes-what-developers-wont/
+- [date unknown] Research Voxtral transcribes at the speed of sound. February 4, 2026 By Mistral — Mistral News — https://mistral.ai/news/voxtral-transcribe-2/
+- [date unknown] Product Terminally online Mistral Vibe. January 27, 2026 By Mistral — Mistral News — https://mistral.ai/news/mistral-vibe-2-0/
+- [date unknown] Engineering Heaps do lie: debugging a memory leak in vLLM. January 21, 2026 By Mathis Felardos — Mistral News — https://mistral.ai/news/debugging-memory-leak-in-vllm/
+- [date unknown] Research Introducing Mistral OCR 3 December 17, 2025 By Mistral — Mistral News — https://mistral.ai/news/mistral-ocr-3/
+- [date unknown] Research Introducing: Devstral 2 and Mistral Vibe CLI. December 9, 2025 By Mistral — Mistral News — https://mistral.ai/news/devstral-2-vibe-cli/
+- [date unknown] Research Introducing Mistral 3 December 2, 2025 By Mistral — Mistral News — https://mistral.ai/news/mistral-3/
+- [date unknown] Company Mistral - KI für Deutschland November 19, 2025 By Mistral — Mistral News — https://mistral.ai/news/ki-fur-deutschland/
+- [date unknown] Product Introducing Mistral Studio. October 24, 2025 By Mistral — Mistral News — https://mistral.ai/news/ai-studio/
+- [date unknown] Company Mistral raises 1.7B€ to accelerate technological progress with AI September 9, 2025 By Mistral — Mistral News — https://mistral.ai/news/mistral-ai-raises-1-7-b-to-accelerate-technological-progress-with-ai/
+- [date unknown] Product Make Memory work for you. September 2, 2025 By Mistral — Mistral News — https://mistral.ai/news/memory/
+- [date unknown] Product Le Chat. Custom MCP connectors. Memories. September 2, 2025 By Mistral — Mistral News — https://mistral.ai/news/le-chat-mcp-connectors-memories/
+- [date unknown] Solutions Unlocking the potential of vision language models on satellite imagery through fine-tuning August 1, 2025 By Mistral — Mistral News — https://mistral.ai/news/unlocking-potential-vision-language-models-satellite-imagery-fine-tuning/
+- [date unknown] Research Announcing Codestral 25.08 and the Complete Mistral Coding Stack for Enterprise July 30, 2025 By Mistral — Mistral News — https://mistral.ai/news/codestral-25-08/
+- [date unknown] Company Our contribution to a global environmental standard for AI July 22, 2025 By Mistral — Mistral News — https://mistral.ai/news/our-contribution-to-a-global-environmental-standard-for-ai/
+- [date unknown] Product Le Chat dives deep. July 17, 2025 By Mistral — Mistral News — https://mistral.ai/news/le-chat-dives-deep/
+- [date unknown] Research Voxtral July 15, 2025 By Mistral — Mistral News — https://mistral.ai/news/voxtral/
+- [date unknown] Research Upgrading agentic coding capabilities with the new Devstral models July 10, 2025 By Mistral — Mistral News — https://mistral.ai/news/devstral-2507/
+- [date unknown] Solutions Announcing AI for Citizens July 3, 2025 By Mistral — Mistral News — https://mistral.ai/news/ai-for-citizens/
+- [date unknown] Company Mistral Compute June 11, 2025 By Mistral — Mistral News — https://mistral.ai/news/mistral-compute/
+- [date unknown] Research Magistral June 10, 2025 By Mistral — Mistral News — https://mistral.ai/news/magistral/
+- [date unknown] Product Introducing Mistral Code June 4, 2025 By Mistral — Mistral News — https://mistral.ai/news/mistral-code/
+- [date unknown] Research Codestral Embed May 28, 2025 By Mistral — Mistral News — https://mistral.ai/news/codestral-embed/
+- [date unknown] Product Build AI agents with the Mistral Agents API May 27, 2025 By Mistral — Mistral News — https://mistral.ai/news/agents-api/
+- [date unknown] Research Devstral May 21, 2025 By Mistral — Mistral News — https://mistral.ai/news/devstral/
+- [date unknown] Product Introducing Le Chat Enterprise May 7, 2025 By Mistral — Mistral News — https://mistral.ai/news/le-chat-enterprise/
+- [date unknown] Research Medium is the new large. May 7, 2025 By Mistral — Mistral News — https://mistral.ai/news/mistral-medium-3/
+- [date unknown] Solutions Evaluating RAG with LLM as a Judge April 9, 2025 By Mistral Team — Mistral News — https://mistral.ai/news/llm-as-rag-judge/
+- [date unknown] Research Mistral Small 3.1 March 17, 2025 By Mistral — Mistral News — https://mistral.ai/news/mistral-small-3-1/
+- [date unknown] Research Mistral OCR March 6, 2025 By Mistral Team — Mistral News — https://mistral.ai/news/mistral-ocr/
+- [date unknown] Solutions Empowering product development with an agentic workflow March 4, 2025 By Mistral team — Mistral News — https://mistral.ai/news/agentic-workflows-from-meetings-to-dev-tickets/
+- [date unknown] Research Mistral Saba February 17, 2025 By Mistral Team — Mistral News — https://mistral.ai/news/mistral-saba/
+- [date unknown] Product The all new le Chat: Your AI assistant for life and work February 6, 2025 By Mistral Team — Mistral News — https://mistral.ai/news/all-new-le-chat/
+- [date unknown] Research Mistral Small 3 January 30, 2025 By Mistral Team — Mistral News — https://mistral.ai/news/mistral-small-3/
+- [date unknown] Product Purr-fectly informed January 16, 2025 By Mistral team — Mistral News — https://mistral.ai/news/mistral-afp/
+- [date unknown] Research Codestral 25.01 January 13, 2025 By Mistral team — Mistral News — https://mistral.ai/news/codestral-2501/
+- [date unknown] Product Mistral has entered the chat November 18, 2024 By Mistral team — Mistral News — https://mistral.ai/news/mistral-chat/
+- [date unknown] Research Pixtral Large November 18, 2024 By Mistral team — Mistral News — https://mistral.ai/news/pixtral-large/
+- [date unknown] Product Mistral Batch API November 7, 2024 By Mistral team — Mistral News — https://mistral.ai/news/batch-api/
+- [date unknown] Research Mistral Moderation API November 7, 2024 By Mistral team — Mistral News — https://mistral.ai/news/mistral-moderation/
+- [date unknown] Research Un Ministral, des Ministraux October 16, 2024 By Mistral team — Mistral News — https://mistral.ai/news/ministraux/
+- [date unknown] Product AI in abundance September 17, 2024 By Mistral team — Mistral News — https://mistral.ai/news/september-24-release/
+- [date unknown] Research Announcing Pixtral 12B September 17, 2024 By Mistral team — Mistral News — https://mistral.ai/news/pixtral-12b/
+- [date unknown] Research Build, tweak, repeat August 7, 2024 By Mistral team — Mistral News — https://mistral.ai/news/build-tweak-repeat/
+- [date unknown] Research Mistral NeMo July 18, 2024 By Mistral team — Mistral News — https://mistral.ai/news/mistral-nemo/
+- [date unknown] Research MathΣtral July 16, 2024 By Mistral team — Mistral News — https://mistral.ai/news/mathstral/
+- [date unknown] Research Codestral Mamba July 16, 2024 By Mistral team — Mistral News — https://mistral.ai/news/codestral-mamba/
+- [date unknown] Research My Tailor is Mistral June 5, 2024 By Mistral team — Mistral News — https://mistral.ai/news/customization/
+- [date unknown] Company Mistral Fine-tuning Hackathon June 5, 2024 By Mistral team — Mistral News — https://mistral.ai/news/2024-ft-hackathon/
+- [date unknown] Research Codestral May 29, 2024 By Mistral team — Mistral News — https://mistral.ai/news/codestral/
+- [date unknown] Research The Mistral Non-Production License May 29, 2024 By Mistral team — Mistral News — https://mistral.ai/news/mistral-ai-non-production-license-mnpl/
+- [date unknown] Research Cheaper, Better, Faster, Stronger April 17, 2024 By Mistral team — Mistral News — https://mistral.ai/news/mixtral-8x22b/
+- [date unknown] Product Le Chat February 26, 2024 By Mistral team — Mistral News — https://mistral.ai/news/le-chat-mistral/
+- [date unknown] Research Mixtral of experts December 11, 2023 By Mistral team — Mistral News — https://mistral.ai/news/mixtral-of-experts/
+- [date unknown] Product La Plateforme December 11, 2023 By Mistral team — Mistral News — https://mistral.ai/news/la-plateforme/
+- [date unknown] Research Mistral 7B September 27, 2023 By Mistral team — Mistral News — https://mistral.ai/news/announcing-mistral-7b/
+- [date unknown] Company Bringing open AI models to the frontier September 27, 2023 By Mistral team — Mistral News — https://mistral.ai/news/about-mistral-ai/ · GEO/AEO
 
 ### SEO / search press (46)
 - [2026-12-26 18:56 UTC] Audience segment type — PPC Land — https://ppc.land/audience-segment-type/
@@ -182,3 +282,9 @@ Each item appears once, in the first section it matches. Dates are as reported b
 ### Tools (2)
 - [2026-12-26 21:30 UTC] North Korean crypto hacks are reportedly powered by AI and social engineering — TechCrunch AI — https://techcrunch.com/2026/12/26/north-korean-crypto-hacks-are-reportedly-powered-by-ai-and-social-engineering/
 - [2026-12-26 18:25 UTC] Study finds AI chatbots abandon safe medical advice when users push back — TechCrunch AI — https://techcrunch.com/2026/12/26/study-finds-ai-chatbots-abandon-safe-medical-advice-when-users-push-back/
+
+### B2B research (4)
+- [date unknown] Forrester’s 2025 Australian Digital Experience Review: Delivering Personalized Experiences And Prioritizing The Customers’ Financial Wellbeing Are Next Frontiers In Mobile Banking — Forrester Press — https://www.forrester.com/press-newsroom/forresters-2025-australian-digital-experience-review-delivering-personalized-experiences-and-prioritizing-the-customers-financial-wellbeing-are-next-frontiers-in-mobile-banking/
+- [date unknown] Forrester’s 2024 North American Digital Experience Review: Banks Must Differentiate Their Mobile Banking Apps Better To Create Value For Customers — Forrester Press — https://www.forrester.com/press-newsroom/forresters-2024-north-american-digital-experience-review/
+- [date unknown] Forrester’s 2024 European Digital Experience Review: Banks Should Prioritize Delivering More Secure And Inclusive Mobile Banking Experiences — Forrester Press — https://www.forrester.com/press-newsroom/forresters-2024-european-digital-experience-review-banks-should-prioritize-delivering-more-secure-and-inclusive-mobile-banking-experiences/
+- [date unknown] Forrester: Aerial Drones, AI Chips, Sustainability Management, And Synthetic Data Among Additional Emerging Technologies To Watch In 2024 — Forrester Press — https://www.forrester.com/press-newsroom/forrester-additional-emerging-technologies-2024/
