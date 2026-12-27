@@ -1,6 +1,6 @@
 # News candidates — 2026-12-27 (IST)
 
-Generated 2026-12-27 07:19 UTC. Showing 255 items first seen in the last 18 h or published in the last 30 h; 151 older items from the 3-day window are only in news.json.
+Generated 2026-12-27 07:42 UTC. Showing 257 items first seen in the last 18 h or published in the last 30 h; 148 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -12,8 +12,8 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [date unknown] Product Agentic Search. More accurate and efficient results from your AI systems. The retrieval layer that helps AI systems navigate, read, and verify information inside and across even the most complex documents. August — Mistral News — https://mistral.ai/news/agentic-search/ · Query fan-out
 
 ### Agents (3)
-- [2026-12-26 16:52 UTC] Microsoft Retires ‘Copilot Mode’ as Edge Gets Built-In AI Tools — TechRepublic — (Google News link; search the headline) · Agents
 - [2026-12-26 16:00 UTC] 2026’s 5 Biggest AI Flops: Sora Lasted 8 Months — shattered.io — https://shattered.io/biggest-ai-flops-2026-sora-eight-months-atlas-aug-9-dec-27/ · Agents
+- [2026-12-25 23:31 UTC] Bots outnumber humans as Claude leads agentic requests in Cloudflare Radar 2026 — news.lavx.hu — https://news.lavx.hu/article/bots-outnumber-humans-as-claude-leads-agentic-requests-in-cloudflare-radar-2026 · Agents
 - [2026-12-25 19:35 UTC] FlashCUA is a fast, open-source alternative to OpenAI's Skydive for computer use — The Decoder — (Google News link; search the headline) · Agents
 
 ### Crawl (3)
@@ -40,7 +40,9 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-25 16:08 UTC] Finally.. Perplexity Personal Computer is now available to everyone on Mac — آي-فون إسلام — (Google News link; search the headline) · GEO/AEO
 
 ### Model & lab launches (news search) (56)
+- [2026-12-27 07:24 UTC] Elon Musk says Grok 4.8 outperforms Google’s Gemini Neon on several benchmarks — Crypto Briefing — https://cryptobriefing.com/musk-grok-4-8-beats-gemini-neon/ · +1 other hits
 - [2026-12-27 05:46 UTC] Anthropic introduces Claude Opus 5.6 and Claude Sonnet 5.6 — iTWire — (Google News link; search the headline)
+- [2026-12-27 05:16 UTC] DeepSeek Harness v0.4.0-rc.1 adds session full-text search and per-task auxiliary models — news.lavx.hu — (Google News link; search the headline)
 - [2026-12-27 04:39 UTC] Anthropic gives eligible paid Claude users a usage reset and temporary usage savings — Online Tech Tips — (Google News link; search the headline)
 - [2026-12-27 04:16 UTC] DeepSeek Harness Releases v0.4.0-rc.1 With Session Full-Text Search and Per-Task Auxiliary Models — Pandaily — (Google News link; search the headline)
 - [2026-12-27 03:57 UTC] Google announces Gemini 4 flagship AI model after months of delays — DD News — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
@@ -82,18 +84,16 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-26 08:00 UTC] Researchers strip 97% of neurons from Alibaba's Qwen model and find its reasoning core still intact — The Decoder — (Google News link; search the headline)
 - [2026-12-26 08:00 UTC] DeepSeek for PR Teams: Models, Open Weights, Data Risks — Everything-PR — (Google News link; search the headline)
 - [2026-12-26 07:41 UTC] Ant Group gives away Ling-3.3-flash, weeks after DeepSeek set limits — Martin Cid Magazine — https://www.martincid.com/technology-sv/ant-group-ling-3-3-flash-open-weights-deepseek-limits/
+- [2026-12-26 06:26 UTC] OpenAI has updated its comprehensive performance index 'ECI' by adding seven previously unreleased, internally developed AI models, revealing a dramatic increase of 22 points in its performance score over the past year. — GIGAZINE — (Google News link; search the headline) · GEO/AEO
 - [2026-12-26 06:07 UTC] Is Kimi AI Safe? Privacy, China and What Moonshot Does With Your Data — Fello AI — (Google News link; search the headline)
 - [2026-12-26 06:00 UTC] Elon Musk’s 2026 report card — SpaceX and Starlink take off, but Tesla gets a 'C' — TechRadar on MSN — https://www.msn.com/en-us/news/other/elon-musk-s-2026-report-card-spacex-and-starlink-take-off-but-tesla-gets-a-c/ar-AA2knsvU
 - [2026-12-26 05:31 UTC] Claude 6 Release Date: When Will Claude Opus 6 and Fable 6 Come Out? — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-26 04:35 UTC] Google Gemini 5 Release Date: What We Know So Far — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-26 01:47 UTC] Ultimate Gemini Model Comparison 2026: 2.5 to Gemini 4 — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-25 20:54 UTC] Musk: SpaceX’s AI Is “1/2 the Age of Anthropic.” Anthropic Briefly Passed SpaceX. Can Grok Catch Up? — Yahoo Finance — https://finance.yahoo.com/technology/ai/articles/musk-spacex-ai-1-2-045350402.html
 - [2026-12-25 20:21 UTC] Jensen Huang: General models can't beat 'super-specialized intelligence'; Mistral 5 proves it The NVIDIA CEO poured… — Longbridge — (Google News link; search the headline)
 - [2026-12-25 17:34 UTC] Meta AI and publisher traffic, what the court files say — Meteora Web — (Google News link; search the headline)
 - [2026-12-25 16:25 UTC] Project Cale Extracts 3B-Parameter Reasoning Core from Alibaba's Qwen Model — kucoin — https://www.kucoin.com/news/flash/project-cale-extracts-3b-parameter-reasoning-core-from-alibaba-s-qwen-model
 - [2026-12-25 16:00 UTC] Claude Can Now Save Your Passwords And Log In for You; Here’s Why That’s Risky — Ubergizmo — (Google News link; search the headline)
-- [2026-12-25 14:02 UTC] Gemini 3.5 Flash Cyber Enhances AI Cybersecurity Defenses — The Cyber Express — (Google News link; search the headline)
-- [2026-12-25 14:00 UTC] OpenAI adds stereo sound to paid ChatGPT and Codex — Observatorio Blockchain — (Google News link; search the headline)
 - [2026-12-25 09:11 UTC] Entrepreneur filing cites a Meta AI test with outside citations in just 0.24% of answers — Superpower Daily — (Google News link; search the headline) · Citation & source selection
 - [2026-12-25 08:00 UTC] GLM-5.4 vs Claude, GPT, Gemini, Grok & DeepSeek (2026) — Fello AI — (Google News link; search the headline)
 
@@ -103,13 +103,14 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-26 00:00 UTC] Gartner AI Trends 2027: All 10 Trends, Plain English — explainx.ai — (Google News link; search the headline)
 - [2026-12-25 16:01 UTC] 37 B2B apps rank top 3 in ChatGPT or Claude, but none pass 10K's grading — saasrise.com — https://www.saasrise.com/news/37-b2b-apps-rank-top-3-in-chatgpt-b5yp9w · Brand/product recommendation
 
-### Sites with no usable feed (via Google News site: search) (6)
+### Sites with no usable feed (via Google News site: search) (7)
 - [2026-12-27 00:39 UTC] Code with multiple models at once in Perplexity — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-26 20:57 UTC] Perplexity AI — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-26 08:35 UTC] Alphabet Inc. Stock Price: Quote, Forecast, Splits & News (GOOGL) — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-26 07:05 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-26 04:30 UTC] Zuper — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-26 00:45 UTC] BTIG Reiterates Buy on Humacyte, Maintains $2 Price Target — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-25 16:11 UTC] Freedom Holding Corp. Stock Price: Quote, Forecast, Splits & News (FRHC) — Perplexity — (Google News link; search the headline) · GEO/AEO
 
 ## Other items from source feeds
 
@@ -231,7 +232,8 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [date unknown] Research Mistral 7B September 27, 2023 By Mistral team — Mistral News — https://mistral.ai/news/announcing-mistral-7b/
 - [date unknown] Company Bringing open AI models to the frontier September 27, 2023 By Mistral team — Mistral News — https://mistral.ai/news/about-mistral-ai/ · GEO/AEO
 
-### SEO / search press (46)
+### SEO / search press (47)
+- [2026-12-27 07:33 UTC] Eleven ad and tech groups booked 89% of EU profit in Ireland. Germany got 2% — PPC Land — https://ppc.land/eleven-ad-and-tech-groups-booked-89-of-eu-profit-in-ireland-germany-got-2/
 - [2026-12-26 18:56 UTC] Audience segment type — PPC Land — https://ppc.land/audience-segment-type/
 - [2026-12-26 18:55 UTC] Audience segment targeting status — PPC Land — https://ppc.land/audience-segment-targeting-status/
 - [2026-12-26 18:53 UTC] Audience segment source — PPC Land — https://ppc.land/audience-segment-source/
