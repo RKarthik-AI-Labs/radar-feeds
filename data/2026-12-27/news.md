@@ -1,6 +1,6 @@
 # News candidates — 2026-12-27 (IST)
 
-Generated 2026-12-27 06:40 UTC. Showing 255 items first seen in the last 18 h or published in the last 30 h; 154 older items from the 3-day window are only in news.json.
+Generated 2026-12-27 07:19 UTC. Showing 255 items first seen in the last 18 h or published in the last 30 h; 151 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -18,7 +18,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 
 ### Crawl (3)
 - [2026-12-27 06:17 UTC] Chinese podcast host WavPub blocks Claude after 11,857 crawler requests — MLQ.ai — (Google News link; search the headline) · Crawl · +1 other hits
-- [2026-12-26 16:00 UTC] Most UK news sites block AI crawlers but not Google-Extended — resultsense — https://www.resultsense.com/news/2026-12-27-hasdata-uk-news-sites-ai-crawlers-google-extended/ · Crawl · +1 other hits
+- [2026-12-26 16:00 UTC] Most UK news sites block AI crawlers but not Google-Extended — resultsense — https://www.resultsense.com/news/2026-12-27-hasdata-uk-news-sites-ai-crawlers-google-extended/ · Crawl
 - [2026-12-26 11:28 UTC] WavPub blocks Claude after reporting nearly 12,000 crawler requests — Tech Edition — (Google News link; search the headline) · Crawl
 
 ### Ads (7)
@@ -28,7 +28,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-26 12:33 UTC] Germany did the shopping. Ireland unwrapped $13.4bn in tax — PPC Land — https://ppc.land/germany-did-the-shopping-ireland-unwrapped-13-4bn-in-tax/ · Brand/product recommendation, Ads
 - [2026-12-26 12:03 UTC] Can keyword-level ad text be tested? Google's answer depends on the language — PPC Land — https://ppc.land/can-keyword-level-ad-text-be-tested-googles-answer-depends-on-the-language/ · Ads
 - [2026-12-26 11:51 UTC] Pinterest made a $167,000 profit across eight EU countries in 2025 — PPC Land — https://ppc.land/pinterest-made-a-167-000-profit-across-eight-eu-countries-in-2025/ · Ads
-- [2026-12-26 11:30 UTC] 3 key takeaways investors should know about Phoenix New Media stock — The Motley Fool on MSN — https://www.msn.com/en-us/money/economy/3-key-takeaways-investors-should-know-about-phoenix-new-media-stock/ar-AA2knG8Y · Ads, GEO/AEO
+- [2026-12-26 10:30 UTC] 3 Key Takeaways Investors Should Know About Phoenix New Media Stock — The Motley Fool — https://www.fool.com/earnings/takeaways/2026/12/26/3-key-takeaways-investors-should-know-about-phoenix-new-media-stock/ · Ads, GEO/AEO
 
 ### Search / AEO / GEO (7)
 - [2026-12-26 23:54 UTC] Dangal TV integrates Google Search AI Mode into two of its series — Foro3D — (Google News link; search the headline) · GEO/AEO
@@ -39,7 +39,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-26 00:00 UTC] ChatGPT Search Personalization: Memory Off Is Not Neutral — explainx.ai — (Google News link; search the headline) · GEO/AEO
 - [2026-12-25 16:08 UTC] Finally.. Perplexity Personal Computer is now available to everyone on Mac — آي-فون إسلام — (Google News link; search the headline) · GEO/AEO
 
-### Model & lab launches (news search) (55)
+### Model & lab launches (news search) (56)
 - [2026-12-27 05:46 UTC] Anthropic introduces Claude Opus 5.6 and Claude Sonnet 5.6 — iTWire — (Google News link; search the headline)
 - [2026-12-27 04:39 UTC] Anthropic gives eligible paid Claude users a usage reset and temporary usage savings — Online Tech Tips — (Google News link; search the headline)
 - [2026-12-27 04:16 UTC] DeepSeek Harness Releases v0.4.0-rc.1 With Session Full-Text Search and Per-Task Auxiliary Models — Pandaily — (Google News link; search the headline)
@@ -95,6 +95,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-25 14:02 UTC] Gemini 3.5 Flash Cyber Enhances AI Cybersecurity Defenses — The Cyber Express — (Google News link; search the headline)
 - [2026-12-25 14:00 UTC] OpenAI adds stereo sound to paid ChatGPT and Codex — Observatorio Blockchain — (Google News link; search the headline)
 - [2026-12-25 09:11 UTC] Entrepreneur filing cites a Meta AI test with outside citations in just 0.24% of answers — Superpower Daily — (Google News link; search the headline) · Citation & source selection
+- [2026-12-25 08:00 UTC] GLM-5.4 vs Claude, GPT, Gemini, Grok & DeepSeek (2026) — Fello AI — (Google News link; search the headline)
 
 ### B2B buyer AI / adoption (4)
 - [2026-12-26 16:00 UTC] IBM, Salesforce see AI reckoning in 2027 — The Manila Times on MSN — https://www.msn.com/en-ph/news/money/ibm-salesforce-see-ai-reckoning-in-2027/ar-AA2knPts
@@ -102,18 +103,18 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-26 00:00 UTC] Gartner AI Trends 2027: All 10 Trends, Plain English — explainx.ai — (Google News link; search the headline)
 - [2026-12-25 16:01 UTC] 37 B2B apps rank top 3 in ChatGPT or Claude, but none pass 10K's grading — saasrise.com — https://www.saasrise.com/news/37-b2b-apps-rank-top-3-in-chatgpt-b5yp9w · Brand/product recommendation
 
-### Sites with no usable feed (via Google News site: search) (7)
+### Sites with no usable feed (via Google News site: search) (6)
 - [2026-12-27 00:39 UTC] Code with multiple models at once in Perplexity — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-26 20:57 UTC] Perplexity AI — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-26 08:35 UTC] Alphabet Inc. Stock Price: Quote, Forecast, Splits & News (GOOGL) — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-26 07:05 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-26 04:30 UTC] Zuper — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-26 00:45 UTC] BTIG Reiterates Buy on Humacyte, Maintains $2 Price Target — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-25 18:10 UTC] BE Semiconductor Industries N.V. Price: Quote, Forecast, Charts & News (BESI.AS) — Perplexity — (Google News link; search the headline) · GEO/AEO
 
 ## Other items from source feeds
 
 ### Labs (official feeds + trackers) (116)
+- [2026-12-27 07:01 UTC] A look at AI models' progress on the ARC-AGI-3 benchmark: high scores rose from 0.5% in March, when the test was unveiled, to 100% with GPT-6 Astra's release (Dylan Freedman/New York Times) — Techmeme — https://www.techmeme.com/261227/p6#a261227p6 · GEO/AEO
 - [2026-12-27 06:30 UTC] Caixin: hackers used AI tools to attack settlement accounts linked to 50+ Chinese third-party payment institutions, with one company losing several million yuan (Bloomberg) — Techmeme — https://www.techmeme.com/261227/p5#a261227p5
 - [2026-12-27 06:25 UTC] USPTO tries dismantling inter partes review, boosting patent trolls; Sec. of Commerce Lutnick has 50+ patents pending, and his kids' firm sues with his patents (Mike Masnick/Techdirt) — Techmeme — https://www.techmeme.com/261227/p4#a261227p4
 - [2026-12-27 06:20 UTC] Circle partners with Hyperliquid competitor Variational Research in a $300M deal, including a $100M initial investment, bringing it to Circle's Arc blockchain (Ben Weiss/Bloomberg) — Techmeme — https://www.techmeme.com/261227/p3#a261227p3
@@ -128,7 +129,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-26 06:55 UTC] Lawyers and insurers warn of a rising number of cyberattacks on luxury yachts, including outsiders hijacking onboard tech and hacking CCTV systems for blackmail (Josh Spero/Financial Times) — Techmeme — https://www.techmeme.com/261226/p4#a261226p4 · (already listed on an earlier day)
 - [2026-12-26 06:40 UTC] Filing: Meta spends "somewhere north of $100M in an annual run rate" for news content, including an October 2024 deal worth $11.2M/year for "real-time AI use" (Lara O'Reilly/Business Insider) — Techmeme — https://www.techmeme.com/261226/p3#a261226p3 · (already listed on an earlier day)
 - [2026-12-26 06:05 UTC] Chinese state media: China's National Data Administration plans to fast-track rules supporting the use of legally obtained data for AI training and inference (Bloomberg) — Techmeme — https://www.techmeme.com/261226/p2#a261226p2 · (already listed on an earlier day)
-- [2026-12-26 05:55 UTC] Amazon Leo has completed just over half of its 20 planned launches for 2026, with ~431 satellites in space, versus SpaceX Starlink's 11K+ active satellites (Rafe Rosner-Uddin/Financial Times) — Techmeme — https://www.techmeme.com/261226/p1#a261226p1 · (already listed on an earlier day)
 - [2026-12-26 05:10 UTC] Quoting Sholto Douglas, Anthropic — Simon Willison — https://simonwillison.net/2026/Dec/26/sholto-douglas/ · (already listed on an earlier day)
 - [2026-12-25 08:57 UTC] datasette-sparklines 0.1 — Simon Willison — https://simonwillison.net/2026/Dec/25/datasette-sparklines/
 - [date unknown] Announcements — Anthropic News — https://www.anthropic.com/news/announcements
