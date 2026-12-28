@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-28 (IST)
 
-Generated 2026-12-28 08:14 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 1 new topic matches · 0 other new cs.IR · 41 seen in earlier runs.
+Generated 2026-12-28 08:44 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 1 new topic matches · 0 other new cs.IR · 40 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (1), highest score first
@@ -17,7 +17,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 ## Other new cs.IR papers, title only (0)
 
-## Already listed on an earlier day, still inside the look-back window (41)
+## Already listed on an earlier day, still inside the look-back window (40)
 - TriageGuard: Evidence-Cited Memory Forensics and Cryptographic Malware Triage with an Injection-Resistant LLM Report — https://arxiv.org/abs/2612.40402 (score 11)
 - Learning at the Frontier: Targeted Reinforcement Learning for Deep Research Agents — https://arxiv.org/abs/2612.39101 (score 10)
 - A Good Hunch: Search Agents Write Part of the Answer Before They See a Result — https://arxiv.org/abs/2612.40000 (score 10)
@@ -44,5 +44,4 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - TENANT: Tenant-specific Evolution of Nomenclature for Accurate Network Triggering in Agentic Enterprise Search — https://arxiv.org/abs/2612.39876 (score 3)
 - DocLayout-MM-RAG Bench: A Provenance-Linked Benchmark for Document-Structure Representation, Supporting-Evidence Retrieval, and Answer Generation — https://arxiv.org/abs/2612.38955 (score 2)
 - Causal Hypergraph Memory for Self-Evolving Multimodal Multilingual Agentic RAG — https://arxiv.org/abs/2612.39079 (score 2)
-- When Does Symbolic Structure Help Retrieval from Meeting Archives? Comparing Evidence Gathering and Precedent Search — https://arxiv.org/abs/2612.38552 (score 1)
 - GraphRAG Without a Graph Database: Dual-Index Triplet Retrieval on a Standard Search Engine — https://arxiv.org/abs/2612.40121 (score 1)
