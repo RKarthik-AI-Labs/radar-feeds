@@ -1,6 +1,6 @@
 # News candidates — 2026-12-28 (IST)
 
-Generated 2026-12-28 07:18 UTC. Showing 201 items first seen in the last 18 h or published in the last 30 h; 77 older items from the 3-day window are only in news.json.
+Generated 2026-12-28 07:30 UTC. Showing 203 items first seen in the last 18 h or published in the last 30 h; 77 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -33,7 +33,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-28 05:36 UTC] Future turns AI visibility into an £11m ad business — Tomorrow's Publisher — (Google News link; search the headline)
 - [2026-12-27 16:15 UTC] Perplexity Alternatives for 2027: Compare AI Search Pricing, Privacy and Citations — Windows Forum — (Google News link; search the headline) · Citation & source selection, GEO/AEO
 - [2026-12-27 16:00 UTC] Google AI Mode gets a new store ad format with product carousels — Search Engine Watch — https://searchenginewatch.com/google-ai-mode-gets-a-new-store-ad-format-with-product-carousels/ · GEO/AEO
-- [2026-12-27 16:00 UTC] New Braunfels SEO Consultant Brandon Olson Expands Local Visibility Program, Delivering Top-Ranking Results Within Sixty Days — financialcontent — https://www.financialcontent.com/article/marketersmedia-2026-12-28-new-braunfels-seo-consultant-brandon-olson-expands-local-visibility-program-delivering-top-ranking-results-within-sixty-days · GEO/AEO
+- [2026-12-27 16:00 UTC] New Braunfels SEO Consultant Brandon Olson Expands Local Visibility Program, Delivering Top-Ranking Results Within Sixty Days — MarketersMEDIA Newsroom — https://news.marketersmedia.com/new-braunfels-seo-consultant-brandon-olson-expands-local-visibility-program-delivering-top-ranking-results-within-sixty-days/89214379 · GEO/AEO
 - [2026-12-27 15:51 UTC] 7 Best Perplexity Alternatives in 2027: Pricing & Features — SSBCrack — (Google News link; search the headline) · GEO/AEO
 - [2026-12-27 10:33 UTC] OpenAI Defines Three Factors Behind ChatGPT Search Rankings — https://www.thekeyword.co/ — (Google News link; search the headline) · GEO/AEO
 - [2026-12-27 10:14 UTC] Comparing 8 Google AI Overview and AI Mode APIs — HackerNoon — https://hackernoon.com/comparing-8-google-ai-overview-and-ai-mode-apis · Brand/product recommendation, GEO/AEO · +1 other hits
@@ -42,13 +42,12 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-27 03:36 UTC] Google SEO Updates 2026: What SEO Professionals Should Do — Daily Sun — https://www.daily-sun.com/sci-tech/916892/google-seo-updates-2026-what-seo-professionals-should-do · (already listed on an earlier day) · GEO/AEO, Manipulation
 - [2026-12-26 14:51 UTC] Plastorium Expands Self-Serve AI Visibility Platform AIReady With Native MCP Plugins for ChatGPT, Claude, and Coding Assistants — StreetInsider — (Google News link; search the headline)
 
-### Model & lab launches (news search) (52)
-- [2026-12-28 07:05 UTC] Three New AI Models Were Reportedly Released Every Day In Q4 — But Anthropic, OpenAI, Google And xAI Weren’t The Biggest Developers — Yahoo Finance — https://finance.yahoo.com/technology/ai/articles/three-ai-models-were-reportedly-070520663.html · GEO/AEO · +2 other hits
+### Model & lab launches (news search) (53)
+- [2026-12-28 07:05 UTC] Three New AI Models Were Reportedly Released Every Day In Q4 — But Anthropic, OpenAI, Google And xAI Weren’t The Biggest Developers — Yahoo Finance — (Google News link; search the headline) · GEO/AEO · +1 other hits
 - [2026-12-28 05:50 UTC] DeepSeek puts Huawei chips to work training its latest AI model — PRESS Insider — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 05:28 UTC] OpenAI previews GPT-Ada for editable 3D animation — Emergent — (Google News link; search the headline)
 - [2026-12-28 05:17 UTC] OpenAI introduces GPT-6.2 Cyber model for exploit detection — ET Datacenters — (Google News link; search the headline)
 - [2026-12-28 05:01 UTC] Gemini Cryptanalysis Safeguards: What Google Blocks — gHacks — (Google News link; search the headline)
-- [2026-12-28 05:00 UTC] OpenAI CEO Sam Altman urges US to establish federal AI regulator — TechGig — (Google News link; search the headline)
 - [2026-12-28 03:46 UTC] Google DeepMind rolls out safeguards on Gemini models to prevent encryption breaches — Storyboard18 — (Google News link; search the headline)
 - [2026-12-28 03:36 UTC] Google restricts Gemini AI models to prevent misuse in breaking internet encryption — Firstpost — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 03:26 UTC] Anthropic Releases 222 Crypto Research Notes, AI May Help Blockchain Strengthen Security — KuCoin — (Google News link; search the headline)
@@ -64,7 +63,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-27 21:59 UTC] Perplexity makes DeepSeek V4.1 Flash and Amazon Ergo 1.0 free for subscribers through January 31 — Crypto Briefing — (Google News link; search the headline) · GEO/AEO
 - [2026-12-27 21:36 UTC] Google rolls out Gemini safeguards to curb cryptography risks — Yahoo! Finance Canada — (Google News link; search the headline)
 - [2026-12-27 21:01 UTC] Jensen Huang says Nvidia will be a frontier AI model company — ShiftDelete.Net — https://shiftdelete.net/en/jensen-huang-nvidia-frontier-ai-model-company-no-priors · GEO/AEO
-- [2026-12-27 20:15 UTC] Best of 2026: SpaceXAI’s Grok 4.5 Undercuts Anthropic and OpenAI on Coding Agent Pricing — DevOps.com — (Google News link; search the headline)
+- [2026-12-27 20:18 UTC] Best of 2026: SpaceXAI’s Grok 4.5 Undercuts Anthropic and OpenAI on Coding Agent Pricing — DevOps.com — (Google News link; search the headline)
 - [2026-12-27 19:09 UTC] France's Mistral AI says it was hit by 'security incident' in November — Business Standard — https://www.business-standard.com/world-news/france-s-mistral-ai-says-it-was-hit-by-security-incident-in-november-126122800106_1.html
 - [2026-12-27 19:07 UTC] OpenAI stops experiment after AIs start planning a wedding and writing poetry — Mashable — (Google News link; search the headline)
 - [2026-12-27 18:44 UTC] Grok 1.8T matches or beats frontier models in chip design, Musk claims — Crypto Briefing — (Google News link; search the headline)
@@ -74,7 +73,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-27 16:37 UTC] Kimi K3.2 Flash Benchmarks: 44 on AA, $1.64 Per Task — OrcaRouter — (Google News link; search the headline)
 - [2026-12-27 16:37 UTC] Kimi K3.2 Flash Review: 44 on AA at $1.64 Per Task — OrcaRouter — (Google News link; search the headline)
 - [2026-12-27 16:37 UTC] Come usare Kimi K3.2 Flash: livelli di impegno, visione e costi — OrcaRouter — (Google News link; search the headline)
-- [2026-12-27 16:00 UTC] Crypto Morning Brief: Google introduces cryptographic security measures for Gemini, OpenAI and Anthropic ramp up security investments — techflowpost — https://www.techflowpost.com/en-US/article/36427/google-gemini-crypto-security-openai-anthropic-security-investment
+- [2026-12-27 16:00 UTC] Google Adds Gemini Safeguards Against Encryption Attacks — lapaasvoice.com — https://lapaasvoice.com/google-adds-gemini-safeguards-against-encryption-attacks/
 - [2026-12-27 15:11 UTC] Elon Musk reveals Grok 4.8 upgrade and new 3.6T AI model, says training will take around 20 days — Livemint — https://www.livemint.com/technology/elon-musk-reveals-grok-4-8-upgrade-and-new-3-6t-ai-model-says-training-will-take-around-20-days-11798381880699.html · GEO/AEO · +1 other hits
 - [2026-12-27 15:03 UTC] Gemini 4 Ships 4 Models in 36 Days, Delay Unproven — shattered.io — https://shattered.io/gemini-4-four-models-36-days-delay-claim-unproven-dec-27/ · +1 other hits
 - [2026-12-27 14:50 UTC] Dedicated cryptanalysis safeguards for Gemini — Google DeepMind Blog — https://deepmind.google/blog/dedicated-cryptanalysis-safeguards-for-gemini/ · +1 other hits
@@ -93,8 +92,10 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-27 04:16 UTC] DeepSeek Harness Releases v0.4.0-rc.1 With Session Full-Text Search and Per-Task Auxiliary Models — Pandaily — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-27 00:22 UTC] Elon Musk weighs in on Grok 4.8's performance against Neon 2 across AI benchmarks — PRIMETIMER — https://www.primetimer.com/news/elon-musk-weighs-in-on-grok-4-8s-performance-against-neon-2-across-ai-benchmarks
 - [2026-12-27 00:00 UTC] Grok 4.8 56.8 Index Score: What Is Claimed vs Verified — explainx.ai — (Google News link; search the headline)
+- [2026-12-26 12:52 UTC] If Anthropic and Broadcom Are Both Worth $2 Trillion, Alphabet Stock Is a Screaming Buy — The Globe and Mail — (Google News link; search the headline)
 - [2026-12-26 09:24 UTC] Tesla driver uses Grok voice commands to start FSD for a grocery run — Crypto Briefing — (Google News link; search the headline)
 - [2026-12-26 08:02 UTC] North Korean hackers reportedly used ChatGPT, Claude, Gemini and Grok in $400m crypto heist — Arageek — (Google News link; search the headline)
+- [2026-12-26 08:00 UTC] OpenAI limits GPT-Ada to invited partners — Buttondown — (Google News link; search the headline)
 
 ### B2B buyer AI / adoption (2)
 - [2026-12-28 03:29 UTC] Most organisations lack formal AI governance, Gartner finds — IT Brief Australia — (Google News link; search the headline)
@@ -113,7 +114,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 
 ## Other items from source feeds
 
-### Labs (official feeds + trackers) (18)
+### Labs (official feeds + trackers) (19)
 - [2026-12-28 06:35 UTC] AI safety companies and nonprofits are facing talent constraints despite surging job applications, as groups like METR battle frontier labs for scarce expertise (Stephen Council/Business Insider) — Techmeme — https://www.techmeme.com/261228/p4#a261228p4
 - [2026-12-28 06:10 UTC] AppMagic estimates players have spent $1B+ on Chinese "otome" romance game Love and Deepspace, as some women turn such games' characters into custom AI chatbots (K. Oanh Ha/Bloomberg) — Techmeme — https://www.techmeme.com/261228/p3#a261228p3
 - [2026-12-28 05:35 UTC] Singapore accuses Megaspeed of conspiring with Aperia in 2024 to transfer 576 Nvidia H800-equipped servers worth $161.84M that Aperia later sold to Superphi (Shikhar Gupta/CNBC) — Techmeme — https://www.techmeme.com/261228/p2#a261228p2
@@ -132,6 +133,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-27 12:25 UTC] Publishing Git repos with a static site generator — Simon Willison — https://simonwillison.net/2026/Dec/27/git-repos-static/
 - [2026-12-27 11:54 UTC] Endings and Beginnings — Simon Willison — https://simonwillison.net/2026/Dec/27/endings-and-beginnings/
 - [2026-12-27 10:05 UTC] You Can't Force People to Fix Things: An Interview with Colin Percival — Simon Willison — https://simonwillison.net/2026/Dec/27/hn-51072289/
+- [date unknown] AI for Science expands to foundations and research institutions — Anthropic News — https://www.anthropic.com/news/ai-for-science-expands-foundations-research-institutions
 
 ### SEO / search press (94)
 - [2026-12-28 06:09 UTC] AI alignment — PPC Land — https://ppc.land/ai-alignment/
