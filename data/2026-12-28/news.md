@@ -1,6 +1,6 @@
 # News candidates — 2026-12-28 (IST)
 
-Generated 2026-12-28 07:30 UTC. Showing 203 items first seen in the last 18 h or published in the last 30 h; 77 older items from the 3-day window are only in news.json.
+Generated 2026-12-28 08:14 UTC. Showing 208 items first seen in the last 18 h or published in the last 30 h; 71 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -21,13 +21,14 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-27 09:39 UTC] Chinese podcast host WavPub blocks Claude after 11,857 crawler requests — MLQ.ai — (Google News link; search the headline) · (already listed on an earlier day) · Crawl · +1 other hits
 - [2026-12-27 07:17 UTC] Most UK news sites block AI crawlers but not Google-Extended — Resultsense — https://www.resultsense.com/news/2026-12-27-hasdata-uk-news-sites-ai-crawlers-google-extended/ · (already listed on an earlier day) · Crawl · +2 other hits
 
-### Ads (6)
+### Ads (7)
 - [2026-12-27 22:23 UTC] Ads Trust & Safety — PPC Land — https://ppc.land/ads-trust-safety/ · Ads
 - [2026-12-27 22:03 UTC] Disintermediation — PPC Land — https://ppc.land/disintermediation/ · Ads
 - [2026-12-27 21:53 UTC] Selected account access — PPC Land — https://ppc.land/selected-account-access/ · Ads
 - [2026-12-27 21:42 UTC] Representative APR — PPC Land — https://ppc.land/representative-apr/ · Ads
 - [2026-12-27 21:25 UTC] Scrambled IP addresses now set off an alarm in Google Ads — PPC Land — https://ppc.land/scrambled-ip-addresses-now-set-off-an-alarm-in-google-ads/ · Ads
 - [2026-12-27 20:56 UTC] Amazon's 30-day website cookie goes worldwide. In Europe, silence means no — PPC Land — https://ppc.land/amazons-30-day-website-cookie-goes-worldwide-in-europe-silence-means-no/ · Ads
+- [2026-12-27 12:53 UTC] 易点天下 X ChatGPT Ads CES闭门会|邀您探讨如何构建 AI 时代的全球品牌能见度 — 网易 — https://www.163.com/tech/article/LF8A35AC00099BK0.html · Ads
 
 ### Search / AEO / GEO (11)
 - [2026-12-28 05:36 UTC] Future turns AI visibility into an £11m ad business — Tomorrow's Publisher — (Google News link; search the headline)
@@ -42,12 +43,15 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-27 03:36 UTC] Google SEO Updates 2026: What SEO Professionals Should Do — Daily Sun — https://www.daily-sun.com/sci-tech/916892/google-seo-updates-2026-what-seo-professionals-should-do · (already listed on an earlier day) · GEO/AEO, Manipulation
 - [2026-12-26 14:51 UTC] Plastorium Expands Self-Serve AI Visibility Platform AIReady With Native MCP Plugins for ChatGPT, Claude, and Coding Assistants — StreetInsider — (Google News link; search the headline)
 
-### Model & lab launches (news search) (53)
-- [2026-12-28 07:05 UTC] Three New AI Models Were Reportedly Released Every Day In Q4 — But Anthropic, OpenAI, Google And xAI Weren’t The Biggest Developers — Yahoo Finance — (Google News link; search the headline) · GEO/AEO · +1 other hits
+### Model & lab launches (news search) (55)
+- [2026-12-28 07:05 UTC] Three New AI Models Were Reportedly Released Every Day In Q4 — But Anthropic, OpenAI, Google And xAI Weren’t The Biggest Developers — Yahoo Finance — https://finance.yahoo.com/technology/ai/articles/three-ai-models-were-reportedly-070520663.html · GEO/AEO · +2 other hits
+- [2026-12-28 06:22 UTC] Perplexity Waives DeepSeek V4.1 Flash and Amazon Ergo Coding Usage Fees for Subscribers Through January 2027 — Windows Forum — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 05:50 UTC] DeepSeek puts Huawei chips to work training its latest AI model — PRESS Insider — (Google News link; search the headline) · GEO/AEO
+- [2026-12-28 05:32 UTC] Tencent Hy4.1 Flash: $0.05 a Task vs Deepseek at $0.40 — shattered.io — (Google News link; search the headline)
 - [2026-12-28 05:28 UTC] OpenAI previews GPT-Ada for editable 3D animation — Emergent — (Google News link; search the headline)
 - [2026-12-28 05:17 UTC] OpenAI introduces GPT-6.2 Cyber model for exploit detection — ET Datacenters — (Google News link; search the headline)
 - [2026-12-28 05:01 UTC] Gemini Cryptanalysis Safeguards: What Google Blocks — gHacks — (Google News link; search the headline)
+- [2026-12-28 05:00 UTC] OpenAI CEO Sam Altman urges US to establish federal AI regulator — TechGig — (Google News link; search the headline)
 - [2026-12-28 03:46 UTC] Google DeepMind rolls out safeguards on Gemini models to prevent encryption breaches — Storyboard18 — (Google News link; search the headline)
 - [2026-12-28 03:36 UTC] Google restricts Gemini AI models to prevent misuse in breaking internet encryption — Firstpost — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 03:26 UTC] Anthropic Releases 222 Crypto Research Notes, AI May Help Blockchain Strengthen Security — KuCoin — (Google News link; search the headline)
@@ -57,7 +61,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-28 02:06 UTC] Google Tightens Gemini Restrictions Over Encryption Security Risks — BusinessToday Malaysia — (Google News link; search the headline)
 - [2026-12-28 02:02 UTC] Crypto Morning Brief: Google introduces cryptographic security measures for Gemini, OpenAI and Anthropic ramp up securi… — 深潮TechFlow — (Google News link; search the headline) · +1 other hits
 - [2026-12-28 01:35 UTC] Anthropic Launches Beta of Custom Claude Widgets for Pro, Max and Ultra Subscribers — BigGo Finance — (Google News link; search the headline)
-- [2026-12-28 00:24 UTC] Google Restricts Gemini's Ability to Break Encryption as AI Security Risks Grow — Coinpaper — (Google News link; search the headline)
+- [2026-12-28 00:24 UTC] Google Restricts Gemini's Ability to Break Encryption as AI Security Risks Grow — Coinpaper — https://coinpaper.com/41461/google-restricts-gemini-s-ability-to-break-encryption-as-ai-security-risks-grow · +1 other hits
 - [2026-12-28 00:02 UTC] Inworld announces OpenRouter launch with half-price DeepSeek V4.1 Flash 1214 — Digg — (Google News link; search the headline)
 - [2026-12-27 23:41 UTC] Perplexity Makes Amazon Ergo 1.0 and DeepSeek V4.1 Flash Free to Subscribers — OrcaRouter — (Google News link; search the headline) · GEO/AEO
 - [2026-12-27 21:59 UTC] Perplexity makes DeepSeek V4.1 Flash and Amazon Ergo 1.0 free for subscribers through January 31 — Crypto Briefing — (Google News link; search the headline) · GEO/AEO
@@ -69,20 +73,22 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-27 18:44 UTC] Grok 1.8T matches or beats frontier models in chip design, Musk claims — Crypto Briefing — (Google News link; search the headline)
 - [2026-12-27 17:39 UTC] Google adds Gemini cryptanalysis safeguards — عرب هاردوير — (Google News link; search the headline)
 - [2026-12-27 17:21 UTC] Moonshot launches Kimi K3.2 Flash with cheaper tokens—and plenty to say — Digg — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-27 17:00 UTC] Perplexity Adds Two Open Models for Coding — remio.ai — https://www.remio.ai/articles/perplexity-adds-two-open-models-for-coding · GEO/AEO
 - [2026-12-27 16:37 UTC] Kimi K3.2 Flash Benchmarks: 44 on AA, $1.64 Per Task — OrcaRouter — (Google News link; search the headline)
 - [2026-12-27 16:37 UTC] Kimi K3.2 Flash Review: 44 on AA at $1.64 Per Task — OrcaRouter — (Google News link; search the headline)
 - [2026-12-27 16:37 UTC] Come usare Kimi K3.2 Flash: livelli di impegno, visione e costi — OrcaRouter — (Google News link; search the headline)
 - [2026-12-27 16:00 UTC] Google Adds Gemini Safeguards Against Encryption Attacks — lapaasvoice.com — https://lapaasvoice.com/google-adds-gemini-safeguards-against-encryption-attacks/
+- [2026-12-27 16:00 UTC] Gemini Cryptography Safeguards Hit 2 Models, 0 Dates Set — shattered.io — https://shattered.io/gemini-cryptography-safeguards-carbon-neon-two-models-zero-dates-dec-28/
 - [2026-12-27 15:11 UTC] Elon Musk reveals Grok 4.8 upgrade and new 3.6T AI model, says training will take around 20 days — Livemint — https://www.livemint.com/technology/elon-musk-reveals-grok-4-8-upgrade-and-new-3-6t-ai-model-says-training-will-take-around-20-days-11798381880699.html · GEO/AEO · +1 other hits
-- [2026-12-27 15:03 UTC] Gemini 4 Ships 4 Models in 36 Days, Delay Unproven — shattered.io — https://shattered.io/gemini-4-four-models-36-days-delay-claim-unproven-dec-27/ · +1 other hits
+- [2026-12-27 15:03 UTC] Gemini 4 Ships 4 Models in 36 Days, Delay Unproven — shattered.io — (Google News link; search the headline)
 - [2026-12-27 14:50 UTC] Dedicated cryptanalysis safeguards for Gemini — Google DeepMind Blog — https://deepmind.google/blog/dedicated-cryptanalysis-safeguards-for-gemini/ · +1 other hits
 - [2026-12-27 14:27 UTC] Arena says Mistral 5 Flash has joined its API lineup — Digg — (Google News link; search the headline)
+- [2026-12-27 13:51 UTC] Anthropic stock gets a new Claude story to watch — Barchart on MSN — https://www.msn.com/en-us/technology/artificial-intelligence/anthropic-stock-gets-a-new-claude-story-to-watch/ar-AA2kqFH3
 - [2026-12-27 12:00 UTC] The Sequence Radar - Issue 1001: Last Week in AI — OpenAI and Anthropic Missed the Christmas Memo — TheSequence | Jesus Rodriguez — (Google News link; search the headline)
 - [2026-12-27 11:07 UTC] Grok 1.8T Places Sixth on Artificial Analysis Intelligence Index with 56.8 Score — basenor — https://www.basenor.com/blogs/news/grok-1-8t-places-sixth-on-artificial-analysis-intelligence-index-with-56-8-score
-- [2026-12-27 10:36 UTC] Google adding ‘cryptanalysis safeguards’ to Gemini Neon and Carbon — 9to5Google — https://9to5google.com/2026/12/27/gemini-neon-carbon-safeguards/
+- [2026-12-27 10:27 UTC] Grok 4.8 Makes a Massive Leap to #6 as Musk Reveals 1.8T AI Model — WinCentral — (Google News link; search the headline) · GEO/AEO
 - [2026-12-27 09:00 UTC] Compare 100+ AI Models Side by Side for a One-Time $28 Subscription — Entrepreneur — https://www.entrepreneur.com/business-news/tech/compare-100-ai-models-side-by-side-for-a-one-time-28-subscription · GEO/AEO
 - [2026-12-27 08:34 UTC] Grok 4.8 Artificial Analysis scores revealed before launch — TestingCatalog AI News — (Google News link; search the headline)
+- [2026-12-27 08:21 UTC] Elon Musk weighs in on Grok 4.8’s performance against Neon 2 across AI benchmarks — primetimer.com — https://www.primetimer.com/news/elon-musk-weighs-in-on-grok-4-8s-performance-against-neon-2-across-ai-benchmarks · +1 other hits
 - [2026-12-27 07:46 UTC] Google DeepMind Implements Cryptanalysis Safeguards for Gemini Models — Blockchain News — https://blockchain.news/news/google-deepmind-cryptanalysis-safeguards-gemini · GEO/AEO
 - [2026-12-27 07:24 UTC] Elon Musk says Grok 4.8 outperforms Google’s Gemini Neon on several benchmarks — Crypto Briefing — https://cryptobriefing.com/musk-grok-4-8-beats-gemini-neon/ · (already listed on an earlier day) · +1 other hits
 - [2026-12-27 05:46 UTC] Anthropic introduces Claude Opus 5.6 and Claude Sonnet 5.6 — iTWire — (Google News link; search the headline) · (already listed on an earlier day)
@@ -90,27 +96,26 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-27 04:48 UTC] Gemini 4 Neon 2 Benchmarks: 3 Figures, 0 Google Results — shattered.io — https://shattered.io/gemini-4-neon-2-benchmarks-projections-three-figures-zero-google-results-dec-27/
 - [2026-12-27 04:39 UTC] Anthropic gives eligible paid Claude users a usage reset and temporary usage savings — Online Tech Tips — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-27 04:16 UTC] DeepSeek Harness Releases v0.4.0-rc.1 With Session Full-Text Search and Per-Task Auxiliary Models — Pandaily — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-27 00:22 UTC] Elon Musk weighs in on Grok 4.8's performance against Neon 2 across AI benchmarks — PRIMETIMER — https://www.primetimer.com/news/elon-musk-weighs-in-on-grok-4-8s-performance-against-neon-2-across-ai-benchmarks
+- [2026-12-27 03:14 UTC] How Anthropic CEO Dario Amodei uses Claude to make company decisions — Insider — https://www.businessinsider.com/anthropic-ceo-dario-amodei-uses-claude-to-make-company-decisions-2026-12
 - [2026-12-27 00:00 UTC] Grok 4.8 56.8 Index Score: What Is Claimed vs Verified — explainx.ai — (Google News link; search the headline)
-- [2026-12-26 12:52 UTC] If Anthropic and Broadcom Are Both Worth $2 Trillion, Alphabet Stock Is a Screaming Buy — The Globe and Mail — (Google News link; search the headline)
 - [2026-12-26 09:24 UTC] Tesla driver uses Grok voice commands to start FSD for a grocery run — Crypto Briefing — (Google News link; search the headline)
-- [2026-12-26 08:02 UTC] North Korean hackers reportedly used ChatGPT, Claude, Gemini and Grok in $400m crypto heist — Arageek — (Google News link; search the headline)
-- [2026-12-26 08:00 UTC] OpenAI limits GPT-Ada to invited partners — Buttondown — (Google News link; search the headline)
 
-### B2B buyer AI / adoption (2)
+### B2B buyer AI / adoption (3)
 - [2026-12-28 03:29 UTC] Most organisations lack formal AI governance, Gartner finds — IT Brief Australia — (Google News link; search the headline)
+- [2026-12-27 16:00 UTC] TrasparenzeADV and integrated communications: from branding to marketing for businesses — Notizie.it — https://www.notizie.it/en/trasparenzeadv-and-integrated-communication-from-branding-to-marketing-for-businesses/
 - [2026-12-27 11:30 UTC] AI agents killed the software seat’s dominance. Now someone has to define “resolved” — Fortune — https://www.msn.com/en-us/technology/software/ai-agents-killed-the-software-seat-s-dominance-now-someone-has-to-define-resolved/ar-AA2kpYbI · +1 other hits
 
-### Sites with no usable feed (via Google News site: search) (9)
+### Sites with no usable feed (via Google News site: search) (10)
 - [2026-12-27 23:19 UTC] Perplexity AI — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-27 20:32 UTC] Infosys Limited Stock Price: Quote, Forecast, Splits & News (INFY) — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-27 20:19 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
+- [2026-12-27 14:32 UTC] ON Semiconductor Corporation Stock Price: Quote, Forecast, Splits & News (ON) — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-27 14:08 UTC] Iran-Oman Hormuz Management Agreement by...? — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-27 13:32 UTC] Meta Platforms, Inc. Stock Price: Quote, Forecast, Splits & News (META) — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-27 08:32 UTC] How many Jensen Huang affairs will be reported by December 31? — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-27 05:22 UTC] Fluence Energy, Inc. Stock Price: Quote, Forecast, Splits & News (FLNC) — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-27 04:46 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-27 03:32 UTC] ANT Price: Quote, Forecast, Charts & News — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-27 02:40 UTC] Allwyn AG Price: Quote, Forecast, Charts & News (ALWN.AT) — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-26 13:40 UTC] DTE.DE Price: Quote, Forecast, Charts & News — Perplexity — (Google News link; search the headline) · GEO/AEO
 
 ## Other items from source feeds
 
