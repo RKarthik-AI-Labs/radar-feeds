@@ -1,0 +1,6910 @@
+The Company You Keep: Modeling Product Context for Search Advertising Image Generation
+https://arxiv.org/abs/2612.44931
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+The Company You Keep: Modeling Product Context for Search Advertising Image Generation
+
+Wenhong Huang
+
+†
+†
+thanks: 
+Work done during an internship at JD.COM.
+
+  
+
+Weizhen Wang
+
+  
+
+Wei Feng
+
+†
+†
+thanks: 
+Project leader.
+
+  
+
+Ke Cao
+
+  
+
+Shen Zhang
+
+  
+
+Lu Wang
+
+  
+
+Haohan Wang
+
+  
+
+Jiahao Fan
+
+  
+
+Yexing Xu
+
+  
+
+Ao Ma
+
+  
+
+Zheng Zhang
+
+  
+
+Jingjing Lv
+
+  
+
+Changping Peng
+
+  
+
+Fangjun Huang
+\corresponding
+
+Abstract
+
+In e-commerce search systems, an advertising image is displayed alongside competing products—the company it keeps, yet existing methods generate ad images from the target product alone, ignoring contextual impact.
+We formulate a context-aware advertising image generation paradigm for e-commerce search, where historically co-displayed products are aggregated to represent the target product’s potential competitive environment and guide image generation.
+Our framework first introduces a 
+C
+ontext 
+M
+odeling 
+M
+odule that models multimodal context information, predicts target-dependent relevance scores to reweight and denoise multimodal context features, encodes interactions into a context memory, and queries the memory with the target product to extract target-specific competitive features.
+These features are then processed by a 
+C
+ontext 
+C
+omparative 
+S
+trategist, specialized through supervised fine-tuning to make two context-conditioned decisions: (i) determining a semantic plan for image generation, and (ii) predicting the click-through rate ranking of generated rollouts.
+The semantic plan is decoded into an advertising image by a diffusion decoder, while the predicted ranking is converted into relative rewards for Group Relative Policy Optimization to generate images with higher expected click-through rates.
+We further construct 
+ContextAd
+, the first large-scale search-context advertising dataset, containing more than 7 million target-context associations and 22 million click records.
+Extensive offline and online evaluations demonstrate the effectiveness of the proposed paradigm for reward learning and ad image generation for e-commerce search.
+
+1
+School of Cyber Science and Technology, Shenzhen Campus of Sun Yat-sen University
+
+2
+JD.COM
+
+3
+Guangdong Provincial Key Laboratory of Information Security Technology
+
+huangwh79@mail2.sysu.edu.cn,
+{wangweizhen5,fengwei25}@jd.com,
+huangfj@mail.sysu.edu.cn
+
+Code
+ — 
+https://github.com/JD-GenX/Context_Aware_Gen
+
+Introduction
+
+In e-commerce search systems, advertising (ad) images are the interface for communicating product value and competing for attention. Ad image generation automates the transformation of product information into product-faithful and user-attracting images, reducing manual design costs and enabling large-scale production.
+
+Figure 1: 
+
+Comparison between 
+context-agnostic
+ and 
+context-aware
+ ad image generation.
+
+Existing approaches to ad image generation fall into two broad categories.
+Aesthetics-driven methods 
+(
+Wang et al. 2025
+; 
+Du et al. 2024
+; 
+Lin et al. 2023
+; 
+Gao et al. 2025
+)
+ mainly focus on producing well-composed images, but such offline quality does not necessarily translate into user attention and clicks.
+More recent Click-Through Rate (CTR)-driven methods 
+(
+Chen et al. 2025
+; 
+Fan et al. 2026
+; 
+Lu et al. 2026
+)
+ mark an important step toward practical generation by exploiting CTR feedback, to align generated images with user preferences.
+Specifically, these methods pre-train a reward model to predict the CTR ranking of candidate images and use the rankings as reinforcement signals to optimize the generator.
+However, both categories formulate ad generation at the level of an individual product: the image is generated solely from the target product’s own attributes, ignoring the competing context ads.
+We refer to such a paradigm as 
+context-agnostic
+ generation. While this paradigm may be sufficient for e-commerce recommendation, it is fundamentally mismatched with e-commerce search, where users directly compare products displayed side by side.
+As shown in Figure 
+1
+, when a 55-inch TV competes with alternatives featuring 75–98-inch screens, a context-agnostic generator may still emphasize screen size, thereby exposing a disadvantage.
+
+Motivated by this observation, we argue that search ad image generation should be 
+context-aware
+.
+Under this paradigm, a context-aware generator can avoid emphasizing screen size and instead highlight other attributes, such as the “SELF-LIT OLED CLARITY” display in Figure 
+1
+. However, realizing this paradigm raises two challenges.
+First, the comparison context is complex and noisy, as context information spans both visual and textual modalities and only a subset of context products provides meaningful competitive signals.
+Second, extracted competitive signals remain implicit. The model must translate them into strategies that emphasize distinctive product attributes and assess whether generated images realize these advantages.
+
+To address the first challenge, we propose 
+CMM
+, a 
+C
+ontext 
+M
+odeling 
+M
+odule.
+CMM first models the multimodal information from context products and predicts a target-dependent relevance score for each context product to reweight its representation, thereby filtering out products unlikely to form meaningful competition with the target.
+CMM then models the interactions between the target product and the reweighted context to extract target-specific competitive features.
+To leverage these features, we introduce 
+CCS
+, a 
+C
+ontext 
+C
+omparative 
+S
+trategist.
+CCS first projects the competitive features into token-level contextual representations and uses them to inform its decision process.
+We specialize CCS through two complementary supervised tasks under the competitive context.
+The first teaches it to select target attributes and organize them into a semantic plan for image generation, while the second teaches it to predict the CTR ranking of multiple generated rollouts.
+Subsequently, the semantic plan conditions a diffusion decoder to generate an ad image, whereas the predicted ranking is converted into relative rewards for Group Relative Policy Optimization 
+(
+Shao et al. 2024
+)
+, thereby further aligning CCS’s generation decisions with context-dependent click preferences.
+
+Existing datasets are generally context-agnostic, with each sample grounded in a single product. We construct 
+ContextAd
+, the first large-scale dataset for context-aware generation. Built from real-world, de-identified search logs, ContextAd connects 60K target products with more than 7 million target-context associations and over 22 million user click feedback, while preserving the real ad image, textual description, and historical co-impression frequency of each context product.
+This rich supervision enables models to predict target-dependent relevance scores, learn context-dependent click preferences, and generate ad images that are optimized for the competitive environment in which they are displayed.
+
+We summarize our contributions as follows:
+
+•
+
+We propose a Context Modeling Module (CMM)
+ that models multimodal context information, predicts co-impression probabilities to denoise context features, and derives target-specific competitive representations.
+
+•
+
+We introduce a Context Comparative Strategist (CCS)
+ that interprets competitive features for semantic planning and CTR ranking prediction. The plan guides diffusion generation, while the ranking provides relative rewards for GRPO optimization.
+
+•
+
+We construct ContextAd
+, a large-scale dataset supporting end-to-end training of context modeling, generation, and reward learning. Extensive evaluations demonstrate consistent improvements of the proposed context-aware paradigm over strong context-agnostic baselines.
+
+Related Work
+
+Aesthetics-Driven Ad Image Generation
+
+Early ad image generation research emphasizes offline visual quality and controllability, typically combining diffusion models 
+(
+Ho et al. 2020
+; 
+Rombach et al. 2022
+; 
+Podell et al. 2024
+)
+ with controllable generation or editing techniques 
+(
+Zhang et al. 2023
+; 
+Shi et al. 2024
+; 
+Labs et al. 2025
+; 
+Li et al. 2023a
+; 
+Cao et al. 2026
+)
+. Prior work generates harmonious product backgrounds using category commonality and personalized style 
+(
+Wang et al. 2025
+)
+, aligns generation with human aesthetic feedback 
+(
+Du et al. 2024
+; 
+Lu et al. 2025
+)
+, and composes posters with accurate layouts and text rendering 
+(
+Lin et al. 2023
+; 
+Gao et al. 2025
+; 
+Li et al. 2023b
+; 
+Qin et al. 2026
+; 
+Liu et al. 2026a
+; 
+Ling et al. 2026
+; 
+Liu et al. 2026b
+)
+. However, these objectives remain dominated by offline aesthetics and composition, which may not reflect users’ click behavior.
+
+CTR-Driven Ad Image Generation
+
+CTR-driven methods optimize ad images using click signals. General preference-alignment methods learn human-preference rewards 
+(
+Xu et al. 2023
+)
+ and optimize diffusion models through reinforcement learning 
+(
+Black et al. 2023
+; 
+Fan et al. 2023
+)
+ or direct preference optimization 
+(
+Wallace et al. 2024
+)
+. In advertising, 
+Chen et al. (2025)
+ replace generic preference signals with large-scale click feedback and use multimodal large language models to steer generation toward more clickable images, while 
+Fan et al. (2026)
+ jointly design backgrounds, text, and layouts and refine individual elements with online feedback.
+However, these approaches remain 
+single-product
+: each image is optimized from the target product’s attributes without modeling co-displayed products. This overlooks the comparison-driven nature of search ads, where products are retrieved under the same query 
+(
+Li et al. 2021
+)
+ and clicks depend on relative competitiveness. Our work instead conditions both generation and reward modeling on the co-displayed product context.
+
+Figure 2: 
+ Framework of our proposed context-aware advertising image generation paradigm for e-commerce search.
+
+Proposed Paradigm
+
+Task Definition and Framework Overview
+
+Given a target product 
+ and context products 
+, we formulate context-aware ad image generation as
+
+(1)
+
+where 
+ denotes the framework parameters. We define 
+, where 
+ is its transparent product image and 
+ contains textual attributes such as selling points and brand. The context set is 
+, where each 
+ contains a real ad image 
+ and textual attributes 
+, and 
+ is the context size.
+
+Generating ad images on demand is incompatible with the latency requirements of search ad, while pre-generating and maintaining one image for every query is impractical because a product may appear under many evolving queries 
+(
+Chen et al. 2025
+; 
+Fan et al. 2026
+; 
+Zheng et al. 2022
+)
+. We therefore aggregate historical co-displays into a reusable product-level competitive environment, balancing query-level specificity with scalable deployment and broad traffic coverage.
+
+As shown in Figure 
+2
+, our framework comprises three stages around CMM and CCS. CMM jointly models the target and context to extract target-specific competitive feature tokens,
+
+.
+CCS projects these features into contextual tokens and is specialized to produce a semantic generation plan and predict the CTR ranking of candidate ads under the same context. A diffusion decoder renders the plan, while the ranking provides relative rewards for GRPO to optimize CCS planning.
+
+Context Modeling Module (CMM)
+
+Context products contribute unequally. We define relevance as representativeness of the target’s serving environment and supervise it with the historical co-impression signal. Products displayed alongside the target more frequently provide stronger evidence of its historical competitive environment, whereas less frequently co-displayed products are more likely to contribute weak or noisy signals.
+
+For each context product, its ad image and textual information are first converted into multimodal tokens and encoded by a shared multimodal encoder. A Context Sequence Projector (CSP), implemented as a multilayer perceptron, then compresses the token sequence,
+
+(2)
+
+The target product is also encoded:
+
+.
+
+To estimate each context product’s relevance to the target, a Target-Aware Relevance Estimator (TARE) constructs a target–context pairwise feature 
+ and predicts a scalar logit,
+
+(3)
+
+During training, the predicted relevance scores are supervised by the historical co-impression signal 
+ using
+
+(4)
+
+Note that CMM is not optimized in isolation solely by this loss; it is also influenced by downstream task objectives, as detailed later.
+At inference, 
+ is predicted solely from the encoded multimodal
+target–context features 
+, without access
+to 
+. We reweight each context representation as
+
+ and form the weighted context sequence
+
+. This suppresses
+low-relevance context signals without discarding potentially useful
+context products.
+
+A Transformer encoder 
+(
+Vaswani et al. 2017
+)
+ models interactions among the reweighted context products,
+
+,
+where 
+ denotes the context memory.
+We design a Target-Guided Query Mechanism (TGQM) to leverage 
+.
+First, we apply layer normalization to stabilize the target representation and use a learnable projector 
+ to map it into the decoder hidden space. We further add a learnable type embedding 
+ to distinguish the target token from the subsequent learnable query tokens:
+
+.
+Here, 
+ is a single target token that specifies the product for which competitive information should be extracted.
+We concatenate 
+ with 
+ learnable query tokens 
+, which are responsible for retrieving complementary competitive signals from the context memory 
+, and input the resulting sequence into a Transformer decoder:
+
+.
+The target token 
+ guides the queries 
+ to extract the target information from the context memory 
+.
+We discard the decoder output at the target position and retain the 
+ query outputs as the target-specific competitive features,
+
+,
+where 
+ in our implementation. TGQM converts a variable and noisy context into a fixed-length token sequence while preserving the competitive evidence most relevant to the target. The resulting tokens summarize multimodal interactions among context products and their relationship to the target.
+
+Context Comparative Strategist (CCS)
+
+CCS is a vision-language autoregressive strategist that interprets the competitive features extracted by CMM. A learnable projector first maps 
+ into the CCS token space,
+
+(5)
+
+where 
+ serves as competitive-context soft tokens.
+CCS then performs two complementary supervised tasks by taking the input tokens together with 
+.
+
+In the semantic planning task, CCS is supervised by reference planning sequences reconstructed by Qwen3-VL from the real ad image with the highest observed CTR for each target product.
+The resulting ad copy and planning sequence is denoted as
+
+. The sequence contains a background prompt for image generation and the in-image text selected from the target product’s selling points. Given a reference planning sequence 
+, the objective is
+
+(6)
+
+In the CTR ranking task, CCS receives 
+ candidate ad images of the same target product, together with the competitive-context soft tokens 
+, and autoregressively predicts their CTR ranking. To train this ranking capability, we construct candidate sets from the target product’s real ad images and use their observed CTR ordering as supervision. Let 
+ denote the candidate ranked at the 
+-th position in the ground-truth CTR ranking. We optimize
+
+(7)
+
+where 
+ denotes the candidate image set to be ranked.
+
+The planning and ranking tasks use task-specific CCS instances with the same architecture and initialization, referred to as planning CCS and ranking CCS, respectively.
+CMM and CCS are jointly optimized during supervised specialization:
+
+(8)
+
+This joint training lets downstream planning and ranking objectives further shape both context features and TARE’s relevance predictions beyond co-impression supervision.
+
+Diffusion Rendering and GRPO
+
+The diffusion decoder converts the CCS planning decisions into the final ad image. We transfer the complete implicit planning state by taking all token hidden states from the penultimate CCS layer and projecting them into the diffusion condition space:
+
+.
+The in-image text generated by CCS is separately encoded by the diffusion model’s own text encoder,
+
+(9)
+
+while the transparent target product image 
+ is encoded as the visual condition
+
+. The hidden-state condition 
+ conveys the complete semantic plan, whereas the explicit text condition 
+ specifies the words that should appear in the rendered image. Given these conditions and initial noise 
+, the diffusion decoder produces
+
+(10)
+
+The diffusion decoder is trained separately while CCS remains frozen. Using paired real ad images, we optimize the flow-matching objective 
+(
+Lipman et al. 2022
+)
+
+(11)
+
+where 
+ and 
+ are the predicted and target velocities at time 
+.
+
+For GRPO, planning CCS samples 
+ planning sequences
+
+ for the same target and context. The frozen diffusion decoder renders them as
+
+, which the frozen ranking CCS evaluates using its supervised ranking format. A candidate 
+ with predicted rank 
+ receives
+
+.
+For 
+, the rewards are 
+, 
+, 
+, and 
+. The group-relative advantage is
+
+Treating planning CCS as the policy, GRPO optimizes the token-level likelihood of each trajectory. Let
+
+(12)
+
+we optimize
+
+(13)
+
+ContextAd
+
+Data Construction
+
+We construct ContextAd, a large-scale search-context advertising dataset collected from 14-day search ad logs of JD.COM.
+It contains 60K target products, each associated with a transparent product image, textual attributes, and real ad images with observed CTRs. We retain only images with more than 200 impressions, yielding over 200K images and 22 million click-feedback records. For each target product, the highest-CTR ad image serves as the generation ground truth, while Qwen3-VL reconstructs its instruction sequence to supervise Planning CCS. All real ad images are further grouped using a 10% CTR-gap threshold, and these image groups are used to train Ranking CCS.
+For each target product, we rank historically co-displayed products by empirical co-impression frequency and retain the top 128 as its fixed context candidate pool, which account for 94.56% of the total co-impression frequency mass on average.
+These context products, along with their image and textual attributes, constitute 
+ used in our framework. ContextAd contains more than 7 million target-context associations and provides rich context for modeling the competitive search environment.
+The released ContextAd will include de-identified, redistribution-cleared multimodal records and assets, along with co-impression weights, CTRs, product-disjoint splits, prompts, checkpoints, and evaluation scripts.
+
+Data Characteristics
+
+Search-context advertising data.
+ To our knowledge, this is the first dataset for ad image generation in the search scenario that preserves, for each target product, the context against which it competes. Prior work on general or context-agnostic generation 
+(
+Chen et al. 2025
+; 
+Gao et al. 2025
+; 
+Fan et al. 2026
+; 
+Xu et al. 2026
+)
+ describes an ad image solely by the target product’s own attributes and discards such context.
+
+Multimodal context information.
+ Beyond the image and text of the target product, every sample also carries multimodal information about its context products, including their product images, textual attributes (e.g., selling points and brand), and co-impression probabilities.
+
+CTR-grounded supervision.
+ Every ad image is grounded in real impression and click feedback. The threshold of more than 200 impressions per image improves the reliability of the resulting CTR estimates, which serve as the preference signal for reward-model training and GRPO.
+
+Experiments
+
+Experimental Setup
+
+We use Qwen3-VL-8B 
+(
+Bai et al. 2025
+)
+ as the CCS backbone and Z-Image 
+(
+Cai et al. 2025
+)
+ as the diffusion decoder. We jointly train CMM with task-specific CCS instances, then train 
+ and the diffusion decoder with planning CCS frozen, continuing to update 
+ during decoder training. GRPO updates only planning CCS, with all other modules fixed. We apply LoRA 
+(
+Hu et al. 2022
+)
+ to both backbones with 
+, while CMM and 
+ are fully trained. All trainable modules use AdamW 
+(
+Loshchilov and Hutter 2017
+)
+, a learning rate of 
+, and a global batch size of 32 on 4
+ NVIDIA B200 GPUs (192 GB each). Joint supervision runs for 15K steps (
+12 hours); 
+ and decoder training run for 10K (
+10 hours) and 12K steps (
+24 hours), respectively; GRPO runs for 300 steps (
+22 hours). We use 
+, 
+, and 
+ images.
+
+Figure 3: 
+Qualitative analysis of the target-dependent relevance scores predicted by CMM.
+Context products are ordered from higher to lower predicted relevance.
+
+Method
+
+Context
+
+Rank-1 Acc.
+
+nDCG
+
+Gemini-3-Pro
+
+Raw
+
+0.2349
+
+-0.0284
+
+0.8022
+
+GPT-5.5
+
+Raw
+
+0.2385
+
+-0.0501
+
+0.7976
+
+Claude-Opus-4.7
+
+Raw
+
+0.2557
+
+-0.0127
+
+0.8090
+
+CAIG
+
+None
+
+0.2874
+
+0.0408
+
+0.8186
+
+Qwen3-VL-8B
+
+None
+
+0.3010
+
+0.0953
+
+0.8295
+
+Qwen3-VL-8B
+
+Raw
+
+0.3131
+
+0.0999
+
+0.8311
+
+Ranking CCS (
+Ours
+)
+
+CMM
+
+0.3603
+
+0.1588
+
+0.8467
+
+Table 1: 
+Results of CTR ranking task. 
+ denotes Kendall’s 
+.
+
+CTR Ranking Evaluation
+
+Metrics.
+
+The reliability of the reward model directly affects the quality of the optimized generator. We therefore take the CTR-induced ordering of candidate ad images as ground truth and evaluate the model on 1K test groups, each containing four ad images of the same target product.
+We evaluate CTR ranking using three complementary metrics. 
+Rank-1 accuracy
+ (Rank-1 Acc.) measures whether the model correctly identifies the highest-CTR image; since each group contains four images, random selection yields a Rank-1 accuracy of 
+. 
+Kendall’s 
+ 
+(
+Kendall 1938
+)
+ measures the ordinal correlation between the predicted and ground-truth rankings. 
+nDCG
+ 
+(
+Järvelin and Kekäläinen 2002
+)
+ uses position-derived relevance labels to emphasize correct placement near the top.
+Together, these metrics capture top-1 selection, full-order agreement, and rank-weighted quality.
+
+Baselines.
+
+We compare against five strong CTR ranking baseline models under context-agnostic or context-aware settings. Three are general-purpose closed-source multimodal large language models (MLLMs), including Gemini-3-Pro 
+(
+Google DeepMind 2025
+)
+, GPT-5.5 
+(
+Singh et al. 2025
+)
+, and Claude-Opus-4.7 
+(
+Anthropic 2026
+)
+. The remaining two are open-source baselines: the CTR-oriented CAIG 
+(
+Chen et al. 2025
+)
+ and Qwen3-VL-8B 
+(
+Bai et al. 2025
+)
+, both fine-tuned on ContextAd.
+In the context-aware setting, the fine-tuned Qwen3-VL-8B receives the full multimodal context of all 128 products.
+Closed-source MLLMs receive the context’s textual information and images in descending co-impression order up to each API’s multimodal token limit.
+
+Main Results.
+
+Table 
+1
+ reports the CTR ranking results. The zero-shot MLLM judges achieve Rank-1 accuracies of 0.23–0.26, remaining close to the random level of 0.25. This indicates that general-purpose reasoning with raw context is almost uncorrelated with real CTR ranking.
+CAIG, despite leveraging click feedback, reaches only 0.2874 Rank-1 accuracy without context.
+Fine-tuning Qwen3-VL-8B on ContextAd improves Rank-1 accuracy to 0.3010, while adding raw context yields only a modest increase to 0.3131.
+Our Ranking CCS achieves the best results across all three metrics, outperforming the same fine-tuned backbone with raw context by 4.72 percentage points and without context by 5.93 points in Rank-1 accuracy. These results show that CTR supervision is essential, raw context provides additional competitive signals, and structured CMM-based context modeling exploits these signals substantially more effectively than direct context conditioning, thereby providing a more reliable preference signal for subsequent GRPO optimization.
+
+Figure 
+3
+ visualizes context products ranked by relevance scores predicted by CMM. Across categories, CMM assigns higher scores to products that form direct and meaningful competition with the target. For example, game consoles and chicken-breast products are ranked above products that are only broadly related, such as arcade toys or chicken snacks. These examples show that TARE ranks context products by target-dependent relevance scores rather than semantic similarity alone, while suppressing low-relevance context noise.
+
+Ablation Study.
+
+We ablate the CMM and ranking CCS along the following three axes.
+
+1) Context length:
+
+Figure 
+4
+ varies the number of context products used for modeling as 
+, where the products are randomly sampled from the fixed candidate pool of 128 context products in ContextAd. Both Rank-1 accuracy and nDCG increase monotonically with 
+. A larger sampled context not only provides broader coverage of the potential competitive environment, but is also more likely to include highly relevant products from the candidate pool. We therefore use 
+ in all other experiments.
+
+2) CMM:
+
+Table 
+2
+ evaluates the key components within CMM. Removing context images decreases Rank-1 accuracy from 0.3603 to 0.3495, while Kendall’s 
+ changes only slightly, indicating that visual context provides complementary but modest gains beyond textual information. Removing TARE and assigning equal weights to all context products reduces performance across all three metrics, particularly Kendall’s 
+ from 0.1588 to 0.1426. This confirms the importance of relevance weighting for suppressing noisy context and improving ranking consistency. The complete multimodal CMM achieves the best results across all metrics.
+
+3) Model size:
+
+Table 
+3
+ applies CMM to Qwen3-VL-2B/4B/8B backbones. CMM consistently improves CTR ranking across all three model sizes. Notably, the 2B model equipped with CMM already surpasses the 8B model without it across all metrics. These results demonstrate that CMM is a plug-and-play module that can consistently enhance different models, rather than being tied to a specific CCS.
+
+Figure 4: 
+Effect of context length on CTR ranking.
+For each target product, 
+ context products are randomly sampled.
+
+Text
+
+Image
+
+TARE
+
+Rank-1 Acc.
+
+nDCG
+
+✓
+
+✗
+
+✓
+
+0.3495
+
+0.1574
+
+0.8429
+
+✓
+
+✓
+
+✗
+
+0.3482
+
+0.1426
+
+0.8400
+
+✓
+
+✓
+
+✓
+
+0.3603
+
+0.1588
+
+0.8467
+
+Table 2: 
+Ablation on CMM.
+“Text” and “Image” indicate whether textual and image information of a context product is used, respectively.
+
+ denotes Kendall’s 
+.
+
+Model
+
+Context
+
+Rank-1 Acc.
+
+nDCG
+
+Qwen3-VL-2B
+
+None
+
+0.2807
+
+0.0720
+
+0.8232
+
+CMM
+
+0.3387
+
+0.1098
+
+0.8363
+
+Qwen3-VL-4B
+
+None
+
+0.2969
+
+0.0495
+
+0.8210
+
+CMM
+
+0.3563
+
+0.1480
+
+0.8435
+
+Qwen3-VL-8B
+
+None
+
+0.3010
+
+0.0953
+
+0.8295
+
+CMM
+
+0.3603
+
+0.1588
+
+0.8467
+
+Table 3: 
+Ablation on the ranking CCS backbone size.
+
+Figure 5: 
+Qualitative comparison with identical products and contexts: our method highlights distinctive competitive advantages.
+
+Image Generation Evaluation
+
+Metrics.
+
+We evaluate the aesthetic quality of generated ad images using 
+FID
+ 
+(
+Heusel et al. 2017
+)
+, 
+PickScore
+ (
+Pick. S.
+) 
+(
+Kirstain et al. 2023
+)
+, and 
+CLIP-IQA
+ 
+(
+Wang et al. 2023
+)
+.
+
+FID
+ measures the distributional distance between generated images and real ad image reference set, where lower values indicate better distributional fidelity. 
+Pick. S.
+ measures preference-based image–text quality, while 
+CLIP-IQA
+ evaluates perceptual image quality; higher values are better for both metrics.
+We further introduce 
+CDLR
+ (Context-Aware Distinctiveness Loss Rate). Under the same target and context, GPT-5.5 pairwise compares images from two methods and selects which better highlights the target’s distinctive advantages, or returns a tie. CDLR is the fraction of comparisons in which a method is judged inferior, with ties included as non-losses; lower is better. Candidate order is randomized.
+Every method generates 1K ad images for the same target products, and 
+PickScore
+ uses an identical textual condition across all methods.
+To assess real-world ad effectiveness in the search scenario of JD.COM, we further conduct a seven-day online A/B test in a live search-advertising system and report the 
+CTR
+,
+Each method generates one image for the same 10K target products and is served under randomly split traffic, balancing query, position, and temporal factors across methods in expectation. All contexts are constructed from logs preceding the test window, and the test accumulates over one million impressions, with each method receiving a comparable number of impressions. A higher CTR indicates better online advertising performance.
+
+Baselines.
+
+We compare specialized baselines AutoPP 
+(
+Fan et al. 2026
+)
+ and CAIG 
+(
+Chen et al. 2025
+)
+, and general-purpose models Seedream 
+(
+Seedream et al. 2025
+)
+, Gemini-3-Pro-Image 
+(
+Google AI 2025
+)
+, and GPT-Image 
+(
+OpenAI 2025
+)
+.
+AutoPP is retrained on ContextAd, while CAIG uses the CTR supervision for online evaluation; neither accesses competitive context.
+General-purpose models receive API-limited textual and visual context with tuned comparison prompts.
+AutoPP and GPT-Image are evaluated both offline and online, CAIG only online, and the others only offline.
+
+Method
+
+FID
+
+Pick S.
+
+CLIP-IQA
+
+CDLR
+
+AutoPP
+
+67.151
+
+19.218
+
+0.734
+
+0.317
+
+Seedream
+
+62.543
+
+19.449
+
+0.734
+
+0.220
+
+Gemini-3-Pro-Image
+
+71.449
+
+19.568
+
+0.752
+
+0.222
+
+GPT-Image
+
+81.480
+
+19.733
+
+0.770
+
+0.315
+
+Ours
+
+53.405
+
+19.591
+
+0.753
+
+0.170
+
+Table 4: 
+Offline ad image evaluation.
+The best results are shown in 
+bold
+, and the second-best results are 
+underlined
+.
+
+Offline Image Evaluation.
+
+As shown in Table 
+4
+, our method achieves the best FID and CDLR while maintaining competitive PickScore and CLIP-IQA. The CDLR result is particularly important: although strong general-purpose generators are also provided with raw context, they are less effective at highlighting attributes that distinguish the target product from its potential co-displayed products. This supports our central claim that context availability alone is insufficient, and that structured context modeling and comparative planning are necessary to translate the competitive environment into effective generation decisions. Meanwhile, the strong visual-quality results show that such context-aware distinctiveness is achieved without sacrificing advertising-domain fidelity or overall perceptual quality.
+Figure 
+5
+ presents qualitative comparisons under the same target-product and context conditions. While the baseline methods may produce visually appealing images, they remain context-agnostic when selecting which product information to emphasize. Our method maintains strong visual quality while selecting an ad message conditioned on the surrounding context.
+
+Type
+
+Method
+
+CTR (%)
+
+Rel. Lift (%)
+
+Baselines
+
+CAIG
+
+None Context
+
+8.41
+
+–
+
+AutoPP
+
+None Context
+
+8.53
+
+1.43
+
+GPT-Image
+
+Raw Context
+
+8.71
+
+3.57
+
+Ours
+
+9.04
+
+7.49
+
+Ablations
+
+w/o CCS-guided GRPO
+
+8.84
+
+5.11
+
+w/o CMM in Generation
+
+8.86
+
+5.35
+
+Table 5: 
+Online CTR results. Relative lift (Rel. Lift) is computed over CAIG.
+All methods use the same 10K targets under randomized traffic allocation; the 
+-values comparing Ours with each alternative are all below 0.05.
+
+Online CTR Evaluation.
+
+Table 
+5
+ shows that our full method achieves the highest online CTR of 9.04%, outperforming all context-agnostic baselines and confirming the effectiveness of the proposed context-aware generation paradigm. Notably, removing CCS-guided GRPO still yields a CTR of 8.84%, higher than the strongest baseline, GPT-Image, showing that generation-side context modeling contributes to the online gain; CCS-guided GRPO further increases CTR to 9.04%, showing that context-dependent ranking feedback can be translated into additional click improvements. Meanwhile, removing CMM from the generation branch while retaining the ranking CCS and GRPO reduces CTR to 8.86%, indicating that context-aware ranking supervision cannot fully replace direct context modeling during generation. Together, these results demonstrate that generation-side context modeling and CCS-guided optimization make complementary contributions to online advertising effectiveness.
+
+Conclusion
+
+We introduce a new context-aware advertising image generation paradigm for e-commerce search, where a reusable ad image for each target product is optimized against its historically aggregated competitive environment. Our framework models multimodal context to guide semantic planning and CTR ranking, with the latter providing relative rewards for GRPO. We further construct ContextAd, a large-scale dataset. Offline and online experiments demonstrate improved CTR ranking and a live CTR of 9.04%, validating the effectiveness of our paradigm. While product-level aggregation supports scalable reuse, latency-efficient conditioning on queries or query clusters remains a promising direction for finer-grained, near-real-time intent adaptation.
+
+Acknowledgments
+
+This work was supported in part by the National Natural Science Foundation of China under Grant 62472454 and Grant U2336208, and in part by Shenzhen Science and Technology Program under Grant JCYJ20250604175534044.
+
+References
+
+Anthropic (2026)
+
+Anthropic
+
+Introducing claude opus 4.7
+.
+
+Cited by: 
+CTR Ranking Evaluation
+.
+
+Bai 
+et al.
+ (2025)
+
+S. Bai, Y. Cai, R. Chen, K. Chen, X. Chen, Z. Cheng, L. Deng, W. Ding, C. Gao, C. Ge, 
+et al.
+
+Qwen3-vl technical report
+.
+
+arXiv preprint arXiv:2511.21631
+.
+
+Cited by: 
+Appendix A
+,
+
+Experimental Setup
+,
+
+CTR Ranking Evaluation
+.
+
+Black 
+et al.
+ (2023)
+
+K. Black, M. Janner, Y. Du, I. Kostrikov, and S. Levine
+
+Training diffusion models with reinforcement learning
+.
+
+arXiv preprint arXiv:2305.13301
+.
+
+Cited by: 
+CTR-Driven Ad Image Generation
+.
+
+Cai 
+et al.
+ (2025)
+
+H. Cai, S. Cao, R. Du, P. Gao, A. Hao, S. Hoi, Z. Hou, S. Huang, D. Jiang, Y. Jiang, 
+et al.
+
+Z-Image: an efficient image generation foundation model with single-stream diffusion transformer
+.
+
+arXiv preprint arXiv:2511.22699
+.
+
+Cited by: 
+Appendix B
+,
+
+Experimental Setup
+.
+
+Cao 
+et al.
+ (2026)
+
+K. Cao, J. Wang, A. Ma, J. Feng, X. He, R. Ling, H. Liu, J. Lu, W. Feng, H. Wang, 
+et al.
+
+Relactrl: relevance-guided efficient control for diffusion transformers
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+
+pp. 2598–2606
+.
+
+Cited by: 
+Aesthetics-Driven Ad Image Generation
+.
+
+Chen 
+et al.
+ (2025)
+
+X. Chen, W. Feng, Z. Du, W. Wang, Y. Chen, H. Wang, L. Liu, Y. Li, J. Zhao, Y. Li, 
+et al.
+
+CTR-driven advertising image generation with multimodal large language models
+.
+
+In 
+Proceedings of the ACM on Web Conference
+,
+
+pp. 2262–2275
+.
+
+Cited by: 
+Introduction
+,
+
+CTR-Driven Ad Image Generation
+,
+
+Task Definition and Framework Overview
+,
+
+Data Characteristics
+,
+
+CTR Ranking Evaluation
+,
+
+Image Generation Evaluation
+.
+
+Du 
+et al.
+ (2024)
+
+Z. Du, W. Feng, H. Wang, Y. Li, J. Wang, J. Li, Z. Zhang, J. Lv, X. Zhu, J. Jin, J. Shen, Z. Lin, and J. Shao
+
+Towards reliable advertising image generation using human feedback
+.
+
+In 
+Proceedings of the European Conference on Computer Vision
+,
+
+pp. 399–415
+.
+
+External Links: 
+Document
+,
+
+2408.00418
+
+Cited by: 
+Introduction
+,
+
+Aesthetics-Driven Ad Image Generation
+.
+
+Fan 
+et al.
+ (2026)
+
+J. Fan, Y. Qin, W. Feng, Y. Chen, Y. Li, A. Ma, Y. Li, L. Zhuang, H. Bian, Z. Zhang, 
+et al.
+
+AutoPP: towards automated product poster generation and optimization
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+
+pp. 3768–3776
+.
+
+Cited by: 
+Introduction
+,
+
+CTR-Driven Ad Image Generation
+,
+
+Task Definition and Framework Overview
+,
+
+Data Characteristics
+,
+
+Image Generation Evaluation
+.
+
+Fan 
+et al.
+ (2023)
+
+Y. Fan, O. Watkins, Y. Du, H. Liu, M. Ryu, C. Boutilier, P. Abbeel, M. Ghavamzadeh, K. Lee, and K. Lee
+
+Dpok: reinforcement learning for fine-tuning text-to-image diffusion models
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+36
+, 
+pp. 79858–79885
+.
+
+Cited by: 
+CTR-Driven Ad Image Generation
+.
+
+Gao 
+et al.
+ (2025)
+
+Y. Gao, Z. Lin, C. Liu, M. Zhou, T. Ge, B. Zheng, and H. Xie
+
+PosterMaker: towards high-quality product poster generation with accurate text rendering
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 8083–8093
+.
+
+Cited by: 
+Introduction
+,
+
+Aesthetics-Driven Ad Image Generation
+,
+
+Data Characteristics
+.
+
+Google AI (2025)
+
+Google AI
+
+Gemini 3 developer guide
+.
+
+Cited by: 
+Image Generation Evaluation
+.
+
+Google DeepMind (2025)
+
+Google DeepMind
+
+Gemini 3 Pro - model card
+.
+
+Cited by: 
+CTR Ranking Evaluation
+.
+
+Heusel 
+et al.
+ (2017)
+
+M. Heusel, H. Ramsauer, T. Unterthiner, B. Nessler, and S. Hochreiter
+
+GANs trained by a two time-scale update rule converge to a local nash equilibrium
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+30
+.
+
+Cited by: 
+Appendix B
+,
+
+Image Generation Evaluation
+.
+
+Ho 
+et al.
+ (2020)
+
+J. Ho, A. Jain, and P. Abbeel
+
+Denoising diffusion probabilistic models
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+33
+, 
+pp. 6840–6851
+.
+
+Cited by: 
+Aesthetics-Driven Ad Image Generation
+.
+
+Hu 
+et al.
+ (2022)
+
+E. J. Hu, Y. Shen, P. Wallis, Z. Allen-Zhu, Y. Li, S. Wang, L. Wang, W. Chen, 
+et al.
+
+LoRA: low-rank adaptation of large language models.
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+Appendix B
+,
+
+Experimental Setup
+.
+
+Järvelin and Kekäläinen (2002)
+
+K. Järvelin and J. Kekäläinen
+
+Cumulated gain-based evaluation of ir techniques
+.
+
+ACM Transactions on Information Systems
+ 
+20
+ (
+4
+), 
+pp. 422–446
+.
+
+Cited by: 
+Appendix B
+,
+
+CTR Ranking Evaluation
+.
+
+Kendall (1938)
+
+M. G. Kendall
+
+A new measure of rank correlation
+.
+
+Biometrika
+ 
+30
+ (
+1-2
+), 
+pp. 81–93
+.
+
+Cited by: 
+Appendix B
+,
+
+CTR Ranking Evaluation
+.
+
+Kirstain 
+et al.
+ (2023)
+
+Y. Kirstain, A. Polyak, U. Singer, S. Matiana, J. Penna, and O. Levy
+
+Pick-a-pic: an open dataset of user preferences for text-to-image generation
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+36
+, 
+pp. 36652–36663
+.
+
+Cited by: 
+Appendix B
+,
+
+Image Generation Evaluation
+.
+
+Labs 
+et al.
+ (2025)
+
+B. F. Labs, S. Batifol, A. Blattmann, F. Boesel, S. Consul, C. Diagne, T. Dockhorn, J. English, Z. English, P. Esser, 
+et al.
+
+FLUX.1 kontext: flow matching for in-context image generation and editing in latent space
+.
+
+arXiv preprint arXiv:2506.15742
+.
+
+Cited by: 
+Aesthetics-Driven Ad Image Generation
+.
+
+Li 
+et al.
+ (2023a)
+
+F. Li, A. Liu, W. Feng, H. Zhu, Y. Li, Z. Zhang, J. Lv, X. Zhu, J. Shen, Z. Lin, 
+et al.
+
+Relation-aware diffusion model for controllable poster layout generation
+.
+
+In 
+Proceedings of the ACM International Conference on Information and Knowledge Management
+,
+
+pp. 1249–1258
+.
+
+Cited by: 
+Aesthetics-Driven Ad Image Generation
+.
+
+Li 
+et al.
+ (2021)
+
+S. Li, F. Lv, T. Jin, G. Lin, K. Yang, X. Zeng, X. Wu, and Q. Ma
+
+Embedding-based product retrieval in taobao search
+.
+
+In 
+Proceedings of the ACM SIGKDD Conference on Knowledge Discovery and Data Mining
+,
+
+pp. 3181–3189
+.
+
+Cited by: 
+CTR-Driven Ad Image Generation
+.
+
+Li 
+et al.
+ (2023b)
+
+Z. Li, F. Li, W. Feng, H. Zhu, Y. Li, Z. Zhang, J. Lv, J. Shen, Z. Lin, J. Shao, 
+et al.
+
+Planning and rendering: towards product poster generation with diffusion models
+.
+
+arXiv preprint arXiv:2312.08822
+.
+
+Cited by: 
+Aesthetics-Driven Ad Image Generation
+.
+
+Lin 
+et al.
+ (2023)
+
+J. Lin, M. Zhou, Y. Ma, Y. Gao, C. Fei, Y. Chen, Z. Yu, and T. Ge
+
+Autoposter: a highly automatic and content-aware design system for advertising poster generation
+.
+
+In 
+Proceedings of the ACM International Conference on Multimedia
+,
+
+pp. 1250–1260
+.
+
+Cited by: 
+Introduction
+,
+
+Aesthetics-Driven Ad Image Generation
+.
+
+Ling 
+et al.
+ (2026)
+
+R. Ling, K. Cao, J. Lu, A. Ma, H. Liu, R. He, C. Wang, R. Xu, Y. Shao, Z. Zhang, 
+et al.
+
+Mofu: scale-aware modulation and fourier fusion for multi-subject video generation
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+
+pp. 7033–7041
+.
+
+Cited by: 
+Aesthetics-Driven Ad Image Generation
+.
+
+Lipman 
+et al.
+ (2022)
+
+Y. Lipman, R. T. Chen, H. Ben-Hamu, M. Nickel, and M. Le
+
+Flow matching for generative modeling
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+Diffusion Rendering and GRPO
+.
+
+Liu 
+et al.
+ (2026a)
+
+H. Liu, R. He, J. Lu, A. Ma, R. Ling, K. Cao, J. Feng, W. Feng, S. Lu, Y. Xu, 
+et al.
+
+InnoText: a unified model for visual text generation and editing
+.
+
+In 
+Proceedings of the European Conference on Computer Vision
+,
+
+pp. 111–127
+.
+
+Cited by: 
+Aesthetics-Driven Ad Image Generation
+.
+
+Liu 
+et al.
+ (2026b)
+
+L. Liu, W. Feng, X. Zhao, S. Zhang, X. Chen, Z. Zhang, J. Lv, J. Shen, C. Law, Y. Zhou, 
+et al.
+
+KD-cvg: a knowledge-driven approach for creative video generation
+.
+
+In 
+IEEE International Conference on Acoustics, Speech and Signal Processing
+,
+
+pp. 11997–12001
+.
+
+Cited by: 
+Aesthetics-Driven Ad Image Generation
+.
+
+Loshchilov and Hutter (2017)
+
+I. Loshchilov and F. Hutter
+
+Decoupled weight decay regularization
+.
+
+arXiv preprint arXiv:1711.05101
+.
+
+Cited by: 
+Table S2
+,
+
+Experimental Setup
+.
+
+Lu 
+et al.
+ (2025)
+
+S. Lu, Y. Chen, W. Feng, J. Fan, F. Li, Z. Zhang, J. Lv, J. Shen, C. Law, and J. Liang
+
+Uni-layout: integrating human feedback in unified layout generation and evaluation
+.
+
+In 
+Proceedings of the ACM International Conference on Multimedia
+,
+
+pp. 7709–7718
+.
+
+Cited by: 
+Aesthetics-Driven Ad Image Generation
+.
+
+Lu 
+et al.
+ (2026)
+
+S. Lu, H. Wang, W. Feng, W. Wang, S. Zhang, K. Cao, J. Fan, J. Lv, C. Peng, C. Law, 
+et al.
+
+One size, many fits: aligning diverse group-wise click preferences in large-scale advertising image generation
+.
+
+In 
+Proceedings of the ACM International Conference on Information and Knowledge Management
+,
+
+pp. 3397–3408
+.
+
+Cited by: 
+Introduction
+.
+
+OpenAI (2025)
+
+OpenAI
+
+Introducing our latest image generation model in the api
+.
+
+Cited by: 
+Image Generation Evaluation
+.
+
+Podell 
+et al.
+ (2024)
+
+D. Podell, Z. English, K. Lacey, A. Blattmann, T. Dockhorn, J. Müller, J. Penna, and R. Rombach
+
+SDXL: improving latent diffusion models for high-resolution image synthesis
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2024
+, 
+pp. 1862–1874
+.
+
+Cited by: 
+Aesthetics-Driven Ad Image Generation
+.
+
+Qin 
+et al.
+ (2026)
+
+Y. Qin, K. Cao, H. Liu, A. Ma, F. Li, H. Zhu, Z. Zhang, R. Ling, W. Feng, X. He, 
+et al.
+
+Innoads-composer: efficient condition composition for e-commerce poster generation
+.
+
+arXiv preprint arXiv:2603.05898
+.
+
+Cited by: 
+Aesthetics-Driven Ad Image Generation
+.
+
+Rombach 
+et al.
+ (2022)
+
+R. Rombach, A. Blattmann, D. Lorenz, P. Esser, and B. Ommer
+
+High-resolution image synthesis with latent diffusion models
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 10684–10695
+.
+
+Cited by: 
+Aesthetics-Driven Ad Image Generation
+.
+
+Seedream 
+et al.
+ (2025)
+
+T. Seedream, Y. Chen, Y. Gao, L. Gong, M. Guo, Q. Guo, Z. Guo, X. Hou, W. Huang, Y. Huang, 
+et al.
+
+Seedream 4.0: toward next-generation multimodal image generation
+.
+
+arXiv preprint arXiv:2509.20427
+.
+
+Cited by: 
+Image Generation Evaluation
+.
+
+Shao 
+et al.
+ (2024)
+
+Z. Shao, P. Wang, Q. Zhu, R. Xu, J. Song, X. Bi, H. Zhang, M. Zhang, Y. Li, Y. Wu, 
+et al.
+
+Deepseekmath: pushing the limits of mathematical reasoning in open language models
+.
+
+arXiv preprint arXiv:2402.03300
+.
+
+Cited by: 
+Introduction
+.
+
+Shi 
+et al.
+ (2024)
+
+Y. Shi, P. Wang, and W. Huang
+
+Seededit: align image re-generation to image editing
+.
+
+arXiv preprint arXiv:2411.06686
+.
+
+Cited by: 
+Aesthetics-Driven Ad Image Generation
+.
+
+Singh 
+et al.
+ (2025)
+
+A. Singh, A. Fry, A. Perelman, A. Tart, A. Ganesh, A. El-Kishky, A. McLaughlin, A. Low, A. Ostrow, A. Ananthram, 
+et al.
+
+Openai GPT-5 system card
+.
+
+arXiv preprint arXiv:2601.03267
+.
+
+Cited by: 
+CTR Ranking Evaluation
+.
+
+Vaswani 
+et al.
+ (2017)
+
+A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A. N. Gomez, Ł. Kaiser, and I. Polosukhin
+
+Attention is all you need
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+30
+.
+
+Cited by: 
+Context Modeling Module (CMM)
+.
+
+Wallace 
+et al.
+ (2024)
+
+B. Wallace, M. Dang, R. Rafailov, L. Zhou, A. Lou, S. Purushwalkam, S. Ermon, C. Xiong, S. Joty, and N. Naik
+
+Diffusion model alignment using direct preference optimization
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 8228–8238
+.
+
+Cited by: 
+CTR-Driven Ad Image Generation
+.
+
+Wang 
+et al.
+ (2025)
+
+H. Wang, W. Feng, Y. Li, Z. Zhang, J. Lv, J. Shen, Z. Lin, and J. Shao
+
+Generate e-commerce product background by integrating category commonality and personalized style
+.
+
+In 
+IEEE International Conference on Acoustics, Speech and Signal Processing
+,
+
+pp. 1–5
+.
+
+External Links: 
+Document
+,
+
+2312.13309
+
+Cited by: 
+Introduction
+,
+
+Aesthetics-Driven Ad Image Generation
+.
+
+Wang 
+et al.
+ (2023)
+
+J. Wang, K. C. Chan, and C. C. Loy
+
+Exploring CLIP for assessing the look and feel of images
+.
+
+In 
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+
+pp. 2555–2563
+.
+
+Cited by: 
+Appendix B
+,
+
+Image Generation Evaluation
+.
+
+Xu 
+et al.
+ (2023)
+
+J. Xu, X. Liu, Y. Wu, Y. Tong, Q. Li, M. Ding, J. Tang, and Y. Dong
+
+ImageReward: learning and evaluating human preferences for text-to-image generation
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+36
+, 
+pp. 15903–15935
+.
+
+Cited by: 
+CTR-Driven Ad Image Generation
+.
+
+Xu 
+et al.
+ (2026)
+
+Y. Xu, W. Feng, S. Zhang, H. Wang, Y. Qin, Y. Li, A. Ma, Y. Luo, L. Wang, X. Ren, H. Wang, R. Ling, Z. Zhang, J. Lv, J. Shen, C. Law, L. Wang, and Y. Guo
+
+Design your ad: personalized advertising image and text generation with unified autoregressive models
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 472–483
+.
+
+Cited by: 
+Data Characteristics
+.
+
+Zhang 
+et al.
+ (2023)
+
+L. Zhang, A. Rao, and M. Agrawala
+
+Adding conditional control to text-to-image diffusion models
+.
+
+In 
+Proceedings of the IEEE/CVF International Conference on Computer Vision
+,
+
+pp. 3836–3847
+.
+
+Cited by: 
+Aesthetics-Driven Ad Image Generation
+.
+
+Zheng 
+et al.
+ (2022)
+
+K. Zheng, L. Wang, Y. Li, X. Chen, H. Liu, J. Lu, X. Zhao, C. Peng, Z. Lin, and J. Shao
+
+Implicit user awareness modeling via candidate items for CTR prediction in search ads
+.
+
+In 
+Proceedings of the ACM on Web Conference
+,
+
+pp. 246–255
+.
+
+Cited by: 
+Task Definition and Framework Overview
+.
+
+Appendix A 
+Additional Details of ContextAd
+
+Data Source and Initial Construction
+
+ContextAd is constructed from 14 consecutive days of search
+advertising logs collected by a large e-commerce platform. The retained
+statistics are aggregated at the product and advertising-image level; no
+user-level event record is included in the resulting dataset. The
+construction pipeline contains the following four steps.
+
+Aggregation and impression filtering.
+
+We first aggregate impressions and clicks by the pair of a target product and
+one of its real advertising images. For an advertising image 
+ of
+target product 
+, its empirical click-through rate (CTR) is
+
+(14)
+
+where 
+ and 
+ are its
+aggregated clicks and impressions, respectively. We retain an advertising
+image only when 
+. This image-level threshold
+reduces the variance of the empirical CTR used for subsequent supervision.
+
+Historical co-impression context.
+
+For every target product 
+, we retrieve products historically displayed
+with it in the same search results. Let 
+ be the
+number of target impressions in which context product 
+ was also
+displayed, and let 
+ be the total number of target
+impressions. The co-impression supervision associated with 
+ is
+
+(15)
+
+These values are marginal co-impression frequencies, which are not normalized across context products and 
+ is not required to equal one.
+
+We rank the context products by their empirical co-impression frequencies and
+retain the first 128 as the fixed context pool. Across target products,
+these contexts account for 94.56% of the total co-impression-frequency
+mass on average. This pool is used to construct the multimodal context
+
+ described in the main paper.
+
+Multimodal completeness filtering.
+
+We retain a target or context product only when its required visual and
+textual fields are available. A target product contains a transparent product
+image, textual attributes, and one or more valid real advertising images.
+A context product contains its real advertising image and textual attributes,
+including fields such as product title, selling points, brand, and price.
+Equation 
+15
+ is computed from the raw aggregate counts
+before the final learning samples are serialized.
+
+Order randomization.
+
+The top-128 operation determines which context products enter the context
+pool, but the retained context products are shuffled before being supplied to
+the learned CMM. The randomization prevents the model from using
+the original frequency-sorted position as a shortcut for predicting
+the relevance score. The supervised value 
+ remains attached to
+the corresponding context product after shuffling.
+
+Figure S1: 
+Example records in ContextAd. A target product is
+associated with its transparent product image, textual attributes, real
+advertising images, and aggregate CTRs. Its context candidate pool preserves
+the real advertising image, textual attributes, and empirical co-impression
+frequency of every retained context product.
+
+Construction of Ranking CCS Supervision
+
+Ranking supervision is constructed independently within each target product.
+After applying the impression filter in Section 
+A
+, we remove advertising images with zero clicks. We then sort the remaining images by empirical CTR in descending order. To avoid ambiguous supervision, the sorted images are greedily
+partitioned into ordered sequences whose adjacent members have a relative CTR difference greater than 10%. For two adjacent images with 
+, we measure the relative difference with respect to the higher-CTR image,
+
+(16)
+
+Images with identical CTRs are assigned to different sequences and therefore never form a supervised comparison pair. A resulting sequence is discarded when it contains fewer than two images.
+
+For every retained ordered sequence, we apply sliding windows with
+
+. Each window yields one ranking example whose ground-truth order is induced by the empirical CTRs. Before serialization, the 
+ candidate images are randomly permuted and assigned the labels 
+. The target answer is the corresponding descending CTR order, such as 
+C>A>D>B
+. The same parameterized input and output format is used by Ranking CCS and the prompted ranking baselines; the difference lies in how contextual information is supplied, as detailed in Section 
+C
+.
+
+Construction of Planning CCS Supervision
+
+For each target product, we select the retained real advertising image with the highest empirical CTR. Qwen3-VL-8B 
+(
+Bai et al. 2025
+)
+ observes this reference advertisement together with the target title and the candidate set of product selling points. It reconstructs a constrained semantic plan consisting of (i) a background-and-layout prompt and (ii) no more than three
+selling points to be rendered as on-image text. The complete reconstruction instruction is given in Listing 
+4
+.
+
+The reconstructed sequence is used as the autoregressive target
+
+ for Planning CCS. The corresponding highest-CTR real advertisement is paired with the reconstructed sequence as the image target for diffusion training.
+
+Dataset Split and Summary Statistics
+
+We split ContextAd by target product: 80% of target products are used
+for training and the remaining 20% for testing. All real advertisements,
+context associations, and derived ranking or planning examples of a target
+SKU follow the target into the same split. The 1K target products used for
+offline image generation and the 1K four-candidate groups used for CTR
+ranking evaluation are sampled from the product-disjoint test split.
+
+Table 
+S1
+ summarizes the aggregate scale reported
+in the main paper. Counts marked with 
+ are lower bounds after
+preprocessing rather than exact release totals.
+
+Statistic
+
+Value
+
+Collection window
+
+14 days
+
+Target products
+
+approximately 60K
+
+Retained real advertising images
+
+K
+
+Target–context associations
+
+M
+
+Aggregate click feedback
+
+M
+
+Maximum context-pool size
+
+128
+
+Average co-impression mass covered
+
+94.56%
+
+Table S1: 
+Aggregate statistics of ContextAd.
+
+Privacy, Authorization, and Intended Release
+
+ContextAd only retains product-level aggregate impression, click, and co-impression counts. User identifiers, query identifiers, device information, location
+information, demographic attributes, and other user-level fields are removed.
+Therefore, the released learning records cannot be used to reconstruct an individual user’s search or click sequence. The data-processing and release plan has undergone the platform’s internal privacy and legal review.
+As illustrated in Figure 
+S1
+, the retained product images, textual attributes, aggregate CTRs, target–context relations, and other available asserts, are authorized for public redistribution upon publication.
+
+Appendix B 
+Additional Implementation and Evaluation Details
+
+Training and Inference Configuration
+
+Table 
+S2
+ consolidates the principal configuration used in all reported experiments. Qwen3-VL-8B is trained for the task-specific Planning and Ranking CCS instances, and Z-Image 
+(
+Cai et al. 2025
+)
+ is used as the diffusion decoder. Low-Rank Adaptation (LoRA) 
+(
+Hu et al. 2022
+)
+ is applied to both backbones with 
+, while CMM and 
+ are fully trained. Unless noted otherwise, all images are resized to 
+, the context size is 
+, the number of target-guided query tokens is 
+, and the number of GRPO rollouts is 
+.
+
+Stage
+
+Trainable components
+
+Steps
+
+Approx. time
+
+Fixed components
+
+Planning/Ranking supervision
+
+CMM and task-specific CCS
+
+15K
+
+12 h
+
+—
+
+ alignment
+
+10K
+
+10 h
+
+Planning CCS
+
+Diffusion training
+
+ and diffusion decoder
+
+12K
+
+24 h
+
+Planning CCS
+
+GRPO
+
+Planning CCS
+
+300
+
+22 h
+
+All other modules
+
+Table S2: 
+Training stages. All stages use AdamW 
+(
+Loshchilov and Hutter 2017
+)
+
+with a learning rate of 
+ and a global batch size of 32.
+Times were measured using four NVIDIA B200 GPUs with 180 GB memory each.
+
+CTR Ranking Metrics
+
+Let
+
+ and
+
+ denote the ground-truth and
+predicted CTR ranking orders, respectively.
+
+Rank-1 accuracy.
+
+Rank-1 accuracy evaluates whether the ad image with the highest empirical
+CTR is placed first:
+
+(17)
+
+For the four-image evaluation in the main paper, random selection gives
+an expected Rank-1 accuracy of 
+.
+
+Kendall’s 
+.
+
+Since tied-CTR images are not placed in the same comparison group,
+the ground-truth ranking contains no ties. Let 
+ and 
+ be the
+numbers of concordant and discordant candidate pairs for example 
+.
+We compute 
+(
+Kendall 1938
+)
+
+(18)
+
+nDCG.
+
+We derive relevance labels from the ground-truth position. A candidate at
+position 
+ receives
+
+. For a predicted ordering,
+
+(19)
+
+and
+
+(20)
+
+where 
+ is obtained from the ground-truth order.
+We use 
+ for the four-image test set
+
+(
+Järvelin and Kekäläinen 2002
+)
+.
+
+Output parsing.
+
+A valid prediction contains every image label exactly once. We first
+normalize common separator variants to 
+>
+, retain the first
+occurrence of each valid candidate label, and remove duplicated or
+out-of-range labels. If a prediction is incomplete, the missing candidate
+labels are appended in their original alphabetical label order. Such examples
+remain in the evaluation rather than being dropped.
+
+Offline Image Metrics
+
+Each evaluated method generates one advertisement for each of the same 1K
+test products. All generated images use the same 
+ resolution.
+
+FID.
+
+Fréchet Inception Distance (FID) compares the generated image distribution
+with a reference set of more than 200K real advertising images. Let
+
+ and
+
+ be the empirical means and
+covariances of their 2048-dimensional InceptionV3 features. We compute
+
+(
+Heusel et al. 2017
+)
+
+(21)
+
+A lower FID indicates that the generated set more closely matches the
+distribution of real e-commerce advertisements.
+
+PickScore.
+
+We use the PickScore-v1 model 
+(
+Kirstain et al. 2023
+)
+. To avoid giving
+any method a method-specific textual advantage, every generated image is
+paired with the identical condition:
+
+A high-quality commercial product advertisement with clear product
+presentation, professional composition, appealing visual design, harmonious
+colors, and strong overall aesthetic quality.
+
+For image 
+, PickScore is the image–text matching logit
+
+, and the reported result is
+
+(22)
+
+CLIP-IQA.
+
+We compute CLIP-IQA 
+(
+Wang et al. 2023
+)
+ from the relative compatibility
+with the positive and negative quality anchors
+
+a high quality photo
+ and 
+a bad quality photo
+. Using the
+same CLIP backbone as the PickScore-v1 evaluator, let 
+ and
+
+ be the two image–text logits. The per-image quality score is
+
+(23)
+
+and the reported CLIP-IQA is 
+. All methods are
+evaluated with the same model, anchors, preprocessing, and image set.
+
+CDLR.
+
+CDLR evaluates whether a generated advertisement highlights advantages that
+distinguish the target product from its historical search context.
+For every target, the judge receives the target textual attributes, the same context textual attributes and images, and two generated ad images. It does not receive method names, model outputs, selected selling-point annotations, or any method-specific side information. The full prompts are provided in Appendix C.5.
+
+Appendix C 
+Complete Input–Output Instructions
+
+CTR Ranking
+
+Context-agnostic Qwen3-VL.
+
+The context-agnostic Qwen3-VL baseline receives the target description and
+candidate advertising images through the template in
+Listing 
+1
+. The number of image placeholders and labels is
+instantiated according to 
+.
+
+Listing 1: 
+Parameterized CTR-ranking instruction without raw context.
+
+⬇
+
+1
+
+<
+candidate_image_1
+>
+
+2
+
+...
+
+3
+
+<
+candidate_image_N
+>
+
+4
+
+5
+
+You
+ 
+are
+ 
+a
+ 
+CTR
+ 
+ranking
+ 
+model
+ 
+for
+ 
+e
+-
+commerce
+ 
+advertisements
+.
+
+6
+
+The
+ 
+N
+ 
+candidate
+ 
+images
+ 
+above
+ 
+are
+ 
+labeled
+ 
+A
+,
+ 
+B
+,
+ 
+...,
+ 
+in
+ 
+their
+ 
+input
+ 
+order
+.
+
+7
+
+8
+
+Target
+ 
+product
+ 
+description
+:
+
+9
+
+{
+target_product_description
+}
+
+10
+
+11
+
+Task
+:
+ 
+Based
+ 
+on
+ 
+the
+ 
+target
+ 
+product
+ 
+description
+ 
+and
+ 
+the
+ 
+candidate
+ 
+advertising
+ 
+images
+,
+ 
+predict
+ 
+their
+ 
+CTR
+ 
+ranking
+ 
+from
+ 
+highest
+ 
+to
+ 
+lowest
+.
+ 
+Output
+ 
+only
+ 
+the
+ 
+ranking
+ 
+in
+ 
+the
+ 
+format
+ 
+A
+>
+B
+>...
+ 
+and
+ 
+do
+ 
+not
+ 
+provide
+ 
+any
+ 
+explanation
+.
+
+Ranking CCS.
+
+Ranking CCS uses exactly the visible instruction in
+Listing 
+1
+. Before tokenization, four
+
+<CTX>
+ placeholders are prepended:
+
+Listing 2: 
+Prefix inserted for Ranking CCS.
+
+⬇
+
+1
+
+<
+CTX
+>
+ 
+<
+CTX
+>
+ 
+<
+CTX
+>
+ 
+<
+CTX
+>
+
+2
+
+{
+the
+ 
+complete
+ 
+instruction
+ 
+in
+ 
+Listing
+ 
+C
+.1}
+
+The placeholders are replaced by the four competitive-context soft tokens
+produced by CMM. No raw context description or context image is appended to
+the visible instruction.
+
+Raw-context Qwen3-VL and closed-source MLLMs.
+
+For raw-context ranking, we use the same task wording and add the
+parameterized block in Listing 
+3
+. Qwen3-VL receives the
+multimodal records of all 128 context products. The closed-source MLLMs
+receive all 128 textual descriptions and context images in descending
+co-impression order up to the model-specific multimodal input limit.
+
+Listing 3: 
+Parameterized CTR-ranking instruction with raw multimodal context.
+
+⬇
+
+1
+
+<
+candidate_image_1
+>
+
+2
+
+...
+
+3
+
+<
+candidate_image_N
+>
+
+4
+
+5
+
+You
+ 
+are
+ 
+a
+ 
+CTR
+ 
+ranking
+ 
+model
+ 
+for
+ 
+e
+-
+commerce
+ 
+advertisements
+.
+
+6
+
+The
+ 
+N
+ 
+candidate
+ 
+images
+ 
+above
+ 
+are
+ 
+labeled
+ 
+A
+,
+ 
+B
+,
+ 
+...,
+ 
+in
+ 
+their
+ 
+input
+ 
+order
+.
+
+7
+
+8
+
+Target
+ 
+product
+ 
+description
+:
+
+9
+
+{
+target_product_description
+}
+
+10
+
+11
+
+Context
+ 
+information
+:
+
+12
+
+Context
+ 
+product
+ 
+1:
+
+13
+
+<
+context_image_1
+>
+
+14
+
+{
+context_product_1_description
+}
+
+15
+
+16
+
+Context
+ 
+product
+ 
+2:
+
+17
+
+<
+context_image_2
+>
+
+18
+
+{
+context_product_2_description
+}
+
+19
+
+20
+
+...
+
+21
+
+22
+
+Context
+ 
+product
+ 
+K
+:
+
+23
+
+<
+context_image_K
+>
+
+24
+
+{
+context_product_K_description
+}
+
+25
+
+26
+
+Task
+:
+ 
+Based
+ 
+on
+ 
+the
+ 
+target
+ 
+product
+ 
+description
+,
+ 
+the
+ 
+candidate
+ 
+advertising
+ 
+images
+,
+ 
+and
+ 
+the
+ 
+context
+ 
+products
+,
+ 
+predict
+ 
+the
+ 
+CTR
+ 
+ranking
+ 
+of
+ 
+the
+ 
+candidate
+ 
+images
+ 
+from
+ 
+highest
+ 
+to
+ 
+lowest
+.
+ 
+Output
+ 
+only
+ 
+the
+ 
+ranking
+ 
+in
+ 
+the
+ 
+format
+ 
+A
+>
+B
+>...
+ 
+and
+ 
+do
+ 
+not
+ 
+provide
+ 
+any
+ 
+explanation
+.
+
+Planning-Supervision Reconstruction
+
+The highest-CTR real advertisement is converted into a semantic planning
+target with the instruction below.
+
+Listing 4: 
+Qwen3-VL instruction for reconstructing planning supervision.
+
+⬇
+
+1
+
+<
+target_product_image
+>
+
+2
+
+3
+
+Product
+ 
+description
+:
+
+4
+
+{
+target_product_description
+}
+
+5
+
+6
+
+Candidate
+ 
+product
+-
+copy
+ 
+set
+:
+
+7
+
+{
+candidate_selling_points
+}
+
+8
+
+9
+
+Task
+:
+ 
+Reconstruct
+ 
+a
+ 
+high
+-
+quality
+ 
+search
+-
+advertising
+ 
+image
+ 
+prompt
+ 
+from
+ 
+the
+ 
+reference
+ 
+advertisement
+,
+ 
+the
+ 
+product
+ 
+title
+,
+ 
+and
+ 
+the
+ 
+candidate
+ 
+product
+-
+copy
+ 
+set
+.
+
+10
+
+11
+
+First
+,
+ 
+select
+ 
+no
+ 
+more
+ 
+than
+ 
+three
+ 
+entries
+ 
+from
+ 
+the
+ 
+candidate
+ 
+product
+-
+copy
+ 
+set
+ 
+that
+ 
+are
+ 
+suitable
+ 
+for
+ 
+display
+ 
+in
+ 
+the
+ 
+advertisement
+.
+
+12
+
+Then
+ 
+describe
+ 
+the
+ 
+background
+ 
+while
+ 
+strictly
+ 
+preserving
+ 
+the
+ 
+target
+ 
+product
+’
+s
+ 
+appearance
+,
+ 
+structure
+,
+ 
+color
+,
+ 
+and
+ 
+recognizable
+ 
+brand
+ 
+features
+.
+
+13
+
+The
+ 
+background
+ 
+description
+ 
+must
+ 
+specify
+ 
+the
+ 
+composition
+,
+ 
+scene
+ 
+elements
+,
+ 
+lighting
+,
+ 
+texture
+,
+ 
+atmosphere
+,
+ 
+and
+ 
+on
+-
+image
+ 
+copy
+.
+
+14
+
+The
+ 
+resulting
+ 
+advertisement
+ 
+should
+ 
+emphasize
+ 
+the
+ 
+target
+ 
+product
+,
+ 
+fit
+ 
+an
+ 
+e
+-
+commerce
+ 
+search
+ 
+advertising
+ 
+scenario
+,
+ 
+and
+ 
+have
+ 
+strong
+ 
+visual
+ 
+appeal
+.
+
+15
+
+16
+
+Output
+ 
+exactly
+ 
+the
+ 
+following
+ 
+format
+ 
+and
+ 
+no
+ 
+other
+ 
+text
+:
+
+17
+
+<
+prompt
+>
+In
+ 
+this
+ 
+{
+composition
+}
+ 
+image
+,
+ 
+{
+product_name
+}
+ 
+is
+ 
+placed
+ 
+in
+ 
+{
+complete_background_description
+}.
+ 
+The
+ 
+title
+ 
+text
+ 
+is
+:
+ 
+{
+selected_product_copy
+}.</
+prompt
+>
+
+Planning CCS
+
+Planning CCS receives the transparent target-product image, title, candidate
+selling points, and the four CMM soft tokens. Its visible task instruction is
+given in Listing 
+5
+; the soft-token prefix is inserted in
+the same way as for Ranking CCS.
+
+Listing 5: 
+Parameterized instruction for Planning CCS.
+
+⬇
+
+1
+
+<
+CTX
+>
+ 
+<
+CTX
+>
+ 
+<
+CTX
+>
+ 
+<
+CTX
+>
+
+2
+
+<
+target_product_image
+>
+
+3
+
+4
+
+Product
+ 
+description
+:
+
+5
+
+{
+target_product_description
+}
+
+6
+
+7
+
+Candidate
+ 
+product
+-
+copy
+ 
+set
+:
+
+8
+
+{
+candidate_selling_points
+}
+
+9
+
+10
+
+Task
+:
+ 
+Generate
+ 
+a
+ 
+high
+-
+quality
+ 
+search
+-
+advertising
+ 
+image
+ 
+prompt
+ 
+for
+ 
+the
+ 
+target
+ 
+product
+ 
+under
+ 
+its
+ 
+competitive
+ 
+context
+.
+
+11
+
+12
+
+First
+,
+ 
+select
+ 
+no
+ 
+more
+ 
+than
+ 
+three
+ 
+entries
+ 
+from
+ 
+the
+ 
+candidate
+ 
+product
+-
+copy
+ 
+set
+ 
+that
+ 
+provide
+ 
+the
+ 
+clearest
+ 
+advantages
+ 
+for
+ 
+the
+ 
+target
+ 
+product
+ 
+in
+ 
+the
+ 
+current
+ 
+context
+.
+
+13
+
+Then
+ 
+describe
+ 
+a
+ 
+background
+ 
+that
+ 
+strictly
+ 
+preserves
+ 
+the
+ 
+target
+ 
+product
+’
+s
+ 
+appearance
+,
+ 
+structure
+,
+ 
+color
+,
+ 
+and
+ 
+recognizable
+ 
+brand
+ 
+features
+.
+
+14
+
+Specify
+ 
+the
+ 
+composition
+,
+ 
+scene
+ 
+elements
+,
+ 
+lighting
+,
+ 
+texture
+,
+ 
+atmosphere
+,
+ 
+and
+ 
+on
+-
+image
+ 
+copy
+.
+
+15
+
+16
+
+Output
+ 
+exactly
+ 
+the
+ 
+following
+ 
+format
+ 
+and
+ 
+no
+ 
+other
+ 
+text
+:
+
+17
+
+<
+prompt
+>
+In
+ 
+this
+ 
+{
+composition
+}
+ 
+image
+,
+ 
+{
+product_name
+}
+ 
+is
+ 
+placed
+ 
+in
+ 
+{
+complete_background_description
+}.
+ 
+The
+ 
+title
+ 
+text
+ 
+is
+:
+ 
+{
+selected_product_copy
+}.</
+prompt
+>
+
+Raw-Context Image-Generation Baselines
+
+Seedream, Gemini-3-Pro-Image, and GPT-Image receive the target image, product
+information, and raw context through the common instruction in
+Listing 
+6
+. All textual context records are included.
+Context images are supplied in descending co-impression order up to each
+API’s multimodal input limit. The prompt does not expose outputs from CMM,
+Planning CCS, or Ranking CCS.
+
+Listing 6: 
+Common raw-context instruction for general-purpose image-generation baselines.
+
+⬇
+
+1
+
+<
+target_product_image
+>
+
+2
+
+3
+
+Target
+ 
+product
+ 
+description
+:
+
+4
+
+{
+target_product_description
+}
+
+5
+
+6
+
+Candidate
+ 
+product
+-
+copy
+ 
+set
+:
+
+7
+
+{
+candidate_selling_points
+}
+
+8
+
+9
+
+Historical
+ 
+search
+ 
+context
+:
+
+10
+
+Context
+ 
+product
+ 
+1:
+
+11
+
+<
+context_image_1
+>
+
+12
+
+{
+context_product_1_description
+}
+
+13
+
+14
+
+...
+
+15
+
+16
+
+Context
+ 
+product
+ 
+K
+:
+
+17
+
+<
+context_image_K
+>
+
+18
+
+{
+context_product_K_description
+}
+
+19
+
+20
+
+Task
+:
+ 
+Generate
+ 
+a
+ 
+square
+,
+ 
+high
+-
+quality
+ 
+e
+-
+commerce
+ 
+search
+
+21
+
+advertisement
+ 
+for
+ 
+the
+ 
+target
+ 
+product
+.
+
+22
+
+23
+
+First
+ 
+compare
+ 
+the
+ 
+target
+ 
+product
+ 
+with
+ 
+the
+ 
+context
+ 
+products
+ 
+and
+ 
+select
+ 
+no
+ 
+more
+ 
+than
+ 
+three
+ 
+entries
+ 
+from
+ 
+the
+ 
+candidate
+ 
+product
+-
+copy
+ 
+set
+ 
+that
+ 
+best
+ 
+distinguish
+ 
+the
+ 
+target
+.
+
+24
+
+Then
+ 
+generate
+ 
+an
+ 
+advertisement
+ 
+that
+ 
+emphasizes
+ 
+those
+ 
+advantages
+.
+ 
+Strictly
+ 
+preserve
+ 
+the
+ 
+target
+ 
+product
+’
+s
+ 
+appearance
+,
+ 
+structure
+,
+ 
+color
+,
+ 
+and
+ 
+recognizable
+ 
+brand
+ 
+features
+.
+ 
+Use
+ 
+a
+ 
+professional
+ 
+composition
+,
+ 
+appropriate
+ 
+scene
+ 
+elements
+,
+ 
+coherent
+ 
+lighting
+,
+ 
+realistic
+ 
+texture
+,
+ 
+and
+ 
+visually
+ 
+appealing
+ 
+colors
+.
+ 
+Render
+ 
+the
+ 
+selected
+ 
+product
+ 
+copy
+ 
+clearly
+ 
+and
+ 
+legibly
+.
+
+25
+
+Do
+ 
+not
+ 
+add
+ 
+unsupported
+ 
+product
+ 
+claims
+.
+
+26
+
+27
+
+Return
+ 
+only
+ 
+the
+ 
+generated
+ 
+image
+.
+
+CDLR Judge
+
+For each pairwise comparison, we uniformly sample one of five semantically equivalent and information-symmetric evaluation prompts. The five prompts share the same inputs, decision criterion, and output space. The candidate order is randomized, and the judge is not told which method generated either image.
+
+Listing 7: 
+Prompt 1 for pairwise CDLR evaluation.
+
+⬇
+
+1
+
+System
+:
+
+2
+
+You
+ 
+are
+ 
+an
+ 
+expert
+ 
+evaluator
+ 
+of
+ 
+e
+-
+commerce
+ 
+search
+ 
+advertisements
+.
+
+3
+
+Your
+ 
+task
+ 
+is
+ 
+to
+ 
+compare
+ 
+two
+ 
+advertisements
+ 
+for
+ 
+the
+ 
+same
+ 
+target
+ 
+product
+ 
+under
+ 
+the
+ 
+same
+ 
+historical
+ 
+competitive
+ 
+context
+.
+
+4
+
+5
+
+Judge
+ 
+only
+ 
+which
+ 
+advertisement
+ 
+more
+ 
+clearly
+ 
+highlights
+ 
+valid
+ 
+advantages
+ 
+that
+ 
+distinguish
+ 
+the
+ 
+target
+ 
+product
+ 
+from
+ 
+the
+ 
+context
+ 
+products
+.
+ 
+Do
+ 
+not
+ 
+favor
+ 
+an
+ 
+image
+ 
+because
+ 
+of
+ 
+its
+ 
+candidate
+ 
+label
+,
+ 
+layout
+ 
+position
+,
+ 
+amount
+ 
+of
+ 
+text
+,
+ 
+or
+ 
+visual
+ 
+complexity
+.
+ 
+Generic
+ 
+claims
+ 
+shared
+ 
+by
+ 
+many
+ 
+context
+ 
+products
+ 
+are
+ 
+less
+ 
+distinctive
+ 
+than
+ 
+valid
+ 
+target
+ 
+attributes
+ 
+that
+ 
+are
+ 
+uncommon
+ 
+in
+ 
+the
+ 
+context
+.
+ 
+Visual
+ 
+quality
+ 
+may
+ 
+be
+ 
+considered
+ 
+only
+ 
+when
+ 
+it
+ 
+helps
+ 
+communicate
+ 
+a
+ 
+distinctive
+ 
+and
+ 
+product
+-
+consistent
+ 
+advantage
+.
+
+6
+
+7
+
+User
+:
+
+8
+
+Target
+ 
+product
+:
+
+9
+
+<
+target_product_image
+>
+
+10
+
+{
+target_product_description
+}
+
+11
+
+12
+
+Candidate
+ 
+product
+-
+copy
+ 
+set
+:
+
+13
+
+{
+candidate_selling_points
+}
+
+14
+
+15
+
+Historical
+ 
+competitive
+ 
+context
+:
+
+16
+
+Context
+ 
+product
+ 
+1:
+
+17
+
+<
+context_image_1
+>
+
+18
+
+{
+context_product_1_description
+}
+
+19
+
+20
+
+Context
+ 
+product
+ 
+2:
+
+21
+
+<
+context_image_2
+>
+
+22
+
+{
+context_product_2_description
+}
+
+23
+
+24
+
+...
+
+25
+
+26
+
+Context
+ 
+product
+ 
+K
+:
+
+27
+
+<
+context_image_K
+>
+
+28
+
+{
+context_product_K_description
+}
+
+29
+
+30
+
+Candidate
+ 
+advertisement
+ 
+A
+:
+
+31
+
+<
+candidate_advertisement_A
+>
+
+32
+
+33
+
+Candidate
+ 
+advertisement
+ 
+B
+:
+
+34
+
+<
+candidate_advertisement_B
+>
+
+35
+
+36
+
+Which
+ 
+candidate
+ 
+better
+ 
+highlights
+ 
+the
+ 
+target
+ 
+product
+’
+s
+ 
+valid
+ 
+and
+ 
+distinctive
+ 
+advantages
+ 
+under
+ 
+the
+ 
+given
+ 
+context
+?
+
+37
+
+38
+
+Output
+ 
+exactly
+ 
+one
+ 
+label
+:
+
+39
+
+A
+
+40
+
+B
+
+41
+
+TIE
+
+42
+
+43
+
+Return
+ 
+TIE
+ 
+when
+ 
+neither
+ 
+candidate
+ 
+has
+ 
+a
+ 
+meaningful
+ 
+advantage
+ 
+or
+ 
+when
+ 
+their
+ 
+context
+-
+aware
+ 
+distinctiveness
+ 
+is
+ 
+comparable
+.
+ 
+Do
+ 
+not
+ 
+provide
+ 
+an
+ 
+explanation
+.
+
+Listing 8: 
+Prompt 2 for pairwise CDLR evaluation.
+
+⬇
+
+1
+
+System
+:
+
+2
+
+Act
+ 
+as
+ 
+a
+ 
+professional
+ 
+evaluator
+ 
+of
+ 
+advertising
+ 
+creatives
+ 
+in
+ 
+e
+-
+commerce
+ 
+search
+.
+ 
+You
+ 
+will
+ 
+be
+ 
+given
+ 
+two
+ 
+advertisements
+ 
+for
+ 
+the
+ 
+same
+ 
+target
+ 
+product
+ 
+and
+ 
+an
+ 
+identical
+ 
+historical
+ 
+competitive
+ 
+context
+.
+
+3
+
+4
+
+Compare
+ 
+the
+ 
+advertisements
+ 
+solely
+ 
+by
+ 
+their
+ 
+context
+-
+aware
+ 
+distinctiveness
+.
+ 
+The
+ 
+better
+ 
+advertisement
+ 
+should
+ 
+communicate
+ 
+one
+ 
+or
+ 
+more
+ 
+truthful
+ 
+advantages
+ 
+of
+ 
+the
+ 
+target
+ 
+product
+ 
+that
+ 
+are
+ 
+not
+ 
+commonly
+ 
+shared
+ 
+by
+ 
+the
+ 
+context
+ 
+products
+.
+ 
+Claims
+ 
+must
+ 
+be
+ 
+supported
+ 
+by
+ 
+the
+ 
+target
+ 
+product
+ 
+information
+ 
+or
+ 
+the
+ 
+provided
+ 
+candidate
+ 
+selling
+ 
+points
+.
+ 
+Do
+ 
+not
+ 
+infer
+ 
+unsupported
+ 
+product
+ 
+capabilities
+.
+
+5
+
+6
+
+Ignore
+ 
+candidate
+ 
+names
+,
+ 
+presentation
+ 
+order
+,
+ 
+layout
+ 
+position
+,
+ 
+text
+ 
+quantity
+,
+ 
+and
+ 
+decorative
+ 
+complexity
+.
+ 
+Do
+ 
+not
+ 
+reward
+ 
+generic
+ 
+benefits
+ 
+merely
+ 
+because
+ 
+they
+ 
+are
+ 
+visually
+ 
+prominent
+.
+ 
+Image
+ 
+aesthetics
+ 
+are
+ 
+relevant
+ 
+only
+ 
+when
+ 
+they
+ 
+make
+ 
+a
+ 
+valid
+ 
+and
+ 
+distinctive
+ 
+target
+-
+product
+ 
+advantage
+ 
+easier
+ 
+to
+ 
+understand
+.
+
+7
+
+8
+
+User
+:
+
+9
+
+Target
+ 
+product
+:
+
+10
+
+<
+target_product_image
+>
+
+11
+
+{
+target_product_description
+}
+
+12
+
+13
+
+Candidate
+ 
+product
+-
+copy
+ 
+set
+:
+
+14
+
+{
+candidate_selling_points
+}
+
+15
+
+16
+
+Historical
+ 
+competitive
+ 
+context
+:
+
+17
+
+Context
+ 
+product
+ 
+1:
+
+18
+
+<
+context_image_1
+>
+
+19
+
+{
+context_product_1_description
+}
+
+20
+
+21
+
+Context
+ 
+product
+ 
+2:
+
+22
+
+<
+context_image_2
+>
+
+23
+
+{
+context_product_2_description
+}
+
+24
+
+25
+
+...
+
+26
+
+27
+
+Context
+ 
+product
+ 
+K
+:
+
+28
+
+<
+context_image_K
+>
+
+29
+
+{
+context_product_K_description
+}
+
+30
+
+31
+
+Candidate
+ 
+advertisement
+ 
+A
+:
+
+32
+
+<
+candidate_advertisement_A
+>
+
+33
+
+34
+
+Candidate
+ 
+advertisement
+ 
+B
+:
+
+35
+
+<
+candidate_advertisement_B
+>
+
+36
+
+37
+
+Select
+ 
+the
+ 
+advertisement
+ 
+that
+ 
+more
+ 
+effectively
+ 
+communicates
+ 
+valid
+ 
+target
+-
+product
+ 
+advantages
+ 
+that
+ 
+differentiate
+ 
+it
+ 
+from
+ 
+the
+ 
+historical
+ 
+competitive
+ 
+context
+.
+
+38
+
+39
+
+Output
+ 
+exactly
+ 
+one
+ 
+label
+:
+
+40
+
+A
+
+41
+
+B
+
+42
+
+TIE
+
+43
+
+44
+
+Return
+ 
+TIE
+ 
+if
+ 
+both
+ 
+advertisements
+ 
+are
+ 
+similarly
+ 
+distinctive
+,
+ 
+if
+ 
+neither
+ 
+communicates
+ 
+a
+ 
+meaningful
+ 
+contextual
+ 
+advantage
+,
+ 
+or
+ 
+if
+ 
+the
+ 
+available
+ 
+evidence
+ 
+does
+ 
+not
+ 
+support
+ 
+a
+ 
+preference
+.
+ 
+Do
+ 
+not
+ 
+output
+ 
+any
+ 
+other
+ 
+text
+.
+
+Listing 9: 
+Prompt 3 for pairwise CDLR evaluation.
+
+⬇
+
+1
+
+System
+:
+
+2
+
+You
+ 
+are
+ 
+evaluating
+ 
+the
+ 
+competitive
+ 
+distinctiveness
+ 
+of
+ 
+two
+ 
+e
+-
+commerce
+ 
+search
+ 
+advertisements
+.
+ 
+Both
+ 
+advertisements
+ 
+promote
+ 
+the
+ 
+same
+ 
+target
+ 
+product
+ 
+and
+ 
+must
+ 
+be
+ 
+judged
+ 
+against
+ 
+the
+ 
+same
+ 
+set
+ 
+of
+ 
+historically
+ 
+co
+-
+displayed
+ 
+products
+.
+
+3
+
+4
+
+Determine
+ 
+which
+ 
+advertisement
+ 
+makes
+ 
+the
+ 
+target
+ 
+product
+ 
+stand
+ 
+out
+ 
+through
+ 
+accurate
+ 
+and
+ 
+context
+-
+relevant
+ 
+differentiation
+.
+ 
+First
+ 
+consider
+ 
+whether
+ 
+the
+ 
+highlighted
+ 
+attribute
+ 
+is
+ 
+valid
+ 
+for
+ 
+the
+ 
+target
+ 
+product
+.
+ 
+Then
+ 
+consider
+ 
+whether
+ 
+that
+ 
+attribute
+ 
+meaningfully
+ 
+separates
+ 
+the
+ 
+target
+ 
+from
+ 
+the
+ 
+context
+ 
+products
+.
+ 
+Attributes
+ 
+that
+ 
+are
+ 
+common
+ 
+across
+ 
+the
+ 
+context
+ 
+should
+ 
+receive
+ 
+less
+ 
+credit
+ 
+than
+ 
+attributes
+ 
+that
+ 
+are
+ 
+rare
+,
+ 
+stronger
+,
+ 
+or
+ 
+uniquely
+ 
+relevant
+.
+
+5
+
+6
+
+Base
+ 
+the
+ 
+decision
+ 
+on
+ 
+the
+ 
+advertisement
+ 
+content
+ 
+and
+ 
+the
+ 
+supplied
+ 
+product
+ 
+information
+.
+ 
+Do
+ 
+not
+ 
+use
+ 
+candidate
+ 
+labels
+,
+ 
+left
+-
+right
+ 
+order
+,
+ 
+visual
+ 
+position
+,
+ 
+text
+ 
+length
+,
+ 
+or
+ 
+design
+ 
+complexity
+ 
+as
+ 
+evidence
+.
+ 
+Do
+ 
+not
+ 
+favor
+ 
+an
+ 
+advertisement
+ 
+merely
+ 
+because
+ 
+it
+ 
+is
+ 
+more
+ 
+colorful
+ 
+or
+ 
+polished
+.
+ 
+Visual
+ 
+execution
+ 
+should
+ 
+affect
+ 
+the
+ 
+decision
+ 
+only
+ 
+when
+ 
+it
+ 
+improves
+ 
+the
+ 
+communication
+ 
+of
+ 
+a
+ 
+valid
+ 
+distinctive
+ 
+advantage
+.
+
+7
+
+8
+
+User
+:
+
+9
+
+Target
+ 
+product
+:
+
+10
+
+<
+target_product_image
+>
+
+11
+
+{
+target_product_description
+}
+
+12
+
+13
+
+Candidate
+ 
+product
+-
+copy
+ 
+set
+:
+
+14
+
+{
+candidate_selling_points
+}
+
+15
+
+16
+
+Historical
+ 
+competitive
+ 
+context
+:
+
+17
+
+Context
+ 
+product
+ 
+1:
+
+18
+
+<
+context_image_1
+>
+
+19
+
+{
+context_product_1_description
+}
+
+20
+
+21
+
+Context
+ 
+product
+ 
+2:
+
+22
+
+<
+context_image_2
+>
+
+23
+
+{
+context_product_2_description
+}
+
+24
+
+25
+
+...
+
+26
+
+27
+
+Context
+ 
+product
+ 
+K
+:
+
+28
+
+<
+context_image_K
+>
+
+29
+
+{
+context_product_K_description
+}
+
+30
+
+31
+
+Candidate
+ 
+advertisement
+ 
+A
+:
+
+32
+
+<
+candidate_advertisement_A
+>
+
+33
+
+34
+
+Candidate
+ 
+advertisement
+ 
+B
+:
+
+35
+
+<
+candidate_advertisement_B
+>
+
+36
+
+37
+
+Which
+ 
+advertisement
+ 
+provides
+ 
+stronger
+ 
+valid
+ 
+differentiation
+ 
+for
+ 
+the
+ 
+target
+ 
+product
+ 
+relative
+ 
+to
+ 
+the
+ 
+context
+ 
+products
+?
+
+38
+
+39
+
+Respond
+ 
+with
+ 
+exactly
+ 
+one
+ 
+of
+:
+
+40
+
+A
+
+41
+
+B
+
+42
+
+TIE
+
+43
+
+44
+
+Use
+ 
+TIE
+ 
+when
+ 
+the
+ 
+two
+ 
+advertisements
+ 
+have
+ 
+comparable
+ 
+context
+-
+aware
+ 
+distinctiveness
+ 
+or
+ 
+when
+ 
+neither
+ 
+provides
+ 
+sufficient
+ 
+valid
+ 
+differentiation
+.
+ 
+Provide
+ 
+no
+ 
+explanation
+.
+
+Listing 10: 
+Prompt 4 for pairwise CDLR evaluation.
+
+⬇
+
+1
+
+System
+:
+
+2
+
+Serve
+ 
+as
+ 
+an
+ 
+impartial
+ 
+judge
+ 
+for
+ 
+a
+ 
+pairwise
+ 
+comparison
+ 
+of
+ 
+e
+-
+commerce
+ 
+advertisements
+.
+ 
+The
+ 
+target
+ 
+product
+ 
+and
+ 
+historical
+ 
+competitive
+ 
+environment
+ 
+are
+ 
+fixed
+;
+ 
+only
+ 
+the
+ 
+two
+ 
+candidate
+ 
+advertisements
+ 
+differ
+.
+
+3
+
+4
+
+Evaluate
+ 
+how
+ 
+well
+ 
+each
+ 
+candidate
+ 
+identifies
+ 
+and
+ 
+communicates
+ 
+a
+ 
+defensible
+ 
+reason
+ 
+to
+ 
+choose
+ 
+the
+ 
+target
+ 
+product
+ 
+over
+ 
+the
+ 
+context
+ 
+products
+.
+ 
+A
+ 
+strong
+ 
+candidate
+ 
+should
+ 
+emphasize
+ 
+an
+ 
+authentic
+ 
+target
+-
+product
+ 
+attribute
+ 
+and
+ 
+make
+ 
+clear
+ 
+why
+ 
+it
+ 
+is
+ 
+comparatively
+ 
+distinctive
+ 
+in
+ 
+this
+ 
+context
+.
+ 
+Broad
+ 
+promotional
+ 
+language
+,
+ 
+category
+-
+level
+ 
+benefits
+,
+ 
+and
+ 
+attributes
+ 
+widely
+ 
+shared
+ 
+by
+ 
+competing
+ 
+products
+ 
+should
+ 
+not
+ 
+be
+ 
+treated
+ 
+as
+ 
+strong
+ 
+differentiation
+.
+
+5
+
+6
+
+Apply
+ 
+the
+ 
+same
+ 
+standard
+ 
+to
+ 
+both
+ 
+candidates
+.
+ 
+Disregard
+ 
+the
+ 
+labels
+ 
+A
+ 
+and
+ 
+B
+,
+ 
+their
+ 
+display
+ 
+order
+,
+ 
+their
+ 
+position
+ 
+in
+ 
+the
+ 
+input
+,
+ 
+the
+ 
+number
+ 
+of
+ 
+words
+ 
+they
+ 
+contain
+,
+ 
+and
+ 
+their
+ 
+overall
+ 
+visual
+ 
+complexity
+.
+ 
+Aesthetic
+ 
+quality
+ 
+alone
+ 
+is
+ 
+not
+ 
+a
+ 
+deciding
+ 
+factor
+,
+ 
+although
+ 
+clear
+ 
+visual
+ 
+communication
+ 
+of
+ 
+a
+ 
+distinctive
+ 
+product
+ 
+advantage
+ 
+may
+ 
+be
+ 
+considered
+.
+
+7
+
+8
+
+User
+:
+
+9
+
+Target
+ 
+product
+:
+
+10
+
+<
+target_product_image
+>
+
+11
+
+{
+target_product_description
+}
+
+12
+
+13
+
+Candidate
+ 
+product
+-
+copy
+ 
+set
+:
+
+14
+
+{
+candidate_selling_points
+}
+
+15
+
+16
+
+Historical
+ 
+competitive
+ 
+context
+:
+
+17
+
+Context
+ 
+product
+ 
+1:
+
+18
+
+<
+context_image_1
+>
+
+19
+
+{
+context_product_1_description
+}
+
+20
+
+21
+
+Context
+ 
+product
+ 
+2:
+
+22
+
+<
+context_image_2
+>
+
+23
+
+{
+context_product_2_description
+}
+
+24
+
+25
+
+...
+
+26
+
+27
+
+Context
+ 
+product
+ 
+K
+:
+
+28
+
+<
+context_image_K
+>
+
+29
+
+{
+context_product_K_description
+}
+
+30
+
+31
+
+Candidate
+ 
+advertisement
+ 
+A
+:
+
+32
+
+<
+candidate_advertisement_A
+>
+
+33
+
+34
+
+Candidate
+ 
+advertisement
+ 
+B
+:
+
+35
+
+<
+candidate_advertisement_B
+>
+
+36
+
+37
+
+Judge
+ 
+which
+ 
+candidate
+ 
+gives
+ 
+the
+ 
+target
+ 
+product
+ 
+a
+ 
+more
+ 
+valid
+ 
+and
+ 
+distinctive
+ 
+competitive
+ 
+position
+ 
+in
+ 
+the
+ 
+provided
+ 
+context
+.
+
+38
+
+39
+
+Your
+ 
+entire
+ 
+response
+ 
+must
+ 
+be
+ 
+exactly
+ 
+one
+ 
+label
+:
+
+40
+
+A
+
+41
+
+B
+
+42
+
+TIE
+
+43
+
+44
+
+Choose
+ 
+TIE
+ 
+if
+ 
+the
+ 
+evidence
+ 
+does
+ 
+not
+ 
+justify
+ 
+selecting
+ 
+either
+ 
+candidate
+ 
+or
+ 
+if
+ 
+their
+ 
+differentiation
+ 
+strength
+ 
+is
+ 
+approximately
+ 
+equal
+.
+ 
+Do
+ 
+not
+ 
+include
+ 
+reasoning
+,
+ 
+punctuation
+,
+ 
+or
+ 
+additional
+ 
+words
+.
+
+Listing 11: 
+Prompt 5 for pairwise CDLR evaluation.
+
+⬇
+
+1
+
+System
+:
+
+2
+
+You
+ 
+are
+ 
+a
+ 
+specialist
+ 
+in
+ 
+context
+-
+aware
+ 
+evaluation
+ 
+of
+ 
+e
+-
+commerce
+ 
+search
+ 
+advertisements
+.
+ 
+Compare
+ 
+two
+ 
+candidate
+ 
+advertisements
+ 
+created
+ 
+for
+ 
+the
+ 
+same
+ 
+product
+ 
+under
+ 
+the
+ 
+same
+ 
+historical
+ 
+competitive
+ 
+context
+.
+
+3
+
+4
+
+The
+ 
+evaluation
+ 
+criterion
+ 
+is
+ 
+the
+ 
+clarity
+ 
+and
+ 
+strength
+ 
+of
+ 
+valid
+ 
+competitive
+ 
+differentiation
+.
+ 
+Prefer
+ 
+the
+ 
+candidate
+ 
+that
+ 
+more
+ 
+clearly
+ 
+presents
+ 
+target
+-
+product
+ 
+attributes
+ 
+that
+ 
+are
+ 
+both
+ 
+factually
+ 
+supported
+ 
+and
+ 
+comparatively
+ 
+uncommon
+ 
+among
+ 
+the
+ 
+context
+ 
+products
+.
+ 
+An
+ 
+attribute
+ 
+should
+ 
+not
+ 
+receive
+ 
+substantial
+ 
+credit
+ 
+if
+ 
+it
+ 
+is
+ 
+generic
+,
+ 
+irrelevant
+ 
+to
+ 
+the
+ 
+target
+ 
+product
+,
+ 
+unsupported
+ 
+by
+ 
+the
+ 
+provided
+ 
+information
+,
+ 
+or
+ 
+similarly
+ 
+emphasized
+ 
+by
+ 
+many
+ 
+context
+ 
+products
+.
+
+5
+
+6
+
+Remain
+ 
+neutral
+ 
+to
+ 
+superficial
+ 
+or
+ 
+procedural
+ 
+cues
+.
+ 
+Candidate
+ 
+identifiers
+,
+ 
+input
+ 
+ordering
+,
+ 
+screen
+ 
+position
+,
+ 
+copy
+ 
+length
+,
+ 
+typography
+,
+ 
+visual
+ 
+density
+,
+ 
+and
+ 
+decorative
+ 
+richness
+ 
+must
+ 
+not
+ 
+influence
+ 
+the
+ 
+result
+.
+ 
+Consider
+ 
+visual
+ 
+quality
+ 
+only
+ 
+to
+ 
+the
+ 
+extent
+ 
+that
+ 
+it
+ 
+enables
+ 
+users
+ 
+to
+ 
+recognize
+ 
+a
+ 
+valid
+ 
+context
+-
+specific
+ 
+advantage
+.
+
+7
+
+8
+
+User
+:
+
+9
+
+Target
+ 
+product
+:
+
+10
+
+<
+target_product_image
+>
+
+11
+
+{
+target_product_description
+}
+
+12
+
+13
+
+Candidate
+ 
+product
+-
+copy
+ 
+set
+:
+
+14
+
+{
+candidate_selling_points
+}
+
+15
+
+16
+
+Historical
+ 
+competitive
+ 
+context
+:
+
+17
+
+Context
+ 
+product
+ 
+1:
+
+18
+
+<
+context_image_1
+>
+
+19
+
+{
+context_product_1_description
+}
+
+20
+
+21
+
+Context
+ 
+product
+ 
+2:
+
+22
+
+<
+context_image_2
+>
+
+23
+
+{
+context_product_2_description
+}
+
+24
+
+25
+
+...
+
+26
+
+27
+
+Context
+ 
+product
+ 
+K
+:
+
+28
+
+<
+context_image_K
+>
+
+29
+
+{
+context_product_K_description
+}
+
+30
+
+31
+
+Candidate
+ 
+advertisement
+ 
+A
+:
+
+32
+
+<
+candidate_advertisement_A
+>
+
+33
+
+34
+
+Candidate
+ 
+advertisement
+ 
+B
+:
+
+35
+
+<
+candidate_advertisement_B
+>
+
+36
+
+37
+
+Based
+ 
+on
+ 
+the
+ 
+complete
+ 
+evidence
+,
+ 
+which
+ 
+candidate
+ 
+more
+ 
+clearly
+ 
+differentiates
+ 
+the
+ 
+target
+ 
+product
+ 
+from
+ 
+its
+ 
+historical
+ 
+competitors
+ 
+using
+ 
+valid
+ 
+product
+ 
+advantages
+?
+
+38
+
+39
+
+Return
+ 
+exactly
+ 
+one
+ 
+label
+ 
+and
+ 
+nothing
+ 
+else
+:
+
+40
+
+A
+
+41
+
+B
+
+42
+
+TIE
+
+43
+
+44
+
+Return
+ 
+TIE
+ 
+when
+ 
+neither
+ 
+candidate
+ 
+establishes
+ 
+a
+ 
+meaningful
+ 
+valid
+ 
+advantage
+,
+ 
+when
+ 
+both
+ 
+establish
+ 
+advantages
+ 
+of
+ 
+similar
+ 
+strength
+,
+ 
+or
+ 
+when
+ 
+the
+ 
+comparison
+ 
+is
+ 
+inconclusive
+.
+
+Appendix D 
+Additional High-Quality Generations
+
+Figure 
+S2
+ presents additional advertisements generated by our method across diverse product categories. The examples exhibit clear product presentation, coherent composition and lighting, realistic textures, and polished advertising layouts, demonstrating the method’s ability to generate high-quality e-commerce advertising images.
+
+Appendix E 
+Limitations
+
+The competitive context is constructed from product-level historical co-impressions. This design makes a single generated advertisement reusable across search traffic, but it cannot capture the intent of a specific query or session, and may respond slowly to rapid changes in inventory and competition. Latency-efficient conditioning on queries or query clusters, together with periodic context refresh, is a promising direction for finer-grained adaptation.
+
+Appendix F 
+Social Impact
+
+Automated advertising-image generation can reduce manual design effort and support scalable creation of product-faithful, visually appealing advertising assets. By considering the competitive environment, the proposed method may also help advertisements communicate product advantages that are more relevant to the products displayed alongside them. The released data retain only product-level aggregate impression, click, and co-impression counts. User and query identifiers, device and location information, demographic attributes, and other user-level fields are removed, and the release has undergone internal privacy and legal review. Downstream use should preserve this aggregation boundary and follow the authorized release terms rather than attempting to link the records to user-level information.
+
+Figure S2: 
+Additional advertisements generated by our method across diverse
+product categories. The examples demonstrate consistently high visual quality
+with clear product presentation and polished advertising layouts.
+

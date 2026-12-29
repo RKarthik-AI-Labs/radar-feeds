@@ -1,6 +1,6 @@
 # News candidates — 2026-12-29 (IST)
 
-Generated 2026-12-29 07:44 UTC. Showing 240 items first seen in the last 18 h or published in the last 30 h; 68 older items from the 3-day window are only in news.json.
+Generated 2026-12-29 08:23 UTC. Showing 242 items first seen in the last 18 h or published in the last 30 h; 68 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -19,7 +19,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-28 16:59 UTC] Beyond The Schema: Why Flawless Infrastructure Won't Save Bad AEO Strategy — MediaPost — https://www.mediapost.com/publications/article/420367/beyond-the-schema-why-flawless-infrastructure-won.html · Crawl
 - [2026-12-28 04:30 UTC] Don’t Block AI Crawlers: Firewall Protection Against Rotating — igor´sLAB — (Google News link; search the headline) · (already listed on an earlier day) · Crawl · +2 other hits
 
-### Ads (17)
+### Ads (16)
 - [2026-12-29 07:06 UTC] Non-branded keywords — PPC Land — https://ppc.land/non-branded-keywords/ · Ads
 - [2026-12-29 07:01 UTC] Backlist — PPC Land — https://ppc.land/backlist/ · Ads
 - [2026-12-29 05:30 UTC] AI in advertising is poised for proof of ROI–or bust–in 2027 — eMarketer — (Google News link; search the headline) · Ads
@@ -35,10 +35,10 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-28 20:11 UTC] Administrative guidance — PPC Land — https://ppc.land/administrative-guidance/ · Ads
 - [2026-12-28 20:05 UTC] Advertising self-regulation — PPC Land — https://ppc.land/advertising-self-regulation/ · Ads
 - [2026-12-28 20:03 UTC] Effective speed — PPC Land — https://ppc.land/effective-speed/ · Ads
-- [2026-12-28 19:39 UTC] Walmart calls it Sloth Week. Advertisers call it Q5 — PPC Land — https://ppc.land/walmart-calls-it-sloth-week-advertisers-call-it-q5/ · Brand/product recommendation, Ads
 - [2026-12-28 02:53 UTC] 易点天下 X ChatGPT Ads CES闭门会|邀您探讨如何构建 AI 时代的全球品牌能见度 — 网易 — https://www.163.com/tech/article/LF8A35AC00099BK0.html · (already listed on an earlier day) · Ads
 
-### Search / AEO / GEO (21)
+### Search / AEO / GEO (22)
+- [2026-12-29 00:50 UTC] AI overviews in healthcare: What a study of more than 130K health queries reveals — WBOC TV — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 23:50 UTC] LinkedIn Company Page Rankings Hit In Google Search — Search Engine Roundtable — https://www.seroundtable.com/linkedin-company-pages-hit-google-42868.html · Manipulation · +1 other hits
 - [2026-12-28 22:44 UTC] Achieve Your 2027 Goals: 6 Ways to Use Google’s AI Mode — jetstream.blog — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 21:20 UTC] Rankscale AI – AI Search Visibility Platform, Brand Tracking & Citation Analysis — Quasa.io — (Google News link; search the headline) · Brand/product recommendation, Citation & source selection, GEO/AEO
@@ -61,7 +61,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-28 01:34 UTC] Wisdek Launches Free AI Visibility Audit Showing Which Companies ChatGPT and Google AI Name — MarketersMEDIA Newsroom — https://news.marketersmedia.com/wisdek-launches-free-ai-visibility-audit-showing-which-companies-chatgpt-and-google-ai-name/89214426 · GEO/AEO
 - [2026-12-27 23:50 UTC] Google algorithm updates 2026 in review: 5 core updates and 5 spam updates — Search Engine Land — https://searchengineland.com/google-algorithm-updates-2026-in-review-5-core-updates-and-5-spam-updates-504742 · Manipulation · +1 other hits
 
-### Model & lab launches (news search) (65)
+### Model & lab launches (news search) (66)
 - [2026-12-29 07:28 UTC] OpenAI set its own banking exam. Its new model scored 50.9% — PPC Land — https://ppc.land/openai-set-its-own-banking-exam-its-new-model-scored-50-9/ · Citation & source selection · +1 other hits
 - [2026-12-29 07:23 UTC] DeepSeek Harness Official Linux Desktop Client Released – No Environment Setup, Multi-Model Division of Labor Support After 3-Month Anticipation — 36Kr — (Google News link; search the headline)
 - [2026-12-29 07:18 UTC] Anthropic Removes Claude Desktop's Hidden Device-Scanning Tool Following Privacy Backlash — Gadgets 360 — (Google News link; search the headline)
@@ -69,7 +69,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-29 06:30 UTC] OpenAI and Anthropic face fresh AI safety allegations: Did product launches take priority over safeguards? — Business Today — (Google News link; search the headline)
 - [2026-12-29 06:28 UTC] DeepSeek Agent Arena Result Puts V4.1-Flash Second — remio — (Google News link; search the headline)
 - [2026-12-29 06:21 UTC] Alibaba’s Qwen to showcase new AI wearables at CES 2027 — TechNode — (Google News link; search the headline)
-- [2026-12-29 03:51 UTC] Former OpenAI and Anthropic Researchers Say Companies Weakened Safety Reviews Before Launches — Law Commentary — (Google News link; search the headline)
+- [2026-12-29 03:51 UTC] Former OpenAI and Anthropic Researchers Say Companies Weakened Safety Reviews Before Launches — Law Commentary — https://www.lawcommentary.com/articles/openai-anthropic-researchers-ai-safety-lawsuit · +1 other hits
 - [2026-12-29 03:06 UTC] Google updates Gemini AI models with encryption safeguards against security threats — TechGig — (Google News link; search the headline) · GEO/AEO
 - [2026-12-29 02:09 UTC] xAI Built Codebench v5 After Grok 4.8 Found v4 Too Easy — BASENOR — https://www.basenor.com/blogs/news/xai-built-codebench-v5-after-grok-4-8-found-v4-too-easy · +1 other hits
 - [2026-12-29 02:08 UTC] Developer Releases flyhigh, a Free Alternative to OpenAI's Skydive for Mac — Startup Fortune — (Google News link; search the headline)
@@ -77,11 +77,12 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-29 01:43 UTC] Grok 4.8 Beta: Who Gets It First and When You Can Try It — Tesla North — (Google News link; search the headline)
 - [2026-12-29 01:19 UTC] Musk: Grok 4.8 Beta Soon, 3.6T Model 20 Days Out — shattered.io — (Google News link; search the headline)
 - [2026-12-29 00:49 UTC] 7 Researchers Say OpenAI, Anthropic Lowered Safety Bar — shattered.io — (Google News link; search the headline)
+- [2026-12-29 00:24 UTC] Alibaba's 2027 Growth Hangs on a Chip, Not a Capex Budget — ainvest — https://www.ainvest.com/news/alibabas-2027-growth-hangs-on-a-chip-not-a-capex-budget-2612/
+- [2026-12-28 23:15 UTC] 'We're sorry': Anthropic apologises after Claude privacy backlash, disables device-tracking test for all users — Business Today on MSN — https://www.msn.com/en-in/money/topstories/were-sorry-anthropic-apologises-after-claude-privacy-backlash-disables-device-tracking-test-for-all-users/ar-AA2kwpyk
 - [2026-12-28 23:08 UTC] OpenAI and Anthropic ignored safety warning before new AI model launches: All details — Digit — https://www.digit.in/news/general/openai-and-anthropic-face-allegations-of-ignoring-safety-warnings-before-ai-model-launches.html · GEO/AEO
 - [2026-12-28 22:30 UTC] Google begins rolling out Gemini-powered AI Inbox in Gmail — Online Tech Tips — (Google News link; search the headline)
 - [2026-12-28 22:25 UTC] France's Mistral AI Hit in Sandbox Credential Theft as Cyberattacks Extend From Big Tech to AI Startups — BigGo Finance — (Google News link; search the headline)
 - [2026-12-28 22:16 UTC] Oxtak Watch runs xAI's Grok Bot on 4G LTE without a paired phone — news.lavx.hu — (Google News link; search the headline)
-- [2026-12-28 22:05 UTC] Researchers Flag Gaps in OpenAI's Perplexity Pacing Plan — Emergent — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 21:08 UTC] Every Time Anthropic Introduces a More Capable Model, Claude Gets Less Useful — Inc.com — https://www.inc.com/jason-aten/every-time-anthropic-introduces-a-more-capable-model-claude-gets-less-useful/91460545 · +1 other hits
 - [2026-12-28 21:04 UTC] Claude Opus 5.6 vs Mistral 5 Flash: 28 Points, 12x the Bill — OrcaRouter — (Google News link; search the headline)
 - [2026-12-28 21:03 UTC] Oxtak Watch runs xAI's Grok Bot AI chatbot in a 4G LTE smartwatch — Notebookcheck — (Google News link; search the headline)
@@ -102,7 +103,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-28 15:21 UTC] SpaceX rewrites Grok's training stack in C++, Musk claims 20 days, not six months — Pasquale Pillitteri — (Google News link; search the headline)
 - [2026-12-28 14:58 UTC] OpenAI, Anthropic researchers allege safety cuts in court filings — aiweekly — https://aiweekly.co/alerts/openai-anthropic-researchers-allege-safety-cuts-in-court-filings
 - [2026-12-28 14:30 UTC] Claude Desktop Malware Claims: What Anthropic’s Hidden Module Did — ClashReport — (Google News link; search the headline)
-- [2026-12-28 14:23 UTC] Microsoft vs. Alibaba: Which AI Cloud Stock Has an Edge Right Now? — Yahoo Finance UK — https://www.theglobeandmail.com/investing/markets/stocks/MSFT/pressreleases/9455167/microsoft-vs-alibaba-which-ai-cloud-stock-has-an-edge-right-now/ · +1 other hits
+- [2026-12-28 14:23 UTC] Microsoft vs. Alibaba: Which AI Cloud Stock Has an Edge Right Now? — Yahoo Finance UK — (Google News link; search the headline)
 - [2026-12-28 14:20 UTC] Muse Spark vs Llama: Which Meta AI Model Is Better in 2026? — Emergent — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 14:06 UTC] Google introduces new security measures for Gemini — Root-Nation.com — (Google News link; search the headline)
 - [2026-12-28 13:44 UTC] Google Limits Gemini’s Cryptographic Hacking Capabilities — ForkLog — (Google News link; search the headline)
@@ -110,6 +111,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-28 13:07 UTC] OpenAI Launches Astra and Anthropic Launches Mythos — Brief IA — (Google News link; search the headline)
 - [2026-12-28 13:06 UTC] Mistral AI Breach Exposed Vibe Sandboxes, Customers Told Seven Weeks Later — SQ Magazine — (Google News link; search the headline)
 - [2026-12-28 12:54 UTC] Google Introduces New Gemini AI Safeguards to Prevent Threats — Equitypandit — (Google News link; search the headline)
+- [2026-12-28 11:46 UTC] Elon Musk’s SpaceX Now Tipped To Launch Grok 4.8 On December 29 With An Artificial Analysis Score Of 60, Crushing Gemini 4 Neon and Claude Sonnet 5.6 After 1.8T Looped Architecture Pivot — Wccftech — (Google News link; search the headline)
 - [2026-12-28 10:39 UTC] Google restricts misuse of Gemini for cryptographic attacks — Digital Watch Observatory — (Google News link; search the headline)
 - [2026-12-28 10:13 UTC] OpenAI, Anthropic face AI safety allegations as 7 researchers flag concerns over model releases and safeguards — Hindustan Times — https://www.hindustantimes.com/world-news/us-news/openai-anthropic-face-ai-safety-allegations-as-7-researchers-flag-concerns-over-model-releases-and-safeguards-101798481195294.html
 - [2026-12-28 10:04 UTC] Inside the Mind of a DeepSeek Engineer — Inside China | Fred Gao — (Google News link; search the headline)
@@ -119,14 +121,13 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-28 07:57 UTC] KINYO I33 Deepseek Air Review: AI Translation and 78H Battery — Igeekphone.com — (Google News link; search the headline)
 - [2026-12-28 07:56 UTC] Oxtak Watch Puts Grok Bot on a Standalone Smartwatch, Without a Phone — Techaeris — https://techaeris.com/2026/12/28/oxtak-watch/
 - [2026-12-28 07:30 UTC] \What Anthropic's Claude Desktop was reportedly checking on users' computers — The Times of India — https://timesofindia.indiatimes.com/technology/tech-news/anthropic-turns-off-secret-claude-feature-that-counted-users-key-presses-and-mouse-movements-after-being-exposed-online-says-it-was-looking-for-/articleshow/137114986.cms
-- [2026-12-28 07:23 UTC] Grok 4.8 Release Market: Implied Certainty Meets Imminent Resolution — ainvest — https://www.ainvest.com/news/grok-4-point-8-release-market-implied-certainty-meets-imminent-resolution-2612/
+- [2026-12-28 06:10 UTC] OpenAI introduces GPT-6.2 Cyber model for exploit detection — ET Datacenters — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-28 05:50 UTC] DeepSeek puts Huawei chips to work training its latest AI model — PRESS Insider — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-28 05:38 UTC] Tencent Hy4.1 Flash: $0.05 a Task vs Deepseek at $0.40 — shattered.io — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-28 02:54 UTC] ​French AI Firm Mistral Hit by Cyberattack, Revokes Stolen Credentials — The 420.in — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-28 02:23 UTC] Explained: Why Google has joined OpenAI and Anthropic in putting guardrails on AI models' cryptography capabilities — Fortune India — https://www.fortuneindia.com/technology/explained-why-google-has-joined-openai-and-anthropic-in-putting-guardrails-on-ai-models-cryptography-capabilities/178115 · GEO/AEO
 - [2026-12-27 16:37 UTC] Comment utiliser Kimi K3.2 Flash : niveaux d'effort, vision et coût — OrcaRouter — (Google News link; search the headline)
 - [2026-12-27 16:00 UTC] Grok 4.8 Benchmarks: 56.8 Artificial Analysis Score & Audit | AgentsPulse — GitHub — (Google News link; search the headline)
-- [2026-12-27 08:00 UTC] Musk shares internal Grok 4.8 benchmark chart putting 1.8T model sixth at 56.8 — Howl.Link — (Google News link; search the headline)
+- [2026-12-27 11:07 UTC] Musk: Grok 1.8T Matches or Beats Public Models at Chip Design — basenor — https://www.basenor.com/blogs/news/grok-1-8t-places-sixth-on-artificial-analysis-intelligence-index-with-56-8-score
 
 ### B2B buyer AI / adoption (11)
 - [2026-12-28 23:57 UTC] How AI Is Changing Where B2B Buyers Find Partners — Virginia Business — (Google News link; search the headline) · (already listed on an earlier day)
@@ -142,17 +143,17 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-28 01:25 UTC] AvePoint Finds the AI Agents. The Invoice Still Counts People. — ainvest — https://www.ainvest.com/news/avepoint-finds-the-ai-agents-the-invoice-still-counts-people-2612/
 
 ### Sites with no usable feed (via Google News site: search) (12)
+- [2026-12-29 02:09 UTC] Secure Pins to Prevent Accidental Deletion — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 23:02 UTC] Perplexity AI — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-28 22:06 UTC] Search Engine Marketing Professional Organization Archives — Search Engine Land — (Google News link; search the headline)
-- [2026-12-28 19:15 UTC] Jim Lanzone Archives — Search Engine Land — (Google News link; search the headline)
-- [2026-12-28 17:46 UTC] Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO · +1 other hits
 - [2026-12-28 17:44 UTC] Perplexity Academy: Practical AI skills in minutes — Perplexity — (Google News link; search the headline) · GEO/AEO · +1 other hits
+- [2026-12-28 17:44 UTC] Here's How Much $1000 Invested In Welltower 5 Years Ago Would Be Worth Today — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 17:14 UTC] Overnight stock prices on Perplexity Finance — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-28 16:21 UTC] How RUANI grew email conversions 5x with Perplexity Computer — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-28 15:25 UTC] DeepSeek 网页/API 性能下降（DeepSeek Web/API Degraded Performance） — DeepSeek — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-28 13:23 UTC] - Search Engine Land — Search Engine Land — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-28 13:00 UTC] Top 10 SEO and AI search expert columns of 2026 — Search Engine Land — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 13:00 UTC] Claude Code Archives — Search Engine Land — (Google News link; search the headline)
 - [2026-12-28 10:08 UTC] Changelog — DataDome — (Google News link; search the headline) · (already listed on an earlier day)
+- [2026-12-28 08:37 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-28 07:43 UTC] Perplexity Finance — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 
 ## Other items from source feeds
@@ -176,7 +177,19 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-28 11:35 UTC] Source: earlier this month, Nvidia restructured its System Level Test group, which tests chips to identify issues, as its AI chip designs grow more complex (Geoff Weiss/Business Insider) — Techmeme — https://www.techmeme.com/261228/p11#a261228p11
 - [date unknown] Research Le Chonk: Built for Coders, Trusted by Defenders. We release the weights of Le Chonk, advancing the frontier of open models in agentic coding and cybersecurity. October 29, 2026 By Mistral — Mistral News — https://mistral.ai/news/mistral-large-4-oss/
 
-### SEO / search press (90)
+### SEO / search press (91)
+- [2026-12-29 08:25 UTC] Canvas — PPC Land — https://ppc.land/canvas/
+- [2026-12-29 08:23 UTC] Clean feed — PPC Land — https://ppc.land/clean-feed/
+- [2026-12-29 08:20 UTC] Personal Intelligence — PPC Land — https://ppc.land/personal-intelligence/ · GEO/AEO
+- [2026-12-29 08:18 UTC] Claims administrator — PPC Land — https://ppc.land/claims-administrator/
+- [2026-12-29 08:17 UTC] Civil penalty — PPC Land — https://ppc.land/civil-penalty/
+- [2026-12-29 08:15 UTC] Conduct requirement — PPC Land — https://ppc.land/conduct-requirement/
+- [2026-12-29 08:14 UTC] Strategic market status — PPC Land — https://ppc.land/strategic-market-status/
+- [2026-12-29 08:13 UTC] One sale, one ad: Amazon ranks which author campaign gets the credit — PPC Land — https://ppc.land/one-sale-one-ad-amazon-ranks-which-author-campaign-gets-the-credit/
+- [2026-12-29 08:12 UTC] Conversion date — PPC Land — https://ppc.land/conversion-date/
+- [2026-12-29 08:10 UTC] Twin Garden let affiliates write its diet ads. Japan billed it ¥36.79m — PPC Land — https://ppc.land/twin-garden-let-affiliates-write-its-diet-ads-japan-billed-it-y-36-79m/
+- [2026-12-29 08:09 UTC] Amazon had two days to pull toxic school supplies. Now it has ten — PPC Land — https://ppc.land/amazon-had-two-days-to-pull-toxic-school-supplies-now-it-has-ten/
+- [2026-12-29 08:08 UTC] OpenAI paused its AI 41 times. In 33 of them, its own controls had failed — PPC Land — https://ppc.land/openai-paused-its-ai-41-times-in-33-of-them-its-own-controls-had-failed/
 - [2026-12-29 07:31 UTC] Free images, $29 a month: New York makes Shutterstock pay $600,000 — PPC Land — https://ppc.land/free-images-29-a-month-new-york-makes-shutterstock-pay-600-000/
 - [2026-12-29 07:30 UTC] Google tells Gemini not to pick the internet's locks. The rule comes later — PPC Land — https://ppc.land/google-tells-gemini-not-to-pick-the-internets-locks-the-rule-comes-later/
 - [2026-12-29 07:29 UTC] "Once upon a time" is not a payment date, Japan tells a children's publisher — PPC Land — https://ppc.land/once-upon-a-time-is-not-a-payment-date-japan-tells-a-childrens-publisher/
@@ -250,17 +263,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-28 20:02 UTC] Paid partnership label — PPC Land — https://ppc.land/paid-partnership-label/ · Brand/product recommendation
 - [2026-12-28 20:00 UTC] Single-entry point — PPC Land — https://ppc.land/single-entry-point/
 - [2026-12-28 19:59 UTC] Network congestion — PPC Land — https://ppc.land/network-congestion/
-- [2026-12-28 19:58 UTC] Earnings claim — PPC Land — https://ppc.land/earnings-claim/
-- [2026-12-28 19:57 UTC] 21 economies agree on protecting children's data. Their rules do not match — PPC Land — https://ppc.land/21-economies-agree-on-protecting-childrens-data-their-rules-do-not-match/
-- [2026-12-28 19:55 UTC] Japan gets a free Super Bowl, at 8:30 on a Monday morning — PPC Land — https://ppc.land/japan-gets-a-free-super-bowl-at-8-30-on-a-monday-morning/
-- [2026-12-28 19:54 UTC] Austria's data breach reports quadrupled. The watchdog's staff did not — PPC Land — https://ppc.land/austrias-data-breach-reports-quadrupled-the-watchdogs-staff-did-not/
-- [2026-12-28 19:49 UTC] IRIS OUT came out in 2025. It is still Japan's song of 2026 — PPC Land — https://ppc.land/iris-out-came-out-in-2025-it-is-still-japans-song-of-2026/
-- [2026-12-28 19:47 UTC] Wrong idols: Netflix's new Korean film kidnaps three friends on a road trip — PPC Land — https://ppc.land/wrong-idols-netflixs-new-korean-film-kidnaps-three-friends-on-a-road-trip/
-- [2026-12-28 19:45 UTC] Singapore to CEOs: hackers won't wait for the next budget meeting — PPC Land — https://ppc.land/singapore-to-ceos-hackers-wont-wait-for-the-next-budget-meeting/
-- [2026-12-28 19:44 UTC] Material connection — PPC Land — https://ppc.land/material-connection/ · Brand/product recommendation
-- [2026-12-28 19:43 UTC] Streaming rights — PPC Land — https://ppc.land/streaming-rights/
-- [2026-12-28 19:42 UTC] Dell missed traffic up to 100,000 times normal. Korea has sent the bill — PPC Land — https://ppc.land/dell-missed-traffic-up-to-100-000-times-normal-korea-has-sent-the-bill/
-- [2026-12-28 19:39 UTC] South Korea wants a light on smart glasses. Makers can still say no — PPC Land — https://ppc.land/south-korea-wants-a-light-on-smart-glasses-makers-can-still-say-no/
 - [2026-12-28 15:00 UTC] Daily Search Forum Recap: December 28, 2026 — Search Engine Roundtable — https://www.seroundtable.com/recap-12-28-2026-42866.html
 - [2026-12-28 12:51 UTC] Google Algorithm Updates 2026 Infographic — Search Engine Roundtable — https://www.seroundtable.com/google-2026-algorithm-updates-infographic-42801.html · Manipulation
 - [2026-12-28 12:41 UTC] Google: Tools Are A Great Way To Get Ahead Of The Affiliate-Content-Problem — Search Engine Roundtable — https://www.seroundtable.com/tools-affiliate-content-problem-42856.html

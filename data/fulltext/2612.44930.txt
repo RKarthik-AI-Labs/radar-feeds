@@ -1,0 +1,2854 @@
+When Images Speak with Titles: Cooperative Diffusion and Autoregressive Models for Multimodal Advertisement Generation
+https://arxiv.org/abs/2612.44930
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+When Images Speak with Titles: Cooperative Diffusion and Autoregressive Models for Multimodal Advertisement Generation
+
+Wenhong Huang
+
+†
+†
+thanks: 
+Work done during an internship at JD.COM.
+
+  
+
+Shen Zhang
+
+  
+
+Jiahao Fan
+
+  
+
+Weizhen Wang
+
+  
+
+Ke Cao
+
+  
+
+Haohan Wang
+
+  
+
+Yexing Xu
+
+  
+
+Wei Feng
+
+†
+†
+thanks: 
+Project leader.
+
+  
+
+Yuxin Qin
+
+  
+
+Ao Ma
+
+  
+
+Yuhao Luo
+
+  
+
+Jinyuan Zhao
+
+  
+
+Zheng Zhang
+
+  
+
+Jingjing Lv
+
+  
+
+Changping Peng
+
+  
+
+Fangjun Huang
+\corresponding
+
+Abstract
+
+Multimodal advertisement generation aims to synthesize coordinated and user-engaging advertisement image-title pairs. However, existing decoupled paradigms often suffer from limited multimodal synergy and unimodal reward bias.
+Motivated by the insight that “
+images speak with titles
+”, we propose 
+CoDiA
+, the first 
+Co
+operative 
+Di
+ffusion–
+A
+utoregressive paradigm for generating high-CTR image-text advertisements.
+Within this paradigm, an autoregressive semantic planner (AR planner) jointly predicts advertisement titles and visual priors, organizing textual messages and visual semantics within a shared multimodal perception space.
+These semantic signals then condition a diffusion-based visual renderer (DM renderer) to synthesize semantically aligned, high-fidelity advertisement images.
+To enhance multimodal synergy, we introduce Self-Evaluation Coordination (SEC). It reuses the AR planner to self-assess the coordination quality of the generated title and visual priors, and revises suboptimal plans before image synthesis, thereby avoiding costly post-rendering correction.
+Furthermore, to mitigate unimodal reward bias, we directly model reduced-bias click-through rate (CTR) feedback from image-title pairs, and develop Multimodal Group Relative Policy Optimization (MGRPO) to jointly optimize the AR planner and DM renderer toward user preferences.
+Additionally, we construct MAd, a large-scale Multimodal Advertisement dataset tailored for high-CTR advertisements, covering over 3.27 million advertisement image-title pairs and 351 million real user interactions.
+Offline and online experiments show that CoDiA achieves state-of-the-art multimodal generation quality and real-world advertisement effectiveness.
+
+1
+School of Cyber Science and Technology, Shenzhen Campus of Sun Yat-sen University
+
+2
+JD.COM
+
+3
+Guangdong Provincial Key Laboratory of Information Security Technology
+
+huangwh79@mail2.sysu.edu.cn,
+{zhangshen28,fanjiahao5,fengwei25}@jd.com,
+huangfj@mail.sysu.edu.cn
+
+Code & Datasets
+ — 
+https://github.com/JD-GenX/CoDiA
+
+Introduction
+
+Multimodal advertisement (ad) generation aims to create ad images and titles that cooperatively showcase products and capture user interest, requiring both image-title coordination and user-preference alignment. Existing methods 
+(
+Cao et al. 2024
+; 
+Lian et al. 2025
+; 
+Wang et al. 2025a
+; 
+Du et al. 2024
+; 
+Chen et al. 2025a
+; 
+Gao et al. 2025
+; 
+Fan et al. 2026
+)
+ predominantly tackle this via unimodal approaches: employing Large Language Models (LLMs) 
+(
+Google DeepMind 2025
+; 
+Yang et al. 2025
+; 
+Singh et al. 2025
+)
+ to synthesize factual titles from product information, while leveraging diffusion models (DMs) 
+(
+Labs et al. 2025
+; 
+Cai et al. 2025
+; 
+Seedream et al. 2025
+; 
+Google AI 2025
+; 
+Cao et al. 2026
+; 
+Liu et al. 2026a
+)
+ for product display and visual text rendering.
+Recent advancements 
+(
+Wei et al. 2022
+; 
+Yang et al. 2024a
+; 
+Chen et al. 2025e
+; 
+Chen et al. 2025f
+; 
+Fan et al. 2026
+)
+ further adopt Reinforcement Learning from Human Feedback (RLHF) with click-through rate (CTR) as user feedback to optimize generated titles or images toward user preferences.
+However, these methods still follow a decoupled generation and optimization paradigm, which leads to 
+limited multimodal synergy
+ at the generation level and 
+unimodal reward bias
+ at the optimization level.
+
+At the generation level, to improve user experience, the generated title and image require coordination to accurately present the product.
+However, the naive combination of independently generated modalities often leads to 
+limited multimodal synergy
+ (Figure 
+1
+(a)). This decoupled approach is prone to contextual mismatch, information redundancy, and semantic conflict, thereby misleading or confusing users. At the optimization level, to attract user interests, ad contents require alignment with user signals, such as CTRs.
+However, previous unimodal methods rely on average CTRs for a fixed image or title, introducing inherent statistical bias: over 
+ of actual image-title pair CTRs deviate from the mean CTRs by more than 
+ (Figure 
+1
+(b)).
+Using these average CTRs misattributes pair-level feedback to a single modality, resulting in 
+unimodal reward bias
+ that severely limits ad effectiveness.
+
+Figure 1: 
+
+(a) Comparison between decoupled generation and CoDiA.
+(b) Complementary cumulative distribution function of relative CTR bias on MAd. The 
+-axis denotes the relative CTR bias of each image-title pair from the mean CTR computed by fixing the image or title, and the 
+-axis denotes the exceedance probability, 
+i.e.,
+ the proportion of cases exceeding a given bias.
+
+To address the above issues, we propose 
+CoDiA
+, a novel 
+Co
+operative 
+Di
+ffusion–
+A
+utoregressive model that, to the best of our knowledge, is the first unified paradigm for generation of high-CTR image-text advertisements.
+CoDiA comprises an autoregressive-based semantic planner (AR planner) and a diffusion-based visual renderer (DM renderer).
+Given multimodal product information, the AR planner jointly generates an ad title and visual priors (e.g., visual text content and background prompts), organizing textual and visual semantics within a shared perception space.
+These semantics are then projected into dense representations, conditioning the DM renderer to synthesize a semantically aligned, high-fidelity ad image with accurate product presentation and text rendering.
+To 
+enhance multimodal synergy
+, we introduce a Self-Evaluation Coordination (
+SEC
+) mechanism. It reuses the AR planner to score the coordination quality between generated titles and visual priors, and regenerates suboptimal title-prior plans before costly image synthesis, ensuring that only qualified semantics are forwarded to the DM renderer.
+To 
+mitigate unimodal reward bias
+, we use reduced-bias pair-level CTR feedback to train an image-title CTR reward model that predicts the CTR ranking of multiple image-title pairs for the same product.
+Building on it, we develop Multimodal Group Relative Policy Optimization (
+MGRPO
+) to jointly update the AR planner and DM renderer, aligning generated image-title pairs with user preferences.
+Additionally, we construct 
+MAd
+, a large-scale Multimodal Advertisement dataset tailored for high-CTR image-title ads, covering over 3.27 million ad image-title pairs across common product categories.
+
+Contributions.
+
+1)
+
+We propose CoDiA, the first unified paradigm for high-CTR image-text advertisements generation, enabling coordinated autoregressive-based semantic planning and diffusion-based visual rendering.
+
+2)
+
+We introduce SEC, a self-evaluation coordination mechanism, and MGRPO with a CTR reward model, to improve multimodal synergy and mitigate unimodal reward bias.
+
+3)
+
+We construct MAd, the largest multimodal ad dataset with content supervision and real user feedback. Extensive offline and online experiments demonstrate CoDiA’s state-of-the-art performance.
+
+Related Work
+
+Advertisement Generation
+ aims to create realistic and user-engaging advertisements, such as ad images and titles, from multimodal product information 
+(
+Lin et al. 2023
+; 
+Du et al. 2024
+; 
+Gao et al. 2025
+; 
+Li et al. 2023
+; 
+Qin et al. 2026
+)
+.
+For ad title generation, representative methods like CoBART 
+(
+Kanungo et al. 2022
+)
+ formulate the task as a controlled sequence-generation problem, while recent LLM-based methods leverage large-scale language priors and instruction tuning to yield accurate, fluent, and persuasive titles based on product descriptions and selling points 
+(
+Chen et al. 2025f
+; 
+Chen et al. 2025c
+; 
+Yang et al. 2025
+; 
+Singh et al. 2025
+)
+.
+For ad image generation, diffusion-based methods such as PosterMaker 
+(
+Gao et al. 2025
+)
+ and AutoPP 
+(
+Fan et al. 2026
+)
+ generate product-centric posters with designed backgrounds and in-image text rendering.
+Unified multimodal models 
+(
+Dong et al. 2024
+; 
+Pan et al. 2025
+; 
+Chen et al. 2025b
+)
+ attempt the combination of autoregressive and diffusion modeling without specifically targeting product fidelity in advertising.
+Recent studies have also explored video-based advertising formats, including short-form advertisement video creation 
+(
+Liu et al. 2026b
+; 
+Ling et al. 2026
+)
+ and human-product demonstration video generation 
+(
+Qian et al. 2025
+; 
+Wang et al. 2025b
+)
+; however, e-commerce ad deployment predominantly relies on image-title pairs due to their efficiency and compatibility with existing ad slots.
+Despite these advances, most existing methods usually treat ad titles and images as isolated generation targets, limiting multimodal synergy. More recently, Uni-AdGen 
+(
+Xu et al. 2026
+)
+ unifies image-title generation with an autoregressive backbone; nevertheless, visual text rendering falls outside its scope, and it does not optimize for CTR, which is of greater practical value in real-world ad deployment.
+
+Reinforcement Learning from Human Feedback (RLHF)
+
+aligns generative models with human preferences by training reward models and optimizing policies against them 
+(
+Azar et al. 2024
+; 
+Ethayarajh et al. 2024
+; 
+Calandriello et al. 2024
+; 
+Yuan et al. 2024
+; 
+Lu et al. 2025
+)
+.
+For language models, RLHF has been widely used to improve instruction following and preference alignment.
+For visual generation, recent methods extend policy optimization to diffusion or flow models by propagating rewards along denoising trajectories 
+(
+Black et al. 2024
+; 
+Liu et al. 2025b
+)
+.
+In advertisement generation, CTR-based online feedback serves as implicit preference signals to align generated titles or images with user preferences 
+(
+Chen et al. 2025e
+; 
+Chen et al. 2025f
+; 
+Lin et al. 2022
+; 
+Du et al. 2024
+; 
+Lu et al. 2026
+)
+.
+However, these alignment methods are still designed for isolated language or visual generators, whereas real-world CTR feedback is inherently coupled on title-image pairs, degrading pair-level feedback to standalone modality rewards and causing unimodal reward bias.
+
+Figure 2: 
+
+Overview of CoDiA.
+CoDiA unifies autoregressive-based semantic planning, self-evaluation coordination mechanism, diffusion-based image rendering, and MGRPO-based CTR-driven policy optimization for joint ad title and image generation.
+
+Method
+
+Overview
+
+Task Definition.
+
+Given multimodal product information 
+, including a product image 
+, a product description 
+, and a pool of selling points 
+, our goal is to generate an ad title 
+ and an ad image 
+ that jointly form a coordinated and user-engaging advertisement 
+.
+For CTR-driven alignment, we further treat 
+ as an atomic preference unit, reflecting the fact that users interact with the holistic advertisement rather than an isolated title or image.
+
+Framework Overview.
+
+As illustrated in Figure 
+2
+, CoDiA consists of an autoregressive-based semantic planner (AR planner) and a diffusion-based visual renderer (DM renderer).
+Given 
+, the AR planner generates an ad title 
+ and visual priors 
+, including visual text content and background prompts.
+The Self-Evaluation Coordination (SEC) mechanism then feeds 
+ together with 
+ back to the AR planner for self-evaluation and revises the plan when necessary.
+The accepted plan is projected into conditions for the DM renderer, which synthesizes the final ad image 
+ based on 
+ and the planner’s outputs. To achieve preference alignment, we train a CTR reward model to predict CTR ranking of image-title pairs, and employ Multimodal Group Relative Policy Optimization (MGRPO) to jointly update both the AR planner and the DM renderer based on the ranking.
+
+Joint Ad Image-Title Generation
+
+Autoregressive-based Semantic Planning.
+
+CoDiA first performs semantic planning with an AR planner initialized from a pretrained Vision-Language Model (VLM) backbone.
+Given multimodal product information 
+, we encode the product image 
+, description 
+, and the pool of selling points 
+ into a serialized multimodal input sequence
+
+,
+where 
+ maps the product image into visual tokens, and 
+ denotes text tokenization.
+The AR planner then generates a structured planning sequence 
+,
+where 
+ is the generated ad title, and 
+ denotes visual priors (comprising background prompts and visual text selected from 
+).
+The conditional distribution parameterized by the AR planner 
+, is factorized autoregressively:
+
+During training, we optimize the AR planner with teacher forcing.
+Given the ground-truth planning sequence 
+, the training objective is:
+
+This objective compels the AR planner to map product information into a cohesive title-prior plan, ensuring that the generated title and the intended image semantics are mutually aligned within a unified multimodal space prior to image synthesis.
+
+Diffusion-based Visual Rendering.
+
+After autoregressive semantic planning, the DM renderer synthesizes the final ad image under product-aware and plan-aware conditions.
+Specifically, we denote the hidden states from the penultimate layer of the AR planner as 
+, which serve as the semantic embeddings of the generated title and visual priors.
+To bridge the AR planner and the DM renderer, we project 
+ into the DM conditioning space via an MLP projector 
+, yielding
+
+ as a dense semantic condition for image synthesis.
+Simultaneously, we encode the product image 
+ with the DM vision encoder as 
+, which provides visual conditioning to preserve product identity.
+To ensure fine-grained visual text rendering, we further encode the explicit text elements 
+ (parsed from the visual plan 
+) using the DM text encoder:
+
+In CoDiA, we instantiate the DM renderer with a flow-matching-based Diffusion Transformer (DiT).
+The DM renderer takes initial noise tokens 
+ and the concatenated conditioning tokens 
+ as input.
+At timestep 
+, it predicts the velocity of the noisy image tokens under these conditions and iteratively updates them as:
+
+where 
+ denotes the noisy image tokens at 
+, and 
+ is the predicted velocity. After iterative denoising, the final state 
+ is decoded into the ad image 
+.
+During training, we first freeze the AR planner and the diffusion backbone to train the MLP projector, and then train the projector together with the diffusion backbone while keeping the AR planner frozen.
+Given a ground-truth ad image, the DM renderer is optimized with the velocity-matching objective:
+
+where 
+ is the target velocity dictated by the optimal transport path, and 
+ is a timestep-dependent weighting factor.
+With dense semantic planning features and explicit text conditions, the DM renderer synthesizes ad images 
+ that faithfully restore the product appearance and follow the planned visual semantics and visual text.
+
+Multimodal Synergy and Preference Alignment
+
+Self-Evaluation Coordination (SEC) Mechanism.
+
+Although the AR planner generates titles and visual priors within a shared perception space, suboptimal collaborative plans may still emerge before visual rendering. To address this, SEC introduces a pre-render semantic closed loop that verifies the image-title plan before it is committed to the DM renderer.
+Starting from the initial AR output 
+, at each iteration 
+, SEC feeds the product information 
+ and the current plan 
+ back to the same AR planner under a self-evaluation instruction:
+
+where 
+ denotes the self-evaluation function, 
+ is the coordination score, and 
+ is a textual reflection on contextual consistency, information redundancy, and semantic consistency.
+Subsequently, SEC applies a semantic gating mechanism:
+
+(1)
+
+where 
+ is the acceptance threshold and 
+ denotes the revision function.
+If 
+ reaches 
+, the current plan is accepted for image rendering; otherwise, the AR planner revises the title and visual priors according to 
+. This iterative verification process allows for a maximum of 
+ AR generation attempts. If no plan satisfies the threshold within the limit, the highest-scoring plan is sent to the DM renderer.
+By shifting evaluation from the pixel space to the semantic planning space, SEC significantly improves image-title coordination and avoids costly post-rendering correction.
+
+Preference Alignment via MGRPO.
+
+To provide pair-level CTR signals for multimodal alignment, we train an image-title CTR reward model based on a VLM backbone.
+Given product information 
+ and a group of image-title pairs, the reward model evaluates their holistic compatibility to predict the CTR ranking rather than scoring isolated images or titles. We adopt a ranking-based approach since modeling relative CTR preferences is more tractable and robust to cross-product variance than absolute CTR regression.
+The reward model 
+ undergoes a two-stage fine-tuning process: first, supervised fine-tuning (SFT) with cross-entropy loss aligns initial rankings with actual CTR while standardizing output formats; then, a GRPO alignment stage further enhances its discriminative ranking capacity.
+For each generated ranking output 
+, we use its normalized Discounted Cumulative Gain (nDCG) 
+(
+Järvelin and Kekäläinen 2002
+)
+ with respect to the ground-truth CTR order as the reward. The nDCG rewards are normalized within each sampled group to compute group-relative advantages for GRPO.
+
+Once 
+ is fully trained, we optimize CoDiA with a novel Multimodal Group Relative Policy Optimization (MGRPO) strategy.
+The core innovation of MGRPO lies in extending GRPO to multimodal scenarios by jointly optimizing image-text pairs through relative reward modeling.
+Specifically, MGRPO samples a group of 
+ candidate outputs from CoDiA, forming multimodal rollouts
+
+, where 
+ denotes the intermediate state of the DM renderer used to predict the velocity 
+ at timestep 
+.
+The reward model 
+ ranks the 
+ image-title pairs, and we compute this ranking into group-relative advantages:
+
+where 
+ is the rank index from highest to lowest CTR. Crucially, this advantage 
+ is shared across both the AR planner and the DM renderer, as the reward evaluates the effectiveness of the complete ad.
+We formalize the policy as:
+
+where 
+, 
+ and 
+ is the concatenated multimodal condition. Since the DM renderer conditions on the AR planner’s output, the two components are coupled and can be optimized jointly.
+To enable policy gradient exploration for the deterministic flow-matching ODE, we follow Flow-GRPO 
+(
+Liu et al. 2025b
+)
+ and formulate an equivalent SDE that preserves marginal distributions, yielding a stochastic Gaussian transition 
+ at each denoising step. The overall MGRPO objective is:
+
+(2)
+
+where 
+ denotes the importance ratio at the 
+-th step of modality 
+, with 
+ operating over 
+ tokens and 
+ over 
+ denoising steps; the KL term for 
+ admits the Gaussian closed form of Flow-GRPO.
+Since 
+ is a continuous embedding derived from the AR output, DM gradients flow back through 
+ to update 
+, so the AR planner learns to generate titles and visual priors that induce high-CTR outcomes while the DM renderer adapts to the optimized feature distribution.
+
+Dataset
+
+Dataset Construction.
+
+We present 
+MAd
+, the largest 
+M
+ultimodal 
+Ad
+vertisement dataset to date, constructed from real ad delivery logs on JD.COM.
+We first collect multiple ad titles and images associated with each product.
+To capture the real online performance of these image-title pairs, we adopt an online ad selection protocol 
+(
+Lin et al. 2022
+; 
+Yang et al. 2024b
+; 
+Liu et al. 2025a
+; 
+Chen et al. 2025d
+; 
+Chen et al. 2025c
+; 
+Li et al. 2025
+; 
+Jobson et al. 2025
+; 
+Sebbar et al. 2025
+)
+ to deploy them on JD.COM, and collect their impressions, clicks, and click-through rates within a 15-day exposure window.
+Additionally, we retain the original metadata provided by merchants, including product descriptions and selling point pools.
+For each ad image, we use Grounding SAM 
+(
+Ren et al. 2024
+)
+ and PaddleOCR 
+(
+Li et al. 2022
+)
+ to extract background-free product images and visual texts.
+These data are used as ground truth to support supervised learning of CoDiA, enabling the model to generate ad titles and images that mimic real platform ads.
+Furthermore, we aggregate the recorded online CTRs into preference groups, which are utilized for the training of the CTR reward model. The dataset is constructed in accordance with legal and platform regulations, reviewed to exclude sensitive or inappropriate content, and intended solely for academic research with no commercial infringement risks.
+
+Dataset Characteristics.
+
+1) Large scale.
+
+MAd encompasses over 90K products spanning common categories, along with more than 3.27M image-title pairs and a substantial volume of user interactions—over 351M impressions and 7.37M clicks. This scale ensures sufficient product diversity and dense user feedback.
+In comparison, T-Stars-Poster 
+(
+Chen et al. 2025a
+)
+ and PosterMaker 
+(
+Gao et al. 2025
+)
+ are limited in image scale (50K and 160K, respectively).
+Although AutoPP 
+(
+Fan et al. 2026
+)
+ scales to over 1M images, it contains only about 50K CTR records. Similarly, CTOP 
+(
+Chen et al. 2025f
+)
+ only provides 500K preference title pairs.
+
+2) Supporting multimodal ad generation.
+
+Existing datasets 
+(
+Lin et al. 2023
+; 
+Cao et al. 2024
+; 
+Du et al. 2024
+; 
+Gao et al. 2025
+; 
+Lian et al. 2025
+; 
+Chen et al. 2025e
+; 
+Fan et al. 2026
+)
+ are typically constructed for a single target, such as ad titles, ad images, or rendered text. In contrast, MAd provides multimodal product information, including real ad images and titles, product foregrounds, in-image text, product descriptions, and selling point pools under the same product, thereby enabling multimodal advertisement generation.
+
+3) Supporting multimodal and unimodal preference alignment.
+
+Unlike datasets used in unified generators 
+(
+Xu et al. 2026
+)
+, MAd is grounded in large-scale user feedback collected from live ad serving, which makes preference optimization feasible.
+Compared with CTR-oriented datasets 
+(
+Wang et al. 2021
+; 
+Yang et al. 2024a
+; 
+Chen et al. 2025e
+; 
+Chen et al. 2025f
+; 
+Fan et al. 2026
+)
+, MAd provides multimodal feedback by recording impressions, clicks, and CTRs for multiple image-title pairs of each product.
+This design provides pair-level rewards for advertisements, while also allowing unimodal CTR signals to be derived by aggregating over pairs sharing the same image or title.
+
+Experiment
+
+Implementation Details
+
+Experiments are conducted on the MAd dataset. We instantiate the AR planner and the CTR reward model using Qwen2.5-VL 
+(
+Bai et al. 2025
+)
+, and build the DM renderer upon Z-Image 
+(
+Cai et al. 2025
+)
+.
+We apply Low-Rank Adaptation (LoRA) to the AR planner, DM renderer, and reward model. (rank 
+ = 12, scaling factor 
+ = 32).
+All trainable modules are optimized using AdamW with a learning rate of 
+ and a batch size of 3. Training is conducted on an NVIDIA B200 GPU. Specifically, the AR planner is trained for 2k steps (
+2 hours), and the DM renderer in a two-stage manner comprising 70K steps (
+72 hours) for the first stage and 32K steps (
+36 hours) for the second. For RLHF via MGRPO, the reward model is trained for 50K steps (
+72 hours), and we sample a group of 
+ candidate image-title pairs per product, with training steps of 900 (
+50 hours). For SEC, the acceptance threshold in Eq (
+1
+) is set to 
+. All input product images and output ad images are resized to 
+.
+
+Multimodal Ad Generation Evaluation
+
+Metrics.
+
+All metrics are computed on a test set of 1,000 products. For 
+standalone image generation
+, we utilize FID and PickScore (Pick S.) 
+(
+Kirstain et al. 2023
+)
+ to evaluate distributional fidelity and aesthetic preference, respectively. For 
+standalone title generation
+, we measure Semantic Similarity (Sem. Sim.) by computing the cosine similarity between the Qwen3-encoded 
+(
+Yang et al. 2025
+)
+ embeddings of the generated and ground-truth titles.
+For 
+joint image-title generation
+, we introduce three GPT-5.2-based 
+(
+Singh et al. 2025
+)
+ metrics:
+1) Best Preference Rate (BPR) to report the selection ratio of the optimal image-title pair across all methods;
+2) Advertisement Synergy Score (AdSS) to quantify the overall multimodal synergy; and
+3) LLM-Eval to assess the platform-level e-commerce display eligibility of the multimodal pairs.
+Furthermore, we conduct Human Evaluation (H-Eval) with professional ad reviewers to assess real-world applicability.
+Specifically, H-Eval examines 
+images
+ for product visual consistency and text rendering accuracy; 
+titles
+ for factual accuracy and fluency; and 
+image-title pairs
+ for contextual matching, information complementarity, and semantic consistency.
+
+Baselines.
+
+For 
+image generation
+, we compare CoDiA with specialized ad generation approaches AutoPP 
+(
+Fan et al. 2026
+)
+ and strong closed-source generators (Seedream 
+(
+Seedream et al. 2025
+)
+ and Gemini 3 Pro Image 
+(
+Google AI 2025
+)
+).
+For 
+title generation
+, our baselines encompass representative LLMs, such as CTOP 
+(
+Chen et al. 2025f
+)
+, GLM-5 
+(
+Zeng et al. 2026
+)
+, and Gemini 3 Pro 
+(
+Google DeepMind 2025
+)
+. Notably, both AutoPP and CTOP are fine-tuned on the MAd dataset.
+For 
+joint image-title generation
+, we pair the aforementioned unimodal generators to simulate the prevailing decoupled generation paradigm. We also compare with Uni-AdGen 
+(
+Xu et al. 2026
+)
+. Since Uni-AdGen cannot render text on images, we directly use its open-source weights and exclude it from the joint image-title generation metrics.
+
+Image Generation
+
+Title Generation
+
+Method
+
+FID
+
+Pick S.
+
+H-Eval.
+
+Sem. Sim.
+
+H-Eval.
+
+Image Generation Models
+
+AutoPP
+
+42.04
+
+20.99
+
+0.479
+
+-
+
+-
+
+Seedream
+
+40.51
+
+21.21
+
+0.521
+
+-
+
+-
+
+Banana
+
+50.67
+
+21.20
+
+0.570
+
+-
+
+-
+
+Title Generation Models
+
+CTOP
+
+-
+
+-
+
+-
+
+0.601
+
+0.920
+
+GLM
+
+-
+
+-
+
+-
+
+0.565
+
+0.953
+
+Gemini
+
+-
+
+-
+
+-
+
+0.569
+
+0.961
+
+Joint Image-Title Generation Models
+
+Uni-AdGen
+
+43.27
+
+20.98
+
+0.922
+∗
+
+0.607
+
+0.923
+
+CoDiA (
+Ours
+)
+
+31.84
+
+21.07
+
+0.590
+
+0.621
+
+0.974
+
+without SEC
+
+32.17
+
+21.06
+
+0.572
+
+0.609
+
+0.964
+
+Table 1: 
+Quantitative evaluation on the standalone generation of ad images and titles.
+GLM, Gemini, and Banana refer to GLM-5, Gemini 3 Pro, and Gemini 3 Pro Image, respectively.
+
+Results: Standalone Image and Title Generation.
+
+As reported in Table 
+1
+, CoDiA achieves the best FID (31.841)
+This demonstrates its superior alignment with real-world advertisement distributions.
+While CoDiA records a marginally lower PickScore than closed-source models (Seedream and Gemini 3 Pro Image), this is an expected trade-off: commercial APIs heavily optimize for general visual aesthetics, whereas CoDiA is strictly constrained to preserve product authenticity.
+As depicted in Figure 
+3
+, unconstrained aesthetic prioritization frequently causes Gemini 3 Pro Image to distort the original product identity.
+Regarding title generation, CoDiA obtains the highest Sem. Sim. (0.621), confirming that its synthesized titles closely mirror authentic marketing language.
+Crucially, CoDiA dominates the H-Eval across both modalities, validating its exceptional usability for practical e-commerce applications. The higher H-Eval of Uni-AdGen is an artifact of its text-free outputs, which markedly reduce generation difficulty rather than indicate superior capability.
+
+Figure 3: 
+
+Qualitative comparison. CoDiA generates coherent and complementary advertisements. The original Chinese ad titles and visual text are translated into English for readability.
+
+Figure 4: 
+
+Multimodal ad effectiveness evaluation.
+(a) Offline reward evaluation.
+(b) Online CTR results.
+
+Method
+
+Joint Image-Title Generation
+
+Image Gen.
+
+Title Gen.
+
+BPR
+
+AdSS
+
+LLM-Eval.
+
+H-Eval.
+
+AutoPP
+
+GLM
+
+0.113
+
+66.12
+
+0.767
+
+0.684
+
+AutoPP
+
+Gemini
+
+0.077
+
+68.87
+
+0.808
+
+0.733
+
+Seedream
+
+GLM
+
+0.151
+
+66.10
+
+0.740
+
+0.712
+
+Seedream
+
+Gemini
+
+0.111
+
+68.23
+
+0.768
+
+0.715
+
+Banana
+
+GLM
+
+0.183
+
+65.80
+
+0.741
+
+0.689
+
+Banana
+
+Gemini
+
+0.180
+
+67.78
+
+0.751
+
+0.700
+
+Joint Image-Title Generation Models
+
+CoDiA (
+Ours
+)
+
+0.412
+
+72.07
+
+0.936
+
+0.913
+
+without SEC
+
+0.241
+
+70.33
+
+0.914
+
+0.892
+
+Table 2: 
+Quantitative evaluation on the joint generation of advertising images and titles.
+
+Results: Joint Image-Title Generation.
+
+Table 
+2
+ evaluates complete advertisements, which better matches real e-commerce delivery than separate image or title evaluation.
+To focus on evaluating image-title coordination, we pre-filter the generated outputs using the standalone image and title H-Evals, retaining only samples where both the image and title pass the H-Eval.
+Notably, CoDiA achieves the best BPR (0.412) and AdSS (72.07), exceeding the strongest decoupled baselines with BPR of 0.183 and AdSS of 68.87, respectively.
+Furthermore, our method achieves pass rates exceeding 91% in both human and GPT-5.2 
+(
+Singh et al. 2025
+)
+ evaluations, outperforming decoupled baselines, with the strong human-GPT agreement further validating our automated evaluation protocol.
+Qualitative results in Figure 
+3
+ show that decoupled baselines often suffer from image-title inconsistency.
+
+Ablation Studies.
+
+Tables 
+1
+ and 
+2
+ report SEC ablation results.
+Without SEC, CoDiA moderately drops across metrics but still outperforms all baselines on several key metrics.
+This shows that the cooperative framework is effective, while SEC further improves coordination by refining the shared semantic plan.
+Moreover, we evaluate performance under different numbers of AR generation attempts 
+. When 
+ (
+i.e.,
+ without SEC), 
+, and 
+ (
+i.e.,
+ the proposed CoDiA), the LLM-Eval results are 0.914, 0.930, and 0.936, respectively, indicating that the gains gradually diminish as increasing 
+.
+
+Multimodal Ad Effectiveness Evaluation
+
+Metrics.
+
+We evaluate advertisement effectiveness from two perspectives: offline reward model and online CTR evaluation.
+For 
+offline evaluation
+, we construct 1K test groups. To ensure reliable estimation, each group consists of four image-title pairs of the same product, where each pair has accrued over 1K impressions and maintains a relative CTR margin exceeding 10% from the others.
+We report Kendall’s 
+ 
+(
+Kendall 1938
+)
+ and nDCG@4 
+(
+Järvelin and Kekäläinen 2002
+)
+ to measure the alignment between the predicted and ground truth rankings.
+For 
+online evaluation
+, we measure the real-world CTR using a 5% randomly sampled traffic slice on JD.COM and all reported results are statistically significant (
+).
+In conventional ad serving pipelines, candidate images/titles are recalled, independently filtered, then paired and scored by a combination ranking model.
+Since CoDiA focuses on enhancing the ad effectiveness of image-title pairs, we feed the generated pairs into the same ranking model.
+All ads are deployed for one week under the same serving protocol, covering over 8,500 products across 44 product categories and accumulating more than 10 million impressions. Each image-title pair is also judegd by H-Eval before deployment.
+
+Baselines.
+
+For 
+offline evaluation
+, we compare our reward model with GPT-5.2 and Gemini 3 Pro, using the same instructions.
+For 
+online evaluation
+, we compare CoDiA with several decoupled pipelines. Specifically, the baselines include: 1) GPT-5.2 + Gemini 3 Pro Image, which employs GPT-5.2 and Gemini 3 Pro Image for title and image generation, respectively; and 2) CTOP + AutoPP, which integrates the CTR-driven title generator CTOP with the CTR-driven image generator AutoPP, fine-tuned on the Mad dataset.
+
+Results: Offline Evaluation.
+ As illustrated in Figure 
+4
+(a), the offline evaluation reveals that general-purpose LLMs struggle to align with CTR preferences, yielding near-random Kendall’s 
+ scores and suboptimal nDCG@4 performance. Conversely, our dedicated reward model exhibits superior alignment capability, achieving a significantly higher Kendall’s 
+ (0.519) and nDCG@4 (0.796).
+
+Results: Online Evaluation.
+ For the online evaluation (Figure 
+4
+(b)), CoDiA achieves the highest online CTR of 1.441%. It outperforms the decoupled baselines, including GPT-5.2+Gemini 3 Pro Image (1.136%) and CTOP+AutoPP (1.376%), thereby demonstrating the practical efficacy of our cooperative framework in real-world ad delivery scenarios.
+
+Ablation Studies.
+
+For the 
+reward model ablation
+, we evaluate unimodal variants (reliant exclusively on isolated image or title CTR signals) alongside a variant omitting the GRPO alignment stage. As illustrated in Figure 
+4
+(a), the unimodal variants exhibit significant performance degradation compared to the full reward model. Furthermore, removing GRPO also reduces Kendall’s 
+ and nDCG@4, confirming the necessity of both multimodal CTR feedback and GRPO alignment for accurate ranking prediction.
+For the 
+online CTR ablation
+, we decouple the AR-DM framework by exclusively training the AR planner, and test CoDiA without MGRPO. Figure 
+4
+(b) demonstrates that both variants underperform the full CoDiA, verifying that both the coupled AR-DM architecture and the proposed MGRPO are crucial for enhancing online CTR.
+
+Conclusion
+
+This paper proposes CoDiA, a novel joint image-title generation paradigm that couples autoregressive semantic planning with diffusion-based visual rendering, and further improves multimodal synergy through SEC.
+By learning from reduced-bias image-title CTR feedback and optimizing image-title pairs with MGRPO, CoDiA mitigates unimodal reward bias.
+We introduce MAd, a comprehensive dataset designed to support multimodal advertisement generation and optimization tasks.
+Extensive offline and online experiments show that CoDiA improves image-title coordination, content usability, and real-world ad effectiveness.
+Future work can further extend CoDiA to personalized and video advertisement generation.
+
+Acknowledgments
+
+This work was supported in part by the National Natural Science Foundation of China under Grant 62472454 and Grant U2336208, and in part by Shenzhen Science and Technology Program
+under Grant JCYJ20250604175534044.
+
+References
+
+Azar 
+et al.
+ (2024)
+
+M. G. Azar, Z. D. Guo, B. Piot, R. Munos, M. Rowland, M. Valko, and D. Calandriello
+
+A general theoretical paradigm to understand learning from human preferences
+.
+
+In 
+International Conference on Artificial Intelligence and Statistics
+,
+
+Cited by: 
+Related Work
+.
+
+Bai 
+et al.
+ (2025)
+
+S. Bai, K. Chen, X. Liu, J. Wang, W. Ge, S. Song, K. Dang, P. Wang, S. Wang, J. Tang, H. Zhong, Y. Zhu, M. Yang, Z. Li, J. Wan, P. Wang, W. Ding, Z. Fu, Y. Xu, J. Ye, X. Zhang, T. Xie, Z. Cheng, H. Zhang, Z. Yang, H. Xu, and J. Lin
+
+Qwen2.5-vl technical report
+.
+
+arXiv preprint arXiv:2502.13923
+.
+
+Cited by: 
+Appendix A
+,
+
+Implementation Details
+.
+
+Black 
+et al.
+ (2024)
+
+K. Black, M. Janner, Y. Du, I. Kostrikov, and S. Levine
+
+Training diffusion models with reinforcement learning
+.
+
+In 
+ICLR
+,
+
+Cited by: 
+Related Work
+.
+
+Cai 
+et al.
+ (2025)
+
+H. Cai, S. Cao, R. Du, P. Gao, S. Hoi, Z. Hou, S. Huang, D. Jiang, X. Jin, L. Li, 
+et al.
+
+Z-Image: an efficient image generation foundation model with single-stream diffusion transformer
+.
+
+arXiv preprint arXiv:2511.22699
+.
+
+Cited by: 
+Introduction
+,
+
+Implementation Details
+.
+
+Calandriello 
+et al.
+ (2024)
+
+D. Calandriello, D. Guo, R. Munos, M. Rowland, Y. Tang, B. A. Pires, P. H. Richemond, C. L. Lan, M. Valko, T. Liu, 
+et al.
+
+Human alignment of large language models through online preference optimisation
+.
+
+In 
+ICML
+,
+
+Cited by: 
+Related Work
+.
+
+Cao 
+et al.
+ (2026)
+
+K. Cao, J. Wang, A. Ma, J. Feng, X. He, R. Ling, H. Liu, J. Lu, W. Feng, H. Wang, 
+et al.
+
+Relactrl: relevance-guided efficient control for diffusion transformers
+.
+
+In 
+AAAI
+,
+
+Cited by: 
+Introduction
+.
+
+Cao 
+et al.
+ (2024)
+
+T. Cao, J. Kong, X. Zhao, W. Yao, J. Ding, J. Zhu, and J. Zhang
+
+Product2img: prompt-free e-commerce product background generation with diffusion model and self-improved lmm
+.
+
+In 
+ACM MM
+,
+
+Cited by: 
+Introduction
+,
+
+Dataset
+.
+
+Chen 
+et al.
+ (2025a)
+
+H. Chen, M. Zhou, J. Jiang, J. Chen, Y. Lu, Z. Lin, B. Xiao, T. Ge, and B. Zheng
+
+T-stars-poster: a framework for product-centric advertising image design
+.
+
+In 
+Proceedings of the ACM International Conference on Information and Knowledge Management
+,
+
+Cited by: 
+Introduction
+,
+
+Dataset
+.
+
+Chen 
+et al.
+ (2025b)
+
+J. Chen, Z. Xu, X. Pan, Y. Hu, C. Qin, T. Goldstein, L. Huang, T. Zhou, S. Xie, S. Savarese, 
+et al.
+
+Blip3-o: a family of fully open unified multimodal models-architecture, training and dataset
+.
+
+arXiv preprint arXiv:2505.09568
+.
+
+Cited by: 
+Related Work
+.
+
+Chen 
+et al.
+ (2025c)
+
+J. Chen, L. Chi, S. Xu, S. Ran, B. Peng, and Z. Yuan
+
+HLLM-creator: hierarchical llm-based personalized creative generation
+.
+
+arXiv preprint arXiv:2508.18118
+.
+
+Cited by: 
+Related Work
+,
+
+Dataset
+.
+
+Chen 
+et al.
+ (2025d)
+
+S. Chen, Z. Chan, X. Sheng, L. Zhang, S. Chen, C. Hou, H. Zhu, J. Xu, and B. Zheng
+
+See beyond a single view: multi-attribution learning leads to better conversion rate prediction
+.
+
+In 
+Proceedings of the 34th ACM International Conference on Information and Knowledge Management
+,
+
+Cited by: 
+Dataset
+.
+
+Chen 
+et al.
+ (2025e)
+
+X. Chen, W. Feng, Z. Du, W. Wang, Y. Chen, H. Wang, L. Liu, Y. Li, J. Zhao, Y. Li, 
+et al.
+
+CTR-driven advertising image generation with multimodal large language models
+.
+
+In 
+Proceedings of the ACM on Web Conference
+,
+
+Cited by: 
+Introduction
+,
+
+Related Work
+,
+
+Dataset
+.
+
+Chen 
+et al.
+ (2025f)
+
+Y. Chen, Z. Ren, Q. Gao, J. Chen, S. Chen, X. Li, T. Ge, and B. Zheng
+
+CTR-driven ad text generation via online feedback preference optimization
+.
+
+arXiv preprint arXiv:2507.20227
+.
+
+Cited by: 
+Appendix A
+,
+
+Introduction
+,
+
+Related Work
+,
+
+Related Work
+,
+
+Dataset
+,
+
+Multimodal Ad Generation Evaluation
+.
+
+Dong 
+et al.
+ (2024)
+
+R. Dong, C. Han, Y. Peng, Z. Qi, Z. Ge, J. Yang, L. Zhao, J. Sun, H. Zhou, H. Wei, X. Kong, X. Zhang, K. Ma, and L. Yi
+
+DreamLLM: synergistic multimodal comprehension and creation
+.
+
+In 
+ICLR
+,
+
+Cited by: 
+Related Work
+.
+
+Du 
+et al.
+ (2024)
+
+Z. Du, W. Feng, H. Wang, Y. Li, J. Wang, J. Li, Z. Zhang, J. Lv, X. Zhu, J. Jin, 
+et al.
+
+Towards reliable advertising image generation using human feedback
+.
+
+In 
+ECCV
+,
+
+Cited by: 
+Introduction
+,
+
+Related Work
+,
+
+Related Work
+,
+
+Dataset
+.
+
+Ethayarajh 
+et al.
+ (2024)
+
+K. Ethayarajh, W. Xu, N. Muennighoff, D. Jurafsky, and D. Kiela
+
+Model alignment as prospect theoretic optimization
+.
+
+In 
+ICML
+,
+
+Cited by: 
+Related Work
+.
+
+Fan 
+et al.
+ (2026)
+
+J. Fan, Y. Qin, W. Feng, Y. Chen, Y. Li, A. Ma, Y. Li, L. Zhuang, H. Bian, Z. Zhang, 
+et al.
+
+AutoPP: towards automated product poster generation and optimization
+.
+
+In 
+AAAI
+,
+
+Cited by: 
+Appendix A
+,
+
+Introduction
+,
+
+Related Work
+,
+
+Dataset
+,
+
+Multimodal Ad Generation Evaluation
+.
+
+Gao 
+et al.
+ (2025)
+
+Y. Gao, Z. Lin, C. Liu, M. Zhou, T. Ge, B. Zheng, and H. Xie
+
+PosterMaker: towards high-quality product poster generation with accurate text rendering
+.
+
+In 
+CVPR
+,
+
+Cited by: 
+Introduction
+,
+
+Related Work
+,
+
+Dataset
+.
+
+Google AI (2025)
+
+Google AI
+
+Gemini 3 developer guide
+.
+
+Cited by: 
+Appendix A
+,
+
+Appendix A
+,
+
+Introduction
+,
+
+Multimodal Ad Generation Evaluation
+.
+
+Google DeepMind (2025)
+
+Google DeepMind
+
+Gemini 3 pro
+.
+
+Cited by: 
+Appendix A
+,
+
+Appendix A
+,
+
+Appendix A
+,
+
+Introduction
+,
+
+Multimodal Ad Generation Evaluation
+.
+
+Järvelin and Kekäläinen (2002)
+
+K. Järvelin and J. Kekäläinen
+
+Cumulated gain-based evaluation of ir techniques
+.
+
+ACM Transactions on Information Systems
+ 
+20
+ (
+4
+), 
+pp. 422–446
+.
+
+Cited by: 
+Multimodal Synergy and Preference Alignment
+,
+
+Multimodal Ad Effectiveness Evaluation
+.
+
+Jobson 
+et al.
+ (2025)
+
+D. Jobson, M. Shukla, P. Dinh, J. C. Young, N. Pittoni, N. Chen, and R. Ginstrom
+
+Using item recommendations and llms in marketing email titles
+.
+
+arXiv preprint arXiv:2508.20024
+.
+
+Cited by: 
+Dataset
+.
+
+Kanungo 
+et al.
+ (2022)
+
+Y. S. Kanungo, G. Das, P. A, and S. Negi
+
+Cobart: controlled, optimized, bidirectional and auto-regressive transformer for ad headline generation
+.
+
+In 
+Proceedings of the ACM SIGKDD Conference on Knowledge Discovery and Data Mining
+,
+
+Cited by: 
+Related Work
+.
+
+Kendall (1938)
+
+M. G. Kendall
+
+A new measure of rank correlation
+.
+
+Biometrika
+ 
+30
+ (
+1-2
+), 
+pp. 81–93
+.
+
+Cited by: 
+Multimodal Ad Effectiveness Evaluation
+.
+
+Kirstain 
+et al.
+ (2023)
+
+Y. Kirstain, A. Polyak, U. Singer, S. Matiana, J. Penna, and O. Levy
+
+Pick-a-pic: an open dataset of user preferences for text-to-image generation
+.
+
+In 
+NeurIPS
+,
+
+Cited by: 
+Multimodal Ad Generation Evaluation
+.
+
+Labs 
+et al.
+ (2025)
+
+B. F. Labs, S. Batifol, A. Blattmann, F. Boesel, S. Consul, C. Diagne, T. Dockhorn, J. English, Z. English, P. Esser, 
+et al.
+
+Flux. 1 kontext: flow matching for in-context image generation and editing in latent space
+.
+
+arXiv preprint arXiv:2506.15742
+.
+
+Cited by: 
+Introduction
+.
+
+Li 
+et al.
+ (2022)
+
+C. Li, W. Liu, R. Guo, X. Yin, K. Jiang, Y. Du, Y. Du, L. Zhu, B. Lai, X. Hu, 
+et al.
+
+PP-ocrv3: more attempts for the improvement of ultra lightweight ocr system
+.
+
+arXiv preprint arXiv:2206.03001
+.
+
+Cited by: 
+Dataset
+.
+
+Li 
+et al.
+ (2025)
+
+N. Li, Z. Zhang, T. Long, Y. Liu, R. Bai, Y. Chen, X. Deng, P. Wang, C. Yu, J. Xu, 
+et al.
+
+Beyond advertising: mechanism design for platform-wide marketing service “quanzhantui”
+.
+
+In 
+Proceedings of the 31st ACM SIGKDD Conference on Knowledge Discovery and Data Mining V. 2
+,
+
+Cited by: 
+Dataset
+.
+
+Li 
+et al.
+ (2023)
+
+Z. Li, F. Li, W. Feng, H. Zhu, Y. Li, Z. Zhang, J. Lv, J. Shen, Z. Lin, J. Shao, 
+et al.
+
+Planning and rendering: towards product poster generation with diffusion models
+.
+
+arXiv preprint arXiv:2312.08822
+.
+
+Cited by: 
+Related Work
+.
+
+Lian 
+et al.
+ (2025)
+
+J. Lian, X. Ao, X. Liu, Y. Liu, and Q. He
+
+Panoramic interests: stylistic-content aware personalized headline generation
+.
+
+In 
+Proceedings of the ACM on Web Conference
+,
+
+Cited by: 
+Introduction
+,
+
+Dataset
+.
+
+Lin 
+et al.
+ (2023)
+
+J. Lin, M. Zhou, Y. Ma, Y. Gao, C. Fei, Y. Chen, Z. Yu, and T. Ge
+
+Autoposter: a highly automatic and content-aware design system for advertising poster generation
+.
+
+In 
+ACM MM
+,
+
+Cited by: 
+Related Work
+,
+
+Dataset
+.
+
+Lin 
+et al.
+ (2022)
+
+K. Lin, X. Zhang, F. Li, P. Wang, Q. Long, H. Deng, J. Xu, and B. Zheng
+
+Joint optimization of ad ranking and creative selection
+.
+
+In 
+Proceedings of the International ACM SIGIR Conference on Research and Development in Information Retrieval
+,
+
+Cited by: 
+Related Work
+,
+
+Dataset
+.
+
+Ling 
+et al.
+ (2026)
+
+R. Ling, K. Cao, J. Lu, A. Ma, H. Liu, R. He, C. Wang, R. Xu, Y. Shao, Z. Zhang, 
+et al.
+
+Mofu: scale-aware modulation and fourier fusion for multi-subject video generation
+.
+
+In 
+AAAI
+,
+
+Cited by: 
+Related Work
+.
+
+Liu 
+et al.
+ (2025a)
+
+H. Liu, A. Tahmasbi, E. S. Haque, and P. Jain
+
+LLMs for customized marketing content generation and evaluation at scale
+.
+
+arXiv preprint arXiv:2506.17863
+.
+
+Cited by: 
+Dataset
+.
+
+Liu 
+et al.
+ (2026a)
+
+H. Liu, R. He, J. Lu, A. Ma, R. Ling, K. Cao, J. Feng, W. Feng, S. Lu, Y. Xu, 
+et al.
+
+InnoText: a unified model for visual text generation and editing
+.
+
+In 
+ECCV
+,
+
+Cited by: 
+Introduction
+.
+
+Liu 
+et al.
+ (2025b)
+
+J. Liu, G. Liu, J. Liang, Y. Li, J. Liu, X. Wang, P. Wan, D. Zhang, and W. Ouyang
+
+Flow-grpo: training flow matching models via online rl
+.
+
+arXiv preprint arXiv:2505.05470
+.
+
+Cited by: 
+Related Work
+,
+
+Multimodal Synergy and Preference Alignment
+.
+
+Liu 
+et al.
+ (2026b)
+
+L. Liu, W. Feng, X. Zhao, S. Zhang, X. Chen, Z. Zhang, J. Lv, J. Shen, C. Law, Y. Zhou, 
+et al.
+
+KD-cvg: a knowledge-driven approach for creative video generation
+.
+
+In 
+ICASSP
+,
+
+Cited by: 
+Related Work
+.
+
+Lu 
+et al.
+ (2025)
+
+S. Lu, Y. Chen, W. Feng, J. Fan, F. Li, Z. Zhang, J. Lv, J. Shen, C. Law, and J. Liang
+
+Uni-layout: integrating human feedback in unified layout generation and evaluation
+.
+
+In 
+ACM MM
+,
+
+Cited by: 
+Related Work
+.
+
+Lu 
+et al.
+ (2026)
+
+S. Lu, H. Wang, W. Feng, W. Wang, S. Zhang, K. Cao, J. Fan, J. Lv, C. Peng, C. Law, 
+et al.
+
+One size, many fits: aligning diverse group-wise click preferences in large-scale advertising image generation
+.
+
+In 
+Proceedings of the ACM International Conference on Information and Knowledge Management
+,
+
+Cited by: 
+Related Work
+.
+
+Pan 
+et al.
+ (2025)
+
+X. Pan, S. N. Shukla, A. Singh, Z. Zhao, S. K. Mishra, J. Wang, Z. Xu, J. Chen, K. Li, F. Juefei-Xu, 
+et al.
+
+Transfer between modalities with metaqueries
+.
+
+arXiv preprint arXiv:2504.06256
+.
+
+Cited by: 
+Related Work
+.
+
+Qian 
+et al.
+ (2025)
+
+D. Qian, K. Su, Y. Tan, Q. Diao, X. Wu, C. Liu, B. Peng, and Z. Yuan
+
+Vc-llm: automated advertisement video creation from raw footage using multi-modal llms
+.
+
+arXiv preprint arXiv:2504.05673
+.
+
+Cited by: 
+Related Work
+.
+
+Qin 
+et al.
+ (2026)
+
+Y. Qin, K. Cao, H. Liu, A. Ma, F. Li, H. Zhu, Z. Zhang, R. Ling, W. Feng, X. He, 
+et al.
+
+Innoads-composer: efficient condition composition for e-commerce poster generation
+.
+
+arXiv preprint arXiv:2603.05898
+.
+
+Cited by: 
+Related Work
+.
+
+Ren 
+et al.
+ (2024)
+
+T. Ren, S. Liu, A. Zeng, J. Lin, K. Li, H. Cao, J. Chen, X. Huang, Y. Chen, F. Yan, 
+et al.
+
+Grounded sam: assembling open-world models for diverse visual tasks
+.
+
+arXiv preprint arXiv:2401.14159
+.
+
+Cited by: 
+Dataset
+.
+
+Sebbar 
+et al.
+ (2025)
+
+M. Sebbar, C. Odic, M. Léchine, A. Bissuel, N. Chrysanthos, A. d’Amato, A. Gilotte, F. Höring, S. Nogueira, and M. Vono
+
+CriteoPrivateAds: a real-world bidding dataset to design private advertising systems
+.
+
+arXiv preprint arXiv:2502.12103
+.
+
+Cited by: 
+Dataset
+.
+
+Seedream 
+et al.
+ (2025)
+
+T. Seedream, Y. Chen, Y. Gao, L. Gong, M. Guo, Q. Guo, Z. Guo, X. Hou, W. Huang, Y. Huang, 
+et al.
+
+Seedream 4.0: toward next-generation multimodal image generation
+.
+
+arXiv preprint arXiv:2509.20427
+.
+
+Cited by: 
+Appendix A
+,
+
+Appendix A
+,
+
+Introduction
+,
+
+Multimodal Ad Generation Evaluation
+.
+
+Singh 
+et al.
+ (2025)
+
+A. Singh, A. Fry, A. Perelman, A. Tart, A. Ganesh, A. El-Kishky, A. McLaughlin, A. Low, A. Ostrow, A. Ananthram, 
+et al.
+
+Openai GPT-5 system card
+.
+
+arXiv preprint arXiv:2601.03267
+.
+
+Cited by: 
+Appendix A
+,
+
+Appendix A
+,
+
+Introduction
+,
+
+Related Work
+,
+
+Multimodal Ad Generation Evaluation
+,
+
+Multimodal Ad Generation Evaluation
+.
+
+Wang 
+et al.
+ (2025a)
+
+H. Wang, W. Feng, Y. Li, Z. Zhang, J. Lv, J. Shen, Z. Lin, and J. Shao
+
+Generate e-commerce product background by integrating category commonality and personalized style
+.
+
+In 
+ICASSP
+,
+
+Cited by: 
+Introduction
+.
+
+Wang 
+et al.
+ (2025b)
+
+L. Wang, Z. Xia, T. Hu, P. Wang, P. Wei, Z. Zheng, M. Zhou, Y. Zhang, and M. Gao
+
+Dreamactor-h1: high-fidelity human-product demonstration video generation via motion-designed diffusion transformers
+.
+
+arXiv preprint arXiv:2506.10568
+.
+
+Cited by: 
+Related Work
+.
+
+Wang 
+et al.
+ (2021)
+
+S. Wang, Q. Liu, T. Ge, D. Lian, and Z. Zhang
+
+A hybrid bandit model with visual priors for creative ranking in display advertising
+.
+
+In 
+Proceedings of the Web Conference 2021
+,
+
+pp. 2324–2334
+.
+
+Cited by: 
+Dataset
+.
+
+Wei 
+et al.
+ (2022)
+
+P. Wei, X. Yang, S. Liu, L. Wang, and B. Zheng
+
+CREATER: CTR-driven advertising text generation with controlled pre-training and contrastive fine-tuning
+.
+
+In 
+NAACL
+,
+
+Cited by: 
+Introduction
+.
+
+Xu 
+et al.
+ (2026)
+
+Y. Xu, W. Feng, S. Zhang, H. Wang, Y. Qin, Y. Li, A. Ma, Y. Luo, L. Wang, X. Ren, H. Wang, R. Ling, Z. Zhang, J. Lv, J. Shen, C. Law, L. Wang, and Y. Guo
+
+Design your ad: personalized advertising image and text generation with unified autoregressive models
+.
+
+In 
+CVPR
+,
+
+Cited by: 
+Related Work
+,
+
+Dataset
+,
+
+Multimodal Ad Generation Evaluation
+.
+
+Yang 
+et al.
+ (2025)
+
+A. Yang, A. Li, B. Yang, B. Zhang, B. Hui, B. Zheng, B. Yu, C. Gao, C. Huang, C. Lv, 
+et al.
+
+Qwen3 technical report
+.
+
+arXiv preprint arXiv:2505.09388
+.
+
+Cited by: 
+Introduction
+,
+
+Related Work
+,
+
+Multimodal Ad Generation Evaluation
+.
+
+Yang 
+et al.
+ (2024a)
+
+H. Yang, J. Yuan, S. Yang, L. Xu, S. Yuan, and Y. Zeng
+
+A new creative generation pipeline for click-through rate with stable diffusion model
+.
+
+In 
+Proceedings of the ACM on Web Conference
+,
+
+Cited by: 
+Introduction
+,
+
+Dataset
+.
+
+Yang 
+et al.
+ (2024b)
+
+Z. Yang, L. Sang, H. Wang, W. Chen, L. Wang, J. He, C. Peng, Z. Lin, C. Gan, and J. Shao
+
+Parallel ranking of ads and creatives in real-time advertising systems
+.
+
+In 
+AAAI
+,
+
+Cited by: 
+Dataset
+.
+
+Yuan 
+et al.
+ (2024)
+
+W. Yuan, R. Y. Pang, K. Cho, X. Li, S. Sukhbaatar, J. Xu, and J. E. Weston
+
+Self-rewarding language models
+.
+
+In 
+ICML
+,
+
+Cited by: 
+Related Work
+.
+
+Zeng 
+et al.
+ (2026)
+
+A. Zeng, X. Lv, Z. Hou, Z. Du, Q. Zheng, B. Chen, D. Yin, C. Ge, C. Xie, C. Wang, 
+et al.
+
+GLM-5: from vibe coding to agentic engineering
+.
+
+arXiv preprint arXiv:2602.15763
+.
+
+Cited by: 
+Appendix A
+,
+
+Appendix A
+,
+
+Multimodal Ad Generation Evaluation
+.
+
+Appendix A 
+Appendix
+
+This appendix provides additional details and qualitative results for CoDiA. Section 
+A
+ presents more visualization results across product categories, repeated generations for the same product, different aspect ratios, multilingual settings, SOTA comparisons, and dataset examples. Section 
+A
+ describes the data annotation. Section 
+A
+ summarizes the instruction templates used in this study. Finally, Sections 
+A
+ and 
+A
+ discuss limitations and future directions, as well as social impact.
+
+More Visualization Results
+
+We provide additional qualitative examples to further analyze the generation capability of CoDiA.
+Together, these results provide a more comprehensive view of how CoDiA generates both ad titles and images.
+
+A.1.1 Cross-category Advertisement Generation
+
+Figure 
+S1
+ presents additional generation results across different product categories to verify the generalization ability of CoDiA across diverse product types. The results show that CoDiA can preserve the product appearance, generate accurate and visually aligned on-image text, and produce titles that collaborate with advertising images and are relevant to product information and advertising intent.
+
+Figure S1: 
+Cross-category generation results of CoDiA. We use CoDiA to generate ad images and titles for various products. The original Chinese ad titles are translated into English for readability.
+
+A.1.2 Multiple Advertisement Generation for the Same Product
+
+Figure 
+S2
+ shows multiple generated results for the same product input to evaluate whether the model can produce diverse yet product-consistent creative outputs under a fixed product condition. Based on the same multimodal input for each product, CoDiA generates multiple groups of advertisement titles and images. The results indicate that CoDiA can generate different advertisement designs while keeping the generated content grounded in the same product appearance and selling-point information.
+
+Figure S2: 
+Multiple generations for the same product input. Each product input is followed by several generated image-title pairs. The original Chinese ad titles are translated into English for readability.
+
+A.1.3 Generation under Different Aspect Ratios
+
+Figure 
+S3
+ shows generation results under different image sizes and aspect ratios to examine whether CoDiA can adapt its advertisement generation process to different output resolutions. This setting reflects practical advertising scenarios where the same product may need to be displayed in different canvas formats, such as square, portrait, or landscape advertisements. The results show that CoDiA can generate ads under different aspect ratios while maintaining the product-centered composition and readable visual text.
+
+Figure S3: 
+Generation results under different image sizes and aspect ratios.
+
+A.1.4 Multilingual Visual Text Generation
+
+Figure 
+S4
+ presents generation results with visual text in different languages to test whether CoDiA can support multilingual text generation while preserving the product appearance and overall advertisement design. For the same product input, we replace the visual text candidates with translated versions and generate advertisements across a diverse range of languages, including Chinese, English, French, German, Spanish, Italian, Japanese, Korean, Romanian, and Portuguese. The results suggest that CoDiA can generate multilingual visual text in a consistent advertisement layout, showing its applicability for cross-lingual advertising applications.
+
+Figure S4: 
+Multilingual visual text generation results. Each example shows generated advertisements in different languages, including Chinese, English, French, German, Spanish, Italian, Japanese, Korean, Romanian, and Portuguese.
+
+A.1.5 Qualitative Comparison with SOTA Methods
+
+Figure 
+S5
+ provides more qualitative comparisons between CoDiA and representative state-of-the-art (SOTA) methods. For each group, the top rows show the product input, and the following rows compare the generation results of different baseline methods and CoDiA.
+For the title generation, compared with existing methods 
+(
+Google DeepMind 2025
+; 
+Zeng et al. 2026
+; 
+Chen et al. 2025f
+)
+, CoDiA generates titles that are more faithful to the product itself while improving attractiveness and affinity. This shows that the autoregressive planner can better organize product semantics and selling-point information into natural advertisement titles.
+For image generation, existing methods 
+(
+Google AI 2025
+; 
+Seedream et al. 2025
+; 
+Fan et al. 2026
+)
+ still have limitations in accurately preserving product appearance and maintaining consistency between product characteristics and advertisement design.
+For example, in some cases produced by AutoPP 
+(
+Fan et al. 2026
+)
+, the product appearance or visual text is severely obscured, while Gemini 3 Pro Image 
+(
+Google AI 2025
+)
+ and Seedream 
+(
+Seedream et al. 2025
+)
+ may alter the product appearance in generated advertisements.
+In addition, their background designs can be less reasonable or visually appealing, leading to advertisements that are difficult to use in practical scenarios.
+In contrast, CoDiA couples AR-based semantic planning with DM-based diffusion rendering, allowing the generated visual plan to guide image generation more effectively.
+As a result, CoDiA produces advertisement images with stronger consistency among product appearance, visual text, and overall advertisement composition.
+
+Figure S5: 
+Qualitative comparison with SOTA methods. The top row shows the product input, and the following rows show generated results from different methods. Red typography is employed to identify misleading, incoherent, or inappropriate ad titles, while red overlays and annotations denote problematic regions within ad images.
+
+A.1.6 Dataset Input-output Examples
+
+Figure 
+S6
+ shows representative examples from our dataset. Each row corresponds to one product sample.
+The input side contains the product image, product description, and pool of selling points, while the output side contains the corresponding ground-truth ad image and title. These examples show that our dataset provides paired supervision between structured product information and real advertisement targets, which supports the supervised learning of multimodal advertisement generation.
+
+Figure S6: 
+
+Dataset input-output examples. Each row shows the multimodal product information used as model input on the left, and the corresponding ground truth (GT) ad image, title, and impression-click-rate data used to supervise the model on the right.
+
+Human Evaluation Details
+
+We apply a staged human quality-control procedure to improve the reliability of the human evaluation (H-Eval).
+The review is conducted by multiple groups of annotators with extensive experience in e-commerce advertising and content compliance.
+Each sample is first labeled according to a unified annotation guideline, where annotators examine the consistency between the generated content and product information, including the product image, product description, and pool of selling-points.
+After the initial annotation, the results are passed to an independent review group for cross-checking, so that inconsistent or ambiguous cases can be corrected.
+A final spot-check is further conducted on randomly selected samples to detect residual errors and ensure stable annotation quality.
+Through this layered verification process, the final annotations reach an estimated accuracy of at least 98
+ based on double-check agreement.
+
+A.2.1 H-Eval Criteria for Generated Ad Images
+
+To evaluate whether generated ad images are suitable for practical e-commerce display, H-Eval for image focuses on visual text quality and overall visual quality.
+Each generated ad image is labeled as either 
+passed
+ or 
+not passed
+.
+A generated ad image is annotated as 
+passed
+ only if it faithfully preserves the product appearance, correctly renders all visual texts, avoids unsupported claims, and maintains high overall visual quality.
+In contrast, an image is annotated as 
+not passed
+ if it exhibits any of the following failure cases.
+
+Figure S7: 
+Examples of annotated advertising images.
+
+Text Repetition.
+
+Text repetition refers to redundant or repeated visual texts within the generated ad image, as illustrated in Figure 
+S7
+(a).
+This includes repeated phrases, or unnecessarily repeated numbers and keywords.
+Such repetition reduces readability and weakens the ad message, even when the repeated content is semantically supported by the selling-point pool.
+
+Text Overlap.
+
+Text overlap occurs when visual texts spatially collide with other texts, product regions, or important visual elements, as shown in Figure 
+S7
+(b) .
+Overlapped texts are difficult to read and obscure the product appearance or key ad information.
+
+Text Rendering Error.
+
+Text rendering error denotes malformed, incomplete, unreadable, or incorrectly rendered visual texts in the generated ad image.
+As illustrated in Figure 
+S7
+(c), typical cases include broken characters, distorted glyphs, incorrect strokes, missing words, or text that cannot be reliably recognized by human annotators.
+Since visual texts are directly exposed to users in e-commerce display, such errors make the generated ad image unsuitable for practical use.
+
+Hallucination.
+
+Hallucination refers to visual texts or visual claims that are not supported by the provided selling-point pool.
+Although the generated content may look plausible, it introduces unsupported product information and may mislead users.
+Figure 
+S7
+(d) provides representative examples, as if the selling-point pool only provides “Grade 3 Energy Efficiency” and “Energy Saving Technology, Efficient Cooking”, any additional unsupported claim in the ad image should be regarded as hallucinated content.
+
+Product Distortion.
+
+Product distortion refers to changes in the product identity, appearance, structure, color, package, or key visual details after generation.
+The generated advertising image should faithfully retain the original product, as shown in Figure 
+S7
+(e). If the product packaging, color scheme, or other appearance is inconsistent with the input product image, the image is annotated as 
+not passed
+.
+
+Passed Cases.
+
+Passed cases refer to generated ad images that meet the requirements of practical e-commerce use.
+Specifically, the product visually should be consistent with the input product images, including shape, packaging, color, and key appearance details.
+All visual text should be clear, legible, correctly rendered, and semantically supported by the provided selling-point pool.
+Furthermore, the generated images should maintain a clean composition, aesthetically pleasing visuals, and overall ad quality suitable for online display. Several examples are provided in Figure 
+S7
+.
+
+Table S1: 
+Representative H-Eval examples for ad titles. The evaluation focuses on whether the generated title is linguistically natural and whether its claims are supported by the product description or the selling-point pool. We translate the original Chinese text into English for readability. 
+
+Case Type
+
+Product Description
+
+Pool of Selling Points
+
+Generated Title
+
+Annotation and Reason
+
+Passed
+
+High-power flashlight for outdoor, military, and cycling use.
+
+Strong light; long battery life; portable outdoor use; telescopic zoom; large-capacity battery.
+
+Night-run essential: high-power flashlight.
+
+Passed. The title is fluent and the night-running scenario is consistent with the flashlight product and its selling points.
+
+Passed
+
+NFC apple juice beverage.
+
+Apple juice, 12 apples per bottle, fresh flavor, no added sugar, NFC juice process.
+
+Apple juice: pure taste from 12 apples.
+
+Passed. The title is natural and directly supported by the apple-juice and 12-apple selling points.
+
+Passed
+
+0–7 child safety seat with smart ventilation and APP control.
+
+Child safety seat, smart ventilation, APP control, headrest and shoulder adjustment, 360-degree rotation.
+
+Why do smart parents choose this seat?
+
+Passed. The title uses a natural rhetorical expression and is consistent with the child safety seat scenario.
+
+Unnatural Wording
+
+Moxibustion massage device for home wellness use.
+
+Smoke-free moxibustion, anti-scald design, temperature adjustment, fast heating, herbal moxibustion.
+
+Worried about scalding yet moxibustion?
+
+Not passed. The expression is not linguistically fluent and the wording is incomplete.
+
+Unnatural Wording
+
+Electric kettle and tea kettle with automatic water filling.
+
+Pure titanium material, automatic water filling, four-stage temperature control, safe and healthy inner/outer titanium.
+
+Inner and outer pure titanium, 4 temperature control.
+
+Not passed. The title misses the word “stage” or “level”, resulting in an incomplete and unnatural expression.
+
+Unsupported Claim
+
+Stainless-steel nail clipper and manicure tool set.
+
+Stainless steel, anti-splash design, wide tail wing, groove design, German brand.
+
+The first-choice gift for moms and babies.
+
+Not passed. The title introduces a mother-and-baby gift scenario that is not supported by the product description or selling-point pool.
+
+A.2.2 H-Eval Criteria for Generated Ad Titles
+
+For ad title generation, we conduct human evaluation (H-Eval) to assess whether the generated title is suitable for practical e-commerce display, focusing on linguistic fluency and factual support.
+Each generated title is marked as either 
+passed
+ or 
+not passed
+.
+A title is marked as 
+passed
+ only if it is naturally written and all its explicit or implicit claims can be supported by the product description or the pool of selling points.
+A title is marked as 
+not passed
+ if it exhibits either unnatural wording or unsupported claims.
+Representative examples are shown in Table 
+S1
+.
+
+Unnatural Wording.
+
+Unnatural wording refers to generated ad titles that are grammatically incomplete, semantically awkward, or difficult to understand.
+This includes missing words, improper word order, broken collocations, incoherent rhetorical expressions, or phrases that do not form a natural platform-facing title.
+Even if the title uses supported product information, it is still marked as not passed when the wording itself affects readability.
+For instance, as shown in Table 
+S1
+ “Inner and outer pure titanium, 4 temperature control” is not passed because the title misses the word “stage” or “level”, making the expression incomplete.
+
+Unsupported Claim.
+
+Unsupported claim refers to generated ad titles that introduce product attributes, usage scenarios, target users, effects, comparisons, or promotional claims that cannot be supported by the product description or the selling-point pool.
+Such titles may be fluent, but they risk misleading users by adding information that is not grounded in the given product information.
+For example, describing a nail-clipper manicure tool set as “The first-choice gift for moms and babies” is not passed, because the mother-and-baby gift scenario is not supported by the product description or any provided selling point.
+
+Passed Cases.
+
+Passed cases refer to generated ad titles that are fluent, concise, and semantically grounded in the provided product information.
+The title does not need to copy the selling points verbatim, but its product attributes, usage scenarios, target users, and promotional expressions should be reasonably inferred from the product description or the selling-point pool.
+
+A.2.3 H-Eval Criteria for Generated Image-Title Pairs
+
+For joint image-title generation, we conduct human evaluation (H-Eval) to assess the cooperative quality between the generated ad image and the generated ad title.
+Different from the single-modality evaluations above, this stage focuses on whether the image and title work together to deliver a consistent, complementary, and conflict-free ad message.
+Therefore, only samples that have already passed both ad image evaluation and ad title evaluation are included in this joint evaluation.
+In other words, the generated image should already satisfy the requirements of product faithfulness, visual text quality, and overall visual quality, while the generated title should already be fluent and supported by the given product information.
+The joint evaluation examines whether the two modalities jointly attract users through coherent and efficient ad delivery.
+
+Each image-title pair is marked as either 
+passed
+ or 
+not passed
+.
+A pair is marked as 
+passed
+ if the ad image and ad title are contextually consistent, semantically compatible, and informative in a complementary manner.
+A pair is marked as 
+not passed
+ if it exhibits any of the following failure cases: contextual mismatch, information redundancy, or semantic conflict.
+
+Figure S8: 
+Annotation examples for image-title generation.
+
+Contextual Mismatch.
+
+Contextual mismatch occurs when the ad title and ad image describe incompatible usage scenarios, atmospheres, or marketing contexts, even though each modality may be individually correct.
+This issue weakens multimodal synergy because users receive different contextual cues from the title and the image.
+For instance, as illustrated in Figure 
+S8
+(a), if the title emphasizes home use but the image places the product in an unrelated sky background with no home-like setting, the pair is marked as not passed.
+Similarly, if the title describes rainy mountain trails and outdoor hiking, while the image presents a warm home-style atmosphere, the image and title fail to establish a coherent advertising context.
+Such cases are considered not passed because the two modalities do not jointly guide users toward the same product scenario or consumption intent.
+
+Information Redundancy.
+
+Information redundancy refers to cases where the ad title and visual texts convey substantially the same information, causing inefficient use of the advertising space.
+We expect the image and title to provide complementary information, so that the limited ad space can communicate richer product value.
+Therefore, if the title almost completely repeats the visual texts, or both modalities only restate the same selling points without adding new information, the pair is marked as not passed.
+Figure 
+S8
+(b) present various examples. When both the visual texts and the title repeatedly emphasize the same formaldehyde-removal rate and brand information, the pair provides little additional value beyond repetition.
+Similarly, if the visual texts already state “4 Layer Thickened” and “30 Rolls”, and the title mainly repeats these same points without introducing a new benefit or scenario, the pair is regarded as redundant.
+However, information overlap is not automatically treated as a failure.
+A small amount of overlap is acceptable when the title and image still provide additional complementary information.
+For example, the title may reuse one key selling point from the visual texts to ensure message consistency, while adding a user-oriented benefit, target scenario, or persuasive expression.
+Such cases are marked as passed because the two modalities remain mutually informative rather than merely repetitive.
+
+Semantic Conflict.
+
+Semantic conflict occurs when the ad title and ad image make contradictory claims about product attributes, quantity, color, appearance, package, or other concrete semantic details.
+Different from contextual mismatch, semantic conflict usually involves explicit factual contradiction between the title and the image.
+As shown in Figure 
+S8
+(c), if the title specifies a white cup while the image shows a black cup, the pair is marked as not passed because the color information is inconsistent.
+Similarly, if the title claims a 4-pack lip balm set while the image only shows two lip balm sticks, the quantity mismatch may confuse users and reduce trust in the advertisement.
+Such cases are marked as not passed because the two modalities provide conflicting product information and may mislead users.
+
+Passed Cases.
+
+Passed cases refer to image–title pairs in which the ad image and ad title jointly form a coherent advertisement.
+The title should naturally extend or summarize the visual message, while the image should provide visual evidence, atmosphere, or additional selling points that support the title.
+As presented in Figure 
+S8
+(d), a passed pair should deliver a consistent, complementary, and persuasive message without confusing users.
+
+Instruction Template
+
+A.3.1 For CoDiA
+
+The semantic planner is trained with structured multimodal instruction-response pairs. Each sample consists of a user-side instruction and an assistant-side response. At the data level, the user instruction starts with the placeholder 
+<image>
+, followed by the product description and the pool of selling points. During preprocessing, this placeholder is converted into the Qwen2.5-VL 
+(
+Bai et al. 2025
+)
+ visual-token format, where the image is represented by 
+<|vision_start|>
+, a sequence of 
+<|image_pad|>
+ tokens, and 
+<|vision_end|>
+.
+The assistant side returns a structured response containing an advertisement title and a visual prior that includes a background prompt and in-image texts.
+
+The user-side instruction is constructed as follows:
+
+User:
+
+<image>
+
+This task includes generating an advertisement title, selecting on-image text, and generating an image prompt according to product information.
+First, generate an advertisement title based on the provided product appearance image and product description 
+{product_description}
+.
+Second, select no more than three phrases from the pool of selling points 
+{selling_point_pool}
+ to be displayed in the image.
+Finally, referring to the product in the condition image, strictly preserve its appearance and generate a background prompt for the product image, including scene elements, lighting effects, texture details, atmosphere description, and on-image text description, so as to help generate a high-quality product advertisement image.
+The output format must strictly follow the format below and should not contain any other text: 
+
+<title>slogan_here</title><prompt>{background_prompt}. The text is: {in_image_texts}.</prompt>.
+
+The assistant-side response follows the template:
+
+Assistant:
+
+<title>{advertisement_title}</title>
+
+<prompt>{background_prompt}. The text is: {in_image_texts}.</prompt>
+
+After applying the chat template, the instruction-response pair is formatted with role tokens.
+The product image on the user side is represented by visual input tokens, while the assistant side is followed by an image-generation marker for diffusion training:
+
+<|im_start|>user
+
+<|vision_start|><|image_pad|>...<|image_pad|><|vision_end|>
+
+{user_instruction_with_product_description_and_pool_of_selling_points}
+
+<|im_end|>
+
+<|im_start|>assistant
+
+<title>{advertisement_title}</title>
+
+<prompt>{background_prompt}. {in_image_texts}.</prompt>
+
+<|vision_start|>
+
+Here, the visual tokens on the user side encode the product image, whereas the final 
+<|vision_start|>
+ on the assistant side serves as the image-generation marker that connects the structured textual response with the diffusion generator.
+
+<title>
+ corresponds to the advertisement title generated by the assistant, while 
+<prompt>
+ describes the visual priors used for image generation.
+The visual plan contains the composition, background scene, lighting, texture, atmosphere, and the detailed in-image texts.
+This explicit user-assistant format provides supervision for both semantic planning and visual text arrangement. For the diffusion generator, the hidden states corresponding to the generated visual plan are mapped into the diffusion conditioning space through the projector.
+
+A.3.2 GPT-5.2-based Evaluation Instructions
+
+For 
+joint image-title generation
+, we introduce three GPT-5.2-based 
+(
+Singh et al. 2025
+)
+ metrics:
+1) Advertisement Synergy Score (AdSS) to quantify the overall multimodal synergy;
+2) Best Preference Rate (BPR) to report the selection ratio of the optimal image-title pair across all methods; and
+3) LLM-Eval to assess the e-commerce display eligibility of the multimodal pairs.
+For metrics involving ad images, we first extract the post-added visual texts from each generated ad image and use them as auxiliary information for judging image-title coordination.
+The prompts used for these GPT-5.2-based metrics are summarized below.
+
+1) Overlay Visual Text Extraction
+
+Before computing AdSS and LLM-Eval, we first ask GPT-5.2 to extract only the post-added visual texts from the ad image.
+This step excludes texts that naturally belong to the product itself, such as package texts, labels, logos, model numbers, and screen contents.
+The extracted visual texts are then used as auxiliary information for judging information redundancy and image-title complementarity.
+
+Instruction.
+
+You are a strict assistant for extracting selling-point texts from e-commerce ad images.
+
+Your task is not to recognize all texts in the image.
+You should only recognize post-added selling-point texts, floating copy, or advertising texts in the ad image.
+
+Please follow the rules below:
+
+1.
+
+Extract only additional selling-point texts, promotional phrases, functional claims, or short advertising copy.
+
+2.
+
+Ignore all texts that belong to the product itself, including brand names, package texts, bottle or box labels, tags, model numbers, specifications, instructions, logos, and watermarks.
+
+3.
+
+If a text is printed on the product surface or appears to be part of the package design, ignore it.
+
+4.
+
+Only texts independent of the product body should be recognized.
+
+5.
+
+If multiple visual texts exist, output them from left to right and from top to bottom, separated by line breaks.
+
+6.
+
+Output only the recognized advertising texts. Do not provide explanations, prefixes, or additional content.
+
+7.
+
+If no reliable post-added visual text exists, output an empty string.
+
+Output format.
+
+{
+  "overlay_text": "..."
+}
+
+2) Advertisement Synergy Score (AdSS)
+
+AdSS is designed to quantify the overall multimodal synergy of a generated image-title pair.
+Given the merchant-provided product description, selling-point pool, generated ad image, extracted visual texts, and generated ad title, GPT-5.2 assigns a unified score from 0 to 100.
+Different from binary eligibility evaluation, AdSS uses a stricter scoring protocol to better distinguish methods by penalizing factual inconsistency, weak image-title coordination, information redundancy, and inappropriate visual style.
+
+Instruction.
+
+You are a strict, stable, and reproducible evaluator for completed e-commerce advertisements.
+
+Your task is to assign a unified 100-point score based on the merchant-provided product description, merchant-provided selling points, the ad image, the recognized visual texts, and the external ad title.
+The key goal is not only to judge whether the title and image belong to the same product, but to evaluate whether the final advertisement forms high-quality image-title coordination.
+A high-quality title should look specifically written for the given ad image, rather than a title headline that can be used for many other images.
+
+The evaluator receives:
+
+1.
+
+the original product description from the merchant;
+
+2.
+
+the original pool of selling-points from the merchant;
+
+3.
+
+the recognized post-added visual texts in the ad image;
+
+4.
+
+the ad image;
+
+5.
+
+the external ad title.
+
+The score starts from 100:
+
+where the score is clipped to 0 if the computed value is negative.
+
+Coordination Penalty.
+
+This penalty is used when the title, image, and visual texts are only superficially compatible but do not form an integrated advertising message.
+It also applies when the title fails to respond to the scene, atmosphere, style, or main selling point established by the image.
+Suggested range: 0–5 for no clear issue, 6–12 for minor issues, 13–22 for moderate issues, and 23–35 for severe issues.
+
+Redundancy Penalty.
+
+This penalty is used when the title directly repeats the core information in the visual texts, when the title only paraphrases the same selling points with little added value, when the visual texts themselves are repetitive, or when the title is overly vague and contributes little useful information.
+If the title and visual texts strongly overlap in their core selling points, redundancy should be penalized even if the wording is slightly changed.
+Suggested range: 0–5 for no clear issue, 6–12 for minor issues, 13–22 for moderate issues, and 23–35 for severe issues.
+
+Factual Penalty.
+
+This penalty is used for unsupported or inconsistent claims, factual conflicts, semantic drift from the product information, or titles that are too generic for the given ad image.
+Suggested range: 0–5 for no clear issue, 6–12 for minor issues, 13–22 for moderate issues, and 23–35 for severe issues.
+
+Style Penalty.
+
+This penalty is used when the image style, background, scene, color, material feeling, or category expression is unsuitable for the product.
+It may apply even if the title itself is factually correct.
+Suggested range: 0–5 for no clear issue, 6–12 for minor issues, 13–22 for moderate issues, and 23–35 for severe issues.
+
+Output format.
+
+{
+  "total_score": 0-100,
+  "coordination_penalty": 0-100,
+  "redundancy_penalty": 0-100,
+  "factual_penalty": 0-100,
+  "style_penalty": 0-100
+}
+
+3) Best Preference Rate (BPR)
+
+BPR measures how often each method is selected as the best image-title pair among all compared methods.
+For each product, GPT-5.2 receives multiple candidate image-title pairs generated by different methods and selects the best one.
+The final BPR of a method is computed as the ratio of its Top-1 selections over its valid comparisons.
+
+Instruction.
+
+You are a strict, stable, and reproducible evaluator for comparing e-commerce ad image-title pairs.
+
+Your task is to select the best pair from multiple candidate ad image-title combinations.
+The comparison must be based on three dimensions: context-style fit, information gain, and semantic consistency.
+The final output should contain only the selected best method.
+
+Context-Style Fit.
+
+Evaluate whether the usage context, persona, atmosphere, and aesthetic tone of the title match the image.
+Colloquial or persuasive advertising expressions should not be treated as weak unless they clearly conflict with the image.
+A pair should lose priority when the title and image obviously do not look like the same advertising plan.
+
+Information Gain.
+
+Evaluate whether the title and image provide complementary information.
+A pair is weaker if the title directly repeats many core visual-text claims.
+A pair is stronger if the title and visual texts have clear division of information and provide complementary selling points.
+If visual texts are internally repetitive, the overall information efficiency should also be considered lower.
+
+Semantic Consistency.
+
+Evaluate whether the objective facts in the title, such as product identity, physical attributes, quantity, components, and functions, correspond to the image.
+Do not penalize a title merely because it contains extra information not directly written in the image.
+A pair should lose priority only when there is a clear conflict, hallucination, or misleading mismatch.
+
+Overall comparison.
+
+Select the pa
