@@ -1,0 +1,1338 @@
+Decision Models in Web Crawling: A Case Study on Low-Resource Languages
+https://arxiv.org/abs/2612.43458
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Decision Models in Web Crawling:
+
+A Case Study on Low-Resource Languages
+
+CCS: 
+Information systems Web indexing
+CCS: 
+Information systems Clustering and classification
+
+Michael Dinzinger
+
+Affiliation: 
+University of Passau
+, 
+Passau
+, 
+Germany
+
+email: 
+michael.dinzinger@uni-passau.de
+
+, 
+
+Kanishka Ghosh Dastidar
+
+Affiliation: 
+Interdisciplinary Transformation University Austria (IT:U)
+, 
+Linz
+, 
+Austria
+
+email: 
+kanishka.ghosh-dastidar@it-u.at
+
+ and 
+
+Michael Granitzer
+
+Affiliation: 
+University of Passau
+, 
+Passau
+, 
+Germany
+
+Affiliation: 
+Interdisciplinary Transformation University Austria (IT:U)
+, 
+Linz
+, 
+Austria
+
+email: 
+michael.granitzer@uni-passau.de
+
+© none
+
+Abstract.
+
+Decision models, also called System 1 models, return a calibrated probability for a typed question about a text, and they are increasingly used for zero-shot classification and ranking.
+A focused crawler faces such a question for every link it finds: does this link lead to a page that we want?
+We study where and why general decision models help a focused crawler for low-resource languages, and what a cheap link scorer misses.
+Web texts in these languages sit on a few small sites, mostly among pages in larger languages (on the Lezgian sites in our study, 7,347 of 54,351 pages are in Lezgian), and no data exist to train a link scorer. On 
+GlotCrawl-60
+, our new web snapshots of sites in 60 languages, all crawlers replay the same crawl from the same seed URLs with the same request budget.
+On 40 test languages, the commercial decision model Jev finds 1.38 times as many target-language pages as a breadth-first (BFS) crawler and the open-weights Perplexity Decider 1.34 times, but a small zero-shot scorer that learns from its own fetches comes close with 1.33 times. A link-level analysis shows where the decision models gain: they rank links much better when the link address carries no code of the language and the link text is not in the language, where the cheap scorer has no direct signal. Most of their lead in harvest is a head start in the first tenth of the crawl, before the cheap scorer has learned from its fetches; after that, both find new pages at about the same rate. In the replay, each extra page that Jev finds costs about $0.002 in model fees. On a live crawl of five languages, the BFS crawler and the learning scorer reach 0.85 times the pages that the replay predicts (geometric mean), and the gain of the learning scorer over BFS is as large as in the replay (2.17 against 2.22 times), but on one language the order of the two crawlers reverses.
+1
+1
+
+1
+
+          
+          
+          
+        Code and data: 
+https://github.com/AAIRE-Agents-AI-and-Retrieval/s1models-lrl-crawling
+ and 
+https://huggingface.co/datasets/aaire/GlotCrawl-60
+.
+
+Keywords: 
+Focused Crawling, Decision Models, Low-Resource Languages, Zero-Shot Learning
+
+1. 
+Introduction
+
+(a) GlotCrawl-60
+12 scripts, 22 families
+20 dev
+training
+40 test
+evaluation only
+Pages in the language:
+Mohawk
+11
+(smallest)
+Buryat
+27,815
+(largest)
+(b) Web snapshot of 
+GlotCC sites in 3 size groups
+1–9
+10–99
+100+ pages
+seed URL
+in 
+other
+Budget 
+: requests for 10% of
+the site pages (Buryat: 8,773)
+(c) Crawl replay
+Harvest: pages in 
+ within 
+Frontier: links,
+best score first
+(BFS: order found)
+seeds
+1
+ fetch top link
+one request of 
+2
+ GlotLID label
+in 
+: harvest 
+3  link decision
+score each new link
+new links
+(d) Does this link lead to a page in 
+?
+Example for Breton: link text “
+Brezhoneg
+”,
+address 
+.../br/
+, on a French page
+fixed formulas, no training
+rules
+page-language rule
+0.00
+address-code rule
+1.00
+trained on dev languages
+zero-shot
+scorer
+fixed
+0.84
+learning from labels
+0.88
+general, no training for the task
+decision
+models
+Jev
+0.91
+Perplexity Decider
+0.83
+
+Figure 1. 
+Overview. (a) GlotCrawl-60 has 20 development and 40 test languages.
+(b) Each language 
+ has a web snapshot of GlotCC sites and a request budget 
+.
+(c) All crawlers run the same loop and differ only in the link decision (the BFS crawler has none).
+(d) Rules, zero-shot scorer and decision models answer the same question (rule scores by their formulas). The learning scorer also learns from the GlotLID labels of fetched pages.
+Four panels: the 60 languages split into development and test, a web snapshot with a request budget per language, the shared crawl loop with a link decision step, and example link scores of rules, the zero-shot scorer and decision models.
+
+Decision models are a new kind of model that has drawn much attention.
+They answer a typed question about a text, such as “Does this link lead to a page in Breton?”, with a calibrated probability.
+They work zero-shot, which means that they need no training for the task.
+Their makers call them System 1 models, after the fast and intuitive mode of human thinking 
+(
+Kahneman, 2011
+)
+.
+Large language models (LLMs) already serve as zero-shot classifiers, rankers and relevance judges 
+(
+Brown et al., 2020
+; 
+Sun et al., 2023
+; 
+Thomas et al., 2024
+)
+,
+and decision models offer this ability in a form that a program can call for each single decision.
+A web crawler makes many decisions, and the most frequent one is which link to fetch next.
+With a limited budget of requests, this 
+link decision
+ sets what the crawl collects, so it is natural to give it to a decision model.
+But a crawler makes this decision for every new link, about nine times per fetched page in our study, so the cost of the answers adds up quickly.
+
+We study this question on focused crawling for low-resource languages, a widespread and open problem 
+(
+Kreutzer et al., 2022
+; 
+Kargaran et al., 2024
+; 
+Sefat et al., 2026
+)
+.
+Corpora for these languages usually come from general web crawls, filtered by language identification 
+(
+Kargaran et al., 2023
+; 
+Kargaran et al., 2024
+)
+.
+A general crawl, however, is not aimed at any language, so it finds these pages only by chance.
+The real task is therefore one of discovery: on the open web, a crawler must find the few pages in the language on sites that it does not know in advance, and it must decide at each step which of the links it has found leads to such a page.
+A 
+focused crawler
+ does this: it starts from seed URLs in the language and fetches the most promising links first.
+Even on sites that are already known, an exhaustive crawl is costly.
+In GlotCC, the median test language has content on 17 websites, and although 87% of these sites have fewer than 10 pages in the language, most of the pages in the language are on the few large sites. On the sites that we sampled, only 14% of the pages are in the target language (median over languages). A polite crawler waits at least one second between two requests to one host, so 10,000 pages of one site take almost three hours, most of them spent on pages in other languages.
+And there are no data to train a link scorer in the language.
+This setting thus favours decision models: each wrong fetch costs time, and the usual alternative, a trained link scorer, is not available.
+
+The open web, however, changes between runs, so two crawlers cannot be compared fairly on it.
+We therefore test the link decision in a closed and repeatable setting: each crawler replays its crawl on a fixed web snapshot of known sites, from the same seed URLs and with the same request budget.
+The snapshot does not test the discovery of new sites, but it tests the part on which discovery depends, namely the order in which a crawler visits the links that it finds.
+
+We compare two decision models, the commercial Jev and the open-weights Perplexity Decider (below: the Decider), with cheaper link decisions:
+a 
+breadth-first (BFS) crawler
+ that fetches links in the order in which it finds them, two fixed rules, and a small zero-shot link scorer that never sees data in the target language and can learn from its own fetches.
+The zero-shot scorer comes in two variants: the 
+fixed scorer
+ keeps its model during the crawl, and the 
+learning scorer
+ updates it from the language labels of the pages that it fetches.
+We measure each crawler by its 
+harvest
+, the number of target-language pages that it fetches within the budget, as in the first work on focused crawling 
+(
+Chakrabarti et al., 1999
+)
+.
+We measure the cost of the decision models in dollars for Jev and in GPU time for the Decider, which runs on our own cluster.
+
+If we only ask whether decision models are worth their cost, the overall comparison gives a small margin:
+Jev raises the harvest to 1.38 times that of the BFS crawler, the learning scorer to 1.33 times, and after the correction for multiple tests, the difference between them is not significant.
+This overall ranking hides where the gain comes from.
+Here we therefore ask 
+where and why
+ decision models help a focused crawler, and what the cheap scorer misses.
+We answer with a link-level analysis of the 40 test crawls.
+On the same links, both decision models rank links much better than the zero-shot scorer.
+Their gain is small when the link address (its URL) contains a code of the target language, and it is large when the address has no such code and the link text is not in the language, so that the cheap features give no direct hint. The languages with the largest gain have few links with a language code and few pages in the language. In time, most of the lead in harvest is a head start: in the first tenth of the budget, Jev finds 17% more pages than the learning scorer in the median, but after that, both crawlers find new pages at about the same rate, because the learning scorer has caught up from the labels of its own fetches. In the replay, this gain costs Jev about $0.002 per extra page in model fees and the Decider about 28 GPU seconds per extra page.
+
+Our contributions are:
+
+(1)
+
+A controlled comparison of decision models as link scorers.
+ On 40 low-resource languages, we compare a commercial and an open-weights decision model with fixed rules and a cheap zero-shot link scorer, whose features are defined relative to the target language so that it trains only on other languages. We report the gain in harvest and the measured cost of each link decision in the replay.
+
+(2)
+
+A link-level analysis of where decision models help.
+ We show which links decision models rank better than the cheap scorer, which language traits go with a large gain, and that most of the gain in harvest comes early in the crawl, before the cheap scorer has learned.
+
+(3)
+
+GlotCrawl-60, a testbed for focused crawling of low-resource languages.
+ It holds web snapshots of GlotCC sites in 60 languages (20 for development, 40 for test) with seed URLs, request budgets and page language labels, so that all crawlers replay the same crawls from the same seeds. We release it with the code.
+
+2. 
+Related Work
+
+Focused crawling
+
+Focused crawlers rank links with a topic classifier and measure the share of relevant pages among the fetched pages, the harvest rate 
+(
+Chakrabarti et al., 1999
+)
+.
+More recently, Craw4LLM ranks pages by their value for language-model pretraining 
+(
+Yu et al., 2025
+)
+.
+When the target is a language instead of a topic, crawlers prefer links on pages in the target language 
+(
+Somboonviwat et al., 2005
+)
+,
+and bilingual crawlers rank link addresses with a model trained on the language pair 
+(
+García-Romero et al., 2026
+)
+.
+These methods need rules or training data for each language. Our zero-shot scorer and the decision models need neither.
+
+Models as zero-shot judges
+
+LLMs classify texts without task training 
+(
+Brown et al., 2020
+)
+,
+rerank search results 
+(
+Sun et al., 2023
+)
+, rank items for recommendation 
+(
+Hou et al., 2024
+)
+
+and predict the relevance labels of human assessors 
+(
+Thomas et al., 2024
+)
+.
+Decision models narrow this to one typed question with a calibrated probability.
+In these uses, a model answers once per query or document. A crawler, however, asks once per 
+link
+, and one page holds many links.
+Studies of such models usually report how well they do overall. We also ask on which inputs a general model is better than a cheap model built for the task, because this decides where its price pays off.
+
+Low-resource web corpora
+
+For low-resource languages, most web corpora start from general crawls.
+The language identification (LID) tool GlotLID identifies more than 1,600 languages 
+(
+Kargaran et al., 2023
+)
+ and GlotCC applies the LID tool to the abundance of Common Crawl dumps 
+(
+Kargaran et al., 2024
+)
+.
+Audits find many quality problems in such corpora 
+(
+Kreutzer et al., 2022
+)
+.
+GlotWeb, on the other hand, crawls and indexes the web particularly for minority languages 
+(
+Sefat et al., 2026
+)
+. We use its scope rule and page filters.
+
+Crawl replay
+
+To compare crawlers fairly, we replay them on stored pages, because live crawls change with the web between runs.
+Simulation on stored pages is an old remedy 
+(
+Somboonviwat et al., 2005
+)
+ and Craw4LLM also evaluates crawlers on a stored web graph 
+(
+Yu et al., 2025
+)
+.
+
+Table 1. 
+Harvest of each crawler relative to the BFS crawler.
+For each crawler we give the number of test languages it ran on, the median ratio over these languages with a 95% bootstrap confidence interval (CI), the number of languages on which it finds more target-language pages than the BFS crawler,
+and the cost of its link decisions for all 40 languages beyond that of the BFS crawler (time on one CPU core or one H200 GPU, or US dollars; –: negligible or not applicable).
+The plot shows the ratio on each language as a dot (log scale), the median as a vertical bar and the CI as a horizontal line; the grey line marks the BFS crawler. Arrows mark values below 0.2.
+
+Harvest / BFS crawler
+
+Each language (log scale)
+
+Crawler
+
+Languages
+
+Median
+
+95% CI
+
+Better
+
+Cost
+
+Page-language rule
+
+40
+
+1.00
+
+0.99–1.17
+
+19
+
+–
+
+Address-code rule
+
+40
+
+1.17
+
+1.00–1.34
+
+24
+
+–
+
+Zero-shot scorer, fixed
+
+40
+
+1.27
+
+1.08–1.38
+
+29
+
+0.4 CPU h
+
+Zero-shot scorer, learning
+
+40
+
+1.33
+
+1.18–1.54
+
+32
+
+0.9 CPU h
+
+Jev
+
+40
+
+1.38
+
+1.21–2.00
+
+33
+
+$14.56
+
+Perplexity Decider
+
+40
+
+1.34
+
+1.26–1.73
+
+34
+
+43 GPU h
+
+Trained per-language scorer
+
+10
+
+1.11
+
+0.89–1.76
+
+8
+
+–
+
+Label oracle
+
+40
+
+1.97
+
+1.60–2.49
+
+34
+
+–
+
+3. 
+Method
+
+GlotCrawl-60 (Section 
+4
+) has 60 languages in two splits.
+The 20 development languages are the training and validation split.
+We made all method choices on them, and the zero-shot scorer trains only on them. The 40 test languages serve only for evaluation.
+
+Crawl loop
+
+All crawlers share one loop (Figure 
+1
+).
+The crawler takes a link from its frontier, fetches the page, labels its language with GlotLID 
+(
+Kargaran et al., 2023
+)
+ and adds the new links of the page to the frontier.
+It keeps a link only if the link’s host ends with the host of a seed URL, as in GlotWeb 
+(
+Sefat et al., 2026
+)
+. It stops when the request budget is used.
+The BFS crawler fetches links in the order in which it finds them.
+A 
+best-first crawler
+ fetches the link with the highest score first.
+Many sites show the same text under many addresses (URLs), so each best-first crawler multiplies the score by a novelty factor.
+Each address has two pattern keys: the parent key (host and path without the last segment) and the leaf key (registered domain, last path segment and query). For a key 
+, let 
+ be the number of fetches so far and 
+ the number of fetches with a text that is new in this crawl.
+The novelty factor of a link is 
+ over its keys. We fixed this rule in advance and did not tune it.
+
+The best-first crawlers differ only in the score. The two fixed rules use only signals that every crawler has.
+The 
+page-language rule
+ scores a link by the GlotLID confidence of the page that holds it, if that page is in the target language 
+, and by 0 otherwise.
+The 
+address-code rule
+ prefers links whose address contains a code of 
+, that is, its ISO 639-1 or 639-3 code (for example 
+/br/
+ for Breton), then applies the page-language rule.
+
+Zero-shot scorer
+
+A trained link scorer usually learns from links in the target language, which low-resource languages lack.
+Our zero-shot scorer avoids this: it predicts whether the page behind a link is in 
+ from features that only say how well the link matches 
+.
+It uses 25 features conditioned on 
+. These are the probability, rank and top-1 test that GlotLID gives for 
+ on the link text and on up to 200 characters around the link,
+the label and confidence of the page that holds the link,
+codes of 
+ in the address and in 
+hreflang
+,
+and features without a language, such as whether the link stays on the same host and the length of the link text.
+No feature names a word, a site or a language, so the features mean the same for every language.
+The model is an ordinary gradient-boosted tree classifier (200 trees of depth at most 4).
+2
+2
+
+2
+
+              
+              
+              
+            Please find the full list of the modelled features on 
+https://github.com/AAIRE-Agents-AI-and-Retrieval/s1models-lrl-crawling/blob/main/src/zeroshot.py
+.
+ It trains on links that the BFS crawler found on the development languages, at most 8,000 per language. A link is positive if GlotLID gives the target page label 
+ with a confidence of at least 0.7, the same rule that the metric uses.
+Rows on hosts of test seed URLs are removed. Scoring a link takes about 1.7 ms of CPU time, and the model has about 0.4 MB.
+
+We call it the fixed scorer when the model stays the same during the crawl. The learning scorer starts from the same model and learns from crawl feedback.
+When the crawler fetches a page, GlotLID labels it, and each scored link to that page becomes a training pair.
+After every 500 fetches, the scorer trains a new model on the development rows (weight 1) and the crawl pairs (weight 5, at most 50,000 pairs). New scores apply only to links found after the refit, and the frontier keeps its scores.
+
+Decision models
+
+A general decision model answers a typed question about a state with a calibrated probability.
+For each link, we ask “Does this link lead to a page in 
+?” and give the link address, the link text, the text before and after it, the address and language of the page that holds it, and the name and script of 
+.
+Jev is a commercial model.
+3
+3
+
+3
+
+              
+              
+              
+            TypeSafe Jev, version 1.14.0.
+ Perplexity Decider is an open-weights model that answers the same questions.
+4
+4
+
+4
+
+https://huggingface.co/perplexity-ai/pplx-decider-v1.2
+, Apache 2.0 license.
+
+Both get the same question and state, neither is trained for the task and both run on all 40 test languages. We call one such query a 
+link question
+. We cache each answer, so a link that occurs again costs nothing.
+Jev’s cost follows from its token counts and price.
+The Decider runs on one NVIDIA H200 GPU and we report its GPU time.
+
+Reference crawlers
+
+Two further crawlers are added as references, not competitors.
+The 
+trained per-language scorer
+ is a fastText classifier trained on links in 
+ from Common Crawl, on sites that are not in the snapshots.
+Unlike the zero-shot scorer, it needs training data in the target language. It shows what data in the language gives, and it runs on the 10 test languages with data (see Section 
+4
+).
+The 
+label oracle
+ knows the language label of every page in the snapshot and fetches links to target-language pages first.
+It is a near-ideal reference, not an upper limit.
+A true upper limit needs the best visit order over the whole link graph, a hard optimisation problem,
+and the greedy oracle ignores pages in other languages that link to many target-language pages.
+
+4. 
+GlotCrawl-60: Web Snapshots of GlotCC Sites
+
+GlotCrawl-60 has 60 low-resource languages in 12 scripts and 22 families. The development split has 20 languages (7 scripts, 15 families), the test split 40 (8 scripts, 19 families). A test language 
+has data
+ if Common Crawl gives at least 1,000 links to pages in the language (GlotLID confidence at least 0.7) on at least 9 hosts, counted only on hosts that are not in the snapshots.
+Ten test languages have data and all of them use the Latin script. The other 30 have none.
+
+Sites and seeds
+
+The sites and seed URLs of each language come from GlotCC 
+(
+Kargaran et al., 2024
+)
+.
+We group the sites by their number of GlotCC pages into [1,10), [10,100) and 100 or more, and draw up to 8 sites per group at random (seed 34). Most sites are small (87% are in the first group), but most pages are on large sites (59% in the last group). The groups make sure that the sample covers both.
+Up to 3 GlotCC pages per site serve as seed URLs. The test split has 449 sites and 1,020 seed URLs, the development split 229 sites and 538 seed URLs.
+
+Snapshots
+
+To build the web snapshots, we fetched each site breadth-first from its seed URLs, up to 2,000 pages per site. A site with pages left at that point went on to 10,000. We also fetched up to 25 pages per external host linked from the sites. GlotLID labels each stored page.
+The test split holds about 2.6 million pages and the development split about 1.2 million.
+
+In a crawl replay, every crawler runs the same code on the snapshot and only the fetch step reads from it, so each run is deterministic. The replay is thus a closed and repeatable test of the link order. It does not include the time that a live crawl spends waiting for hosts and models, nor changes of the sites over time.
+Links to pages outside the snapshot are removed for all crawlers (19% of the links in the median).
+
+Request budget
+
+The request budget of language 
+ is 
+, where 
+ is the number of site pages in its snapshot. The median budget is 2,867 requests (62 to 8,773). The budget stands for the situation of a real crawler that serves many languages and many sites under per-host waits, so it can spend only a small share of its requests on each site.
+We fixed the share of 10% before the main runs, by a rule that does not use the ranking of the crawlers. The rule has two sides.
+A larger share lets the crawlers run out of target pages, so that all good crawlers end with the same harvest.
+In a development pilot on Inuktitut with a share of 50%, the snapshot had 424 target pages, and a best-first crawler and the label oracle both found about 400 of them after fetching 25% of the snapshot. At 10%, no crawler can visit most of the snapshot, so the 
+order of visits
+ decides the result.
+At the same time, the budget is not smaller than the number of target pages for most languages: for 26 of 40 test languages, a crawler that fetched only target pages could fill its whole budget with them. Because each crawl records its harvest after every fetch, the curves in Figure 
+2
+ also give the result for every smaller budget.
+We did not run larger shares.
+
+Harvest
+
+We measure each crawler by its harvest.
+The 
+harvest
+ of a crawler is the number of unique target-language pages that it fetches within its budget.
+A page counts if GlotLID gives 
+ as its top label with a confidence of at least 0.7, after the page filters of GlotWeb 
+(
+Sefat et al., 2026
+)
+. Chakrabarti et al. 
+(
+Chakrabarti et al., 1999
+)
+ call the share of relevant pages among the fetched pages the harvest rate and plot it over the number of fetched pages. Because all crawlers of one language have the same budget, our ratios of harvests are ratios of harvest rates.
+For each language, we divide the harvest of a crawler by that of the BFS crawler
+and report the median ratio over languages with a 95% bootstrap confidence interval (10,000 resamples). We test paired differences with the Wilcoxon signed-rank test, Holm-corrected over 14 comparisons: each crawler against the BFS crawler, the fixed and the learning scorer against each other, against Jev and against the trained per-language scorer, and the learning scorer against the Decider and the address-code rule.
+The label oracle is descriptive only. Each crawler runs once per language.
+
+5. 
+Results
+
+Do decision models help?
+
+Table 
+1
+ gives the results.
+Among all crawlers that do not know the page labels, Jev finds the most target-language pages: 1.38 times as many as the BFS crawler (95% CI 1.21–2.00, Holm 
+), with more pages on 33 of 40 languages. In the median, it reaches 86% of the harvest of the label oracle, against 75% for the learning scorer. Jev beats the fixed scorer on 33 of 40 languages (
+) and the learning scorer on 30 of 40. Per language, the learning scorer collects 92% of Jev’s pages in the median (0.83–0.96), but after the Holm correction, the difference is not significant (
+). Jev’s lead is largest on a few languages where the scorers find little, which explains its wide confidence interval.
+Over the whole budget, Jev stays ahead of the learning scorer (Figure 
+2
+), and Section 
+6
+ shows that most of this lead builds up early in the crawl.
+The Decider finds 1.34 times as many pages as the BFS crawler (1.26–1.73, 
+) and 99% of Jev’s pages in the median. The learning scorer collects 97% of its pages (
+).
+
+Line chart of the median harvest relative to the BFS crawler over the share of the used request budget, one line with a confidence band per crawler.
+
+Figure 2. 
+Harvest over the used request budget on the 40 test languages, relative to the harvest of the BFS crawler at the full budget.
+Lines: median over languages; bands: 95% bootstrap intervals.
+Line chart of the median harvest relative to the BFS crawler over the share of the used request budget, one line with a confidence band per crawler.
+
+What do they cost?
+
+For all 40 languages, the crawlers asked Jev about 1.2 million link questions, at a cost of $14.56, or $0.012 per 1,000 links. The Decider needed 43 GPU hours on an H200 for 1.1 million answers, about 7 answers per second. The zero-shot scorer needs 1.7 ms of CPU time per link, and the learning scorer trains a new model in a few seconds after every 500 fetches. For all 40 languages, its replays took 56 minutes longer than those of the BFS crawler on one CPU core. Over all 40 languages together, Jev found 7,171 more target-language pages than the learning scorer (80,410 against 73,239, or 10% more), so each extra page cost about $0.002 in model fees, or $2 per 1,000 extra pages. The Decider found 5,556 more pages than the learning scorer (8% more), at about 28 GPU seconds per extra page. This is the trade-off that the replay measures: a gain in harvest at a fixed number of requests, against model fees or GPU time.
+The cost grows linearly with the number of links. If the number of links per page and the price stay the same, a crawl of one million pages would cost about $110 with Jev and about 320 GPU hours with the Decider. The replay does not measure how fast a crawler collects pages in real time.
+At about nine new links per fetched page, one GPU that answers seven questions per second keeps pace with less than one fetch per second, which is the polite rate for a single host, so a crawler that visits many hosts in parallel would have to wait for the model or use more GPUs.
+Whether the extra pages are worth their price therefore depends on the value of a page and on the speed of a live crawl, which we discuss in Section 
+8
+.
+
+Cheaper link decisions
+
+The fixed scorer finds 1.27 times as many target-language pages as the BFS crawler (1.08–1.38), and the learning scorer 1.33 times (1.18–1.54). Both gains are significant (Holm 
+). Learning adds a small but consistent gain of 1.04 times the fixed scorer (
+). The page-language rule alone does not beat the BFS crawler (1.00, 
+), but with a code of the language in the address, the address-code rule reaches 1.17 (
+). The fixed scorer is about equal to this rule (1.01), and the learning scorer finds 1.04 times its pages, which is not significant (
+). A simple rule with the right two signals is thus a strong baseline.
+
+Reference crawlers
+
+The trained per-language scorer is not significantly better than the BFS crawler or the zero-shot scorers (
+). Its training data come from few sites (2 to 8 effective sites per language), and it does not see the language of the page that holds the link,
+so it can fetch many pages in a neighbouring language: for Palatine German, 96% of its pages are German (11% for the fixed scorer). The label oracle finds 1.97 times the pages of the BFS crawler, so much room is left. In 16 of 170 crawler–language pairs, a crawler without labels beats the oracle, which shows that it is not an upper limit. Over three random seeds of the learning scorer, its median ratio to the BFS crawler is between 1.29 and 1.33, but the harvest of single languages differs by more than 10% on 7 of 40 languages, so we do not interpret single languages.
+
+Does the language identifier bias the comparison?
+
+We count the harvest with GlotLID, and the zero-shot scorer also uses GlotLID outputs as features and learns from GlotLID labels. A bias is therefore possible: pages that GlotLID likes would be both easier to find for the scorer and easier to count. We tested this in two ways, and in both we keep the pages that each crawler fetched and change only the count.
+First, we vary the GlotLID confidence threshold. The median ratio of the learning scorer to Jev is 0.92 at a threshold of 0.5, 0.92 at 0.7 (our main setting) and 0.90 at 0.9. The order of the crawlers by their median ratio to the BFS crawler is the same at 0.5 and 0.7. At 0.9, the learning scorer moves ahead of Jev on this statistic, because its ratio to the BFS crawler rises (1.43) while that of Jev stays at 1.37, but Jev still finds more pages than the learning scorer on 29 of 40 languages. Second, we recount with two identifiers that are not part of GlotLID: OpenLID-v2 and the NLLB language identifier. They know only a part of our languages (7 and 12 of 40), so we use these subsets. On the pages that all crawlers fetched, GlotLID and OpenLID-v2 give the same answer for 93% of the pages at a threshold of 0.7 (Cohen’s 
+); GlotLID and the NLLB identifier agree for 92% (
+). With the other identifiers the ratio of the learning scorer to Jev changes by less than 0.01 in the median (0.99 to 0.99 on the OpenLID-v2 subset, 0.96 to 0.96 on the NLLB subset), and by about 0.01 in the geometric mean, in the direction of a slightly larger lead for Jev. If GlotLID favoured the zero-shot scorers, the lead of Jev would grow clearly under a different identifier. It does not, so we find no sign that the ranking depends on the identifier.
+We note the limits: the subsets are small and contain better-resourced languages, the identifiers may share some public training sources with GlotLID, and a crawl that was steered and judged by another identifier could fetch other pages.
+
+6. 
+Where Do Decision Models Help?
+
+The harvest compares whole crawls, so it does not show which link decisions make the difference.
+We therefore also evaluate the scorers on single links.
+For each test language, we take every distinct link question that a crawler asked and look up in the snapshot whether the page behind the link counts as a target-language page, with the same rule as the harvest.
+The snapshot has this label for 99.9% of the 1.69 million link questions. To judge all scorers on the same links, we use the 608,208 labelled links that both the Jev crawl and the Decider crawl asked about; 39% of them lead to a target-language page. These links come mostly from pages that both crawls fetched, so they are not a random sample of all links.
+On these links, we compute the scores of the fixed scorer and the two rules as well.
+The learning scorer changes its model during the crawl, so it has no single score per link and we leave it out here.
+We measure how well a scorer ranks the links by its 
+average precision
+ (AP): it is 1 if all links to target-language pages come before all other links, and it is about the share of such links for a random order.
+We compute AP for each language and report the mean over languages with a 95% bootstrap confidence interval.
+
+Decision models rank links better
+
+Jev reaches a mean AP of 0.65 (0.57–0.72) and the Decider 0.64 (0.57–0.72), against 0.49 (0.40–0.58) for the fixed scorer and 0.45 for the address-code rule. Per language, Jev is 0.16 AP ahead of the fixed scorer (0.09–0.23) and is better on 37 of 40 languages, while the two decision models are equal (difference 0.004, 
+0.03–0.05). The gain of the decision models in harvest is thus much smaller than their gain in ranking single links.
+One reason is that a crawler needs to rank well only the links at the top of its frontier, and the learning scorer improves on the fixed scorer during the crawl.
+
+Dot plot with confidence intervals: average precision of Jev, the Decider, the fixed zero-shot scorer, the page-language rule and the address-code rule, for all links and for six link types.
+
+Figure 3. 
+How well each scorer ranks single links, by link type: average precision (mean over the 40 test languages, 95% bootstrap interval), on the links that both decision models scored. “Code of 
+ in address”: the link address contains a code of the target language. Decider: Perplexity Decider. The decision models gain most where the address has no code of the language.
+Dot plot with confidence intervals: average precision of Jev, the Decider, the fixed zero-shot scorer, the page-language rule and the address-code rule, for all links and for six link types.
+
+The gain comes from links without a cheap signal
+
+Figure 
+3
+ splits the links by the signals that the features of the zero-shot scorer capture.
+When the link address contains a code of the target language, all scorers are close.
+The gain of Jev over the fixed scorer shrinks to 0.07 AP (0.02–0.11), and the fixed scorer ranks these links no better than the address-code rule (AP 0.62 for both). Without such a code, the gain grows to 0.20 AP (0.12–0.28), and it is about as large when the link text is not in the target language (0.18, 0.11–0.26). The language of the page that holds the link matters less: the gain is 0.17 AP on pages in the target language and 0.12 AP on other pages. The hardest links have no language code and sit on a page in another language.
+Only 4% of them lead to a target-language page, and Jev ranks them with an AP of 0.46, against 0.27 for the fixed scorer and 0.17 for the rules. The decision models thus add most where the address and the link text give no direct hint.
+There they can use weaker cues in the link and its context, such as words and names in the address and the link text, which a small feature set that only measures the match with the language does not capture.
+On the same links without a code, the fixed scorer is still 0.12 AP ahead of the address-code rule, so its features beyond the address code do help where the code is missing.
+
+Which languages benefit
+
+Per language, the gain of Jev over the learning scorer in harvest is larger for languages with few links that carry a language code (Spearman 
+, 
+) and with a small share of target-language pages on their sites (
+, 
+), and it follows the gain in link-level AP (
+, 
+). Neither the size of the budget (
+, 
+) nor the script (Latin or other, Mann–Whitney 
+) shows a relation. With 40 languages and several tests, these correlations are exploratory.
+Efik is the extreme case: less than 1% of its site pages are in Efik, and no link address carries a code of the language. The fixed scorer ranks its links with an AP of 0.01, and Jev finds 144 Efik pages where the learning scorer finds 15, about as many as the BFS crawler (143). On Fon, in contrast, the fixed scorer ranks links better than Jev (AP 0.73 against 0.31), and Jev finds only 0.37 times the pages of the learning scorer.
+
+Line chart of the median ratio of the harvest of Jev and of the Decider to the harvest of the learning scorer over the share of the request budget, with confidence bands. Both lines start near 1.2 and fall to about 1.05 to 1.1.
+
+Figure 4. 
+Harvest of the decision models relative to the learning scorer over the request budget (median over the 40 test languages; bands: 95% bootstrap intervals). Decider: Perplexity Decider. The x axis gives the share of the request budget 
+.
+Line chart of the median ratio of the harvest of Jev and of the Decider to the harvest of the learning scorer over the share of the request budget, with confidence bands. Both lines start near 1.2 and fall to about 1.05 to 1.1.
+
+Is the gain a head start?
+
+Largely, yes.
+Figure 
+4
+ shows the median ratio of harvests against the learning scorer over the budget.
+After 10% of the budget, Jev is 17% ahead (1.08–1.34), and the lead then settles at 6–9%, with 1.09 (1.04–1.20) at the full budget. If we count only the pages found within each part of the budget, the median language gains 17% in the first tenth, but afterwards Jev and the learning scorer add new pages at the same rate: the median ratios are 1.02, 0.97 and 1.01 for the parts from 10 to 25%, 25 to 50% and 50 to 100% of the budget, and all their intervals include 1. (In each part, we leave out the languages where the learning scorer found no new page: 1, 2 and 4 languages.) At the link level, the gain of Jev over the fixed scorer also falls from 0.12 AP in the first tenth of the budget to 0.07 AP afterwards. The Decider follows the same pattern, with a median ratio of 1.21 at 10% of the budget and 1.04 at the end. The final lead of the decision models is thus mainly a head start: they help most before the learning scorer has seen enough labelled pages in the language to adapt.
+Summed over all languages, Jev still finds 13% more new pages than the learning scorer in the second half of the budget, but this sum is driven by a few large languages.
+
+7. 
+Does the Replay Match a Live Crawl?
+
+The main comparison replays all crawlers on stored pages, which makes the runs cheap and repeatable but leaves open whether the harvest carries over to the live web.
+We therefore ran the BFS crawler and the learning scorer (the zero-shot scorer that learns from its own fetches) live on five test languages, which span five scripts and a range of sizes: Mon (
+mnw_Mymr
+), Kalmyk (
+xal_Cyrl
+), Latgalian (
+ltg_Latn
+), Newar (
+new_Deva
+) and Southern Uzbek (
+uzs_Arab
+). Jev and the Decider were evaluated in the replay only, so this check says nothing directly about their live harvest.
+Each live run used the same seed URLs, the same scorer model and the same budget as its replay run, which is 10% of the target-language pages and ranges from 1,429 to 4,877 fetches. The live crawler used ten parallel workers, our research user agent, robots.txt, and at least one second between two requests to one host; the replay used one worker.
+Pages were labelled and filtered in the same way as in the replay.
+
+Table 
+2
+ gives the number 
+ of verified target-language pages at the full budget.
+Eight of the ten live runs lie within the noise band of two replay runs of the same crawler, which is a factor of 1.44 (the ratio of live to replay lies between 0.69 and 1.44). On average, however, the live harvest is lower: the geometric mean of the ratio of live to replay is 0.86 for the BFS crawler, 0.84 for the learning scorer and 0.85 over all runs. The advantage of the learning scorer holds up: its geometric mean ratio to the BFS crawler is 2.17 live and 2.22 in the replay, and it finds more pages than BFS in four of the five languages live, as against five of five in the replay.
+
+Table 2. 
+Live crawl against replay at the full budget (BFS crawler B and learning scorer ZSL). 
+: unique verified target-language pages. The last column marks runs that lie within the noise factor of 1.44.
+
+Language
+
+Crawler
+
+Budget
+
+ live
+
+ replay
+
+Live/replay
+
+In band
+
+mnw_Mymr
+
+B
+
+1,429
+
+634
+
+609
+
+1.04
+
+yes
+
+ZSL
+
+1,429
+
+394
+
+832
+
+0.47
+
+no
+
+xal_Cyrl
+
+B
+
+1,701
+
+172
+
+293
+
+0.59
+
+no
+
+ZSL
+
+1,701
+
+493
+
+631
+
+0.78
+
+yes
+
+ltg_Latn
+
+B
+
+2,647
+
+746
+
+960
+
+0.78
+
+yes
+
+ZSL
+
+2,647
+
+1,464
+
+1,390
+
+1.05
+
+yes
+
+new_Deva
+
+B
+
+4,407
+
+1,238
+
+1,200
+
+1.03
+
+yes
+
+ZSL
+
+4,407
+
+2,167
+
+2,241
+
+0.97
+
+yes
+
+uzs_Arab
+
+B
+
+4,877
+
+588
+
+611
+
+0.96
+
+yes
+
+ZSL
+
+4,877
+
+4,606
+
+4,161
+
+1.11
+
+yes
+
+ZSL/B, geometric mean
+
+2.17
+
+2.22
+
+The one reversal is Mon: live, the learning scorer finds 0.62 times the pages of BFS (394 against 634), while in the replay it finds 1.37 times. Both live crawls fetched almost only the Mon Wikipedia, but the learning scorer more often chose pages in Burmese or Pa’O (334 and 237 pages with these labels, against 122 and 81 in the replay) and asked for many addresses that robots.txt forbids (11,906 skipped, against 1,189 for BFS). A likely reason is that the closed graph of the replay removes 41% of the links, so the scorer had fewer poor choices there, but we found no single cause, and the live Wikipedia had also changed since the stored crawl. The second run outside the band is BFS on Kalmyk (0.59).
+Live BFS spent 964 of its 1,701 fetches on a fast Russian site, which holds 3 verified pages, because the one-second limit per host leaves idle workers that take the next queued addresses of other hosts; the single-worker replay spent only 176 fetches there. Both outliers are lower than the replay, and in both cases the live setting differs from the replay in a way that we can name (parallel workers, an open frontier), so we cannot say how much of each gap comes from the web itself.
+
+Across all ten runs, we made 30,122 fetches in 3.4 hours of wall time, robots.txt excluded 39,621 queued addresses, and no server asked us to slow down (no HTTP 429 or 503 response). Each cell has one live run, and the noise band comes from repeated replay runs, not from repeated live runs.
+The live check thus supports the replay as a stand-in for the live web, with two limits: live harvests are about 15% lower on average, and a parallel crawler can shift a BFS budget towards fast hosts outside the language.
+
+8. 
+Limitations
+
+Replay, not a live crawl
+
+The replay measures the order in which a crawler fetches links, counted in requests.
+It does not measure the time of a live crawl: the waits between requests to one host, slow or failing servers, and the time a model needs to answer.
+It also fixes each site at one point in time, removes links that leave the snapshot, and cannot show how a crawler copes with sites that change.
+We therefore make no claim about pages per hour of a live crawl.
+Section 
+7
+ partly closes this gap for two crawlers: it repeats the BFS crawler and the learning scorer live on five languages and compares the harvest with the replay, but it does not cover Jev or the Decider and it does not give a reliable figure for pages per hour, because the five crawls shared one machine and one host clock.
+
+One budget and one sample
+
+We fix the request budget at 10% of the target-language pages and draw one sample of sites per language.
+The harvest curves give the result for every smaller budget, but we did not run larger shares, and the cost figures for larger crawls in Section 
+5
+ are a linear extrapolation.
+The link-level analysis in Section 
+6
+ uses links that both decision-model crawls asked about, which are not a random sample of all links, and its per-language correlations are exploratory.
+
+Scorers and labels
+
+The fixed scorer can fail: on Efik it finds 13 pages where the BFS crawler finds 143. We tested one cheap scorer, gradient-boosted trees on 25 features, and no simpler model such as logistic regression on the same features, nor a stronger multilingual model fine-tuned to rank links.
+Such a model may close part of the gap to the decision models on links without a language code.
+The zero-shot scorer uses scores of the same language identifier that counts the pages, so it can learn the habits of the identifier; Section 
+5
+ finds no sign that this changes the ranking.
+Chakrabarti et al. 
+(
+Chakrabarti et al., 1999
+)
+ also use one classifier both to guide the crawl and to judge relevance.
+The comparison with the trained per-language scorer covers only Latin-script languages.
+
+9. 
+Conclusion
+
+We asked where and why general decision models help a focused crawler for low-resource languages, and what a cheap scorer built for the task misses.
+Asked one plain question per link and without any training data, both decision models gave a larger harvest than the BFS crawler and the cheap scorers in the replay, but their lead over the learning scorer is small: in a typical language, the learning scorer finds 92% of the pages that Jev finds. The link-level analysis shows where the lead comes from.
+The decision models rank links much better than the fixed scorer when the address and the link text carry no hint of the language, while the address code already gives the cheap scorers most of what they need. In the crawl, this gain shows mostly as a head start in the first tenth of the request budget, before the learning scorer has adapted to the language. Languages with few addresses that carry a language code and few target pages on their sites benefit most. In the replay, each extra page that Jev finds costs about $0.002 in model fees, and each extra page that the Decider finds costs about 28 s of GPU time. Whether this is worth it depends on the share of hard links and on the price of a request in a live crawl.
+Because the gain is concentrated on such hard links and on the start of the crawl, a natural next step is a hybrid crawler in which the cheap scorer decides by default and the decision model is asked only about uncertain links or only early in the crawl; we leave this to future work. A live crawl of the BFS crawler and the learning scorer on five languages gives 0.85 times the replay harvest on average and the same gain of the learning scorer over BFS (2.17 against 2.22 times), but it reverses the order on one language (Mon), and it does not cover Jev or the Decider. GlotCrawl-60 makes these comparisons repeatable on equal terms.
+
+10. 
+Ethical Considerations
+
+A crawler loads the servers of the sites it visits, and the sites in low-resource languages are often small.
+All fetches obeyed robots.txt, used a named user agent with a contact address and waited at least 1 s between two requests to one host. The comparison of crawlers replays stored snapshots, so it sends no further requests to these sites.
+We release GlotCrawl-60 and the code, including the trained scorer. The release holds the link scores and page metadata, such as addresses and language labels.
+The page and link texts are behind an access form
+5
+5
+
+5
+
+https://huggingface.co/datasets/aaire/GlotCrawl-60
+ (the licence form shares the Hugging Face user name and e-mail of the requester with the authors).
+ with a research-only licence, which respects the wishes of site owners 
+(
+Longpre et al., 2024
+)
+. Pages can name persons; the access form and the licence restrict the texts to research use.
+Better crawlers can also collect texts for uses that the speakers of these languages did not agree to, while such corpora should serve their speakers 
+(
+Nekoto et al., 2020
+)
+.
+
+We wrote and tested the crawler, replay and analysis code with an AI coding assistant.
+We checked all reported numbers against the run logs and the released code reproduces them.
+
+Acknowledgements.
+
+The project was supported by funds of the Federal Ministry of Agriculture, Food and Regional Identity (BMLEH) based on a decision of the Parliament of the Federal Republic of Germany via the Federal Office for Agriculture and Food (BLE) under the strategy for digitalisation in agriculture.
+
+References
+
+Brown et al
+.
+ (2020)
+
+Tom B. Brown, Benjamin
+Mann, Nick Ryder, Melanie Subbiah,
+Jared Kaplan, Prafulla Dhariwal,
+et al
+.
+ 2020.
+
+Language Models are Few-Shot Learners. In
+
+Advances in Neural Information Processing Systems
+33 (NeurIPS 2020)
+. 1877–1901.
+
+Chakrabarti et al
+.
+ (1999)
+
+Soumen Chakrabarti, Martin
+van den Berg, and Byron Dom.
+1999.
+
+Focused Crawling: A New Approach to Topic-Specific
+Web Resource Discovery.
+
+Computer Networks
+ 31,
+11–16 (1999), 1623–1640.
+
+doi:
+10.1016/S1389-1286(99)00052-3
+
+García-Romero et al
+.
+ (2026)
+
+Cristian García-Romero,
+Miquel Esplà-Gomis, and Felipe
+Sánchez-Martínez. 2026.
+
+Smart Bilingual Focused Crawling of Parallel
+Documents.
+
+Natural Language Processing
+
+32, 3 (2026),
+302–321.
+
+doi:
+10.1017/nlp.2026.10021
+
+Hou et al
+.
+ (2024)
+
+Yupeng Hou, Junjie Zhang,
+Zihan Lin, Hongyu Lu,
+Ruobing Xie, Julian McAuley, and
+Wayne Xin Zhao. 2024.
+
+Large Language Models are Zero-Shot Rankers for
+Recommender Systems. In 
+Advances in Information
+Retrieval (ECIR 2024)
+ 
+(Lecture Notes in Computer
+Science)
+. Springer, 364–381.
+
+doi:
+10.1007/978-3-031-56060-6_24
+
+Kahneman (2011)
+
+Daniel Kahneman.
+2011.
+
+Thinking, Fast and Slow
+.
+
+Farrar, Straus and Giroux, New
+York.
+
+Kargaran et al
+.
+ (2023)
+
+Amir Hossein Kargaran,
+Ayyoob Imani, François Yvon, and
+Hinrich Schütze. 2023.
+
+GlotLID: Language Identification for Low-Resource
+Languages. In 
+Findings of the Association for
+Computational Linguistics: EMNLP 2023
+. 6155–6218.
+
+doi:
+10.18653/v1/2023.findings-emnlp.410
+
+Kargaran et al
+.
+ (2024)
+
+Amir Hossein Kargaran,
+François Yvon, and Hinrich
+Schütze. 2024.
+
+GlotCC: An Open Broad-Coverage CommonCrawl
+Corpus and Pipeline for Minority Languages. In
+
+Advances in Neural Information Processing Systems
+37 (NeurIPS 2024)
+. 16983–17005.
+
+doi:
+10.52202/079017-0540
+
+Kreutzer et al
+.
+ (2022)
+
+Julia Kreutzer, Isaac
+Caswell, Lisa Wang, Ahsan Wahab,
+Daan van Esch, Nasanbayar Ulzii-Orshikh,
+et al
+.
+ 2022.
+
+Quality at a Glance: An Audit of Web-Crawled
+Multilingual Datasets.
+
+Transactions of the Association for
+Computational Linguistics
+ 10 (2022),
+50–72.
+
+doi:
+10.1162/tacl_a_00447
+
+Longpre et al
+.
+ (2024)
+
+Shayne Longpre, Robert
+Mahari, Ariel Lee, Campbell Lund,
+Hamidah Oderinwale, et al
+.
+
+2024.
+
+Consent in Crisis: The Rapid Decline of the AI
+Data Commons. In 
+Advances in Neural Information
+Processing Systems 37 (NeurIPS 2024)
+. 108042–108087.
+
+doi:
+10.52202/079017-3431
+
+Nekoto et al
+.
+ (2020)
+
+Wilhelmina Nekoto, Vukosi
+Marivate, Tshinondiwa Matsila, et al
+.
+
+2020.
+
+Participatory Research for Low-resourced Machine
+Translation: A Case Study in African Languages. In
+
+Findings of the Association for Computational
+Linguistics: EMNLP 2020
+. 2144–2160.
+
+doi:
+10.18653/v1/2020.findings-emnlp.195
+
+Sefat et al
+.
+ (2026)
+
+Abdullah Al Sefat,
+Amir Hossein Kargaran, François
+Yvon, and Hinrich Schütze.
+2026.
+
+GlotWeb: Web Indexing for Minority Languages. In
+
+Proceedings of the ACM Web Conference 2026 (WWW
+’26)
+. ACM, 8469–8472.
+
+https://hal.science/hal-05594291
+
+Somboonviwat et al
+.
+ (2005)
+
+Kulwadee Somboonviwat,
+Masaru Kitsuregawa, and Takayuki
+Tamura. 2005.
+
+Simulation Study of Language Specific Web
+Crawling. In 
+21st International Conference on Data
+Engineering Workshops (ICDEW’05)
+. 1254.
+
+doi:
+10.1109/icde.2005.282
+
+Sun et al
+.
+ (2023)
+
+Weiwei Sun, Lingyong Yan,
+Xinyu Ma, Shuaiqiang Wang,
+Pengjie Ren, Zhumin Chen,
+Dawei Yin, and Zhaochun Ren.
+2023.
+
+Is ChatGPT Good at Search? Investigating Large
+Language Models as Re-Ranking Agents. In
+
+Proceedings of the 2023 Conference on Empirical
+Methods in Natural Language Processing (EMNLP 2023)
+.
+14918–14937.
+
+doi:
+10.18653/v1/2023.emnlp-main.923
+
+Thomas et al
+.
+ (2024)
+
+Paul Thomas, Seth
+Spielman, Nick Craswell, and Bhaskar
+Mitra. 2024.
+
+Large Language Models can Accurately Predict
+Searcher Preferences. In 
+Proceedings of the 47th
+International ACM SIGIR Conference on Research and Development in Information
+Retrieval (SIGIR ’24)
+. ACM,
+1930–1940.
+
+doi:
+10.1145/3626772.3657707
+
+Yu et al
+.
+ (2025)
+
+Shi Yu, Zhiyuan Liu,
+and Chenyan Xiong. 2025.
+
+Craw4LLM: Efficient Web Crawling for LLM
+Pretraining. In 
+Findings of the Association for
+Computational Linguistics: ACL 2025
+. 13843–13851.
+
+doi:
+10.18653/v1/2025.findings-acl.712
+

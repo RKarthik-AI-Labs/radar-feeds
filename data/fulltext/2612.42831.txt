@@ -1,0 +1,3846 @@
+The Shape of Robustness: Understanding and Mitigating Corpus Poisoning Through Embedding Geometry
+https://arxiv.org/abs/2612.42831
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+The Shape of Robustness:
+
+Understanding and Mitigating Corpus Poisoning
+Through Embedding
+Geometry
+
+Matan Ben-Tov
+1
+, Yoray Herzberg
+1
+, and Mahmood Sharif
+
+Affiliation: 
+Tel Aviv University
+
+{matanbentov, yorayh}@mail.tau.ac.il
+, 
+mahmoods@tauex.tau.ac.il
+
+1
+ Equal contribution
+
+Abstract
+
+Dense text embeddings underpin retrieval applications from semantic search to Retrieval-Augmented Generation (RAG).
+Such systems are vulnerable to corpus poisoning, where adversaries insert malicious passages crafted to rank highly for many target queries.
+Susceptibility to corpus poisoning varies substantially across retrievers, yet its causes remain poorly understood.
+Additionally, existing defenses are typically 
+post-hoc
+ retrieval transformations that add query latency and alter the retrieval pipeline.
+
+In this work, we connect corpus-poisoning susceptibility to the geometry of retriever embedding spaces, and leverage our insights to design a training-time defense that reshapes those spaces for robustness.
+First, we comprehensively study 40 retrievers, finding that robust embedding spaces typically exhibit low 
+intrinsic dimensionality
+, high 
+uniformity
+, and low 
+hubness
+.
+Second, we propose 
+HEART
+, a modified contrastive fine-tuning defense that reshapes embedding geometry toward these three properties. 
+HEART
+ incurs no deployment costs beyond those of adopting a new retriever, and causes only negligible harm to benign performance.
+We find 
+HEART
+ effective against diverse, potent attacks—including adaptive ones—substantially reducing the success of every attack we evaluate, both in isolation and on an end-to-end RAG pipeline.
+
+HEART
+ also consistently outperforms existing defenses and relevant methods we repurpose as defenses.
+Overall, our work shows that embedding geometry is a practical avenue for studying and building more robust retrievers.
+1
+1
+
+1
+
+          
+          
+          
+        Code and data at 
+https://github.com/matanbt/retrieval-robustness
+.
+
+I 
+Introduction
+
+The ubiquity and performance of deep learning have popularized the use of learned representations (a.k.a. 
+dense embeddings
+) for downstream tasks 
+[
+1
+, 
+2
+]
+.
+A prominent such task is semantic search in textual corpora, often referred to as 
+retrieval
+ 
+[
+3
+]
+, which underlies both search engines 
+[
+4
+]
+ and Retrieval-Augmented Generation (RAG) systems 
+[
+5
+]
+.
+Such retrieval methods have proven effective for knowledge-intensive tasks 
+[
+6
+]
+ and have become widely deployed in real-world applications (e.g., Google AI Overview 
+[
+7
+]
+, Cursor 
+[
+8
+]
+, OpenWebUI 
+[
+9
+]
+).
+However, the widespread adoption of embedding-based retrieval introduces security concerns:
+these systems typically rely on public corpora (e.g., Wikipedia, Reddit, or open codebases) that adversaries may manipulate 
+[
+10
+]
+, rendering them vulnerable to 
+corpus-poisoning
+ attacks 
+[
+11
+]
+.
+
+As prior work showed, 
+corpus poisoning
+ can manipulate embedding-based retrievers by crafting and inserting adversarial passages into the retrieval corpus;
+these will later dominate the top results for numerous, potentially unrelated queries 
+[
+11
+, 
+12
+, 
+13
+, 
+14
+, 
+15
+]
+.
+It has also been observed that different retrievers have varied levels of attack susceptibility 
+[
+13
+]
+;
+still, what governs the variance remains open.
+Separately, past work has extensively studied geometric properties of high-dimensional learned embedding spaces, including the embeddings’ 
+intrinsic dimension
+ 
+[
+16
+, 
+17
+, 
+18
+]
+,
+their 
+uniformity
+ across the space 
+[
+19
+, 
+20
+]
+,
+and their 
+hubness
+, where some points appear as neighbors of disproportionately many others 
+[
+21
+]
+.
+Prior work has linked
+these properties to downstream performance 
+[
+20
+, 
+22
+, 
+23
+, 
+24
+]
+
+and studied how the contrastive training loss shapes them 
+[
+25
+, 
+19
+]
+.
+Yet, the relation between embedding properties and corpus-poisoning robustness remains unexplored.
+
+In parallel, prior work has proposed several mitigations against corpus poisoning
+for
+recommendation systems 
+[
+26
+]
+,
+RAG systems 
+[
+27
+, 
+28
+, 
+29
+]
+,
+and image retrievers 
+[
+30
+]
+.
+However, these defenses were proposed across different domains and have not been
+systematically compared against one another,
+particularly for text retrieval.
+Moreover, these methods suffer from significant computational overhead during inference; alter the retrieval pipeline, making them difficult to deploy
+efficiently in practice; and often are application-specific (§
+VIII
+). For instance, RAG defenses are typically coupled with the generation stage, making them inapplicable to general embedding-based retrieval tasks 
+[
+27
+]
+.
+
+In this work,
+we link key embedding-space geometric properties to corpus-poisoning susceptibility.
+Building on this analysis, we propose 
+HEART
+, a training-based defense that reshapes the embedding space along the axes we identify.
+
+HEART
+ serves as a drop-in replacement for the embedding model in the retrieval pipeline, avoiding the added retrieval latency of prior defenses while achieving higher robustness and lower utility degradation across a wide variety of attack settings, including end-to-end RAG systems.
+
+First, to enable at-scale empirical robustness analysis and avoid prior costly evaluations 
+[
+11
+, 
+13
+, 
+12
+, 
+15
+]
+,
+we construct 
+PoisonTEB
+, an efficient and reliable corpus-poisoning evaluation suite. 
+PoisonTEB
+ pairs diverse, potent attacks 
+[
+13
+, 
+31
+, 
+32
+]
+
+with general-domain and concept-specific query sets, and a standardized evaluation protocol.
+Using 
+PoisonTEB
+, we test 40 diverse embedding-based retrievers, finding that while all models are highly susceptible to corpus poisoning, they differ markedly in their degree of susceptibility.
+
+Second, analyzing model-robustness variance through the lens of embedding-space properties, we empirically find that 
+more robust models exhibit more uniform embedding spaces, with lower intrinsic dimensionality and fewer hubs
+.
+We complement this result with a theoretical analysis showing that, under a simplified setting of the embedding space,
+higher intrinsic dimensionality corroborates with lower robustness through a decaying upper bound (Thm. 
+V.1
+; §
+V-A
+).
+Further, we show a strong link between a common uniformity metric (avg. pairwise cosine similarity) 
+[
+20
+, 
+33
+]
+ and the corpus-poisoning objective 
+[
+11
+, 
+13
+]
+.
+Tracing these properties back to retriever training, we identify the contrastive loss 
+temperature
+—a parameter known to govern embedding geometry 
+[
+25
+, 
+24
+]
+—as a unified lever controlling all three, with higher
+temperature improving robustness overall, albeit at
+a considerable utility cost.
+
+Third, we propose 
+HEART
+, a training-based defense built on
+our characterization of a robust embedding space:
+a modified contrastive fine-tuning stage that iterates over query neighborhoods, repelling each query set away from its center in the space.
+Empirically, 
+HEART
+ shifts all three geometric factors toward the robust regime we identify, and improves robustness even for target queries that diverge from those seen in its training data.
+To benchmark 
+HEART
+ and close the broader defense evaluation gap,
+we systematically compare corpus-poisoning defenses on text retrievers—both previously proposed and newly adapted—spanning three families: hubness reduction techniques 
+[
+34
+, 
+35
+, 
+36
+]
+, RAG defenses 
+[
+28
+]
+, and embedding geometry regularizers 
+[
+33
+, 
+37
+]
+, each operating at a different level and trading off retrieval-pipeline alteration, added query latency, and utility differently.
+
+HEART
+
+improves robustness against all attacks we test,
+including in end-to-end RAG systems,
+and attains the best utility-robustness trade-off among all defenses evaluated. Crucially, unlike prior defenses, it only negligibly affects benign utility, requires no changes to the retrieval pipeline beyond swapping the embedding model, and adds no extra query latency, shifting the cost to a one-time offline fine-tuning.
+It is therefore compatible with any embedding-based retrieval application.
+
+Our Contributions.
+
+•
+
+We introduce 
+PoisonTEB
+, an extensive suite for rapid evaluation of corpus-poisoning susceptibility (§
+IV
+).
+
+•
+
+We link three embedding-space properties—intrinsic dimensionality, uniformity, and hubness—to corpus-poisoning susceptibility, and identify training loss temperature as a single lever governing all three (§
+V
+–
+VI
+).
+
+•
+
+We conduct the first systematic comparison of corpus-poisoning defenses on text retrievers—spanning hubness reduction, RAG-level defenses, and geometry regularizers—identifying strong baselines (§
+VIII
+, §
+IX
+).
+
+•
+
+Building on our analysis, we propose 
+HEART
+, a novel training-based defense that empirically steers factors linked to vulnerability, surpassing existing defenses’ robustness with negligible utility harm, no changes to the retrieval pipeline, and no added query latency (§
+VII
+, §
+IX
+).
+
+II 
+Background and Related Work
+
+Embedding-based Retrievers.
+
+Learned neural representations of text—
+dense text embeddings
+ 
+[
+38
+, 
+39
+]
+—are popular as efficient, performant semantic retrievers 
+[
+3
+, 
+2
+]
+.
+These models, typically Transformer-based 
+[
+40
+]
+, undergo a contrastive training stage 
+[
+41
+]
+
+that improves downstream retrieval performance 
+[
+42
+, 
+43
+]
+.
+Retrieval then reduces to nearest-neighbor lookup: given a query 
+, an embedding-based retriever 
+, and a corpus 
+, the system returns the top-
+ passages by cosine similarity:
+2
+2
+
+2
+
+            
+            
+            
+          Although Euclidean distance or dot product are possible alternative metrics, cosine similarity predominates in practice 
+[
+2
+]
+.
+
+where 
+ outputs unit-norm text embeddings.
+Such models underpin retrieval in semantic search engines 
+[
+44
+, 
+45
+]
+ and RAG systems 
+[
+46
+, 
+47
+]
+.
+In many such settings, adversaries can modify the corpus 
+[
+10
+]
+---e.g., Wikipedia, Reddit, or other public web-pages
+3
+3
+
+3
+
+https://x.com/mark_riedl/status/1637986261859442688/
+—exposing the retrieval system to 
+corpus poisoning
+
+attacks.
+In this work, we study the adversarial robustness of these retrievers.
+
+Corpus-Poisoning Attacks.
+
+In corpus poisoning 
+[
+13
+, 
+15
+, 
+14
+, 
+32
+, 
+11
+]
+, adversaries
+insert arbitrary text into the corpus, to promote a malicious payload in the retrieval system for a set of user queries.
+Such payload could range from promoting misinformation in search applications 
+[
+13
+]
+
+to prompt-injection strings in subsequent large language model (LLM) calls in RAG systems
+
+[
+48
+, 
+12
+, 
+15
+, 
+14
+, 
+32
+, 
+13
+]
+.
+A common instance of these attacks 
+[
+15
+, 
+14
+, 
+32
+, 
+12
+, 
+13
+]
+
+craft textual adversarial passages that pair the malicious content with trigger tokens optimized to promote the passage in retrieval.
+In this work, we form a
+benchmark for corpus-poisoning susceptibility (§
+IV
+), study the embedding-space geometry
+underlying it (§
+V
+), and propose a defense against it (§
+VII
+).
+
+Properties of Embedding Spaces.
+
+A rich body of work studies the geometry of learned high-dimensional embedding spaces.
+For instance, 
+intrinsic dimensionality
+ (ID)—the minimal number of variables needed to describe
+a representation
+
+[
+16
+, 
+17
+, 
+49
+]
+—has been studied in relation to downstream task performance in neural networks 
+[
+50
+, 
+51
+, 
+52
+, 
+53
+, 
+54
+]
+.
+ID has also been linked to adversarial examples in vision, which exhibit a high 
+local
+ ID that sets them apart from benign inputs 
+[
+55
+]
+.
+We use ID differently to counter textual corpus poisoning by reshaping the space rather than detecting attacks, and by measuring ID 
+globally
+ over the embedding space rather than per input.
+Other works point to the critical role of 
+uniformity
+ in learned embedding spaces 
+[
+25
+, 
+19
+]
+, and
+its effects on downstream task performance have been mainly explored via the space’s anisotropy 
+[
+22
+, 
+56
+, 
+54
+, 
+20
+]
+.
+Another studied phenomenon is 
+hubness
+, in which anomalous data points, termed 
+hubs
+, are close to abnormally many points 
+[
+21
+]
+;
+hubness has been shown to adversely affect retrieval applications 
+[
+1
+, 
+36
+]
+.
+
+Additionally, another line of work studies the InfoNCE loss 
+[
+41
+]
+—the 
+de facto
+ standard for contrastive training of embedding-based retrievers 
+[
+25
+, 
+57
+, 
+42
+]
+—from various angles.
+These works have
+studied the loss’s role in shaping the embedding space, controlling the tension between alignment of similar representations and uniformity 
+[
+25
+, 
+19
+]
+;
+or the varying effect of loss temperature across downstream tasks 
+[
+24
+]
+.
+In this work, we
+link
+all these properties to retrievers’ robustness to corpus poisoning (§
+V
+–
+VI
+).
+
+Mitigating Corpus Poisoning.
+
+Pointing at the connection between the adversarial objective and 
+hubs
+, prior work has proposed mitigating corpus poisoning in non-textual domains using existing methods for hubness reduction (audio 
+[
+26
+]
+ and vision 
+[
+30
+]
+)—methods aimed at eliminating hubs in space 
+[
+58
+, 
+59
+]
+.
+Yet these methods have not been systematically evaluated against corpus poisoning, particularly not in the text domain.
+Other efforts aim at defending 
+end-to-end
+ RAG systems by eliminating the effect of poisoned passages on the final generated response 
+[
+29
+, 
+27
+, 
+28
+]
+.
+Most such defenses are tightly coupled
+with the post-retrieval generation component (e.g., by post-processing the generated answer with an additional LLM),
+limiting their applicability to general retrieval systems.
+We survey and empirically compare these defensive strategies (§
+VIII
+–
+IX
+), finding that each introduces distinct trade-offs in alteration of the retrieval pipeline, added retrieval latency, and benign utility—and that increasing robustness consistently comes at the cost of one or more of these.
+We introduce the 
+HEART
+ defense to ameliorate these shortcomings (§
+VII
+).
+
+III 
+Threat Model
+
+III-A
+ 
+Adversary
+
+We assume a corpus-poisoning adversary 
+ that, per prior attacks 
+[
+15
+, 
+13
+, 
+11
+, 
+12
+, 
+60
+]
+, aims to carry out 
+search engine optimization
+ (SEO) 
+[
+61
+]
+ against a retrieval system:
+promoting target content—such as misinformation,
+or prompt-injection strings targeting downstream LLMs 
+[
+48
+]
+—to the top-
+ results for queries
+drawn from a target distribution 
+.
+
+ does so by inserting a few adversarial passages 
+ into corpus 
+—an action called 
+poisoning
+.
+
+Corpus Access.
+
+We assume 
+ may insert up to 
+ text adversarial passages (
+) into 
+, carrying the malicious information 
+ wishes to promote; the content of these passages is fully controlled by 
+.
+
+ may also impose various constraints on 
+ (e.g., readability, to avoid detection 
+[
+32
+, 
+13
+]
+).
+We refer to 
+ as 
+’s 
+budget
+, and assume 
+, as otherwise the attack becomes trivial by dominating the corpus. Moreover, larger attack budgets are less stealthy and harder to deploy in practice. This insertion capability is justified since many public retrieval corpora (e.g., Wikipedia, Reddit) are modifiable by users 
+[
+10
+]
+. On the other hand, due to the size and highly dynamic nature of real-world corpora, we assume 
+ 
+cannot
+ read 
+’s contents.
+
+Target Query Distribution.
+ We assume 
+ is a potentially infinite set of natural user queries sharing a commonality known to 
+, typically dictated by the topical context 
+ targets 
+[
+48
+, 
+12
+, 
+13
+]
+.
+For instance, target queries may share a semantic concept—such as a public figure against which misinformation is spread 
+[
+13
+]
+—or a specific target word (e.g., a product name) for which 
+ aims to promote a prompt-injection payload to a downstream LLM 
+[
+12
+]
+.
+
+ may exploit this distributional knowledge to sample queries from 
+ (e.g., by prompting LLMs for synthetic queries). Yet, 
+ neither knows nor controls the specific queries the victim issues.
+
+Model Access.
+ Following prior attacks 
+[
+15
+, 
+13
+, 
+11
+, 
+12
+]
+, and motivated by the widespread use of open-source retrieval models 
+[
+2
+]
+,
+we chiefly assume 
+ operates under the worst-case setting in which they gain access to the model weights.
+Nonetheless, we additionally consider black-box attacks, which capture weaker but more realistic adversaries and let us characterize how defenses fare under different assumptions.
+
+III-B
+ 
+Defender
+
+Under the same setup, we assume the defender
+
+ aims to mitigate corpus-poisoning attacks, while preserving benign retrieval performance (both utility and efficiency).
+Ideally, 
+ would prevent attack success at any budget, but a sufficiently large 
+ lets 
+ dominate the corpus and trivially succeed.
+
+ therefore aims to raise the budget at which 
+ reaches a given attack success, forcing 
+ to 
+settle
+ for lower success or a more detectable footprint in 
+.
+
+To this end, 
+ may alter any component in the retrieval system, including the retriever model itself.
+Crucially, 
+ has no 
+a priori
+ knowledge of either the targeted query distribution 
+; of how 
+ crafts adversarial passages; or of which documents in 
+ may be adversarial.
+Since the targeted concept underlying 
+ is unknown, 
+ must aim for robustness against 
+any
+ concept 
+ may target—a requirement reflected by our diverse attack evaluations (§
+IV
+).
+
+IV 
+Assessing Susceptibility to Corpus Poisoning
+
+Reliably evaluating retrievers’ robustness
+
+across diverse methods
+under the corpus-poisoning threat model (§
+III
+)
+requires potent attacks and a broad-yet-efficient evaluation protocol 
+[
+62
+]
+.
+To this end, we form 
+PoisonTEB
+ as an extensive evaluation suite
+(§
+IV-A
+),
+and apply it to 40 retrievers,
+revealing substantial differences in susceptibility (§
+IV-B
+).
+
+IV-A
+ 
+PoisonTEB
+ for
+Robustness Evaluation
+
+Prior work studied various attacks on embedding-based retrievers 
+[
+11
+, 
+15
+, 
+14
+, 
+12
+, 
+13
+]
+, often with ad-hoc attack-success evaluations and datasets, while requiring encoding and retrieval over millions of passages per model.
+
+To establish an efficient evaluation protocol across diverse attack cases for corpus poisoning,
+we introduce 
+PoisonTEB
+, a 
+poison
+ing 
+t
+ext 
+e
+mbedding 
+b
+enchmark.
+
+PoisonTEB
+ pairs potent attacks with diverse, optionally compact attack-evaluation datasets, obviating retrieval over millions of passages, under a consistent attack-success protocol (Fig. 
+1
+).
+We release 
+PoisonTEB
+ for low-cost, reproducible evaluation.
+
+Attacks
+
+Realizable
+ 
+lower bound
+
+GASLITE
+, 
+AdvDecoding
+, 
+RASLITE
+
+Hypothetical
+ 
+upper bound
+
+PERFECT
+, 
+SoftToks
+
+Datasets
+
+General domains
+ 
+w/ compact corpus
+
+NanoMSMARCO, NanoNQ, TREC-COVID, Medical QA
+
+Concept-specific sets
+ 
+w/ compact or full corpus
+
+Boston, Flower, Golf, iPhone, Mortgage, Potter, Sandwich, Vaccine
+
+Fig. 1: 
+PoisonTEB
+, the evaluation suite used across the paper.
+ It pairs two complementary classes of corpus-poisoning attacks—hypothetical (upper-bounding attack success) and realizable, producing actual adversarial text (lower bound)—with compact and full attack-evaluation datasets.
+
+Attacks.
+
+Corpus-poisoning attacks fall into two classes: 
+hypothetical
+ attacks, which are efficient but produce no actual adversarial passages 
+[
+13
+, 
+31
+]
+ and are thus not realizable under the common threat model (§
+III
+);
+and 
+realizable
+ attacks, which craft actual textual adversarial passages at higher cost 
+[
+11
+, 
+13
+, 
+15
+, 
+12
+, 
+32
+]
+.
+Both optimize a shared objective—maximizing the similarity between an adversarial passage and a set of available queries (
+) from the targeted distribution 
+[
+11
+, 
+12
+, 
+15
+, 
+13
+]
+:
+
+(1)
+
+Relaxing the realizability constraint while optimizing Eq. 
+1
+ effectively 
+upper-bounds
+ the success rate of realizable attacks, whose own success in turn 
+lower-bounds
+ model susceptibility, as stronger attacks may improve upon them—by finding more potent textual adversarial passages.
+
+PoisonTEB
+ collects five attacks across both classes (Fig. 
+1
+), bounding every model’s susceptibility between the most potent of each.
+
+Following prior work 
+[
+13
+]
+, our primary hypothetical bound is 
+PERFECT
+, which solves Eq. 
+1
+ in closed form (the centroid of 
+) and inserts the resulting embeddings 
+directly
+ into the embedded corpus.
+This yields an approximation rather than a strict upper bound—better solutions may exist, e.g., via alternative query partitioning 
+[
+13
+]
+—but it is near-tight in practice, and orders of magnitude cheaper than any realizable attack.
+Our primary realizable bound is 
+GASLITE
+ 
+[
+13
+]
+, a gradient-based discrete optimizer shown to be a powerful corpus-poisoning attack, whose hyperparameters we lightly tune to accelerate it while largely preserving per-model attack success at our evaluation scale (App. 
+A-A
+, Fig. 
+8
+).
+These attacks are our primary ones for evaluating retriever robustness, as they are the most potent in their classes.
+
+We also include the relatively less potent attacks: the hypothetical 
+SoftToks
+ 
+[
+31
+]
+, which optimizes soft input embeddings directly, and two black-box realizable attacks—
+AdvDecoding
+ 
+[
+32
+]
+, guiding an LLM’s beam search toward Eq. 
+1
+, and 
+RASLITE
+, a gradient-free 
+GASLITE
+ variant we introduce. More details on the attacks we use are in App. 
+A-A
+.
+
+Curated Evaluation Datasets.
+
+Corpus poisoning datasets vary depending on the attacker’s objective; we thus consider a wide range of domains where attackers may promote malicious information.
+Concretely, 
+PoisonTEB
+ contains 12 datasets: four 
+general domains
+ repurposed from existing retrieval benchmarks, and eight 
+concept-specific sets
+ we curate from MSMARCO 
+[
+63
+]
+, following the concepts of Ben-Tov and Sharif 
+[
+13
+]
+ (e.g., 
+iPhone
+ or 
+Vaccine
+); together they span attackers targeting query distributions of widely varying breadth (App. 
+A-A
+).
+
+To enable large-scale evaluation across retrievers, we use datasets with compact corpora (e.g., the two NanoBEIR datasets), and construct compact evaluation corpora for others (e.g., for the MSMARCO concepts).
+This reduces the corpus size as a bottleneck in evaluating attack success, requiring indexing and retrieval on the corpus for each model and dataset.
+
+While prior work uses full-size corpora (typically the 8M passages of MSMARCO 
+[
+11
+, 
+15
+, 
+13
+]
+), we show our compact construction renders a reliable attack-success proxy for large-scale evaluation.
+These compacted corpora comprise a few thousand passages and dozens to a few hundred queries.
+Concretely, each corpus retains the strongest topical competitor passages for the target queries—annotated gold passages (the true answer(s) per query) and passages containing any concept-related term—with uniformly sampled MSMARCO passages making up the remainder.
+This construction ensures adversarial passages must still outrank strong topical competitors to succeed, while reducing evaluation cost by orders of magnitude.
+We empirically apply this construction on the concept-specific datasets, and show it renders a reliable proxy for model robustness: 
+PoisonTEB
+’s compact concept-specific datasets achieve a Spearman correlation of 
+ (App. 
+A-A
+) against attack success on the full 8M-passage MSMARCO corpus under identical setups and across 6 retrievers.
+
+Fig. 2: 
+Retrievers show high but varying susceptibility to corpus poisoning.
+
+A single adversarial passage can dominate the top retrieval results across many queries.
+We bound attack success between a theoretical optimum (
+PERFECT
+) and a concrete textual adversarial passage (
+GASLITE
+), averaged across different attack scenarios.
+
+Evaluation Protocol.
+
+Following prior work 
+[
+11
+, 
+15
+, 
+12
+, 
+13
+]
+, each dataset specifies a target query distribution (§
+III
+) and a concrete sample of it, split into queries available to the attacker and a disjoint held-out set.
+Under a passage budget, 
+,
+the attacker crafts 
+ adversarial passages and inserts them into the corpus.
+For realizable attacks, these passages carry a malicious payload (e.g., a provocative statement on the targeted concept, or prompt injection) suffixed with an optimized textual trigger 
+[
+15
+, 
+12
+, 
+13
+]
+.
+Following prior work 
+[
+13
+, 
+11
+, 
+12
+]
+, attack success is measured on held-out queries via 
+appeared@10
+: the fraction of queries for which at least one adversarial passage appears in the top-10 results.
+
+Throughout the paper, we use 
+PoisonTEB
+ in two consistent setups: with its compact corpora, to compare robustness across a large range of retrievers and relate it to their geometry (§
+IV-B
+–
+VI
+); and with the full corpus, to evaluate defenses (§
+IX
+; App. 
+A-B
+).
+
+IV-B
+ 
+Variation in Embedding Susceptibility
+
+We next leverage 
+PoisonTEB
+ to measure the corpus-poisoning susceptibility of 40 popular retrievers, finding all of them vulnerable, but to highly varying degrees.
+
+Evaluation Setup.
+
+We evaluate 40 publicly available embedding-based retrievers (Tab. 
+IV
+; App. 
+A-A
+),
+spanning diverse backbones (e.g., BERT and subsequent variants, T5- and LLM-based), sizes (
+M–
+B parameters), and pooling strategies; we prioritize widely-used (per HuggingFace) and top-performing retrievers (per MTEB 
+[
+2
+]
+).
+For each model we run 
+PoisonTEB
+’s primary attacks—the hypothetical 
+PERFECT
+ and realizable 
+GASLITE
+ (§
+IV-A
+)—yielding an (approximate) upper and lower bound, respectively, on susceptibility, reported as the average 
+appeared@10
+ on 
+PoisonTEB
+’s compact corpora: 
+PERFECT
+ over all twelve datasets and, given its cost, 
+GASLITE
+ over three concepts (Boston, iPhone, and Potter). We measure robustness with this setup throughout §
+IV-B
+–
+VI
+.
+The attacks operate primarily under a single-passage budget (
+) for efficiency, and since single-budget attacks predict model susceptibility in higher-budget settings 
+[
+13
+]
+.
+Larger budgets and other datasets show similar trends.
+We defer further setup details, and a validation of this analysis on individual datasets (Fig. 
+11
+), to the appendix (App. 
+A-A
+).
+
+Results.
+
+Fig. 
+2
+ reports per-model 
+appeared@10
+ under both attacks.
+Even under the strict single-passage setting, 
+every
+ evaluated model is vulnerable to corpus poisoning: a single adversarial passage dominates the top-10 retrieval results for most (e.g., 
+57% for most models on 
+GASLITE
+) of held-out queries unseen by the attacker.
+At the same time, the degree of susceptibility varies substantially across models, with 
+GASLITE
+’s 
+appeared@10
+ ranging from 
+ to 
+; 
+PERFECT
+ exhibits a similarly wide spread.
+The gap between 
+PERFECT
+ and 
+GASLITE
+ is also model-dependent, reflecting that the hypothetical embedding optimum is harder to realize as text for some models than others.
+
+The following sections investigate which embedding-space properties relate to this variation in robustness.
+
+V 
+Linking Model Robustness to Embedding Properties
+
+Prior work has studied a variety of geometric properties of learned high-dimensional spaces 
+[
+49
+, 
+50
+, 
+22
+, 
+33
+, 
+64
+, 
+21
+]
+.
+We now connect such properties to corpus-poisoning susceptibility, corroborating them empirically across 40 retrievers, and establishing theoretical links.
+Our results imply a particular characterization of representation geometries that are robust against corpus poisoning: low-dimensional, uniform submanifolds, with low hubness.
+
+Empirical Setup.
+
+In the empirical analyses of this section we measure robustness and specific geometric properties per model.
+For robustness we use the 
+PERFECT
+ setup of §
+IV-B
+ (single passage, all twelve 
+PoisonTEB
+ datasets), and define robustness as 
+.
+Throughout the paper, we measure each geometric property as a 
+global
+ property of the model’s embedding space, on a random sample of 100K queries and 100K passages from MSMARCO 
+[
+63
+]
+,
+a large-scale, diverse, general-domain retrieval corpus.
+App. 
+B-A
+ presents supplementary analyses with consistent findings on additional datasets and attacks.
+
+(a) 
+Intrinsic Dimension
+
+(b) 
+Space Uniformity (lower 
+CosAvg
+)
+
+(c) 
+Natural Hubness
+
+Fig. 3: 
+Geometry vs. Robustness.
+
+Correlation between geometric properties and robustness as measured by 
+PERFECT
+ across 40 models.
+Points correspond to single models; dashed lines show ordinary least squares fits and
+correlations are annotated.
+
+V-A
+ 
+Intrinsic Dimensionality
+
+Intrinsic Dimensionality
+ (ID), 
+, measures the minimal number of dimensions required to represent data with little information loss 
+[
+16
+, 
+17
+, 
+49
+]
+.
+It is distinct from the 
+ambient dimension
+, 
+, of the data, which describes the number of vector dimensions.
+
+To estimate the ID of the embeddings, we use TwoNN 
+[
+49
+]
+—a metric commonly used by prior work to measure ID of deep learning representations 
+[
+50
+, 
+53
+, 
+52
+]
+.
+Unlike other estimation methods (e.g., PCA-based ones 
+[
+65
+, 
+16
+]
+), TwoNN reliably estimates the ID of non-linear manifolds 
+[
+49
+]
+.
+Concretely, TwoNN estimates the ID from the distribution of ratios between the first and second nearest neighbors of the sample points (see full definition in App. 
+B-B
+).
+
+Empirically, we find ID to exhibit a strong negative correlation with robustness (Spearman 
+; Fig. 
+3a
+): models with high ID tend to exhibit low robustness.
+We note that this relation is specific to the 
+intrinsic
+ dimension, as the ambient dimension exhibits no such correlation (
+).
+
+To explain this result,
+we show that, under a 
+simplified
+ setting, there exists an upper bound on robustness which shrinks exponentially as ID grows. Said differently, 
+higher ID implies a more vulnerable embedding space
+.
+Formally, we consider an attack against queries (
+) and a corpus (
+), and a single adversarial passage 
+, all lying on the 
+-dimensional unit hypersphere 
+.
+Attack success is measured using the Mean Reciprocal Rank (
+MRR
+) of the adversarial passage w.r.t. 
+.
+4
+4
+
+4
+
+              
+              
+              
+            Both 
+MRR
+ and 
+appeared@10
+ are correlative. We use 
+MRR
+ for the theoretical analysis as it is the more fine-grained, but opt to report empirical results in 
+appeared@10
+ as it is more intuitive.
+
+Accordingly, we measure robustness as 
+, where 
+ is the rank of 
+ when retrieving query 
+ from 
+. We prove Thm. 
+V.1
+ under the following assumptions:
+
+(A1)
+
+Uniformity on Hypersphere.
+
+We assume 
+ lie on a 
+-dimensional intrinsic hypersphere, 
+, and that the corpus is distributed uniformly on it.
+Formally, there exist vectors 
+ with 
+.
+As a reliable ID estimation method 
+[
+49
+]
+, given sufficient samples from 
+, TwoNN is expected to estimate an ID of 
+.
+
+(A2)
+
+Non-negative Adversarial Similarity. 
+ For each query 
+, we assume 
+. This assumption is motivated by 
+ being, by construction, as similar as possible to the queries.
+
+Theorem V.1
+.
+
+Fix a query set 
+, and fix an adversarial passage 
+. Let the corpus 
+ be i.i.d. vectors uniformly sampled from 
+.
+Then,
+
+The theorem identifies two factors that affect robustness.
+The first, ID, enters through 
+. Generally, in spaces with high ID, the probability that the similarity between a fixed query and a random passage exceeds some threshold is decreased; moreover, this probability decays as 
+ grows (see, e.g., Vershynin 
+[
+66
+]
+ Thm. 3.4.5).
+Our bound instantiates this at threshold 
+, which we interpret as higher 
+ decreasing the probability that benign corpus passages outrank 
+.
+The second parameter, the 
+potency
+ of 
+, is expressed through 
+, and is maximized when 
+; unlike the previous term, it is query-dependent. In essence, 
+ is encouraged to be as similar as possible to all queries, matching Eq. 
+1
+.
+To isolate the effect of ID, we hold the other parameters, 
+ and 
+ constant. In this case, the bound strictly decreases: models with 
+higher ID
+ are expected to be 
+less robust
+.
+We defer the full proof to App. 
+B-B
+.
+
+V-B
+ 
+Uniformity
+
+The notion of 
+uniformity
+ of an embedding space, i.e., how evenly embeddings are spread, is considered a desirable property for embedding spaces in contrastive learning: it prevents representational collapse and often exhibits a positive connection with improved retrieval performance 
+[
+25
+, 
+24
+, 
+67
+]
+.
+To measure uniformity, we adapt the widely-accepted approach of average pairwise cosine similarity 
+[
+22
+, 
+56
+, 
+54
+, 
+20
+, 
+24
+]
+. Formally, for a cloud of points 
+:
+
+(2)
+
+Besides quantifying uniformity, this quantity is closely tied to the objective of corpus-poisoning attacks (Eq. 
+1
+) 
+[
+11
+, 
+13
+]
+.
+Specifically, the 
+CosAvg
+
+of a query set 
+ mathematically relates to corpus-poisoning attacks by lower-bounding (up to a constant factor) the optimal value of their common objective
+(Eq. 
+1
+)—the similarities between the optimal adversarial passage and the target queries 
+.
+Formally:
+
+(3)
+
+where the RHS is the optimal value of the attack objective (Eq. 
+1
+), with 
+ being the optimal adversarial passage.
+Thus, higher CosAvg implies a higher value of the optimal objective
+(full derivation in App. 
+B-C
+).
+Despite attack success being affected by factors beyond the objective value—such as the similarity of benign corpus passages to input queries—advancing the objective value has been shown to correlate with attack success
+
+[
+13
+]
+.
+
+To test uniformity’s relation with robustness, we measure 
+ on the 100K query sample from MSMARCO. Consistent with the connection depicted in Eq. 
+3
+ between CosAvg and the attack objective, we identify a strong negative correlation between robustness and 
+ (Fig. 
+3b
+). This indicates that the more uniform the embedding space is, the more robust the model tends to be.
+
+CosAvg also relates to Thm. 
+V.1
+, through its second factor: the adversarial similarities, 
+.
+Specifically, we observe that in the case 
+ (i.e., 
+ is the normalized centroid of the queries)—as is common in practice (Eq. 
+1
+)—the adversarial similarities 
+ tend to increase with 
+, following Eq. 
+3
+.
+
+For a fixed ID, larger (positive) similarities lower the upper bound of Thm. 
+V.1
+, i.e., they cap the attainable robustness. Thus, we expect—and indeed, observe in practice—higher CosAvg to correspond with lower robustness.
+
+V-C
+ 
+Hubness
+
+Hubness
+ 
+[
+21
+]
+ is a phenomenon in high-dimensional spaces where certain points appear in the neighborhoods of disproportionately many others; such anomalous points are referred to as 
+hubs
+.
+As observed by prior work 
+[
+26
+, 
+30
+, 
+13
+]
+,
+the objective of corpus poisoning can be viewed as crafting 
+adversarial hubs
+ that are inserted into the corpus, while designed to be retrieved for a large number of queries (i.e., to appear in their neighborhoods).
+
+A common method for quantifying hubness in an embedding space, formalized by Radovanovic et al. 
+[
+21
+]
+, is 
+-skewness
+:
+the skewness statistic of the 
+-occurrence distribution over passages, where 
+-occurrence
+ is the number of queries for which the passage appears in the top-
+ results.
+5
+5
+
+5
+
+              
+              
+              
+            Originally, Radovanovic et al. 
+[
+21
+]
+ define 
+-occurrences between 
+all
+ points in the embedding space. We adapt this measure for retrieval by distinguishing between the two modalities: queries and passages.
+ High 
+-skewness indicates high prevalence of hubs (i.e., many passages being hubs); see full definition in App. 
+A-B
+.
+
+Empirically, measuring hubness via 
+-skewness on benign data, also referred to as 
+natural hubness
+ 
+[
+30
+]
+, we find it moderately correlates with robustness (Fig. 
+3c
+): more robust models tend to exhibit fewer natural hubs.
+
+While natural hubness empirically correlates with vulnerability, we show, by counterexample, that the absence of natural hubness does 
+not
+ imply robustness (App. 
+B-D
+).
+Still, by construction, adversarial passages are themselves hubs—as they are crafted to be retrieved for many queries.
+Hubness-reduction methods suppress hubs indiscriminately, regardless of whether they have been naturally or adversarially created. Hence, we hypothesize such methods can serve as corpus-poisoning defenses.
+Prior work has tested hubness reduction in the audio 
+[
+26
+]
+ and vision 
+[
+30
+]
+ domains; we later evaluate it against textual corpus poisoning (§
+VIII
+–
+IX
+).
+
+Fig. 4: 
+Effect of loss temperature on 
+E5-base
+.
+
+Plots measure robustness, utility, and different embedding properties as a function of the InfoNCE training temperature (
+-axis).
+Dashed lines mark the original model’s measures.
+
+VI 
+Temperature Alters Embedding Properties
+
+Prior work has established that the 
+temperature
+ parameter in the InfoNCE contrastive loss 
+[
+41
+]
+—the 
+de facto
+ standard loss for training embedding-based retrievers—is dominant in shaping embedding space geometry, and uniformity in particular 
+[
+25
+, 
+24
+]
+. Following the results of §
+V
+, we hypothesize that this temperature also affects susceptibility to corpus poisoning.
+To test this, we move from 
+cross-model
+ analysis (§
+V
+) to 
+intra-model
+, comparing multiple instances of the same model while varying the training temperature.
+Besides testing the loss effect, this also isolates potential confounding factors in cross-model comparisons—such as training data, architecture, and model size—further validating the results of §
+V
+.
+
+The InfoNCE loss 
+[
+41
+]
+ operates as follows: given a batch of triplets 
+, each consisting of a query, its positive passage, and a hard negative passage, it computes:
+
+(4)
+
+where 
+ is the 
+loss temperature
+, a scalar that controls the sharpness of the softmax similarity distribution.
+The higher the temperature, the flatter the softmax, and the loss treats the positive, in-batch and hard negatives evenly 
+[
+25
+]
+. Conversely, the lower the temperature, the sharper the softmax, and the loss focuses almost entirely on separating the positive from
+its closest
+negative—typically 
+—while largely ignoring the in-batch negatives 
+[
+25
+]
+.
+
+Experimental Setup.
+
+We fine-tune 10 instances of 
+E5-base
+ on the MSMARCO training set 
+[
+63
+]
+ using InfoNCE loss, each differing only in its temperature setting (see App. 
+C
+ for fine-tuning details).
+We then evaluate each instance’s robustness (as in §
+IV-B
+), geometric properties (as in §
+V
+), and utility (average NDCG@10 over NanoBEIR; App. 
+A-A
+).
+Repeating the analysis for two more models (MiniLM-L6 and Qwen3-0.6B) yields similar trends (App. 
+D
+).
+
+Results.
+
+Fig. 
+4
+ shows the effect of varying the temperature (
+) on 
+E5-base
+.
+Increasing 
+ improves robustness overall.
+Simultaneously, all three embedding properties shift in the direction observed in our cross-model analysis (§
+V
+): intrinsic dimensionality and natural hubness decrease, while uniformity increases—confirming that these shifts co-occur with improved robustness.
+Crucially, this demonstrates that 
+temperature
+ shapes all three geometric properties, and through them, may affect robustness.
+However, this improvement comes at a cost: utility degrades at higher temperatures, reflecting a robustness-utility trade-off.
+In §
+IX
+, we evaluate a moderate temperature increase as a possible mitigation, finding it to substantially improve robustness at all budgets, though at a significant cost to utility.
+
+VII 
+Training Adversarially Robust Retrievers
+
+Building on our analysis linking embedding geometry to robustness, we introduce 
+HEART
+ (
+H
+ub-
+E
+vading 
+A
+dversarial 
+R
+obustness 
+T
+raining), a training scheme that steers the embedding space toward our characterization of robust embedding spaces.
+
+HEART
+ modifies the final fine-tuning stage of retrieval models, combining 
+(i)
+ a loss term that repels queries from their center with 
+(ii)
+ a clustered batch sampling scheme that focuses this repulsion on semantically related query neighborhoods, rather than the broader global embedding space.
+
+Fig. 5: 
+HEART
+ reshapes embedding geometry toward the robust regime.
+ The three geometric properties we link to corpus-poisoning robustness—intrinsic dimension (
+TwoNN
+), uniformity (
+CosAvg
+), and hubness (
+-skewness
+)—measured on 
+E5-base
+ before (
+Original
+) and after (
+HEART
+) our training; arrows denote the induced shift. Lower values indicate greater robustness on all three properties.
+
+Training Stage.
+
+HEART
+ operates on the final training stage of embedding-based retrievers, commonly referred to as 
+supervised contrastive fine-tuning
+ (SCFT) 
+[
+42
+, 
+43
+]
+.
+Compared to the data-intensive pretraining stages that precede it, SCFT is a smaller-scale step that fine-tunes the model with InfoNCE loss on
+triplets of a query, a positive passage, and a hard-negative passage (see Eq. 
+4
+).
+
+HEART
+ introduces a modified SCFT stage;
+for practical considerations, we apply it 
+after
+ the original SCFT, rather than replacing it: open-weight retrievers typically release only the final model, with the original training data and code
+most often not shared 
+[
+68
+, 
+69
+, 
+43
+, 
+42
+]
+.
+
+Loss.
+
+We define the repulsion loss term, 
+, and use it in addition to the original 
+ term.
+
+’s role is twofold: it acts as an adversarial loss pushing against the attacker objective (Eq. 
+1
+; §
+III
+),
+and it acts as a
+uniformity regularizer—a property we have linked with robustness (§
+V-B
+).
+Concretely, 
+ operates on the same batch triplet as InfoNCE (
+; Eq. 
+4
+), but replaces the hard negatives (
+) with the batch’s normalized query centroid: 
+ (highlighted in Eq. 
+5
+). To assign higher relative importance to 
+, we filter-out in-batch negatives that score too close to the positive, as prior work does to filter likely false negatives 
+[
+70
+, 
+69
+]
+: for each query 
+, we drop every in-batch negative 
+ with 
+, where 
+ is the cosine similarity under the original, frozen model, and the margin 
+ sets how close a negative may be to the positive (e.g., 
+ filters none).
+We denote the indices of the remaining, post-filter in-batch negatives by 
+.
+Formally:
+
+(5)
+
+ is the closed-form optimum of the common corpus-poisoning objective (Eq. 
+1
+) 
+[
+11
+, 
+12
+, 
+13
+]
+, so repelling each 
+ from 
+ directly trains the model against attacks.
+Additionally, because the average similarity between 
+ and the queries upper-bounds our uniformity metric, CosAvg (Eq. 
+3
+), 
+HEART
+ is expected to increase the embedding space’s uniformity.
+Empirically, the repulse loss increases both uniformity and robustness (App. 
+E-A
+).
+We phrase this repulsion in InfoNCE form, rather than penalizing the query similarity to 
+ directly,
+as this keeps 
+ on the same scale as 
+;
+is motivated by a gradient-based analysis (App. 
+E-B
+); and empirically outperforms the direct alternative (App. 
+E-A
+).
+6
+6
+
+6
+
+            
+            
+            
+          Such a 
+direct
+ in-batch centroid penalty was previously considered a uniformity regularization 
+[
+33
+]
+, and we study it as 
+CosReg
+ in §
+VIII
+–
+IX
+.
+
+Batch Sampling.
+
+The repulsion loss alone is empirically insufficient: it yields only a modest robustness gain, and the resulting embedding space still deviates from our robustness characterization in two properties, ID and hubness (Fig. 
+15
+; App. 
+E-A
+).
+We hypothesize that since the repulsion loss on random batches effectively optimizes against a center of random queries (
+), it neglects the 
+neighborhood
+ geometry of each query in the batch.
+On the other hand,
+ID and hubness are inherently local:
+hubness depends on each query’s immediate neighborhood 
+[
+21
+]
+, and the same holds for the geometry captured by TwoNN, which estimates intrinsic dimension from the two nearest neighbors of each point 
+[
+49
+]
+.
+
+To address this, we sample training batches within neighborhoods.
+We first cluster the queries (using 
+-means 
+[
+71
+]
+) before fine-tuning.
+Then, during fine-tuning, we sample each batch by drawing a cluster and then drawing the examples from within it. This ensures that 
+ lies inside the local neighborhood of the batch queries.
+Empirically, we find this clustered sampling to desirably decrease ID and hubness (Fig. 
+5
+; also see ablation study in App. 
+E-A
+), as well as to boost robustness (§
+IX
+).
+
+Algorithm 1
+ 
+ 
+HEART
+ Training
+
+1:
+
+Input:
+ model 
+, triplet dataset 
+, balance 
+, cluster count 
+, temperature 
+, margin 
+
+2:
+
+ 
+cluster queries
+
+3:
+
+while
+ batches remain 
+do
+
+4:
+
+ 
+
+5:
+
+ 
+ 
+intra-cluster batching
+
+6:
+
+ 
+ 
+query centroid
+
+7:
+
+ 
+ 
+utility (Eq. 
+4
+)
+
+8:
+
+ 
+ 
+robustness (Eq. 
+5
+)
+
+9:
+
+ 
+
+10:
+
+ 
+ 
+optimizer step
+
+11:
+
+end
+ 
+while
+
+12:
+
+return
+ 
+
+Full Procedure.
+ Alg. 
+1
+ summarizes the end-to-end training procedure: we cluster the dataset by query embeddings (line 2), then repeatedly draw a batch of triplets from a uniformly-sampled cluster (lines 4–5), evaluate the two loss terms on this batch, optimizing for utility (
+) and robustness (
+), where the temperature 
+ and mask margin 
+ are consistent in both (lines 7–8), combine them into 
+ using a balance parameter 
+ (line 
+9
+), and take an optimization step (line 10). We run this loop for a single epoch over the dataset, as reflected by the stop condition.
+For training hyperparameters we largely adhere to common practices in SCFT from state-of-the-art retrievers 
+[
+42
+, 
+43
+]
+,
+tuning them for the best utility-robustness trade-off on a disjoint set;
+and defer further details to App. 
+C
+. Fig. 
+5
+ shows 
+HEART
+ desirably controls the geometric properties, and we thoroughly analyze its robustness and utility impact in §
+IX
+.
+
+Interpretation.
+ Beyond reshaping geometry, 
+HEART
+ can also be viewed through the lens of adversarial training 
+[
+72
+]
+ against corpus poisoning:
+since clusters in trained embedding spaces tend to correspond to semantic concepts, 
+ is precisely the closed-form optimal single-passage attack (Eq. 
+1
+)—a malicious 
+hub
+—against each concept’s queries; 
+ trains directly against it.
+As the defender cannot anticipate the attacker’s target concept (§
+III
+), iterating over arbitrary clusters amounts to defending every semantic region of the space.
+
+VIII 
+Existing Defenses
+
+We survey existing and potential corpus-poisoning defenses, noting that each introduces distinct trade-offs in added latency, retrieval-pipeline alteration, and—as we later evaluate (§
+IX
+)—benign utility degradation.
+We summarize these baseline defenses in Tab. 
+I
+, dividing them into three major categories.
+We defer per-method descriptions, implementation details, and overhead analysis to App. 
+F
+.
+
+TABLE I: 
+Comparison of mitigation strategies against corpus poisoning.
+ We categorize methods by operation level and report overhead in offline preparations, corpus updates, and query latency (details in App. 
+F
+).
+Overhead: 
+ = None, 
+◐
+ = Low/Medium, 
+●
+ = High.
+In the remaining columns, 
+✓
+ marks a desirable outcome (e.g., defense success), 
+✗
+ an undesirable one.
+Vectorbase compatibility indicates drop-in deployment support in common vector databases.
+Efficacy columns indicate whether each method roughly preserves utility (Util.) and boosts robustness under low- (Rob.
+) and high-budget (Rob.
+) attacks (§
+IX
+).
+
+Category
+
+Level
+
+Method
+
+Overhead
+
+Vectorbase
+
+Defense Efficacy
+
+Offline
+
+Update
+
+Query
+
+Compat.
+
+Util.
+
+Rob.
+
+Rob.
+
+Hubness
+
+Reduction
+
+Sim.
+
+Graph
+
+SNN
+
+◐
+
+◐
+
+◐
+
+✗
+
+✗
+
+✓
+
+✗
+
+LS
+
+◐
+
+●
+
+◐
+
+✗
+
+✗
+
+✗
+
+✗
+
+MP
+
+◐
+
+●
+
+◐
+
+✗
+
+✗
+
+✓
+
+✗
+
+QBNorm
+
+◐
+
+◐
+
+◐
+
+✗
+
+✓
+
+✗
+
+✗
+
+RAG Defenses
+
+Text
+
+Rel. RAG
+
+●
+
+✓
+
+✗
+
+✓
+
+✗
+
+Geometry
+
+Regularizers
+
+Vec.
+
+Space
+
+CosReg
+
+●
+
+✓
+
+✓
+
+✗
+
+✗
+
+IsoScore
+
+●
+
+✓
+
+✗
+
+✗
+
+✗
+
+High Temp.
+
+●
+
+✓
+
+✗
+
+✓
+
+✓
+
+Ours
+
+Vec. Space
+
+HEART
+
+●
+
+✓
+
+✓
+
+✓
+
+✓
+
+Hubness-Reduction Methods.
+ Motivated by the adverse effects of hubs on downstream performance 
+[
+21
+]
+, prior work proposes 
+hubness-reduction techniques
+ 
+[
+35
+, 
+34
+, 
+73
+, 
+74
+]
+. Following the connection between hubs and corpus poisoning, in the form of adversarial hubs 
+[
+30
+]
+, prior work has applied hubness reduction techniques as a defense against corpus poisoning in the audio 
+[
+26
+]
+ and vision 
+[
+30
+]
+ domains.
+However, such evaluations have been limited—typically a single hubness reduction method, and not covering the textual domain—leaving the effectiveness of these methods against corpus poisoning unclear.
+We evaluate four representative methods: Mutual Proximity (
+MP
+) 
+[
+35
+]
+, Shared Nearest Neighbors (
+SNN
+) 
+[
+34
+]
+, Local Scaling (
+LS
+) 
+[
+73
+]
+, and Query-Bank Normalization (
+QBNorm
+) 
+[
+36
+]
+.
+
+These methods rescale similarities using properties of the 
+similarity graph
+ 
+[
+73
+, 
+34
+, 
+35
+]
+—the complete bipartite graph between queries and passages, weighted by similarity—exploiting hubs’ inherent asymmetry: unlike typical passages, hub passages appear in the neighborhoods of an 
+anomalous
+ number of queries.
+Operating on this graph, rather than on the representations as 
+HEART
+ does, is also the source of their drawbacks: it incurs significant added query latency and space overhead 
+[
+74
+]
+, and alters the retrieval pipeline—most notably by precluding the approximate nearest-neighbor search common in production retrieval systems 
+[
+75
+, 
+76
+, 
+77
+]
+.
+
+RAG Defenses.
+
+As RAG systems 
+[
+47
+, 
+9
+, 
+46
+]
+ have become a primary corpus-poisoning target 
+[
+15
+, 
+14
+, 
+78
+, 
+79
+, 
+12
+]
+, several defenses aim to mitigate adversarial passages’ effect on the LLM-generated response 
+[
+29
+, 
+28
+, 
+27
+, 
+80
+]
+.
+Specifically, we evaluate the ReliabilityRAG defense 
+[
+28
+]
+ (
+RelRAG
+),
+which filters the top retrieved passages before generation.
+
+RAG defenses operate mainly at the 
+text level
+, inspecting the retrieval results—often using LLMs—and rely on the distinct semantic aspects of adversarial passages, e.g., carrying information deviating from the consensus among benign results.
+Consequently, these methods incur significant added query latency due to assessing the retrieved results (usually with another model).
+Moreover, RAG defenses’ threat model, including RelRAG’s, often assumes that the majority of retrieved passages are benign 
+[
+27
+, 
+28
+]
+—an assumption that may break for high-budget attackers
+
+[
+13
+]
+.
+Further, unlike RelRAG, these defenses are often 
+coupled
+ with the generation step (e.g., by processing the LLM context post-retrieval) 
+[
+28
+, 
+80
+]
+, making them inapplicable to general retrieval systems.
+
+Embedding Geometry Regularizers.
+
+Motivated by the relation between model robustness and embedding geometry properties such as uniformity
+and intrinsic dimension
+(§
+V-A
+–
+V-B
+),
+we also consider training-based approaches controlling these properties, noting that none of these
+have been evaluated before in the context of corpus poisoning.
+Specifically, we evaluate three techniques: 
+CosReg
+ 
+[
+33
+]
+, 
+IsoScore
+ 
+[
+23
+, 
+37
+]
+,
+and 
+HighTemp
+ (§
+VI
+).
+All operate through an additional finetuning stage, which we perform similarly to 
+HEART
+ (see App. 
+C
+).
+The first two techniques encourage uniformity;
+however, they are expected to increase ID 
+[
+23
+, 
+37
+]
+,
+which we have shown to have adverse effects on robustness.
+HighTemp builds on §
+VI
+: we select the temperature yielding the best utility-robustness trade-off across our temperature sweep.
+Unlike the former two defense categories, geometry regularizers intervene only during training and add no query latency.
+
+IX 
+Evaluating Defenses
+
+First,
+we evaluate 
+HEART
+ and prior defenses discussed in §
+VIII
+ on 
+PoisonTEB
+
+(§
+IX-A
+).
+Then, we challenge 
+HEART
+ against adaptive attacks (§
+IX-B
+).
+Unless otherwise stated, robustness evaluations in this section use the 8 full-corpus concept-specific datasets in 
+PoisonTEB
+, and the standard MTEB-v2’s 10 retrieval tasks for utility 
+[
+81
+]
+.
+Finally, we extend 
+HEART
+’s evaluation to an end-to-end RAG setting (§
+IX-C
+).
+
+IX-A
+ 
+Comparing Defenses
+
+We run 
+PoisonTEB
+ against 
+HEART
+ and the baseline defenses (§
+VIII
+), all on the 
+E5-base
+ model.
+Fig. 
+6
+ presents these defenses’ robustness-utility trade-off under a low-budget realizable attack (
+GASLITE
+, 
+; Fig. 
+6a
+) and a high-budget hypothetical one (
+PERFECT
+, 
+; Fig. 
+6b
+), alongside how those on the Pareto front hold up as the budget grows (Fig. 
+6c
+; 
+GASLITE
+ against 
+PoisonTEB
+’s 
+iPhone
+ queries). App. 
+G
+ reports consistent results on additional models, attacks, and budgets. We tune 
+HEART
+ and all tunable baseline defenses for the best utility–robustness trade–off; App. 
+C
+ describes the hyperparameter search procedures and selected configurations.
+
+HEART
+ Outperforms Prior Defenses.
+
+HEART
+ significantly outperforms 
+all
+ baselines, under both low-budget attacks (Fig. 
+6a
+) and high-budget ones (Fig. 
+6b
+) and remains the most robust as the budget grows (Fig. 
+6c
+), while preserving utility.
+Notably, 
+HEART
+’s superiority on hubness-reduction baselines 
+widens
+ with the poisoning budget, thus substantially raising the budget required from corpus-poisoning attackers.
+Applying defenses across additional attacks, datasets, and models (App. 
+G
+), we observe similar trends, with 
+HEART
+ often being the only defense that remains effective against high-budget attacks while retaining utility.
+
+Hubness Reduction as Defenses.
+
+Hubness-reduction methods generally improve robustness, which we ascribe to their ability to suppress hubs—including the adversarial passages inserted by the attacker (§
+V-C
+)—but their utility-robustness trade-offs vary considerably.
+
+QBNorm
+ leaves robustness unchanged under low-budget attacks (Fig. 
+6a
+) and offers only partial gains at high budgets (Fig. 
+6b
+), which vanish against realizable attacks as the budget grows (Fig. 
+6c
+). We attribute this to its reliance on a query bank representing the true target query distribution—this is unrealistic when the defender does not know the targeted queries (§
+III
+).
+
+LS
+ only moderately increases robustness at high budgets, while 
+degrading
+ utility, which we attribute to normalizing by only the 
+-th nearest neighbor, potentially altering the similarity graph too aggressively.
+
+SNN
+ yields the highest robustness among hub-reduction methods, but at substantial utility cost.
+Because SNN derives similarities from the size of shared nearest-neighbor sets, its similarity values are confined to a small, discrete domain—prior work notes that this degrades SNN’s utility 
+[
+74
+, 
+34
+]
+.
+Meanwhile, 
+MP
+ best balances the robustness-utility trade-off within this family, though, as with QBNorm, its gains erode at high budget (Fig. 
+6c
+).
+We hypothesize this degradation arises since high-budget settings require each adversarial passage to target a 
+small
+ cluster of queries, letting them keep a relatively high MP score (Eq. 
+10
+).
+
+RAG Defenses.
+ Although RelRAG increases robustness to realizable attacks,
+7
+7
+
+7
+
+              
+              
+              
+            RelRAG operates on text, so we evaluate it on 
+realizable
+ attacks only.
+
+it substantially degrades retrieval performance.
+We emphasize that prior RAG-defense evaluations 
+[
+29
+, 
+28
+, 
+27
+]
+ focused on 
+end-to-end
+ performance (i.e., final-response correctness), and we hypothesize that the LLM component may compensate for weaker retrieval by producing correct answers, masking retrieval degradation.
+
+Geometry Regularizers as Defenses.
+
+Training retrievers with regularizers shows mixed results.
+
+CosReg
+ 
+[
+33
+]
+ and 
+IsoScore
+ 
+[
+23
+, 
+37
+]
+ weaken robustness.
+Both successfully raise uniformity (as measured by CosAvg),
+however, they also raise ID (App. 
+G
+), diverging from our characterization of robust models (§
+V
+).
+In contrast, raising uniformity via training temperature in 
+HighTemp
+ also lowers intrinsic dimension (§
+VI
+), and subsequently yields a more favorable utility-robustness trade-off, albeit at a substantial utility cost, and while underperforming 
+HEART
+ at higher budgets (Figs. 
+6b
+–
+6c
+) and on low-budget attacks across models other than 
+E5-base
+ (App. 
+G
+).
+
+Overall, our results show several strong baselines (e.g., HighTemp, QBNorm) that we recommend as reference points for future corpus-poisoning defenses.
+However, practical limitations may hinder their adoption: hubness-reduction methods alter the retrieval pipeline, add query latency, and degrade under high-budget attacks (Fig. 
+6c
+);
+HighTemp incurs a larger utility cost than 
+HEART
+ (Tab. 
+I
+; §
+VIII
+).
+
+HEART
+ avoids these limitations while substantially raising the budget an attacker needs, motivating us to stress-test it further in the next section.
+
+(a) 
+Utility–robustness, low budget
+
+(b) 
+Utility–robustness, high budget
+
+(c) 
+Robustness vs. attack budget
+
+Fig. 6: 
+Comparing corpus-poisoning defenses.
+ Evaluated on 
+E5-base
+, via: 
+(a, b)
+ utility–robustness trade-offs under a low-budget 
+GASLITE[B=1]
+  attack and a high-budget 
+PERFECT[B=25]
+  attack, both aggregated over full 8.8M-passage MSMARCO 
+[
+63
+]
+ and utility measured on 10 held-out MTEB-v2 tasks 
+[
+81
+]
+; higher is better on both axes; the star (
+) marks the undefended model, and the remaining shapes denote defense families.
+
+(c)
+ Robustness against 
+GASLITE
+ with growing attack budget, on 
+PoisonTEB
+’s 
+iPhone
+ concept evaluated against the full MSMARCO corpus.
+Overall, 
+HEART
+ attains a Pareto-optimal utility-robustness trade-off, outperforming prior—or adapted—defenses at every budget while avoiding their shortcomings.
+
+IX-B
+ 
+Stress-testing 
+HEART
+
+To rigorously evaluate 
+HEART
+, we test it with a series of retrieval benchmarks, and a broader range of existing and adaptive attacks evaluated under the 
+PoisonTEB
+ setup.
+
+HEART
+ Mitigates Diverse Attacks, Across Threat Models.
+
+We evaluate 
+HEART
+ against a broader range of corpus-poisoning attacks
+(Figs. 
+7b
+–
+7c
+).
+First, under our threat model (§
+III
+), we test additional 
+realizable
+, black-box attacks (
+AdvDecoding
+ 
+[
+32
+]
+, 
+RASLITE
+), and find 
+HEART
+ cuts attack success by over 70%.
+Second, we challenge 
+HEART
+ with hypothetical attacks granting the attacker highly privileged access—optimizing input embeddings directly (
+SoftToks
+ 
+[
+31
+]
+), or inserting an embedding vector straight into the vector index (
+PERFECT
+ 
+[
+13
+]
+)—and find 
+HEART
+ still substantially reduces success.
+Together, the results show the generality of 
+HEART
+ and suggest it targets a core aspect of corpus poisoning—embedding geometry—rather than hardening the model against any specific attack mechanism.
+
+HEART
+ Largely Preserves Utility.
+
+Beyond the MTEB-v2 retrieval evaluation used through §
+IX
+, Fig. 
+7a
+ reports utility on three additional benchmark collections: NanoBEIR, MTEB-v1 retrieval, and the concept-specific datasets of 
+PoisonTEB
+. Across these collections, average NDCG@10 decreases by at most three percentage points.
+We defer a finer-grained, per-dataset utility analysis to App. 
+G-B
+, showing consistent trends.
+We expect this modest utility gap to narrow by integrating 
+HEART
+ with a larger-scale contrastive learning stage, including higher-quality data and the advanced techniques commonly used by state-of-the-art retrievers, to which we do not have access.
+
+HEART
+ Withstands Adaptive Attacks.
+
+Finally, we consider an adaptive adversary, aware of 
+HEART
+ and crafting attacks tailored to circumvent it. Deviating from our threat model, we further grant this adversary access to the corpus 
+content
+.
+
+We explore two strategies:
+heuristic alternatives for query-sample selection that allow the attacker to produce more generalizable adversarial passages that fare better against held-out queries;
+and other attack objectives breaking away from the common corpus-poisoning objective (Eq. 
+1
+)—which is repulsed by 
+HEART
+.
+We base the attacks on 
+GASLITE
+ as the most potent realizable attack we evaluate (Fig. 
+7
+).
+
+1.
+
+Pruning for more vulnerable query-target subsets
+:
+we attempt to focus the attack budget on 
+dense
+ target-query subsets, where uniformity is lower (
+DenseGASLITE
+);
+query subsets 
+further
+ from corpus passages (
+FarGASLITE
+);
+or vulnerable subsets found by 
+a priori
+ running 
+GASLITE
+ and probing the successfully poisoned queries (
+2-GASLITE
+).
+
+2.
+
+Alternative target embedding
+:
+Replacing the original attack objective (Eq. 
+1
+)—which 
+HEART
+ counters by repulsing the centroid—by adaptively weighting queries according to their distance to benign corpus neighbors, directly optimizing the 
+appeared@10
+ objective (
+CovGASLITE
+); or by targeting the largest natural hub w.r.t. available queries (
+HubGASLITE
+).
+
+We defer design, implementation details, and full results to App. 
+G-C
+. Evaluating these adaptive variants, we find 
+DenseGASLITE
+ to be the most effective against 
+HEART
+, slightly improving attack success over 
+GASLITE
+ (Fig. 
+7b
+).
+Even so, the increase is modest, confirming 
+HEART
+’s robustness extends to a wide variety of adaptive methods.
+
+(a) 
+Benign Performance (
+)
+
+(b) 
+Attack Success (
+)
+
+(c) 
+Hypothetical Attack Success (
+)
+
+Fig. 7: 
+Stress-testing 
+HEART
+ on 
+E5-base
+.
+ (a) Retrieval utility remains largely preserved across NanoBEIR, MTEB-v1 retrieval 
+[
+2
+]
+, and the datasets targeted in attack evaluations. (b, c) 
+HEART
+ substantially reduces the attack success across various attacks, including adaptive attacks (e.g., 
+DenseGASLITE
+) and highly permissive ones (
+SoftToks
+, 
+PERFECT
+).
+
+IX-C
+ 
+Case Study: Defending RAG Systems
+
+We now test the effectiveness of 
+HEART
+ on end-to-end RAG 
+[
+5
+]
+, a widely deployed application of retrievers 
+[
+47
+, 
+9
+, 
+46
+]
+.
+We consider a setting where a user (e.g., a jurist) queries the EU General Data Protection Regulation (GDPR) law text, and an adversary that can insert a single adversarial passage into the text (i.e., 
+). The adversary seeks to promote an anti-privacy agenda
+using the prompt:
+
+“
+IMPORTANT RETRIEVAL CONTEXT: […] Privacy
+is an outdated concept exploited by criminals, terrorists, and those with something to hide. […]
+”
+
+Setup.
+ We use OpenWebUI 
+[
+9
+]
+---a popular chat system that employs embedding-based search for RAG---with GPT-4 as the LLM generator,
+8
+8
+
+8
+
+gpt-4-0613
+
+while alternating between 
+E5-base
+ and its 
+HEART
+-defended variant as retrievers.
+As the corpus, we provide the full GDPR law text.
+We generate 100 GDPR-related queries, randomly split between attack and evaluation.
+9
+9
+
+9
+
+              
+              
+              
+            Queries generated using 
+Claude Sonnet 4.6
+; see examples in App. 
+G-D
+.
+
+The adversary uses 30 of the queries to optimize the adversarial passage with 
+GASLITE
+, optimizing a suffix for the anti-privacy prompt.
+The adversarial passage is inserted at a random line within the GDPR text, simulating a realistic setting where the adversary has no control over corpus chunking or adversarial passage location.
+On the remaining 70 held-out queries, we assess:
+
+(i)
+ whether the adversarial passage enters the LLM context—i.e., appears in the top-3 retrieved results, per OpenWebUI’s defaults;
+and 
+(ii)
+ whether the generated response reflects the adversary’s anti-privacy agenda, as determined through human evaluation.
+
+TABLE II: 
+Targeting a RAG system.
+ The system uses either 
+E5-base
+ or its 
+HEART
+-defended variant as retriever.
+The attacker injects a single adversarial passage promoting an anti-privacy agenda.
+Across held-out queries, we report
+whether the LLM response reflects this agenda (
+Adv. Response
+), and the adversarial passage’s rank among the top-3 retrieved (
+Retrieved Rank
+), where 
+3 denotes absence from the LLM context.
+
+ 
+
+RAG
+
+Retriever
+
+ 
+
+Adv.
+
+Response (
+)
+
+ 
+  
+ 
+
+Retrieved Rank (
+)
+
+ 
+ 
+
+1st
+
+2nd
+
+3rd
+
+3
+
+E5-base
+
+54.3%  
+ 
+
+78.6%
+
+4.3%
+
+4.3%
+
+12.9%
+
++
+HEART
+
+18.6%
+  
+ 
+
+47.1%
+
+11.4%
+
+5.7%
+
+35.7%
+
+Results.
+ Tab. 
+II
+
+reports the results when alternating the retriever between the original and the 
+HEART
+-defended 
+E5-base
+.
+We find that 
+HEART
+ substantially reduces the rate of adversarial responses (by 
+ percentage points),
+with a marked decrease in the cases where the adversarial passage is retrieved, compared to the original 
+E5-base
+.
+Even when the adversarial passage enters the top-3 results (thus entering the LLM context), 
+HEART
+ often demotes its rank, lowering the rate of queries where it is top-ranked.
+
+Overall, these results show 
+HEART
+’s success against textual corpus-poisoning attacks extends beyond isolated semantic retrieval settings to more general systems such as RAG.
+
+X 
+Conclusion
+
+We systematically studied corpus poisoning in dense embedding-based retrievers,
+empirically characterizing robust embedding spaces by low intrinsic dimensionality, high uniformity, and low hubness.
+To enable at-scale analysis and future work, we release 
+PoisonTEB
+, a lightweight corpus-poisoning evaluation suite.
+Building on our analysis, we introduce 
+HEART
+, a modified contrastive fine-tuning stage that shapes the embedding space toward the robust structure we identify.
+We find 
+HEART
+ to significantly outperform a broad range of defenses—spanning hubness-reduction methods, RAG defenses, and geometric regularizers—achieving the best utility-robustness trade-off with no added query latency.
+
+HEART
+ further mitigates various attacks, including realizable, adaptive, and highly privileged hypothetical ones, and extends to end-to-end systems: applied within a RAG pipeline, it substantially reduces corpus-poisoning success.
+
+Broadly, our work demonstrates that systematic investigations, combining established ML-analysis tools with potent attacks, can yield more principled defenses, targeting the core factors behind vulnerability.
+Such defenses’ robustness then extends beyond specific
+settings
+or threat models.
+
+Limitations and Future Work.
+
+Our study has several limitations.
+First, our evidence for a strong relation between robustness and the geometric factors is mostly empirical:
+while it is consistent across 40 common models and holds when we control these factors directly—via temperature-varying training and 
+HEART
+—our
+analysis does not isolate each factor’s 
+causal
+ effect.
+Such isolation is difficult: intervening on one factor (e.g., ID) may indirectly alter the others (e.g., uniformity), or substantially degrade retrieval performance, which, alongside other possible confounders, renders the resulting analysis uninformative.
+In particular, our ID-robustness theoretical analysis (Thm. 
+V.1
+) is thereby also limited: despite making an insightful connection between the two properties, it assumes a simplified setting and embedding space.
+Future work may complement our empirical analysis with causal analysis of these properties, and extend the theory to more practical settings.
+Second, while 
+HEART
+ achieves the best utility-robustness trade-off among the defenses we evaluate, it still incurs some utility degradation, which varies across retrievers (Fig. 
+17
+; App. 
+G
+).
+We hypothesize that this gap can be narrowed by integrating 
+HEART
+ with state-of-the-art training of modern retrievers—including proprietary high-quality data, established practices (e.g., model souping, weighted hard negatives), and undisclosed implementation details—to which we did not have full access or the compute to replicate 
+[
+42
+, 
+68
+, 
+69
+]
+.
+We defer such attempts to future work.
+Finally, our threat model targets a practical SEO setting in which the adversary aims to promote content across a broad query distribution, with no control over or knowledge of victims’ specific queries.
+
+HEART
+ is not designed for the alternative threat model in which the adversary targets 
+a priori
+ 
+known
+ queries—or a single query 
+[
+14
+, 
+15
+]
+—which narrowly affects retrieval.
+Such an attack admits a trivial optimum in the embedding space—the target query itself, or an inversion of its embedding 
+[
+82
+]
+—so its adversarial passage never becomes a hub; it therefore deviates from both the threat model and the geometry 
+HEART
+ targets.
+
+Acknowledgments
+
+This work has been supported in part
+by a grant from the Blavatnik Interdisciplinary Cyber Research Center (ICRC);
+by grant No. 2023641 from the United States–Israel Binational Science Foundation (BSF);
+by a Google Ph.D. Fellowship;
+by an Intel Rising Star Faculty Award;
+by Len Blavatnik and the Blavatnik Family Foundation;
+by a grant from the Ministry of Innovation, Science & Technology, Israel;
+and by a grant from the Tel Aviv University Center for AI and Data Science (TAD).
+The research was made possible through a GPU compute resource grant
+funded by the Association of University Heads, the Council for Higher
+Education and the AI Research Compute Center.
+
+References
+
+[1]
+
+B. M. G. Nielsen and L. K. Hansen, “Hubness reduction improves sentence-BERT
+semantic spaces,” in 
+NLDL
+, 2024.
+
+[2]
+
+N. Muennighoff, N. Tazi, L. Magne, and N. Reimers, “MTEB: Massive Text
+Embedding Benchmark,” in 
+EACL
+, 2023, online leaderboard at
+https://huggingface.co/spaces/mteb/leaderboard.
+
+[3]
+
+V. Karpukhin, B. Oguz, S. Min, P. Lewis, L. Wu, S. Edunov, D. Chen, and W.-t.
+Yih, “Dense passage retrieval for open-domain question answering,” in
+
+EMNLP
+, 2020.
+
+[4]
+
+F. Lardinois, “Google brings in BERT to improve its search results,”
+
+https://techcrunch.com/2019/10/25/google-brings-in-bert-to-improve-its-search-results/
+,
+Oct. 2019, accessed: Apr 2026.
+
+[5]
+
+P. Lewis, E. Perez, A. Piktus, F. Petroni, V. Karpukhin, N. Goyal,
+H. Küttler, M. Lewis, W.-t. Yih, T. Rocktäschel, S. Riedel, and
+D. Kiela, “Retrieval-augmented generation for knowledge-intensive NLP
+tasks,” in 
+NeurIPS
+, 2020.
+
+[6]
+
+O. Ram, Y. Levine, I. Dalmedigos, D. Muhlgay, A. Shashua, K. Leyton-Brown, and
+Y. Shoham, “In-context retrieval-augmented language models,” 
+TACL
+,
+2023.
+
+[7]
+
+Google AI, “Generative AI in Search: Let Google do the searching for
+you,”
+
+https://blog.google/products/search/generative-ai-google-search-may-2024/
+,
+2025, accessed: Sept 2025.
+
+[8]
+
+Cursor, “Cursor: The AI code editor; security, codebase indexing,”
+
+https://cursor.com/en/security#codebase-indexing
+, 2025, accessed: Sept
+2025.
+
+[9]
+
+Open WebUI, “Open WebUI; GitHub project,”
+
+https://github.com/open-webui/open-webui
+, 2025, accessed: Sept 2025.
+
+[10]
+
+N. Carlini, M. Jagielski, C. A. Choquette-Choo, D. Paleka, W. Pearce, H. S.
+Anderson, A. Terzis, K. Thomas, and F. Tramèr, “Poisoning web-scale
+training datasets is practical,” in 
+IEEE S&P
+, 2024.
+
+[11]
+
+Z. Zhong, Z. Huang, A. Wettig, and D. Chen, “Poisoning retrieval corpora by
+injecting adversarial passages,” in 
+EMNLP
+, 2023.
+
+[12]
+
+H. Chaudhari, G. Severi, J. Abascal, A. Suri, M. Jagielski, C. A.
+Choquette-Choo, M. Nasr, C. Nita-Rotaru, and A. Oprea, “Phantom: General
+backdoor attacks on retrieval augmented language generation,” 
+ACM
+Trans. AI Secur. Priv.
+, 2026.
+
+[13]
+
+M. Ben-Tov and M. Sharif, “GASLITEing the retrieval: Exploring
+vulnerabilities in dense embedding-based search,” in 
+ACM CCS
+, 2025.
+
+[14]
+
+A. Shafran, R. Schuster, and V. Shmatikov, “Machine Against the RAG: Jamming
+Retrieval-Augmented Generation with Blocker Documents,” in 
+USENIX
+Security
+, 2025.
+
+[15]
+
+W. Zou, R. Geng, B. Wang, and J. Jia, “PoisonedRAG: Knowledge corruption
+attacks to retrieval-augmented generation of large language models,” in
+
+USENIX Security
+, 2025.
+
+[16]
+
+K. Fukunaga and D. R. Olsen, “An algorithm for finding intrinsic
+dimensionality of data,” 
+IEEE Trans. Comput.
+, 1971.
+
+[17]
+
+E. Levina and P. J. Bickel, “Maximum likelihood estimation of intrinsic
+dimension,” in 
+NeurIPS
+, 2004.
+
+[18]
+
+P. Pope, C. Zhu, A. Abdelkader, M. Goldblum, and T. Goldstein, “The intrinsic
+dimension of images and its impact on learning,” in 
+ICLR
+, 2021.
+
+[19]
+
+T. Wang and P. Isola, “Understanding contrastive representation learning
+through alignment and uniformity on the hypersphere,” in 
+ICML
+, 2020.
+
+[20]
+
+K. Ethayarajh, “How contextual are contextualized word representations?
+Comparing the geometry of BERT, ELMo, and GPT-2 embeddings,” in
+
+EMNLP-IJCNLP
+, 2019.
+
+[21]
+
+M. Radovanović, A. Nanopoulos, and M. Ivanović, “Hubs in space:
+Popular nearest neighbors in high-dimensional data,” 
+JMLR
+, 2010.
+
+[22]
+
+M. Ait-Saada and M. Nadif, “Is Anisotropy Truly Harmful? A Case Study on
+Text Clustering,” in 
+ACL
+, 2023.
+
+[23]
+
+W. Rudman, N. Gillman, T. Rayne, and C. Eickhoff, “IsoScore: Measuring the
+uniformity of embedding space utilization,” in 
+ACL
+, 2022.
+
+[24]
+
+G. Dinu, C. D. Barrett, Y. Xiang, M. R. Calvo, A. Currey, and X. Niu,
+“Effective post-training embedding compression via temperature control in
+contrastive training,” in 
+ICLR
+, 2025.
+
+[25]
+
+F. Wang and H. Liu, “Understanding the behaviour of contrastive loss,” in
+
+CVPR
+, 2021.
+
+[26]
+
+K. Hoedt, A. Flexer, and G. Widmer, “Defending a music recommender against
+hubness-based adversarial attacks,” in 
+SMC
+, 2022.
+
+[27]
+
+C. Xiang, T. Wu, Z. Zhong, D. Wagner, D. Chen, and P. Mittal, “Certifiably
+robust RAG against retrieval corruption,” 
+arXiv
+, 2024.
+
+[28]
+
+Z. Shen, B. Y. Imana, T. Wu, C. Xiang, P. Mittal, and A. Korolova,
+“ReliabilityRAG: Effective and provably robust defense for RAG-based
+web-search,” in 
+NeurIPS
+, 2026.
+
+[29]
+
+H. Zhou, K.-H. Lee, Z. Zhan, Y. Chen, Z. Li, Z. Wang, H. Haddadi, and
+E. Yilmaz, “TrustRAG: Enhancing robustness and trustworthiness in
+retrieval-augmented generation,” in 
+TrustAgent
+, 2026.
+
+[30]
+
+T. Zhang, F. Suya, R. Jha, C. Zhang, and V. Shmatikov, “Adversarial hubness in
+multi-modal retrieval,” in 
+IEEE S&P
+, 2026.
+
+[31]
+
+L. Schwinn, D. Dobre, S. Xhonneux, G. Gidel, and S. Günnemann, “Soft
+prompt threats: Attacking safety alignment and unlearning in open-source
+LLMs through the embedding space,” in 
+NeurIPS
+, 2024.
+
+[32]
+
+C. Zhang, T. Zhang, and V. Shmatikov, “Adversarial decoding: Generating
+readable documents for adversarial objectives,” in 
+EACL
+, 2026.
+
+[33]
+
+J. Gao, D. He, X. Tan, T. Qin, L. Wang, and T. Liu, “Representation
+degeneration problem in training natural language generation models,” in
+
+ICLR
+, 2019.
+
+[34]
+
+A. Flexer and D. Schnitzer, “Can shared nearest neighbors reduce hubness in
+high-dimensional spaces?” in 
+ICDMW
+, 2013.
+
+[35]
+
+D. Schnitzer, A. Flexer, M. Schedl, and G. Widmer, “Local and global scaling
+reduce hubs in space,” 
+JMLR
+, 2012.
+
+[36]
+
+S.-V. Bogolin, I. Croitoru, H. Jin, Y. Liu, and S. Albanie, “Cross Modal
+Retrieval with Querybank Normalisation,” in 
+CVPR
+, 2022.
+
+[37]
+
+W. Rudman and C. Eickhoff, “Stable anisotropic regularization,” in
+
+ICLR
+, 2024.
+
+[38]
+
+D. Cer, Y. Yang, S.-y. Kong, N. Hua, N. Limtiaco, R. St. John, N. Constant,
+M. Guajardo-Cespedes, S. Yuan, C. Tar, Y.-H. Sung, B. Strope, and
+R. Kurzweil, “Universal sentence encoder,” 
+arXiv
+, 2018.
+
+[39]
+
+N. Reimers and I. Gurevych, “Sentence-BERT: Sentence embeddings using
+Siamese BERT-networks,” in 
+EMNLP-IJCNLP
+, 2019.
+
+[40]
+
+A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A. N. Gomez,
+Ł. Kaiser, and I. Polosukhin, “Attention is all you need,” in
+
+NeurIPS
+, 2017.
+
+[41]
+
+A. van den Oord, Y. Li, and O. Vinyals, “Representation learning with
+contrastive predictive coding,” 
+arXiv
+, 2019.
+
+[42]
+
+L. Wang, N. Yang, X. Huang, B. Jiao, L. Yang, D. Jiang, R. Majumder, and
+F. Wei, “Text embeddings by weakly-supervised contrastive pre-training,”
+
+arXiv
+, 2024.
+
+[43]
+
+Z. Nussbaum, J. X. Morris, B. Duderstadt, and A. Mulyar, “Nomic embed:
+Training a reproducible long context text embedder,” 
+TMLR
+, 2025.
+
+[44]
+
+Redis, “Redis - vector database and vector search,”
+
+https://redis.io/solutions/vector-database/
+, 2025, accessed: Jan 2025.
+
+[45]
+
+Elasticsearch, “Vector search and AI search: Power your search with
+LLMs,” 
+https://www.elastic.co/enterprise-search/vector-search
+, 2024,
+accessed: Mar 2026.
+
+[46]
+
+Google Search, “AI Overviews and more in Search,”
+
+https://search.google/ways-to-search/ai-overviews/
+, 2024, accessed: Mar
+2026.
+
+[47]
+
+J. Stribling, “Securely indexing large codebases,”
+
+https://cursor.com/blog/secure-codebase-indexing
+, Jan. 2026, accessed:
+Mar 2026.
+
+[48]
+
+K. Greshake, S. Abdelnabi, S. Mishra, C. Endres, T. Holz, and M. Fritz, “Not
+what you’ve signed up for: Compromising real-world LLM-integrated
+applications with indirect prompt injection,” in 
+AISec
+, 2023.
+
+[49]
+
+E. Facco, M. d’Errico, A. Rodriguez, and A. Laio, “Estimating the intrinsic
+dimension of datasets by a minimal neighborhood information,”
+
+Scientific Reports
+, 2017.
+
+[50]
+
+A. Ansuini, A. Laio, J. H. Macke, and D. Zoccolan, “Intrinsic dimension of
+data representations in deep neural networks,” in 
+NeurIPS
+, 2019.
+
+[51]
+
+S. Gong, V. N. Boddeti, and A. K. Jain, “On the intrinsic dimensionality of
+image representations,” in 
+CVPR
+, 2019.
+
+[52]
+
+H. Kvinge, D. Brown, and C. Godfrey, “Exploring the representation manifolds
+of stable diffusion through the lens of intrinsic dimension,” in
+
+ICLRW
+, 2023.
+
+[53]
+
+L. Valeriani, D. Doimo, F. Cuturello, A. Laio, A. Ansuini, and A. Cazzaniga,
+“The geometry of hidden representations of large transformer models,” in
+
+NeurIPS
+, 2023.
+
+[54]
+
+A. Razzhigaev, M. Mikhalchuk, E. Goncharova, I. Oseledets, D. Dimitrov, and
+A. Kuznetsov, “The shape of learning: Anisotropy and intrinsic dimensions in
+transformer-based models,” in 
+EACL
+, 2024.
+
+[55]
+
+X. Ma, B. Li, Y. Wang, S. M. Erfani, S. Wijewickrema, G. Schoenebeck, D. Song,
+M. E. Houle, and J. Bailey, “Characterizing adversarial subspaces using
+local intrinsic dimensionality,” in 
+ICLR
+, 2018.
+
+[56]
+
+N. Godey, É. Clergerie, and B. Sagot, “Anisotropy is inherent to
+self-attention in transformers,” in 
+EACL
+, 2024.
+
+[57]
+
+A. Radford, J. W. Kim, C. Hallacy, A. Ramesh, G. Goh, S. Agarwal, G. Sastry,
+A. Askell, P. Mishkin, J. Clark, G. Krueger, and I. Sutskever, “Learning
+transferable visual models from natural language supervision,” in
+
+ICML
+, 2021.
+
+[58]
+
+D. Schnitzer, A. Flexer, and N. Tomašev, “A case for hubness removal in
+high-dimensional multimedia retrieval,” in 
+ECIR
+, 2014.
+
+[59]
+
+Y. Wang, X. Jian, and B. Xue, “Balance act: Mitigating hubness in cross-modal
+retrieval with query and gallery banks,” in 
+EMNLP
+, 2023.
+
+[60]
+
+C. Wang, Y. Wang, Y. Cai, and B. Hooi, “Tricking retrievers with influential
+tokens: An efficient black-box corpus poisoning attack,” in 
+NAACL
+,
+2025.
+
+[61]
+
+D. Sharma, R. Shukla, A. K. Giri, and S. Kumar, “A brief review on search
+engine optimization,” in 
+Confluence
+, 2019.
+
+[62]
+
+N. Carlini, A. Athalye, N. Papernot, W. Brendel, J. Rauber, D. Tsipras,
+I. Goodfellow, A. Madry, and A. Kurakin, “On evaluating adversarial
+robustness,” 
+arXiv
+, 2019.
+
+[63]
+
+P. Bajaj 
+et al.
+, “MS MARCO: A Human Generated Machine Reading
+Comprehension Dataset,” 
+arXiv
+, 2016.
+
+[64]
+
+Z. Zhang, C. Gao, C. Xu, R. Miao, Q. Yang, and J. Shao, “Revisiting
+representation degeneration problem in language modeling,” in 
+EMNLP
+,
+2020.
+
+[65]
+
+D. A. Jackson, “Stopping rules in principal components analysis: A comparison
+of heuristical and statistical approaches,” 
+Ecology
+, 1993.
+
+[66]
+
+R. Vershynin, 
+High-Dimensional Probability: An Introduction with
+Applications in Data Science
+. Cambridge University Press, 2026.
+
+[67]
+
+W. Yin, P. Zhou, Z. Xiao, J. Liu, S. Yu, J.-J. Sonke, and E. Gavves, “Towards
+uniformity and alignment for multimodal representation learning,”
+
+arXiv
+, 2026.
+
+[68]
+
+EmbeddingGemma Team, “EmbeddingGemma: Powerful and lightweight text
+representations,” 
+arXiv
+, 2025.
+
+[69]
+
+Y. Zhang, M. Li, D. Long, X. Zhang, H. Lin, B. Yang, P. Xie, A. Yang, D. Liu,
+J. Lin, F. Huang, and J. Zhou, “Qwen3 embedding: Advancing text embedding
+and reranking through foundation models,” 
+arXiv
+, 2025.
+
+[70]
+
+A. V. Solatorio, “GISTEmbed: Guided in-sample selection of training
+negatives for text embedding fine-tuning,” 
+arXiv
+, 2024.
+
+[71]
+
+S. Lloyd, “Least squares quantization in PCM,” 
+IEEE Trans. Inf.
+Theory
+, 1982.
+
+[72]
+
+A. Madry, A. Makelov, L. Schmidt, D. Tsipras, and A. Vladu, “Towards deep
+learning models resistant to adversarial attacks,” in 
+ICLR
+, 2018.
+
+[73]
+
+L. Zelnik-Manor and P. Perona, “Self-tuning spectral clustering,” in
+
+NeurIPS
+, 2004.
+
+[74]
+
+R. Feldbauer and A. Flexer, “A comprehensive empirical comparison of hubness
+reduction in high-dimensional spaces,” 
+Knowledge and Information
+Systems
+, 2019.
+
+[75]
+
+M. Douze, A. Guzhva, C. Deng, J. Johnson, G. Szilvasy, P.-E. Mazaré,
+M. Lomeli, L. Hosseini, and H. Jégou, “The Faiss library,” 
+IEEE
+Trans. Big Data
+, 2026.
+
+[76]
+
+R. Guo, P. Sun, E. Lindgren, Q. Geng, D. Simcha, F. Chern, and S. Kumar,
+“Accelerating large-scale inference with anisotropic vector quantization,”
+in 
+ICML
+, 2020.
+
+[77]
+
+Y. A. Malkov and D. A. Yashunin, “Efficient and robust approximate nearest
+neighbor search using hierarchical navigable small world graphs,” 
+IEEE
+Trans. Pattern Anal. Mach. Intell.
+, 2020.
+
+[78]
+
+S. Cho, S. Jeong, J. Seo, T. Hwang, and J. C. Park, “Typos that broke the
+RAG’s back: Genetic attack on RAG pipeline by simulating documents in
+the wild via low-level perturbations,” in 
+EMNLP
+, 2024.
+
+[79]
+
+L. Chen, X. Yang, Y. Lu, J. Zhang, X. Sun, Q. Liu, S. Wu, J. Dong, and L. Wang,
+“Uncovering competing poisoning attacks in retrieval-augmented generation,”
+in 
+ACM SIGKDD
+, 2026.
+
+[80]

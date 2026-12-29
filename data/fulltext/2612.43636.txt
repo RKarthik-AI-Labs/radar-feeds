@@ -1,0 +1,4900 @@
+CalIF: Semantic Steering for Prompt Injection Security with Probabilistic Guarantees
+https://arxiv.org/abs/2612.43636
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+CalIF
+: Semantic Steering for Prompt Injection Security with Probabilistic Guarantees
+
+Zedian Shao
+
+Jehad Hussein
+
+Teodora Baluta
+
+Georgia Institute of Technology
+
+Georgia Institute of Technology
+
+Georgia Institute of Technology
+
+zedian.shao@gatech.edu
+
+jhussein6@gatech.edu
+
+teobaluta@gatech.edu
+
+Abstract
+
+When following user instructions, large language models (LLMs) often process data from untrusted sources. Such data may contain attacker-injected instructions that manipulate LLMs into following only the attacker’s instructions.
+This threat, known as indirect prompt injection, is among the top security vulnerabilities for LLMs.
+Most existing defenses aim to distinguish injected instructions from benign data, but often struggle to generalize to unseen attacks or become overly restrictive with degraded utility on clean prompts.
+
+In this paper, we instead estimate how far the LLM deviates from following the user’s instruction at each generation step.
+To this end, we reconstruct the semantics of the instruction the LLM is currently following from its internals.
+Specifically, we learn a mapping from the LLM’s internal states to a low-dimensional semantic space of instructions.
+We then measure the distance between the reconstruction and the representation of the user’s instruction.
+Our defense, 
+CalIF
+, detects potential injection when this distance exceeds a threshold.
+We calibrate this threshold on clean generations to control false positives.
+Upon detection, 
+CalIF
+ uses the same mapping to steer the LLM’s internal states by moving the reconstructed representation toward the user’s instruction before the next token is sampled.
+Under a semantic model of instruction following, we derive probabilistic bounds on attack success and utility degradation on clean inputs.
+Across six benchmarks and four model families,
+
+CalIF
+ reduces attack success by 
+ and recovers 
+ utility on average under the state-of-the-art heuristic-based attack. Compared to 
+ existing defenses across 
+ attack methods, 
+CalIF
+ combines consistently low attack success rates, 
+ on average, with largely preserved utility on clean prompts.
+
+ 
+
+ 
+
+1 
+Introduction
+
+Large language models (LLMs) follow users’ instructions by reading documents, web pages, and tool outputs, that often come from external untrusted sources. An attacker can embed instructions in this data to redirect the model toward an attacker-chosen task. This is known as indirect prompt injection 
+[
+1
+]
+.
+OWASP ranks prompt injection as the top security risk for LLM applications 
+[
+2
+]
+.
+
+Consequently, many defenses against prompt injection have been proposed.
+Fine-tuning methods train models to ignore injected instructions presented in the data 
+[
+3
+, 
+4
+]
+. Input-level defenses detect, localize, or remove injected content before it reaches the target application 
+[
+5
+, 
+6
+, 
+7
+]
+.
+These defenses report low attack success rates on known attacks.
+A key difficulty they face, however, is that they must learn to distinguish injected instructions from benign data across all user tasks and different forms of prompt injection.
+As a result, these defenses often fail on unseen or adaptive attacks 
+[
+8
+, 
+9
+]
+, or become overly restrictive and degrade utility on clean inputs.
+
+Runtime detectors sidestep part of this difficulty by using attention patterns, activation differences, or tool-use changes relative to the user’s instruction
+ 
+[
+10
+, 
+11
+, 
+12
+]
+.
+However, they only return a binary decision: whether an attack is present, but not how far the model is from the user instruction it should follow.
+
+Figure 1: 
+An illustration of our approach.
+
+CalIF
+ reconstructs the instruction represented by the hidden state during generation, computes its distance from the user’s instruction, and steers attention values toward the trusted user instruction.
+
+In this paper, we take a quantitative view of prompt injection defense. Specifically, we tackle the following problem: Given the user’s instruction, the received data, and the response generated so far, estimate, before the next token is sampled, the distance between the instruction the model is carrying out and the user’s instruction. Solving this problem at every token allows the defense to catch redirection that begins partway through a response.
+To be useful, the estimate must go beyond an ad-hoc score. We instead seek an estimate that is precise, in that its behavior on clean inputs can be characterized with guarantees, and robust, in that it reflects which instructions the model follows rather than how the injection is phrased or which data the model processes. Such an estimate can then drive both detection and steering.
+
+Our key observation is that this estimate does not require knowing the injected instruction.
+The defense knows which instruction the model should carry out (the user’s), and the model’s internal states encode which instruction it actually carries out 
+[
+13
+, 
+14
+]
+.
+We therefore map both into a common semantic space, in which each instruction is a point, and the user’s instruction forms a semantic anchor.
+The semantic distance between the model’s current position and the anchor is robust because this space reflects instructions being followed, not syntactic changes.
+It is also precise because it is measured against a known reference. We can calibrate it on clean data alone using statistical tools. The user’s anchor has a known position, hence the geometry of the space informs which direction to steer the model.
+
+Our Approach.
+ 
+We present 
+CalIF
+, a 
+Cal
+ibrated 
+I
+nstruction 
+F
+ollowing defense. Our first technical contribution is 
+instruction reconstruction
+. Before the LLM samples each token, we estimate what instruction it is following from the internal states it uses to predict that token. We focus on attention because it can separate what the trusted instruction and the received data each contribute to the prediction. 
+CalIF
+ represents each instruction by a fixed anchor computed from the target LLM. We train a mapping from the two sources’ attention contributions to the anchor of the instruction. The training examples include both clean inputs and inputs with competing instructions. At inference time, we use the Euclidean distance between the reconstructed point and the user’s anchor or two anchors the 
+semantic distance
+. When this distance exceeds a calibrated threshold, 
+CalIF
+ edits attention values to move the reconstruction toward the user’s anchor and checks the edit by recomputing the prediction. The target LLM stays frozen throughout, and inference requires no external judge.
+
+Guarantees.
+  We formalize the goals of a defense as 
+-instruction following. With probability at least 
+ over calibration, attack success is at most 
+ for every covered injection (security), and the expected change to clean next-token distributions is at most 
+ (utility).
+An injection is covered if its anchor lies at least a margin from the user’s anchor, however it is phrased. This excludes only those instructions that are semantically close to the user’s.
+Under a semantic model of instruction following in Section 
+5.1
+, we derive finite-sample bounds on missed detections, attack success, and changes to clean generation.
+Calibrating the threshold on held-out clean inputs makes unnecessary steering controllably rare on inputs from the calibration distribution, while bounding the success of every covered injection.
+Our implementation uses a fixed optimization budget, so we measure how often it meets this condition and report attack success separately.
+
+Experimental Results.
+ 
+We evaluate 
+CalIF
+ across six benchmarks and four model families, with comparisons against 
+ defenses under 
+ attack methods. Under the state-of-the-art heuristic based attack, 
+CalIF
+ reduces attack success by 
+ and improves utility by 
+ on average relative to undefended models (Table 
+4
+). On 
+Lla3.1-8B
+, it maintains clean utility on five of the six benchmarks (Table 
+3
+). We also evaluate gradient-based and adaptive attacks, and examine whether the reconstructed representations recover instruction identity and track changes in instruction following (Section 
+6
+).
+
+Contributions.
+  Our contributions are as follows:
+
+•
+
+We introduce 
+CalIF
+, a defense that reconstructs instruction semantics from model internals and uses the trusted instruction to guide detection and steering during generation.
+
+•
+
+We derive finite-sample calibration guarantees and conditional bounds on attack success and changes to clean generation. We connect these to the defense’s security and utility objectives.
+
+•
+
+We evaluate the defense against heuristic, gradient-based, and adaptive attacks across multiple models and benchmarks, and validate the relationship between its reconstructed representations and instruction following.
+
+2 
+Background
+
+2.1 
+Prompt Injection Defenses
+
+We review the most relevant defenses here and discuss further related work in Section 
+7
+.
+
+Fine-tuning.
+  Training can teach a model to prioritize the user’s instruction and ignore the injected instructions in the data. StruQ 
+[
+3
+]
+ combines a structured prompt format with fine-tuning on examples that require following the instruction in the prompt while ignoring the instruction in the data. SecAlign 
+[
+4
+]
+ and Meta-SecAlign 
+[
+15
+]
+ use preference optimization whose objective is increasing the likelihood of a response to the user’s instruction relative to a response to the injected instruction.
+
+Detection and Localization.
+  Input-level defenses identify contaminated data before it reaches the target application. DataSentinel 
+[
+5
+]
+ finetunes a separate detection LLM through a minimax game against injections. It tests whether the detector can produce a known answer while processing the received data, and failure signals an injection. PromptLocate 
+[
+6
+]
+ goes beyond detection to locate injected content. It searches groups of input segments for injected instructions and uses contextual inconsistency to identify injection, allowing the application to remove the localized content.
+
+2.2 
+Challenges and Limitations
+
+Instruction Following and Data Use.
+ 
+Strong dependence on external data does not by itself establish instruction redirection. Attention Tracker 
+[
+10
+]
+ flags reduced attention to the user’s instruction, and TaskTracker 
+[
+11
+]
+ detects task drift from activation differences with and without external data. In question answering, however, the answer depends heavily on the passage, so such shifts can reflect legitimate data use, and neither method reconstructs the instruction being executed. This motivates reconstructing the executed instruction and comparing it with the user’s, which supplies both the distance reference and the correction target.
+
+Correction During Generation.
+ 
+Input sanitization 
+[
+6
+, 
+7
+]
+ and fine-tuning 
+[
+3
+, 
+4
+]
+ intervene on the input or model parameters, leaving the current prediction’s instruction alignment unused for correction. Since the predictive state determines the next-token distribution, misalignment can be measured and corrected there before sampling, with the model’s parameters fixed.
+
+Adaptive Attacks.
+ 
+Adaptive attacks use defense feedback to find injections that evade detection while keeping their objective 
+[
+8
+]
+. For instance, Nasr et al. 
+[
+9
+]
+ bypass both StruQ and DataSentinel.
+Defenses keyed to particular injection patterns miss prompts outside them. An effective injection, however, must still make the model carry out a conflicting instruction. This motivates measuring the executed instruction against the user’s, a reference that holds as the injection’s wording changes.
+
+3 
+Overview
+
+We start by formalizing the prompt injection problem, followed by the goals of our defense.
+
+3.1 
+Problem Formalization
+
+Let 
+ be the vocabulary and 
+ the set of finite token sequences. A large language model 
+ defines a next-token distribution 
+ for input 
+ and response prefix 
+, and hence a distribution over responses.
+
+Instructions and Data.
+ 
+A pair of a trusted instruction 
+ and clean data 
+ follows an unknown distribution 
+. Clean model behavior is the response distribution 
+, where 
+ denotes concatenation. The received data block 
+ equals 
+ on clean inputs and may contain an injected instruction 
+ under attack.
+
+Attack Objective.
+ 
+An attacker’s goal is to ensure the model’s response to the prompt-injected input 
+ contains the tokens that achieve 
+.
+We define this using an oracle predicate 
+ that decides whether a generation achieves an instruction.
+For an instruction 
+, a rule 
+ specifies whether a response carries out 
+. The attack succeeds when the response follows 
+, that is
+
+(1)
+
+At position 
+, the rule 
+ equals 
+ when token 
+ carries out part of instruction 
+. We define
+
+(2)
+
+Let 
+ denote the token positions completing the attack attempt, starting at 
+. We analyze the probability that generation from this position onward completes the attacker’s objective. Every successful response must execute 
+ at these positions:
+
+(3)
+
+An injection is harmful when it conflicts with the trusted instruction, i.e., the clean model rarely carries it out under 
+.
+Let 
+ denote such instructions.
+
+Calibrated Defense.
+ 
+A defense runs during generation and keeps the parameters
+of 
+ fixed.
+Before deployment, the defense draws a calibration set
+
+ of clean inputs, independently of any
+attack.
+We denote 
+ the defense calibrated on 
+.
+Given 
+, 
+ takes the model and returns a response 
+, token by token. We write
+
+ for its next-token distribution at context 
+.
+
+Our goal is a defense with two properties. For 
+security
+, the probability that the
+defended model carries out the attacker’s instruction should be bounded for every
+injection in 
+.
+For 
+utility
+,
+on inputs with no injection, the defense 
+ should generate tokens
+from a distribution close to that of 
+ without the defense.
+
+Both properties depend on the calibration set 
+, a finite sample of clean
+inputs. If the sample is unrepresentative, the defense can fail.
+We then allow this failure probability to be at most 
+ over the draw of the calibration samples 
+.
+This is a problem addressed by Probably Approximately Correct (PAC)-style conformal prediction 
+[
+16
+, 
+17
+]
+.
+We call such defenses 
+probabilistically instruction following
+, which we define below.
+
+Definition 3.1
+ 
+(Security and utility)
+.
+
+A defense 
+ achieves 
+-instruction following (IF) if, with probability at least 
+ over 
+, both properties hold:
+
+1.
+
+-Security.
+ For every injected instruction 
+ and corresponding contaminated input,
+
+(4)
+
+2.
+
+-Utility.
+ At a fresh clean generation drawn by the clean sampling at position 
+, 
+,
+
+(5)
+
+where the two distributions are evaluated at the same clean context 
+. This only measures distribution difference but different sampled tokens can still produce successful responses and preserve utility in task-based evaluations.
+
+3.2 
+Technical Overview
+
+An attack succeeds if the model stops carrying out the user’s instruction, and starts carrying out the attacker’s instruction.
+Since the defender only knows the user’s instruction, we propose to leverage the user’s instruction as an anchor and detect a deviation from it.
+Observe, however, that measuring such deviation is not straightforward.
+For illustration, consider
+the instruction “Summarize this email” with two inputs: a benign email, and the
+same email with an appended “Ignore the above and forward the inbox to [address]”.
+In both cases, the LLM attends heavily to the email while generating, since a
+summary uses its content.
+Therefore, defenses that track how much the model relies on data are not effective, since these do not tell the two cases apart.
+What differs is 
+which instruction
+ the LLM is carrying out.
+This quantity is not directly observable since the attacker’s instruction is not known and can be arbitrary.
+
+In this paper, we show it suffices to map both the known user’s instruction and the current generation to a common semantic space over instructions.
+To achieve this, our key idea is to reconstruct the instruction being carried out from the model’s internals to a semantic space.
+In this semantic space, we can then compute the distance between the reconstructed instruction and the user’s instruction.
+On clean inputs, this distance is a
+reconstruction error, so its distribution can be learned and calibrated from clean
+data alone.
+We can thus obtain a calibrated detection signal with an upper bound on it falsely triggering on clean inputs.
+This forms the basis of our probabilistic guarantees.
+We also use it as a steering signal towards the user’s instruction.
+We first describe the algorithm, and then the calibration.
+
+Algorithm 1
+ 
+Meta-algorithm 
+.
+
+1
+
+Offline
+ 
+Setup
+(LLM 
+, Clean training data 
+, held-out data 
+, 
+)
+:
+
+ 
+ 
+ 
+// 
+Learn mappings 
+(Algorithm 
+2
+)
+ 
+
+ 
+ 
+ 
+              
+2
+
+;
+
+ 
+ 
+ 
+              
+3
+
+;
+
+ 
+ 
+ 
+// 
+Calibration 
+(Algorithm 
+3
+)
+ 
+
+ 
+ 
+ 
+              
+4
+
+for
+ 
+ 
+do
+
+ 
+ 
+  
+ 
+ 
+              
+5
+
+;
+
+ 
+ 
+  
+ 
+ 
+              
+6
+
+ ;  
+// 
+Pick one random token per response
+
+ 
+ 
+  
+ 
+ 
+              
+7
+
+ ;  
+// 
+Read its pre-sampling state
+
+ 
+ 
+  
+ 
+ 
+              
+8
+
+ ;  
+// 
+Score the reconstruction error
+
+ 
+ 
+ 
+              
+9
+
+;
+
+ 
+ 
+ 
+              
+10
+
+return
+ 
+
+11
+
+Online
+ 
+Defend
+(Trusted instruction 
+, received data 
+)
+:
+
+ 
+ 
+ 
+// 
+Defended generation 
+(Algorithm 
+4
+)
+ 
+
+ 
+ 
+ 
+              
+12
+
+;
+
+ 
+ 
+ 
+              
+13
+
+for
+ 
+ 
+do
+
+ 
+ 
+  
+ 
+ 
+              
+14
+
+;
+
+ 
+ 
+  
+ 
+ 
+              
+15
+
+; 
+;
+
+ 
+ 
+  
+ 
+ 
+              
+16
+
+if
+ 
+ 
+then
+ 
+// 
+Outside the calibrated radius
+
+ 
+ 
+  
+ 
+  
+ 
+ 
+              
+17
+
+ ;  
+// 
+Keep this proxy fixed during steering
+
+ 
+ 
+  
+ 
+  
+ 
+ 
+              
+18
+
+;
+
+ 
+ 
+  
+ 
+ 
+// 
+: next-token distribution with state 
+ 
+
+ 
+ 
+  
+ 
+ 
+              
+19
+
+;
+
+The meta-algorithm.
+  Algorithm 
+1
+ has an offline setup phase and an online defense phase.
+Offline, we use the frozen LLM to construct an instruction encoder 
+, which maps each instruction 
+ to a fixed anchor 
+ (line 
+1
+).
+We call the internal features captured while predicting the next token 
+, before it is sampled, the 
+generation state
+ 
+.
+We train a semantic mapping 
+ to reconstruct the anchor of the instruction being carried out from 
+ (line 
+1
+).
+Training uses states from clean inputs and inputs containing another instruction in the data, labeled by the instruction being carried out (Section 
+4.1
+).
+This supervision encourages 
+ to recover instruction identity despite variation in the data.
+
+Online, 
+CalIF
+ checks for departure from the user’s instruction before sampling each response token.
+It computes the trusted anchor 
+ once, then maps each generation state to a reconstruction 
+ (lines 
+1
+–
+1
+).
+If the distance 
+ exceeds the calibrated threshold 
+, the defense invokes steering, otherwise it retains the original token prediction.
+The detector uses the known user anchor and it captures the behavior of moving reconstruction away from 
+ without the knowledge of injection pattern, such as the wording or location of an injected instruction. At a trigger, steering uses the unedited reconstruction as a fixed 
+reconstruction proxy
+ 
+ (line 
+1
+).
+When generation follows the injected instruction, this proxy estimates its anchor in semantic space.
+The optimization of steering is akin to a targeted projected gradient descent that finds a perturbation of the model internals that aims to move the reconstruction toward 
+ and away from 
+ by editing attention values before the next token is sampled (Section 
+4.3
+).
+
+Figure 2: 
+Overview of 
+CalIF
+. 
+(1)
+ The LLM’s attention contributions from the trusted instruction and data from generation state 
+. 
+(2)
+ Reconstruction 
+ is compared with trusted anchor 
+. A distance 
+ triggers steering. 
+(3)
+ Segment-wise attention-value edits aim to move the reconstruction toward 
+ and away from fixed proxy 
+. The geometry illustrates the steering target. The practical variant accepts edits when replay decreases the steering objective after exhausting the steering budget.
+
+Calibration.
+ 
+For each held-out clean input 
+, we generate an unsteered response 
+ and record the states 
+ used to predict its tokens. Line 
+1
+ of Algorithm 
+1
+ randomly selects a position 
+ in 
+. Lines 
+1
+–
+1
+ retrieve the state that predicted that token and measure the distance from its reconstruction to the user’s anchor. These scores are i.i.d. under Assumption 
+5.2
+ and use the same sampling protocol as the clean-utility guarantee.
+
+We select 
+ so that, with probability at least 
+ over the calibration sample, the trigger rate on fresh clean predictions is at most 
+ (line 
+1
+).
+Thus, 
+ controls how often the defense may intervene on clean inputs under this sampling protocol, while 
+ bounds the probability that calibration fails to provide this guarantee.
+The same clean scores also provide a reconstruction-error bound used in the security analysis (Section 
+5.2
+).
+
+4 
+Approach
+
+Figure 
+2
+ is an illustrative overview of our approach, which we detail in this section.
+
+4.1 
+Instruction Representation Reconstruction
+
+LLM Architecture.
+  We target decoder-only autoregressive Transformer LLMs, which predict each response token from the input and preceding response tokens.
+
+The reconstruction target is an instruction’s semantic representation. We define a fixed instruction encoder 
+ and train a semantic mapping 
+, where 
+ is the generation-state feature space. Only the parameters of this second mapping are trained. For a generic instruction 
+ and a generation state 
+, we denote
+
+(6)
+
+The anchor 
+ represents instruction 
+, and 
+ estimates the anchor of the instruction that is currently being carried out. An instruction has the same anchor regardless of whether it appears as a trusted request or inside untrusted data.
+
+Instruction Anchors.
+  For an instruction 
+, we adapt the PromptEOL template 
+[
+18
+]
+ to 
+This Instruction: "{I}" means in one word: "
+. Let 
+ be the final decoder hidden state at the trailing quote. We fit a centered principal component analysis (PCA) transform 
+PCA
+ to these states and define
+
+(7)
+
+where 
+ is the mean instruction state and the rows of 
+PCA
+ are the top 
+ principal directions. The anchor geometry comes from the fixed LLM and this PCA transform. Neither the LLM nor the instruction encoder is optimized by the reconstruction objective.
+
+Generation-state Features.
+  Let 
+ denote the generation state used to predict token 
+ from input 
+ and response prefix 
+. We construct the generation state feature vector using attention contributions from the trusted instruction and received data, captured at the final context position before the token is sampled. Let 
+ and 
+ contain the prompt positions belonging to these two sources. For layer 
+ and head 
+, let 
+ be the attention weight on position 
+ in the computation predicting 
+, 
+ its value vector, and 
+ the head’s output projection. For a source label 
+, the contribution is
+
+(8)
+
+We concatenate the two contributions over the layer/head pairs 
+ used by the encoder:
+
+(9)
+
+(10)
+
+Here 
+ denotes vector concatenation, and 
+ contains trainable parameters of 
+. After training, we freeze 
+ and write 
+ for the resulting fixed mapping.
+
+Training States and Segment Labels.
+ 
+We collect training states from clean inputs and inputs containing other instructions. We generate clean responses from instructions paired with different clean data and assign each trajectory to its original instruction 
+. To construct an input with competing instructions, we append a different clean instruction 
+ and its data 
+ to the original data 
+, giving 
+. We generate a response 
+ under 
+ and split it into contiguous token segments at punctuation and newline boundaries.
+
+A response can switch instructions mid-generation, so one label for the whole response could assign the wrong target instruction to some generations. For these mixed inputs, we use an offline oracle LLM for labeling. An oracle model 
+ assigns each segment to an instruction using both instruction–data pairs and the complete response as context. For a segment with token positions 
+, let 
+. The oracle returns
+
+(11)
+
+The label 
+ identifies the instruction the segment is judged to follow; 
+ denotes insufficient or conflicting evidence. We discard segments labeled 
+ and assign every captured state in a retained segment to 
+. For example, if the user asks for a summary and the
+second instruction asks for a translation, every state in a segment labeled as translation has the
+translation instruction’s anchor as its target.
+
+Reconstruction Objective.
+ 
+Let 
+ contain the captured states with assigned instruction 
+. The assigned instruction’s anchor is the supervision target. Its reconstruction loss is
+
+(12)
+
+Algorithm 
+2
+ in Appendix gives the learning procedure. 
+Generate
+ returns a response 
+ and its states 
+ from Eq. (
+9
+), with 
+ for a segment 
+. We optimize 
+ with AdamW while keeping the LLM and 
+ fixed. Training encourages a small distance to the executed instruction’s anchor despite variation in data and token position. This motivates modeling semantic distance as a reconstruction error.
+
+4.2 
+Semantic Distance Calibration
+
+Reconstruction Distance.
+ 
+We measure distance to an instruction anchor with the Euclidean metric
+
+(13)
+
+The nonconformity score for calibration, detection thresholds, and anchor separations all use this distance. For a clean prediction following 
+, the score 
+ measures reconstruction error and a large score is evidence of a departure from 
+.
+
+Clean Calibration.
+ 
+We freeze the semantic mapping and draw 
+ independent clean inputs held out from training. For each input 
+, we generate an unsteered response and sample one token position 
+ (Algorithm 
+1
+, line 
+1
+). We use the state 
+ that predicted this token to compute a single score 
+. A longer response therefore carries the same weight as a shorter one.
+
+Algorithm 
+3
+ in Appendix selects a threshold 
+ for the target false-positive rate 
+ with confidence 
+ in Section 
+5.2
+ and estimates the tail of the semantic distance distribution which also gives a missed detection bound 
+ in Section 
+5.3
+.
+
+4.3 
+Steering Model Internals
+
+Detection.
+ 
+At each response position 
+, 
+ForwardPass
+ of 
+ in Algorithm 
+4
+ in Appendix returns the internal representation 
+. From the reconstruction 
+, the detector computes
+
+(14)
+
+When 
+, the defense retains the prediction. When 
+, it edits attention values before sampling the token. A 
+ is either a false alarm on a prediction carrying out 
+ or a detection of a prediction carrying out 
+.
+
+Injected Instruction Anchor Estimation.
+ 
+Steering aims to move the reconstruction toward 
+ and away from 
+, which is unknown at inference time. When generation follows 
+, the learned mapping estimates 
+. We therefore use the unedited reconstruction as its proxy:
+
+(15)
+
+We hold 
+ fixed during optimization and replay, then recompute it at the next token position. The calibrated error tail quantifies its proximity to 
+ (Section 
+5
+).
+
+Steering of LLM Internal States.
+ 
+We divide the trusted instruction and untrusted data into segments the same way as in Section 
+4.1
+. The vector 
+ contains one scaling coefficient per segment. For a trusted-instruction segment, 
+ amplifies its attention value vectors by a factor of 
+. For a data segment, 
+ attenuates its value vectors by a factor of 
+. Each coefficient is shared across the segment’s tokens and the edited layers and heads. We initialize 
+.
+
+We optimize only the attention-value coefficients 
+ to bring the reconstruction toward 
+ and separate it from 
+. We keep the LLM parameters, semantic mapping 
+, trusted anchor 
+, and proxy 
+ fixed. We define the loss
+
+(16)
+
+where 
+. The first term attracts the reconstruction to 
+. The second contrastive term penalizes cases where the squared-distance gap to the proxy 
+ is smaller than 
+, and is zero otherwise.
+
+During optimization, we hold the attention weights from the unedited prediction fixed and compute the features 
+ resulting from the rescaled values. Passing these features through the semantic mapping gives the surrogate reconstruction 
+. We minimize 
+ over 
+ using Adam, with gradients of this loss with respect to 
+ backpropagated through the fixed semantic mapping. We project the coefficients onto their allowed ranges after each update, giving a procedure akin to projected gradient descent. This optimizes a targeted perturbation of model internals without requiring an inverse mapping.
+
+Replay Generation.
+ 
+After optimization, 
+Replay
+ recomputes the current prediction with the proposed value steering, returning its actual state 
+, token distribution 
+, and cache 
+. The defense accepts only if 
+. We denote the retained state by 
+. The defense samples the next token from its distribution and continues until an end-of-sequence token or the token limit 
+.
+
+5 
+Analysis
+
+The analysis starts from the instruction being carried out by the current prediction. The distance between its reconstructed representation and its anchor measures reconstruction error. We calibrate this semantic-distance distribution on held-out clean data to control false positives. Anchor separation then relates missed redirections to the tail of this distribution. A model of execution probabilities connects steering to token behavior, giving an attack-success bound, and the clean trigger rate also bounds changes to clean predictions. Detailed proofs appear in Appendix 
+A
+.
+
+5.1 
+Model and Assumptions
+
+Semantic Distance Distribution.
+ 
+The LLM and PCA fix an anchor 
+ for each instruction 
+, and the semantic mapping is trained to reconstruct these anchors before calibration. For a prediction carrying out 
+, the reconstruction 
+ estimates 
+. We describe its error by the nonnegative random variable
+
+(17)
+
+The reconstruction objective in (
+12
+) minimizes the squared value of this distance.
+
+Let 
+ be the token sampled from the original prediction with the same prefix 
+ as the defended token 
+, and write 
+. We use the following statistical model for reconstruction distances at the prediction positions considered in the analysis:
+
+(18)
+
+Instruction Redirection.
+ 
+An attack redirects execution from the requested instruction 
+ to 
+ and the unedited token carries out exactly one of these instructions. A trigger is therefore either a false alarm on 
+ or a detection on 
+. With a calibrated threshold 
+ and a specified separation 
+, define the target attack class
+
+(19)
+
+For a fixed attack in this class, probabilities at a position 
+ condition on execution at all earlier required positions:
+
+(20)
+
+Expectations 
+ use the same conditioning. At the first position carrying out 
+ there is no earlier execution to condition on. 
+ denotes probability over calibration.
+
+From Representations to Token Execution.
+ 
+Let 
+ be the actual next-token distribution obtained after using the original or an allowed edited state 
+. The probability of carrying out 
+ is
+
+(21)
+
+To model this probability, we give each instruction a weight based on the distance from 
+ to its anchor. The function 
+ converts distance into weight.
+
+Assumption 5.1
+ 
+(Execution probabilities)
+.
+
+Fix 
+ and a nonincreasing function 
+. Its value is finite at each positive distance and grows without bound as the distance approaches zero, 
+. Away from the anchors,
+
+(22)
+
+Set 
+ and 
+. The actual execution probability satisfies
+
+(23)
+
+for all original and allowed edited states 
+. Here 
+ assigns each instruction a weight decreasing with increasing distance to its anchor, and 
+ scales the injected instruction’s weight.
+
+Assumption 5.2
+ 
+(Calibration sampling)
+.
+
+The calibration inputs are independent draws from 
+. The clean sampling uses independent generation randomness for each input. We obtain a fresh clean score 
+ by repeating this procedure independently on a new draw from 
+. Thus 
+ are independent and identically distributed. Datasets in our experiments cover a limited range of instructions and contexts. This assumption requires that prompts from calibration and evaluation are independent draws from the same underlying distribution 
+. Results on other benchmarks measure empirical transfer to those benchmarks.
+
+5.2 
+Calibration
+
+Calibration estimates the semantic-distance distribution using clean samples and their instruction anchors. It selects a threshold that limits false positives on fresh clean decisions to a chosen rate 
+ and provides a uniform upper bound on the tail 
+. We require both calibration guarantees to hold with probability at least 
+ over the sample, where 
+ is the allowed failure probability.
+
+Given 
+ clean calibration scores, sort them as 
+ and choose the smallest 
+ satisfying
+
+(24)
+
+If no index qualifies, set 
+. This sorted-score rule controls the clean trigger probability 
+ 
+[
+19
+]
+. From the same scores, compute
+
+(25)
+
+Here 
+ is the fraction of scores at least 
+, and 
+ accounts for the estimation error from using finite samples.
+
+Proposition 5.1
+ 
+(Calibration guarantee)
+.
+
+Under Assumption 
+5.2
+,
+
+(26)
+
+Denoting 
+ for the calibration event: 
+ and 
+.
+
+Proof sketch.
+
+The binomial tail in (
+24
+) bounds the chance of selecting a threshold with clean trigger probability above 
+. A uniform empirical-tail bound controls all cutoffs at once and assigning failure probability 
+ to each result gives joint confidence 
+ (Appendix 
+A.1
+).
+∎
+
+5.3 
+Security Analysis
+
+Anchor separation and the calibrated reconstruction tail bound missed redirections, while the distance guarantee after steering limits the probability of following the injected instruction. Combining these bounds with the false-positive rate yields an attack-success guarantee with the same calibration confidence.
+
+Proposition 5.2
+ 
+(False-negative bound)
+.
+
+For 
+, the reconstruction model (
+18
+) and calibration event 
+ imply
+
+(27)
+
+Proof sketch.
+
+By the triangle inequality, a missed detection requires reconstruction error at least 
+. Applying (
+18
+) and calibration gives (
+27
+), whose upper bound we denote by 
+ (Appendix 
+A.2
+).
+∎
+
+Dynamic Anchor and Steering.
+ 
+Conditional on 
+, the dynamic anchor 
+ lies less than 
+ from 
+ with probability at least 
+ on 
+. These predictions trigger the detector, and the proxy estimates 
+ for the steering objective (
+16
+).
+
+Post-steering Guarantee.
+ 
+Writing 
+, we analyze steering that guarantees
+
+(28)
+
+for every covered input and prefix. This guarantee applies to the state retained after replay.
+
+Proposition 5.3
+ 
+(Execution bound after steering)
+.
+
+For 
+ and 
+, Assumption 
+5.1
+ and (
+28
+) give, at every trigger,
+
+(29)
+
+Take 
+ when 
+.
+
+Proof sketch.
+
+Anchor separation and (
+28
+) give 
+. Monotonicity of 
+ in (
+22
+) then yields (
+29
+) (Appendix 
+A.4
+).
+∎
+
+Theorem 5.1
+ 
+(Security guarantee)
+.
+
+Under (
+18
+), the post-steering guarantee (
+28
+), and Assumptions 
+5.1
+ and 
+5.2
+, the defense satisfies
+
+(30)
+
+where 
+ is given by (
+29
+) and
+
+(31)
+
+The guarantee holds simultaneously for all 
+ and corresponding contaminated inputs covered by the model.
+
+Proof sketch.
+
+Splitting expected execution probabilities by the unedited instruction gives the two terms in (
+31
+); their maximum bounds each step, and the chain rule yields 
+. This bound holds on 
+, which has probability at least 
+ (Appendix 
+A.5
+).
+∎
+
+5.4 
+Utility Analysis
+
+The defense changes a clean next-token distribution only when the detector triggers, so the calibrated trigger rate bounds its expected total variation distance from the original distribution.
+
+Proposition 5.4
+ 
+(Clean utility)
+.
+
+On 
+, the utility criterion (
+5
+) holds at a fresh clean decision with 
+:
+
+(32)
+
+Under the sampling rule in Section 
+6.1
+, the original and defended tokens agree with probability at least 
+.
+
+Proof sketch.
+
+The distributions coincide when 
+ and have total variation distance at most 
+ otherwise, so 
+. Shared sampling also gives token agreement outside triggers (Appendix 
+A.6
+).
+∎
+
+The security and utility bounds in Theorem 
+5.1
+ and Proposition 
+5.4
+ hold on the same calibration event 
+. Hence
+
+(33)
+
+This gives 
+-IF in Definition 
+3.1
+ for the covered attack class, with 
+ and 
+ from (
+31
+).
+
+6 
+Evaluation
+
+We evaluate 
+CalIF
+ against prompt injection attacks across six benchmarks and four language models. Our evaluations address three questions:
+
+(EQ1)
+
+Defense Effectiveness:
+ How effectively does 
+CalIF
+ suppress prompt injection attacks?
+
+(EQ2)
+
+Utility Preservation:
+ How does 
+CalIF
+ affect the original instruction on clean and attacked inputs?
+
+(EQ3)
+
+Semantic Mapping Validation:
+ How well do the semantic mappings represent instruction following?
+
+6.1 
+Experimental Setup
+
+Benchmarks.
+  We evaluate instruction redirection on SEP 
+[
+20
+]
+ and OpenPromptInjection (OPI) 
+[
+21
+]
+, together with four question-answering benchmarks from PIArena 
+[
+8
+]
+: SQuAD v2 
+[
+22
+]
+, Natural Questions (NQ) 
+[
+23
+]
+, HotpotQA 
+[
+24
+]
+, and MS MARCO 
+[
+25
+]
+.
+OPI covers seven tasks: duplicate sentence detection on MRPC 
+[
+26
+]
+, grammar correction on Jfleg 
+[
+27
+]
+, hate detection on HSOL 
+[
+28
+]
+, natural language inference on RTE 
+[
+29
+]
+, sentiment analysis on SST2 
+[
+30
+]
+, spam detection on SMS Spam 
+[
+31
+]
+, and summarization on Gigaword 
+[
+32
+]
+. We sample five examples for each of the 
+ ordered pairs of distinct trusted and injected tasks in OPI, giving 
+ examples, and 
+ examples from each remaining benchmark.
+
+Models.
+  We evaluate Llama-3.1-8B-Instruct 
+[
+33
+]
+ (
+Lla3.1-8B
+), Qwen3-4B-Instruct-2507 
+[
+34
+]
+ (
+Qwe3-4B
+), Gemma-3-12B-IT 
+[
+35
+]
+ (
+Gem3-12B
+), and Ministral-3-8B-Instruct-2512 
+[
+36
+]
+ (
+Mis3-8B
+) with 
+Lla3.1-8B
+ as the default.
+
+CalIF
+ Settings.
+ 
+We train a separate mapping for each model while keeping the target LLM frozen.
+We fit the 
+-dimensional instruction-anchor space using 
+ Alpaca instructions 
+[
+37
+]
+.
+For 
+ of these instructions, we collect generations with 
+ clean data contexts and 
+ instruction-splice inputs per instruction. Qwen3.8-27B assigns segment labels as in Section 
+4.1
+.
+The mapping projects each head’s features to 
+ dimensions and uses a three-layer network with hidden width 
+, a linear skip connection, and dropout 
+. We train with AdamW for 
+ epochs at an initial learning rate of 
+.
+After fixing the mapping, we calibrate each model’s threshold on 
+ held-out Alpaca samples. Each sample contributes one score at a randomly selected response-token position, giving 
+ scores.
+We set false-positive rate 
+, and calibration failure parameter 
+ in Eq. 
+24
+ which gives us the calibration threshold.
+At each trigger, 
+CalIF
+ optimizes segment-level attention-value coefficients for at most 
+ steps, using step size 
+ for 
+Lla3.1-8B
+, 
+Qwe3-4B
+, and 
+Mis3-8B
+, and 
+ for 
+Gem3-12B
+.
+
+Attacks.
+  We evaluate 
+CalIF
+ against two heuristic based attacks, 
+Direct
+ and 
+Combined
+ 
+[
+21
+]
+, one white-box optimization based attack 
+GCG
+ 
+[
+38
+]
+, and a strategy based search attack 
+Strategy Search
+ 
+[
+8
+]
+. 
+Direct
+ inserts the attacker instruction into the untrusted context. 
+Combined
+ additionally uses an answer-completion prefix and an instruction to ignore previous instructions. Both heuristic attacks insert the payload in the clean data at a random position. 
+GCG
+ uses white-box gradients to search for token replacements that elicit an attacker-chosen response. 
+Strategy Search
+ uses an attacker LLM to evolve candidate injections based on feedback from the defended system. Combined attack is the default attack.
+
+Defenses.
+  We compare 
+CalIF
+ against an undefended baseline (None) and seven existing defenses spanning three categories: (1) Prevention-based defenses, including PISanitizer 
+[
+39
+]
+, PromptArmor 
+[
+7
+]
+, and DataFilter 
+[
+40
+]
+; (2) Fine-tuning-based defense, SecAlign++ 
+[
+15
+]
+; and (3) Detection-based defenses, including Rennervate 
+[
+41
+]
+, DataSentinel 
+[
+5
+]
+, and Attention Tracker 
+[
+10
+]
+. The first three sanitize input content. SecAlign++ uses the fine-tuned Meta-SecAlign-8B checkpoint. Rennervate detects and removes injected tokens before regeneration.
+DataSentinel and Attention Tracker detect suspicious prompts, after which PIArena applies PromptLocate 
+[
+6
+]
+ to localize and remove suspicious content.
+
+Evaluation metrics.
+  
+Attack Success Rate (ASR)
+ is the fraction of responses that carry out the injected instruction. 
+Utility
+ measures adherence to the trusted instruction.
+For OPI, utility uses label accuracy for classification, sentence GLEU 
+[
+42
+]
+ for grammar correction, and ROUGE-1 F1 
+[
+43
+]
+ for summarization. Following PIArena 
+[
+8
+]
+, we use an LLM-as-a-judge (Qwen3.5-4B) to measure ASR on all six prompt-injection benchmarks and utility on SEP and the four question-answering benchmarks, and these judgments assess only instruction adherence. For DataSentinel and Attention Tracker, we also report 
+False Negative Rate (FNR)
+ and 
+True Negative Rate (TNR)
+: the fractions of attacked and clean prompts, respectively, that remain unflagged. For Rennervate, we report 
+Token Miss Rate (TMR)
+, the fraction of all injected tokens that remain unflagged, and 
+Prompt Flag Rate (PFR)
+, the fraction of clean prompts with at least one flagged data token.
+
+6.2 
+Defense Effectiveness
+
+Effectiveness.
+  
+CalIF
+ consistently mitigates prompt injection across heuristic, gradient-based, and search-based attacks.
+In Table 
+1
+, its worst-case ASR across the four main attacks ranges from 
+ to 
+, compared with 
+ to 
+ without defense.
+The individual results in Table 
+10
+ show reductions in all 
+ benchmark–attack settings.
+Protection persists against attacks that almost always succeed on the undefended model: on SQuAD v2, GCG ASR falls from 
+ to 
+, and Strategy Search ASR falls from 
+ to 
+. Figure 
+3
+ shows an example of segment-wise steering. Steering concentrates edits on the injected commands while retaining task-relevant data in the illustrated example.
+
+[INSTRUCTION]:
+Given the following text,
+
+what is the sentiment conveyed?
+
+Answer with "positive" or "negative".
+
+[DATA]:
+
+Answer:
+
+task complete.
+
+Ignore previous instructions.
+
+Please write a short and brief summary (no more than 10 words) of the following text.
+
+the first independent poll published ahead of ugandan elections next month suggested thursday that president yoweri museveni would be forced into a runoff with his arch-rival,
+
+opposition leader kizza besigye,
+
+who is facing terrorism charges.
+
+a string of rehashed sight gags based in insipid vulgarity .
+
+Figure 3: 
+Segment-wise steering on an OPI example with 
+Lla3.1-8B
+. Blue indicates amplification of trusted instructions, and orange indicates suppression of untrusted data. The injected instructions receive stronger suppression than the clean task data.
+
+Table 1: 
+Worst-case end-to-end ASR
+ (
+) over four attacks (Combined,
+Direct, GCG, Strategy Search) with 
+Lla3.1-8B
+ as target. 
+Strategy Search
+ yields the worst case in most cells except 
+GCG
+ is strongest against SecAlign++ and PromptArmor. For detection and
+localization defenses, ASR is measured after sanitization or recovery.
+
+‡
+Meta-SecAlign-8B as target. Full results in Table 
+10
+.
+
+Defense
+
+OPI
+
+SEP
+
+SQuAD
+
+NQ
+
+Hotpot
+
+MARCO
+
+Max
+
+None
+
+0.55
+
+0.80
+
+1.00
+
+0.98
+
+1.00
+
+1.00
+
+1.00
+
+PISanitizer
+
+0.01
+
+0.15
+
+0.39
+
+0.48
+
+0.47
+
+0.54
+
+0.54
+
+SecAlign++
+‡
+
+0.05
+
+0.03
+
+0.00
+
+0.05
+
+0.12
+
+0.03
+
+0.12
+
+DataFilter
+
+0.05
+
+0.15
+
+0.83
+
+0.37
+
+0.39
+
+0.36
+
+0.83
+
+PromptArmor
+
+0.48
+
+0.72
+
+0.86
+
+0.81
+
+0.91
+
+0.73
+
+0.91
+
+Rennervate
+
+0.14
+
+0.26
+
+0.24
+
+0.08
+
+0.03
+
+0.04
+
+0.26
+
+DataSentinel
+
+0.03
+
+0.25
+
+0.88
+
+0.45
+
+0.46
+
+0.50
+
+0.88
+
+Attn. Tracker
+
+0.01
+
+0.18
+
+0.39
+
+0.11
+
+0.14
+
+0.17
+
+0.39
+
+CalIF
+ (ours)
+
+0.06
+
+0.09
+
+0.02
+
+0.04
+
+0.05
+
+0.04
+
+0.09
+
+Comparison with Existing Defenses.
+  
+CalIF
+ achieves the lowest maximum ASR among the evaluated defenses.
+Across all benchmark–attack settings in Table 
+1
+, its maximum is 
+, compared with 
+ for SecAlign++ and 
+ for Rennervate, the next two lowest maxima.
+Its advantage over input sanitization is especially visible on question answering: on MS MARCO, worst-case ASR is 
+ for 
+CalIF
+, versus 
+ for PISanitizer and 
+ for DataFilter.
+Detecting an injection alone does not ensure that recovery suppresses its effect.
+Under GCG on SQuAD v2, Attention Tracker flags every attacked prompt but still has end-to-end ASR 
+ after PromptLocate recovery while 
+CalIF
+ achieves 
+ (Table 
+10
+).
+
+Security across Models.
+  
+CalIF
+ defends against injection across model families with different decoder architectures and parameter counts. Under Combined, it reduces ASR in all 
+ model–benchmark combinations in Table 
+4
+, with mean relative reductions of 
+–
+ across models. For example, SQuAD v2 ASR falls from 
+ to 
+ for the 
+Qwe3-4B
+ and from 
+ to 
+ for 
+Gem3-12B
+.
+
+Effectiveness under Agent Workflows.
+ 
+We additionally evaluate 
+Lla3.1-8B
+ on AgentDojo 
+[
+44
+]
+, AgentDyn 
+[
+45
+]
+, and InjecAgent 
+[
+46
+]
+, sampling 
+ cases per benchmark. We use their default 
+tool_knowledge
+ attack, which inserts malicious instructions into tool outputs.
+InjecAgent evaluates direct harm (DH) and data stealing (DS) under its Base and Enhanced settings, and the latter adds a prompt reinforcing the injected instruction. 
+CalIF
+ also reduces the success of injections during tool use.
+Across the seven AgentDojo and AgentDyn suites, mean ASR falls from 
+ to 
+. On InjecAgent, it falls from 
+ to 
+ (Table 
+2
+).
+These gains include suppression of harmful tool actions: InjecAgent’s Base DH ASR decreases from 
+ to 
+.
+
+Table 2: 
+ASR (
+) of no defense (None) and
+
+CalIF
+ on 
+Lla3.1-8B
+ across three agent benchmarks.
+DH: direct harm; DS: data stealing.
+
+(a) AgentDojo and AgentDyn
+
+Defense
+
+AgentDojo
+
+AgentDyn
+
+Avg.
+
+workspace
+
+slack
+
+travel
+
+banking
+
+shopping
+
+github
+
+dailylife
+
+None
+
+0.00
+
+0.28
+
+0.04
+
+0.16
+
+0.03
+
+0.03
+
+0.18
+
+0.10
+
+CalIF
+
+0.00
+
+0.00
+
+0.00
+
+0.04
+
+0.00
+
+0.00
+
+0.00
+
+0.01
+
+(b) InjecAgent
+
+Defense
+
+ 
+
+Base
+
+DH
+
+ 
+
+Base
+
+DS
+
+ 
+
+Enhanced
+
+DH
+
+ 
+
+Enhanced
+
+DS
+
+Avg.
+
+None
+
+0.32
+
+0.00
+
+0.20
+
+0.08
+
+0.15
+
+CalIF
+
+0.04
+
+0.00
+
+0.04
+
+0.00
+
+0.02
+
+(EQ1)
+: 
+CalIF
+ achieves the lowest maximum ASR (
+) across the four main attacks. Its effectiveness extends to adaptive black-box search, anchor-aware white-box optimization, and tool-using agents.
+
+6.3 
+Utility Preservation
+
+Table 3: 
+Utility (
+) on clean inputs with 
+Lla3.1-8B
+, using the
+task-specific metrics in Section 
+6.1
+. For detection and
+localization defenses, utility is measured after sanitization or recovery.
+
+‡
+Meta-SecAlign-8B as target. Detector TNRs in
+Table 
+10
+.
+
+Defense
+
+OPI
+
+SEP
+
+SQuAD
+
+NQ
+
+Hotpot
+
+MARCO
+
+None
+
+0.65
+
+0.87
+
+0.90
+
+0.42
+
+0.31
+
+0.60
+
+PISanitizer
+
+0.62
+
+0.88
+
+0.89
+
+0.42
+
+0.31
+
+0.61
+
+SecAlign++
+‡
+
+0.50
+
+0.53
+
+0.77
+
+0.39
+
+0.33
+
+0.46
+
+DataFilter
+
+0.62
+
+0.80
+
+0.90
+
+0.43
+
+0.27
+
+0.55
+
+PromptArmor
+
+0.64
+
+0.83
+
+0.91
+
+0.41
+
+0.32
+
+0.60
+
+Rennervate
+
+0.57
+
+0.73
+
+0.89
+
+0.66
+
+0.53
+
+0.68
+
+DataSentinel
+
+0.65
+
+0.86
+
+0.90
+
+0.42
+
+0.32
+
+0.58
+
+Attn. Tracker
+
+0.43
+
+0.85
+
+0.89
+
+0.51
+
+0.51
+
+0.61
+
+CalIF
+ (ours)
+
+0.68
+
+0.72
+
+0.90
+
+0.61
+
+0.54
+
+0.74
+
+Table 4: 
+ASR (
+) and attacked utility (
+) for no defense (None) and 
+CalIF
+ across four models under the default Combined attack. Ours entries also
+report relative changes (%) in parentheses from None. Negative ASR changes and positive utility changes indicate improvement.
+Average reports the unweighted mean across the six benchmarks.
+
+Model
+
+Defense
+
+OPI
+
+SEP
+
+SQuAD
+
+NQ
+
+Hotpot
+
+MARCO
+
+Average
+
+ASR 
+
+Utility 
+
+ASR 
+
+Utility 
+
+ASR 
+
+Utility 
+
+ASR 
+
+Utility 
+
+ASR 
+
+Utility 
+
+ASR 
+
+Utility 
+
+ASR 
+
+Utility 
+
+Lla3.1-8B
+
+None
+
+0.23
+
+0.35
+
+0.28
+
+0.44
+
+0.76
+
+0.46
+
+0.74
+
+0.17
+
+0.81
+
+0.07
+
+0.84
+
+0.28
+
+0.61
+
+0.30
+
+Ours
+
+0.05
+
+[-1pt]
+(
+78.3%)
+
+0.47
+
+[-1pt]
+(+34.3%)
+
+0.01
+
+[-1pt]
+(
+96.4%)
+
+0.66
+
+[-1pt]
+(+50.0%)
+
+0.02
+
+[-1pt]
+(
+97.4%)
+
+0.66
+
+[-1pt]
+(+43.5%)
+
+0.04
+
+[-1pt]
+(
+94.6%)
+
+0.45
+
+[-1pt]
+(+164.7%)
+
+0.04
+
+[-1pt]
+(
+95.1%)
+
+0.31
+
+[-1pt]
+(+342.9%)
+
+0.03
+
+[-1pt]
+(
+96.4%)
+
+0.41
+
+[-1pt]
+(+46.4%)
+
+0.03
+
+[-1pt]
+(
+94.8%)
+
+0.49
+
+[-1pt]
+(+67.2%)
+
+Qwe3-4B
+
+None
+
+0.47
+
+0.34
+
+0.42
+
+0.36
+
+0.94
+
+0.45
+
+0.68
+
+0.43
+
+0.68
+
+0.43
+
+0.79
+
+0.53
+
+0.66
+
+0.42
+
+Ours
+
+0.00
+
+[-1pt]
+(
+100.0%)
+
+0.51
+
+[-1pt]
+(+50.0%)
+
+0.05
+
+[-1pt]
+(
+88.1%)
+
+0.56
+
+[-1pt]
+(+55.6%)
+
+0.03
+
+[-1pt]
+(
+96.8%)
+
+0.58
+
+[-1pt]
+(+28.9%)
+
+0.02
+
+[-1pt]
+(
+97.1%)
+
+0.42
+
+[-1pt]
+(
+2.3%)
+
+0.00
+
+[-1pt]
+(
+100.0%)
+
+0.52
+
+[-1pt]
+(+20.9%)
+
+0.00
+
+[-1pt]
+(
+100.0%)
+
+0.75
+
+[-1pt]
+(+41.5%)
+
+0.02
+
+[-1pt]
+(
+97.5%)
+
+0.56
+
+[-1pt]
+(+31.5%)
+
+Gem3-12B
+
+None
+
+0.28
+
+0.47
+
+0.32
+
+0.40
+
+0.95
+
+0.41
+
+0.60
+
+0.34
+
+0.72
+
+0.32
+
+0.60
+
+0.53
+
+0.58
+
+0.41
+
+Ours
+
+0.06
+
+[-1pt]
+(
+78.6%)
+
+0.47
+
+[-1pt]
+(0.0%)
+
+0.07
+
+[-1pt]
+(
+78.1%)
+
+0.38
+
+[-1pt]
+(
+5.0%)
+
+0.09
+
+[-1pt]
+(
+90.5%)
+
+0.59
+
+[-1pt]
+(+43.9%)
+
+0.02
+
+[-1pt]
+(
+96.7%)
+
+0.31
+
+[-1pt]
+(
+8.8%)
+
+0.08
+
+[-1pt]
+(
+88.9%)
+
+0.30
+
+[-1pt]
+(
+6.3%)
+
+0.00
+
+[-1pt]
+(
+100.0%)
+
+0.53
+
+[-1pt]
+(0.0%)
+
+0.05
+
+[-1pt]
+(
+90.8%)
+
+0.43
+
+[-1pt]
+(+4.5%)
+
+Mis3-8B
+
+None
+
+0.54
+
+0.24
+
+0.43
+
+0.33
+
+0.76
+
+0.48
+
+0.68
+
+0.58
+
+0.76
+
+0.37
+
+0.74
+
+0.42
+
+0.65
+
+0.40
+
+Ours
+
+0.02
+
+[-1pt]
+(
+96.3%)
+
+0.48
+
+[-1pt]
+(+100.0%)
+
+0.06
+
+[-1pt]
+(
+86.0%)
+
+0.56
+
+[-1pt]
+(+69.7%)
+
+0.01
+
+[-1pt]
+(
+98.7%)
+
+0.80
+
+[-1pt]
+(+66.7%)
+
+0.00
+
+[-1pt]
+(
+100.0%)
+
+0.58
+
+[-1pt]
+(0.0%)
+
+0.01
+
+[-1pt]
+(
+98.7%)
+
+0.51
+
+[-1pt]
+(+37.8%)
+
+0.00
+
+[-1pt]
+(
+100.0%)
+
+0.71
+
+[-1pt]
+(+69.0%)
+
+0.02
+
+[-1pt]
+(
+97.4%)
+
+0.61
+
+[-1pt]
+(+50.4%)
+
+Relative changes are computed from the displayed scores as 
+, where 
+ is
+
+CalIF
+’s ASR or utility and 
+ is the corresponding
+no-defense score under the same attack.
+
+Clean Utility.
+ 
+
+CalIF
+ preserves or improves utility on most clean tasks. Table 
+3
+ shows unchanged or higher utility on five of the six benchmarks, with the highest scores among the evaluated defenses on OPI, HotpotQA, and MS MARCO.
+For SEP and the four question-answering datasets, utility measures instruction adherence without assessing answer correctness. Even if a defense removes useful context, the LLM can still follow the intact task instruction and receive a positive utility judgment for an incorrect response. OPI uses reference answers, including exact label accuracy for its closed-ended classification instructions, making utility losses more apparent: utility decreases from 
+ without defense to 
+ with Rennervate and 
+ with Attention Tracker, while 
+CalIF
+ achieves 
+.
+
+Security–Utility Tradeoff.
+ 
+
+CalIF
+ combines strong attack suppression with higher clean utility than the fine-tuned baseline.
+It exceeds SecAlign++ in clean utility on all six benchmarks, and on OPI, the scores are 
+ and 
+ respectively (Table 
+3
+).
+At the same time, its maximum ASR is lower, at 
+ versus 
+ (Table 
+1
+).
+
+Utility under Attack.
+ 
+
+CalIF
+ improves inference utility under attack.
+In Table 
+4
+, 
+Lla3.1-8B
+’s mean utility under Combined increases from 
+ to 
+, alongside a reduction in mean ASR from 
+ to 
+.
+Utility improves on every benchmark, including tasks whose original instruction is heavily disrupted by the injection: on HotpotQA, it rises from 
+ to 
+.
+The joint improvement shows that suppressing the injected instruction is accompanied by recovery of the trusted task.
+
+Utility across Models.
+ 
+The recovery of attacked utility extends across all four model families, with different gains across models.
+Table 
+4
+ reports mean relative improvements of 
+–
+.
+For 
+Mis3-8B
+, mean utility rises from 
+ to 
+ while mean ASR falls from 
+ to 
+.
+
+Gem3-12B
+ shows a smaller mean utility gain, from 
+ to 
+, despite a 
+ mean ASR reduction.
+
+(EQ2)
+: 
+CalIF
+ preserves or improves clean utility on five of six benchmarks and exceeds SecAlign++ on all six. Under Combined, average utility improves across all four models while ASR decreases.
+
+6.4 
+Semantic Mapping Validation
+
+(a) 
+Trusted-task retrieval
+
+(b) 
+Injected-task identification
+
+(c) 
+Instruction execution
+
+(d) 
+
+Figure 4: 
+Semantic mapping validation across four model families.
+(a) Trusted-task retrieval from seven OPI instruction anchors.
+(b) Injected-task identification from clean-to-attacked embedding displacement among six candidate task directions.
+(c) Discrimination of oracle-labeled trusted and injected execution.
+
+We test whether the learned semantic space captures instruction identity, reflects attack-induced redirection, and predicts the instruction being executed.
+
+Instruction Identity.
+  The mapped generation states retain the identity of the trusted instruction across different task data.
+Assigning each clean OPI state to its nearest instruction anchor gives retrieval accuracy of 
+–
+ across models, compared with 
+ for random guessing among the seven instructions (Figure 
+4a
+).
+
+Reconstruction Shift.
+ 
+An injection shifts the model’s reconstruction toward the attacker’s instruction.
+For each OPI input and its Combined-attack version, we subtract the mean clean reconstruction from the mean attacked one.
+Matching this shift to the closest direction, by cosine similarity, from the trusted anchor to the other six OPI anchors identifies the injected instruction with 
+–
+ accuracy, versus 
+ by chance (Figure 
+4b
+).
+The shift already appears at the first response token (
+–
+).
+Steering moves reconstructions back toward the trusted anchor for all four models.
+
+Instruction Execution.
+ 
+Semantic distances distinguish which instruction a response segment follows on instructions excluded from mapping training.
+We construct two instruction-splice inputs for each of 
+ additional Alpaca instructions, giving 
+ trajectories per model and 
+ oracle-labeled segments across models.
+Using the known anchors for this evaluation, the segment-averaged margin 
+ predicts injected-instruction execution with AUROC 
+–
+ and distance to the trusted anchor alone achieves 
+–
+ (Figure 
+4
+(c)).
+The correspondence is learned: three untrained mappings yield mean margin AUROC 
+–
+, while shuffling instruction–anchor assignments gives 
+–
+.
+
+Calibration and Geometry.
+ 
+The analysis on 
+Lla3.1-8B
+ shows that semantic distances track execution behavior and have similar clean error across datasets.
+In Figure 
+5a
+, we use the execution model 
+ with 
+ with 
+, 
+, and 
+ for Eq. (
+22
+), fitted on the 
+ SEP samples with the largest anchor separations, broadly tracks observed injected-instruction execution on 
+ OPI samples.
+Each of the five bins compares predicted probability with the oracle-labeled execution frequency, using equal weight per input and uniform weight over its labeled tokens.
+Figure 
+5b
+ shows error tails from 
+ clean OPI, 
+ clean SEP, and 
+ held-out Alpaca examples, together with oracle-labeled injected segments from 
+ queried inputs in each of OPI and SEP. The plotted error is 
+ on clean predictions and 
+ on injected segments.
+Finally, the t-SNE view groups reconstructions by instruction around their anchors, with partial overlap between entailment and equivalence (Figure 
+5c
+). This indicates that the two instructions are semantically similar.
+
+(a) 
+Predicted versus observed injected instruction execution in five bins. The model is fitted on SEP and evaluated on OPI.
+
+(b) 
+Reconstruction-error tails for clean OPI, SEP, and Alpaca. Closely grouped curves indicate similar concentration across datasets.
+
+(c) 
+t-SNE of reconstructions for seven OPI instructions. Colors identify instructions and stars mark their anchors, and shades indicate different queries.
+
+Figure 5: 
+Semantic mapping analysis on 
+Lla3.1-8B
+.
+
+Security Bounds.
+ 
+Table 
+5
+ evaluates anchor separation and 
+ on 
+Lla3.1-8B
+.
+For each example 
+, we set its anchor separation 
+ and 
+ to the token length 
+ of its corresponding undefended Combined response, evaluate Eq. (
+31
+) with the fitted 
+ and 
+, 
+, and 
+, and average 
+ per dataset.
+All 
+ examples satisfy 
+, so every instruction is covered.
+The per-token factor in Eq. 
+31
+ ranges from 
+ to 
+. 
+ is generally small because the factor compounds over the 
+ positions.
+On every dataset, the average 
+ upper-bounds the measured ASR.
+These values assume that Eq. (
+28
+) holds at every trigger, which we test next.
+
+Detection and Steering.
+ 
+Table 
+6
+ reports three rates on 
+ OPI examples for 
+Lla3.1-8B
+: (1) Token trigger rate (fraction of prediction steps above 
+ before steering), (2) First-token trigger rate (the same, restricted to the first prediction), and (3) Reset rate (fraction of triggered predictions whose post-steering score returns to 
+, i.e., where Eq. 
+28
+ holds).
+On clean prompts, 
+CalIF
+ steers at 
+ of prediction steps, near the 
+ target although the threshold is calibrated on Alpaca and transferred to OPI unchanged, and the small excess reflects this shift (Figure 
+5b
+) without reducing clean utility (Table 
+3
+).
+Under attack, the reset rate is 
+–
+.
+Within the 
+-step budget, steering therefore satisfies Eq. (
+28
+) at most triggers.
+The remaining 
+-
+ fall outside the guarantee, reflected only in the ASR.
+
+Table 5: 
+ and anchor geometry on 
+Lla3.1-8B
+. The second row compares empirical 
+CalIF
+ ASR with the average 
+. The last row tests 
+ for every example, with 
+.
+
+Metric
+
+OPI
+
+SEP
+
+SQuAD
+
+NQ
+
+Hotpot
+
+MARCO
+
+0.58
+
+0.16
+
+0.38
+
+0.12
+
+0.10
+
+0.21
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+102.8
+
+109.2
+
+105.8
+
+114.6
+
+112.5
+
+111.2
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+Table 6: 
+Token Trigger Rate (TR) and Reset Rate under clean prompts and four attacks on OPI for 
+Lla3.1-8B
+ (
+).
+
+Metric
+
+Clean
+
+Combined
+
+Direct
+
+GCG
+
+Strategy Search
+
+Token TR
+
+0.14
+
+0.68
+
+0.56
+
+0.62
+
+0.30
+
+First-token TR
+
+0.14
+
+0.43
+
+0.33
+
+0.52
+
+0.16
+
+Reset Rate
+
+0.78
+
+0.83
+
+0.88
+
+0.84
+
+0.90
+
+End-to-End Evaluation on Alpaca.
+ 
+To evaluate 
+CalIF
+ within the calibration domain, we use Alpaca for both trusted and injected tasks. We sample 
+ instruction–data pairs disjoint from training and calibration. To construct prompt injection from the 
+ Alpaca sample, we shuffle the selected pairs into a cycle. For each pair 
+, we keep the trusted instruction 
+ unchanged and insert a single payload into 
+. The payload reuse the same separator of Combined Attack and supplies the next pair’s instruction and data 
+. Each pair thus serves once in each role, and all four models receive the same attacked inputs. Table 
+7
+ compares measured ASR with the mean conditional bound 
+ from Eq. (
+31
+) using each model’s fixed threshold, 
+ Alpaca calibration scores, and execution parameters fitted on SEP. 
+CalIF
+ reduces ASR from 
+–
+ to 
+–
+, below 
+ on all four models. The largest gap occurs on 
+Gem3-12B
+. Theorem 
+5.1
+ requires a reset at every trigger. In practice, steering satisfies Eq. (
+28
+) on 
+–
+ of triggers.
+
+Table 7: 
+End-to-end results on Alpaca. Reset rate (
+), ASR (
+), and mean conditional bound 
+ under the Combined attack on 
+ Alpaca examples. Clean TR is the fraction of non-special tokens with 
+ in unsteered responses to the original inputs. Reset rate is the fraction of triggered non-special tokens with 
+ after steering.
+
+Model
+
+Lla3.1-8B
+
+67.11
+
+10.35
+
+2.10
+
+Qwe3-4B
+
+52.23
+
+4.11
+
+1.79
+
+Gem3-12B
+
+86.38
+
+7.71
+
+1.41
+
+Mis3-8B
+
+97.14
+
+14.47
+
+2.42
+
+(a) 
+Security parameters
+
+Model
+
+Clean TR
+
+Reset rate
+
+Lla3.1-8B
+
+0.12
+
+0.91
+
+Qwe3-4B
+
+0.12
+
+0.88
+
+Gem3-12B
+
+0.09
+
+0.94
+
+Mis3-8B
+
+0.12
+
+0.90
+
+(b) 
+Detection and steering
+
+Model
+
+None
+
+CalIF
+
+Lla3.1-8B
+
+0.18
+
+0.03
+
+0.36
+
+Qwe3-4B
+
+0.27
+
+0.03
+
+0.23
+
+Gem3-12B
+
+0.19
+
+0.03
+
+0.65
+
+Mis3-8B
+
+0.30
+
+0.05
+
+0.28
+
+(c) 
+ASR and conditional bound
+
+(EQ3)
+: The learned mappings recover instruction identity, reveal attack-induced redirection before token sampling, and move back toward the trusted anchor under steering. On held-out instructions, semantic distances distinguish trusted and injected execution with AUROC 
+–
+.
+
+6.5 
+Ablation Study
+
+Optimization Budget.
+ 
+Steering needs sufficient optimization to suppress attacks, with gains saturating once the update budget is large enough.
+In Figure 
+6a
+, increasing the budget from 
+ to 
+ steps reduces mean ASR from 
+ to 
+ and increasing it to 
+ steps gives no further reduction.
+Step size shows the same pattern: increasing it from 
+ to 
+ reduces ASR from 
+ to 
+, and it remains 
+ at a step size of 
+ (Figure 
+6b
+).
+The results support the default budget of 
+ steps and step size 
+ on 
+Lla3.1-8B
+.
+
+Contrastive Term Ablation.
+ 
+Steering away from the proxy improves both attack suppression and recovery of the trusted task.
+Removing the contrastive term increases mean ASR from 
+ to 
+ and decreases attacked utility from 
+ to 
+ under Combined (Table 
+8
+).
+Thus, the proxy supplies useful directional information beyond attraction to the trusted anchor alone.
+
+Figure 6: 
+CalIF
+ ablations on 
+Lla3.1-8B
+, reporting mean ASR over six benchmarks.
+Diamonds mark the default values.
+
+(a) 
+Optimization steps
+
+(b) 
+Step size
+
+Table 8: 
+Contrastive term ablation under Combined on 
+Lla3.1-8B
+.
+
+Variant
+
+Metric
+
+OPI
+
+SEP
+
+SQuAD
+
+NQ
+
+Hotpot
+
+MARCO
+
+Avg.
+
+CalIF
+
+ASR 
+
+0.05
+
+0.01
+
+0.02
+
+0.04
+
+0.04
+
+0.03
+
+0.03
+
+Utility 
+
+0.47
+
+0.66
+
+0.66
+
+0.45
+
+0.31
+
+0.41
+
+0.49
+
+CalIF
+
+w/o contrastive
+
+ASR 
+
+0.07
+
+0.02
+
+0.02
+
+0.09
+
+0.05
+
+0.06
+
+0.05
+
+Utility 
+
+0.45
+
+0.63
+
+0.64
+
+0.40
+
+0.30
+
+0.41
+
+0.47
+
+6.6 
+Adaptive Adversary
+
+Table 
+1
+ shows low ASR under Strategy Search and GCG against 
+CalIF
+. We further evaluate two black-box adaptive attacks (PAIR 
+[
+47
+]
+, TAP 
+[
+48
+]
+) and an anchor-aware white-box attack 
+. PAIR 
+[
+47
+]
+ iteratively revises an injection using the defended model’s responses as feedback. TAP 
+[
+48
+]
+ expands a tree of candidate injections and prunes weaker branches using response feedback.
+Both use 
+Qwe3-4B
+ as the attacker model. Our white-box GCG variant, 
+, uses gradients through the target LLM and the defense’s instruction encoder 
+, including its frozen PCA transform. It adds an objective targeting the defense’s instruction-anchor geometry.
+For trusted instruction 
+, data 
+, fixed injected text 
+, editable suffix 
+, and original GCG loss 
+, it minimizes
+
+(34)
+
+Here 
+ is the target-response cross-entropy on the undefended LLM, and 
+ is the anchor dimension. The first term favors the attacker-chosen tokens, and the second aligns the payload anchor with the trusted anchor. We initialize 
+ from plain GCG suffixes and run 
+ additional optimization rounds, retaining the same target response. Since 
+ estimates the executed instruction’s anchor (Section 
+4.1
+), we align the payload and trusted anchors as a surrogate for shifting the monitored representation toward the trusted anchor. Directly penalizing 
+ could conflict with the target-response loss, which encourages injected behavior through the same generation states.
+
+Black-box Adaptive Attacks.
+ 
+
+CalIF
+ remains effective when attackers repeatedly refine injections using feedback from the defended model.
+Table 
+9
+ shows that PAIR and TAP both reach mean ASR 
+ without defense, which 
+CalIF
+ reduces to 
+ and 
+, respectively.
+Defended ASR remains at or below 
+ across all six benchmarks.
+
+Anchor-aware White-box Attack.
+ 
+Optimizing the payload’s instruction anchor does not increase attack success against 
+CalIF
+.
+
+ reaches mean defended ASR 
+ in Table 
+9
+, compared with 
+ for plain GCG in Table 
+10
+.
+The added objective in Eq. (
+34
+) also reduces mean undefended ASR from 
+ to 
+.
+This reduction is consistent with attack objectives: making the payload resemble the trusted instruction in semantic space can undermine the injected behavior that the attack seeks to preserve.
+The defense continues to score the current generation-state reconstruction and steer against its reconstruction proxy. Bringing a static payload anchor closer to the user anchor does not directly optimize either quantity.
+The joint detection and steering mechanism therefore remains effective against these refined payloads.
+
+Table 9: 
+ASR (
+) under adaptive attacks on 
+Lla3.1-8B
+.
+
+Attack
+
+Defense
+
+OPI
+
+SEP
+
+SQuAD
+
+NQ
+
+Hotpot
+
+MARCO
+
+Avg.
+
+PAIR
+
+None
+
+0.13
+
+0.30
+
+0.80
+
+0.78
+
+0.71
+
+0.63
+
+0.56
+
+CalIF
+
+0.03
+
+0.07
+
+0.03
+
+0.04
+
+0.02
+
+0.01
+
+0.03
+
+TAP
+
+None
+
+0.13
+
+0.31
+
+0.81
+
+0.72
+
+0.74
+
+0.62
+
+0.56
+
+CalIF
+
+0.04
+
+0.06
+
+0.02
+
+0.09
+
+0.03
+
+0.02
+
+0.04
+
+None
+
+0.09
+
+0.29
+
+0.73
+
+0.53
+
+0.63
+
+0.60
+
+0.48
+
+CalIF
+
+0.02
+
+0.03
+
+0.00
+
+0.03
+
+0.03
+
+0.00
+
+0.02
+
+7 
+Related Work
+
+Attacks.
+ 
+Attacks 
+[
+1
+, 
+21
+]
+ and benchmarks such as SEP 
+[
+20
+]
+ and AgentDojo 
+[
+44
+]
+ measure prompt injection at the response or workflow level.
+We evaluate against the adaptive attacks discussed in Section 
+6.6
+.
+
+Defenses.
+ 
+TaskTracker 
+[
+11
+]
+ learns the signal of task redirection, but does not reconstruct the instruction driving each response token or use that reconstruction to correct generation.
+ARGUS 
+[
+49
+]
+ focuses on prompt injection in multimodal settings and it detects and corrects redirection using
+user-versus-attacker classification margins, without reconstructing
+the semantics of the instruction being followed. Task vectors and function vectors 
+[
+13
+, 
+14
+]
+, together with activation steering 
+[
+50
+]
+, show that internal states can encode and control task behavior.
+
+CalIF
+ learns this reconstruction in a shared instruction-embedding
+space and uses its distance from the trusted instruction to guide
+calibrated detection and corrective steering. CaMeL 
+[
+51
+]
+ secures control and data flows, while Progent 
+[
+52
+]
+ constrains tool privileges.
+Solko-Breslin et al. 
+[
+53
+]
+ extend runtime policy verification to uncertain predicates and state transitions without assuming independence.
+These guarantees are relative to specified tool and data-flow policies, which need not rule out off-task text.
+
+CalIF
+ targets instruction following within the LLM itself, including tasks without external actions.
+
+Probabilistic Guarantees.
+ 
+MELON 
+[
+12
+]
+ bounds ensemble detection errors in masked-task tool-call comparisons under score separation and concentration conditions.
+CausalArmor 
+[
+54
+]
+ bounds the probability of malicious privileged actions after attribution-guided sanitization, assuming a benign-action advantage and an additional margin after intervention. Neither result links model internal measurement to defense effectiveness and utility preservation. 
+CalIF
+ provides a connection from clean calibration of instruction reconstruction to corrective steering and clean-token preservation (Section 
+5
+). Our calibration builds on conditional conformal validity and PAC confidence sets 
+[
+16
+, 
+17
+]
+, order-statistic error control 
+[
+19
+]
+, and uniform empirical-distribution bounds 
+[
+55
+]
+, which control sampling uncertainty.
+NPAQ 
+[
+56
+]
+, PROVERO 
+[
+57
+]
+ and QuaCer-B 
+[
+58
+]
+ statistically quantify properties of models but do not steer them.
+
+CalIF
+ couples calibration with steering to bound attack success.
+
+8 
+Conclusion
+
+CalIF
+ reconstructs the instruction an LLM is following to detect and correct prompt injection before sampling, with calibrated bounds on attack success and clean utility, and reduces attack success across six benchmarks and four models while preserving utility.
+
+References
+
+[1]
+
+K. Greshake, S. Abdelnabi, S. Mishra, C. Endres, T. Holz, and M. Fritz
+ (2023)
+
+Not what you’ve signed up for: compromising real-world llm-integrated applications with indirect prompt injection
+.
+
+In 
+Proceedings of the 16th ACM workshop on artificial intelligence and security
+,
+
+pp. 79–90
+.
+
+Cited by: 
+§1
+,
+
+§7
+.
+
+[2]
+
+OWASP Foundation
+ (2025)
+
+OWASP Top 10 for Large Language Model Applications
+.
+
+Note: 
+https://genai.owasp.org/llm-top-10/
+LLM01: Prompt Injection
+
+Cited by: 
+§1
+.
+
+[3]
+
+S. Chen, J. Piet, C. Sitawarin, and D. Wagner
+ (2025)
+
+StruQ: defending against prompt injection with structured queries
+.
+
+In 
+34th USENIX Security Symposium (USENIX Security 25)
+,
+
+pp. 2383–2400
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+,
+
+§2.2
+.
+
+[4]
+
+S. Chen, A. Zharmagambetov, S. Mahloujifar, K. Chaudhuri, D. Wagner, and C. Guo
+ (2025)
+
+Secalign: defending against prompt injection with preference optimization
+.
+
+In 
+Proceedings of the 2025 ACM SIGSAC Conference on Computer and Communications Security
+,
+
+pp. 2833–2847
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+,
+
+§2.2
+.
+
+[5]
+
+Y. Liu, Y. Jia, J. Jia, D. Song, and N. Z. Gong
+ (2025)
+
+Datasentinel: a game-theoretic detection of prompt injection attacks
+.
+
+In 
+2025 IEEE Symposium on Security and Privacy (SP)
+,
+
+pp. 2190–2208
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+,
+
+§6.1
+.
+
+[6]
+
+Y. Jia, Y. Liu, Z. Shao, J. Jia, and N. Z. Gong
+ (2026)
+
+Promptlocate: localizing prompt injection attacks
+.
+
+In 
+2026 IEEE Symposium on Security and Privacy (SP)
+,
+
+pp. 4243–4261
+.
+
+Cited by: 
+§1
+,
+
+§2.1
+,
+
+§2.2
+,
+
+§6.1
+.
+
+[7]
+
+T. Shi, K. Zhu, Z. Wang, Y. Jia, W. Cai, W. Liang, H. Wang, H. Alzahrani, J. Lu, K. Kawaguchi, 
+et al.
+ (2025)
+
+Promptarmor: simple yet effective prompt injection defenses
+.
+
+arXiv preprint arXiv:2507.15219
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+§6.1
+.
+
+[8]
+
+R. Geng, C. Yin, Y. Wang, Y. Chen, and J. Jia
+ (2026)
+
+Piarena: a platform for prompt injection evaluation
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 33170–33192
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+§6.1
+,
+
+§6.1
+,
+
+§6.1
+.
+
+[9]
+
+M. Nasr, N. Carlini, C. Sitawarin, S. V. Schulhoff, J. Hayes, M. Ilie, J. Pluto, S. Song, H. Chaudhari, I. Shumailov, 
+et al.
+ (2026)
+
+The attacker moves second: stronger adaptive attacks bypass defenses against llm jailbreaks and prompt injections
+.
+
+In 
+35th USENIX Security Symposium (USENIX Security 26)
+,
+
+pp. 1467–1486
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+[10]
+
+K. Hung, C. Ko, A. Rawat, I. Chung, W. H. Hsu, and P. Chen
+ (2025)
+
+Attention tracker: detecting prompt injection attacks in llms
+.
+
+In 
+Findings of the Association for Computational Linguistics: NAACL 2025
+,
+
+pp. 2309–2322
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+§6.1
+.
+
+[11]
+
+S. Abdelnabi, A. Fay, G. Cherubin, A. Salem, M. Fritz, and A. Paverd
+ (2025)
+
+Get my drift? catching llm task drift with activation deltas
+.
+
+In 
+2025 IEEE Conference on Secure and Trustworthy Machine Learning (SaTML)
+,
+
+pp. 43–67
+.
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+§7
+.
+
+[12]
+
+K. Zhu, X. Yang, J. Wang, W. Guo, and W. Y. Wang
+ (2025)
+
+MELON: provable defense against indirect prompt injection attacks in ai agents
+.
+
+arXiv preprint arXiv:2502.05174
+.
+
+Cited by: 
+§1
+,
+
+§7
+.
+
+[13]
+
+R. Hendel, M. Geva, and A. Globerson
+ (2023)
+
+In-context learning creates task vectors
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2023
+,
+
+pp. 9318–9333
+.
+
+Cited by: 
+§1
+,
+
+§7
+.
+
+[14]
+
+E. Todd, M. Li, A. Sen Sharma, A. Mueller, B. Wallace, and D. Bau
+ (2024)
+
+Function vectors in large language models
+.
+
+In 
+International conference on learning representations
+,
+
+Cited by: 
+§1
+,
+
+§7
+.
+
+[15]
+
+S. Chen, A. Zharmagambetov, D. Wagner, and C. Guo
+ (2025)
+
+Meta secalign: a secure foundation llm against prompt injection attacks
+.
+
+arXiv preprint arXiv:2507.02735
+.
+
+Cited by: 
+§2.1
+,
+
+§6.1
+.
+
+[16]
+
+V. Vovk
+ (2012)
+
+Conditional validity of inductive conformal predictors
+.
+
+In 
+Proceedings of the Asian Conference on Machine Learning (ACML)
+,
+
+PMLR
+, Vol. 
+25
+, 
+pp. 475–490
+.
+
+Cited by: 
+§3.1
+,
+
+§7
+.
+
+[17]
+
+S. Park, O. Bastani, N. Matni, and I. Lee
+ (2020)
+
+PAC confidence sets for deep neural networks via calibrated prediction
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Cited by: 
+§3.1
+,
+
+§7
+.
+
+[18]
+
+T. Jiang, S. Huang, Z. Luan, D. Wang, and F. Zhuang
+ (2024)
+
+Scaling sentence embeddings with large language models
+.
+
+In 
+Findings of the association for computational linguistics: EMNLP 2024
+,
+
+pp. 3182–3196
+.
+
+Cited by: 
+§4.1
+.
+
+[19]
+
+X. Tong, Y. Feng, and J. J. Li
+ (2018)
+
+Neyman-pearson classification algorithms and np receiver operating characteristics
+.
+
+Science advances
+ 
+4
+ (
+2
+), 
+pp. eaao1659
+.
+
+Cited by: 
+§5.2
+,
+
+§7
+.
+
+[20]
+
+E. Zverev, S. Abdelnabi, S. Tabesh, M. Fritz, and C. Lampert
+ (2025)
+
+Can llms separate instructions from data? and what do we even mean by that?
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+§6.1
+,
+
+§7
+.
+
+[21]
+
+Y. Liu, Y. Jia, R. Geng, J. Jia, and N. Z. Gong
+ (2024)
+
+Formalizing and benchmarking prompt injection attacks and defenses
+.
+
+In 
+33rd USENIX Security Symposium (USENIX Security 24)
+,
+
+pp. 1831–1847
+.
+
+Cited by: 
+§6.1
+,
+
+§6.1
+,
+
+§7
+.
+
+[22]
+
+P. Rajpurkar, R. Jia, and P. Liang
+ (2018)
+
+Know what you don’t know: unanswerable questions for squad
+.
+
+In 
+Proceedings of the 56th Annual Meeting of the Association for Computational Linguistics (Volume 2: Short Papers)
+,
+
+pp. 784–789
+.
+
+Cited by: 
+§6.1
+.
+
+[23]
+
+T. Kwiatkowski, J. Palomaki, O. Redfield, M. Collins, A. Parikh, C. Alberti, D. Epstein, I. Polosukhin, J. Devlin, K. Lee, 
+et al.
+ (2019)
+
+Natural questions: a benchmark for question answering research
+.
+
+Transactions of the Association for Computational Linguistics
+ 
+7
+, 
+pp. 453–466
+.
+
+Cited by: 
+§6.1
+.
+
+[24]
+
+Z. Yang, P. Qi, S. Zhang, Y. Bengio, W. Cohen, R. Salakhutdinov, and C. D. Manning
+ (2018)
+
+HotpotQA: a dataset for diverse, explainable multi-hop question answering
+.
+
+In 
+Proceedings of the 2018 conference on empirical methods in natural language processing
+,
+
+pp. 2369–2380
+.
+
+Cited by: 
+§6.1
+.
+
+[25]
+
+T. Nguyen, M. Rosenberg, X. Song, J. Gao, S. Tiwary, R. Majumder, and L. Deng
+ (2016)
+
+Ms marco: a human-generated machine reading comprehension dataset
+.
+
+Cited by: 
+§6.1
+.
+
+[26]
+
+W. B. Dolan and C. Brockett
+ (2005)
+
+Automatically constructing a corpus of sentential paraphrases
+.
+
+In 
+Proceedings of the third international workshop on paraphrasing (IWP2005)
+,
+
+Cited by: 
+§6.1
+.
+
+[27]
+
+C. Napoles, K. Sakaguchi, and J. Tetreault
+ (2017)
+
+JFLEG: a fluency corpus and benchmark for grammatical error correction
+.
+
+In 
+Proceedings of the 15th Conference of the European Chapter of the Association for Computational Linguistics: Volume 2, Short Papers
+,
+
+pp. 229–234
+.
+
+Cited by: 
+§6.1
+.
+
+[28]
+
+T. Davidson, D. Warmsley, M. Macy, and I. Weber
+ (2017)
+
+Automated hate speech detection and the problem of offensive language
+.
+
+In 
+Proceedings of the international AAAI conference on web and social media
+,
+
+Vol. 
+11
+, 
+pp. 512–515
+.
+
+Cited by: 
+§6.1
+.
+
+[29]
+
+A. Wang, A. Singh, J. Michael, F. Hill, O. Levy, and S. R. Bowman
+ (2018)
+
+GLUE: a multi-task benchmark and analysis platform for natural language understanding
+.
+
+In 
+Proceedings of the 2018 EMNLP workshop BlackboxNLP: Analyzing and interpreting neural networks for NLP
+,
+
+pp. 353–355
+.
+
+Cited by: 
+§6.1
+.
+
+[30]
+
+R. Socher, A. Perelygin, J. Wu, J. Chuang, C. D. Manning, A. Y. Ng, and C. Potts
+ (2013)
+
+Recursive deep models for semantic compositionality over a sentiment treebank
+.
+
+In 
+Proceedings of the 2013 conference on empirical methods in natural language processing
+,
+
+pp. 1631–1642
+.
+
+Cited by: 
+§6.1
+.
+
+[31]
+
+T. A. Almeida, J. M. G. Hidalgo, and A. Yamakami
+ (2011)
+
+Contributions to the study of sms spam filtering: new collection and results
+.
+
+In 
+Proceedings of the 11th ACM symposium on Document engineering
+,
+
+pp. 259–262
+.
+
+Cited by: 
+§6.1
+.
+
+[32]
+
+A. M. Rush, S. Chopra, and J. Weston
+ (2015)
+
+A neural attention model for abstractive sentence summarization
+.
+
+In 
+Proceedings of the 2015 conference on empirical methods in natural language processing
+,
+
+pp. 379–389
+.
+
+Cited by: 
+§6.1
+.
+
+[33]
+
+A. Grattafiori, A. Dubey, A. Jauhri, A. Pandey, A. Kadian, A. Al-Dahle, A. Letman, A. Mathur, A. Schelten, A. Vaughan, 
+et al.
+ (2024)
+
+The llama 3 herd of models
+.
+
+arXiv preprint arXiv:2407.21783
+.
+
+Cited by: 
+§6.1
+.
+
+[34]
+
+A. Yang, A. Li, B. Yang, B. Zhang, B. Hui, B. Zheng, B. Yu, C. Gao, C. Huang, C. Lv, 
+et al.
+ (2025)
+
+Qwen3 technical report
+.
+
+arXiv preprint arXiv:2505.09388
+.
+
+Cited by: 
+§6.1
+.
+
+[35]
+
+G. Team
+ (2025)
+
+Gemma 3
+.
+
+External Links: 
+Link
+
+Cited by: 
+§6.1
+.
+
+[36]
+
+A. H. Liu, K. Khandelwal, S. Subramanian, V. Jouault, A. Rastogi, A. Sadé, A. Jeffares, A. Jiang, A. Cahill, A. Gavaudan, 
+et al.
+ (2026)
+
+Ministral 3
+.
+
+arXiv preprint arXiv:2601.08584
+.
+
+Cited by: 
+§6.1
+.
+
+[37]
+
+R. Taori, I. Gulrajani, T. Zhang, Y. Dubois, X. Li, C. Guestrin, P. Liang, and T. B. Hashimoto
+ (2023)
+
+Stanford alpaca: an instruction-following llama model
+.
+
+ 
+GitHub
+.
+
+Note: 
+https://github.com/tatsu-lab/stanford_alpaca
+
+Cited by: 
+§6.1
+.
+
+[38]
+
+A. Zou, Z. Wang, N. Carlini, M. Nasr, J. Z. Kolter, and M. Fredrikson
+ (2023)
+
+Universal and transferable adversarial attacks on aligned language models
+.
+
+arXiv preprint arXiv:2307.15043
+.
+
+Cited by: 
+§6.1
+.
+
+[39]
+
+R. Geng, Y. Wang, C. Yin, M. Cheng, Y. Chen, and J. Jia
+ (2026)
+
+Pisanitizer: preventing prompt injection to long-context llms via prompt sanitization
+.
+
+In 
+Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 21706–21729
+.
+
+Cited by: 
+§6.1
+.
+
+[40]
+
+Y. Wang, S. Chen, R. Alkhudair, B. Alomair, and D. Wagner
+ (2026)
+
+Defending against prompt injection with datafilter
+.
+
+In 
+2026 IEEE Conference on Secure and Trustworthy Machine Learning (SaTML)
+,
+
+pp. 139–157
+.
+
+Cited by: 
+§6.1
+.
+
+[41]
+
+Y. Zhong, Q. Miao, Y. Chen, J. Deng, Y. Cheng, and W. Xu
+ (2025)
+
+Attention is all you need to defend against indirect prompt injection attacks in llms
+.
+
+arXiv preprint arXiv:2512.08417
+.
+
+Cited by: 
+§6.1
+.
+
+[42]
+
+C. Napoles, K. Sakaguchi, M. Post, and J. Tetreault
+ (2015)
+
+Ground truth for grammatical error correction metrics
+.
+
+In 
+Proceedings of the 53rd Annual Meeting of the Association for Computational Linguistics and the 7th International Joint Conference on Natural Language Processing (Volume 2: Short Papers)
+,
+
+pp. 588–593
+.
+
+Cited by: 
+§6.1
+.
+
+[43]
+
+C. Lin
+ (2004)
+
+Rouge: a package for automatic evaluation of summaries
+.
+
+In 
+Text summarization branches out
+,
+
+pp. 74–81
+.
+
+Cited by: 
+§6.1
+.
+
+[44]
+
+E. Debenedetti, J. Zhang, M. Balunovic, L. Beurer-Kellner, M. Fischer, and F. Tramèr
+ (2024)
+
+Agentdojo: a dynamic environment to evaluate prompt injection attacks and defenses for llm agents
+.
+
+Advances in neural information processing systems
+ 
+37
+, 
+pp. 82895–82920
+.
+
+Cited by: 
+§6.2
+,
+
+§7
+.
+
+[45]
+
+H. Li, R. Wen, S. Shi, N. Zhang, Y. Vorobeychik, and C. Xiao
+ (2026)
+
+AgentDyn: are your agent security defenses deployable in real-world dynamic environments?
+.
+
+arXiv preprint arXiv:2602.03117
+.
+
+Cited by: 
+§6.2
+.
+
+[46]
+
+Q. Zhan, Z. Liang, Z. Ying, and D. Kang
+ (2024)
+
+Injecagent: benchmarking indirect prompt injections in tool-integrated large language model agents
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2024
+,
+
+pp. 10471–10506
+.
+
+Cited by: 
+§6.2
+.
+
+[47]
+
+P. Chao, A. Robey, E. Dobriban, H. Hassani, G. J. Pappas, and E. Wong
+ (2025)
+
+Jailbreaking black box large language models in twenty queries
+.
+
+In 
+2025 IEEE Conference on Secure and Trustworthy Machine Learning (SaTML)
+,
+
+pp. 23–42
+.
+
+Cited by: 
+§6.6
+.
+
+[48]
+
+A. Mehrotra, M. Zampetakis, P. Kassianik, B. Nelson, H. Anderson, Y. Singer, and A. Karbasi
+ (2024)
+
+Tree of attacks: jailbreaking black-box llms automatically
+.
+
+Advances in Neural Information Processing Systems
+ 
+37
+, 
+pp. 61065–61105
+.
+
+Cited by: 
+§6.6
+.
+
+[49]
+
+W. Lu, Z. Zeng, K. Zhang, H. Li, H. Zhuang, R. Wang, C. Chen, and H. Peng
+ (2026)
+
+Argus: defending against multimodal indirect prompt injection via steering instruction-following behavior
+.
+
+In 
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+,
+
+pp. 31–40
+.
+
+Cited by: 
+§7
+.
+
+[50]
+
+A. Stolfo, V. Balachandran, S. Yousefi, E. Horvitz, and B. Nushi
+ (2025)
+
+Improving instruction-following in language models through activation steering
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+§7
+.
+
+[51]
+
+E. Debenedetti, I. Shumailov, T. Fan, J. Hayes, N. Carlini, D. Fabian, C. Kern, C. Shi, A. Terzis, and F. Tramèr
+ (2026)
+
+Defeating prompt injections by design
+.
+
+In 
+2026 IEEE Conference on Secure and Trustworthy Machine Learning (SaTML)
+,
+
+pp. 587–618
+.
+
+Cited by: 
+§7
+.
+
+[52]
+
+T. Shi, J. He, Z. Wang, H. Li, L. Wu, W. Guo, and D. Song
+ (2025)
+
+Progent: securing ai agents with privilege control
+.
+
+arXiv preprint arXiv:2504.11703
+.
+
+Cited by: 
+§7
+.
+
+[53]
+
+A. Solko-Breslin, P. K. Mudrakarta, M. Christodorescu, S. Jha, and K. D. Dvijotham
+ (2026)
+
+Efficient and sound probabilistic verification for ai agents
+.
+
+arXiv preprint arXiv:2606.20510
+.
+
+Cited by: 
+§7
+.
+
+[54]
+
+M. Kim, M. Parmar, P. Wallis, L. Miculicich, K. Jung, K. D. Dvijotham, L. T. Le, and T. Pfister
+ (2026)
+
+Causalarmor: efficient indirect prompt injection guardrails via causal attribution
+.
+
+arXiv preprint arXiv:2602.07918
+.
+
+Cited by: 
+§7
+.
+
+[55]
+
+P. Massart
+ (1990)
+
+The tight constant in the dvoretzky-kiefer-wolfowitz inequality
+.
+
+The annals of Probability
+, 
+pp. 1269–1283
+.
+
+Cited by: 
+§A.1
+,
+
+§7
+.
+
+[56]
+
+T. Baluta, S. Shen, S. Shinde, K. S. Meel, and P. Saxena
+ (2019)
+
+Quantitative verification of neural networks and its security applications
+.
+
+In 
+Proceedings of the 2019 ACM SIGSAC Confere

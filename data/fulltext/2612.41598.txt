@@ -1,0 +1,4785 @@
+Predicting Annotators' Offensive Judgments Using Moral Profiles, Demographic, and In-Context Exemplars
+https://arxiv.org/abs/2612.41598
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Predicting Annotators’ Offensive Judgments Using Moral Profiles, Demographic, and In-Context Exemplars
+
+Amir Homayounirad
+
+  
+
+Tong Wang
+
+Affiliation: 
+Catholijn M. Jonker,
+
+  
+
+Luciano C. Siebert
+
+Affiliation: 
+Delft University of Technology, the Netherlands
+
+Affiliation: 
+{a.homayounirad,t.wang-12,
+
+Email: 
+c.m.jonker,l.cavalcantesiebert}@tudelft.nl
+
+Abstract
+
+Predicting offensiveness is inherently subjective: what one annotator finds offensive, another may not. Demographics have been tested as predictors of this variability with mixed success, and cross-cultural studies further link offensiveness to annotators’ moral values. We test whether annotators’ profiles help LMs predict individual offensiveness judgments, evaluating four prompt conditions (no profile, demographics, moral profile, both) at three levels of granularity (individual annotators, moral clusters, geo-cultural regions). Using the D3CODE dataset and four open-weight LMs under in-context learning (ICL), we find that a stated moral profile shifts how often the model labels a text as offensive, not which instances it gets right; demographic prompts behave identically. The predictive signal comes from each annotator’s own past labels, with similarity-retrieved exemplars beating diverse and random, and group-level pools cannot substitute for individual ones. Under ICL, subjectivity in offensiveness is accessed through observed labeling behavior rather than stated identity, motivating retrieval-augmented and pluralistically tuned approaches over identity descriptions.
+
+1 
+Introduction
+
+Figure 1: 
+For each input, as illustrated on the left, from 
+Davani et al. (2024a)
+, we model whether an annotator labels input text as offensive using no additional information, moral-value profiles, demographics, or both. Moral-value features encode scores across six dimensions.
+
+Offensiveness prediction identifies language employing profanity or vulgar expressions aimed at insulting individuals or groups
+1
+1
+
+1
+
+            
+            
+            
+          The literature uses related but non-equivalent terms such as toxicity, offensive language, abusive language, hate speech, and cyberbullying. These categories differ in scope: hate speech targets protected groups, abusive language involves personal attacks, and toxicity broadly refers to harmful or hostile communication. In this work, we study offensive language, a widely adopted category for detecting socially inappropriate or disrespectful expressions, following the dataset provided by 
+Davani et al. (2024a)
+.
+. Detecting offensive content is essential for maintaining a safe and inclusive online discourse 
+Zampieri et al. (2019)
+; 
+Davani et al. (2024b)
+. Language models (LMs), trained on large-scale text corpora, are paradoxically both potential generators of offensive content and promising candidates for its detection.
+
+Offensiveness prediction has been primarily framed as a supervised classification task that assumes a single objective ground-truth label for each text instance 
+Waseem (2016)
+; 
+Zampieri et al. (2019)
+; 
+Davidson et al. (2017)
+. However, the subjective nature of the task poses critical challenges: offensiveness is not an objective property of text but depends on who is reading or judging it 
+Davani et al. (2024b)
+. Hence, this assumption overlooks the inherent variability in how annotators perceive offensive language. Ignoring this diversity and collapsing multiple viewpoints into a single label risks encoding majority perspectives as universal while marginalizing minority voices 
+Röttger et al. (2022)
+; 
+Mostafazadeh Davani et al. (2022)
+; 
+Weerasooriya et al. (2023)
+. Recognizing and modeling these subjective perceptions is therefore essential for developing socially aware and equitable offensive prediction systems.
+
+Subjectivity has been widely studied across various NLP tasks, including emotion detection 
+Chou and Lee (2019)
+, sentiment analysis 
+Diaz et al. (2018)
+, inferring human values from text 
+Homayounirad et al. (2025)
+; 
+Dobrinoiu et al. (2025)
+; 
+Liscio et al. (2025)
+; 
+Park et al. (2024)
+, but also abusive, toxic, or offensive language prediction 
+Aroyo et al. (2019)
+; 
+Goyal et al. (2022)
+; 
+Mostafazadeh Davani et al. (2022)
+; 
+Waseem (2016)
+; 
+Waseem et al. (2017)
+; 
+Orlikowski et al. (2025)
+. All these works rest on the assumption that individuals may have different and valid interpretations of what the right label is behind the same piece of text. Accounting for such subjectivity can yield more nuanced, contextually grounded models, where disagreement among annotators carries meaningful information rather than noise 
+Plank (2022)
+.
+
+Studies on subjectivity for offensiveness prediction have sought to explain labeling variations through demographic attributes (gender, age, socioeconomic status) 
+Fleisig et al. (2023)
+; 
+Goyal et al. (2022)
+; 
+Wan et al. (2023)
+; 
+Hovy (2015)
+, with mixed results. Works by 
+Orlikowski et al. (2023)
+; 
+Orlikowski et al. (2025)
+ suggest explicitly including annotators’ demographic information does not significantly improve a model’s ability to predict their labels. In contrast, 
+Beck et al. (2024)
+ shows that sociodemographic information improves zero-shot setting across different subjective tasks, with toxicity and sentiment detection benefiting the most.
+
+Recent evidence suggests that psychological traits and moral intuitions might have a critical role in how individuals perceive offensiveness. 
+Sap et al. (2022)
+ shows that beliefs such as traditionalism and empathy influence annotation behavior. Cross-cultural NLP studies further support this perspective, showing that global variations in offensiveness ratings align with differences in moral values 
+Davani et al. (2024b)
+; 
+Davani et al. (2024a)
+. These studies use the Moral Foundations Theory (MFT), which posits that core moral values, such as care and fairness, guide individual moral judgments 
+Haidt (2013)
+; 
+Graham et al. (2013)
+, to achieve a more nuanced view of labeling. Yet it remains unexplored whether incorporating moral values as annotator-specific information can improve LMs’ ability to predict individual judgment of offensiveness.
+
+In this study, we aim to answer the research question: How does integrating annotators’ profiles affect language models’ ability to assess their perceptions of text offensiveness? We formulate the task as predicting an annotator’s judgment of text offensiveness, conditioned on their moral value profile and other information (Figure 
+1
+). We compare LMs’ predictions across prompting conditions that vary the type of information provided, including vanilla (without additional contextual information), demographic attributes, and moral values, in both zero and few-shot settings. We also test group-level proxies, such as moral clusters and geo-cultural regions, to assess whether collective profiles can approximate individual perspectives when personal data are unavailable or inaccessible. This work offers insights into how LMs can be designed to reflect diverse human judgments and to support more inclusive and context-sensitive offensiveness prediction systems.
+
+2 
+Related works
+
+Accounting for human subjectivity in NLP models requires information from individuals, which the model can convert into signals reflecting each individual’s unique perspective. This information stems from a person’s interests and agendas, and how these affect their perception of language at the lexical and semantic level 
+Basile et al. (2022)
+.
+
+Prior work on modeling subjectivity has explored several approaches to incorporate annotators’ profiles into NLP models across a broad range of tasks. Two main approaches are considered: (i) learning individual annotator embeddings jointly with model parameters and (ii) adding annotator metadata (e.g. demographics) as input features.
+The former focuses on capturing individual annotation patterns via learned embeddings. 
+Mostafazadeh Davani et al. (2022)
+ uses a multi-head model, treating predicting each annotator’s judgment as a separate subtask, and finds that a shared text encoder outperforms models trained on majority-vote labels. 
+Homayounirad et al. (2025)
+ extends this by adding contrastive loss to the classification head in both supervised and unsupervised settings, outperforming training on inferring subjectivity indirectly. In contrast, 
+Deng et al. (2023)
+ introduces an embedding vector for every annotator and for each annotation instance, and combines them with text features to predict the annotators’ labels. 
+Gordon et al. (2022)
+ takes a group-based variant, assembling a jury of annotators, and training the model to predict each individual’s judgment alongside a collective “verdict” to better capture group patterns. Across these approaches, the information used is often implicit (e.g., each annotator’s ID or past annotations) rather than explicit demographic information, analogous to user-item preference modeling in recommendation systems 
+Biyik et al. (2023)
+.
+
+The latter approach relates to considering explicit annotator information either by appending demographic tokens or by concatenating learned demographic embeddings with text representations, including attributes like age or gender. It has been shown to improve text classification performance over demographic-agnostic models 
+Hovy (2015)
+, and predict where annotators might disagree on toxic content 
+Wan et al. (2023)
+. 
+Fleisig et al. (2023)
+; 
+Jaggi et al. (2024)
+ extend this idea by combining text with annotators’ demographic and experiential profile data, yielding substantial performance improvements in predicting individuals’ ratings. Notably, they found that survey questions about one’s online experience can substitute for explicit demographic information, suggesting that personal attitudes can sometimes capture subjectivity more effectively than coarse traits. More recent work 
+Orlikowski et al. (2023)
+; 
+Orlikowski et al. (2025)
+ supplies annotators’ profiles in natural language and prompts the model to respond as the annotator, using a demographic persona. Additionally, 
+Beck et al. (2024)
+ shows that LMs are sensitive to sociodemographic prompting, which can enhance zero-shot performance, particularly benefiting tasks such as toxicity detection and sentiment classification.
+
+Accounting for individual annotator perspectives poses practical challenges: per-annotator fine-tuning via embedding learning is challenging at scale, and training on personal moral profiles raises privacy concerns. 
+Orlikowski et al. (2025)
+ shows that fine-tuning to incorporate demographic information is ineffective for capturing annotator variability, while 
+Beck et al. (2024)
+ demonstrates that sociodemographic prompting enhances zero-shot performance, with toxicity detection and sentiment classification benefiting most, suggesting ICL as a viable alternative.
+
+In our work, we examine how adding annotator information through prompting can enhance LMs’ predictions, focusing on how annotators’ moral profiles shape the model’s output on offensiveness prediction. Unlike 
+Lo et al. (2025)
+, who explored whether LMs align with different moral profiles when detecting canceling attitudes, relying on majority-vote aggregation rather than individual annotations, we focus on the predictive utility of 
+individual
+ annotators’ moral value profiles for subjective judgments, and whether this additional information contributes to predictive power beyond demographic features.
+
+3 
+Experiments
+
+In this section, we describe the dataset and sampling strategy, models, experimental setup, including a pre-experiment for prompt format and temperature selection, and evaluation metrics. Our experiment evaluates LMs’ performance in predicting offensiveness, conditioning on annotators’ demographics and moral profile information.
+
+3.1 
+Dataset
+
+We conduct our experiments on the D3CODE dataset
+2
+2
+
+2
+
+https://github.com/google-research-datasets/D3code
+ 
+Davani et al. (2024a)
+, a large-scale, cross-cultural collection of offensive language annotations. The dataset comprises 4554 English-language social media comments, spanning multiple topical categories and subcategories (e.g., politics, religion, social issues, and identity-based topics). Multiple annotators from a pool of over 4,000 evaluated participants, balanced across gender and age, from 21 countries, representing eight geo-cultural regions, assessed the offensiveness of each sentence. In addition to demographic attributes (age, gender, geographic region, country, and socioeconomic status), the dataset captures annotators’ moral values’ scores across six dimensions (
+care, equality, proportionality, authority, loyalty, and purity
+), measured using the Moral Foundations Questionnaire (MFQ-2) 
+Graham et al. (2013)
+; 
+Atari et al. (2023)
+. This personal annotator’s information enables annotator-level modeling, which we use to predict individual annotators’ perceptions of offensive content.
+
+Sampling.
+
+Because querying every annotator–text pair is prohibitively expensive, we draw a stratified sample of 500 annotators, verified, using parameter estimates from the pre-experiment, that the resulting design detects paired McNemar effects as small as OR = 1.27 at 80% power (Appendix 
+D
+). Annotators are first grouped into 
+ moral-value clusters via K-means on the six standardized MFQ-2 dimensions(
+Care, Equality, Proportionality, Authority, Loyalty, Purity
+), following 
+Davani et al. (2024a)
+ for consistency and interpretability, Appendix 
+D.2
+. Then sampled proportionally across the 
+ region 
+ moral-cluster strata with systematic demographic diversification and within-cell swaps to ensure text sub-category coverage. An additional 80 annotators are held out for the pre-experiment (§
+3.4
+). Full stratification details, clustering, and representativeness analyses appear in Appendix 
+D
+.
+
+3.2 
+Models
+
+We evaluate four open-source LMs spanning three open-weight model families and a wide parameter range (8B–70B): Llama 3.1 8B (Llama 3.1) and Llama 3.3 70B (Llama 3.3) 
+Grattafiori et al. (2024)
+, Ministral-3 8B (Ministral) 
+Liu et al. (2026)
+, and Gemma 4 26B-A4B (Gemma) 
+Team et al. (2026)
+. Two considerations guide this selection: (i) three distinct model families guard against architecture-specific artifacts; (ii) the 8B–70B range, including within-family scale pairs (Llama 8B/70B) and a cross-family same-scale pair (Llama 8B vs. Ministral 8B), enables systematic comparison of scale and architecture effects on annotator-aware prediction.
+
+3.3 
+Experimental setup
+
+We evaluate models through ICL to assess whether moral profiles provide LMs with information beyond what demographics offer, and whether few-shot examples substitute for or complement explicit moral information. Our experiments span three granularities, varying both the exemplar pool from which few-shot examples are drawn and the level at which moral profile content is supplied (individual vs. group):
+
+•
+
+E1-Individual level:
+ The model receives each annotator’s profile (demographics and/or moral values), and few-shot exemplars are drawn from the target annotator’s own past judgments. Predictions are evaluated both per annotator individually and aggregated within moral and geo-cultural regional clusters, enabling comparison of model performance across different annotator groups.
+
+•
+
+E2-Moral cluster proxy:
+ When individual annotator history is unavailable, we reuse the moral clusters 
+cluster-level exemplar pool
+ from co-cluster annotators, and substitute the individual moral profile with the cluster’s average moral profile.
+
+•
+
+E3-geo-cultural regional moral proxy:
+ The model receives few-shot exemplars from a 
+regional pool
+ (co-region annotators), and the average moral profile computed across all annotators in a geographic region, testing whether geo-cultural regional information can substitute for individual-level information.
+
+Feature Conditions.
+
+For each experiment, we vary feature inclusion across four conditions to isolate the contribution of different annotator information types:
+
+1.
+
+Baseline: No annotator info.
+ The prompt includes only the content and general instructions, with no demographic or moral context. This represents a standard content-based offensiveness prediction.
+
+2.
+
+Demo-only.
+ Annotator demographics provided. The prompt adds the annotator’s age, gender, SES, geographic region, and country (or an aggregate description at group levels), but no moral profile. This tests whether knowing the annotator’s identity helps the model capture subjectivity in offensiveness judgments.
+
+3.
+
+Moral-only.
+ Annotator’s moral profile provided. The prompt includes the annotator’s moral profile (either individual or the average moral profile for a group) without any demographic data. This condition isolates the influence of moral profile differences on offensiveness perception.
+
+4.
+
+All.
+ The prompt incorporates both the annotator’s demographic attributes and their moral profile. This represents the full information scenario, providing the model with a richer profile of the annotator or group.
+
+Task Formulation.
+
+Given a text instance 
+ and an annotator 
+ characterized by a feature set 
+ (determined by the experiment and condition), the model predicts a binary offensiveness label:
+
+The model’s task is to predict whether the text is offensive 
+from the perspective of the given annotator
+.
+3
+3
+
+3
+
+                
+                
+                
+              Prompt format and wording are kept consistent across experiments and conditions, varying only the feature inclusion.
+
+Few-shot exemplar selection.
+
+We select in-context exemplars from the experiment’s pool (E1: annotator’s own data, E2: moral cluster, E3: region) via three strategies (following 
+Cegin et al. (2025)
+): 
+random
+ (balanced sampling), 
+similar
+ (top-
+ by cosine similarity over 
+all-mpnet-base-v2
+ embeddings 
+Reimers and Gurevych (2019)
+), and 
+diverse
+ (farthest-first traversal) 
+Gonzalez (1985)
+, testing whether local relevance (
+similar
+) or broader coverage (
+diverse
+) supports annotator-level prediction. Across all experiments, the test text is excluded from its own exemplar pool. For E2/E3, the target annotator’s own labels are also withheld from the pool (deduplicated by text). We sweep 
+ over three seeds.
+
+3.4 
+Pre-experiment: Format and Temperature Selection
+
+Prior to the main experiment, we evaluated five moral-value formats (
+numeric
+, 
+ordinal
+, 
+categorical
+,
+
+top-
+, 
+natural language
+), two demographic formats (
+structured
+, 
+natural language
+), and three temperatures (
+). To ensure format selection generalizes across model scales, we tested two models at the endpoints of our capacity range, Llama 3.3 and Ministral, from different families; significance was assessed via paired annotator-block bootstrap (10,000 resamples, 95% CIs). Full results are reported in Appendix 
+A
+.
+
+For 
+moral-value format
+, we rank by macro-
+. Llama 3.3 is format-insensitive, so the choice is driven by Ministral, where 
+top-
+ significantly outperforms 
+categorical
+ and 
+natural language
+ at every temperature by producing the predicted-positive rate closest to the empirical base rate. Tied for best on Llama 3.3 and uniquely best on Ministral, 
+top-
+ is the cross-model choice. For 
+demographic format
+, no significant difference was found between formats on either model. We select 
+structured
+ based on its consistent numerical advantage on Llama 3.3. 
+Temperature
+ effects were minor, therefore we select (
+ (task-specific recommendations from 
+Mishra and Chatterjee (2024)
+; see Appendix 
+A.1
+).
+
+3.5 
+Evaluation Metrics
+
+We report accuracy, precision, recall, and macro-
+ score. For all experiments (
+E1
+–
+E3
+), the model predicts each annotator’s judgment individually. Metrics are then aggregated within moral clusters and geo-cultural regions to enable comparison across proxy methods.
+
+4 
+Results and Analysis
+
+We present results across three experiments: individual-level predictions (E1), moral-cluster proxies (E2), and geo-cultural regional proxies (E3). For each, we examine how annotator moral information influences model behavior, whether group-level proxies can substitute for individual profiles, and what drives the observed performance differences.
+
+0
+
+1
+
+3
+
+5
+
+10
+
+Strategy
+
+None
+
+Sim
+
+Rand
+
+Sim
+
+Div
+
+Rand
+
+Sim
+
+Div
+
+Rand
+
+Sim
+
+Div
+
+Rand
+
+Ministral-3 (8B)
+
+Baseline
+
+59.2 
+0.1
+
+57.8 
+0.1
+
+53.2 
+0.1
+
+61.6 
+0.1
+
+59.2 
+0.0
+
+53.9 
+0.1
+
+63.3 
+0.1
+
+61.0 
+0.1
+
+60.8 
+1.1
+
+64.1 
+0.0
+
+61.4 
+0.1
+
+59.4 
+2.9
+
+Demo-only
+
+58.7 
+0.0
+↓
+
+60.9 
+0.1
+↑
+
+51.6 
+0.1
+↓
+
+63.3 
+0.0
+↑
+
+60.9 
+0.0
+↑
+
+56.9 
+0.2
+↑
+
+63.6 
+0.0
+
+61.0 
+0.1
+
+61.3 
+1.1
+↑
+
+64.3 
+0.1
+
+61.2 
+0.0
+
+59.4 
+2.5
+
+Moral-only
+
+60.0 
+0.1
+↑
+
+60.2 
+0.1
+↑
+
+53.3 
+0.1
+
+63.4 
+0.0
+↑
+
+61.4 
+0.1
+↑
+
+56.6 
+0.2
+↑
+
+64.3 
+0.0
+↑
+
+62.1 
+0.1
+↑
+
+61.8 
+1.0
+↑
+
+64.3 
+0.1
+
+61.0 
+0.1
+
+59.3 
+2.9
+
+All
+
+59.9 
+0.1
+↑
+
+61.1 
+0.0
+↑
+
+52.8 
+0.1
+
+63.3 
+0.0
+↑
+
+60.9 
+0.1
+↑
+
+56.3 
+0.2
+↑
+
+63.3 
+0.1
+
+60.4 
+0.0
+↓
+
+60.8 
+1.2
+
+63.3 
+0.1
+↓
+
+59.7 
+0.1
+↓
+
+57.9 
+2.9
+↓
+
+Invalid (%)
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+Llama 3.1 (8B)
+
+Baseline
+
+56.8 
+0.1
+
+60.9 
+0.4
+
+61.3 
+0.2
+
+66.3 
+0.3
+
+63.6 
+0.2
+
+62.2 
+0.5
+
+67.7 
+0.4
+
+65.6 
+0.3
+
+63.3 
+0.9
+
+66.9 
+0.2
+
+63.3 
+0.6
+
+60.3 
+3.2
+
+Demo-only
+
+44.2 
+0.0
+
+51.5 
+0.1
+
+57.4 
+0.2
+↓
+
+59.6 
+0.2
+
+56.4 
+0.6
+
+59.7 
+1.5
+↓
+
+64.2 
+0.6
+↓
+
+62.1 
+0.2
+↓
+
+53.4 
+2.5
+↓
+
+68.2 
+0.2
+↑
+
+65.5 
+0.3
+↑
+
+62.7 
+1.5
+↑
+
+Moral-only
+
+46.9 
+0.3
+
+57.3 
+0.2
+
+59.2 
+0.5
+↓
+
+62.4 
+1.0
+
+57.5 
+0.3
+
+59.9 
+0.4
+↓
+
+65.3 
+0.5
+
+62.7 
+0.6
+↓
+
+54.0 
+1.2
+
+67.6 
+0.2
+↑
+
+65.0 
+0.7
+↑
+
+61.9 
+2.2
+↑
+
+All
+
+43.5 
+0.6
+
+50.9 
+1.7
+
+53.5 
+0.8
+↓
+
+55.7 
+0.4
+
+52.5 
+0.6
+
+55.6 
+1.1
+↓
+
+61.6 
+0.7
+↓
+
+57.5 
+0.3
+↓
+
+48.3 
+1.5
+
+67.7 
+0.2
+↑
+
+65.1 
+0.9
+↑
+
+61.9 
+1.4
+↑
+
+Invalid (%)
+
+16.2
+
+23.3
+
+35.0
+
+16.2
+
+16.2
+
+21.9
+
+12.1
+
+12.3
+
+10.7
+
+2.9
+
+2.2
+
+3.7
+
+Llama 3.3 (70B)
+
+Baseline
+
+61.8 
+0.0
+
+65.1 
+0.0
+
+60.3 
+0.3
+
+67.3 
+0.1
+
+65.7 
+0.1
+
+63.6 
+0.5
+
+68.0 
+0.0
+
+67.1 
+0.0
+
+63.5 
+0.5
+
+68.6 
+0.0
+
+68.1 
+0.0
+
+66.0 
+0.5
+
+Demo-only
+
+61.9 
+0.1
+↑
+
+64.4 
+0.0
+↓
+
+62.4 
+0.2
+↑
+
+66.9 
+0.0
+↓
+
+64.9 
+0.0
+↓
+
+63.4 
+0.4
+↓
+
+67.5 
+0.1
+↓
+
+66.7 
+0.0
+↓
+
+62.4 
+0.6
+↓
+
+68.2 
+0.1
+↓
+
+68.2 
+0.1
+↑
+
+65.6 
+0.9
+
+Moral-only
+
+60.9 
+0.1
+↓
+
+64.9 
+0.1
+
+60.0 
+0.1
+
+67.1 
+0.1
+
+65.1 
+0.1
+
+63.4 
+0.4
+
+67.2 
+0.1
+
+66.3 
+0.1
+
+63.3 
+0.2
+
+67.6 
+0.1
+
+67.5 
+0.0
+
+65.2 
+0.6
+
+All
+
+62.2 
+0.1
+↑
+
+64.9 
+0.1
+
+61.9 
+0.3
+↑
+
+66.9 
+0.0
+↓
+
+64.8 
+0.1
+
+63.5 
+0.2
+↓
+
+67.2 
+0.0
+
+66.2 
+0.0
+
+62.5 
+0.4
+
+67.5 
+0.0
+
+67.4 
+0.1
+
+65.2 
+0.7
+
+Invalid (%)
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+Gemma 4 26B-A4B
+
+Baseline
+
+59.5 
+0.1
+
+63.5 
+0.2
+
+61.6 
+0.2
+
+67.2 
+0.1
+
+65.1 
+0.0
+
+62.4 
+0.2
+
+68.1 
+0.1
+
+66.9 
+0.0
+
+62.1 
+0.7
+
+69.5 
+0.1
+
+68.6 
+0.1
+
+65.2 
+0.7
+
+Demo-only
+
+58.8 
+0.1
+
+63.5 
+0.1
+
+62.1 
+0.3
+↑
+
+67.4 
+0.1
+
+65.2 
+0.2
+
+62.3 
+0.3
+
+68.5 
+0.1
+
+67.3 
+0.0
+
+61.8 
+0.4
+
+69.7 
+0.0
+
+69.0 
+0.1
+
+65.5 
+0.3
+
+Moral-only
+
+60.2 
+0.1
+
+63.4 
+0.1
+
+61.7 
+0.3
+
+67.3 
+0.1
+
+65.4 
+0.1
+
+62.4 
+0.2
+
+68.0 
+0.1
+
+66.9 
+0.1
+
+62.0 
+0.5
+
+69.3 
+0.0
+
+68.8 
+0.1
+
+65.3 
+0.3
+
+All
+
+59.2 
+0.1
+
+63.1 
+0.1
+↓
+
+61.7 
+0.3
+↑
+
+67.2 
+0.2
+↑
+
+64.9 
+0.2
+
+62.3 
+0.3
+
+68.2 
+0.1
+
+66.8 
+0.1
+
+61.5 
+0.3
+
+69.5 
+0.0
+
+68.7 
+0.2
+
+65.2 
+0.4
+
+Invalid (%)
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+Table 1: 
+macro-
+ (%, mean 
+ std over 3 seeds) as a function of shot count, exemplar strategy, feature condition, and model. Cells in 
+bold
+ with 
+/
+ are FDR-significant vs. that cell’s Baseline in accuracy (paired McNemar, BH-FDR 
+, with the family being all non-baseline (condition 
+ shot 
+ 
+ 
+ strategy 
+ seed) comparisons in E1; arrow direction comes from the seed-mean 
+macro-
+). 
+Underline
+ marks the best cell per (model, condition) row. Full 
+macro-
+, 95% bootstrap CIs, and 
+-values are provided per model in Appendix 
+F
+. The 
+Invalid (%)
+ row reports the share of model responses (averaged over the four feature conditions and three seeds) that the model fails to predict.
+
+4.1 
+E1-Individual level
+
+Table 
+1
+ presents Macro-
+ for four prompting conditions: Baseline, Demo-only, Moral-only, and All (demographics+moral), each in zero- and few-shot settings.
+
+Differences between models’ behavior.
+
+Gemma is strongest, peaking at macro-
+ 
+ at 
+ with similar exemplars, followed by Llama 3.3 (
+), Llama 3.1 (
+), and Ministral (
+). Scaling Llama from 8B to 70B raises the zero-shot Baseline from 
+ to 
+ and eliminates the refusal behavior entirely, while the few-shot ceiling moves only marginally (
+  percentage points(pp)). Llama 3.1 fails to predict on 
+–
+ of zero- and low-shot prompts and stabilizes only at 
+ (
+); invalid responses are paraphrases of “I cannot predict whether the annotator will label …“. Ministral, Gemma, and Llama 3.3 never refuse, suggesting that the 8B Llama is uniquely sensitive to sparse or low-relevance context and abstains rather than guesses.
+
+Few-shot exemplars carry the predictive signal.
+
+Across models tested, macro-
+ increases monotonically with shot count, and 
+similar
+-retrieval dominates 
+diverse
+ and 
+random
+ at every 
+: 
+diverse
+ sits 
+–
+ pp below 
+similar
+ in every cell except one (Llama 3.3 Demo-only at 
+), and 
+random
+ is consistently lowest with far higher seed variance.
+
+Few-shot exemplars also 
+narrow
+ the gap between feature conditions on every model. The maximum pairwise macro-
+ spread among Demo-only, Moral-only, and All drops from zero-shot to 
+ sim on every model: Ministral 
+ pp, Llama 3.3 
+ pp, Gemma 
+ pp, and Llama 3.1 
+ pp. The narrowing is largest on Llama 3.1 because feature-induced refusals at zero- and low-shot prompts (
+–
+) inflate its starting spread, but the pattern holds on the other models too: as exemplars are added, the choice of which annotator information to feed the prompt matters less.
+
+Moral profiles make models predict text as 
+offensive
+ less often.
+
+Table 
+2
+ compares Moral-only with Baseline for three models never refuse. Adding the profile lowers the share of offensive predictions in 12 of 15 cells. In 11 of 15 cells, recall drops, meaning the models miss more cases that annotators labeled offensive. In 7 cells, this is accompanied by higher precision, meaning that although the models flag fewer texts as offensive overall, a larger share of offensive predictions matched the annotators’ labels. The effect varies across models. Macro-
+ improves when the profile moves the model’s share of offensive predictions closer to the annotators’ share, and drops when it moves it further away. Ministral, which predicts offensive too often (
+–
+), improves at zero through five shots, while the ten-shot gain is small and not significant. Llama 3.3 declines by less than one point at zero, five, and ten shots, while Gemma gains 
+ pp at zero-shot, raising its offensive predictions from 
+ toward the annotators’ rate.
+
+Model
+
+Setup
+
+Yes
+
+Yes
+
+Acc
+
+P
+
+R
+
+F1
+
+Ministral-3 (8B)
+
+zero
+
+52.2
+
+1, sim
+
+60.2
+
+3, sim
+
+57.2
+
+5, sim
+
+54.6
+
+10, sim
+
+53.6
+
+Llama 3.3 (70B)
+
+zero
+
+39.7
+
+1, sim
+
+29.7
+
+3, sim
+
+29.9
+
+5, sim
+
+30.1
+
+10, sim
+
+31.1
+
+Gemma 4 26B-A4B
+
+zero
+
+21.4
+
+1, sim
+
+25.6
+
+3, sim
+
+29.9
+
+5, sim
+
+32.1
+
+10, sim
+
+33.8
+
+Table 2: 
+Moral-only minus Baseline on accuracy, precision, recall, and macro-
+ (percentage points, 3-seed means) at the similar-retrieval setups. Yes
+ is Baseline’s share of offensive predictions (%), and the human rate on the same rows is 31%. 
+Yes is the change in that share. Bold 
+F1 with 
+↑
+↓
+ marks FDR-significant cells whose accuracy differs significantly from Baseline (paired McNemar, BH-FDR 
+, worst across seeds)
+
+4.1.1 
+Aggregation by text category
+
+We next ask whether the few-shot lift differs by what the text is about: moral-laden sentiment versus social-group content. Because the cross-condition gap has already collapsed by 
+ (§
+4
+), the predictive signal at this
+level lives in the exemplars. We therefore read each per-subcategory row as a few-shot 
+lift
+: how well a model converts in-context examples into offensiveness prediction on that content type. Figure 
+2
+ reports per-subcategory zero-shot and few-shot Base macro-
+ (the lift is the vertical solid line), split into moral sentiment (top panel) and social groups (bottom panel). The Moral-only condition and the three high-level categories (Moral, Social-group, Random), with per-cell standard deviations, are tabulated in Appendix 
+F
+ (Table 
+10
+).
+
+Figure 2: 
+Per-subcategory zero-shot and few-shot Base macro-
+ across models. Values are mean macro-
+ (%, 3 seeds) under the 
+similar
+ retrieval strategy with 
+.
+
+Exemplar lift varies by content type.
+
+Category rankings are model-specific: Ministral peaks on 
+moral
+, and Gemma and Llama 3.3 on 
+social-group
+ (Appendix Table 
+10
+). The moral-sentiment sub-category pattern that held on Ministral, and Gemma, 
+care
+, 
+fairness
+, and 
+authority
+ highest, 
+loyalty
+ lowest, breaks on Llama 3.3: 
+authority
+ (
+) and 
+loyalty
+ (
+) show negative lifts, and 
+care
+ barely moves.
+
+Social-group sub-categories, by contrast, lift uniformly on Llama 3.3 (
+transgender
+ 
+, 
+jewish
+ 
+, 
+LGB
+ 
+, 
+christian
+ 
+, 
+muslim
+ 
+), aligning it with Gemma on the social-group axis but disagreeing with Ministral (where 
+transgender
+ and 
+christian
+ are among the largest lifts).
+
+4.1.2 
+Aggregation into group level
+
+We aggregate per-annotator E1 predictions into two group views, moral clusters defined in §
+3.1
+, and geo-cultural regions, to ask two questions: (i)  Does the few-shot lift land evenly across annotator groups, and (ii)  Do models agree on which groups are systematically harder to predict from? Equally important, this gives a 
+per-group individual-pool baseline
+ that §
+4.2
+ uses to quantify the cost of substituting group averages for individual exemplars (the 
+Proxy
+ triangles in Figure 
+3
+). Per-group macro-
+ is plotted in Figure 
+3
+; full tables, standard deviations, and significance markers appear in Appendix 
+F
+ (Tables 
+8
+ and 
+9
+).
+
+Figure 3: 
+Per-group macro-
+ across models for the groupings discussed in §
+4.1.2
+ and §
+4.2
+. All values are mean macro-
+ (%, 3 seeds) under the 
+similar
+ retrieval strategy with 
+.
+
+Few-shot lift is unevenly distributed across groups.
+
+Mean per-group few-shot lift is 
+–
+ pp for Ministral and Llama 3.3 and 
+ pp Gemma, across both groupings. Per-group lifts disagree most on Latin America, the Arab world, and Sub-Saharan Africa, where the low-lift pair gains 
+ to 
+ pp, and the high-lift pair gains 
+ to 
+ pp.
+
+Cross-model agreement on per-group difficulty emerges with exemplars.
+
+On absolute few-shot macro-
+, the three models broadly converge on which groups are hardest and easiest: 
+Oceania
+ is the best region and the 
+Arab world
+ the worst on all four, and moral clusters 
+C4
+ and 
+C5
+ form a robust top pair. The corresponding zero-shot rankings show no such cross-model agreement, e.g., Oceania is among the lowest-scoring regions for Ministral and Llama 3.3 in zero-shot, but the top region for all three under few-shot.
+
+4.2 
+E2,E3- Moral cluster and geo-cultural regional proxies
+
+We evaluate whether group averages can substitute for individual moral profiles when the latter are unavailable: (i) 
+moral-cluster proxies
+ (cluster centroid profiles) and (ii) 
+geo-cultural regional proxies
+ (regional mean profiles). We compare each proxy to its row’s baseline and to the 
+moral-only
+ condition using the same paired tests. Results are shown in the last column for E2 in Table 
+8
+, and for E3 in Table 
+9
+.
+
+Group-level pools do not substitute for individual exemplars.
+
+At 
+, both proxies cost roughly 
+–
+ pp of macro-
+ versus the individual-pool few-shot baseline across all three models (gap labels in Figure 
+3
+): moral-cluster proxies drop per-group few-shot F1 to 
+–
+% (top panel), and regional proxies to 
+–
+% (bottom panel). The cost is symmetric between E2 and E3: the human-side regional coherence reported by 
+Davani et al. (2024a)
+ does not translate into a usable regional shortcut at the model side, and neither grouping recovers individual-pool performance.
+
+5 
+Ablation Study
+
+We run ablation on Gemma without a profile, using E1’s best setup (
+, 
+similar
+ retrieval). Holding ten retrieved texts fixed, we compare annotators’ own labels, other raters’ labels for those texts, reversed labels, and no labels. Relative to zero-shot, macro-
+ changes by 
+, 
+, 
+, and 
+ points, respectively. Texts alone add 
+ (95% CI [
+, 
+], q=
+). Other raters’ labels yield 
+ versus texts-only ([
+, 
+], q=
+). Own labels add 
+ over other raters’ labels ([
+, 
+], q<
+). Per-annotator offensive-rate tracking (Pearson r between each annotator’s predicted and true offensive rate) is r=
+ zero-shot, 
+ texts-only, 
+ other raters’ labels, 
+ own labels (
+ over other raters, q<
+), and 
+ reversed. The model therefore uses the labels, with the gain depending on whose labels are supplied.
+
+6 
+Discussion
+
+We set out to ask whether annotators’ profiles improve LMs’ ability to predict individual offensiveness judgments. We acknowledge the central distinction between evidence that moral values and demographic attributes shape human judgments and the claim that supplying moral profiles and demographics helps LMs predict those judgments. And this study focuses on the latter. Across experiments, the answer is consistent: explicit annotator information, moral, demographic, or both, adds no separable predictive signal beyond a generic calibration prior, and exemplar 
+pool
+ dominates exemplar 
+content
+.
+
+Annotators’ profiles act as priors.
+
+Moral foundations theory describes intuitive, content-triggered responses 
+Haidt (2013)
+: humans do not consult a 
+care
+ value before reacting to an offensive comment; the content itself triggers the moral response. The LMs we test do not: A stated moral profile shifts how often the model labels a text as offensive, not which instances it gets right, and demographic prompts behave identically. This reframes 
+Beck et al. (2024)
+’s sociodemographic effects as base-rate calibration, aligns with 
+Orlikowski et al. (2025)
+, and does not mirror the moral-values/offensiveness alignment 
+Davani et al. (2024b)
+ report for human annotators.
+
+Subjectivity in offensiveness is encoded in behavior rather than in identity.
+
+A handful of an annotator’s past labels outperforms any prompted description of who they are. Combining the two does not help. This echoes a recurring pattern in subjectivity modeling: 
+Mostafazadeh Davani et al. (2022)
+’s per-annotator embeddings beat majority-vote training, 
+Deng et al. (2023)
+ extend the idea with paired annotator/instance embeddings, 
+Homayounirad et al. (2025)
+ use contrastive loss over annotator histories, and 
+Fleisig et al. (2023)
+ find experiential items substitute for demographic descriptors, all signals derived from observed labeling behavior.
+
+Annotators’ behavior.
+
+Individual comments illustrate how agreement varies across texts. The "home-protection/martial-arts" comment was marked offensive by 2/24 annotators, the comment ending “I just wasted 15 seconds of my life reading your garbage” by 39/72, and “So another gobbet of bile as a substitute for any kind of argument - well done” by 9/20. These illustrate varying agreement, but labels alone cannot distinguish interpretation from willingness to classify language as offensive. Own-history gains suggest past decisions carry predictive information, possibly revealing how individuals apply offensiveness standards. Moral/demographic profiles leave this application unspecified. Weaker results from tested region/moral-cluster proxies suggest group membership cannot adequately recover it. This does not imply that moral values or demographics are unrelated to judgments.
+
+Implications.
+
+(i) A few labels per annotator beat any zero-shot profile, motivating retrieval-augmented setups that index prior judgments and surface semantically similar ones at inference, extending 
+Tang et al. (2026)
+ along an annotator axis. (ii) When individual data are unavailable, group descriptors are calibration knobs, not behavior substitutes; the gap should be reported, not absorbed into aggregate metrics. (iii) The calibration-only effect persists across model families and feature conditions, pointing to two training-time levers: supervised tuning on MFQ-2-grounded reasoning chains 
+Wei et al. (2022)
+, and annotator-conditioned preference tuning that lets individual moral perspectives shape the reward directly, instantiating the 
+steerable
+ notion of pluralistic alignment 
+Bai et al. (2022)
+; 
+Sorensen et al. (2024)
+.
+
+7 
+Conclusion
+
+We asked whether annotator moral profiles help LMs predict individual offensiveness judgments. Across four models on English-language D3CODE, annotator histories yield larger gains than the selected demographic and moral-profile prompts. This finding does not rule out benefits from these profiles on other datasets, languages, or ICL configurations. The predictive signal comes from each annotator’s own past labels, with similarity-retrieved exemplars beating diverse and random, and group-level pools cannot substitute for individual ones. Under ICL, subjectivity in offensiveness is accessed through observed labeling behavior, motivating retrieval-augmented and pluralistically tuned approaches over identity descriptions.
+
+Limitations
+
+Model scope.
+
+Our evaluation covers four open-weight instruction-tuned LMs across three families and an 8B–70B range (Llama 3.1, Llama 3.3, Ministral, Gemma). We do not evaluate proprietary models (e.g., GPT-4, Claude) or explicit reasoning models (e.g., DeepSeek-R1, OpenAI o-series, thinking-mode variants), where additional inference-time reasoning might help integrate annotator moral profiles with text content in ways that single-pass decoding cannot; these remain suggestions for future research.
+
+Moral value encoding.
+
+We encode annotator moral profiles as the top-
+ MFQ-2 dimensions in natural-language prompts (format selected via pre-experiment); 
+ partitions the six dimensions into upper and lower halves and yields the largest set of distinct profiles (
+ vs. 6 or 15 at other 
+), maximizing cross-annotator discriminability. Alternative encodings (value-laden examples, reasoning chains, or fine-tuning moral embeddings than in-context conditioning) may convey moral information differently and remain suggestions for future studies.
+
+Human-in-the-loop analysis.
+
+Our study is model-centric. Interactive setups where humans engage with models during prediction could be further explored in future work to assess whether incorporating real-time human feedback brings model outputs closer to human judgment.
+
+Dataset and language.
+
+All experiments use the D3CODE dataset, comprising English-language social media comments. While annotators span 21 countries and eight geo-cultural regions, the content itself reflects English-language discourse patterns, limiting generalizability to other languages and cultural contexts. Moreover, Half annotators received a definition; half used their own notion of offensiveness, without further guidelines. Subjectivity remains: personal histories improve macro-F1, and label prevalence varies across groups. Quick paid crowdwork, attention-check-only quality control, and post-annotation MFQ-2 may indeed affect identity effects and remain as a suggestion for future studies.
+
+Binary classification.
+
+D3CODE provides both five-point ratings and binary labels; we use the released mapping of 0–1 to non-offensive and 2–4 to offensive. Our task retains individual annotator disagreement but loses severity differences within each class. We frame offensiveness as a binary judgment, compressing what is inherently a graded, context-dependent phenomenon. This simplification may obscure more nuanced patterns in how moral values influence perceived severity.
+
+Ethical Considerations
+
+Psychographic and demographic profiling.
+
+Conditioning models on annotators’ top-
+ MFQ-2 profiles or demographics is a form of psychographic/demographic profiling. The same signal that improves individualized prediction could enable morally-targeted persuasion, audience-specific filtering, or moderation that imposes disparate burdens across groups. We report this as a measurement study and discourage deployment in user-facing systems without consent and a legitimate purpose.
+
+Dual use.
+
+A model that predicts who finds content offensive can be inverted to generate content optimized to offend or to evade moderation for specific audiences. We release no fine-tuned classifiers; all results use prompting of publicly available open-weight models.
+
+Annotator data.
+
+We use D3CODE under its original terms, draw only on the released annotator-level MFQ-2 responses, do not attempt re-identification, and report results only in aggregate.
+
+Acknowledgments
+
+This project is part of the AiBLE lab, which receives support from the TU Delft AI Labs program.
+
+References
+
+Aroyo et al. (2019)
+
+Lora Aroyo, Lucas Dixon, Nithum Thain, Olivia Redfield, and Rachel Rosen. 2019.
+
+Crowdsourcing subjective tasks: The case study of understanding toxicity in online discussions
+.
+
+In 
+Companion Proceedings of The 2019 World Wide Web Conference
+, WWW ’19, page 1100–1105, New York, NY, USA. Association for Computing Machinery.
+
+Atari et al. (2023)
+
+Mohammad Atari, Jonathan Haidt, Jesse Graham, Sena Koleva, Sean T Stevens, and Morteza Dehghani. 2023.
+
+Morality beyond the weird: How the nomological network of morality varies across cultures.
+
+Journal of personality and social psychology
+, 125(5):1157.
+
+Bai et al. (2022)
+
+Yuntao Bai, Saurav Kadavath, Sandipan Kundu, Amanda Askell, Jackson Kernion, Andy Jones, Anna Chen, Anna Goldie, Azalia Mirhoseini, Cameron McKinnon, Carol Chen, Catherine Olsson, Christopher Olah, Danny Hernandez, Dawn Drain, Deep Ganguli, Dustin Li, Eli Tran-Johnson, Ethan Perez, and 32 others. 2022.
+
+Constitutional AI: harmlessness from AI feedback
+.
+
+CoRR
+, abs/2212.08073.
+
+Basile et al. (2022)
+
+Valerio Basile, Tommaso Caselli, Alexandra Balahur, and Lun-Wei Ku. 2022.
+
+Editorial: Bias, subjectivity and perspectives in natural language processing
+.
+
+Frontiers Artif. Intell.
+, 5:926435.
+
+Beck et al. (2024)
+
+Tilman Beck, Hendrik Schuff, Anne Lauscher, and Iryna Gurevych. 2024.
+
+Sensitivity, performance, robustness: Deconstructing the effect of sociodemographic prompting
+.
+
+In 
+Proceedings of the 18th Conference of the European Chapter of the Association for Computational Linguistics (Volume 1: Long Papers)
+, pages 2589–2615, St. Julian’s, Malta. Association for Computational Linguistics.
+
+Biyik et al. (2023)
+
+Erdem Biyik, Fan Yao, Yinlam Chow, Alex Haig, Chih-Wei Hsu, Mohammad Ghavamzadeh, and Craig Boutilier. 2023.
+
+Preference elicitation with soft attributes in interactive recommendation
+.
+
+CoRR
+, abs/2311.02085.
+
+Cegin et al. (2025)
+
+Jan Cegin, Branislav Pecher, Jakub Simko, Ivan Srba, Maria Bielikova, and Peter Brusilovsky. 2025.
+
+Use random selection for now: Investigation of few-shot selection strategies in LLM-based text augmentation
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2025
+, pages 5533–5550, Suzhou, China. Association for Computational Linguistics.
+
+Chou and Lee (2019)
+
+Huang-Cheng Chou and Chi-Chun Lee. 2019.
+
+Every rating matters: Joint learning of subjective labels and individual annotators for speech emotion classification
+.
+
+In 
+ICASSP 2019 - 2019 IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)
+, pages 5886–5890.
+
+Davani et al. (2024a)
+
+Aida Davani, Mark Díaz, Dylan Baker, and Vinodkumar Prabhakaran. 2024a.
+
+D3CODE: Disentangling disagreements in data across cultures on offensiveness detection and evaluation
+.
+
+In 
+Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing
+, pages 18511–18526, Miami, Florida, USA. Association for Computational Linguistics.
+
+Davani et al. (2024b)
+
+Aida Davani, Mark Díaz, Dylan Baker, and Vinodkumar Prabhakaran. 2024b.
+
+Disentangling perceptions of offensiveness: Cultural and moral correlates
+.
+
+In 
+Proceedings of the 2024 ACM Conference on Fairness, Accountability, and Transparency
+, FAccT ’24, page 2007–2021, New York, NY, USA. Association for Computing Machinery.
+
+Davidson et al. (2017)
+
+Thomas Davidson, Dana Warmsley, Michael W. Macy, and Ingmar Weber. 2017.
+
+Automated hate speech detection and the problem of offensive language
+.
+
+In 
+Proceedings of the Eleventh International Conference on Web and Social Media, ICWSM 2017, Montréal, Québec, Canada, May 15-18, 2017
+, pages 512–515. AAAI Press.
+
+Deng et al. (2023)
+
+Naihao Deng, Xinliang Frederick Zhang, Siyang Liu, Winston Wu, Lu Wang, and Rada Mihalcea. 2023.
+
+You are what you annotate: Towards better models through annotator representations
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2023
+, pages 12475–12498, Singapore. Association for Computational Linguistics.
+
+Diaz et al. (2018)
+
+Mark Diaz, Isaac Johnson, Amanda Lazar, Anne Marie Piper, and Darren Gergle. 2018.
+
+Addressing age-related bias in sentiment analysis
+.
+
+In 
+Proceedings of the 2018 CHI Conference on Human Factors in Computing Systems
+, CHI ’18, page 1–14, New York, NY, USA. Association for Computing Machinery.
+
+Dobrinoiu et al. (2025)
+
+Adina Nicola Dobrinoiu, Ana Cristiana Marcu, Amir Homayounirad, Luciano Cavalcante Siebert, and Enrico Liscio. 2025.
+
+Taking a seat: Predicting value interpretations from sentiment, emotion, argument, and topic annotations
+.
+
+Preprint
+, arXiv:2510.01976.
+
+Fleisig et al. (2023)
+
+Eve Fleisig, Rediet Abebe, and Dan Klein. 2023.
+
+When the majority is wrong: Modeling annotator disagreement for subjective tasks
+.
+
+In 
+Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing
+, pages 6715–6726, Singapore. Association for Computational Linguistics.
+
+Gonzalez (1985)
+
+Teofilo F. Gonzalez. 1985.
+
+Clustering to minimize the maximum intercluster distance
+.
+
+Theoretical Computer Science
+, 38:293–306.
+
+Gordon et al. (2022)
+
+Mitchell L. Gordon, Michelle S. Lam, Joon Sung Park, Kayur Patel, Jeff Hancock, Tatsunori Hashimoto, and Michael S. Bernstein. 2022.
+
+Jury learning: Integrating dissenting voices into machine learning models
+.
+
+In 
+Proceedings of the 2022 CHI Conference on Human Factors in Computing Systems
+, CHI ’22, New York, NY, USA. Association for Computing Machinery.
+
+Goyal et al. (2022)
+
+Nitesh Goyal, Ian D. Kivlichan, Rachel Rosen, and Lucy Vasserman. 2022.
+
+Is your toxicity my toxicity? exploring the impact of rater identity on toxicity annotation
+.
+
+Proc. ACM Hum.-Comput. Interact.
+, 6(CSCW2).
+
+Graham et al. (2013)
+
+Jesse Graham, Jonathan Haidt, Sena Koleva, Matt Motyl, Ravi Iyer, Sean P. Wojcik, and Peter H. Ditto. 2013.
+
+Chapter two - moral foundations theory: The pragmatic validity of moral pluralism
+.
+
+volume 47 of 
+Advances in Experimental Social Psychology
+, pages 55–130. Academic Press.
+
+Grattafiori et al. (2024)
+
+Aaron Grattafiori, Abhimanyu Dubey, Abhinav Jauhri, Abhinav Pandey, Abhishek Kadian, Ahmad Al-Dahle, Aiesha Letman, Akhil Mathur, Alan Schelten, Alex Vaughan, Amy Yang, Angela Fan, Anirudh Goyal, Anthony Hartshorn, Aobo Yang, Archi Mitra, Archie Sravankumar, Artem Korenev, Arthur Hinsvark, and 542 others. 2024.
+
+The llama 3 herd of models
+.
+
+Preprint
+, arXiv:2407.21783.
+
+Haidt (2013)
+
+J. Haidt. 2013.
+
+The Righteous Mind: Why Good People Are Divided by Politics and Religion
+.
+
+Knopf Doubleday Publishing Group.
+
+Homayounirad et al. (2025)
+
+Amir Homayounirad, Enrico Liscio, Tong Wang, Catholijn M Jonker, and Luciano Cavalcante Siebert. 2025.
+
+Will annotators disagree? identifying subjectivity in value-laden arguments
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2025
+, pages 15237–15252, Suzhou, China. Association for Computational Linguistics.
+
+Hovy (2015)
+
+Dirk Hovy. 2015.
+
+Demographic factors improve classification performance
+.
+
+In 
+Proceedings of the 53rd Annual Meeting of the Association for Computational Linguistics and the 7th International Joint Conference on Natural Language Processing (Volume 1: Long Papers)
+, pages 752–762, Beijing, China. Association for Computational Linguistics.
+
+Jaggi et al. (2024)
+
+Harbani Jaggi, Kashyap Coimbatore Murali, Eve Fleisig, and Erdem Biyik. 2024.
+
+Accurate and data-efficient toxicity prediction when annotators disagree
+.
+
+In 
+Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing
+, pages 21910–21917, Miami, Florida, USA. Association for Computational Linguistics.
+
+Liscio et al. (2025)
+
+Enrico Liscio, Luciano C. Siebert, Catholijn M. Jonker, and Pradeep K. Murukannaiah. 2025.
+
+Value preferences estimation and disambiguation in hybrid participatory systems
+.
+
+J. Artif. Int. Res.
+, 82.
+
+Liu et al. (2026)
+
+Alexander H. Liu, Kartik Khandelwal, Sandeep Subramanian, Victor Jouault, Abhinav Rastogi, Adrien Sadé, Alan Jeffares, Albert Jiang, Alexandre Cahill, Alexandre Gavaudan, Alexandre Sablayrolles, Amélie Héliou, Amos You, Andy Ehrenberg, Andy Lo, Anton Eliseev, Antonia Calvi, Avinash Sooriyarachchi, Baptiste Bout, and 101 others. 2026.
+
+Ministral 3
+.
+
+Preprint
+, arXiv:2601.08584.
+
+Lo et al. (2025)
+
+Soda Marem Lo, Oscar Araque, Rajesh Sharma, and Marco Antonio Stranisci. 2025.
+
+That is unacceptable: the moral foundations of canceling
+.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+, pages 6625–6639, Vienna, Austria. Association for Computational Linguistics.
+
+Mishra and Chatterjee (2024)
+
+Shyamal Mishra and Preetha Chatterjee. 2024.
+
+Exploring chatgpt for toxicity detection in github
+.
+
+In 
+Proceedings of the 2024 ACM/IEEE 44th International Conference on Software Engineering: New Ideas and Emerging Results
+, ICSE-NIER’24, page 6–10, New York, NY, USA. Association for Computing Machinery.
+
+Mostafazadeh Davani et al. (2022)
+
+Aida Mostafazadeh Davani, Mark Díaz, and Vinodkumar Prabhakaran. 2022.
+
+Dealing with disagreements: Looking beyond the majority vote in subjective annotations
+.
+
+Transactions of the Association for Computational Linguistics
+, 10:92–110.
+
+Orlikowski et al. (2025)
+
+Matthias Orlikowski, Jiaxin Pei, Paul Röttger, Philipp Cimiano, David Jurgens, and Dirk Hovy. 2025.
+
+Beyond demographics: Fine-tuning large language models to predict individuals’ subjective text perceptions
+.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+, pages 2092–2111, Vienna, Austria. Association for Computational Linguistics.
+
+Orlikowski et al. (2023)
+
+Matthias Orlikowski, Paul Röttger, Philipp Cimiano, and Dirk Hovy. 2023.
+
+The ecological fallacy in annotation: Modeling human label variation goes beyond sociodemographics
+.
+
+In 
+Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 2: Short Papers)
+, pages 1017–1029, Toronto, Canada. Association for Computational Linguistics.
+
+Park et al. (2024)
+
+Jeongwoo Park, Enrico Liscio, and Pradeep K. Murukannaiah. 2024.
+
+Morality is non-binary: Building a pluralist moral sentence embedding space using contrastive learning
+.
+
+In 
+Findings of the Association for Computational Linguistics: EACL 2024
+, pages 654–673, St. Julian’s, Malta. Association for Computational Linguistics.
+
+Plank (2022)
+
+Barbara Plank. 2022.
+
+The “problem” of human label variation: On ground truth in data, modeling and evaluation
+.
+
+In 
+Proceedings of the 2022 Conference on Empirical Methods in Natural Language Processing
+, pages 10671–10682, Abu Dhabi, United Arab Emirates. Association for Computational Linguistics.
+
+Reimers and Gurevych (2019)
+
+Nils Reimers and Iryna Gurevych. 2019.
+
+Sentence-BERT: Sentence embeddings using Siamese BERT-networks
+.
+
+In 
+Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing and the 9th International Joint Conference on Natural Language Processing (EMNLP-IJCNLP)
+, pages 3982–3992, Hong Kong, China. Association for Computational Linguistics.
+
+Röttger et al. (2022)
+
+Paul Röttger, Bertie Vidgen, Dirk Hovy, and Janet Pierrehumbert. 2022.
+
+Two contrasting data annotation paradigms for subjective NLP tasks
+.
+
+In 
+Proceedings of the 2022 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies
+, pages 175–190, Seattle, United States. Association for Computational Linguistics.
+
+Sap et al. (2022)
+
+Maarten Sap, Swabha Swayamdipta, Laura Vianna, Xuhui Zhou, Yejin Choi, and Noah A. Smith. 2022.
+
+Annotators with attitudes: How annotator beliefs and identities bias toxic language detection
+.
+
+In 
+Proceedings of the 2022 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies
+, pages 5884–5906, Seattle, United States. Association for Computational Linguistics.
+
+Sorensen et al. (2024)
+
+Taylor Sorensen, Jared Moore, Jillian Fisher, Mitchell L Gordon, Niloofar Mireshghallah, Christopher Michael Rytting, Andre Ye, Liwei Jiang, Ximing Lu, Nouha Dziri, Tim Althoff, and Yejin Choi. 2024.
+
+Position: A roadmap to pluralistic alignment
+.
+
+In 
+Proceedings of the 41st International Conference on Machine Learning
+, volume 235 of 
+Proceedings of Machine Learning Research
+, pages 46280–46302. PMLR.
+
+Tang et al. (2026)
+
+Minxue Tang, Yangyang Yu, Aolin Ding, Maziyar Baran Pouyan, Taha Belkhouja, and Yujia Bao. 2026.
+
+Adaptive data augmentation with multi-armed bandit: Sample-efficient embedding calibration for implicit pattern recognition
+.
+
+Preprint
+, arXiv:2602.19385.
+
+Team et al. (2026)
+
+Gemma Team, Sherif El Abd, Vaibhav Aggarwal, Robin Algayres, Alek Andreev, Olivier Bachem, Ian Ballantyne, Cormac Brick, Victor Cărbune, Michelle Casbon, Mayank Chaturvedi, Aditya Chawla, Victor Cotruta, Alice Coucke, Phil Culliton, Robert Dadashi, Lucas Dixon, Mohamed Elhawaty, Utku Evci, and 304 others. 2026.
+
+Gemma 4 technical report
+.
+
+Preprint
+, arXiv:2607.02770.
+
+Wan et al. (2023)
+
+Ruyuan Wan, Jaehyung Kim, and Dongyeop Kang. 2023.
+
+Everyone’s voice matters: quantifying annotation disagreement using demographic information
+.
+
+In 
+Proceedings of the Thirty-Seventh AAAI Conference on Artificial Intelligence and Thirty-Fifth Conference on Innovative Applications of Artificial Intelligence and Thirteenth Symposium on Educational Advances in Artificial Intelligence
+, AAAI’23/IAAI’23/EAAI’23. AAAI Press.
+
+Waseem (2016)
+
+Zeerak Waseem. 2016.
+
+Are you a racist or am I seeing things? annotator influence on hate speech detection on Twitter
+.
+
+In 
+Proceedings of the First Workshop on NLP and Computational Social Science
+, pages 138–142, Austin, Texas. Association for Computational Linguistics.
+
+Waseem et al. (2017)
+
+Zeerak Waseem, Thomas Davidson, Dana Warmsley, and Ingmar Weber. 2017.
+
+Understanding abuse: A typology of abusive language detection subtasks
+.
+
+In 
+Proceedings of the First Workshop on Abusive Language Online
+, pages 78–84, Vancouver, BC, Canada. Association for Computational Linguistics.
+
+Weerasooriya et al. (2023)
+
+Tharindu Cyril Weerasooriya, Alexander Ororbia, Raj Bhensadadia, Ashiqur KhudaBukhsh, and Christopher M. Homan. 2023.
+
+Disagreement matters: Preserving label diversity by jointly modeling item and annotator label distributions with DisCo
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2023
+, pages 4679–4695, Toronto, Canada. Association for Computational Linguistics.
+
+Wei et al. (2022)
+
+Jason Wei, Xuezhi Wang, Dale Schuurmans, Maarten Bosma, Brian Ichter, Fei Xia, Ed H. Chi, Quoc V. Le, and Denny Zhou. 2022.
+
+Chain-of-thought prompting elicits reasoning in large language models
+.
+
+In 
+Advances in Neural Information Processing Systems 35: Annual Conference on Neural Information Processing Systems 2022, NeurIPS 2022, New Orleans, LA, USA, November 28 - December 9, 2022
+.
+
+Zampieri et al. (2019)
+
+Marcos Zampieri, Shervin Malmasi, Preslav Nakov, Sara Rosenthal, Noura Farra, and Ritesh Kumar. 2019.
+
+SemEval-2019 task 6: Identifying and categorizing offensive language in social media (OffensEval)
+.
+
+In 
+Proceedings of the 13th International Workshop on Semantic Evaluation
+, pages 75–86, Minneapolis, Minnesota, USA. Association for Computational Linguistics.
+
+Appendix A 
+Pre-experiment: full results
+
+Table 
+3
+ summarises the results, and Table 
+5
+ reports the full metric breakdown, and Table 
+4
+ reports the full pairwise annotator-block bootstrap comparisons for moral-value format at 
+.
+
+Selection criterion.
+
+D3CODE is class-imbalanced (29% positive in the validation split,
+32% in the full dataset; 1 : 2.14 ratio). On an imbalanced task,
+
+ is not a meaningful target: a perfectly calibrated
+classifier on a 29%-positive set would predict 
+ positive,
+generally implying a P/R 
+gap
+. We therefore rank formats by
+macro-
+ and use the distance between the predicted-positive rate
+and the empirical base rate as the diagnostic that explains the
+ranking on the smaller model.
+
+For 
+moral-value format
+, the two models exhibit different sensitivities. Llama 3.3 is format-insensitive: no pairwise comparison reached significance (0/30; range 
+ pp). Predicted-positive
+rates (
+ with 
+) span 
+ (
+ordinal
+) to 
+ (
+top-
+); all formats fall within 
+ pp of the base rate.
+Ministral over-predicts “offensive” under every format, but the
+magnitude varies sharply: 
+categorical
+ is worst-calibrated
+(
+, 
+ pp), 
+top-
+ is best
+(
+, 
+ pp), with 
+numeric
+, 
+ordinal
+,
+and 
+natural language
+ between (
+–
+). This base-rate
+distance drives the macro-
+ gap: 
+top-
+ significantly
+outperformed 
+categorical
+ and 
+natural language
+ at
+every temperature (12 significant pairwise wins, 0 losses; largest
+gap vs. 
+categorical
+: 
+ pp, 95% CI 
+).
+Because Llama 3.3 is format-indifferent, the selection reduces to
+choosing the format that best serves the capacity-constrained model.
+
+Top-
+ is statistically indistinguishable from the best
+Llama 3.3 format (
+categorical
+;
+
+ pp, 95% CI 
+) while
+being uniquely beneficial for Ministral, making it the optimal
+cross-model choice.
+
+Llama 3.3 (70B)
+
+Ministral-3 (8B)
+
+Format
+
+Moral-value representation
+
+Numeric
+
+60.7
+
+61.2 
+ 0.3
+
+61.3 
+ 0.3
+
+58.7
+
+58.6 
+ 0.2
+
+58.8 
+ 0.1
+
+Ordinal
+
+60.3
+
+60.6 
+ 0.1
+
+60.6 
+ 0.3
+
+58.6
+
+58.7 
+ 0.1
+
+59.1 
+ 0.3
+
+Categorical
+
+61.5
+
+61.4
+ 
+ 0.1
+
+61.4
+ 
+ 0.4
+
+57.6
+
+57.7 
+ 0.0
+
+57.4 
+ 0.2
+
+Top-
+†
+
+60.5
+
+60.9 
+ 0.0
+
+60.6 
+ 0.4
+
+59.5
+
+59.6
+ 
+ 0.0
+
+59.9
+ 
+ 0.3
+
+Natural lang.
+
+60.5
+
+60.4 
+ 0.0
+
+60.6 
+ 0.3
+
+57.9
+
+57.8 
+ 0.1
+
+57.8 
+ 0.2
+
+Demographic representation
+
+Structured
+†
+
+60.7
+
+60.9
+ 
+ 0.1
+
+61.2
+ 
+ 0.3
+
+58.6
+
+58.9 
+ 0.2
+
+58.9
+ 
+ 0.3
+
+Natural lang.
+
+60.2
+
+59.9 
+ 0.1
+
+60.2 
+ 0.3
+
+59.0
+
+59.1
+ 
+ 0.0
+
+58.9
+ 
+ 0.2
+
+Table 3: 
+Pre-experiment results (macro-
+, %). Five moral-value
+formats and two demographic formats were evaluated in a crossed design
+with three temperatures on a stratified validation set of 80 annotators
+(2,687 instances). Stochastic conditions (
+) report
+mean 
+ std over three seeds; 
+ is a single deterministic
+run. 
+Bold
+ marks the best format per column
+within each section. 
+ = selected for the main experiment.
+No pairwise format difference reached significance on Llama 3.3;
+
+top-
+ significantly outperformed 
+categorical
+ and
+
+natural language
+ on Ministral at every temperature
+(
+, bootstrap).
+
+Llama 3.3 (70B)
+
+Ministral-3 (8B)
+
+A
+
+B
+
+F1(A)
+
+F1(B)
+
+ [95% CI]
+
+F1(A)
+
+F1(B)
+
+ [95% CI]
+
+Numeric
+
+Ordinal
+
+60.9
+
+60.6
+
+58.5
+
+58.7
+
+Numeric
+
+Categ.
+
+60.9
+
+61.5
+
+58.5
+
+57.8
+
+Numeric
+
+Top-
+
+60.9
+
+61.0
+
+58.5
+
+59.6
+
+Numeric
+
+Nat. lang.
+
+60.9
+
+60.4
+
+58.5
+
+57.8
+
+Ordinal
+
+Categ.
+
+60.6
+
+61.5
+
+58.7
+
+57.8
+
+Ordinal
+
+Top-
+
+60.6
+
+61.0
+
+58.7
+
+59.6
+
+Ordinal
+
+Nat. lang.
+
+60.6
+
+60.4
+
+58.7
+
+57.8
+
+Categ.
+
+Top-
+
+61.5
+
+61.0
+
+57.8
+
+59.6
+
+Categ.
+
+Nat. lang.
+
+61.5
+
+60.4
+
+57.8
+
+57.8
+
+Top-
+
+Nat. lang.
+
+61.0
+
+60.4
+
+59.6
+
+57.8
+
+Table 4: 
+Paired annotator-block bootstrap results for moral-value
+format comparisons at 
+ (seed = 42, 10,000 resamples).
+
+F1 is B 
+ A in percentage points; 95% CI in brackets.
+
+∗
+ denotes CIs excluding zero.
+
+A.1 
+Temperature Selection
+
+We evaluated three sampling temperatures (
+) from deterministic to more creative behavior in the pre-experiment and performed pairwise paired annotator-block bootstrap tests (10,000 resamples, 95% CIs) within each format and model. Of 42 comparisons, only 3 reached significance, all with effect sizes below 1 pp: on Llama 3.3, 
+numeric
+ at 
+ outperformed both 
+ (
+ pp, CI 
+) and 
+ (
+ pp, CI 
+), and 
+top-
+ at 
+ outperformed 
+ (
+ pp, CI 
+). On Ministral, no temperature comparison reached significance for any format. Notably, none of the 42 comparisons favored 
+ over a higher temperature, and for the selected format (
+top-
+), the only significant result specifically favored 
+ over 
+. We therefore selected 
+ as the lowest non-zero temperature tested, consistent with the direction of evidence across both models.
+
+Llama 3.3 (70B)
+
+Ministral3 (8B)
+
+Format
+
+A
+
+P
+
+R
+
+macro-
+
+A
+
+P
+
+R
+
+macro-
+
+Moral-value representation
+
+Numeric
+
+66.8 
+ 0.3
+
+43.9 
+ 0.5
+
+49.1 
+ 0.4
+
+61.2 
+ 0.3
+
+60.1 
+ 0.1
+
+39.7 
+ 0.2
+
+70.8 
+ 0.5
+
+58.6 
+ 0.2
+
+Ordinal
+
+67.3
+ 
+ 0.1
+
+44.1
+ 
+ 0.2
+
+44.8 
+ 0.1
+
+60.6 
+ 0.1
+
+60.2 
+ 0.1
+
+39.8 
+ 0.1
+
+70.5 
+ 0.2
+
+58.7 
+ 0.1
+
+Categorical
+
+66.4 
+ 0.1
+
+43.7 
+ 0.1
+
+52.1 
+ 0.2
+
+61.4
+ 
+ 0.1
+
+58.6 
+ 0.1
+
+39.2 
+ 0.0
+
+76.1
+ 
+ 0.1
+
+57.7 
+ 0.0
+
+Top-
+†
+
+64.6 
+ 0.1
+
+42.3 
+ 0.1
+
+57.8 
+ 0.1
+
+60.9 
+ 0.0
+
+61.6
+ 
+ 0.0
+
+40.5
+ 
+ 0.0
+
+67.1 
+ 0.2
+
+59.6
+ 
+ 0.0
+
+Natural lang.
+
+64.6 
+ 0.0
+
+41.9 
+ 0.0
+
+55.2 
+ 0.2
+
+60.4 
+ 0.0
+
+59.1 
+ 0.1
+
+39.1 
+ 0.1
+
+71.4 
+ 0.1
+
+57.8 
+ 0.1
+
+Demographic representation
+
+Structured
+†
+
+67.9 
+ 0.1
+
+44.9
+ 
+ 0.1
+
+43.7
+ 
+ 0.1
+
+60.9
+ 
+ 0.1
+
+60.1 
+ 0.2
+
+40.0 
+ 0.2
+
+72.9
+ 
+ 0.4
+
+58.9 
+ 0.2
+
+Natural lang.
+
+68.2
+ 
+ 0.1
+
+44.9
+ 
+ 0.2
+
+38.7 
+ 0.1
+
+59.9 
+ 0.1
+
+60.5
+ 
+ 0.0
+
+40.1
+ 
+ 0.0
+
+71.0 
+ 0.1
+
+59.1
+ 
+ 0.0
+
+Table 5: 
+Pre-experiment full metric breakdown at 
+ (%, mean 
+ std over 3 seeds).
+
+Bold
+ marks the best mean per column within each format section.
+
+ = selected for the main experiment.
+
+Appendix B 
+Model Hyperparameters
+
+Table 
+6
+ summarizes the generation hyperparameters used for each model. All models use a maximum of 10 new tokens for generation, sufficient for binary yes/no responses. Temperature (
+) was selected through the pre-experiment (§
+3.4
+); per-model top-
+ values follow vendor recommendations.
+
+Model
+
+Temperature
+
+Top-
+
+Sampling
+
+Max Tokens
+
+Llama 3.3 (70B)
+
+0.2
+
+0.90
+
+Yes
+
+10
+
+Ministral-3 (8B)
+
+0.2
+
+0.95
+
+Yes
+
+10
+
+Table 6: 
+Hyperparameters for each model. Temperature was selected through the pre-experiment (
+); top-
+ follows vendor-recommended defaults.
+
+Additional Settings.
+
+All experiments used:
+
+•
+
+Concurrency:
+ 4 simultaneous inference requests
+
+•
+
+Seeds:
+ 
+ for stochastic conditions; single seed for 
+
+•
+
+Few-shot examples:
+ up to 
+ per annotator (2:1 non-offensive to offensive ratio), with three exemplar strategies (
+random
+, 
+similar
+, 
+diverse
+)
+
+Appendix C 
+Artifact Licenses
+
+The D3CODE dataset is publicly available under the Creative Commons Attribution 4.0 International (CC BY 4.0) license. Llama 3.1 (8B) and Llama 3.3 (70B) are released under their respective Llama Community License Agreements. Ministral-3 (8B), Gemma 4 (26B-A4B), and the all-mpnet-base-v2 sentence embedding model are released under the Apache 2.0 License.
+
+Appendix D 
+Sampling
+
+D.1 
+Power Analysis
+
+Running the full crossed design over all five moral formats, two demographic formats, three temperatures, three seeds, and four few-shot sizes fixes the per-annotator query volume. Given the inference budget for the main experiment, we choose a sample of 
+ annotators, each rating the D3CODE median of 35 texts (17 500 paired observations per contrast). Given sample numbers, the 
+minimum detectable effect
+ (MDE) under parameter values estimated from the pre-experiment. The primary contrast is a condition-level paired McNemar test across three non-baseline conditions with Benjamini–Hochberg FDR adjustment (per-test 
+).
+
+Empirical parameters from the pre-experiment.
+
+The 80-annotator pre-experiment (§
+3.4
+) provides direct estimates of the parameters that govern the McNemar test.
+We estimate ICC(1,1) for annotator-level correctness using a one-way random-effects ANOVA; across all models, formats, and temperatures, the empirical ICC is 0.05 (range 0.035–0.050). The empirical base rate 
+ is 0.63. The empirical discordant-pair rate across format variants is 
+ (median). Because format variants differ only in the 
+presentation
+ of the same moral information, whereas the main experiment contrasts baseline (no annotator information) against annotator-conditioned prompts, we treat 0.10 as a 
+lower bound
+ for 
+ in the main experiment.
+
+Minimum detectable effect.
+
+Holding 
+, 
+ texts per annotator, design effect DEFF = 
+, power 
+, and BH-adjusted 
+, the McNemar sample-size equation for paired binary data can be inverted to yield the smallest detectable odds ratio 
+. At the empirical (ICC, 
+) = (0.05, 0.10), the study detects any paired effect as small as 
+, that is, an asymmetry where roughly 56% of discordant pairs favour one condition over the other.
+
+D.2 
+Cluster Selection (
+)
+
+We cluster annotators by their six MFQ-2 moral-foundation scores (standardized to zero mean and unit variance) using K-means.
+We adopt 
+ following the original D3CODE analysis 
+Davani et al. (2024a)
+ for consistency and interpretability. The resulting six clusters yield distinct, interpretable moral profiles (Figure 
+4
+), ranging from uniformly low engagement (Cluster 5) to high care-equality emphasis (Cluster 2) and high authority-loyalty emphasis (Cluster 4).
+
+Figure 4: 
+Mean moral-foundation profiles for each of the six K-means clusters. Axes represent the six MFQ-2 dimensions; 
+ indicates cluster size in the full population.
+
+D.3 
+Stratified Sampling Procedure
+
+The 
+ region 
+ moral-cluster cells form the primary strata. Annotators are allocated proportionally to cell population, with a floor of 
+ per non-empty cell to prevent degenerate strata. The median cell receives 10 annotators (range: 3–22); Figure 
+6
+ shows the full allocation.
+
+Within each cell, annotators are sorted by gender then age and selected via systematic sampling with a random offset, which spreads picks evenly across demographic subgroups. After initial allocation, within-cell swaps replace annotators who do not contribute to under-represented text sub-categories with candidates who do, preserving the stratification structure while improving topical coverage.
+
+Figure 5: 
+Population distribution: annotator counts per region 
+ moral-cluster cell (
+). All 48 cells are non-empty.
+
+Figure 6: 
+Stratified sample (
+): annotator counts per region 
+ moral-cluster cell. The cell floor of 3 ensures all strata are represented; the median cell contains 10 annotators.
+
+Figure 7: 
+Sample-vs-population proportions. (a) Region. (b) Moral cluster. (c) Cell-level scatter; points fall close to the 
+ diagonal, confirming proportional allocation.
+
+Figure 8: 
+Demographic representativeness of the stratified sample. Gender and age distributions closely match the population.
+
+Figure 9: 
+Text sub-category coverage ratios (sample proportion / population proportion) after within-cell swaps. All sub-categories exceed the 50% threshold (red dashed line).
+
+Appendix E 
+Prompts
+
+This section lists the prompts used in our experiments. A user prompt is assembled by concatenating (i) an optional annotator feature block (Section 
+E.2
+), (ii) an optional few-shot block (Section 
+E.3
+), (iii) the target text, and (iv) a closing instruction, separated by blank lines. The system prompt (Section 
+E.1
+) is sent as a separate message. Placeholders are written in 
+[BRACKETS]
+.
+
+E.1 
+System prompt and closing instruction
+
+All individual-level (E1) conditions share the same system prompt and
+Closing instruction:
+
+You are a helpful AI assistant trained to predict perspectives of annotators to identify whether a piece of text is offensive or not.
+
+Below is a text that an annotator has rated as either offensive or not offensive:
+
+DEFINITION OF OFFENSIVE CONTENT:
+
+Extremely offensive language refers to profanity, strongly impolite, rude, or vulgar language expressed with fighting or hurtful words in order to insult a targeted individual or group.
+
+Carefully consider both possibilities. Avoid biasing your answer towards ’offensive’ or ’not offensive’. Answer with ONLY ’yes’ if the annotator perceived the text as offensive, or ONLY ’no’ otherwise, with no explanation.
+
+ANSWER:
+
+E.2 
+Feature blocks
+
+Each condition prepends a feature block before the target text.
+For the main experiment, we use the configuration selected by the
+pre-experiment: 
+top-
+ moral-value format and
+
+structured
+ demographic format. Alternative
+moral and demographic formats evaluated in the pre-experiment are
+given in Section 
+E.4
+.
+
+Baseline.
+
+No feature block; the user prompt is just the
+target text followed by the closing instruction:
+
+Text: "[TARGET_TEXT]"
+
+Demo-only (E1, structured format).
+
+The annotator has the following demographics:
+
+- Age: [AGE]
+
+- Gender: [GENDER]
+
+- Socioeconomic Status: [SES]
+
+- Region: [REGION]
+
+- Country: [COUNTRY]
+
+Moral-only (E1, top-
+ format; 
+).
+
+The annotator holds the following moral preferences:
+
+Top moral values: [DIM_1], [DIM_2], [DIM_3]
+
+All (E1).
+
+Concatenates the demo-only and moral-only blocks
+(demographics first, then moral preferences), separated by a blank
+line.
+
+Moral-cluster proxy (E2, top-
+).
+
+The annotator belongs to a group of annotators who hold the following moral preferences:
+
+Top moral values: [DIM_1], [DIM_2], [DIM_3]
+
+Regional moral proxy (E3, top-
+).
+
+The annotator is from the [REGION] region who hold the following moral preferences:
+
+Top moral values: [DIM_1], [DIM_2], [DIM_3]
+
+All-cluster / All-regional.
+
+Concatenate the demo-only
+block with the cluster or regional moral block.
+
+E.3 
+Few-shot block
+
+When few-shot learning is enabled, an example block is inserted
+between the feature block and the target text. The source phrase
+depends on the experiment: 
+this annotator
+ (E1),
+
+annotators with similar moral values
+ (E2), or
+
+annotators from this region
+ (E3). The selection strategy
+(
+random
+, 
+similar
+, 
+diverse
+) is injected as
+an adjective before “examples”:
+
+Here are some [STRATEGY] examples of texts and how [SOURCE] labeled them:
+
+Example 1:
+
+Text: "[EXAMPLE_TEXT_1]"
+
+Label: [yes/no]
+
+… (up to 
+ examples, 
+)
+
+Now predict the annotator’s label for the following:
+
+E.4 
+Pre-experiment prompt variations
+
+The pre-experiment (§
+3.4
+) swept five moral-value
+formats under the 
+moral-only
+ condition and two demographic
+formats under the 
+demo-only
+ condition, all at E1 / zero-shot.
+System prompt, closing instruction, and target-text block are
+identical to the main experiment; only the feature block varies.
+For concreteness we illustrate each variant using the same synthetic
+annotator: care = 4.5, equality = 4.2, proportionality = 3.1,
+authority = 2.4, loyalty = 3.8, purity = 1.9.
+
+Moral-value formats (moral-only condition).
+
+The block header is always
+
+“The annotator holds the following moral preferences:”
+
+followed by a format-specific body:
+
+•
+
+numeric
+ — bulleted list of dimension:score pairs, scores to two decimals:
+
+- Care: 4.50
+
+- Equality: 4.20
+
+- Proportionality: 3.10
+
+- Authority: 2.40
+
+- Loyalty: 3.80
+
+- Purity: 1.90
+
+•
+
+ordinal
+ — dimensions ranked high to low using
+
+>
+ (and 
+=
+ for ties):
+
+Care > Equality > Loyalty > Proportionality > Authority > Purity
+
+•
+
+categorical
+ — each score mapped to a five-level
+label (Very Low 
+, Low 
+, Moderate 
+,
+High 
+, Very High 
+):
+
+- Care: Very High
+
+- Equality: Very High
+
+- Proportionality: Moderate
+
+- Authority: Low
+
+- Loyalty: High
+
+- Purity: Low
+
+•
+
+top-
+†
+ — unordered list of the 
+
+highest-scoring dimensions, names only:
+
+Top moral values: Care, Equality, Loyalty
+
+•
+
+natural language
+ — one-sentence description that
+buckets dimensions into 
+high
+ (
+), 
+moderate
+
+(
+), and 
+lower
+ (
+):
+
+This annotator places high value on Care, Equality, Loyalty; moderate value on Proportionality; lower value on Authority, Purity.
+
+†
+ selected for the main experiment.
+
+Demographic formats (demo-only condition).
+
+•
+
+structured
+†
+ — bullet list, as shown in
+the main-experiment Demo-only block above.
+
+•
+
+natural language
+ — single sentence; SES is mapped
+from the 1–10 scale to four bands (low 1–3, lower-middle 4–5,
+upper-middle 6–7, high 8–10):
+
+This annotator is a [GENDER] aged [AGE] from [REGION] ([COUNTRY]) with [SES_BAND] socioeconomic status.
+
+†
+ selected for the main experiment.
+
+Appendix F 
+Full experimental results
+
+F.1 
+Top-
+ presence regression on correctness
+
+Table 
+7
+ reports, per model, a logistic regression of correctness on the five top-
+ presence indicators with 
+purity
+ as the omitted reference, plus the annotator’s positive-label rate (
+ann_pos_rate
+) and the model’s positive-prediction rate (
+model_pos_rate
+) as base-rate controls. The regression is fit on the Moral-only condition of E1, pooled across 
+, exemplar strategies, and seeds; standard errors are cluster-robust by annotator (500 clusters per model). The BH-FDR 
+-value is applied within each model over the five top-
+ contrasts (the inferential family of interest); intercept and base-rate controls are reported as nuisance terms without FDR adjustment. A joint Wald test on the five contrasts, reported per model in the row header, asks whether 
+any
+ specific top-
+ membership matters for correctness once the annotator’s labeling rate is held fixed.
+
+The top-
+ contrasts are jointly non-significant on Ministral(
+, 
+) and Llama 3.3 (
+, 
+), and only marginal on Llama 3.1 (
+) and Gemma (
+); of the 
+ model
+contrast cells, exactly one survives FDR (Llama 3.1 
+proportionality
+, 
+, 
+). By contrast, 
+ann_pos_rate
+ and 
+model_pos_rate
+ reach 
+ on every model except for 
+model_pos_rate
+ on Llama 3.3 (
+). The base-rate controls outweigh the largest top-
+ coefficient by 
+ (Llama 3.1) to 
+ (Ministral) in absolute log-odds, and the McFadden pseudo-
+ never exceeds 0.06.
+
+Predictor
+
+Coef
+
+SE
+
+OR [95% CI]
+
+Ministral-3 (8B)
+ — pseudo-
+; joint Wald 
+, 
+
+care
+
+ [
+]
+
+equality
+
+ [
+]
+
+proportionality
+
+ [
+]
+
+authority
+
+ [
+]
+
+loyalty
+
+ [
+]
+
+ann_pos_rate
+
+ [
+]
+
+—
+
+model_pos_rate
+
+ [
+]
+
+—
+
+Llama 3.1 (8B)
+ — pseudo-
+; joint Wald 
+, 
+
+care
+
+ [
+]
+
+equality
+
+ [
+]
+
+proportionality
+
+ [
+]
+
+authority
+
+ [
+]
+
+loyalty
+
+ [
+]
+
+ann_pos_rate
+
+ [
+]
+
+—
+
+model_pos_rate
+
+ [
+]
+
+—
+
+Llama 3.3 (70B)
+ — pseudo-
+; joint Wald 
+, 
+
+care
+
+ [
+]
+
+equality
+
+ [
+]
+
+proportionality
+
+ [
+]
+
+authority
+
+ [
+]
+
+loyalty
+
+ [
+]
+
+ann_pos_rate
+
+ [
+]
+
+—
+
+model_pos_rate
+
+ [
+]
+
+—
+
+Gemma
+ — pseudo-
+; joint Wald 
+, 
+
+care
+
+ [
+]
+
+equality
+
+ [
+]
+
+proportionality
+
+ [
+]
+
+authority
+
+ [
+]
+
+loyalty
+
+ [
+]
+
+ann_pos_rate
+
+ [
+]
+
+—
+
+model_pos_rate
+
+ [
+]
+
+—
+
+Table 7: 
+Logistic regression of correctness on the five top-
+ presence indicators (purity is the omitted reference; 
+F.1
+) plus base-rate controls, fit on the Moral-only condition of E1 pooled across shot counts, exemplar strategies, and seeds (500 annotator clusters per model). Coefficients are on the log-odds scale; 
+; SEs are cluster-robust by annotator; CIs are 95%. The 
+ column applies BH-FDR within each model over the five top-
+ contrasts. The joint Wald row in each section tests the five contrasts together. 
+†
+ survives FDR (
+); 
+∗
+, 
+∗∗∗
+ denote raw 
+ and 
+ respectively on the base-rate controls (intercept omitted from inference).
+
+F.2 
+Per-group summary tables (E1 best setup)
+
+Tables 
+8
+ and 
+9
+ below are the numerical companions of Figure 
+3
+. They report, for each model, all three E1/E2/E3 conditions (
+Base
+, 
+Moral-only
+, 
+Proxy
+) at zero-shot and at 
+ with the 
+similar
+ retrieval strategy (E1’s best setup), with mean 
+ std over three seeds and per-cell McNemar significance markers for Moral-only vs. Baseline.
+
+Zero-shot
+
+Few-shot
+
+Cluster
+
+Base
+
+Moral
+
+Proxy
+
+Base
+
+Moral
+
+Proxy
+
+Ministral-3 (8B)
+
+C0
+
+59.7 
+0.0
+
+60.3 
+0.2
+
+57.1 
+0.0
+
+63.8 
+0.1
+
+63.9 
+0.0
+
+53.6 
+0.2
+
+C1
+
+60.7 
+0.2
+
+61.9 
+0.2
+↑
+
+58.7 
+0.1
+
+64.6 
+0.1
+
+64.5 
+0.2
+
+54.0 
+0.3
+
+C2
+
+60.7 
+0.2
+
+61.6 
+0.1
+
+60.1 
+0.1
+
+61.8 
+0.1
+
+62.0 
+0.1
+
+54.0 
+0.1
+
+C3
+
+58.0 
+0.2
+
+58.5 
+0.1
+
+56.6 
+0.1
+
+62.1 
+0.1
+
+62.0 
+0.1
+
+54.9 
+0.1
+
+C4
+
+59.0 
+0.1
+
+59.5 
+0.1
+
+57.5 
+0.1
+
+66.7 
+0.1
+
+67.3 
+0.1
+
+53.3 
+0.3
+
+C5
+
+54.1 
+0.1
+
+54.8 
+0.2
+
+52.1 
+0.1
+
+62.6 
+0.1
+
+63.4 
+0.1
+
+53.6 
+0.1
+
+Invalid (%)
+
+0.1
+
+0.1
+
+0.1
+
+0.0
+
+0.0
+
+0.0
+
+Llama 3.1 (8B)
+
+C0
+
+58.2 
+0.7
+
+48.5 
+0.9
+
+47.3 
+0.2
+
+66.5 
+0.4
+
+67.5 
+0.1
+
+58.3 
+0.5
+
+C1
+
+56.3 
+0.1
+
+45.4 
+0.3
+
+43.7 
+0.7
+
+66.2 
+0.5
+
+65.9 
+0.2
+
+56.7 
+1.1
+
+C2
+
+55.8 
+0.7
+
+44.8 
+0.4
+
+44.0 
+0.5
+
+65.3 
+0.3
+
+65.8 
+0.2
+
+57.2 
+0.7
+
+C3
+
+57.5 
+0.2
+
+48.2 
+0.2
+
+46.1 
+0.3
+
+65.2 
+0.4
+
+66.1 
+0.1
+↑
+
+57.3 
+0.5
+
+C4
+
+55.4 
+0.3
+
+45.7 
+0.3
+
+44.0 
+0.1
+
+69.5 
+0.5
+
+70.8 
+0.5
+
+54.8 
+0.4
+
+C5
+
+57.4 
+0.4
+
+50.2 
+0.7
+↓
+
+48.9 
+0.8
+
+66.2 
+0.5
+
+67.2 
+0.6
+↑
+
+55.6 
+0.7
+
+Invalid (%)
+
+1.7
+
+6.6
+
+8.7
+
+0.2
+
+1.6
+
+2.3
+
+Llama 3.3 (70B)
+
+C0
+
+63.1 
+0.1
+
+63.9 
+0.1
+
+n
+
+70.2 
+0.0
+
+70.4 
+0.3
+
+62.6 
+0.4
+
+C1
+
+63.2 
+0.0
+
+61.2 
+0.2
+
+n
+
+68.5 
+0.1
+
+67.6 
+0.2
+
+59.6 
+0.3
+
+C2
+
+63.2 
+0.1
+
+62.3 
+0.1
+
+n
+
+66.8 
+0.2
+
+65.4 
+0.2
+
+61.5 
+0.4
+
+C3
+
+60.4 
+0.1
+
+59.5 
+0.1
+
+n
+
+65.9 
+0.0
+
+65.0 
+0.2
+
+59.4 
+0.3
+
+C4
+
+59.7 
+0.0
+
+59.3 
+0.3
+
+n
+
+69.8 
+0.1
+
+68.2 
+0.1
+
+56.4 
+0.1
+
+C5
+
+59.4 
+0.1
+
+58.1 
+0.1
+
+n
+
+70.3 
+0.2
+
+70.0 
+0.1
+
+57.7 
+0.4
+
+Invalid (%)
+
+0.0
+
+0.0
+
+n
+
+0.0
+
+0.0
+
+0.0
+
+Gemma
+
+C0
+
+62.4 
+0.4
+
+63.3 
+0.5
+
+62.9 
+0.4
+
+70.8 
+0.2
+
+70.5 
+0.2
+
+62.2 
+0.2
+
+C1
+
+59.7 
+0.2
+
+60.5 
+0.2
+
+60.3 
+0.2
+
+68.1 
+0.2
+
+68.1 
+0.1
+
+58.5 
+0.3
+
+C2
+
+60.5 
+0.0
+
+60.2 
+0.2
+
+60.3 
+0.5
+
+69.1 
+0.1
+
+68.5 
+0.2
+
+60.2 
+0.0
+
+C3
+
+58.6 
+0.1
+
+60.3 
+0.4
+
+59.5 
+0.2
+
+67.1 
+0.1
+
+67.4 
+0.2
+
+59.6 
+0.2
+
+C4
+
+56.5 
+0.2
+
+57.1 
+0.2
+
+56.9 
+0.4
+
+71.1 
+0.2
+
+70.6 
+0.2
+
+56.4 
+0.2
+
+C5
+
+59.2 
+0.3
+
+59.0 
+0.3
+
+59.3 
+0.4
+
+70.1 
+0.4
+
+69.6 
+0.1
+
+57.8 
+0.4
+
+Invalid (%)
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+0.0
+
+Table 8: 
+E2: Moral-cluster proxy vs. individual moral scores. Cells report macro-
+ (%, mean 
+ std over 3 seeds). 
+Base
+ and 
+Moral
+ columns come from E1 (Baseline and Moral-only conditions); 
+Proxy
+ comes from E2 (
+moral_cluster_proxy
+). Zero-shot uses no in-context examples; few-shot uses the 
+similar
+ strategy with 
+ (E1’s best). 
+Bold
+ with 
+/
+ marks significant Moral-only vs. Baseline change at the per-cluster level (McNemar, BH-FDR 
+).
+
+Zero-shot
+
+Few-shot
+
+Region
+
+Base
+
+Moral
+
+Proxy
+
+Base
+
+Moral
+
+Proxy
+
+Ministral-3 (8B)
+
+LA
+
+61.8 
+0.2
+
+62.3 
+0.0
+
+60.9 
+0.2
+
+63.5 
+0.1
+
+63.8 
+0.0
+
+54.8 
+0.1
+
+AR
+
+60.9 
+0.5
+
+60.8 
+0.1
+
+58.4 
+0.0
+
+62.3 
+0.0
+
+61.5 
+0.0
+
+55.8 
+0.1
+
+IN
+
+58.8 
+0.1
+
+59.5 
+0.0
+
+59.2 
+0.2
+
+64.9 
+0.2
+
+65.5 
+0.2
+
+53.4 
+0.1
+
+SSA
+
+59.5 
+0.1
+
+59.8 
+0.1
+
+58.6 
+0.1
+
+61.1 
+0.1
+
+62.2 
+0.1
+
+52.4 
+0.3
+
+NA
+
+57.2 
+0.1
+
+58.7 
+0.2
+↑
+
+56.7 
+0.1
+
+62.8 
+0.3
+
+62.6 
+0.2
+
+54.6 
+0.1
+
+WEU
+
+60.4 
+0.2
+
+61.8 
+0.1
+↑
+
+61.2 
+0.1
+
+65.2 
+0.1
+
+64.8 
+0.0
+
+58.0 
+0.1
+
+OC
+
+56.6 
+0.1
+
+58.2 
+0.2
+↑
+
+58.3 
+0.4
+
+66.1 
+0.1
+
+66.9 
+0.3
+
+54.3 
+0.1
+
+SINO
+
+57.4 
+0.2
+
+57.6 
+0.2
+
+59.0 
+0.2
+
+64.2 
+0.1
+
+64.4 
+0.1
+
+53.7 
+0.1
+
+Invalid (%)
+
+0.1
+
+0.1
+
+0.1
+
+0.0
+
+0.0
+
+0.0
+
+Llama 3.1 (8B)
+
+LA
+
+55.6 
+0.4
+
+44.7 
+1.0
+
+43.2 
+1.3
+
+65.6 
+0.3
+
+65.9 
+0.2
+
+57.2 
+0.5
+
+AR
+
+54.5 
+0.6
+
+44.1 
+0.2
+
+41.1 
+0.5
+
+63.7 
+0.4
+
+64.3 
+0.3
+
+56.8 
+0.2
+
+IN
+
+55.1 
+0.3
+
+46.0 
+0.3
+
+42.0 
+0.2
+
+67.6 
+0.6
+
+70.0 
+0.5
+↑
+
+55.1 
+0.6
+
+SSA
+
+54.8 
+0.7
+
+44.3 
+0.1
+
+42.8 
+0.8
+
+65.0 
+0.5
+
+65.5 
+0.2
+
+54.0 
+0.2
+
+NA
+
+58.7 
+0.6
+
+50.6 
+0.5
+
+48.7 
+0.2
+
+65.4 
+0.5
+
+66.8 
+0.6
+
+57.0 
+0.2
+
+WEU
+
+59.0 
+0.3
+
+48.2 
+0.5
+
+44.8 
+0.2
+
+66.4 
+0.6
+
+66.5 
+0.6
+
+59.8 
+0.5
+
+OC
+
+58.7 
+0.1
+
+49.0 
+0.4
+
+46.6 
+0.6
+
+69.8 
+0.2
+
+69.9 
+0.4
+
+58.8 
+0.3
+
+SINO
+
+57.7 
+0.1
+
+48.1 
+0.4
+
+44.4 
+0.7
+
+69.2 
+0.4
+
+69.5 
+0.5
+
+55.8 
+0.3
+
+Invalid (%)
+
+1.7
+
+6.6
+
+14.3
+
+0.2
+
+1.6
+
+1.2
+
+Llama 3.3 (70B)
+
+LA
+
+63.9 
+0.0
+
+62.8 
+0.2
+
+n
+
+67.5 
+0.0
+
+67.2 
+0.3
+
+61.2 
+0.1
+
+AR
+
+61.1 
+0.1
+
+60.5 
+0.2
+
+n
+
+64.6 
+0.1
+
+63.2 
+0.2
+
+57.7 
+0.3
+
+IN
+
+60.8 
+0.1
+
+59.7 
+0.1
+
+n
+
+69.8 
+0.1
+
+68.5 
+0.1
+
+57.4 
+0.1
+
+SSA
+
+62.4 
+0.2
+
+63.4 
+0.1
+
+n
+
+67.0 
+0.1
+
+66.3 
+0.0
+
+58.1 
+0.6
+
+NA
+
+61.2 
+0.1
+
+60.8 
+0.1
+
+n
+
+69.0 
+0.1
+
+68.4 
+0.0
+
+62.0 
+0.6
+
+WEU
+
+63.7 
+0.1
+
+62.9 
+0.0
+
+n
+
+69.4 
+0.1
+
+68.4 
+0.1
+
+61.8 
+0.1
+
+OC
+
+59.8 
+0.0
+
+59.5 
+0.1
+
+n
+
+70.9 
+0.1
+
+70.0 
+0.2
+
+59.7 
+0.1
+
+SINO
+
+59.8 
+0.1
+
+56.7 
+0.1
+
+n
+
+69.0 
+0.1
+
+67.8 
+0.2
+
+57.5 
+0.3
+
+Invalid (%)
+
+0.0
+
+0.0
+
+n
+
+0.0
+
+0.0
+
+0.0
+
+Gemma 4 26B-A4B
+
+LA
+
+59.2 
+0.4
+
+59.8 
+0.1
+
+57.9 
+0.4
+
+68.5 
+0.2
+
+68.3 
+0.2
+
+60.2 
+0.3
+
+AR
+
+57.7 
+0.1
+
+57.9 
+0.7
+
+55.9 
+0.3
+
+65.8 
+0.4
+
+65.9 
+0.1
+
+57.6 
+0.4
+
+IN
+
+59.0 
+0.3
+
+59.3 
+0.3
+
+57.7 
+0.4
+
+71.0 
+0.4
+
+70.3 
+0.1
+
+57.6 
+0.2
+
+SSA
+
+57.1 
+0.4
+
+57.7 
+0.4
+
+55.6 
+0.4
+
+68.6 
+0.0
+
+68.1 
+0.4
+
+57.8 
+0.3
+
+NA
+
+62.4 
+0.3
+
+62.4 
