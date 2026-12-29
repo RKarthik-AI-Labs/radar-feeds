@@ -1,7 +1,7 @@
 # Paper candidates — 2026-12-29 (IST)
 
-Generated 2026-12-29 08:23 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 35 new topic matches · 17 other new cs.IR · 11 seen in earlier runs.
+Generated 2026-12-29 08:47 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 35 new topic matches · 17 other new cs.IR · 10 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (35), highest score first
@@ -375,13 +375,12 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - KíLín: An Open Framework for Private AI Assistants — https://arxiv.org/abs/2612.44695
 - Guaranteed Adaptive-K in Recommendations — https://arxiv.org/abs/2612.45122
 
-## Already listed on an earlier day, still inside the look-back window (11)
+## Already listed on an earlier day, still inside the look-back window (10)
 - EvolvingResearch Benchmark: How Well Do Deep Research Agents Adapt to Evolving User Requirements? — https://arxiv.org/abs/2612.41016 (score 10)
 - Clarification Timing under a Fixed Search Budget — https://arxiv.org/abs/2612.41080 (score 9)
 - Invoking the rules: how editors cite policies across Wikipedia language editions — https://arxiv.org/abs/2612.40774 (score 8)
 - DuplexOne: Real-Time Tool and Computer Use with a Single Full-Duplex Policy — https://arxiv.org/abs/2612.40869 (score 8)
 - How Can Existing Lab Instruments Become Self-Driving? A First Look at KVM-Based Computer-Use Agents — https://arxiv.org/abs/2612.40874 (score 8)
 - Obs2Act: Co-Evolving Reusable Tools and Task Experience from Structured Execution Feedback — https://arxiv.org/abs/2612.40783 (score 7)
-- Ask2Attack: Manipulating LLM Tool Selection through Self-Reported Preferences — https://arxiv.org/abs/2612.40575 (score 6)
 - AWKN-Mark: A Stage-Level Benchmark for Whole-Body Humanoid Loco-Manipulation with Real-to-Sim Validation — https://arxiv.org/abs/2612.41209 (score 6)
 - SARAF: Review-guided Sequence Augmentation with Reasoning and AI Feedback — https://arxiv.org/abs/2612.40880 (score 4)
