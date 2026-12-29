@@ -1,6 +1,6 @@
 # News candidates — 2026-12-29 (IST)
 
-Generated 2026-12-29 07:37 UTC. Showing 241 items first seen in the last 18 h or published in the last 30 h; 68 older items from the 3-day window are only in news.json.
+Generated 2026-12-29 07:44 UTC. Showing 240 items first seen in the last 18 h or published in the last 30 h; 68 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -61,7 +61,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-28 01:34 UTC] Wisdek Launches Free AI Visibility Audit Showing Which Companies ChatGPT and Google AI Name — MarketersMEDIA Newsroom — https://news.marketersmedia.com/wisdek-launches-free-ai-visibility-audit-showing-which-companies-chatgpt-and-google-ai-name/89214426 · GEO/AEO
 - [2026-12-27 23:50 UTC] Google algorithm updates 2026 in review: 5 core updates and 5 spam updates — Search Engine Land — https://searchengineland.com/google-algorithm-updates-2026-in-review-5-core-updates-and-5-spam-updates-504742 · Manipulation · +1 other hits
 
-### Model & lab launches (news search) (68)
+### Model & lab launches (news search) (65)
 - [2026-12-29 07:28 UTC] OpenAI set its own banking exam. Its new model scored 50.9% — PPC Land — https://ppc.land/openai-set-its-own-banking-exam-its-new-model-scored-50-9/ · Citation & source selection · +1 other hits
 - [2026-12-29 07:23 UTC] DeepSeek Harness Official Linux Desktop Client Released – No Environment Setup, Multi-Model Division of Labor Support After 3-Month Anticipation — 36Kr — (Google News link; search the headline)
 - [2026-12-29 07:18 UTC] Anthropic Removes Claude Desktop's Hidden Device-Scanning Tool Following Privacy Backlash — Gadgets 360 — (Google News link; search the headline)
@@ -74,12 +74,13 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-29 02:09 UTC] xAI Built Codebench v5 After Grok 4.8 Found v4 Too Easy — BASENOR — https://www.basenor.com/blogs/news/xai-built-codebench-v5-after-grok-4-8-found-v4-too-easy · +1 other hits
 - [2026-12-29 02:08 UTC] Developer Releases flyhigh, a Free Alternative to OpenAI's Skydive for Mac — Startup Fortune — (Google News link; search the headline)
 - [2026-12-29 02:03 UTC] StartLux releases AI software code with a license excluding Anthropic — Superpower Daily — (Google News link; search the headline)
+- [2026-12-29 01:43 UTC] Grok 4.8 Beta: Who Gets It First and When You Can Try It — Tesla North — (Google News link; search the headline)
 - [2026-12-29 01:19 UTC] Musk: Grok 4.8 Beta Soon, 3.6T Model 20 Days Out — shattered.io — (Google News link; search the headline)
 - [2026-12-29 00:49 UTC] 7 Researchers Say OpenAI, Anthropic Lowered Safety Bar — shattered.io — (Google News link; search the headline)
+- [2026-12-28 23:08 UTC] OpenAI and Anthropic ignored safety warning before new AI model launches: All details — Digit — https://www.digit.in/news/general/openai-and-anthropic-face-allegations-of-ignoring-safety-warnings-before-ai-model-launches.html · GEO/AEO
 - [2026-12-28 22:30 UTC] Google begins rolling out Gemini-powered AI Inbox in Gmail — Online Tech Tips — (Google News link; search the headline)
 - [2026-12-28 22:25 UTC] France's Mistral AI Hit in Sandbox Credential Theft as Cyberattacks Extend From Big Tech to AI Startups — BigGo Finance — (Google News link; search the headline)
 - [2026-12-28 22:16 UTC] Oxtak Watch runs xAI's Grok Bot on 4G LTE without a paired phone — news.lavx.hu — (Google News link; search the headline)
-- [2026-12-28 22:12 UTC] OpenAI and Anthropic ignored safety warning before new AI model launches: All details — Digit on MSN — https://www.msn.com/en-in/news/other/openai-and-anthropic-ignored-safety-warning-before-new-ai-model-launches-all-details/ar-AA2kwmtz · GEO/AEO
 - [2026-12-28 22:05 UTC] Researchers Flag Gaps in OpenAI's Perplexity Pacing Plan — Emergent — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 21:08 UTC] Every Time Anthropic Introduces a More Capable Model, Claude Gets Less Useful — Inc.com — https://www.inc.com/jason-aten/every-time-anthropic-introduces-a-more-capable-model-claude-gets-less-useful/91460545 · +1 other hits
 - [2026-12-28 21:04 UTC] Claude Opus 5.6 vs Mistral 5 Flash: 28 Points, 12x the Bill — OrcaRouter — (Google News link; search the headline)
@@ -101,34 +102,30 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-28 15:21 UTC] SpaceX rewrites Grok's training stack in C++, Musk claims 20 days, not six months — Pasquale Pillitteri — (Google News link; search the headline)
 - [2026-12-28 14:58 UTC] OpenAI, Anthropic researchers allege safety cuts in court filings — aiweekly — https://aiweekly.co/alerts/openai-anthropic-researchers-allege-safety-cuts-in-court-filings
 - [2026-12-28 14:30 UTC] Claude Desktop Malware Claims: What Anthropic’s Hidden Module Did — ClashReport — (Google News link; search the headline)
-- [2026-12-28 14:23 UTC] Microsoft vs. Alibaba: Which AI Cloud Stock Has an Edge Right Now? — Yahoo Finance — https://www.theglobeandmail.com/investing/markets/stocks/MSFT/pressreleases/9455167/microsoft-vs-alibaba-which-ai-cloud-stock-has-an-edge-right-now/ · +1 other hits
+- [2026-12-28 14:23 UTC] Microsoft vs. Alibaba: Which AI Cloud Stock Has an Edge Right Now? — Yahoo Finance UK — https://www.theglobeandmail.com/investing/markets/stocks/MSFT/pressreleases/9455167/microsoft-vs-alibaba-which-ai-cloud-stock-has-an-edge-right-now/ · +1 other hits
 - [2026-12-28 14:20 UTC] Muse Spark vs Llama: Which Meta AI Model Is Better in 2026? — Emergent — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 14:06 UTC] Google introduces new security measures for Gemini — Root-Nation.com — (Google News link; search the headline)
-- [2026-12-28 13:44 UTC] Mystery AI model suspected to be DeepSeek V4 is revealed to be from Xiaomi — DD News — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-28 13:44 UTC] Google Limits Gemini’s Cryptographic Hacking Capabilities — ForkLog — (Google News link; search the headline)
 - [2026-12-28 13:13 UTC] France’s Mistral launches AI model it says outperforms some Chinese rivals — DD News — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-28 13:07 UTC] OpenAI Launches Astra and Anthropic Launches Mythos — Brief IA — (Google News link; search the headline)
 - [2026-12-28 13:06 UTC] Mistral AI Breach Exposed Vibe Sandboxes, Customers Told Seven Weeks Later — SQ Magazine — (Google News link; search the headline)
 - [2026-12-28 12:54 UTC] Google Introduces New Gemini AI Safeguards to Prevent Threats — Equitypandit — (Google News link; search the headline)
-- [2026-12-28 12:13 UTC] After OpenAI and Anthropic, Google Locks Gemini Out of Code-Breaking — Yahoo Finance — (Google News link; search the headline)
-- [2026-12-28 11:46 UTC] Elon Musk’s SpaceX Now Tipped To Launch Grok 4.8 On December 29 With An Artificial Analysis Score Of 60, Crushing Gemini 4 Neon and Claude Sonnet 5.6 After 1.8T Looped Architecture Pivot — Wccftech — (Google News link; search the headline)
 - [2026-12-28 10:39 UTC] Google restricts misuse of Gemini for cryptographic attacks — Digital Watch Observatory — (Google News link; search the headline)
 - [2026-12-28 10:13 UTC] OpenAI, Anthropic face AI safety allegations as 7 researchers flag concerns over model releases and safeguards — Hindustan Times — https://www.hindustantimes.com/world-news/us-news/openai-anthropic-face-ai-safety-allegations-as-7-researchers-flag-concerns-over-model-releases-and-safeguards-101798481195294.html
 - [2026-12-28 10:04 UTC] Inside the Mind of a DeepSeek Engineer — Inside China | Fred Gao — (Google News link; search the headline)
 - [2026-12-28 09:57 UTC] French AI startup Mistral suffers security breach affecting its coding workspaces — ET Enterprise AI — (Google News link; search the headline)
 - [2026-12-28 09:39 UTC] Google Introduces Gemini Safeguards Against Cryptography Attacks — Arise News — (Google News link; search the headline)
 - [2026-12-28 09:00 UTC] Loyal Puli 1.5 launches, Meta's 30B model in 6.9 GB with Anthropic shut out — Pasquale Pillitteri — (Google News link; search the headline)
+- [2026-12-28 07:57 UTC] KINYO I33 Deepseek Air Review: AI Translation and 78H Battery — Igeekphone.com — (Google News link; search the headline)
 - [2026-12-28 07:56 UTC] Oxtak Watch Puts Grok Bot on a Standalone Smartwatch, Without a Phone — Techaeris — https://techaeris.com/2026/12/28/oxtak-watch/
 - [2026-12-28 07:30 UTC] \What Anthropic's Claude Desktop was reportedly checking on users' computers — The Times of India — https://timesofindia.indiatimes.com/technology/tech-news/anthropic-turns-off-secret-claude-feature-that-counted-users-key-presses-and-mouse-movements-after-being-exposed-online-says-it-was-looking-for-/articleshow/137114986.cms
 - [2026-12-28 07:23 UTC] Grok 4.8 Release Market: Implied Certainty Meets Imminent Resolution — ainvest — https://www.ainvest.com/news/grok-4-point-8-release-market-implied-certainty-meets-imminent-resolution-2612/
-- [2026-12-28 07:06 UTC] What Is Muse Spark? Meta’s New AI Strategy — TechJuice — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-28 05:50 UTC] DeepSeek puts Huawei chips to work training its latest AI model — PRESS Insider — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-28 05:38 UTC] Tencent Hy4.1 Flash: $0.05 a Task vs Deepseek at $0.40 — shattered.io — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-28 02:54 UTC] ​French AI Firm Mistral Hit by Cyberattack, Revokes Stolen Credentials — The 420.in — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-28 02:23 UTC] Explained: Why Google has joined OpenAI and Anthropic in putting guardrails on AI models' cryptography capabilities — Fortune India — https://www.fortuneindia.com/technology/explained-why-google-has-joined-openai-and-anthropic-in-putting-guardrails-on-ai-models-cryptography-capabilities/178115 · GEO/AEO
 - [2026-12-27 16:37 UTC] Comment utiliser Kimi K3.2 Flash : niveaux d'effort, vision et coût — OrcaRouter — (Google News link; search the headline)
 - [2026-12-27 16:00 UTC] Grok 4.8 Benchmarks: 56.8 Artificial Analysis Score & Audit | AgentsPulse — GitHub — (Google News link; search the headline)
-- [2026-12-27 14:45 UTC] China surprises OpenAI with a new model that beats o1 (DeepSeek-R1-Lite) — YouTube on MSN — https://www.msn.com/en-us/news/other/china-surprises-openai-with-a-new-model-that-beats-o1-deepseek-r1-lite/vi-AA2kqYO0 · GEO/AEO
 - [2026-12-27 08:00 UTC] Musk shares internal Grok 4.8 benchmark chart putting 1.8T model sixth at 56.8 — Howl.Link — (Google News link; search the headline)
 
 ### B2B buyer AI / adoption (11)
@@ -144,22 +141,23 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-28 01:52 UTC] CSO survey: 72% expect security agents to do more within two years — Softonic — https://en.softonic.com/articles/cso-survey-72-expect-security-agents-to-do-more-within-two-years
 - [2026-12-28 01:25 UTC] AvePoint Finds the AI Agents. The Invoice Still Counts People. — ainvest — https://www.ainvest.com/news/avepoint-finds-the-ai-agents-the-invoice-still-counts-people-2612/
 
-### Sites with no usable feed (via Google News site: search) (11)
-- [2026-12-28 23:02 UTC] Perplexity AI — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
+### Sites with no usable feed (via Google News site: search) (12)
+- [2026-12-28 23:02 UTC] Perplexity AI — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-28 22:06 UTC] Search Engine Marketing Professional Organization Archives — Search Engine Land — (Google News link; search the headline)
 - [2026-12-28 19:15 UTC] Jim Lanzone Archives — Search Engine Land — (Google News link; search the headline)
+- [2026-12-28 17:46 UTC] Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO · +1 other hits
 - [2026-12-28 17:44 UTC] Perplexity Academy: Practical AI skills in minutes — Perplexity — (Google News link; search the headline) · GEO/AEO · +1 other hits
-- [2026-12-28 17:44 UTC] Here's How Much $1000 Invested In Welltower 5 Years Ago Would Be Worth Today — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 17:14 UTC] Overnight stock prices on Perplexity Finance — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 16:21 UTC] How RUANI grew email conversions 5x with Perplexity Computer — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 13:23 UTC] - Search Engine Land — Search Engine Land — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-28 13:00 UTC] Top 10 SEO and AI search expert columns of 2026 — Search Engine Land — (Google News link; search the headline) · GEO/AEO
 - [2026-12-28 13:00 UTC] Claude Code Archives — Search Engine Land — (Google News link; search the headline)
 - [2026-12-28 10:08 UTC] Changelog — DataDome — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-28 04:45 UTC] Perplexity Finance — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
+- [2026-12-28 07:43 UTC] Perplexity Finance — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 
 ## Other items from source feeds
 
-### Labs (official feeds + trackers) (16)
+### Labs (official feeds + trackers) (17)
 - [2026-12-29 07:10 UTC] A look at Ohio State's bet on an "AI first" curriculum that added 5+ core AI classes per major, faculty AI training, an AI Launch Seminar for freshmen, and more (Douglas Belkin/Wall Street Journal) — Techmeme — https://www.techmeme.com/261229/p1#a261229p1
 - [2026-12-29 03:45 UTC] Robbyant, a Chinese AI company specializing in humanoid robotics that was founded by Ant Group in 2024, says it has raised an ~$840M Series A (Kane Wu/Reuters) — Techmeme — https://www.techmeme.com/261228/p24#a261228p24
 - [2026-12-29 01:41 UTC] Anthropic removes a Claude Desktop "fraud prevention" test that profiled devices on <10% of personal accounts, says its iOS and Android apps had a similar test (Claude Support) — Techmeme — https://www.techmeme.com/261228/p23#a261228p23
@@ -176,6 +174,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-28 12:45 UTC] Inside Ukraine's $12B online scam call center industry, estimated to employ up to 60,000 people, many of them young workers struggling to find remunerative jobs (Financial Times) — Techmeme — https://www.techmeme.com/261228/p13#a261228p13
 - [2026-12-28 12:05 UTC] A look at AI scribes, now used by about one-third of doctors, as patients report surprise bills and one study links them to $3,044/year extra billing per doctor (Elisabeth Rosenthal/Washington Post) — Techmeme — https://www.techmeme.com/261228/p12#a261228p12
 - [2026-12-28 11:35 UTC] Source: earlier this month, Nvidia restructured its System Level Test group, which tests chips to identify issues, as its AI chip designs grow more complex (Geoff Weiss/Business Insider) — Techmeme — https://www.techmeme.com/261228/p11#a261228p11
+- [date unknown] Research Le Chonk: Built for Coders, Trusted by Defenders. We release the weights of Le Chonk, advancing the frontier of open models in agentic coding and cybersecurity. October 29, 2026 By Mistral — Mistral News — https://mistral.ai/news/mistral-large-4-oss/
 
 ### SEO / search press (90)
 - [2026-12-29 07:31 UTC] Free images, $29 a month: New York makes Shutterstock pay $600,000 — PPC Land — https://ppc.land/free-images-29-a-month-new-york-makes-shutterstock-pay-600-000/
