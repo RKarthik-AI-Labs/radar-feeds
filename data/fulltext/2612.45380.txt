@@ -1,0 +1,1987 @@
+Beyond Benchmark Scores: A Paired Audit of Acceptance and Correctness After Fine-Tuning Small Language Models
+https://arxiv.org/abs/2612.45380
+License: CC by (redistribution permitted)
+(source: arXiv pdf)
+
+Beyond Benchmark Scores: A Paired Audit of Acceptance and Correctness
+After Fine-Tuning Small Language Models
+Kinga Tshering1, Sumon Das1,6, Shahriyar Zaman Ridoy1,6, Md. Samiul Alim2,6,
+Azmine Toushik Wasi3,6,Dong-Kyu Chae 4, andMohammad Ali Moni 5
+1North South University 2Oklahoma State University 3University of Surrey 4Hanyang University
+5Charles Sturt University 6Computational Intelligence and Operations Laboratory
+Abstract
+Fine-tuning can raise a benchmark score while
+lowering answer accuracy: on GSM8K, super-
+vised fine-tuning (SFT) of Gemma 2 2B raises
+joint success, the share of responses that the
+evaluator both accepts and marks correct, by
+9.11 percentage points, yet lowers extracted-
+answer accuracy by 10.89 points on the same
+questions. We introduce the Paired Acceptance-
+Correctness Audit (PACA), which pairs re-
+sponses before and after SFT and tracks ac-
+ceptance and correctness separately. Auditing
+15 checkpoints (270M–8B) on three English
+benchmarks with 300 questions, and five of
+them on 600 further questions, we find that
+most of the measured gain is acceptance, which
+rises by 38.37 points against 7.84 for accuracy.
+Because part of the newly accepted output is
+wrong, accepted errors rise by 23.17 points.
+Net gains also hide previously correct answers
+that become incorrect, and the choice of met-
+ric can change the verdict on SFT. When five
+checkpoints are rerun with longer generation
+limits on two benchmarks, the rise in accepted
+errors is stable, but the pooled accuracy change
+turns from positive to negative; training on per-
+muted labels leaves the acceptance gain intact
+but not the accuracy gain. We recommend
+reporting acceptance, correctness, and paired
+transitions together. Paired records and analy-
+sis code are available at https://anonymous.
+4open.science/r/paca-artifact-714A.
+1 Introduction
+Fine-tuning Gemma-2-2B on GSM8K improves
+its benchmark score: the share of responses that
+the evaluator both accepts and marks correct rises
+by 9.1 pp (as shown in Figure 1). Yet, when the
+same responses are evaluated only on whether their
+extracted answers match the references, accuracy
+falls by 10.9 pp. Since the model, questions, and
+generated responses are unchanged, the difference
+arises from what counts as a successful response
+under each evaluation metric.
+Acceptance A
+Joint success J
+Accuracy C
+Accepted errors V
++38.4
++15.2
++7.8
++23.2
+All 40,500 paired responses (15 checkpoints)
+−20 0 20 40
+Change after SFT (percentage points)
+Joint success J
+Accuracy C
++9.1
+−10.9
+Gemma 2 2B on GSM8K (900 paired responses)
+Figure 1:The same responses support two verdicts.
+Top: after SFT, acceptance rises far more than accuracy,
+so accepted errors rise as well. Bottom: for Gemma 2
+2B on GSM8K, joint success rises while accuracy falls.
+Bars show changes in percentage points; whiskers are
+95% bootstrap intervals (checkpoint resampling at the
+top, question resampling at the bottom).
+This gap arises because automated evaluations
+often combine two distinct properties: whether
+a response meets the evaluator’s output require-
+ments and whether its answer is correct (Liang
+et al., 2023; Zhou et al., 2023; Xia et al., 2024). A
+correct answer may receive no credit because of its
+format, while an incorrect answer may satisfy every
+output requirement. Let A denote evaluator accep-
+tance and C extracted-answer correctness. Strict
+evaluation measures joint success, J=AC . How-
+ever, a change in J alone cannot reveal whether
+acceptance, correctness, or both have improved.
+This distinction matters for supervised fine-
+tuning (SFT), which trains models on answer con-
+tent and presentation at once (Wei et al., 2022;
+Dettmers et al., 2023). A higher score may reflect
+wrong answers corrected, correct answers made ac-
+ceptable, or both, while new errors remain hidden.
+Prior work shows that prompts, output formats,
+and answer extraction affect measured performance
+(Sclar et al., 2024; Ravikumar et al., 2026; Molfese
+1
+arXiv:2612.45380v1  [cs.CL]  28 Dec 2026
+et al., 2025; Hua et al., 2025), separates format ad-
+herence from task performance (Long et al., 2025),
+and studies format-oriented adaptation (Bunn et al.,
+2025; Erkan et al., 2026). We ask how the same
+questions move between acceptance and correct-
+ness outcomes after SFT.
+We introduce thePaired Acceptance-
+Correctness Audit (PACA). PACA pairs
+responses to the same questions before and after
+SFT under matched conditions, assigns each
+response one of four states (A, C)∈ {0,1}2,
+and traces the transitions between them. We
+address three research questions:RQ1:Which
+acceptance–correctness transitions explain changes
+in joint success after SFT?RQ2:When do joint
+success and extracted-answer accuracy lead to
+different assessments of models or of SFT?RQ3:
+Do these patterns persist under no-update reruns,
+altered supervision, longer generation limits, and
+new questions?
+We audit 15 checkpoints on GSM8K, LogiQA,
+and StrategyQA (Cobbe et al., 2021; Liu et al.,
+2020; Geva et al., 2021), and repeat the evalua-
+tion of five checkpoints under these controls. Four
+findings emerge:
+1. Most of the gain is acceptance.Responses
+become acceptable far more often than they be-
+come correct.
+2. Part of the new acceptance is wrong answers.
+Most newly accepted responses are scored in-
+correct, so accepted errors rise.
+3. Net gains hide losses.Many answers scored
+correct before SFT are scored incorrect after-
+ward.
+4. The metric can change the verdict.Joint suc-
+cess and accuracy disagree on whether SFT
+helped some checkpoints, and on how check-
+points rank before SFT.
+The follow-up tests show which of these results
+are robust. The rise in accepted errors is stable
+when the generation limit is raised. The accuracy
+change is not: pooled over the five checkpoints
+and two benchmarks tested, it turns from positive
+to negative, driven by GSM8K. The supervision
+controls offer one account of why the transitions
+occur: in this design, acceptance follows the trained
+answer marker, and accuracy follows the trained
+label.
+Our contributions are a paired evaluation frame-
+work, an empirical audit of SFT across 15 check-
+points and nine inference configurations, and a set
+of controls that test and help explain the observed
+transitions. PACA describes outcomes under the
+implemented evaluation procedures, not changes
+in underlying capability.
+2 Related Work
+Output acceptance and answer correctness.IFE-
+val and FoFo evaluate adherence to explicit output
+requirements (Zhou et al., 2023; Xia et al., 2024).
+Related studies distinguish format-constrained per-
+formance from answer correctness (Long et al.,
+2025; Galeone et al., 2026), while grammar-
+constrained and format-aware decoding seek to im-
+prove adherence (Geng et al., 2023; Deng et al.,
+2026). These studies establish acceptance and cor-
+rectness as distinct properties; PACA follows the
+same items through SFT and records how each
+moves between them.
+Evaluation procedures and adaptation.Prompt
+structure, answer representation, and extraction pro-
+cedures affect scores and model comparisons (Sclar
+et al., 2024; Ravikumar et al., 2026; Molfese et al.,
+2025; Hua et al., 2025). Bunn et al. (2025) use aux-
+iliary multiple-choice fine-tuning to improve check-
+point evaluation, and Erkan et al. (2026) compare
+format following and rankings under soft-prompt
+and LoRA adaptation. PACA adds an item-level ac-
+count of the accepted errors that accompany format
+learning.
+Negative flips in model updates.A model update
+can make previously correct predictions incorrect
+even when overall accuracy improves. Xie et al.
+(2021) measure and reduce such regressions, or
+negative flips, in NLP model updates, and Echter-
+hoff et al. (2024) address them for updates of large
+language models. A correct-to-incorrect transition
+in C is a negative flip. PACA adds the evaluator
+interface in three ways. First, flips depend on the
+metric, and some transitions are invisible to accu-
+racy: 8,511 of 40,500 pairs (21.0%) move from
+unaccepted and incorrect to accepted and incorrect.
+Second, PACA separates accuracy among all ac-
+cepted responses from accuracy on a fixed set of
+items accepted at both stages. Third, it shows when
+the metric changes the verdict on an update.
+Executable evaluation.For code, a tested
+callable interface is a further acceptance require-
+ment (Austin et al., 2021; Liu et al., 2023); we
+treat MBPP as a separate interface diagnostic (Ap-
+pendix H). Table 7 compares study designs in de-
+tail.
+2
+3 Methodology
+Paired evaluation.An evaluation cell c=
+(m, d, k)combines model m, benchmark d, and
+inference configuration k. For each question i, we
+pair the selected pre-SFT and post-SFT responses,
+ri,0 and ri,1, using the same prompts, demonstra-
+tions, inference settings, and generation limits (Fig-
+ure 2). The stage t∈ {0,1}identifies the model
+parameter state.
+Acceptance.We set Ai,t = 1 if the response meets
+the evaluator’s output requirements. On the three
+answer benchmarks, this requires aFinal Answer:
+region from which an answer of the expected type
+can be parsed.
+Correctness. C is agreement between the ex-
+tracted answer and the benchmark reference under
+the implemented extractor. Extraction proceeds in
+two steps. If the response is accepted, the answer
+is taken from the Final Answer: region. If it is
+not, the same benchmark-specific rule is applied
+to the full completion (thefallback search), so an
+unaccepted response can still be scored correct. We
+set Ci,t = 1 if the extracted answer matches the
+reference and Ci,t = 0 otherwise, including when
+no answer can be extracted; such responses stay
+in the denominator. The reference is used only for
+comparison, never to select a span. Thus C is an
+instrument-assigned label: it does not certify the
+reasoning, and it inherits any error in the extractor
+or the reference. Appendix D gives the exact rules.
+We define joint success ( J), accepted-but-
+incorrect outcomes ( V , oraccepted errors), and
+correct-but-unaccepted outcomes (U) as
+Ji,t =A i,tCi,t,
+Vi,t =A i,t(1−C i,t),
+Ui,t = (1−A i,t)Ci,t.
+(1)
+For n paired items, let ¯Xt =n −1 ∑︁
+i Xi,t and
+∆ ¯X= ¯X1 − ¯X0. SinceA=J+V,
+∆ ¯V= ∆ ¯A−∆ ¯J.(2)
+When acceptance rises more than joint success, ac-
+cepted errors must also rise. This identity describes
+score changes, not their causes. V depends only
+on accepted responses, so it is unaffected by the
+fallback search.
+Paired transitions.Each response is in one of
+four (A, C)states: E1 = (0,0) , E2 = (1,0) ,
+E3 = (0,1) , and E4 = (1,1) . To examine ac-
+cepted errors, we combine the unaccepted states
+E1 and E3 into Z1, and set Z2 =E 2 and Z3 =E 4.
+WithN ab counting transitions fromZ a toZ b,
+n∆ ¯V= (N 12 −N 21) + (N32 −N 23).(3)
+The first term is net movement between unaccepted
+and accepted-but-incorrect states; the second is
+correctness change among items accepted at both
+stages. For X∈ {C, J}, let nX
+ab count pairs with
+Xi,0 =a and Xi,1 =b . We measure retention and
+acquisition as
+RX = nX
+11
+nX
+10 +n X
+11
+, G X = nX
+01
+nX
+00 +n X
+01
+.(4)
+We call a 1→0 transition in C anextractor-
+flagged regression.
+Accepted-population composition.Correctness
+among accepted responses at stagetis
+Qt =
+∑︁
+i Ji,t∑︁
+i Ai,t
+.(5)
+Because the accepted items change after SFT, ∆Q
+mixes population membership with correctness. On
+the fixed set Iboth ={i:A i,0 =A i,1 = 1} we
+therefore also compute
+Bt = 1
+|Iboth|
+∑︂
+i∈Iboth
+Ci,t.(6)
+Comparing Q and B is descriptive, not a causal
+decomposition.
+Comparisons and uncertainty.We compare
+checkpoint rankings under J and C using Spear-
+man correlation, pairwise reversals, and top-ranked
+checkpoints, and check whether ∆ ¯J and ∆ ¯C have
+opposite signs. Intervals are 95% percentile in-
+tervals from 10,000 bootstrap resamples. Aggre-
+gate intervals resample checkpoints and keep their
+benchmark, configuration, and item records to-
+gether; ranking and per-checkpoint intervals re-
+sample shared question IDs. They do not reflect
+variation across training seeds or a broader model
+population (Appendix E).
+4 Experimental Design
+Questions and benchmarks.The evidence rests
+on 900 distinct questions from GSM8K (numeri-
+cal), LogiQA (multiple-choice), and StrategyQA
+(Boolean): 300 in the original evaluation and 600
+fresh questions used only in a follow-up test (Ta-
+ble 1). For each benchmark, seeds derived from
+seed 42 select 300 training examples, five demon-
+strations, and 100 evaluation questions. These sets
+3
+Figure 2:Overview of PACA.(a) We evaluate 15 checkpoints under nine inference configurations. (b) We pair
+pre/post-SFT responses under matched conditions. (c) Evaluator acceptance (A) and extracted-answer correctness
+(C) define joint success (J=AC ). (d–e) We track transitions between four acceptance–correctness states. The
+primary analysis covers three answer benchmarks; MBPP is a separate execution-interface diagnostic.
+Benchmark Output
+Original
+questions
+Fresh
+questions
+Original
+pairs
+Token
+limit
+GSM8K Number 100 200 13,500 160
+LogiQA A–D 100 200 13,500 96
+StrategyQA Yes/No 100 200 13,500 40
+Primary3 tasks300 600 40,500–
+MBPP† Python 100 – 13,500 384
+Table 1:Evaluation scope.Original questions are evalu-
+ated with 15 checkpoints and nine configurations. Fresh
+questions are evaluated with five checkpoints and nine
+configurations (9,000 pairs per benchmark) and reported
+separately. †Interface diagnostic only.
+are disjoint, and the evaluation questions are shared
+across all checkpoints and configurations. A fur-
+ther 100 MBPP tasks (Austin et al., 2021) serve
+only as an interface diagnostic.
+Checkpoints.We evaluate 15 instruction-tuned
+or chat checkpoints (270M–8B): Gemma 2 (2B),
+Gemma 3 (270M, 1B); Llama 3 (8B), Llama 3.1
+(8B), Llama 3.2 (1B, 3B); Qwen 2.5 (0.5B, 1.5B,
+7B), Qwen 3 (0.6B, 1.7B), and Qwen 3.5 (0.8B,
+2B, 4B) (Gemma Team et al., 2024; Gemma Team,
+2025; Dubey et al., 2024; Qwen Team, 2024; Yang
+et al., 2025; Qwen Team, 2026). We train one
+adapter per checkpoint and benchmark. The pri-
+mary analysis covers 40,500 matched pairs from 45
+adapters and nine configurations. The pairs reuse
+the same questions and adapters, so they are not
+independent samples.
+Supervised fine-tuning.We use task-specific
+LoRA with four-bit loading (Hu et al., 2022;
+Dettmers et al., 2023) and minimize assistant-token
+negative log-likelihood with rank 16, learning rate
+10−4, three epochs, and seed 42 (Appendix C).
+Targets are the reference reasoning and answer
+(GSM8K) or the answer label (LogiQA, Strat-
+egyQA), with the answer following the marker
+Final Answer: . The original targets therefore
+supervise format and content together; a separate
+control varies them.
+Inference.We test nine configurations: direct an-
+swering (Zero), brief chain-of-thought (CoT), few-
+shot prompting (FS0/1/3/5), and self-consistency
+(SC1/3/5) (Brown et al., 2020; Kojima et al., 2022;
+Wang et al., 2023). FS0 keeps an empty demon-
+stration scaffold, unlike Zero. Zero, CoT, and FS
+decode greedily; SC samples with temperature 1.0,
+top-p= 0.95 , and top-k= 20 , votes over extracted
+answers, and scores the earliest accepted candidate
+supporting the modal answer, or the earliest sup-
+porting candidate if none is accepted. Sampling
+seeds and generation limits match across stages,
+and limit-hit responses are retained. A and C al-
+ways refer to the same selected response.
+Follow-up experiments.Four experiments test the
+original results on five checkpoints: Gemma 2 2B,
+Llama 3.2 1B, Llama 3.1 8B, Qwen 2.5 1.5B, and
+Qwen 3.5 4B. We fixed this subset before running
+them. It spans the three families and the size range,
+and deliberately includes both checkpoints with
+opposite J and C verdicts on GSM8K and the top-
+ranked post-SFT checkpoint, so it is not a random
+sample of the 15.
+• No-update rerunsregenerate responses from
+unchanged base and fine-tuned checkpoints, us-
+ing new sampling seeds for SC.
+• Supervision controlsretrain adapters on
+LogiQA and StrategyQA with the same exam-
+ples but different supervised content, such as
+4
+permuted labels, the label without the marker,
+or the marker tokens alone.
+• Longer generation limitsregenerate both
+stages on GSM8K and LogiQA with 512 and
+384 tokens instead of 160 and 96.
+• Fresh questionsevaluate the frozen adapters on
+200 new questions per benchmark that share no
+ID, content hash, or exact text with the original
+training, demonstration, or evaluation items.
+Follow-up results are shown beside the 15-
+checkpoint results and never pooled with them (Ap-
+pendices I–L).
+5 Results
+5.1 RQ1: What Changes After SFT?
+SFT makes responses acceptable far more often
+than it makes them correct.Acceptance rises by
+38.37 pp, joint success by 15.19 pp, and extracted-
+answer accuracy by 7.84 pp [4.50,12.04] at the
+original generation limits (Table 2). The gap be-
+tween the last two is the correct-but-unaccepted
+share, which falls from 7.65% to 0.29%: part of
+the joint-success gain is credit for correct answers
+that no longer fail on format. The balance differs
+by task. GSM8K has the largest rise in accepted
+errors and a small accuracy gain; StrategyQA has
+the smallest rise in accepted errors.
+Most newly accepted responses are scored in-
+correct.SFT turns 16,000 unaccepted responses
+into accepted ones, and 9,900 of them (61.9%) are
+incorrect. Table 3 shows where they come from:
+8,511 were already incorrect before they became
+acceptable, while 1,389 had been scored correct.
+Accuracy does not register the first group, although
+a downstream system would now admit all of it.
+Among items accepted at both stages, gains and
+losses nearly cancel, so accepted errors rise mainly
+because the accepted population grows.
+Net accuracy gains hide individual losses.The
+net gain combines 7,518 responses that become
+correct with 4,344 extractor-flagged regressions,
+or 4,344/14,407 (30.2%) of the initially correct
+responses. Counted on joint success, regressions
+number 2,910: the metric determines how many
+flips an update appears to cause. Section 5.3 sep-
+arates these counts by decoding mode, because
+sampled responses also vary without an update.
+Accuracy among accepted responses falls be-
+cause the population changes.Correctness
+among all accepted responses falls by 3.92 pp
+[−7.77,−0.31] , whereas on the 22,471 pairs ac-
+cepted at both stages it changes by +0.70 pp
+[−1.57,3.07] (Table 4). Newly accepted responses
+are less often correct than those accepted from the
+start. GSM8K is an exception: its fixed-subset esti-
+mate also falls, with an interval that includes zero
+(Appendix F).
+RQ1 key findings: what SFT changes
+• SFT mainly improves how models format their an-
+swers. Acceptance rises by 38.4 points, while answer
+accuracy rises by only 7.8 points.
+• Of the 16,000 responses that become acceptable after
+SFT, 9,900 (61.9%) are still scored as incorrect. This
+means many newly accepted answers do not contain
+the correct answer.
+• Overall gains do not mean every item improves: 4,344
+responses that were correct before SFT become incor-
+rect after training.
+• Accuracy among accepted responses drops because
+more incorrect responses now meet the output require-
+ments, not because the same responses become less
+accurate.
+5.2 RQ2: When Does the Metric Change the
+Conclusion?
+The choice of metric can reverse the verdict on
+SFT.On GSM8K, Gemma 2 2B gains 9.11 pp in
+joint success [5.22,13.33] but loses 10.89 pp in
+accuracy [−15.67,−6.22] . Llama 3.2 1B shows
+the same pattern, with both intervals again exclud-
+ing zero (Table 17). Averaged across the three
+benchmarks, every checkpoint shows a positive
+joint-success gain, but Gemma 2 2B and Gemma
+3 1B show declines in accuracy (Figure 3). All 15
+checkpoints lie above the diagonal, meaning joint
+success gives a more favorable view of SFT in ev-
+ery case. However, the outcome also varies within
+a model family: Gemma 3 270M gains accuracy,
+while the two larger Gemma checkpoints do not.
+This means that the apparent success of SFT can
+depend as much on what we measure as on what
+the model actually learns.
+The metric also affects which checkpoint looks
+best.Before SFT, joint success and accuracy re-
+verse 13 of 105 pairwise checkpoint comparisons;
+afterward they reverse none (Figure 4). Agree-
+ment in the aggregate does not carry over to each
+task. Before SFT, the two measures select different
+top checkpoints on StrategyQA. After SFT, joint
+success selects Llama 3 8B on GSM8K, while ac-
+curacy selects Qwen 3.5 4B. High acceptance after
+SFT is consistent with the closer agreement but
+does not guarantee it. This shows that the choice of
+metric can also change which model we consider
+the best.
+5
+Pre→Post (%) Accepted-error change
+Benchmark A J C V ∆V(pp) 95% CI (pp)
+GSM8K 41.50→85.07 17.85→27.49 24.76→28.34 23.65→57.59 +33.93[25.26, 44.10]
+LogiQA 53.34→99.93 21.31→38.24 27.35→38.24 32.03→61.70 +29.67[21.68, 38.52]
+StrategyQA 75.03→99.96 44.61→63.63 54.61→63.64 30.41→36.33 +5.92[0.61, 12.36]
+Primary 56.62→94.99 27.93→43.12 35.57→43.41 28.70→51.87 +23.17 [17.37, 30.32]
+Table 2:Evaluation outcomes before and after SFT.Rates (%) show Pre → Post. A: acceptance; J=AC : joint
+success; C: extracted-answer correctness; V=A(1−C) : accepted errors. ∆V is the unrounded change (pp), with
+95% checkpoint-bootstrap intervals. Colors mark outcome types and accepted-error increases, not significance.
+Each benchmark has 13,500 paired responses.
+After SFT
+Before E1 E2 E3 E4 Total
+E1 1,418 8,51180 4,46114,470
+E2 344 8,302 14 2,963 11,623
+E3 62 1,3897 1,6393,097
+E4 87 2,80617 8,400 11,310
+Total 1,911 21,008 118 17,463 40,500
+Table 3:Paired acceptance–correctness transitions.
+States are E1 = (0,0) , E2 = (1,0) , E3 = (0,1) , and
+E4 = (1,1) , where each pair is (A, C). Green de-
+notes transitions into accepted-correct outcomes; pink
+marks previously incorrect outputs newly accepted as
+incorrect; lavender marks correctness regressions into
+accepted-incorrect outcomes. Rows are before SFT,
+columns after SFT.
+Each stage (Q) Both stages (B)
+Benchmark Pre Post Pairs Pre Post
+GSM8K 43.01 32.315,146 44.87 38.11
+LogiQA 39.95 38.26 7,200 39.96 40.25
+StrategyQA 59.46 63.6510,125 59.46 64.24
+Primary 49.32 45.39 22,471 49.87 50.57
+Table 4:Correctness among accepted responses (%).
+Q uses stage-specific accepted sets; B uses pairs ac-
+cepted at both stages (Pairs). Green marks increases,
+pink large decreases, and yellow smaller decreases. Col-
+ors do not indicate significance.
+RQ2 key findings: when the metric matters
+• The same responses can support opposite verdicts: for
+Gemma 2 2B on GSM8K, joint success rises by 9.1
+points while accuracy falls by 10.9.
+• Joint success shows a larger gain from SFT than accu-
+racy for all 15 checkpoints.
+• Before SFT, the metrics order 13 of 105 checkpoint
+pairs differently; after SFT, none, although the best
+checkpoint per task can still differ.
+0 10 20 30
+Change in accuracy ΔC (pp)
+0
+10
+20
+30
+40
+Change in joint success ΔJ (pp)
+Gemma 2 2B
+Gemma 3 1B
+Llama 3.2 1B Qwen 3.5 4B
+ΔJ = ΔC
+Gemma
+Llama
+Qwen
+Figure 3:For every checkpoint, joint success gives
+a more favorable view of SFT than accuracy.Each
+point is one checkpoint’s change after SFT, averaged
+over the three answer benchmarks and nine inference
+configurations (2,700 pairs). All 15 points lie above the
+dashed line ∆J= ∆C . In the shaded region accuracy
+falls: Gemma 2 2B and Gemma 3 1B gain joint success
+while losing accuracy.
+5.3 RQ3: Controls and Robustness
+Accepted errors are the more stable result; accuracy
+gains and sampled regressions need qualification.
+Table 5 shows three of the follow-up tests beside
+the original study.
+Greedy regressions exceed the no-update base-
+line; sampled ones do not clearly do so.Of the
+4,344 flagged regressions, 2,791 occur in 27,000
+greedy pairs (10.3%) and 1,553 in 13,500 sampled
+pairs (11.5%). On the five checkpoints, rerunning
+an unchanged base model with greedy decoding
+flips 0 of 3,479 initially correct responses, whereas
+SFT flips 1,001 (28.8%). The zero baseline reflects
+deterministic decoding and is measured only for
+these reruns. With sampling, an unchanged model
+flips 414 of 1,547 correct responses (26.8%) un-
+der new seeds, close to the 449 (29.0%) after SFT.
+6
+1 3 5 7 9 11 13 15
+1
+3
+5
+7
+9
+11
+13
+15
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+Extracted-answer accuracy rank
+Joint success rank
+Before SFT (ρ= 0.921)
+−4
+−3
+−2
+−1
+0
+1
+2
+3
+4
+Rank difference(r J −r C)
+1 3 5 7 9 11 13 15
+1
+3
+5
+7
+9
+11
+13
+15
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+Extracted-answer accuracy rank
+Joint success rank
+After SFT (ρ= 1.000)
+−4
+−3
+−2
+−1
+0
+1
+2
+3
+4
+Rank difference(r J −r C)
+1Gemma 2 2B4Llama 3 8B7Llama 3.2 3B10Qwen 2.5 7B13Qwen 3.5 0.8B
+2Gemma 3 1B5Llama 3.1 8B8Qwen 2.5 0.5B11Qwen 3 0.6B14Qwen 3.5 2B
+3Gemma 3 270M6Llama 3.2 1B9Qwen 2.5 1.5B12Qwen 3 1.7B15Qwen 3.5 4B
+Figure 4:Before SFT the two metrics rank checkpoints differently; after SFT they agree.Each number marks
+one checkpoint at its accuracy (C) rank and its joint-success (J) rank, averaged over nine configurations and the
+three answer benchmarks (MBPP excluded). Rank 1 is best, and points on the diagonal have equal ranks. Color
+shows rJ −r C (positive means a worse J rank). Titles give Spearman’s ρ; pairwise reversals drop from 13 of 105
+before SFT to none after.
+∆A ∆C[95% CI] ∆J ∆V[95% CI]
+Original study: 15 checkpoints, three benchmarks, 300 questions
+All primary pairs+38.4+7.8 [4.5, 12.0]+15.2+23.2 [17.4, 30.3]
+Supervision controls: five checkpoints, LogiQA and StrategyQA, 200 original questions
+Marker + correct label (original)+39.8+13.4 [5.3, 21.7]+21.7+18.0 [6.5, 34.8]
+Marker + permuted label+39.9−0.9 [−6.1, 4.4]+7.4+32.5 [19.8, 45.1]
+Label, no marker−60.1+12.8 [3.8, 21.9]−32.7−27.5 [−40.0,−14.9]
+Marker tokens only+29.2+5.7 [−2.9, 13.9]+14.0+15.2 [−4.7, 35.7]
+Generation limits: five checkpoints, GSM8K and LogiQA, 200 original questions
+Original limits (160, 96 tokens)+50.2+6.6 [−3.9, 19.7]+15.2+35.0 [22.9, 53.5]
+Longer limits (512, 384 tokens)+34.4−7.0 [−12.4,−1.6]+2.6+31.8 [20.4, 51.8]
+Fresh questions: five checkpoints, 200 new questions per benchmark
+GSM8K+50.9+1.5 [−11.5, 18.7]+13.0+37.9 [23.5, 56.6]
+LogiQA+44.5+10.3 [−0.4, 20.4]+16.2+28.4 [15.6, 48.1]
+StrategyQA+34.8+14.4 [6.4, 23.3]+24.7+10.0 [−0.2, 23.1]
+Table 5:Controls and robustness tests beside the original study.Changes after SFT in acceptance (A), correctness
+(C), joint success (J), and accepted errors (V ), in percentage points with 95% checkpoint-bootstrap intervals. Each
+panel uses its own checkpoints, benchmarks, and questions; panels are shown side by side and are never pooled.
+Fresh-question results were planned per benchmark, so no combined row is given.
+Sampled regressions therefore mix update effects
+with run-to-run variation.
+Acceptance follows the marker, and accuracy
+follows the label, in this design.With the marker
+and permuted labels, acceptance rises as much as
+with correct labels, accuracy does not improve, and
+accepted errors rise more. With the label but no
+marker, the accuracy gain is similar to the original,
+while acceptance falls sharply. This association of-
+fers one account of the transitions in RQ1: learning
+the answer convention admits responses whether or
+not their content improves. It rests on two bench-
+marks, one training seed, and five checkpoints. Su-
+pervising the marker tokens alone gives a positive
+but imprecise acceptance estimate, with an interval
+that includes zero.
+The accuracy gain depends on the generation
+limit.With longer limits on GSM8K and LogiQA,
+∆C changes sign, ∆J shrinks to an interval that
+includes zero, and ∆V is stable. ∆C moves from
+7
++6.6 pp to −7.0 pp [−12.4,−1.6]. The extra to-
+kens help the base checkpoints most: pre-SFT ac-
+curacy rises from 30.0% to 45.2%, while post-SFT
+accuracy changes from 36.5% to 38.2%. The sign
+change comes from GSM8K, where accuracy falls
+by 21.7 ppat the longer limit; on LogiQA the gain
+remains positive (+7.7 pp). The pooled accuracy
+gain on these checkpoints thus depends on the short
+limit. The change in pooled ∆V between limits
+is −3.2 pp [−7.9,0.8]; by benchmark, ∆V is un-
+changed on GSM8K and shrinks but stays positive
+on LogiQA. The Gemma 2 2B reversal on GSM8K
+persists at the longer limit (Appendix K).
+Accepted errors also rise on fresh questions,
+least clearly on StrategyQA.The increase keeps
+its sign and its ordering across benchmarks.
+The GSM8K and LogiQA intervals exclude
+zero, whereas the StrategyQA interval touches it
+([−0.2,23.1] ), in line with its small original effect.
+Accuracy changes are less certain: only the Strate-
+gyQA interval excludes zero.
+Other sensitivity checks.In the original data,
+mean accepted-error changes are positive in all nine
+configurations and in 303 of 405 cells, and no sin-
+gle checkpoint or benchmark drives the aggregate
+(Appendix E). On LogiQA, the fallback search can
+read the article “a” as option A. This affects only
+unaccepted responses, so V is unchanged; an ex-
+ploratory rescoring raises the original accuracy gain
+slightly (Appendix M.3). On MBPP, prompts omit
+the function names that the tests call, so recorded
+passes cannot be read as functional correctness
+(Appendix H).
+RQ3 key findings: what holds up
+• The rise in accepted errors holds with longer genera-
+tion limits and on 600 fresh questions, least clearly on
+StrategyQA.
+• The accuracy gain does not hold: on five checkpoints
+with longer limits, the pooled change moves from+6.6
+to−7.0points, driven by GSM8K.
+• Training on permuted labels still teaches the answer
+format but does not raise accuracy.
+• On the same five checkpoints, greedy regressions ex-
+ceed what an unchanged model shows (28.8% against
+0%); sampled regressions are close to it (29.0% against
+26.8%).
+6 Discussion
+A higher joint-success score after SFT does not
+necessarily mean better answers. It can also reflect
+improved output compliance, or both. This distinc-
+tion matters when interpreting post-training gains.
+We recommend reporting acceptance, extracted-
+Quartile A0 (%) ∆A ∆C ∆V
+Q1 (lowest) 7.76+85.19+15.15+53.86
+Q2 40.82+49.12+7.15+32.83
+Q3 78.64+18.63+4.34+10.30
+Q4 (highest) 99.75+0.06+4.64−4.60
+Table 6:Outcomes by initial acceptance.The 405
+primary cells are grouped into quartiles of pre-SFT ac-
+ceptance A0. Changes are in percentage points. The
+grouping is descriptive; Table 40 gives further stratifica-
+tions.
+answer accuracy, joint success, and paired tran-
+sitions, alongside the generation limit and a no-
+update baseline for sampled decoding.
+PACA is useful when a response must satisfy two
+independent requirements: getting the content right
+and following the required format. A correct num-
+ber without the answer marker, a correct answer in
+invalid JSON (Galeone et al., 2026; Ray, 2026), or
+code that does not expose the tested function can
+all fail despite containing the right answer. When
+the constraint is itself the task, as in IFEval-style
+evaluations (Zhou et al., 2023), acceptance and cor-
+rectness coincide (A=J ), and PACA reduces to
+an acceptance rate.
+The rise in accepted errors is concentrated where
+models initially struggle with the output require-
+ment (Table 6). In the lowest-acceptance cells, ac-
+cepted errors rise by more than half of all responses.
+In the highest quartile, the direction reverses: ac-
+ceptance has little room to grow, and accepted er-
+rors fall by 4.60 pp while accuracy rises. These
+quartiles are descriptive, since low-acceptance cells
+have more room to change.
+Our findings show why aggregate post-training
+scores can be misleading: output compliance and
+answer quality can improve independently. PACA
+makes these changes visible without requiring a
+new benchmark or changing the evaluation task.
+7 Conclusion
+We introduce PACA to track benchmark outcomes
+through SFT using paired responses. In our audit,
+most joint-success gains come from acceptance,
+many newly accepted responses are incorrect, and
+net scores hide regressions. The rise in accepted
+errors survives longer generation limits, while the
+pooled accuracy gain on retested checkpoints does
+not. A single post-training score cannot ensure im-
+provement; reporting acceptance, correctness, and
+their transitions shows which changes occurred.
+8
+Limitations
+Training and replication.Each adapter uses one
+training seed and one data partition, and we ran no
+seed replicate, so our intervals do not cover varia-
+tion across training runs. The follow-up tests use
+five checkpoints, chosen to include the GSM8K
+reversal cases, and their checkpoint-bootstrap in-
+tervals are coarse. The supervision controls cover
+two benchmarks, and permuted labels still equal
+the reference for part of the training set.
+Scope.All benchmarks are in English, no check-
+point exceeds 8B parameters, and we do not as-
+sess benchmark contamination. The 40,500 pairs
+reuse 300 questions and are not independent sam-
+ples. The evidence covers checkpoints from 270M
+to 8B, a range that permitted one adapter per
+checkpoint and benchmark under nine matched
+configurations. Within it, pre-SFT acceptance
+shows no clear association with parameter count:
+Spearman’s ρ is 0.377 [−0.149,0.739] on GSM8K,
+0.342 [−0.159,0.713] on LogiQA, and −0.029
+[−0.703,0.512] on StrategyQA. Size, architecture,
+and prior training also vary together. We therefore
+make no prediction for models above 8B, for other
+languages, or for free-form tasks.
+Generation limits.The original limits are short,
+and many pre-SFT responses reach them. On the
+five checkpoints retested on GSM8K and LogiQA,
+longer limits turn the pooled accuracy gain into
+a loss, driven by GSM8K, and reduce the joint-
+success gain. StrategyQA was not retested. The 15-
+checkpoint accuracy and joint-success gains should
+be read as conditional on the original limits.
+Correctness measurement. C measures agree-
+ment with benchmark references under our extrac-
+tor. Numerical extraction may mishandle fractions,
+units, or intermediate values, and categorical ex-
+traction may select incidental labels.
+Availability.The artifact contains paired outcome
+records for the original study but no raw comple-
+tions, adapter weights, or follow-up records. MBPP
+results use stored executions from prompts without
+callable specifications.
+Ethical Considerations
+Benchmark acceptance and extracted-answer cor-
+rectness do not establish reliability for consequen-
+tial applications, and evaluator uncertainty should
+accompany reported scores. The study uses public
+benchmarks and model-generated responses and
+collects no personal information. Released arti-
+facts must respect dataset and model licenses and
+exclude identifying paths or records. Generated
+Python programs are untrusted, and execution re-
+strictions do not guarantee complete security iso-
+lation. GPU time for the follow-up experiments is
+reported in Appendix N; the available records do
+not support a reliable estimate of total energy use.
+AI Use Statement
+We used generative AI tools for coding assistance,
+language editing, manuscript organization, and
+LaTeX formatting. Writing assistance focused
+on improving the clarity and concision of author-
+provided content. The authors retain full respon-
+sibility for the correctness and originality of the
+manuscript, including its methods, analyses, re-
+sults, citations, code, and research artifacts.
+References
+Jacob Austin, Augustus Odena, Maxwell Nye, Maarten
+Bosma, Henryk Michalewski, David Dohan, Ellen
+Jiang, Carrie Cai, Michael Terry, Quoc V . Le, and
+Charles Sutton. 2021. Program synthesis with large
+language models.Preprint, arXiv:2108.07732.
+Yoav Benjamini and Yosef Hochberg. 1995. Control-
+ling the false discovery rate: A practical and pow-
+erful approach to multiple testing.Journal of the
+Royal Statistical Society: Series B (Methodological),
+57(1):289–300.
+Tom B. Brown, Benjamin Mann, Nick Ryder, Melanie
+Subbiah, Jared D. Kaplan, Prafulla Dhariwal, Arvind
+Neelakantan, Pranav Shyam, Girish Sastry, Amanda
+Askell, Sandhini Agarwal, Ariel Herbert-V oss,
+Gretchen Krueger, Tom Henighan, Rewon Child,
+Aditya Ramesh, Daniel M. Ziegler, Jeffrey Wu,
+Clemens Winter, and 12 others. 2020. Language
+models are few-shot learners. InAdvances in Neural
+Information Processing Systems, volume 33, pages
+1877–1901.
+Alec Bunn, Sarah Wiegreffe, and Ben Bogin. 2025.
+Fine-tune on the format: First improving multiple-
+choice evaluation for intermediate LLM checkpoints.
+InProceedings of the Fourth Workshop on Gener-
+ation, Evaluation and Metrics (GEM2), pages 511–
+521, Vienna, Austria and virtual meeting. Association
+for Computational Linguistics.
+Karl Cobbe, Vineet Kosaraju, Mohammad Bavarian,
+Mark Chen, Heewoo Jun, Lukasz Kaiser, Matthias
+Plappert, Jerry Tworek, Jacob Hilton, Reiichiro
+Nakano, Christopher Hesse, and John Schulman.
+2021. Training verifiers to solve math word prob-
+lems.Preprint, arXiv:2110.14168.
+Haikang Deng, Po-Nien Kung, and Nanyun Peng. 2026.
+Decoupling task-solving and output formatting in
+9
+LLM generation. InProceedings of the 64th An-
+nual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), pages 16764–
+16781, San Diego, California, United States. Associ-
+ation for Computational Linguistics.
+Tim Dettmers, Artidoro Pagnoni, Ari Holtzman, and
+Luke Zettlemoyer. 2023. QLoRA: Efficient fine-
+tuning of quantized LLMs. InAdvances in Neural
+Information Processing Systems, volume 36, pages
+10088–10115.
+Rotem Dror, Gili Baumer, Segev Shlomov, and Roi
+Reichart. 2018. The hitchhiker’s guide to testing
+statistical significance in natural language process-
+ing. InProceedings of the 56th Annual Meeting of
+the Association for Computational Linguistics, pages
+1383–1392.
+Abhimanyu Dubey, Abhinav Jauhri, Abhinav Pandey,
+Abhishek Kadian, et al. 2024. The Llama 3 herd of
+models.arXiv preprint arXiv:2407.21783.
+Jessica Maria Echterhoff, Fartash Faghri, Raviteja Vem-
+ulapalli, Ting-Yao Hu, Chun-Liang Li, Oncel Tuzel,
+and Hadi Pouransari. 2024. MUSCLE: A model
+update strategy for compatible LLM evolution. In
+Findings of the Association for Computational Lin-
+guistics: EMNLP 2024, pages 7320–7332, Miami,
+Florida, USA. Association for Computational Lin-
+guistics.
+Selen Erkan, Bastian Boll, Kristian Kersting, Björn
+Deiseroth, and Letitia Parcalabescu. 2026. Be-
+yond prompt and parser engineering: Soft-prompt
+tuning for automated llm evaluation.Preprint,
+arXiv:2606.12117.
+Cosimo Galeone, Minsu Park, Giuseppe Ettorre, and
+Daniele Ligorio. 2026. When correct isn’t usable:
+Improving structured output reliability in small lan-
+guage models.Preprint, arXiv:2605.02363.
+Gemma Team. 2025. Gemma 3 Technical Report.arXiv
+preprint arXiv:2503.19786.
+Gemma Team, Morgane Riviere, Shreya Pathak,
+Pier Giuseppe Sessa, et al. 2024. Gemma 2: Im-
+proving open language models at a practical size.
+Preprint, arXiv:2408.00118.
+Saibo Geng, Martin Josifoski, Maxime Peyrard, and
+Robert West. 2023. Grammar-constrained decoding
+for structured NLP tasks without finetuning. InPro-
+ceedings of the 2023 Conference on Empirical Meth-
+ods in Natural Language Processing, pages 10932–
+10952, Singapore. Association for Computational
+Linguistics.
+Mor Geva, Daniel Khashabi, Elad Segal, Tushar Khot,
+Dan Roth, and Jonathan Berant. 2021. Did aristotle
+use a laptop? a question answering benchmark with
+implicit reasoning strategies.Transactions of the
+Association for Computational Linguistics, 9:346–
+361.
+Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan
+Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang, and
+Weizhu Chen. 2022. LoRA: Low-rank adaptation of
+large language models. InInternational Conference
+on Learning Representations.
+Andong Hua, Kenan Tang, Chenhe Gu, Jindong Gu,
+Eric Wong, and Yao Qin. 2025. Flaw or arti-
+fact? rethinking prompt sensitivity in evaluating llms.
+Preprint, arXiv:2509.01790.
+Takeshi Kojima, Shixiang Shane Gu, Machel Reid, Yu-
+taka Matsuo, and Yusuke Iwasawa. 2022. Large lan-
+guage models are zero-shot reasoners. InAdvances in
+Neural Information Processing Systems, volume 35,
+pages 22199–22213.
+Percy Liang, Rishi Bommasani, Tony Lee, Dimitris
+Tsipras, Dilara Soylu, Michihiro Yasunaga, Yian
+Zhang, Deepak Narayanan, Yuhuai Wu, Ananya Ku-
+mar, Benjamin Newman, Binhang Yuan, Bobby Yan,
+Ce Zhang, Christian Cosgrove, Christopher D. Man-
+ning, Christopher Ré, Diana Acosta-Navas, Drew A.
+Hudson, and 31 others. 2023. Holistic evaluation of
+language models.Transactions on Machine Learning
+Research.
+Jian Liu, Leyang Cui, Hanmeng Liu, Dandan Huang,
+Yile Wang, and Yue Zhang. 2020. LogiQA: A chal-
+lenge dataset for machine reading comprehension
+with logical reasoning. InProceedings of the Twenty-
+Ninth International Joint Conference on Artificial
+Intelligence, pages 3622–3628.
+Jiawei Liu, Chunqiu Steven Xia, Yuyao Wang, and Ling-
+ming Zhang. 2023. Is your code generated by Chat-
+GPT really correct? rigorous evaluation of large lan-
+guage models for code generation. InAdvances in
+Neural Information Processing Systems, volume 36.
+Do Xuan Long, Hai Nguyen Ngoc, Tiviatis Sim, Hieu
+Dao, Shafiq Joty, Kenji Kawaguchi, Nancy F. Chen,
+and Min-Yen Kan. 2025. LLMs are biased towards
+output formats! systematically evaluating and miti-
+gating output format bias of LLMs. InProceedings
+of the 2025 Conference of the Nations of the Amer-
+icas Chapter of the Association for Computational
+Linguistics: Human Language Technologies (Volume
+1: Long Papers), pages 299–330, Albuquerque, New
+Mexico. Association for Computational Linguistics.
+Quinn McNemar. 1947. Note on the sampling error
+of the difference between correlated proportions or
+percentages.Psychometrika, 12(2):153–157.
+Francesco Maria Molfese, Luca Moroni, Luca Giof-
+fré, Alessandro Scirè, Simone Conia, and Roberto
+Navigli. 2025. Right answer, wrong score: Un-
+covering the inconsistencies of llm evaluation in
+multiple-choice question answering.Preprint,
+arXiv:2503.14996.
+Qwen Team. 2024. Qwen2.5 Technical Report.
+Preprint, arXiv:2412.15115.
+10
+Qwen Team. 2026. Qwen3.5: Towards native multi-
+modal agents.
+Rishi Ravikumar, Nuhu Ibrahim, and Riza Batista-
+Navarro. 2026. Lost in formatting: How output
+formats skew LLM performance on information ex-
+traction. InProceedings of the 19th Conference of
+the European Chapter of the Association for Compu-
+tational Linguistics (Volume 1: Long Papers), pages
+5498–5513, Rabat, Morocco. Association for Com-
+putational Linguistics.
+Jaideep Ray. 2026. The constraint tax: Measur-
+ing validity–correctness tradeoffs in structured out-
+puts for small language models.arXiv preprint
+arXiv:2605.26128. Preprint.
+Melanie Sclar, Yejin Choi, Yulia Tsvetkov, and Alane
+Suhr. 2024. Quantifying language models’ sensitiv-
+ity to spurious features in prompt design or: How i
+learned to start worrying about prompt formatting.
+InThe Twelfth International Conference on Learning
+Representations.
+Xuezhi Wang, Jason Wei, Dale Schuurmans, Quoc V .
+Le, Ed H. Chi, Sharan Narang, Aakanksha Chowd-
+hery, and Denny Zhou. 2023. Self-consistency im-
+proves chain of thought reasoning in language mod-
+els. InThe Eleventh International Conference on
+Learning Representations.
+Jason Wei, Maarten Bosma, Vincent Y . Zhao, Kelvin
+Guu, Adams Wei Yu, Brian Lester, Nan Du, An-
+drew M. Dai, and Quoc V . Le. 2022. Finetuned
+language models are zero-shot learners. InThe Tenth
+International Conference on Learning Representa-
+tions.
+Congying Xia, Chen Xing, Jiangshu Du, Xinyi Yang,
+Yihao Feng, Ran Xu, Wenpeng Yin, and Caiming
+Xiong. 2024. FOFO: A benchmark to evaluate LLMs’
+format-following capability. InProceedings of the
+62nd Annual Meeting of the Association for Compu-
+tational Linguistics (Volume 1: Long Papers), pages
+680–699, Bangkok, Thailand. Association for Com-
+putational Linguistics.
+Yuqing Xie, Yi-An Lai, Yuanjun Xiong, Yi Zhang, and
+Stefano Soatto. 2021. Regression bugs are in your
+model! Measuring, reducing and analyzing regres-
+sions in NLP model updates. InProceedings of the
+59th Annual Meeting of the Association for Compu-
+tational Linguistics and the 11th International Joint
+Conference on Natural Language Processing (Vol-
+ume 1: Long Papers), pages 6589–6602, Online. As-
+sociation for Computational Linguistics.
+An Yang, Anfeng Li, Baosong Yang, Beichen Zhang,
+Binyuan Hui, et al. 2025. Qwen3 Technical Report.
+Preprint, arXiv:2505.09388.
+Jeffrey Zhou, Tianjian Lu, Swaroop Mishra, Siddhartha
+Brahma, Sujoy Basu, Yi Luan, Denny Zhou, and
+Le Hou. 2023. Instruction-following evaluation for
+large language models.Preprint, arXiv:2311.07911.
+11
+Appendix contents
+A Extended Related Work 12
+B Experimental Setup 12
+C Training and Inference 14
+D Evaluation Procedures 15
+E Statistical Procedures 16
+F Paired Outcome Analysis 17
+G Ranking and Decision Sensitivity 19
+H MBPP Execution Diagnostics 19
+I No-Update Reruns 20
+J Supervision Controls 21
+K Longer Generation Limits 21
+L Fresh Questions 22
+M Sensitivity Analyses 22
+N Reproducibility and Compute 25
+O Outstanding Measurements 25
+P Additional Performance Analyses 25
+Q Oracle Configuration Selection 32
+R MBPP Execution Outcomes and Variation 33
+S Complete-Grid Results 35
+T Generation Limits, Weighting and Headroom 36
+U Additional Paired-Outcome Tables 38
+A Extended Related Work
+Format-sensitive evaluation already distinguishes
+adherence from task performance. Long et al.
+(2025) compare performance with and without
+format requirements; Bunn et al. (2025) exam-
+ine format-oriented multiple-choice tuning; and
+Erkan et al. (2026) compare format-following,
+knowledge-related measures, and checkpoint rank-
+ings under soft-prompt and LoRA adaptation.
+Related inference-time work studies format-
+aware decoding (Deng et al., 2026), mathemati-
+cal correctness with JSON validity (Galeone et al.,
+2026), and accuracy versus executable tool-call out-
+comes (Ray, 2026). EvalPlus addresses code-test
+coverage (Liu et al., 2023); our MBPP diagnos-
+tic concerns the prior requirement that the tested
+callable interface be specified.
+Work on model updates studies negative flips,
+predictions that an update turns from correct to
+incorrect. Xie et al. (2021) measure and reduce
+them in NLP classification and parsing updates,
+and Echterhoff et al. (2024) propose a training strat-
+egy for more compatible updates of large language
+models. These studies track one correctness out-
+come per item; PACA tracks correctness jointly
+with acceptance, so the same update can show dif-
+ferent flips underCandJ.
+Table 7 compares settings, pairing, replication,
+and correctness evidence. “NE” indicates that a
+property was not established from the consulted
+evidence, not that it is absent. The studies are not
+direct numerical baselines.
+PACA contributes a matched post-SFT audit that
+links response transitions to accepted-population
+composition and evaluation-dependent checkpoint
+decisions. It is not a new adaptation method. Its
+evidence is limited to one training seed, the trained
+output convention, and automatic extraction.
+B Experimental Setup
+The Paired Acceptance-Correctness Audit (PACA)
+compares matched responses before and after su-
+pervised fine-tuning (SFT). The primary analysis
+covers GSM8K, LogiQA, and StrategyQA. MBPP
+is reported separately because its prompts omit re-
+quired callable specifications (Appendix H). Rates
+are percentages; changes are percentage points (pp),
+computed before rounding.
+B.1 Checkpoints and Data Partitions
+We evaluate 15 checkpoints from the Gemma,
+Llama, and Qwen families, spanning approxi-
+mately 270M–8B parameters. Each checkpoint is
+fine-tuned separately on four benchmarks, yielding
+60 adapters. Table 8 lists the loading repositories.
+Datasets are loaded from openai/gsm8k (main),
+lucasmccabe/logiqa, ChilleD/StrategyQA,
+and google-research-datasets/mbpp (full).
+We use their declared training and evaluation splits
+and record dataset revisions. The StrategyQA
+mirror’s evaluation split is not assumed to match
+the original hidden test set.
+Dataset-specific seeds derived from seed 42 se-
+lect 300 training examples, five held-out demon-
+strations, and 100 evaluation questions per bench-
+mark. Question identifiers are disjoint across these
+partitions and fixed across checkpoints. Few-shot
+settings use prefixes of the same demonstration
+pool.
+B.2 Evaluation Grid and Pairing
+Each checkpoint is evaluated under nine inference
+configurations, yielding 135 cells per benchmark.
+Each cell contains 100 matched pre/post responses,
+paired by question identifier and content hash. The
+complete grid comprises 540 cells and 54,000 pairs
+over 400 unique questions; the primary analysis
+comprises 405 cells and 40,500 pairs over 300
+unique questions.
+12
+Study Intervention or
+setting
+Paired design and
+replication
+Correctness and
+validation instrument
+Relation to PACA
+Long et al.
+(2025)
+Prompting and
+tuning with
+synthesized format
+data
+Performance compared
+with and without format
+constraints; complete
+pre/post state matrices,
+training-seed replication,
+output reuse, and
+unseen-contract transfer
+are NE
+Task metrics under
+adherence-constrained
+and unconstrained
+scoring; functional
+execution and human
+validation are NE
+Establishes the
+adherence–performance
+distinction; PACA adds matched
+post-SFT state transitions
+Bunn et al.
+(2025)
+Auxiliary
+multiple-choice
+format tuning
+Checkpoint evaluation;
+complete state matrices,
+training-seed replication,
+output reuse, and
+unseen-contract transfer
+are NE
+Multiple-choice task
+performance; functional
+execution and human
+validation are NE
+Shows that answer-label
+production can affect checkpoint
+evaluation
+Erkan et al.
+(2026)
+Soft-prompt and
+LoRA benchmark
+adaptation
+Base/post-adaptation
+ranking comparison;
+three seeds reported;
+complete state matrices,
+output reuse, and
+unseen-contract transfer
+are NE
+Format-following and
+knowledge-related
+measures, including
+task-dependent
+log-likelihood and
+LLM-judge assessment;
+executable-code testing is
+NE
+Provides the closest adaptation
+and ranking comparison; PACA
+focuses on item-paired outcome
+accounting
+Deng et al.
+(2026)
+Format-aware
+decoding
+Inference-time
+intervention; post-SFT
+state transitions, SFT-seed
+replication, output reuse,
+and contract transfer are
+NE
+Mathematical reasoning,
+extraction, and
+judge-based task
+evaluation; functional and
+human validation are NE
+Separates solving from
+formatting during generation
+rather than auditing task-specific
+SFT
+Galeone et al.
+(2026)
+Structured-output
+prompting and
+iterative prompt
+optimization
+No task-specific SFT in
+the reported setting;
+post-SFT state transitions,
+output reuse, and contract
+transfer are NE
+Mathematical correctness
+and JSON validity;
+executable-code and
+human validation are NE
+Evaluates correctness and
+structural usability jointly
+Ray (2026) Prompted and
+constrained output
+interfaces
+Paired inference
+comparisons using
+recorded outputs; no
+SFT-seed analysis;
+post-SFT contract transfer
+is NE
+Answer accuracy and
+executable calendar
+tool-call outcomes;
+human validation is NE
+Demonstrates that structurally
+valid outputs can encode
+incorrect decisions
+Liu et al. (2023) Augmented
+code-test suites
+No PACA-style post-SFT
+state audit; training-seed
+and contract-transfer
+dimensions are NE
+Functional execution
+under stronger tests;
+human validation is NE
+Establishes test coverage as a
+separate threat after the callable
+interface is defined
+Xie et al.
+(2021)
+Model updates in
+NLP tasks
+Item-level comparison of
+old and new models;
+acceptance states are NE
+Task correctness; an
+output-format
+requirement is NE
+Defines regressions between
+model versions; PACA conditions
+them on acceptance
+Echterhoff et al.
+(2024)
+Updates of large
+language models
+with a
+compatibility-
+oriented training
+strategy
+Item-level comparison of
+model versions;
+acceptance states are NE
+Task correctness; an
+output-format
+requirement is NE
+Reduces negative flips; PACA
+measures how the metric changes
+which flips are counted
+PACA (this
+work)
+Task-specific SFT,
+with supervision,
+generation-limit,
+and no-update
+controls
+Complete pre/post state
+matrices on 15
+checkpoints; follow-up
+tests on five; one training
+seed; unseen-contract
+transfer not evaluated
+Extracted-answer
+agreement with
+benchmark references;
+stored MBPP assertions
+Connects paired transitions to
+accepted-population composition,
+checkpoint decisions, and
+interface diagnosis
+Table 7:Consolidated comparison with closely related work.The studies differ in tasks, interventions, and
+correctness instruments and are therefore not direct numerical baselines. “NE” means that a property was not
+established from the consulted evidence, not that it is known to be absent. PACA uses extracted-answer labels and
+recorded MBPP assertions.
+13
+Checkpoint Repository (unsloth/. . . )
+Gemma 2 2Bgemma-2-2b-it-bnb-4bit
+Gemma 3 270Mgemma-3-270m-it-bnb-4bit
+Gemma 3 1Bgemma-3-1b-it-bnb-4bit
+Llama 3 8Bllama-3-8b-Instruct-bnb-4bit
+Llama 3.1 8BMeta-Llama-3.1-8B-Instruct-bnb-4bit
+Llama 3.2 1BLlama-3.2-1B-Instruct-bnb-4bit
+Llama 3.2 3BLlama-3.2-3B-Instruct-bnb-4bit
+Qwen 2.5 0.5BQwen2.5-0.5B-Instruct-bnb-4bit
+Qwen 2.5 1.5BQwen2.5-1.5B-Instruct-bnb-4bit
+Qwen 2.5 7BQwen2.5-7B-Instruct-bnb-4bit
+Qwen 3 0.6BQwen3-0.6B-unsloth-bnb-4bit
+Qwen 3 1.7BQwen3-1.7B-unsloth-bnb-4bit
+Qwen 3.5 0.8BQwen3.5-0.8B
+Qwen 3.5 2BQwen3.5-2B
+Qwen 3.5 4BQwen3.5-4B
+Table 8:Checkpoints and their loading repositories.
+All repositories are in the unsloth namespace. Each
+checkpoint is evaluated before and after task-specific
+SFT on four benchmarks, giving 60 adapters. Identifiers
+name the loaded model assets, not a uniform execution
+backend; resolved revisions and hashes are kept in the
+experimental records.
+Questions recur across checkpoints and con-
+figurations, and configurations share task-specific
+adapters. Response pairs are therefore not inde-
+pendent evaluation samples, and configurations are
+not independent training replications. Appendix E
+specifies the resampling units used for uncertainty
+estimates.
+C Training and Inference
+C.1 Objective and Optimization
+Task-specific SFT updates low-rank adaptation
+(LoRA) parameters while freezing the starting
+checkpoint (Hu et al., 2022; Dettmers et al., 2023).
+For prompt x, assistant target y, frozen parameters
+θ0, and adapter parametersα, the objective is
+L(α) =−
+∑︂
+(x,y)∈D
+∑︂
+j∈T(x,y)
+logp θ0,α(yj |x, y<j),
+(7)
+where T(x, y)contains supervised assistant-token
+positions, excluding prompt and padding tokens.
+LoRA uses rank 16, scaling factor 16, and
+dropout 0.05, targeting q_proj, k_proj, v_proj,
+o_proj, gate_proj, up_proj, and down_proj.
+All runs use 8-bit AdamW with learning rate 10−4,
+three epochs, batch size one, and 16-step gradi-
+ent accumulation. Additional settings are cosine
+scheduling, warmup ratio 0.03, zero weight decay,
+gradient clipping at 1.0, seed 42, and a maximum
+sequence length of 2,048 tokens.
+All 60 training audits record 57 optimizer steps.
+Partial accumulation groups mean that this count
+multiplied by 16 does not recover the number of
+examples processed. The implementation retains
+the suffix of overlength inputs, but no recorded
+training example required truncation.
+Each run records one NVIDIA Tesla T4 GPU.
+Four-bit model loading is used for adaptation; the
+Trainer’s explicit fp16 and bf16 flags are disabled.
+Actual arithmetic precision depends on the loading
+implementation and is not assumed identical across
+checkpoints.
+C.2 Training Targets and Token Exposure
+All targets use the evaluated Final Answer: con-
+vention. GSM8K targets include a Reasoning:
+segment containing the reference rationale and a
+final numerical answer. LogiQA and StrategyQA
+targets contain categorical labels; MBPP targets
+contain reference Python code in a fenced block.
+Table 9 reports supervised-token exposure across
+tokenizers. Equal example counts and epochs do
+not imply equal token exposure. These targets
+supervise task content and output conventions to-
+gether; Appendix J varies them separately.
+Benchmark Tokens/epoch Tokens/example
+GSM8K 31,400–38,889 104.7–129.6
+LogiQA 1,500–1,800 5.0–6.0
+StrategyQA 1,500–1,800 5.0–6.0
+MBPP 19,610–25,583 65.4–85.3
+Table 9:Supervised-token exposure across bench-
+marks.Values represent ranges across the 15 check-
+point tokenizers, including retained assistant-template
+suffixes. Each training epoch uses the same 300 ex-
+amples per benchmark. Equal numbers of training ex-
+amples and epochs do not imply equal token exposure
+across tasks or checkpoints.
+C.3 Prompts and Decoding
+The nine configurations are Zero, CoT, FS0, FS1,
+FS3, FS5, SC1, SC3, and SC5. Zero requests only
+the final result; CoT and self-consistency request
+brief reasoning followed by the answer. Few-shot
+prompts use Examples: and Now solve: with
+zero, one, three, or five answer-only demonstra-
+tions. FS0 retains this scaffold without demonstra-
+tions and is therefore distinct from Zero.
+Inference uses batch size eight and a 2,048-
+token input limit. Output limits are 160 tokens
+for GSM8K, 96 for LogiQA, 40 for StrategyQA,
+14
+and 384 for MBPP. No evaluation input was trun-
+cated, and all selected completions were nonempty.
+Output-limit hits are inferred from token counts;
+native finish reasons were not retained.
+Zero, CoT, and few-shot configurations use
+greedy decoding. SC1, SC3, and SC5 sample one,
+three, or five candidates (Wang et al., 2023), using
+temperature 1.0, top- p= 0.95 , and top- k= 20 .
+Seeds match between pre- and post-SFT evalua-
+tions within each configuration. Seeds depend on
+configuration identity, so the three SC settings do
+not use nested candidate pools.
+C.4 Self-Consistency Selection
+For the answer benchmarks, candidates are grouped
+by extracted answer key. MBPP uses abstract-
+syntax-tree (AST) serialization for parseable code
+and normalized source text otherwise; these repre-
+sentations do not establish functional equivalence.
+The modal group wins, with ties resolved by the
+earliest supporting candidate. Within that group,
+the earliest accepted response is selected; if none
+is accepted, the earliest response is used.
+Both acceptance (A) and correctness (C) are as-
+signed to this same selected response. Only the
+selected MBPP program is executed. The rule is
+identical before and after SFT. SC results char-
+acterize the complete sampling, grouping, voting,
+and selection procedure, rather than conventional
+single-sample pass@1.
+D Evaluation Procedures
+D.1 Answer Extraction and Acceptance
+For GSM8K, LogiQA, and StrategyQA, acceptance
+requires a recognizable final-answer region with an
+extractable answer. The case-insensitive, multiline
+pattern is
+^\s*Final\s+Answer\s*:\s*(.*?)\s*$
+The final match is used. Whitespace can span line
+boundaries, so the region need not occupy one phys-
+ical line.
+GSM8K uses the last numeric match in the se-
+lected region:
+-?\d+(?:,\d{3})*(?:\.\d+)?
+Commas are removed and decimal values normal-
+ized, making 2 and 2.0 equivalent. Fractions,
+scientific notation, and units are not fully inter-
+preted. StrategyQA requires one distinct stan-
+dalone Yes/No label; LogiQA requires one distinct
+case-insensitive A–D label. Multiple distinct labels
+are not accepted.
+If the final-answer region is absent or invalid,
+A= 0 and the same benchmark-specific extractor
+is applied to the full completion. This fallback can
+recover a correct answer without acceptance, but
+may also recover an intermediate number, a frac-
+tion’s denominator, or an incidental label such as
+the article “a” (Appendix M.3). Reference answers
+are used only for comparison, never for span selec-
+tion. Unextractable responses receive C= 0 and
+remain in the denominator; this convention does
+not establish semantic incorrectness.
+D.2 Code Extraction and Execution Labels
+For MBPP, code is extracted after the finalFinal
+Answer: boundary, or from the full completion
+if the boundary is absent. The last eligible com-
+plete fenced block is selected, optionally marked as
+Python; otherwise surrounding fences are removed
+where applicable. Acceptance requires the bound-
+ary and nonempty code, not syntactic validity.
+Correctness is the stored assertion outcome for
+the selected program. No function renaming, im-
+port repair, reference substitution, or algorithm
+modification is applied. Code extraction, syntax
+parseability, and execution success are reported
+separately. Execution conditions and the missing-
+interface limitation are detailed in Appendix H.
+D.3 Scoring Rules and Coverage
+All results use one parser and one response-
+selection rule. Table 10 summarizes the rules and
+their known limitations.
+Table 11 reports extraction diagnostics. Failures
+decrease from 487 to 10 on GSM8K, 3,421 to three
+on LogiQA, and 863 to one on StrategyQA. MBPP
+also shows improved code extraction and syntax
+parseability. These changes measure recoverability
+under the implemented parser, not an equivalent
+increase in correctness.
+D.4 Correctness Interpretation
+Throughout this appendix, C denotes extracted-
+answer agreement for the answer benchmarks and
+recorded assertion success for MBPP. Joint success
+is
+Ji,t =A i,tCi,t,(8)
+where t∈ {0,1}indexes pre/post SFT. Results de-
+scribe instrument-assigned outcomes, not semantic
+correctness or changes in underlying knowledge.
+15
+Component Rule Known limitation
+GSM8K Last numeric match, with comma removal and
+decimal normalization
+Fractions, exponents, and units are not fully
+interpreted
+LogiQA One distinct case-insensitive A–D token Incidental tokens, including the article “a”, may be
+read as options
+StrategyQA One distinct Yes/No token; otherwise unextractable Responses naming both labels receive no credit
+MBPP Recorded assertion outcome of the selected program Prompts omit the required callable signatures
+Self-consistency Earliest modal answer, preferring an accepted
+supporting response
+Agreement between code representations does not
+establish functional equivalence
+Table 10:Scoring rules by component.The same rules apply before and after SFT. For the answer benchmarks,
+each rule is applied to theFinal Answer:region and, if that fails, to the full completion.
+No answer extracted Nonempty code Syntax-parseable code
+Benchmark Pre Post Pre Post Pre Post
+GSM8K 487 10 – – – –
+LogiQA 3,421 3 – – – –
+StrategyQA 863 1 – – – –
+MBPP 84 5 13,416 13,495 11,659 12,937
+Table 11:Answer-extraction and code diagnostics before and after SFT.Each benchmark contains 13,500
+selected responses per evaluation stage. For the answer benchmarks, no extraction indicates that the implemented
+procedure could not recover an answer. For MBPP, it indicates empty extracted code. Dashes denote inapplicable
+measurements. All benchmarks have zero question-mapping failures and zero empty selected completions. Syntax
+parseability does not establish functional correctness.
+E Statistical Procedures
+E.1 Aggregation and Bootstrap Intervals
+The complete grid contains 100 pairs per cell, so
+equal pair, cell, and checkpoint weighting gives the
+same aggregate. The primary aggregate weights
+the three answer benchmarks equally. Unless
+stated otherwise, rate and robustness intervals use
+10,000 percentile-bootstrap draws with NumPy
+seed 20260930. Each draw samples 15 check-
+point identities with replacement and retains their
+complete benchmark–configuration–item blocks,
+including pre/post pairing. Benchmarks and con-
+figurations remain fixed.
+A crossed checkpoint–item sensitivity analy-
+sis also resamples 100 question identifiers within
+each benchmark, sharing question weights across
+checkpoints and configurations. Its 95% inter-
+val for the primary accepted-but-incorrect increase
+is [17.08,30.40] pp. Leave-one-checkpoint es-
+timates range from 20.68 to 24.21 pp; leave-
+one-benchmark estimates range from 17.79 to
+31.80 pp.
+Conditional-correctness and checkpoint-
+selection analyses use 10,000 draws with seed
+20261001. Conditional intervals resample
+checkpoint-level numerator and denominator
+counts and recompute ratios. Ranking, top-set,
+and per-checkpoint change intervals resample
+shared question identifiers within each primary
+benchmark, retaining all associated checkpoints
+and configurations.
+These intervals characterize sensitivity to the ob-
+served checkpoints or questions. They do not mea-
+sure training-seed variability. Related checkpoints
+are not independent draws from a defined model
+population, so checkpoint-bootstrap intervals are
+descriptive rather than population-wide guarantees.
+E.2 Paired Tests and Multiple Comparisons
+Within each cell, exact McNemar tests compare
+discordant pre/post binary outcomes (McNemar,
+1947). Benjamini–Hochberg (BH) adjustment
+(Benjamini and Hochberg, 1995) is applied across
+540 cells separately for each outcome, with q <
+0.05. Table 42 reports detected increases and de-
+creases. These counts concern local changes, not
+tests of differences between metric-change magni-
+tudes.
+BH adjustment does not remove dependence
+from shared questions and adapters. Benjamini–
+Yekutieli-adjusted values are retained in the records.
+Several supplementary figures use other pro-
+cedures, identified in their captions: within-
+16
+benchmark Holm adjustment, nominal correla-
+tion tests, or exploratory Nemenyi comparisons.
+Their annotations are not interchangeable with the
+complete-grid BH results.
+Exploratory interval classifications label changes
+as increases or decreases when their marginal 95%
+interval excludes zero; otherwise the direction is un-
+resolved. These classifications are not multiplicity-
+adjusted, and unresolved does not imply equiva-
+lence. Neither local tests nor bootstrap intervals es-
+tablish reproducibility across independently trained
+adapters (Dror et al., 2018).
+F Paired Outcome Analysis
+F.1 States and Accounting Identities
+PACA distinguishes four response states:
+E1 = (A, C) = (0,0), E2 = (1,0),
+E3 = (A, C) = (0,1), E4 = (1,1). (9)
+The three-state representation combines E1 and E3
+as not accepted ( Z1); Z2 =E 2 is accepted but
+incorrect, and Z3 =E 4 is accepted and correct.
+Unlike the four-state representation, it does not
+require fallback correctness labels for unaccepted
+responses.
+Let ∆Ai =A i,1 −A i,0 and ∆Ci =C i,1 −C i,0.
+SinceJ=AC,
+∆Ji =A i,0∆Ci +C i,0∆Ai
++ ∆Ai∆Ci. (10)
+Averaging recovers the aggregate change. This is
+an accounting identity, not a causal decomposition
+of SFT. We also useV=A−J for the accepted-
+but-incorrect indicator.
+F.2 Retention, Gains, and Regressions
+Table 12 reports the four binary transitions for C
+and J. Across the primary evaluation, 7,518 re-
+sponses gain correctness and 4,344 lose it. Cor-
+rectness retention is 58.20% on GSM8K, 68.80%
+on LogiQA, and 75.65% on StrategyQA. Aggre-
+gate gains thus coexist with substantial regressions.
+Figure 16 reports the corresponding joint-success
+transitions.
+F.3 Three- and Four-State Transitions
+Tables 13 and 41 report benchmark-level transition
+matrices. On GSM8K, 4,589 initially unaccepted
+responses become accepted but incorrect, versus
+1,750 that become accepted and correct. The for-
+mer includes 4,106 responses that remain incorrect
+and 483 that lose correctness while gaining accep-
+tance.
+Conversely, 383 GSM8K responses gain accep-
+tance while retaining correctness ( E3 →E 4);
+the corresponding counts are 390 for LogiQA
+and 866 for StrategyQA. These transitions distin-
+guish changes in evaluation credit from changes
+in extracted-answer correctness without assuming
+that either represents a formatting-only edit.
+F.4 Composition of the Accepted Population
+Primary accepted-response counts rise from 22,933
+to 38,471: 16,000 responses enter the accepted pop-
+ulation and 462 leave it. Among entrants, 6,100 are
+correct (38.13%), compared with 49.32% correct-
+ness in the initially accepted population.
+Let Qt denote correctness among responses ac-
+cepted at stage t, and Bt correctness within the
+fixed subset accepted at both stages. Table 14 re-
+ports their changes. The changing population has
+∆Q=−3.92 pp (95% interval [−7.77,−0.31] ).
+The 22,471 pairs accepted at both stages contain
+2,963 correctness gains and 2,806 regressions, giv-
+ing∆B= +0.70 pp([−1.57,3.07]).
+Population composition therefore matters when
+interpreting conditional correctness. The fixed-
+subset estimate neither establishes equivalence nor
+estimates the effect of experimentally enforcing
+acceptance.
+F.5 Illustrative Response Pairs
+Table 15 shows four Zero-configuration pairs that
+do not reach their output limits. They illustrate
+transitions rather than estimate prevalence.
+• Credit gained with correctness retained.
+On StrategyQA, Llama 3.2 1B changes No
+to Final Answer: No , matching the refer-
+ence at both stages ( E3 →E 4; item suffix
+70af1f1b).
+• Acceptance gained with both answers in-
+correct.On GSM8K, Qwen 2.5 0.5B changes
+15 to Final Answer: 9 (E1 →E 2;
+6e9d9036). Content also changes, so this is
+not a formatting-only edit.
+• The same label change with opposite out-
+comes.On two LogiQA items, Gemma 3 1B
+changes Final Answer: Ato Final Answer:
+D. One gains correctness and the other loses it
+because their references differ (579838ed and
+b52ff984).
+17
+Paired transitions Conditional rates (%)
+Benchmark Outcome 0→0 0→1 1→0 1→1 Retention 0→1rate ∆
+GSM8KJ8,918 2,172 871 1,539 63.86 19.59 +9.64
+GSM8KC8,277 1,881 1,397 1,945 58.20 18.52 +3.59
+LogiQAJ7,611 3,012 727 2,150 74.73 28.35 +16.93
+LogiQAC7,185 2,623 1,152 2,540 68.80 26.74 +10.90
+StrategyQAJ3,598 3,879 1,312 4,711 78.22 51.88 +19.01
+StrategyQAC3,113 3,014 1,795 5,578 75.65 49.19 +9.03
+PrimaryJ20,127 9,063 2,910 8,400 74.27 31.05 +15.19
+PrimaryC18,575 7,518 4,344 10,063 69.85 28.81 +7.84
+MBPPJ12,875 386 155 84 35.15 2.91 +1.71
+MBPPC12,736 314 273 177 39.33 2.41 +0.30
+Table 12:Paired outcome retention, gains, and regressions.Each benchmark contains 13,500 matched response
+pairs, while the primary aggregate contains 40,500 pairs. J denotes joint success and C denotes extracted-answer
+correctness for the three answer benchmarks. For MBPP, C represents the recorded execution-test outcome.
+Retention is calculated as n11/(n10 +n 11), while the 0→1 transition rate is n01/(n00 +n 01). Changes (∆) are
+reported in percentage points.
+GSM8K
+Post-SFT
+Pre-SFT Z1 Z2 Z3 Total
+Z1 1,558 4,589 1,750 7,897
+Z2 356 2,415 422 3,193
+Z3 101 770 1,539 2,410
+Total 2,015 7,774 3,711 13,500
+LogiQA
+Post-SFT
+Pre-SFT Z1 Z2 Z3 Total
+Z1 8 4,027 2,264 6,299
+Z2 1 3,575 748 4,324
+Z3 0 727 2,150 2,877
+Total 9 8,329 5,162 13,500
+StrategyQA
+Post-SFT
+Pre-SFT Z1 Z2 Z3 Total
+Z1 1 1,284 2,086 3,371
+Z2 1 2,312 1,793 4,106
+Z3 3 1,309 4,711 6,023
+Total 5 4,905 8,590 13,500
+MBPP
+Post-SFT
+Pre-SFT Z1 Z2 Z3 Total
+Z1 487 6,427 241 7,155
+Z2 109 5,852 145 6,106
+Z3 1 154 84 239
+Total 597 12,433 470 13,500
+Table 13:Three-category outcome transitions by benchmark.Rows represent pre-SFT outcomes and columns
+represent post-SFT outcomes. Z1 denotes not accepted, Z2 accepted but incorrect, and Z3 accepted and correct.
+Each benchmark contains 13,500 matched response pairs. Unaccepted responses may still contain correct extracted
+answers. For MBPP, correctness is determined by the recorded benchmark assertions.
+Accepted responses Changing populationQ Fixed subsetB
+Benchmark Pre Post ∆Q 95% CI Pairs ∆B 95% CI
+GSM8K 5,603 11,485 -10.70 [-22.08,-0.47] 5,146 -6.76 [-15.13,0.51]
+LogiQA 7,201 13,491 -1.69 [-4.28,0.92] 7,200 +0.29 [-2.79,3.34]
+StrategyQA 10,129 13,495 +4.19 [1.92,6.59] 10,125 +4.78 [2.89,6.69]
+Primary22,933 38,471 -3.92 [-7.77,-0.31] 22,471 +0.70 [-1.57,3.07]
+MBPP 6,345 12,903 -0.12 [-0.90,0.74] 6,235 -0.14 [-0.71,0.37]
+Table 14:Changes in correctness among accepted responses. Q measures extracted-answer correctness within
+each stage’s accepted population, while B uses the fixed subset of responses accepted both before and after SFT.
+Changes and 95% bootstrap intervals are expressed in percentage points. Intervals are obtained by resampling
+checkpoint-level numerator and denominator counts and recomputing the corresponding ratios. MBPP values use
+recorded execution-test outcomes.
+18
+Benchmark Model Response: Pre→Post Transition
+StrategyQA
+ Llama 3.2 1BNo→ Final Answer: NoE 3 →E 4: Credit recovered
+GSM8K
+ Qwen 2.5 0.5B15→ Final Answer: 9E 1 →E 2: Incorrect, accepted
+LogiQA
+ Gemma 3 1BFinal Answer: A→ Final Answer: DE 2 →E 4: Correctness gained
+LogiQA
+ Gemma 3 1BFinal Answer: A→ Final Answer: DE 4 →E 2: Correctness lost
+Table 15:Selected direct-answer transitions.Responses show Pre → Post SFT. Green: accepted-correct; pink:
+accepted-incorrect; lavender: correctness regression. Examples are illustrative; LogiQA rows use different questions.
+G Ranking and Decision Sensitivity
+G.1 Ranking Definitions
+We rank checkpoints by their mean score across
+nine configurations, separately by benchmark, and
+by their equally weighted three-benchmark primary
+mean. Comparing J with C changes whether ac-
+ceptance is required for credit; both retain the same
+correctness instrument.
+Among the 105 unordered checkpoint pairs, a
+reversal requires strictly opposite orderings under
+J and C. Pairs tied under exactly one measure
+are counted separately. Agreement is summarized
+using Spearman correlation with average ranks and
+Kendall’s τb. Pairwise differences are rounded to
+ten decimal places before sign comparisons. Top
+sets use an absolute tolerance of 10−9 pp, without
+name-based tie-breaking.
+G.2 Ranking Stability
+Figure 4 compares checkpoint ranks under the two
+measures.
+Table 16 reports shared-item bootstrap inter-
+vals and the frequency with which J and C se-
+lect disjoint top sets. Before SFT, the primary
+aggregate has 13 reversals (95% interval [10,16] ;
+τb = 0.752); afterward, it has none ([0,2] ). Strat-
+egyQA has the largest pre-SFT disagreement: 24
+reversals and disjoint top sets in 91.77% of draws.
+The observed primary top checkpoint agrees un-
+der both measures at both stages, but top sets are
+disjoint in 21.53% of pre-SFT draws and 0.18%
+afterward. These are resampling frequencies, not
+probabilities that a particular model-selection de-
+cision is wrong. Post-SFT GSM8K retains two
+observed reversals and 15.31% disjoint top sets;
+LogiQA has neither in the reported draws.
+G.3 Assessments of Fine-Tuning
+Table 43 compares checkpoint-level∆J and ∆C.
+Gemma 2 2B and Gemma 3 1B have opposite pri-
+mary point-estimate directions, but neither has in-
+tervals excluding zero in opposite directions. In-
+terval classifications differ for Gemma 2 2B and
+Qwen 3 1.7B: J increases while the direction of C
+remains unresolved.
+Table 17 lists the three benchmark–checkpoint
+cases with opposite point-estimate directions, all on
+GSM8K. Gemma 2 2B has ∆J= +9.11 pp and
+∆C=−10.89 pp ; Llama 3.2 1B has +16.22 pp
+and −11.22 pp, respectively. Both pairs of inter-
+vals exclude zero in opposite directions. Qwen 3
+1.7B also has opposite estimates, but its ∆J inter-
+val includes zero.
+No opposite point-estimate directions occur on
+LogiQA or StrategyQA, although interval classi-
+fications differ for one and four checkpoints, re-
+spectively. Ranking reversals, disjoint top sets, and
+change classifications are distinct forms of sensitiv-
+ity and should be interpreted separately.
+H MBPP Execution Diagnostics
+H.1 Tasks and Execution Conditions
+MBPP uses 100 manifest tasks with no mapping
+exclusions, yielding 13,500 matched pairs over 15
+checkpoints and nine configurations. The mani-
+fest retains descriptions, reference programs, setup
+code, assertions, and content hashes.
+The harness concatenates setup code, extracted
+code, and assertions, then invokes Python with -I.
+A zero return code is recorded as a pass. Setup
+and import failures remain in the denominator. Ex-
+ecution limits are five seconds of wall time and,
+where supported, POSIX limits of 1,024 MiB ad-
+dress space, ten seconds CPU time, 10 MiB file
+size, and 64 file descriptors. These limits do not
+constitute a complete security sandbox.
+This analysis checks stored execution statuses
+against recorded correctness labels. It does not
+independently rerun programs or validate the refer-
+ence harness.
+19
+Reversed pairs
+Benchmark Stage τb Count 95% CI Concordant Ties∗ Disjoint tops (%)
+GSM8K Pre 0.766 12 [10,16] 92 1 5.01
+Post 0.962 2 [0,3] 103 0 15.31
+LogiQA Pre 0.848 8 [3,15] 97 0 9.96
+Post 1.000 0 [0,0] 105 0 0.00
+StrategyQA Pre 0.543 24 [15,33] 81 0 91.77
+Post 1.000 0 [0,1] 105 0 0.00
+PrimaryPre 0.752 13 [10,16] 92 0 21.53
+Post 1.000 0 [0,2] 105 0 0.18
+Table 16:Checkpoint ranking stability under joint success and extracted-answer accuracy.Kendall’s τb
+measures observed ranking agreement between J and C. Reversal-count intervals are 95% bootstrap percentile
+intervals obtained through shared-item resampling. Ties∗ counts checkpoint pairs tied under exactly one evaluation
+measure; no observed pair is tied under both. Disjoint tops denotes the percentage of bootstrap samples in which J
+and C produce nonoverlapping sets of highest-ranked checkpoints. These percentages are conditional resampling
+frequencies, not posterior probabilities or significance tests.
+Joint successJ Extracted-answer accuracyC
+Benchmark Checkpoint ∆J 95% CI ∆C 95% CI
+GSM8K Gemma 2 2B +9.11 [5.22,13.33] -10.89 [-15.67,-6.22]
+GSM8K Llama 3.2 1B +16.22 [12.11,20.56] -11.22 [-16.22,-6.22]
+GSM8K Qwen 3 1.7B +4.11 [-0.78,9.00] -9.00 [-14.56,-3.56]
+Table 17:Benchmark–checkpoint combinations with opposite observed pre/post changes.All three cases occur
+on GSM8K. Changes and 95% shared-item bootstrap intervals are expressed in percentage points. Joint success (J)
+and extracted-answer accuracy (C) are computed from the same matched responses. These differences describe
+evaluation-dependent assessments rather than causal mechanisms of SFT.
+H.2 Missing Callable Specifications
+Table 34 reports recorded outcomes. Passes in-
+crease from 450 to 491: 314 failure-to-pass transi-
+tions minus 273 regressions, or +0.30 pp. Mean-
+while, NameError increases from 10,248 to 11,615,
+despite fewer syntax, indentation, empty-code, and
+timeout failures.
+The current-task prompt supplies the description
+without the required callable signature or an as-
+sertion naming the expected function. Few-shot
+examples do not necessarily specify that interface.
+A static comparison of undefined names in traces
+with reference-program AST definitions identi-
+fies 10,005 pre-SFT and 11,584 post-SFT missing-
+reference-name cases. In 9,714 and 11,297 cases,
+respectively, the name is absent from the current
+task description.
+For task 263, a post-SFT Llama 3 8B Zero re-
+sponse defines merge_dictionaries, but the first
+assertion calls merge_dict. For task 508, gen-
+erated code defines check_order, whereas asser-
+tions call same_order. These failures occur before
+the intended function is tested. They do not estab-
+lish that renaming would produce correct programs;
+additional interface, import, setup, or algorithmic
+errors may remain.
+Table 35 and Table 36 report each configuration
+and checkpoint.
+H.3 Interpretation
+The results establish improved code extraction
+and parseability under the recorded interface, not
+independently validated functional gains. Cor-
+rected evaluation requires explicit callable signa-
+tures, matched pre/post generations, verified refer-
+ence execution, and complete traces. Augmented
+suites such as MBPP+ (Liu et al., 2023) would addi-
+tionally assess test coverage. Alternative extraction
+or retrospective aliasing may diagnose failures but
+cannot replace generation with a fully specified
+interface.
+I No-Update Reruns
+Design.To estimate how often correctness changes
+without a parameter update, we regenerated re-
+sponses from the unchanged base and fine-tuned
+checkpoints of the five-checkpoint subset on all
+three benchmarks and nine configurations, with the
+20
+original prompts, token limits, and batch size. One
+pass reused the original sampling seeds and served
+as a reproduction check. The other used indepen-
+dent seeds. The analysis compares each rerun with
+the original records on identical questions. Before
+analysis, every job had to reproduce at least 95%
+of the stored greedy completions in the first greedy
+configuration of each stage and reload the stored
+adapter without missing or unexpected parameters.
+Results.Table 18 reports the pooled rates. Greedy
+reruns are near-exact duplicates, so the greedy
+baseline of 0/3,479 (base) and 0/4,092 (fine-tuned)
+shows that decoding is reproducible, not that the
+models are insensitive to small perturbations such
+as prompt changes. Under sampling, the share
+of initially correct responses lost is similar with
+and without an update, although the share of pai

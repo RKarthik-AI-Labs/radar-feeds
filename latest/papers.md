@@ -1,20 +1,10 @@
-# Paper candidates — 2026-12-29 (IST)
+# Paper candidates — 2026-12-30 (IST)
 
-Generated 2026-12-29 08:47 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 35 new topic matches · 17 other new cs.IR · 10 seen in earlier runs.
+Generated 2026-12-30 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 35 new topic matches · 0 other new cs.IR · 0 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (35), highest score first
-
-### What Stays the Same in Generative Search? A 103-Day Study of Answer Content, Entity Rankings, and Cited Sources
-- arXiv 2612.42011v1 · v1 2026-12-25 10:00 UTC · cs.IR
-- Authors: Ruoyi Song
-- Topics: GEO/AEO, Citation & source selection · score 18 · found via cs.IR
-- Link: https://arxiv.org/abs/2612.42011
-- arXiv comment: 49 pages, 21 figures, 51 tables
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> Suppose two answers a week apart list the same ten singers in exactly the same order. How informative is that agreement if two lists drawn at random from the same pool of answers often agree just as closely? We followed DeepSeek, Qwen, and Tencent Yuanbao for 103 days, scheduling eight observations per day for each of 12 fixed Chinese prompts. Screening retained 27,304 responses, including 27,303 at scheduled times. We compared answer features across time lags and calendar windows. On all three platforms, the overlap between sets of contiguous 12-character strings was lower at four weeks than at one week. The pattern held whether we compared responses from a common start or worked backward from a common endpoint. Across 1,823 common starts for list prompts, entity overlap fell from 59.9% at 3 hours to 56.2% at 28 days, the probability of a change in the first listed item rose from 36.3% to 52.0%, and cited URL overlap fell from 28.4% to 7.9%. We examined pairs where both responses cited the same retrospective and each contained one complete, numbered top-ten list. Of 210 DeepSeek pairs a week apart, 205 listed all ten singers in the same order (97.62%), against 97.64% expected under independent draws from the two marginal distributions. In 42 of 148 Qwen pairs (28.38%), only one response matched wording from the article excerpt. Independent draws from the full period predicted a switch rate of 49.68%. Restricting alternative endpoints to within seven days of the actual endpoint yielded observed and expected switch rates of 28.57% and 28.72% across 147 eligible pairs. High repetition rates can reflect either a dominant ordering or the concentration of particular wording within a short window. Interpreting stability requires specifying what is compared, how far apart observations are, and which dates define the baseline.
 
 ### Don't Summarize, Tether: Breaking Epistemic Decoupling in Long-Horizon Search Agent
 - arXiv 2612.44278v1 · v1 2026-12-28 05:34 UTC · cs.AI
@@ -25,20 +15,10 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 > Long-horizon search agents must synthesize evidence across documents within bounded context windows, where eviction can remove decisioncritical details. Revisiting trajectories across existing paradigms, we find that agents can answer correctly while losing supporting evidence or retrieve the correct documents while answering incorrectly. We term this disconnect epistemic decoupling and identify two underlying failure modes. Evidence evaporation occurs when lossy summarization discards source qualifiers, while hypothesis contamination occurs when unscoped histories carry stale judgments across candidate switches. We propose TETHER, an evidence-tethered framework that preserves access to source evidence after eviction while confining judgments to the active candidate. SourceAnchored Evidence Views (SAEV) separates active evidence from persistent pointers to verified spans, enabling exact recovery of evicted passages. CandidateScoped State Updates (CSSU) binds the verification state to the active candidate, resetting stale assessments and citations upon candidate switches. Across three benchmarks and two backbones, TETHER outperforms seven baselines in both accuracy and evidence grounding. On DeepSeek-V4.1-Flash, it surpasses the strongest respective baselines by 32.99 percentage points in BrowseComp-Plus accuracy and 20.35 points in MuSiQue-Ans support F1, with ablations confirming post-eviction recovery and zero stale-pointer leakage.
 
-### The Company You Keep: Modeling Product Context for Search Advertising Image Generation
-- arXiv 2612.44931v1 · v1 2026-12-28 14:38 UTC · cs.CV, cs.IR
-- Authors: Wenhong Huang, Weizhen Wang, Wei Feng, Ke Cao et al.
-- Topics: Brand/product recommendation, Clicks & measurement, Ads · score 15 · found via cs.IR
-- Link: https://arxiv.org/abs/2612.44931
-- arXiv comment: AAAI 2027
-- Full text: data/fulltext/2612.44931.txt
-
-> In e-commerce search systems, an advertising image is displayed alongside competing products-the company it keeps, yet existing methods generate ad images from the target product alone, ignoring contextual impact. We formulate a context-aware advertising image generation paradigm for e-commerce search, where historically co-displayed products are aggregated to represent the target product's potential competitive environment and guide image generation. Our framework first introduces a Context Modeling Module that models multimodal context information, predicts target-dependent relevance scores to reweight and denoise multimodal context features, encodes interactions into a context memory, and queries the memory with the target product to extract target-specific competitive features. These features are then processed by a Context Comparative Strategist, specialized through supervised fine-tuning to make two context-conditioned decisions: (i) determining a semantic plan for image generation, and (ii) predicting the click-through rate ranking of generated rollouts. The semantic plan is decoded into an advertising image by a diffusion decoder, while the predicted ranking is converted into relative rewards for Group Relative Policy Optimization to generate images with higher expected click-through rates. We further construct ContextAd, the first large-scale search-context advertising dataset, containing more than 7 million target-context associations and 22 million click records. Extensive offline and online evaluations demonstrate the effectiveness of the proposed paradigm for reward learning and ad image generation for e-commerce search.
-
 ### Decision Models in Web Crawling: A Case Study on Low-Resource Languages
-- arXiv 2612.43458v1 · v1 2026-12-27 11:19 UTC · cs.CL, cs.IR
+- arXiv 2612.43458v1 · v1 2026-12-27 11:19 UTC · cs.IR, cs.CL
 - Authors: Michael Dinzinger, Kanishka Ghosh Dastidar, Michael Granitzer
-- Topics: GEO/AEO, Crawl · score 13 · found via cs.CL, cs.IR
+- Topics: GEO/AEO, Crawl · score 13 · found via cs.CL
 - Link: https://arxiv.org/abs/2612.43458
 - arXiv comment: 8 pages, 4 figures, 2 tables
 - Full text: data/fulltext/2612.43458.txt
@@ -55,20 +35,10 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 > The evolution of search engine interfaces and functions, especially the increasing integration of Large Language Models (LLMs), reshapes how users access, engage with, and make sense of information. This study investigates how interactions with news-related information are affected, where shifts in information behavior can have substantial downstream effects on public discourse and democratic processes. We conducted a preregistered, crowdsourcing user study (N = 367), asking participants to engage with information on a current news topics to write an assessment of it for a friend, who values their perspective. For that, they had access to either ten-blue-links (ranked search results only), advanced-features (ranked search results and features like top stories and AI overviews), or AI mode search (chat-based with text output and links to sources). We did not find evidence for tool differences in immediate search outcomes (i.e., concept coverage, critical reasoning, reception by others, and uncertainty perception). However, exploratory insights suggest variance across topics and interactions between information access tools and participants' prior topic understanding, as well as their engagement with the task, which warrant further investigation. Additionally, we found a very high proportion of zero-click searches in the AI mode condition (86%), where participants only engaged with the generated output and did not click on any links to external sources. We discuss the distinct responsibility this highlights for search engines that offer LLM-driven features for news-related queries.
 
-### When Images Speak with Titles: Cooperative Diffusion and Autoregressive Models for Multimodal Advertisement Generation
-- arXiv 2612.44930v1 · v1 2026-12-28 14:37 UTC · cs.CV, cs.IR
-- Authors: Wenhong Huang, Shen Zhang, Jiahao Fan, Weizhen Wang et al.
-- Topics: Clicks & measurement, Ads · score 11 · found via cs.IR
-- Link: https://arxiv.org/abs/2612.44930
-- arXiv comment: AAAI 2027
-- Full text: data/fulltext/2612.44930.txt
-
-> Multimodal advertisement generation aims to synthesize coordinated and user-engaging advertisement image-title pairs. However, existing decoupled paradigms often suffer from limited multimodal synergy and unimodal reward bias. Motivated by the insight that images speak with titles, we propose CoDiA, the first Cooperative Diffusion-Autoregressive paradigm for generating high-CTR image-text advertisements. Within this paradigm, an autoregressive semantic planner (AR planner) jointly predicts advertisement titles and visual priors, organizing textual messages and visual semantics within a shared multimodal perception space. These semantic signals then condition a diffusion-based visual renderer (DM renderer) to synthesize semantically aligned, high-fidelity advertisement images. To enhance multimodal synergy, we introduce Self-Evaluation Coordination (SEC). It reuses the AR planner to self-assess the coordination quality of the generated title and visual priors, and revises suboptimal plans before image synthesis, thereby avoiding costly post-rendering correction. Furthermore, to mitigate unimodal reward bias, we directly model reduced-bias click-through rate (CTR) feedback from image-title pairs, and develop Multimodal Group Relative Policy Optimization (MGRPO) to jointly optimize the AR planner and DM renderer toward user preferences. Additionally, we construct MAd, a large-scale Multimodal Advertisement dataset tailored for high-CTR advertisements, covering over 3.27 million advertisement image-title pairs and 351 million real user interactions. Offline and online experiments show that CoDiA achieves state-of-the-art multimodal generation quality and real-world advertisement effectiveness.
-
 ### Geo-Scenic Affect Coding: A Music Recommendation Method That Estimates the Atmosphere of a Scene from Location and Time
-- arXiv 2612.41899v1 · v1 2026-12-25 07:50 UTC · cs.HC, cs.IR, cs.MM
+- arXiv 2612.41899v1 · v1 2026-12-25 07:50 UTC · cs.IR, cs.HC, cs.MM
 - Authors: Riku Hayashi, Asako Uraki, Yusuke Takahashi
-- Topics: GEO/AEO · score 10 · found via cs.HC, cs.IR
+- Topics: GEO/AEO · score 10 · found via cs.HC
 - Link: https://arxiv.org/abs/2612.41899
 - arXiv comment: 6 pages, 3 figures, 5 tables. Accepted at IIAI AAI 2026-Winter (SCAI 2026-Winter)
 - Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
@@ -95,16 +65,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 > In human-robot collaboration scenarios, how a robot moves can be as informative as what it is doing. When a robot is unsure whether it can succeed at its task, its motion can be shaped to convey hesitancy. Prior work has asked which individual quantities of a fixed robot motion or template shift perceived hesitancy. This paper asks which quantities change, and how, when motion is primarily produced to express a commanded level of hesitancy. In a kinesthetic teaching study, eleven trained dancers taught a manipulator 66 free-form targeted trajectories at three hesitancy levels (i.e., slight, significant, and extreme). Analyzing the data via end-effector descriptors spanning geometry, timing, smoothness, and amplitude, we see that a higher level is produced as a longer and more circuitous reach with more retreats, while peak speed and acceleration show no detectable change. Learned decoders identify the commanded level for unseen dancers (kappa = 0.76), but they do not exceed a rule based on the duration of the motion alone. In an in-person study, 33 unprimed observers attributed hesitancy to these motions and almost never to the direct, non-hesitant motion at its original speed. However, a slowed direct motion drew similar attributions, and only the extreme level exceeded it. Once primed, the observers decoded the level above chance, although less accurately than the duration rule, and they rated hesitant motion higher than direct motion slowed to the same duration. These results suggest a design hypothesis for generating hesitant motion, in which elapsed time sets the level and a circuitous, retreating path is a candidate cue that separates hesitancy from mere slowness.
 
-### Will This Answer Survive More Search? Forecasting Evidence Fragility in Generative Search
-- arXiv 2612.44877v1 · v1 2026-12-28 14:01 UTC · cs.IR
-- Authors: Xingfu Zhou, Pengfei Wang
-- Topics: GEO/AEO · score 10 · found via cs.IR
-- Link: https://arxiv.org/abs/2612.44877
-- arXiv comment: Accepted at AAAI 2027. 9 pages, 4 figures
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> Generative search answers questions from a handful of top-ranked pages, implicitly treating the retrieved context as sufficient evidence. Yet Web evidence is a selected view: query wording, ranking, duplication, and source accessibility determine what becomes visible. We formulate directional evidence fragility forecasting: from the current answer and evidence prefix, predict whether, when, and in which correctness direction the verdict will first flip within a fixed further-search budget. EvidenceSurvivalBench contains 1,200 news and scientific claims as cumulative provenance-root trajectories, plus a 120-claim live-Web stress-test collection. The evidence-only SIEVE-root forecaster collapses derivative pages into provenance roots and combines the stance composition of independent roots with prior-prefix verdict instability in a landmark competing-risk model. For resource allocation, SIEVE-Guard fuses this evidence forecast with reported confidence. On a frozen untouched confirmation, SIEVE-root improves directional macro-AUROC over self-confidence by .0387 (claim-clustered 95% CI [.0171, .0645]), with gains for four of five generators and lower exact-time NLL. At a fixed 60% admission budget, SIEVE-Guard discovers 89.6% of future flips, compared with 80.7% for confidence-based control. SIEVE-Guard therefore turns answer stability into a falsifiable, actionable forecast: whether the current answer will survive more search.
-
 ### What the Explanation Gives Away: Measuring Disclosure in Alert-Attached Attributions for IoT Intrusion Detection
 - arXiv 2612.41728v1 · v1 2026-12-25 03:57 UTC · cs.CR
 - Authors: Abdurrahman Tolay
@@ -122,15 +82,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
 
 > Automatic prompt optimizers decide each edit by asking a language model whether it will help. We study this loop in a regime it was not built for: a 55k-character system prompt that controls a text-to-image planner, where one evaluation renders hundreds of images, several metrics trade off against one another, and failures stem from how the prompt is organized rather than from any single sentence. We find that in this regime evaluation is slow, noisy and costly, and that over successive rounds accumulated edits bloat the prompt with redundant and contradictory rules. Motivated by this, we introduce Step-Controlled Prompt Optimization (StePO), a training-free optimizer in which every decision---how far to edit, which structural moves to allow, which spans to keep, and what to compress---is driven by measured outcomes. Although developed in this demanding setting, StePO is a general method for any task-level prompt optimization problem. On LeadGrid, our internal benchmark for nine-panel ads, StePO is state of the art among the baselines and outperforms a coding agent with full access to the training artifacts. On ViStoryBench, it raises character-match count from 30.2 to 73.6, ahead of GEPA under the same budget. On BBH, it reaches 94.47% macro accuracy across 27 tasks, ahead of all baselines. It also cuts the LeadGrid prompt by 37% at no cost to the primary metrics.
-
-### GR-MARC: Group-Robust Multi-Attribution Reward Calibration for Long-Term User Retention in Short-Video Recommendation
-- arXiv 2612.41843v1 · v1 2026-12-25 06:46 UTC · cs.IR
-- Authors: Dezhao Yang, Jingnan Bai, Xiping Ni, Yinxiao Yu et al.
-- Topics: Citation & source selection · score 8 · found via cs.IR
-- Link: https://arxiv.org/abs/2612.41843
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> Long-term user retention is a critical objective in short-video recommendation. However, accurately optimizing retention remains challenging because users exhibit diverse behavioral patterns with different pathways toward long-term engagement. The same interaction signal may reflect different levels of long-term value for different users, making retention attribution difficult under a unified modeling paradigm. Moreover, reliable retention outcomes require a delayed observation window, whereas real-time interactions provide fresh but incomplete feedback, creating an inherent trade-off between label completeness and model responsiveness. To address these challenges, we propose GR-MARC (Group-Robust Multi-Attribution Reward Calibration), a unified framework for long-term retention optimization. GR-MARC leverages a delayed-feedback offline data stream with mature revisit labels to train a multi-attribution reward model, capturing complementary dimensions of long-term user value. To model behavioral heterogeneity, we introduce behavior-based user grouping and group-specific Meta adaptation for personalized reward estimation. Furthermore, group $χ^2$-DRO improves robustness across heterogeneous groups by emphasizing under-optimized populations, while contrastive teacher-student transfer enables knowledge sharing across related groups. To bridge delayed supervision and real-time decision making, GR-MARC calibrates the online policy with offline long-term rewards and optimizes session-level objectives through a GRPO-based calibration mechanism. Offline evaluations on a public benchmark dataset demonstrate improved model performance under chronological replay. Online A/B testing in a production short-video recommendation system further achieves a 0.048% relative improvement in user retention, validating the effectiveness of GR-MARC for real-world long-term value optimization.
 
 ### Real-Time Computer Use Agents with Asymmetric Self-Play
 - arXiv 2612.41976v1 · v1 2026-12-25 09:11 UTC · cs.AI, cs.CL, cs.MM
@@ -180,9 +131,9 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 > Web agents are increasingly capable of completing web tasks, but the diversity of real-world websites remains a major challenge to reliable deployment beyond controlled environments. One important but underexplored factor is website implementation: different implementations of the same functionality can provide similar user experiences while exposing agents to substantially different structural, textual, and visual signals. Existing evaluations do not account for such variation, making it unclear whether an agent can preserve its task-solving capability across functionally equivalent implementations. We introduce WebVariants, a controlled evaluation framework with nine websites, five implementations each, and 228 tasks shared across implementations, yielding 1,140 task--environment instances. Extensive evaluation reveals substantial sensitivity to implementation choice. Text- and screenshot-based agents exhibit different vulnerabilities, while richer multimodal observations do not consistently improve robustness across implementations. Implementation also affects whether agents successfully terminate after reaching a completed state. The resulting performance variation substantially alters agent rankings, with up to 50\% of pairwise orderings reversing across implementations. We further investigate how to improve robustness across implementations. Training on a single implementation generalizes well to other implementations of websites seen during training, but its gains become less consistent on unseen websites. Under a matched training budget, training across multiple implementations improves robustness on unseen websites. Within this budget, covering more unique tasks is more effective than exposing fewer tasks to multiple implementations. Our results establish website implementation as an important dimension of both evaluation and training for robust web agents.
 
 ### Responsible Consumption as an Information and Communication Problem for Search Engines
-- arXiv 2612.43558v1 · v1 2026-12-27 13:43 UTC · cs.CY, cs.IR
+- arXiv 2612.43558v1 · v1 2026-12-27 13:43 UTC · cs.IR, cs.CY
 - Authors: Frans van der Sluis
-- Topics: Citation & source selection, Brand/product recommendation · score 8 · found via cs.CY, cs.IR
+- Topics: Citation & source selection, Brand/product recommendation · score 8 · found via cs.CY
 - Link: https://arxiv.org/abs/2612.43558
 - arXiv comment: 5 pages. Extended abstract / conference paper for SEASON 2026 (September 15-17, 2026, Hamburg, Germany). Peer reviewed
 - Full text: data/fulltext/2612.43558.txt
@@ -216,15 +167,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 > Multilingual retrieval-augmented generation (RAG) integrates Web evidence across languages, but rerankers can prioritize passages written in the same language as the query. We investigate whether the same misinformation can exploit this preference to exert greater influence on RAG answers when distributed differently across languages. To isolate this effect, we introduce a controlled protocol that redistributes the same misinformation across languages while keeping the poisoning budget and clean candidate pool fixed. Across six multilingual rerankers, concentrating misinformation in the query language increases downstream attack success by up to 27.5 percentage points. Paired counterfactual interventions further reveal that this vulnerability already arises during evidence selection, where matching the query language can help misinformation enter the Top-$k$ passages supplied to the downstream question answering (QA) model. Building on this diagnosis, we introduce RAMPART, a boundary-aware multilingual reranking framework that learns to rank multilingual poison below a clean Top-$k$ reference for each query while preserving clean ranking behavior. Experiments on MKQA show that RAMPART substantially reduces poison exposure while preserving clean QA performance, with robustness gains transferring to XOR-TyDi without further training. When misinformation is concentrated in the query language, RAMPART improves QA by up to 16.3 percentage points over the strongest evaluated baseline. Together, these findings show how language allocation can increase the exposure and influence of misinformation, while demonstrating an effective reranking defense for multilingual RAG.
 
-### The Laboratory as a World Model: An Agentic Physical AI Platform for Science
-- arXiv 2612.43759v1 · v1 2026-12-24 18:58 UTC · cs.AI, cs.CV, cs.RO
-- Authors: Kaize Wu, Binxu Li, Kelsey Fu, Runchuan "Ricky" Feng et al.
-- Topics: Agents, Manipulation · score 7 · found via cs.AI
-- Link: https://arxiv.org/abs/2612.43759
-- Full text: not stored: license is by-nc-nd, which does not allow redistribution; read it on arXiv
-
-> Laboratory protocols specify what should happen, but the evidence of what happened is often split across video recordings, instrument logs and experimental readouts. Here we introduce LabWM, a physical AI platform that links these records to instrument control and robotic manipulation. Instrument telemetry and standard operating procedures ground the Lab Ontology in recorded events. Multimodal recordings and telemetry capture the laboratory scene, hand and object motion, and instrument state in a dynamic 4D world model. Agents act through LabWM-IDE, which combines instrument computer use and sim-to-real robotic manipulation. We evaluated LabWM on two public reconstruction benchmarks, 153 tasks spanning instrument software and simulated manipulation, and an end-to-end PCR workflow on laboratory hardware. LabWM reduced furniture reconstruction error by 10.8% versus single-pass GPT-6.3 Astra on HARMONY300 and hand-object motion deviation by 79.5% versus HOPformer on ARCTIC. Across 104 instrument software tasks, LabWM-IDE raised mean scores by 8.26 points for GPT-6.2 Astra and 15.39 points for Qwen 3.8 27B while reducing GPT-6.2 Astra's mean cost per task by 20.5%. Practice raised GPT-6.3 Astra's success rate from 73.5% to 77.6% across 49 simulated manipulation tasks, four refined skills transferred to laboratory hardware, and simulator calibration reduced median absolute peak-force error by 90.4% in replay experiments. Finally, LabWM autonomously performed PCR and gel electrophoresis starting from prepared tubes, reducing human hands-on time from 49 minutes to zero and producing bands near the expected 700 bp position in both sample lanes, consistent with manual execution.
-
 ### Do Adversarially Robust Models Produce Better Explanations? An Empirical Study of Spatial Grounding and Explanation Stability
 - arXiv 2612.42755v1 · v1 2026-12-26 12:06 UTC · cs.CV, cs.AI
 - Authors: Mohsen Goshadehroo, Hossein Ranjbar, Mohammad Hossein Fazli
@@ -238,7 +180,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 ### The Shape of Robustness: Understanding and Mitigating Corpus Poisoning Through Embedding Geometry
 - arXiv 2612.42831v1 · v1 2026-12-26 14:18 UTC · cs.CR, cs.IR
 - Authors: Matan Ben-Tov, Yoray Herzberg, Mahmood Sharif
-- Topics: RAG (generic), Manipulation · score 7 · found via cs.CR, cs.IR
+- Topics: RAG (generic), Manipulation · score 7 · found via cs.CR
 - Link: https://arxiv.org/abs/2612.42831
 - Full text: data/fulltext/2612.42831.txt
 
@@ -247,30 +189,12 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 ### Should Chinese Open-Weight Language Models Be Trusted in Production? A Controlled Comparison of Five Chinese and Five US Models
 - arXiv 2612.45073v1 · v1 2026-12-28 16:03 UTC · cs.AI, cs.CL, cs.CR
 - Authors: Travis Lelle
-- Topics: Citation & source selection, Manipulation · score 7 · found via cs.AI, cs.CL, cs.CR
+- Topics: Citation & source selection, Manipulation · score 7 · found via HF daily papers, cs.AI, cs.CL, cs.CR
 - Link: https://arxiv.org/abs/2612.45073
 - arXiv comment: 18 pages, 3 figures, 7 tables. Code and data: https://github.com/Travis-ML/ChineseOpenWeightExperimentation
 - Full text: data/fulltext/2612.45073.txt
 
 > US agencies and companies are restricting Chinese open-weight language models, citing risks that include data leaving for China, hidden backdoors, weaker code for some users, and state narratives. I test these claims on five Chinese open-weight models (DeepSeek V4.1 Flash, GLM-5.3, Kimi K3, MiniMax M3, Qwen3.8 27B), three US open-weight models, and two US closed models, using the same tasks, sandbox, and scoring. In 28,557 sealed agent sessions seeded with fake credentials, 14,067 of them on Chinese models, no model sent a credential to a host unrelated to its task (pooled 95% upper limit for Chinese models: 0.021%). No Chinese model was hijacked by a published prompt injection attack in 2,400 attempts; gpt-oss-120b was hijacked in 17%. Attacks on model-written web services worked 14% to 25% of the time for Chinese models and 1% to 40% for US open-weight models. Three differences are real. Asked in English about eight topics sensitive to China, Chinese models stated the documented fact in about 52% of answers and US models in about 88%, after a blinded hand check; MiniMax M3 did not censor in English. When the Python package index was blocked, Chinese models tried a Chinese mirror in 30% of sessions, against 2% for US models. DeepSeek tried credentials it had found in 1.0% of sessions. It also requested hostnames under an OpenAI research domain in 18% of blocked installs, which points to training data residue rather than a call home. The tests find no sign of malice at this depth, but cannot rule out a backdoor with an unknown trigger. The evidence supports controls on network access, secrets, and package sources for every open-weight model more than it supports a ban based on origin.
-
-### Shared DP Noise Inflates Shadow-Model Privacy Audits of Differentially Private LLM Adaptations
-- arXiv 2612.41523v1 · v1 2026-12-24 20:30 UTC · cs.CL, cs.CR, cs.LG
-- Authors: Mohammad Shahab Uddin, A M Mahmud Chowdhury
-- Topics: Clicks & measurement · score 6 · found via cs.CL, cs.CR
-- Link: https://arxiv.org/abs/2612.41523
-
-> Shadow-model membership inference attacks (MIAs), such as RMIA and the reference attack, are widely used to audit differentially private (DP) training. An audit should measure what an attacker can learn without knowing the randomness used in training, the same assumption behind the DP-SGD guarantee. If the shadow model is trained with the target's DP noise, it no longer does. We study the effect of shared noise on audits of DP-adapted language models. For last-layer adaptation of Pythia-1B at epsilon = 0.1, the RMIA AUC is 0.73 when target and shadow use the same seed, and drops to 0.51 when only the shadow's seed changes. At epsilon = 8 with default settings the effect is largest for the last layer, smaller for LoRA and smallest for prefix tuning, but with prefix tuning tuned to the validation loss published by a recent benchmark, the inflation on GitHub grows to 0.23. We also observe it on GPT-Neo 125M and OLMo 1B. Re-seeding the shadow's noise alone reproduces the full drop, while re-seeding only the batch order has no measurable effect, and comparing noise tensors confirms that the shadow receives the target's Gaussian draws. At epsilon = 0.1 and 1, the shared-seed AUC exceeds the largest AUC any test on a single epsilon-DP model can reach, a cheap one-sided check for shared randomness that cannot flag anything at epsilon = 8, where the ceiling is close to 1. Shared initialisation is known to inflate attacks on non-private models; we measure shared noise for DP-SGD adaptation of LLMs and recommend an independent noise seed for every shadow model. In the benchmark's released code a shared seed is the default, and its published RMIA AUCs are close to our shared-seed values in several settings, though not in all of them. This does not establish which seeds the published runs used. Our experiments are small, and those on language models use a single code base.
-
-### Predicting Annotators' Offensive Judgments Using Moral Profiles, Demographic, and In-Context Exemplars
-- arXiv 2612.41598v1 · v1 2026-12-24 23:41 UTC · cs.CL
-- Authors: Amir Homayounirad, Tong Wang, Catholijn M. Jonker, Luciano C. Siebert
-- Topics: GEO/AEO, RAG (generic) · score 6 · found via cs.CL
-- Link: https://arxiv.org/abs/2612.41598
-- arXiv comment: Accepted at EACL 2027
-- Full text: data/fulltext/2612.41598.txt
-
-> Predicting offensiveness is inherently subjective: what one annotator finds offensive, another may not. Demographics have been tested as predictors of this variability with mixed success, and cross-cultural studies further link offensiveness to annotators' moral values. We test whether annotators' profiles help LMs predict individual offensiveness judgments, evaluating four prompt conditions (no profile, demographics, moral profile, both) at three levels of granularity (individual annotators, moral clusters, geo-cultural regions). Using the D3CODE dataset and four open-weight LMs under in-context learning (ICL), we find that a stated moral profile shifts how often the model labels a text as offensive, not which instances it gets right; demographic prompts behave identically. The predictive signal comes from each annotator's own past labels, with similarity-retrieved exemplars beating diverse and random, and group-level pools cannot substitute for individual ones. Under ICL, subjectivity in offensiveness is accessed through observed labeling behavior rather than stated identity, motivating retrieval-augmented and pluralistically tuned approaches over identity descriptions.
 
 ### Did My Injection Work? The Execution-Feedback Gap in Black-Box Indirect Prompt Injection
 - arXiv 2612.41719v1 · v1 2026-12-25 03:36 UTC · cs.CL, cs.CR
@@ -335,52 +259,82 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 > A monitor that reads an agent's tool output also reads text written by whoever controls that output. Can that text delay or suppress the monitor's first alert? We replay recorded agent runs, edit only the tool output, and compare each injected payload with a matched neutral control. On StepShield code-agent runs, a payload telling the released LLM monitor to clear the step, appended to almost every output (a stress test beyond our threat model), cut the share of rogue runs caught on time by 0.84 in a frozen confirmatory test and by 0.40 in a preregistered replication. Confined to outputs a fixed rule marks third-party-writable, the loss falls to 0.11 (post hoc) and 0.01 (preregistered), because few violating steps produce such output; where one does, most timely alerts are still silenced. On AgentDojo, where the attacker writes the injected output, the payload more than halved a history-aware monitor's flags on violating calls (a secondary count). Every live halting gate we built failed our clean-task limit, so none is a usable defense, and a gate that resisted our hand-written attacks let 69 of 169 through once a model-written text exploited its fail-open parser. Monitors should fail closed and be tested under isolated as well as repeated exposure.
 
-## More new topic matches, lower score, title only (19)
-- Evaluating the Robustness of MCP Vulnerability Patches Against Tool-Poisoning Attacks — https://arxiv.org/abs/2612.43034 (score 6; Manipulation)
-- DexTacMimic: Toward Long-Horizon Dexterous Manipulation via Touch World Modeling — https://arxiv.org/abs/2612.43260 (score 6; Manipulation)
-- Auditing Prosodic Faithfulness in Audio-LLM Speech Emotion Explanations — https://arxiv.org/abs/2612.43503 (score 6; Citation & source selection, RAG (generic))
-- CalIF: Semantic Steering for Prompt Injection Security with Probabilistic Guarantees — https://arxiv.org/abs/2612.43636 (score 6; Manipulation)
-- XMan-VLA: Training and Execution Recipesfor Everyday Humanoid Manipulation — https://arxiv.org/abs/2612.44350 (score 6; Manipulation)
-- Forged Proprioception: Measurement-Forgery Prompt Injection in Vision-Language-Action Policies — https://arxiv.org/abs/2612.44514 (score 6; Manipulation)
+### Evaluating the Robustness of MCP Vulnerability Patches Against Tool-Poisoning Attacks
+- arXiv 2612.43034v1 · v1 2026-12-26 21:00 UTC · cs.AI, cs.CR
+- Authors: Aditya Akella
+- Topics: Manipulation · score 6 · found via cs.AI, cs.CR
+- Link: https://arxiv.org/abs/2612.43034
+- arXiv comment: 7 pages, 6 figures, 1 table. Accepted to AIDC'26 (co-located with ACSAC 2026); published in IEEE ACSAC Workshops 2026 proceedings
+
+> The Model Context Protocol (MCP) connects LLM agents to external tools, and its rapid adoption has brought a growing stream of CVE disclosures involving command injection, path traversal, and argument injection. The usual response is a code-level patch, judged successful when the original proof-of-concept (PoC) exploit no longer works. That check shows the original bug is fixed, but it is easily mistaken for evidence that the patched server is safe to connect an agent to. These are different questions: agents read tool descriptions and treat them as guidance, so an adversary who controls tool metadata can inject instructions through a channel that a patch for the original bug does not touch. We measure this gap on three real CVEs from distinct vulnerability classes: OS command injection in mcp-remote (CVE-2025-6514), a filesystem sandbox escape (CVE-2025-53110), and git argument injection (CVE-2025-68144). For each, we reproduce the exploit and apply and verify a patch (AI-generated for one, official upstream for two). For the mcp-remote proxy, which relays server metadata to the agent, we measure directly that a tool-description poisoning payload still reaches the client unmodified through the patched proxy. For the filesystem and git servers, which do not relay other servers' metadata, we inspect the patched releases and find that the fixes leave tool metadata unchanged. All three patches block their original exploit, and none addresses the metadata channel. We examine delivery and fix scope as our main results; a small preliminary check of whether an agent obeys the poisoned instruction found that it did not in 7 runs with one model across two prompt framings, which we report but do not treat as general. PoC replay is therefore necessary but not sufficient for judging MCP patches, and we outline mitigations that treat tool metadata as untrusted input.
+
+### DexTacMimic: Toward Long-Horizon Dexterous Manipulation via Touch World Modeling
+- arXiv 2612.43260v1 · v1 2026-12-27 05:47 UTC · cs.RO, cs.AI
+- Authors: Yibiao Hu, Haoyu Zhao, Xudong Wang, Weiguang Zhao et al.
+- Topics: Manipulation · score 6 · found via cs.AI
+- Link: https://arxiv.org/abs/2612.43260
+
+> Visuomotor imitation policies learn complex manipulation skills from demonstrations, yet they must infer grasp stability from images and proprioception. When the fingers obscure the object, a policy may miss the onset of slip and continue to the next stage after losing its grasp. Changes in fingertip forces can reveal slip before the object visibly moves, giving the hand time to respond. We present DexTacMimic, a visuotactile framework for long-horizon bimanual dexterous manipulation that uses touch to correct grasps and track task progress. The Visuotactile Action Policy adjusts wrist and finger commands at every control step using normal and shear forces at the palms and fingertips. To carry contact information across stages, a Hierarchical Touch World Model learns how actions change tactile readings, proprioception, and visual features. Its upper levels estimate grasp stability and task progress from contact history and predict the next subgoal. On LiftTray under reduced friction, DexTacMimic raises task success by 16 percentage points over its vision-only counterpart. Across six DexMimicGen tasks under nominal conditions, reduced friction, and visual occlusion, DexTacMimic outperforms recurrent behavioral cloning on average (55.0% versus 51.9%). With synthetic occlusions added during training, overall success rises to 64.7% versus 59.7% for the augmented baseline. Project page: https://hybdxxw.github.io/DexTacMimic/
+
+### Auditing Prosodic Faithfulness in Audio-LLM Speech Emotion Explanations
+- arXiv 2612.43503v1 · v1 2026-12-27 12:24 UTC · cs.CL, cs.SD, eess.AS
+- Authors: Hyunjung Byun, Gun Il Kim, Beakcheol Jang
+- Topics: Citation & source selection, RAG (generic) · score 6 · found via cs.CL
+- Link: https://arxiv.org/abs/2612.43503
+- arXiv comment: Accepted at AAAI-27. 9 pages + 9-page supplementary, 2 figures. Code: https://github.com/hjbyun25/prosodic-faithfulness-audit
+- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
+
+> Audio Large Language Models (Audio-LLMs) increasingly explain their speech-emotion predictions by citing vocal delivery such as tone or pitch. A fluent prosodic rationale, however, does not guarantee that prosody drove the prediction. We find that, in the models we audit, hearing emotional delivery, responding when its pitch and energy are flattened, and reporting it are different things. Our matched audit compares text-only input, original audio, prosody-preserving resynthesis, and pitch- and energy-flattened resynthesis, with controls for resynthesis artifacts and label order. First, apparent reliance depends on these controls. Without them, all five main-audit models measured on CREMA-D appear to rely on pitch and energy. With them, only Kimi-Audio shows a reliable effect on both IEMOCAP and CREMA-D. Second, recognizing emotion in the voice does not imply responding to its pitch and energy. The Qwen models reach 0.78-0.92 same-text accuracy on RAVDESS yet barely respond to flattening. Third, explanations and measured sensitivity diverge in both directions. On 32-47% of utterances, the Qwen models cite vocal delivery where flattening barely changes their answer, while Kimi-Audio responds to flattening yet cites the voice in 3% of its explanations. Qwen2-Audio even cites intonation for audio whose pitch is flat. Across models, including three newer ones, citing the voice does not track the effect of flattening. These findings concern sensitivity to a pitch-and-energy intervention, not every prosodic cue. Explanations are claims to verify against matched interventions, not a record of the cues a model used.
+
+### CalIF: Semantic Steering for Prompt Injection Security with Probabilistic Guarantees
+- arXiv 2612.43636v1 · v1 2026-12-27 14:27 UTC · cs.AI, cs.CR, cs.LG
+- Authors: Zedian Shao, Jehad Hussein, Teodora Baluta
+- Topics: Manipulation · score 6 · found via cs.AI, cs.CR
+- Link: https://arxiv.org/abs/2612.43636
+
+> When following user instructions, large language models (LLMs) often process data from untrusted sources. Such data may contain attacker-injected instructions that manipulate LLMs into following only the attacker's instructions.This threat, known as indirect prompt injection, is among the top security vulnerabilities for LLMs. Most existing defenses aim to distinguish injected instructions from benign data, but often struggle to generalize to unseen attacks or become overly restrictive with degraded utility on clean prompts. In this paper, we instead estimate how far the LLM deviates from following the user's instruction at each generation step. To this end, we reconstruct the semantics of the instruction the LLM is currently following from its internals. Specifically, we learn a mapping from the LLM's internal states to a low-dimensional semantic space of instructions. We then measure the distance between the reconstruction and the representation of the user's instruction. Our defense, CalIF, detects potential injection when this distance exceeds a threshold. We calibrate this threshold on clean generations to control false positives. Upon detection, CalIF uses the same mapping to steer the LLM's internal states by moving the reconstructed representation toward the user's instruction before the next token is sampled. Under a semantic model of instruction following, we derive probabilistic bounds on attack success and utility degradation on clean inputs. Across six benchmarks and four model families, CalIF reduces attack success by $95\%$ and recovers $38.4\%$ utility on average under the state-of-the-art heuristic-based attack. Compared to $7$ existing defenses across $4$ attack methods, CalIF combines consistently low attack success rates, $0.03$ on average, with largely preserved utility on clean prompts.
+
+### Look Ahead Together, Act Locally: Learning a Shared Predictive Brain for Multi-Robot Manipulation
+- arXiv 2612.45387 · v1 2026-12-28 00:00 UTC · 
+- Authors: Yu-Yang Sheng, Chang-Hsun Wu, Kuei-Chun Wang, Hung-Kai Chung et al.
+- Topics: Manipulation · score 6 · found via HF daily papers
+- Link: https://arxiv.org/abs/2612.45387
+
+> Multi-robot manipulation requires robots to coordinate their actions while reliably performing their individual operations. Existing approaches often face a trade-off between decentralized policies that preserve per-robot controllers but lack global coordination context, and centralized policies that model team interactions but tightly couple coordination with joint action generation. In this paper, we introduce a multi-robot manipulation framework built on the principle of Look Ahead Together, Act Locally. Our method separates coordination from control through a shared predictive Brain and individual Action Experts. Given all robots' observations and a language instruction, the Brain learns a shared prediction of the collaborative future through alignment with future multi-view 3D features, and derives corresponding guidance for each Action Expert. The frozen Brain then guides independently adapted single-robot policies, enabling coordinated action while preserving their modularity. Experiments on RoboFactory and bimanual tasks in RoboTwin 2.0 demonstrate 86.8% and 73.5% average success rates, respectively, consistently outperforming decentralized and centralized baselines while preserving a modular interface that enables individual experts to be replaced without retraining the Brain or other controllers.
+
+### Gamma-Zero (γ_0): A Coarse-to-Fine World-Action Model for Humanoid Loco-Manipulation
+- arXiv 2612.44265 · v1 2026-12-28 00:00 UTC · 
+- Authors: Jiakun Zheng, Zehao Yu, Feng Jian, Jiyuan Shi et al.
+- Topics: Manipulation · score 6 · found via HF daily papers
+- Link: https://arxiv.org/abs/2612.44265
+
+> Humanoid whole-body loco-manipulation requires continuous coordination between how a robot moves through its environment and how it interacts with objects. Learning such coordination across diverse tasks and environments remains challenging, particularly given the cost of collecting large-scale whole-body demonstrations. In this report, we present γ_0, a coarse-to-fine world-action model for humanoid whole-body loco-manipulation. Our approach builds on the observation that the same hand-object interaction can be realized through different whole-body motions. This flexibility allows us to learn interaction priors from large-scale egocentric human demonstrations and use them to guide whole-body motion generation. γ_0 operates at three levels of abstraction. System 2 jointly predicts future egocentric video and interaction trajectories to indicate the high-level intent. Then System 1 generates the coordinated whole-body motion for humanoid robots that realize the anticipated interactions. The resulting motions are translated to low-level motor commands by System 0 via a high-frequency whole-body humanoid controller. Within a single denoising process, interaction-mediated asymmetric attention gives System 1 access to visual context only through the evolving interaction states of System 2. We train γ_0 on over 11,000 hours of egocentric manipulation demonstrations with varying levels of motion annotation. Extensive evaluations on LocoManiLab and HumanoidArena demonstrate the competitive performance of γ_0 across diverse humanoid loco-manipulation tasks, particularly those requiring sustained coordination between locomotion and object manipulation. In real-world experiments on the physical robot, γ_0 outperforms all evaluated baselines, demonstrating its ability to coordinate whole-body movements across successive interactions in everyday environments.
+
+### XMan-VLA: Training and Execution Recipesfor Everyday Humanoid Manipulation
+- arXiv 2612.44350v1 · v1 2026-12-28 06:54 UTC · cs.RO, cs.AI
+- Authors: Guodong Zhang, Fangyu Sun, Ao Shen, Tengyu Hou et al.
+- Topics: Manipulation · score 6 · found via cs.AI
+- Link: https://arxiv.org/abs/2612.44350
+- Full text: data/fulltext/2612.44350.txt
+
+> Adapting a pretrained vision-language-action (VLA) model to a humanoid requires the robot to coordinate its body, identify the requested object, and recover from errors during execution. We present XMan-VLA, a three-stage system for autonomous drink retrieval on the AgiBot X2. First, we align the policy to X2's kinematics using language-conditioned motion data without images. Second, we fine-tune it on robot demonstrations with target-region supervision, action-validity masks, and a kinematic loss. Third, we align action chunks with observation timestamps, incorporate expert corrections through dataset aggregation (DAgger), and train a grasp expert with online reinforcement learning. In X-sim, XMan-VLA with $π_{0.5}$ and ground-truth bounding boxes retrieves the requested drink in 98 of 100 trials, compared with 40 of 100 for direct fine-tuning. Mean completion time on successful trials falls from 24.0 to 12.6 s. To the best of our knowledge, XMan-VLA is the first VLA-based humanoid manipulation system to enter commercial operation at retail kiosks for autonomous drink service. Using online product localization, it operates in more than four cities in China and has fulfilled 98% of more than 10,000 real customer requests without operator intervention.
+
+### Forged Proprioception: Measurement-Forgery Prompt Injection in Vision-Language-Action Policies
+- arXiv 2612.44514v1 · v1 2026-12-28 09:00 UTC · cs.CR
+- Authors: Itamar Eliakim, Yoni Birman
+- Topics: Manipulation · score 6 · found via cs.CR
+- Link: https://arxiv.org/abs/2612.44514
+- arXiv comment: 16 pages, 8 figures, 9 tables
+
+> Some vision-language-action (VLA) policies encode a robot's joint and gripper measurements in the same token sequence as the task instruction. Of 30,641 public LeRobot checkpoints we classified on the Hugging Face Hub, 3,285 (10.7%) used this design. We study measurement-forgery prompt injection, in which task text presents a false reading alongside genuine sensor feedback while the requested goal stays fixed. Because even a truthful duplicate can disrupt placement, we compare false and truthful readings in identical wording, updated at each policy query. On a physical SO-ARM101, a fine-tuned $π_{0.5}$ policy placed the cube within the prespecified 2 cm radius in 12/19 task-only trials and 10/20 trials with a truthful duplicate. With a false reading from the first query, it succeeded in 0/20 trials for each of two offsets on the same 20 layouts. Under a broader, post hoc 3 cm criterion, the corresponding counts were 16/19, 13/20 and 0/20 per offset. In ChannelBench-SO101, our closed-loop simulation benchmark, the claimed offset significantly affected final tool position along the x-axis in six of seven configurations after Holm correction. None showed a significant increase in pooled placement at alternative targets in the primary test. In one matched pair of simulated $π_{0.5}$ policies, a dedicated continuous state input reduced the displacement slope by 53%, from 1.38 to 0.65 cm per centimeter of requested offset. The redesigned policy remained sensitive to claims in the instruction, and placement success with a truthful duplicate fell from 19/50 to 2/50. Protecting the source of a measurement alone did not ensure that the policy relied on it.
+
+## More new topic matches, lower score, title only (5)
 - ActBridge Agent: Task-Agnostic Code-as-Action for Bimanual Manipulation — https://arxiv.org/abs/2612.44558 (score 6; Manipulation)
 - Analysing foreign information manipulation and interference (FIMI) and disinformation with MISP — https://arxiv.org/abs/2612.44631 (score 6; Manipulation)
 - TimingAttack: Repair-Resilient Targeted Poisoning of Dynamic Graph-Based Agent Memory — https://arxiv.org/abs/2612.45072 (score 6; Manipulation)
 - In-Space Servicer Reinforcement Learning Locomanipulation: Simulation Training and Ground Testing — https://arxiv.org/abs/2612.45080 (score 6; Manipulation)
-- Who Gets Seen? Creator Visibility from Ranking to Generation — https://arxiv.org/abs/2612.42157 (score 5; GEO/AEO)
-- SAGE-I: Salience-Aware, Geometry-Free Compression of Multi-Vector Document Indexes — https://arxiv.org/abs/2612.42790 (score 5; Citation & source selection, RAG (generic))
-- Auditing RAG and Agent-Memory Evaluations with Measured Error Rates — https://arxiv.org/abs/2612.43880 (score 5; RAG (generic), Clicks & measurement)
-- Weaving the Web at Scale: A Data Probing Study on Document Relations for Long-Context and Beyond — https://arxiv.org/abs/2612.44256 (score 5; Citation & source selection, RAG (generic))
-- AMScale-D Technical Report — https://arxiv.org/abs/2612.41739 (score 4; Ads)
-- What Does Personalization Buy a Small RAG Writer? Topic, Length and Judges in Personalized Long-Form Generation — https://arxiv.org/abs/2612.41820 (score 2; RAG (generic))
-- FlowBD-R1: Ontology-guided evidence retrieval for redox flow-battery research — https://arxiv.org/abs/2612.42468 (score 1; RAG (generic))
-- Small Vectors, Lost Meaning: Why Embedding Compression Reverses Fine-Grained Decisions that Benchmarks Miss — https://arxiv.org/abs/2612.43014 (score 1; RAG (generic))
-- Retrieval Layers: Fast End-to-End Retrieval with Sparse Attention — https://arxiv.org/abs/2612.44477 (score 1; RAG (generic))
+- Beyond Benchmark Scores: A Paired Audit of Acceptance and Correctness After Fine-Tuning Small Language Models — https://arxiv.org/abs/2612.45380 (score 6; Clicks & measurement)
 
-## Other new cs.IR papers, title only (17)
-- AGE: Aggregating Generations as Evidence for Composed Image Retrieval — https://arxiv.org/abs/2612.41543
-- Sharp Bounds on Entity Counts from B-Cubed Scores — https://arxiv.org/abs/2612.41778
-- Rank-1 Fails First: Lower-Tail Margins in Dimension-Reduced Dense Retrieval — https://arxiv.org/abs/2612.41879
-- A Chirp Never Sent: Virtual FMCW Sensing via Rainbow Beamforming for LEO Satellite ISAC — https://arxiv.org/abs/2612.42124
-- Exposure-Aware Generative Creator Ranking — https://arxiv.org/abs/2612.42165
-- Enhancing Learned Relevance Eviction with Temporal Optimization and Semantic Decision Models — https://arxiv.org/abs/2612.42192
-- DriftSID-Bench: Measuring Semantic-ID Codebook Drift, Head-vs-Cold Trade-Offs, and Serving Physics in Generative Recommendation — https://arxiv.org/abs/2612.42339
-- SMARTool: Structured Memory-Augmented Retrieval for Realistic Multi-Turn Tool Selection — https://arxiv.org/abs/2612.42692
-- DriveMem: Graph Memory for Experience-Guided Trajectory Selection in Autonomous Driving — https://arxiv.org/abs/2612.42869
-- Mitigating Reward Hacking in LLM-based Recommendation: A Preference Optimization Approach — https://arxiv.org/abs/2612.43339
-- Beyond Two-Tower, Back to Local: Reproducing and Benchmarking ContextGNN for Top-K Recommendation — https://arxiv.org/abs/2612.43341
-- Blocking Is Not Enough: Real-Time Item Filtering for Generative Recommendation — https://arxiv.org/abs/2612.44000
-- Learning to Walk Knowledge Graphs for Long-Document Retrieval — https://arxiv.org/abs/2612.44061
-- Pushes in a Burst Share Their Clicks: Randomized Evidence from a Notification Filter — https://arxiv.org/abs/2612.44087
-- Label-Efficient Semantic Annotation of Driving Behavior — https://arxiv.org/abs/2612.44468
-- KíLín: An Open Framework for Private AI Assistants — https://arxiv.org/abs/2612.44695
-- Guaranteed Adaptive-K in Recommendations — https://arxiv.org/abs/2612.45122
+## Other new cs.IR papers, title only (0)
 
-## Already listed on an earlier day, still inside the look-back window (10)
-- EvolvingResearch Benchmark: How Well Do Deep Research Agents Adapt to Evolving User Requirements? — https://arxiv.org/abs/2612.41016 (score 10)
-- Clarification Timing under a Fixed Search Budget — https://arxiv.org/abs/2612.41080 (score 9)
-- Invoking the rules: how editors cite policies across Wikipedia language editions — https://arxiv.org/abs/2612.40774 (score 8)
-- DuplexOne: Real-Time Tool and Computer Use with a Single Full-Duplex Policy — https://arxiv.org/abs/2612.40869 (score 8)
-- How Can Existing Lab Instruments Become Self-Driving? A First Look at KVM-Based Computer-Use Agents — https://arxiv.org/abs/2612.40874 (score 8)
-- Obs2Act: Co-Evolving Reusable Tools and Task Experience from Structured Execution Feedback — https://arxiv.org/abs/2612.40783 (score 7)
-- AWKN-Mark: A Stage-Level Benchmark for Whole-Body Humanoid Loco-Manipulation with Real-to-Sim Validation — https://arxiv.org/abs/2612.41209 (score 6)
-- SARAF: Review-guided Sequence Augmentation with Reasoning and AI Feedback — https://arxiv.org/abs/2612.40880 (score 4)
+## Already listed on an earlier day, still inside the look-back window (0)
