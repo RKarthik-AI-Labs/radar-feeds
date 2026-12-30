@@ -1,0 +1,4118 @@
+LIMUNE: Likelihood-Integrated Multi-Scale Neighbour Embedding for Local and Global Structure
+https://arxiv.org/abs/2612.45805
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+\SAIMPaperTheoremStyle
+
+theorem
+
+\SAIMPaperTheoremStyle
+proposition
+
+\SAIMPaperTheoremStyle
+lemma
+
+\SAIMPaperTheoremStyle
+corollary
+
+\SAIMPaperTheoremStyle
+definition
+
+\SAIMPaperTheoremStyle
+assumption
+
+\paperlabel
+PREPRINT • OPEN-SOURCE RELEASE
+
+LIMUNE: Likelihood-Integrated Multi-Scale Neighbour Embedding
+
+\paperversion
+v1.2.0
+
+\metadata
+[Updated]28 December 2026
+
+\metadata
+[Version]v1.2.0
+
+\metadata
+[Code]
+github.com/osolari/LIMUNE
+
+\metadata
+[Docs]
+osolari.github.io/LIMUNE
+
+\metadata
+[Package]
+pypi.org/project/limune
+
+\metadata
+[Archive]
+DOI 10.5281/zenodo.25730245
+
+LIMUNE: Likelihood-Integrated Multi-Scale Neighbour Embedding for Local and Global Structure
+
+Abstract
+
+Two-dimensional embeddings of high-dimensional data traditionally prioritise either local
+neighbourhood preservation, as in t-SNE and UMAP, or macro-scale metric fidelity, as in
+multidimensional scaling and Isomap. Recent hybrid methods, including DREAMS, AnchorMap and
+MERIDIAN, combine a t-SNE core with global regularisers or multi-phase correlation schedules,
+leaving the local-versus-global trade-off implicit rather than governed by a single stationary
+objective. We introduce LIMUNE, which minimises a unified objective coupling two per-pair
+log-likelihood terms through one scalar trade-off parameter 
+: (i) the Kullback–Leibler
+divergence from an adaptive multi-scale neighbour distribution to a Student-
+ kernel on the
+embedding, eliminating single-perplexity tuning, and (ii) a monotone rank-copula distance loss over
+a symmetric 
+-regular random pair graph (with profile-Gaussian and log-normal
+measurement models as special cases), resolving the 
+ vertex-degree imbalance and radial hub
+drift of bipartite landmark graphs while maintaining 
+ complexity. Target distances may be
+ambient, graph-geodesic or commute-time diffusion, selected automatically via an intrinsic
+Gauss-developability screen or held-out local fit. We derive the exact gradient,
+scale-identifiability direction and second-order curvature, pair a parameter-free 
+
+attraction–repulsion homotopy with a Jacobi preconditioner that leaves every stationary point
+unchanged, and provide damped-Newton conditional MAP placement alongside inductive split-conformal
+and class-stratified Mondrian novelty 
+-values. Evaluated against 15 baselines (five seeds each)
+across a 71-dataset development suite and a pre-registered, strictly disjoint 32-dataset held-out
+suite, LIMUNE ranks first of 16 methods on all-scale 
+ AUC on both suites and on all-pairs
+global Spearman across the 103-dataset benchmark (first on development; ahead of AnchorMap and
+MERIDIAN 0.7 on held-out), improves its overall rank from development to unseen held-out data, and
+trades a small margin of short-range fixed-
+ recall against pipelines employing post-hoc local
+chart refinement. Across six biological, text and image atlases, split-conformal testing controls the
+realised false discovery proportion at or below 
+ at nominal 
+ (compared with 
+
+to 
+ for uncalibrated support heuristics), while conditional MAP placement lowers out-of-sample
+refit displacement by 
+ and raises multi-seed layout stability (
+). Fused Triton CUDA kernels scale full-
+
+optimisation and optional density-tempered 
+-point subsample streaming to 
+ points
+on a single 24 GB GPU (
+ to 
+ s inside 
+ GB VRAM) while preserving macro-scale
+distance fidelity across two orders of magnitude. The MIT-licensed Python package (
+pip
+install limune
+), source code, interactive documentation and benchmarks, and Zenodo archive are
+available at 
+https://github.com/osolari/LIMUNE
+, 
+https://osolari.github.io/LIMUNE/
+ and
+
+https://doi.org/10.5281/zenodo.25730245
+.
+
+keywords
+dimensionality reduction, neighbour embedding, t-SNE, multidimensional scaling, maximum likelihood, conformal inference, LIMUNE
+
+Figure 1
+: 
+Overview of LIMUNE and headline empirical results. (a) Architecture: high-dimensional
+input 
+ (slate) feeds two likelihood arms, (1) an adaptive multi-scale
+neighbour distribution 
+ matched to a Student-
+ kernel 
+ via Parseval particle-mesh
+FFT (blue) and (2) a monotone rank-copula distance model over a uniform-degree
+
+-regular pair graph 
+ eliminating bipartite 
+
+landmark-hub drift (teal), coupled by an intrinsic Gauss-developability screen and fused into one
+unified objective 
+ solved with a parameter-free 
+ repulsion homotopy and Jacobi
+curvature preconditioning (deep navy) to produce both a stationary 2-D/3-D map 
+ and calibrated
+conditional MAP placement and conformal novelty 
+-values for unseen queries 
+. (b) All-scale
+local-versus-global Pareto frontier across all 103 benchmark datasets (16 methods, five seeds):
+LIMUNE ranks first on both all-scale 
+ AUC and all-pairs global Spearman. (c) Finite-sample
+conformal novelty FDR control at 
+ across six real atlases (realised FDP at or below
+nominal on 6/6 atlases and 0.000 under Mondrian BY, compared with exceedances on 5/6 atlases for
+MERIDIAN 0.7). (d) Single-A10G scaling from 
+ to 
+ points: above 
+, MERIDIAN
+0.7 switches from full-
+ optimisation to a 
+-point subsample plus streaming, matching
+LIMUNE’s 200k-subsample mode (
+atlas_size=200_000
+) inside flat 9.5 GB VRAM.
+
+1 
+Introduction
+
+Two-dimensional embeddings are standard tools for exploratory analysis of high-dimensional data.
+Single-cell atlases, image and text representations, and internal activations of neural networks
+are routinely inspected via neighbour-embedding methods such as t-SNE
+
+(
+van der Maaten & Hinton, 2008
+)
+ and UMAP 
+(
+McInnes et al., 2018
+)
+. By matching local pairwise
+affinities in the input space to a heavy-tailed kernel in the embedding space, these methods
+preserve fine-scale neighbourhoods effectively. Two structural properties of neighbour embeddings
+are now well established:
+
+•
+
+macro-scale layout preservation derives primarily from spectral or principal-component
+initialisation rather than from the neighbour-embedding objective itself
+
+(
+Kobak & Linderman, 2021
+)
+;
+
+•
+
+varying the attraction-to-repulsion ratio traces a continuous spectrum between
+cluster-separating and continuity-preserving embeddings, along which t-SNE and UMAP occupy
+distinct operating points 
+(
+Böhm et al., 2022
+; 
+Damrich & Hamprecht, 2021
+; 
+Damrich et al., 2023
+)
+.
+
+Conversely, distance-preserving methods, from classical and non-metric multidimensional scaling
+
+(
+Kruskal, 1964
+; 
+de Leeuw, 1977
+)
+ to Isomap
+
+(
+Tenenbaum et al., 2000
+)
+ and PHATE 
+(
+Moon et al., 2019
+)
+, preserve macro-scale geometry at the
+cost of crowding fine-scale neighbourhoods.
+
+Recent hybrid methods seek to preserve local and global structure simultaneously. DREAMS augments
+t-SNE with a quadratic penalty pulling the embedding towards a scaled PCA layout
+
+(
+Kury et al., 2026
+)
+. AnchorMap adds rank-correlation rewards between embedding distances and
+input distances to 64 landmarks and between cluster centroids, both ramped in after early
+exaggeration 
+(
+Gildenblat & Pahnke, 2026
+)
+. MERIDIAN combines a two-kernel affinity blend,
+particle-mesh FFT repulsion, landmark and patch-centroid correlation rewards, a developable-sheet
+detector and a post-hoc local chart-refinement stage 
+(
+Tarashansky, 2026
+)
+. On
+AnchorMap’s 71-dataset benchmark, AnchorMap and MERIDIAN version 0.7 report the lowest overall mean
+ranks among fifteen evaluated methods.
+
+While empirically effective, existing hybrid pipelines leave three methodological questions open.
+
+•
+
+Multi-stage schedules without a unified objective.
+ MERIDIAN’s embedding is produced
+by a multi-phase optimisation schedule followed by a post-hoc local chart-refinement pass,
+and therefore does not correspond to a stationary point of a single stated objective.
+AnchorMap’s final phase optimises a fixed linear combination of three terms, but their
+relative weights (6 and 0.5 in its default configuration) act as empirical schedule
+constants rather than normalised likelihood ratios, leaving the local-versus-global
+trade-off implicit.
+
+•
+
+Schedule complexity and benchmark coupling.
+ Multi-phase pipelines introduce numerous
+internal schedule parameters and detector thresholds (
+section
+ 
+7
+). When
+architectural constants are calibrated on the same benchmark suite used for comparative
+evaluation, generalisation to unseen datasets cannot be separated from schedule tuning
+without an independent held-out suite.
+
+•
+
+Unquantified rank uncertainty.
+ Prior benchmark tables report point estimates of mean
+rank across datasets without sampling intervals or paired equivalence tests. We show in
+
+section
+ 
+9
+ that differences of a few tenths of a mean rank on the 71-dataset
+suite fall within single-method bootstrap uncertainty.
+
+This paper.
+
+We propose LIMUNE (Likelihood-Integrated MUlti-scale Neighbour Embedding), a method
+with one objective made of two likelihoods and a single weight between them
+(
+figure
+ 
+1
+).
+
+•
+
+Neighbour likelihood across scales.
+ Following the graph-coupling
+reading of t-SNE 
+(
+Van Assel et al., 2022
+)
+, the KL divergence between
+a neighbour distribution 
+ and the map kernel 
+ is a negative
+log-likelihood. We let 
+ mix entropic neighbourhoods across an adaptive
+fine-to-mesoscale dyadic ladder (or uniform octaves under the Jeffreys scale
+prior; 
+Jeffreys, 1946
+; 
+Lee et al., 2015
+), so no single
+perplexity is chosen.
+
+•
+
+Distance likelihood on a regular pair graph.
+ Distances across a symmetric
+
+-regular random pair graph follow a monotone rank-copula loss (with
+profile-Gaussian 
+ and log-normal measurement models as special
+cases, in the sense of maximum-likelihood MDS; 
+Ramsay, 1977
+). We prove and
+demonstrate that bipartite landmark graphs (
+) impose an 
+ degree
+imbalance that drifts landmarks radially and degrades all-pairs distance fidelity, whereas
+the regular pair graph restores uniform expected vertex degree while keeping 
+ memory
+and streaming. Combined with the KL term, the single constant 
+ acts as a
+generalised-Bayes learning rate 
+(
+Bissiri et al., 2016
+)
+.
+
+•
+
+Intrinsic targets via Gauss developability.
+ Targets may be ambient,
+graph-geodesic or commute-time diffusion distances. An intrinsic developability screen
+grounded in Gauss’s Theorema Egregium (or an optional held-out predictive local-fit test)
+chooses among them automatically. When the target is intrinsic, coarse scales of 
+ are
+measured in the same geometry, so both likelihoods describe one manifold.
+
+•
+
+Exact invariances, 
+ repulsion homotopy and Jacobi preconditioning.
+ We derive
+the closed-form gradient, invariances and diagonal Gauss–Newton curvature of both terms,
+prove that the chosen regression direction is the only one that identifies map scale without
+collapse, anneal early exaggeration along a parameter-free 
+ raised-cosine homotopy on
+the effective repulsion weight, and give a diagonal Jacobi preconditioner that cancels
+near-isometric stiffness while leaving every stationary point unchanged.
+
+•
+
+Conditional placement, conformal novelty and 
+-point streaming.
+ Unseen points
+are placed by damped diagonal Newton steps on the conditional objective (
+equation
+ 
+9
+),
+lowering refit drift by 19.4%, and tested for novelty by finite-sample split-conformal
+
+-values 
+(
+Vovk et al., 2005
+; 
+Bates et al., 2023
+)
+, pooled or class-stratified. Fused
+Triton CUDA kernels support both full-
+ joint optimisation and an optional
+density-tempered 
+-point subsample (
+atlas_size=200_000
+) up to 
+
+points on one 24 GB GPU.
+
+•
+
+Pre-registered multi-suite evaluation and calibrated inference.
+ Across 16 methods
+and five seeds on 103 datasets (71 development plus 32 strictly disjoint held-out sets),
+LIMUNE ranks first of 16 on all-scale 
+ AUC on both suites (attaining higher AUC on
+99/103 datasets than AnchorMap, including 32/32 unseen held-out sets, and on 79/103 than
+MERIDIAN 0.7), first on multi-scale local quality 
+ (57/71 development
+sets vs MERIDIAN 0.7) and first across the 103-dataset benchmark on all-pairs global
+Spearman (0.779 on development, first of 16; 0.804 on held-out, ahead of AnchorMap at
+0.795 and MERIDIAN 0.7 at 0.776), while holding realised novelty FDP 
+ at 
+ on all six real atlases
+(compared with 
+ to 
+ on five of six atlases for uncalibrated support
+heuristics), unrolling 22/26 stress sheets automatically with 24/24 zero false unrolling,
+and attaining higher 
+-point global Spearman than MERIDIAN 0.7 on three of four
+large-scale benchmarks (trailing post-hoc local chart refinement on short-range fixed-
+
+LCMC and single-pass 
+ projection throughput).
+
+Open-source package and reproducibility.
+
+LIMUNE is distributed as an MIT-licensed Python package (
+pip install limune
+) with
+CPU and fused Triton CUDA backends at 
+https://github.com/osolari/LIMUNE
+, interactive
+benchmarks and documentation at 
+https://osolari.github.io/LIMUNE/
+, and archived five-seed
+embeddings and datasets on Zenodo (
+https://doi.org/10.5281/zenodo.25730245
+;
+
+sections
+ 
+14
+ and 
+15
+).
+
+Organisation.
+
+•
+
+Section
+ 
+2
+ reviews related work and 
+section
+ 
+3
+ fixes notation and default settings.
+
+•
+
+Section
+ 
+4
+ defines the objective and 
+section
+ 
+5
+ proves its theoretical properties.
+
+•
+
+Section
+ 
+6
+ gives the algorithm and GPU kernels, and 
+section
+ 
+7
+ relates LIMUNE to
+MERIDIAN, AnchorMap and DREAMS.
+
+•
+
+Section
+ 
+8
+ states the pre-registered evaluation protocol.
+
+•
+
+Sections
+ 
+9
+, 
+10
+ and 
+11
+ report the published-score uncertainty analysis,
+the controlled mechanism experiments and the full 103-dataset and large-scale (
+) evaluation.
+
+•
+
+Section
+ 
+12
+ synthesises mechanistic trade-offs and limitations.
+
+2 
+Related work
+
+Neighbour embedding.
+
+t-SNE matches symmetrised entropic affinities in the data with a Cauchy kernel on the map
+
+(
+van der Maaten & Hinton, 2008
+)
+. Each point’s affinities are calibrated to a fixed entropy, the
+perplexity. Its repulsive term was made tractable by Barnes–Hut trees
+
+(
+van der Maaten, 2014
+)
+ and by interpolation on a grid with fast Fourier transforms
+(FIt-SNE; 
+Linderman et al., 2019
+), which openTSNE also implements
+
+(
+Poličar et al., 2024
+)
+.
+
+•
+
+Theory.
+ With early exaggeration, t-SNE provably recovers well-separated clusters
+
+(
+Linderman & Steinerberger, 2019
+; 
+Arora et al., 2018
+; 
+Cai & Ma, 2022
+)
+.
+
+•
+
+Tails.
+ Student-
+ kernels with fewer than one degree of freedom resolve finer
+clusters 
+(
+Kobak et al., 2020
+)
+.
+
+•
+
+Practice.
+ The learning rate should grow with 
+ 
+(
+Belkina et al., 2019
+)
+, and
+the global layout depends mostly on the initialisation 
+(
+Kobak & Berens, 2019
+; 
+Kobak & Linderman, 2021
+)
+.
+
+•
+
+Relatives.
+ UMAP 
+(
+McInnes et al., 2018
+)
+, TriMap 
+(
+Amid & Warmuth, 2019
+)
+ and PaCMAP
+
+(
+Wang et al., 2021
+)
+ change the loss or the sampled pairs. Attraction strength places
+t-SNE and UMAP on one spectrum 
+(
+Böhm et al., 2022
+)
+, and UMAP’s effective loss differs
+from its stated one 
+(
+Damrich & Hamprecht, 2021
+; 
+Damrich et al., 2023
+)
+.
+
+Probabilistic graph-coupling formulations.
+
+Van Assel et al. (2022)
+ formulate t-SNE and UMAP as cross-entropy couplings between
+latent random graphs on the input space and on the embedding, showing why local Markovian graph
+models capture macro-scale dependencies weakly. We adopt this interpretation of the KL divergence
+as a negative log-likelihood per neighbour pair and pair it with an explicit global distance
+likelihood. SNEkhorn replaces row-wise entropic calibration with doubly stochastic symmetric
+entropic affinities computed via dual ascent 
+(
+Van Assel et al., 2023
+)
+. NeRV frames neighbour
+embedding from an information-retrieval perspective, trading precision against recall
+
+(
+Venna et al., 2010
+)
+.
+
+Multi-scale neighbour embedding.
+
+Multi-scale SNE averages entropic affinities across dyadic perplexities, eliminating single-scale
+perplexity selection 
+(
+Lee et al., 2015
+)
+, and 
+de Bodt et al. (2022)
+ accelerate coarse scales
+to 
+ via hierarchy subsampling. Our neighbour term builds on this construction with a
+general 
+-degree-of-freedom Student-
+ kernel and deterministic subsamples, adding a
+scale-prior interpretation, intrinsic-geometry evaluation of coarse scales on curved manifolds, and
+coupling to a global distance likelihood.
+
+Distance- and manifold-preserving embeddings.
+
+Metric and non-metric multidimensional scaling fit embedding distances to input dissimilarities
+
+(
+Kruskal, 1964
+; 
+de Leeuw, 1977
+)
+. 
+Ramsay (1977)
+ cast MDS as
+maximum likelihood under Gaussian and log-normal measurement error, which forms one of our three
+distance measurement models alongside a monotone rank-copula loss. Isomap substitutes shortest-path
+graph geodesics 
+(
+Tenenbaum et al., 2000
+)
+, made scalable by Landmark MDS 
+(
+de Silva & Tenenbaum, 2002
+)
+.
+Diffusion maps 
+(
+Coifman & Lafon, 2006
+)
+, diffusion pseudotime 
+(
+Haghverdi et al., 2016
+)
+,
+PHATE 
+(
+Moon et al., 2019
+)
+ and heat-geodesic embeddings 
+(
+Huguet et al., 2023
+)
+ construct intrinsic
+distances from Markov random walks on a neighbour graph.
+
+Hybrid local-and-global embedding methods.
+
+•
+
+DREAMS
+ adds to t-SNE a quadratic regulariser towards a scaled PCA configuration
+
+(
+Kury et al., 2026
+)
+, anchoring macro-scale structure to a linear projection.
+
+•
+
+AnchorMap
+ augments a t-SNE core with rank-correlation terms between embedding
+distances to 64 random landmarks and input distances, plus an analogous term across
+centroids from a pool of clusterings, both deactivated during early exaggeration and ramped
+in afterwards 
+(
+Gildenblat & Pahnke, 2026
+)
+.
+
+•
+
+MERIDIAN
+ combines a two-kernel affinity blend, particle-mesh FFT repulsion,
+landmark and patch-centroid Pearson correlation terms, an empirical sheet detector that
+interpolates between ambient and geodesic targets, and a post-hoc local chart-refinement
+pass 
+(
+Tarashansky, 2026
+)
+.
+
+Section
+ 
+7
+ compares their components systematically.
+
+Quality assessment and statistical comparison.
+
+The co-ranking matrix evaluates neighbourhood preservation across every scale 
+
+(
+Lee & Verleysen, 2009
+)
+, while trustworthiness and continuity separate false neighbours from tears
+
+(
+Venna & Kaski, 2006
+)
+. The log-scale area under the 
+ curve (
+, weighted by 
+)
+aggregates fidelity uniformly across spatial scales 
+(
+Lee et al., 2015
+)
+. Multi-dataset
+comparisons require non-parametric Friedman and Nemenyi rank tests 
+(
+Demšar, 2006
+)
+
+or Bayesian signed-rank tests with an explicit region of practical equivalence (ROPE)
+
+(
+Benavoli et al., 2017
+)
+. 
+Chari & Pachter (2023)
+ caution that two-dimensional embeddings of
+high-dimensional single-cell data incur substantial metric distortion and should not be over-read
+quantitatively; we return to this point in 
+section
+ 
+12
+.
+
+Conformal outlier and novelty testing.
+
+Inductive (split) conformal prediction yields finite-sample valid 
+-values under exchangeability,
+both marginally and within class-conditional (Mondrian) taxonomies 
+(
+Vovk et al., 2005
+)
+.
+
+Bates et al. (2023)
+ establish that split-conformal outlier 
+-values sharing a calibration set
+satisfy positive regression dependence on a subset (PRDS), ensuring exact finite-sample false
+discovery rate (FDR) control under Benjamini–Hochberg 
+(
+Benjamini & Hochberg, 1995
+)
+, while
+Benjamini–Yekutieli 
+(
+Benjamini & Yekutieli, 2001
+)
+ guarantees FDR control under arbitrary dependence
+across Mondrian strata. We integrate both procedures for out-of-sample novelty detection.
+
+3 
+Setting and notation
+
+We observe 
+ points 
+ in 
+, or more generally in a space with a
+dissimilarity. For Euclidean inputs, LIMUNE centres the coordinates in double precision by their
+mean 
+ and divides by the isotropic root-mean-square coordinate deviation
+
+ (with 
+ when 
+), storing 
+ for
+subsequent queries so that every downstream quantity is invariant to translation and uniform
+scaling; for cosine and correlation dissimilarities, rows are mapped to unit Euclidean norm (after
+row centring for correlation) in double precision. A map is a matrix 
+ whose rows
+
+ are the map positions; 
+ by default (
+ is also supported with particle-mesh
+repulsion). Map distances are 
+.
+
+•
+
+Neighbour distributions.
+ 
+ is a symmetric probability distribution over
+ordered pairs 
+, built from the data (
+section
+ 
+4.1
+).
+
+•
+
+Map kernel.
+ For 
+ degrees of freedom,
+
+(1)
+
+so that 
+ gives t-SNE’s Cauchy kernel. We write 
+.
+
+•
+
+Global pairs, landmarks and targets.
+ 
+ is a fixed set of 
+ global pairs
+
+ with 
+: by default a deterministic 
+-regular random pair
+graph 
+ (
+ peers per point, uniform expected
+degree 
+), or optionally the bipartite star
+
+ over 
+ uniformly sampled
+landmarks 
+ (retained for initialisation and out-of-sample
+placement). A target 
+ is a data distance between 
+ and 
+: ambient,
+graph-geodesic or diffusion (
+section
+ 
+4.3
+).
+
+•
+
+Pair statistics.
+ For vectors 
+ indexed by 
+, 
+ is the mean,
+
+, and 
+ is the Pearson correlation. We write
+
+ for the correlation between map distances and targets over 
+.
+
+Evaluation quantities.
+
+Let 
+ and 
+ be the 
+ nearest neighbours of 
+ in the data and in the map. The
+co-ranking quality 
+(
+Lee & Verleysen, 2009
+)
+ and its rescaled form are
+
+(2)
+
+so that 
+ for a random map and 
+ for a perfect one. The summary
+
+(3)
+
+weights each octave of 
+ equally 
+(
+Lee et al., 2015
+)
+, while splitting the co-ranking curve
+at its intrinsic local-to-global transition scale
+
+ defines parameter-free multi-scale local fidelity
+
+(
+Lee & Verleysen, 2009
+)
+. We also evaluate the seven scores of AnchorMap’s benchmark
+(
+section
+ 
+8
+).
+
+Default settings.
+
+Table
+ 
+1
+ collects the three primary hyperparameters (
+, 
+, target geometry)
+and all frozen numerical settings used throughout the experiments.
+
+Table 1
+: 
+Frozen defaults of LIMUNE (v1.2; parameter-free 
+ cosine early-exaggeration homotopy
+and fused Triton CUDA kernels). The first three rows
+list the primary hyperparameters; the remaining rows are fixed numerical settings.
+
+Setting
+
+Default
+
+Role
+
+2
+
+Weight of the global distance term
+
+1
+
+Degrees of freedom of the map kernel
+
+Target
+
+ambient
+
+Ambient, geodesic, diffusion or Gauss-developability auto-selection
+
+Scales
+
+adaptive 3-scale
+
+, 
+
+, 
+
+64, 12
+
+Exact-neighbourhood cut-off and coarse subsample perplexity
+
+Affinities
+
+t-SNE symmetrisation
+
+Symmetric entropic affinities (SEA) optional
+
+Global pair graph
+
+regular (
+)
+
+Uniform expected degree 
+ (bipartite landmarks optional)
+
+Measurement model
+
+rank-copula
+
+Affine Gaussian and log-normal optional
+
+Landmarks 
+
+128
+
+Landmark-MDS initialisation and out-of-sample placement
+
+Graph 
+
+15
+
+For geodesic and diffusion targets
+
+Initialisation
+
+landmark MDS, s.d. 1
+
+Of the landmark targets
+
+Early exaggeration
+
+, 250 steps
+
+Parameter-free 
+ cosine homotopy, 
+; exact objective after
+
+Learning rate
+
+Continuous with 
+ (openTSNE scaling)
+
+Momentum
+
+ over 250 steps
+
+ during homotopy, 
+ after
+
+Gains
+
+, 
+, floor 0.01
+
+openTSNE
+
+Step cap
+
+RMS radius, 
+
+Per point and iteration
+
+Preconditioner
+
+on
+
+equation
+ 
+14
+
+Stopping
+
+ over 50 iterations; 250 to 750
+
+Relative change of 
+
+Neighbour search
+
+exact (
+), IVF-Flat above
+
+Pure-PyTorch GPU IVF-Flat (
+) for 
+
+Exact repulsion up to
+
+ (CPU), 
+ (GPU)
+
+Particle mesh above (
+ in 3-D GPU)
+
+Grid
+
+spacing 
+, 
+
+Over 
+ (
+, 
+ in 3-D)
+
+Novelty
+
+10th neighbour; 
+ of 
+ in 
+
+Split-conformal (stratified per class if labelled)
+
+New points
+
+ damped Newton steps, damping 0.5, tol 
+
+equation
+ 
+9
+
+200k-subsample mode
+
+none (optional 
+)
+
+Full-
+ joint fit, or density-tempered 200k subsample 
+ conditional MAP
+
+4 
+The objective
+
+LIMUNE returns a minimiser of
+
+(4)
+
+in which both terms are negative log-likelihoods per observation. The first is the neighbour
+likelihood of 
+section
+ 
+4.1
+, the second the distance likelihood of 
+section
+ 
+4.2
+.
+
+Figure
+ 
+2
+ illustrates how the two terms interact geometrically to form
+well-separated local clusters, arrange macro-scale inter-cluster distances without landmark-hub
+distortion, unroll folded developable sheets without numerical stiffness, and place or filter
+unseen query points. This section defines both likelihoods and the choices of target distance on
+which the second depends.
+
+Figure 2
+: 
+Geometric mechanism of LIMUNE. (a) Fine-scale (
+) attraction pulls local neighbours
+into compact clusters and mesoscale (
+) bridges preserve sister-cluster adjacency, while
+the continuous Student-
+ Parseval FFT repulsive potential 
+ carves clean
+inter-cluster margins without crowding. (b) Global distance graph topology: a bipartite landmark
+star 
+ imposes an 
+ degree imbalance that pulls hub landmarks radially out of
+their clusters, whereas LIMUNE’s symmetric 
+-regular pair graph
+
+ gives every point uniform expected degree 
+ and aligns
+inter-cluster distances without radial drift (
+ Spearman across 71 datasets). (c) On
+folded developable manifolds, measuring coarse scales of 
+ in the same intrinsic geodesic
+geometry eliminates ambient fold shortcuts, and the diagonal Jacobi preconditioner
+
+ damps stiff 
+ oscillations near isometry (lifting Swiss-roll
+10-NN recall from 
+ to 
+). (d) Unseen queries converge via damped diagonal Newton steps
+from landmark initialisation 
+ on the conditional objective 
+equation
+ 
+9
+ without
+moving reference points, while split-conformal 
+-NN support contours (
+equation
+ 
+10
+) flag
+out-of-distribution queries at guaranteed finite-sample 
+.
+
+4.1 
+Neighbour likelihood at every scale
+
+One scale.
+
+For a neighbourhood size 
+, t-SNE’s entropic affinities are
+
+(5)
+
+with 
+ the 
+ nearest neighbours of 
+ and 
+ set by bisection so that the
+row has Shannon entropy 
+. By default they are symmetrised as
+
+. As an optional alternative at fine
+scales (
+), LIMUNE also computes symmetric entropic affinities (SEA;
+
+Van Assel et al., 2023
+) on the undirected 
+-nearest-neighbour graph by
+maximising the concave dual under the entropy inequality 
+,
+alternating Schur-complement temperature steps with signless-Laplacian Newton-PCG row balancing and
+coarse-to-fine homotopy continuation across dyadic scales.
+
+Coarse scales by subsampling.
+
+For 
+ (
+), exact neighbourhoods of size 
+ cost 
+ memory. We draw once, with a
+fixed seed, a uniform subsample 
+ of size 
+ (
+). Point 
+’s
+affinities at scale 
+ are 
+equation
+ 
+5
+ computed at perplexity 
+ over its 
+ nearest
+members of 
+. In a uniform subsample with rate 
+, the 
+-th nearest
+member of 
+ has rank about 
+ among all points, so these affinities spread mass over a
+neighbourhood of about size 
+ at a cost of 
+ per scale. The same device makes multi-scale
+SNE fast 
+(
+de Bodt et al., 2022
+)
+. Fixing 
+ makes 
+, and hence the objective, deterministic
+given the seed.
+
+The mixture.
+
+With a set of neighbourhood sizes 
+ and normalised weights 
+, 
+, we set
+
+(6)
+
+Two scale schedules are supported. The uniform dyadic schedule sets 
+ up to 
+ with equal
+weight 
+ per octave, corresponding to the log-uniform (Jeffreys) prior 
+
+(
+Jeffreys, 1946
+; 
+Lee et al., 2015
+)
+. Because the global distance likelihood below
+already governs macro-scale layout, placing equal mass on all octaves up to 
+ dilutes fine
+local attraction on large datasets; our default adaptive schedule therefore concentrates 
+ on the
+fine-to-mesoscale band up to 
+, using a three-scale
+geometric mixture 
+ with weights
+
+ when 
+, 
+ with weights 
+ when
+
+, and 
+ when 
+. Both schedules are compared directly in the
+development-suite ablations (
+section
+ 
+11
+).
+
+Proposition 4.1
+ 
+(Mixing distributions averages losses)
+.
+
+For any 
+ and any normalised scale weights 
+,
+
+where 
+ does not depend on 
+. Minimising 
+ over the map is therefore
+minimising the prior expected cross-entropy over neighbourhood sizes.
+
+Proof.
+
+, and the first sum is linear in 
+.
+∎
+
+A single map 
+ thus models neighbour relations across the fine-to-mesoscale hierarchy
+simultaneously; improving fidelity at one scale cannot come at the expense of another without
+increasing the weighted cross-entropy. Following 
+Van Assel et al. (2022)
+, the
+cross-entropy 
+ is the expected negative log-likelihood of a neighbour pair
+drawn from 
+ under the map’s pair model 
+, so 
+ is a negative log-likelihood
+per pair up to a constant. Its gradient has the familiar Student-
+ form.
+
+Lemma 4.2
+ 
+(Gradient of the multi-scale KL term)
+.
+
+For symmetric 
+ with 
+ and the Student-
+ kernel 
+equation
+ 
+1
+,
+
+(7)
+
+Proof.
+
+Write 
+,
+using 
+. From 
+equation
+ 
+1
+,
+
+.
+The pairs 
+ and 
+ contribute equally because 
+ and 
+ are symmetric, so
+
+Adding the two terms gives 
+equation
+ 
+7
+. In implementation,
+
+ with 
+ the repulsive field.
+∎
+
+For 
+ this is t-SNE’s 
+
+(
+figure
+ 
+2
+a).
+
+4.2 
+Distance likelihood on a regular pair graph
+
+Because 
+ assigns negligible probability mass beyond the mesoscale horizon 
+, the
+neighbour likelihood alone weakly constrains macro-scale inter-cluster distances. The second term
+supplies long-range metric information through a measurement model over a fixed set 
+ of 
+
+global pairs 
+ with target distances 
+ and map distances 
+.
+
+Regular pair sampling versus bipartite landmarks.
+
+A natural first choice is the bipartite landmark star 
+ pairing
+every point with 
+ fixed landmarks. In 
+section
+ 
+5
+ we show that 
+
+creates an 
+ vertex-degree asymmetry (
+ on landmarks versus 
+ on
+non-landmarks) that suppresses local KL attraction on landmarks and allows them to detach from
+their clusters to inflate landmark correlation without aligning all-pairs distances. By default,
+LIMUNE therefore evaluates the global term on a deterministic 
+regular random pair graph
+
+: each point 
+ is paired with 
+
+uniformly sampled peers 
+, symmetrised so every vertex has uniform expected pair degree
+
+ and total cost 
+
+(
+figure
+ 
+2
+b). Landmarks (
+) are retained
+only for classical-scaling initialisation and out-of-sample placement.
+
+Definition 4.3
+ 
+(Three measurement models)
+.
+
+Let 
+ denote the empirical cumulative distribution rank of 
+
+across 
+.
+
+(i)
+
+Rank-copula (default).
+ 
+,
+with 
+, 
+, scored by the bounded linear-correlation loss
+
+.
+
+(ii)
+
+Affine Gaussian.
+ 
+, with
+
+ independent 
+, 
+, 
+, 
+.
+
+(iii)
+
+Log-normal
+ 
+(
+Ramsay, 1977
+)
+.
+
+, with 
+ independent
+
+.
+
+In all three models the data distance (or its copula rank) is the response and the map distance is
+the predictor, the same direction as in the neighbour term, where the data generate the
+observations and the map is the latent variable. The nuisance parameters are profiled out.
+
+Proposition 4.4
+ 
+(Profile and copula distance losses)
+.
+
+Let 
+ and 
+ over 
+, with 
+ and
+
+. Up to additive constants that do not depend on 
+,
+
+(8)
+
+Proof.
+
+For fixed 
+ in models (ii) and (iii), the maximising variance is 
+,
+leaving 
+. In model (ii), least squares of 
+ on 
+ with
+
+ gives 
+, and 
+ does not depend on 
+.
+In model (iii), the slope is fixed at one, so 
+ is 
+ times the variance of the residual
+
+. In model (i), replacing the unbounded Gaussian profile 
+
+with the first-order bounded score 
+ removes the 
+ gradient divergence near
+isometry while preserving the same stationary-point ordering and exact monotone invariance in
+
+.
+∎
+
+MERIDIAN rewards Pearson correlation between data and map distances to landmarks, and AnchorMap
+rewards correlation with the ranks of data distances. The Gaussian profile is a monotone transform
+of MERIDIAN’s statistic, while the rank-copula loss 
+ is invariant both to
+strictly increasing transformations of 
+ (robustness to high-dimensional distance
+concentration and outlier skew) and to similarities of 
+, with a uniformly bounded gradient
+factor on near-isometric datasets where 
+ diverges.
+
+Why the data are the response.
+
+The direction of the regression is determined by scale identifiability: regressing map distances on
+targets fails to identify the spatial scale of the embedding.
+
+Proposition 4.5
+ 
+(Scale identification)
+.
+
+(i)
+
+, 
+ and 
+ are invariant to
+translations, rotations and reflections of 
+ and to 
+, 
+. Moreover,
+
+ is invariant to any strictly increasing transformation of 
+.
+
+(ii)
+
+In the reverse model 
+, the profile negative
+log-likelihood per pair is 
+, and
+
+ as 
+ for any 
+
+and any 
+ with 
+.
+
+Proof.
+
+(i) Pairwise distances are invariant to isometries, and 
+ leaves 
+ and 
+
+unchanged and shifts 
+ by the constant 
+, which leaves its variance unchanged.
+Strictly increasing transformations of 
+ leave the empirical ranks 
+ identical.
+(ii) Least squares of 
+ on 
+ gives 
+, and the first claim follows
+as in 
+proposition
+ 
+4.4
+. Under 
+, 
+ is unchanged and 
+ becomes
+
+, so the term decreases as 
+. The KL term stays bounded: as
+
+ every 
+, 
+ tends to the uniform distribution on pairs, and
+
+.
+∎
+
+With the targets as the response, the distance term is invariant to global rescaling of 
+ and
+leaves the equilibrium map scale to be fixed uniquely by the unit-width Student-
+ kernel of the
+KL term. In the reverse direction, the global term would collapse the map towards the origin.
+
+The joint objective and its single weight.
+
+In 
+equation
+ 
+4
+ both terms are per-pair losses, one per neighbour pair drawn from 
+ and
+one per global pair in 
+. The single weight 
+ plays the role of the learning rate in
+a generalised-Bayes update, which tempers a misspecified loss 
+(
+Bissiri et al., 2016
+)
+. We use
+
+ with the rank-copula model on 
+ by default and report the full
+
+ Pareto trajectory across all 71 development datasets in 
+section
+ 
+11
+.
+There is no post-hoc chart-refinement stage or annealed schedule altering the final objective: after
+early exaggeration ends, the optimiser minimises 
+equation
+ 
+4
+ directly.
+
+4.3 
+Target distances and the geometry of coarse scales
+
+Three targets are available.
+
+•
+
+Ambient:
+ 
+.
+
+•
+
+Graph-geodesic:
+ shortest-path lengths on the symmetrised 
+-nearest-neighbour graph
+(
+), with edges weighted by distance 
+(
+Tenenbaum et al., 2000
+)
+. Disconnected
+components are joined by closest-point bridges between all component pairs (or the component
+minimum spanning tree augmented by four-nearest component bridges when more than 64
+components exist), so every distance is finite and inter-component paths obey ambient
+triangle geometry rather than detouring through an unrolled component.
+
+•
+
+Diffusion:
+ Euclidean distances between spectral coordinates
+
+, 
+, the right
+eigenvectors and eigenvalues of a Coifman–Lafon (
+) density-normalised Markov
+operator on the connected neighbour graph with adaptive Gaussian kernel (with an edge-aware
+bandwidth floor on inter-component bridges so bridge conductance cannot underflow in double
+precision) 
+(
+Coifman & Lafon, 2006
+)
+. Because 
+ scales with Laplace–Beltrami
+eigenvalues of dimension 
+, the truncated commute-time weights
+
+ give coordinates of dimension 
+ that
+preserve intrinsic aspect ratios on two-dimensional manifolds, whereas diffusion-pseudotime
+weights 
+ 
+(
+Haghverdi et al., 2016
+)
+ square aspect ratios.
+
+One geometry for both terms.
+
+With an intrinsic target, the distance likelihood favours unrolling a curved manifold, whereas
+coarse ambient affinities link points that are close in ambient space but distant along the
+manifold, such as adjacent layers of a Swiss roll, introducing conflicting gradients between the two
+terms. We therefore measure the coarse scales (
+) in the target’s geometry: in diffusion
+coordinates for the diffusion target, and for the geodesic target in the coordinates of a landmark
+MDS of the geodesic distances, keeping up to 20 dimensions with positive eigenvalues
+
+(
+de Silva & Tenenbaum, 2002
+)
+ (
+figure
+ 
+2
+c). Fine scales stay ambient, since at
+
+ ambient and intrinsic neighbourhoods agree on any reasonably sampled manifold.
+
+Choosing the target.
+
+Automatic target selection (
+target="auto"
+) applies a fast (
+ s), scale- and
+dimension-invariant 
+intrinsic developability screen
+ grounded in Gauss’s Theorema Egregium.
+On a deterministic subsample of up to 
+ points, LIMUNE builds the symmetrised 
+-NN graph
+(
+) and tests each connected component carrying at least 
+ of the points (
+
+points): across 
+ landmarks, it compares the pairwise geodesic distance matrix 
+ with
+both its two-dimensional classical-MDS fit 
+ and ambient Euclidean chords 
+.
+A folded developable two-dimensional sheet is uniquely characterised by near-isometric 2-D
+intrinsic flatness (
+) combined with
+strong extrinsic folding (
+ and
+90th-percentile stretch 
+). Closed or non-developable manifolds (spheres,
+tori, cylinders, cube surfaces, helicoids, saddles) and high-dimensional clusters fail at least
+one condition, keeping ambient targets with zero false unrolling (
+section
+ 
+11.4
+). For
+comparing arbitrary candidate geometries (including commute-time diffusion), held-out predictive
+selection (
+method="holdout"
+) fits each candidate on 90%, places the remaining 10% via
+
+section
+ 
+4.4
+, and scores held-out 
+ AUC over 
+ (
+section
+ 
+10
+).
+
+4.4 
+New points and novelty
+
+A new point 
+ is placed by minimising the per-point analogue of 
+equation
+ 
+4
+ over its
+position 
+, with the fitted map held fixed (
+figure
+ 
+2
+d):
+
+(9)
+
+Here 
+ are the multi-scale affinities of 
+ to the fitted points (same scales and
+subsamples, averaged over scales), 
+ is the kernel of 
+equation
+ 
+1
+, and 
+ is the
+residual of the fitted measurement model (
+) for the target from 
+
+to landmark 
+. Duplicate reference indices across fine and coarse scales are merged by
+summing their probabilities so every neighbour enters once.
+
+Derivation of the conditional objective and diagonal Newton step.
+
+The terms of 
+ that depend on a single point 
+ are, up to constants independent of 
+,
+
+•
+
+With 
+, the attractive term is
+
+. A new query has no incoming 
+
+from the frozen reference points, so we replace the symmetrised row by 
+,
+preserving the same total mass 2.
+
+•
+
+ depends on 
+ through 
+, with gradient
+
+ where 
+. Since 
+ is
+near 1 for a typical point, this gives 
+.
+
+•
+
+The query’s 
+ landmark pairs enter 
+ as 
+. To first
+order, 
+ changes by 
+,
+and with 
+ this yields 
+.
+
+Combining these three terms yields 
+equation
+ 
+9
+. Its gradient with respect to 
+ is
+
+where 
+ and 
+, and the
+damped diagonal Newton step (
+section
+ 
+6
+) divides by the sum of the two per-point
+curvatures 
+ and 
+
+(which equals 
+ under the affine Gaussian and rank-copula models).
+
+For intrinsic targets, query geometry is
+extended consistently to both terms: for the geodesic target, 
+
+and coarse intrinsic coordinates are triangulated analytically by the out-of-sample landmark-MDS
+projection (exact on fitted rows); for the diffusion target, coarse intrinsic coordinates 
+
+and landmark distances 
+ follow from the exact Coifman–Lafon
+(
+) Nyström eigenfunction extension 
+.
+
+Whether 
+ belongs on the map at all is a separate question, which we answer with a
+split-conformal 
+-value 
+(
+Vovk et al., 2005
+; 
+Bates et al., 2023
+)
+. The fitted points are split
+into a reference set 
+ and a calibration set 
+ (
+ of 
+, between 200 and 5,000 points).
+The score 
+ is the distance from 
+ to its 10th nearest neighbour in 
+, and
+
+(10)
+
+When class labels are known, a class-conditional (Mondrian) version stratifies the calibration split
+within each class 
+ (so every class with at least two points retains both reference and
+calibration observations), computes 
+ against class-
+ points alone, and reports
+
+ (
+proposition
+ 
+5.6
+).
+
+5 
+Properties of the objective
+
+This section states what follows from 
+equation
+ 
+4
+ and what it implies for optimisation.
+Every result is proved inline below.
+
+5.1 
+Gradient and invariances of the distance term
+
+Write 
+ for the residual of the standardised regression over 
+, where
+
+ is the standardised target (
+ for the rank-copula
+model 
+ and 
+ for the affine Gaussian model 
+) and
+
+, so that 
+.
+
+Proposition 5.1
+ 
+(Gradient)
+.
+
+For 
+,
+
+(11)
+
+where the last sum runs over the pairs 
+ that contain 
+ and 
+ is the other
+member of 
+. For 
+ the gradient is zero. For the log-normal model,
+
+ with
+
+.
+
+Proof.
+
+Let 
+, so 
+, and let 
+ be the standardised target
+(
+ for 
+, 
+ for 
+), which is centred, has
+unit norm and does not depend on 
+. Then 
+. Since 
+ is
+centred, 
+, and
+
+. Hence
+
+Differentiating 
+ gives 
+, and differentiating
+
+ multiplies by 
+. For 
+ the constrained
+slope is 
+ and the gradient vanishes. The chain rule through
+
+ gives the coordinate gradient. For the log-normal model, the
+same differentiation of 
+ with unit slope yields
+
+.
+∎
+
+A pair whose target exceeds what the regression predicts from its map distance (
+) is pushed
+apart, and one whose target falls short is pulled together. Under 
+ the factor
+
+ grows without bound as the fit becomes exact, whereas under 
+ the
+coefficient stays uniformly bounded even on near-isometric point clouds.
+
+Proposition 5.2
+ 
+(Invariances and homogeneity)
+.
+
+Let 
+ for any of the three models. Then
+
+(12)
+
+Proof.
+
+Differentiate 
+, 
+ and 
+ at 
+, where
+
+ is a rotation, and use the invariances of 
+proposition
+ 
+4.5
+. For homogeneity,
+differentiating 
+ with respect to 
+ by the chain rule gives
+
+, hence 
+.
+∎
+
+The distance term exerts no net force, no net torque and no radial force: it moves points relative
+to each other and never changes the size of the map. Its gradient, however, scales as the inverse
+of the map’s size. openTSNE initialises coordinates with standard deviation 
+
+(
+Poličar et al., 2024
+)
+; at that scale the distance gradient is 
+ times larger than at
+unit scale, so initial steps at learning rate 
+ destabilise the iterate. LIMUNE therefore
+initialises from a landmark MDS of the targets scaled to unit standard deviation, matching the width
+of the Student-
+ kernel.
+
+5.2 
+Curvature, and why plain gradient steps fail near isometry
+
+t-SNE’s learning rate 
+ 
+(
+Belkina et al., 2019
+)
+ is matched to the attraction curvature
+of the KL term, 
+, which is of order 
+ because a row of 
+
+carries mass about 
+. The distance term has its own curvature, and it does not stay of that
+order.
+
+Proposition 5.3
+ 
+(Curvature and bipartite landmark hub imbalance)
+.
+
+With 
+ denoting the pair degree of vertex 
+ in 
+, the Gauss–Newton diagonal curvature
+trace with respect to 
+ is
+
+(13)
+
+(i)
+
+On a bipartite landmark graph 
+, non-landmarks have
+
+ while landmarks have 
+, creating an 
+ imbalance.
+For 
+ and 
+, unpreconditioned gradient descent on 
+
+diverges on non-landmarks when 
+, and on landmarks
+at an 
+ times weaker threshold. Even under Jacobi preconditioning 
+equation
+ 
+14
+,
+the landmark-to-KL force ratio scales as 
+, attenuating local KL attraction on
+landmarks by 
+ and permitting the 
+ landmarks to detach from their clusters and
+satisfy the bipartite correlation without aligning non-landmark pairs.
+
+(ii)
+
+On a balanced random pair graph 
+ with 
+ peers per
+point, 
+ is uniform across all 
+ vertices,
+eliminating the 
+ hub imbalance completely at the same 
+ cost.
+
+Proof.
+
+At the profiled 
+ for 
+, the envelope theorem gives
+
+ with 
+ the residual.
+Dropping second derivatives of the residuals and the rank-one term from the derivative of
+
+ leaves the Gauss–Newton matrix 
+, with 
+ the Jacobian of
+
+, whose diagonal block trace at vertex 
+ is 
+.
+For 
+, the corresponding curvature scale is 
+ since
+the factor 
+ is absent and the linear projection onto 
+ contributes
+
+ per incident pair. On 
+, 
+ is incident to 
+
+pairs, whereas 
+ is incident to 
+ non-landmark pairs and 
+ ordered pairs in each
+direction with other landmarks, giving 
+. On 
+, each point initiates
+
+ edges and receives on average 
+ incoming edges from
+independent uniform peers, giving 
+ for every 
+.
+∎
+
+Two distinct failure modes thus appear in 
+proposition
+ 
+5.3
+: near isometry (
+), the Gaussian
+profile becomes stiff on every vertex; and on a bipartite landmark star (
+), the 
+
+landmarks experience an 
+ global-to-local imbalance that both triggers instability without
+preconditioning and induces landmark-hub overfitting even with preconditioning. Combining the
+bounded rank-copula loss 
+ with the balanced regular pair graph
+
+ removes both failure modes directly, while Jacobi preconditioning below
+keeps every stationary point stable across all three measurement models. In controlled tests
+without the preconditioner or step cap, initial iterations on a Swiss roll with geodesic targets
+diverged rapidly (
+section
+ 
+10
+), and switching from 
+ back to
+
+ degrades global rank across the 71-dataset suite by nearly two full ranks
+(
+section
+ 
+11
+).
+
+A preconditioner that keeps every stationary point.
+
+We scale the gradient of the whole objective point by point,
+
+(14)
+
+before the momentum update. This is Jacobi preconditioning with the two curvatures. Where the KL
+term dominates, 
+ and the optimiser behaves as openTSNE. Where the distance
+term dominates, the step becomes 
+ times the gradient, a Newton-sized step
+for the combined objective at t-SNE’s calibration 
+.
+
+Proposition 5.4
+ 
+(Stationary-point preservation and curvature cancellation)
+.
+
+Let 
+ for 
+, 
+, 
+, and 
+.
+Then: (i) 
+ if and only if 
+; (ii) 
+ is a strict descent direction whenever
+
+; and (iii) on a local quadratic model with curvature 
+ along the stiffest
+direction of 
+, the step 
+ contracts error by 
+, independent of 
+.
+
+Proof.
+
+Since 
+ for every 
+, 
+ holds if and only if 
+, and
+
+ whenever 
+, so 
+ is strictly
+descending. Along a coordinate direction of 
+ with local curvature 
+, the
+one-step error multiplier of 
+ is 
+, matching
+t-SNE’s KL-only step regardless of how large 
+ becomes.
+∎
+
+Gains and momentum act on top of 
+equation
+ 
+14
+ as in openTSNE. Using a fixed part of the
+Hessian as a preconditioner follows the partial-Hessian strategies of
+
+Vladymyrov & Carreira-Perpiñán (2012)
+. As a numerical safeguard we also cap each point’s step at 
+
+times the map’s root-mean-square radius (at least 0.1 kernel widths), which likewise leaves the
+stationary points unchanged.
+
+5.3 
+Repulsion by particle mesh without self-interaction
+
+The normaliser 
+ and the repulsive field 
+ cost
+
+ directly. Above a device threshold (
+ on CPU, 
+ on GPU in 
+ and
+
+ in 
+) we compute them on a regular grid of 
+ nodes over the deterministic box
+spanned by the 
+ and 
+ quantiles of each coordinate, with spacing 
+
+kernel widths in 
+ (
+) and 
+ in 
+ (
+),
+quantising the box span at 16 steps per octave so stateless kernel spectra are cached across
+iterations. Points are deposited by 
+-linear cloud-in-cell interpolation onto 
+ cell corners,
+convolved with 
+ and with 
+ by zero-padded real FFT, and gathered back, as in FIt-SNE
+and MERIDIAN 
+(
+Linderman et al., 2019
+; 
+Tarashansky, 2026
+)
+. During fitting, the raw grid sum
+
+ is evaluated directly in Fourier space by Parseval’s theorem, omitting
+an inverse FFT on every iteration. Two further details make the result the gradient of the stated
+objective up to grid error.
+
+Proposition 5.5
+ 
+(Self-interaction)
+.
+
+Let 
+ be point 
+’s cloud-in-cell weights on the corners 
+ of its
+cell, and 
+ for corners 
+. With the kernel sampled on the grid, the
+gathered estimate of 
+ contains the self-contribution 
+ exactly,
+and the gathered self-contribution to the force is zero.
+
+Proof.
+
+Point 
+ deposits 
+ at corner 
+. Convolution and gathering with the same weights add
+
+ to 
+’s sum. For the force the kernel 
+ is odd, so the double sum over 
+ cancels in pairs.
+∎
+
+We subtract 
+ for each point, a 
+ quadratic form, so 
+ excludes
+the diagonal 
+ as 
+equation
+ 
+1
+ requires. Points outside the box are not clipped or damped:
+their fields, and their contributions to the points inside, are summed by blocked matrix products.
+The cost is 
+ plus 
+ for the 
+ points outside
+the box.
+
+5.4 
+Validity of the novelty 
+-values
+
+Proposition 5.6
+ 
+(Conformal validity)
+.
+
+Condition on the reference set 
+.
+
+(i)
+
+If 
+ and the calibration points are exchangeable, then
+
+ for every 
+.
+
+(ii)
+
+In the Mondrian version, if 
+ is drawn from class 
+ and is exchangeable with the
+class-
+ calibration points, then 
+.
+
+Proof.
+
+(i) Given 
+, the scores of 
+ and of the calibration points are exchangeable, so the rank of
+
+ among them is uniform up to ties, which gives super-uniformity of 
+equation
+ 
+10
+
+(
+Vovk et al., 2005
+)
+. (ii) 
+ is valid by (i) applied within class 
+, and
+
+.
+∎
+
+Part (ii) holds whatever class 
+ belongs to, so rare classes, whose scores differ from the
+pooled distribution, are not flagged as novel more often than 
+. For a batch of new points,
+
+Bates et al. (2023)
+ show that pooled conformal 
+-values sharing one calibration set are
+positively regression dependent, so Benjamini–Hochberg controls the false discovery rate. We do
+not have such a result for the maximum over classes. For the Mondrian version, guaranteed control needs the Benjamini–Yekutieli correction
+
+(
+Benjamini & Yekutieli, 2001
+)
+, which the package also provides; we report both BH and BY in
+
+section
+ 
+10
+.
+
+6 
+Algorithm
+
+Algorithm
+ 
+1
+ lists the fit. Rather than dropping early exaggeration discontinuously from
+
+ to 
+ at 
+ (which simultaneously quadruples the learning rate
+
+ and jumps momentum from 
+ to 
+, creating a transient radial
+velocity spike), LIMUNE anneals 
+ and momentum 
+ along the unique parameter-free 
+
+raised-cosine interpolant with zero endpoint derivatives over 
+:
+
+Under the rank-copula global term we set 
+ for 
+,
+so 
+ cancels identically inside the Jacobi preconditioner 
+equation
+ 
+14
+ and inside
+
+, acting purely as a smooth homotopy on the effective repulsive weight
+
+ along the attraction–repulsion spectrum 
+(
+Böhm et al., 2022
+)
+
+without introducing any additional schedule hyperparameter. For all 
+,
+
+, 
+, 
+ and 
+, so per-coordinate delta-bar-delta
+gains (increase by 
+ on consistent sign, multiply by 
+ on sign flip, floor 
+;
+
+Jacobs, 1988
+; 
+Belkina et al., 2019
+; 
+Poličar et al., 2024
+) converge directly to an
+exact stationary point of 
+equation
+ 
+4
+ with no post-hoc chart-refinement stage. Both the
+distance gradient 
+equation
+ 
+11
+ and its curvature 
+equation
+ 
+13
+ are evaluated analytically in
+a single pass. The fit stops when the objective changes by less than a relative 
+ over 50
+iterations, after at least 300 iterations, or at 750 iterations.
+
+Algorithm 1
+ 
+ LIMUNE fit
+
+1:
+
+            
+            
+          data 
+, weight 
+, degrees of freedom 
+, target type, seed
+
+2:
+
+            
+            
+          Standardise 
+ in double precision and store 
+ 
+ 
+section
+ 
+3
+
+3:
+
+            
+            
+          Draw 
+ landmarks 
+ and 
+ random peers per point (
+) 
+ 
+section
+ 
+4.2
+
+4:
+
+            
+            
+          If the target is intrinsic, compute coarse coordinates and out-of-sample projection state
+
+5:
+
+            
+            
+          Build 
+: fine scales on the kNN graph (
+), coarse scales on fixed subsamples 
+ 
+equation
+ 
+6
+
+6:
+
+ landmark MDS of the landmark targets, centred, first coordinate scaled to unit s.d.
+
+7:
+
+, gains 
+
+8:
+
+for
+ 
+ 
+do
+
+9:
+
+            
+            
+            
+ if 
+ and 
+ else 
+
+10:
+
+            
+            
+            
+;  
+;  
+ (copula) else 
+;  
+
+11:
+
+            
+            
+            
+,  
+ 
+ sparse
+
+12:
+
+            
+            
+            
+ exact sums below device threshold, else Parseval particle mesh 
+ 
+proposition
+ 
+5.5
+
+13:
+
+            
+            
+            Evaluate 
+, 
+ and 
+ analytically over 
+ 
+ 
+equations
+ 
+11
+ and 
+13
+
+14:
+
+            
+            
+            
+;  
+ 
+ 
+equation
+ 
+14
+
+15:
+
+            
+            
+            update gains;  
+
+16:
+
+            
+            
+            cap each 
+ at 
+;  
+; centre 
+
+17:
+
+            
+            
+            stop if 
+ and the relative change of 
+ over 50 iterations is below 
+
+18:
+
+end
+ 
+for
+
+19:
+
+            
+            
+          Fit 
+ and CDF knots; split 
+, 
+ (stratified if labelled) for novelty 
+ 
+section
+ 
+4.4
+
+20:
+
+return
+ 
+
+Cost, full-
+ streaming and optional 200k-subsample mode (
+).
+
+Per iteration, attraction costs 
+. Under the adaptive three-scale schedule
+(
+, 
+), fine scales contribute at most 
+ entries per row and coarse
+scales 
+ entries per scale, so 
+ is bounded at 
+ regardless of
+
+. The regular-pair distance term costs 
+ and repulsion
+
+ in 
+ dimensions. For every dataset with 
+ (all 71
+development and all 32 held-out benchmark sets), neighbour search is 100% exact via double-blocked
+matrix products. Above 
+ (
+knn_method="auto"
+), LIMUNE offers two regimes on
+one 24 GB GPU (
+section
+ 
+11
+):
+
+1.
+
+Full-
+ joint optimisation
+ (
+atlas_size=None
+, default): preserves the
+exact unsubsampled 
+-point objective 
+ via a pure-PyTorch GPU IVF-Flat index
+(
+ k-means centroids, 24 probes, 
+ recall),
+compact upper-triangular 
+int32
+/
+float32
+ undirected edges streamed in
+16M-edge chunks when 
+, and 250k-row chunked regular-pair evaluation.
+
+2.
+
+Density-tempered 200k-subsample streaming
+ (
+atlas_size=200_000
+, named after
+single-cell reference-atlas mapping and matching MERIDIAN 0.7’s 200k-subsample architecture
+above 
+): for sub-three-minute 
+-point wall-clock runtime in flat 
+
+GPU memory (
+ GB), LIMUNE fits a
+
+-means++ Voronoi partition (
+ cells), samples 
+
+rows without replacement using Efraimidis–Spirakis weights 
+ (so
+expected cell representation scales as 
+, preserving rare clusters without hard
+quotas), optimises the exact joint objective 
+ on the 200k reference subsample, and
+streams the remaining 
+ rows through 
+equation
+ 
+9
+ in 131k-row
+batches using a cached IVF index and fused Triton 
+entropic_rows
+ and damped
+diagonal Newton kernels (45 iterations, zero drift on reference points).
+
+Placing new points.
+
+Equation
+ 
+9
+ is minimised by a damped diagonal Newton method: each point moves by
+
+ with the two curvatures of 
+proposition
+ 
+5.3
+ computed for the point
+alone against the 
+ reference landmarks, its step capped at 
+ times the reference map’s RMS
+radius, stopping early once the largest step falls below 
+ of the reference RMS radius (at
+most 200 steps). The start is the coordinatewise median of the point’s ten highest-affinity
+distinct reference points. Fixed-rate gradient steps oscillated when 
+ was large; Newton steps do
+not, for the reason given in 
+proposition
+ 
+5.3
+.
+
+What is fixed and what is chosen.
+
+The method exposes three primary hyperparameters: 
+, 
+ and the target geometry (which
+automatic target selection can choose). The remaining settings are numerical: 
+, 
+,
+
+ regular global peers, 
+ initialisation and out-of-sample landmarks,
+the graph’s 
+, the grid spacing, the step cap and the stopping rule. All defaults were frozen
+on the development suite before any held-out dataset was evaluated (
+section
+ 
+8
+).
+
+Implementation and fused Triton GPU kernels.
+
+LIMUNE is written in PyTorch and runs on CPU or GPU. On CUDA devices in two dimensions, six
+computational kernels are compiled in Triton (
+src/limune/_triton.py
+), comprising four
+per-iteration optimisation kernels and two setup and out-of-sample projection kernels that compute
+the exact same objective and stationary points (verified to 
+ to 
+
+equivalence against the PyTorch reference) without altering the mathematical formulation:
+(i) Parseval particle-mesh CIC deposition and force gather;
+(ii) a coalesced 
+ regular-pair moments and gradient kernel using FP32
+vector loads with FP64 block reductions (33
+ faster global-term evaluation at
+
+, from 59.9 ms to 1.8 ms per iteration);
+(iii) zero-atomic row-block sparse attraction over a GPU-resident directed CSR built by a
+zero-temporary-memory Triton counting sort (falling back smoothly to GPU-resident or
+pinned-host-streamed COO when 
+ approaches the GPU memory headroom);
+(iv) a fused delta-bar-delta, Jacobi preconditioning, trust-region cap and coordinate update
+kernel;
+(v) a register-resident float64 row-bisection kernel (
+triton_entropic_rows
+) for fast
+multi-scale perplexity calibration; and
+(vi) a fused conditional MAP damped diagonal Newton step (
+triton_transform_step_2d
+) for
+out-of-sample and 200k-subsample streaming placement. On non-CUDA devices, LIMUNE transparently falls
+back to the identical pure-PyTorch path. The repository vendors AnchorMap’s benchmark harness and
+MERIDIAN’s code, with their licences, so that all methods are scored by the same code
+(
+section
+ 
+14
+).
+
+7 
+Relation to MERIDIAN, AnchorMap and DREAMS
+
+Table
+ 
+2
+ sets LIMUNE beside the three methods it is closest to. The descriptions of
+MERIDIAN come from its version 0.7.0 source and design notes 
+(
+Tarashansky, 2026
+)
+, those
+of AnchorMap from its source and default preset at commit df7e45e 
+(
+Gildenblat & Pahnke, 2026
+)
+,
+and those of DREAMS from its paper 
+(
+Kury et al., 2026
+)
+.
+
+Table 2
+: 
+Components of four methods that aim at local and global structure. “Schedule” lists
+the terms that are switched on, ramped or re-weighted during optimisation.
+
+LIMUNE
+
+MERIDIAN 0.7
+
+AnchorMap
+
+DREAMS
+
+Neighbour term
+
+KL to Student-
+, 
+ mixed across fine-to-mesoscale entropic affinities
+
+KL with a 50/50 blend of an entropic kernel (perplexity 30) and a sharp kernel on 15 neighbours
+
+KL with a 50/50 blend of an entropic kernel (perplexity 30) and fuzzy weights on 15 neighbours
+
+t-SNE KL
+
+Global term
+
+Rank-copula distance model on a regular pair graph (
+ peers/point)
+
+Pearson correlations, point to 64 landmarks and between patch centroids
+
+Correlation of map distances with ranks of data distances, point to 64 landmarks and between cluster centres
+
+Quadratic penalty towards scaled PCA
+
+Weights
+
+One, 
+
+Several, scaled by a macro-scale factor
+
+Two (6 and 0.5)
+
+One
+
+Schedule
+
+Parameter-free 
+ homotopy (
+, no post-hoc pass)
+
+Early exaggeration, two phases, local chart refinement
+
+Early exaggeration, global terms ramped in after it
+
+Early exaggeration
+
+Curved manifolds
+
+Gauss-developability screen (or held-out fit); coarse scales in its geometry
+
+Sheet detector blends ambient and geodesic targets
+
+Euclidean by default; geodesic and automatic options
+
+None
+
+Repulsion
+
+Particle mesh, self-term removed, exact sums for outliers
+
+Particle mesh, outliers outside the box damped
+
+Grid interpolation by FFT
+
+As in t-SNE
+
+New points
+
+Conditional minimiser of the same objective
+
+Out-of-sample Weiszfeld projection
+
+None
+
+Not examined
+
+Novelty
+
+Split-conformal 
+-values, pooled or class-conditional
+
+Rank score against a leave-one-out reference null
+
+None
+
+None
+
+Schedule parameters
+
+Frozen numerical defaults (
+table
+ 
+1
+)
+
+Multi-phase weights and detector thresholds
+
+Ramp schedule and clustering-pool parameters
+
+Anchor weight and exaggeration schedule
+
+What the likelihood formulation changes.
+
+MERIDIAN rewards the statistic that our affine Gaussian model profiles to, namely the Pearson
+correlation between input and embedding distances to landmarks; AnchorMap rewards its rank analogue.
+Formulating the global term as a per-pair likelihood loss within a single objective changes three
+properties.
+
+•
+
+Interpretable trade-off weight.
+ Because both terms are normalised per pair, 
+
+places global distance pairs on the same scale as neighbour pairs drawn from 
+
+(for example, under 
+ at 
+, one global pair carries the same
+log-likelihood weight as one neighbour pair).
+
+•
+
+Explicit second-order curvature.
+ Whereas a linear correlation reward has bounded
+first-order sensitivity as 
+, the profile likelihood exposes the near-isometric and
+degree-imbalance curvature of 
+proposition
+ 
+5.3
+, which we resolve analytically via Jacobi
+preconditioning and a uniform-degree regular pair graph rather than via multi-phase weight
+schedules.
+
+•
+
+Stationary-point optimality.
+ Because no terms are switched off or followed by a
+post-hoc refinement pass after early exaggeration, the returned embedding is a stationary
+point of 
+equation
+ 
+4
+, and its geometric invariances follow directly from
+
+proposition
+ 
+5.2
+ (for instance, the global term exerts zero radial force and cannot alter
+map scale).
+
+Curved manifolds.
+
+MERIDIAN detects developable sheets from four empirical geometric ratios and blends ambient and
+geodesic targets by a closed-form weight. AnchorMap offers a geodesic target and an automatic test
+between targets. LIMUNE provides two explicit options (
+section
+ 
+4.3
+): by default, an
+intrinsic developability test grounded in Gauss’s Theorema Egregium compares two-dimensional
+classical-MDS geodesic flatness (
+) against ambient chord stretch (
+) per
+major connected component in 
+ s without blending targets; and for arbitrary candidate
+geometries (including commute-time diffusion on closed manifolds), an optional held-out predictive
+test asks which target best predicts unseen local neighbourhoods under 
+equation
+ 
+9
+.
+
+DREAMS.
+
+DREAMS’ penalty 
+ is a Gaussian prior centred at a fixed layout.
+It anchors the global layout to PCA’s, which is a linear map. On AnchorMap’s suite DREAMS’
+mean distance Spearman correlation (0.617) is below that of PCA itself (0.695). The distance
+likelihood has no fixed layout: it scores the map’s distances against the targets at every
+iteration, and its targets may be non-linear.
+
+Multi-scale SNE.
+
+Without the distance term (
+), LIMUNE is a multi-scale SNE in the sense of
+
+Lee et al. (2015)
+ and 
+de Bodt et al. (2022)
+, with a Student-
+ kernel and fixed
+subsamples. The ablation 
+ in 
+section
+ 
+10
+ measures this baseline.
+
+8 
+Evaluation protocol, fixed before any benchmark run
+
+Because existing hybrid baselines were developed and evaluated on AnchorMap’s 71-dataset benchmark,
+an unbiased comparative evaluation requires pre-registering the decision criteria, statistical
+tests and an independent held-out suite before evaluating LIMUNE. This section records the protocol
+as fixed prior to benchmark execution; a cryptographic SHA-256 freeze manifest
+(
+gate3_freeze_manifest.json
+) hashes all ten 
+src/limune
+ modules and the
+disjoint dataset lists prior to any held-out run.
+
+8.1 
+Suites
+
+•
+
+Development suite.
+ AnchorMap’s 71 datasets 
+(
+Gildenblat & Pahnke, 2026
+)
+: pixel
+images, image and text embeddings from pretrained networks, single-cell data (as their
+50-component PCA), tabular sets and synthetic manifolds, each loaded and preprocessed by
+AnchorMap’s own loaders. All defaults, including
+
+, are frozen at the end of development.
+
+•
+
+Held-out suite.
+ Thirty-two datasets from sources strictly disjoint from the 71
+development sets: eight single-cell RNA-seq atlases (including Hydra, human immune, heart,
+pancreas, lung and three 10x Genomics sets), eight text and vision foundation-model
+embeddings, ten tabular and image sets (substituting three OpenML-outage tabular sets with
+HuggingFace 
+inria-soda/tabular-benchmark
+ equivalents prior to any held-out run),
+and six synthetic manifolds with known intrinsic geometry. Every method is run once on the
+frozen held-out list with zero post-freeze tuning.
+
+•
+
+Unrolling battery.
+ MERIDIAN’s 50 synthetic cases (26 sheets, 24 non-sheet controls),
+run with its own code, as a direct test of automatic target selection against MERIDIAN’s
+sheet detector.
+
+8.2 
+Methods and runs
+
+LIMUNE, MERIDIAN 0.7.0 (run by us with its default call; the published per-dataset scores are of
+version 0.4.0), AnchorMap at the vendored commit with its default preset, and the 13 other methods
+of AnchorMap’s benchmark: t-SNE (openTSNE and cuML), UMAP (three implementations), DREAMS, NCVis+,
+TriMap, PaCMAP, LocalMAP, UMATO, PHATE and PCA. Five seeds per method and dataset. All methods run on
+the same hardware (one NVIDIA A10 per run) and are scored by the same code.
+
+8.3 
+Scores
+
+The seven scores of AnchorMap’s protocol: LCMC and 10-nearest-neighbour recall, trustworthiness
+and continuity at 
+ (local); Spearman correlation of distances over sampled pairs, DEMaP
+(Spearman correlation with geodesic distances; 
+Moon et al., 2019
+) and the correlation of
+cluster-centroid distances on labelled sets (global). We add the 
+ AUC with weights 
+
+over all 
+ 
+(
+Lee et al., 2015
+)
+, which summarises every neighbourhood size without the
+split into local and global.
+
+8.4 
+Primary criteria
+
+On the held-out suite, with five seeds:
+
+(P1)
+
+All scales.
+ LIMUNE’s 
+ AUC is higher than that of MERIDIAN 0.7 and of AnchorMap,
+by a Bayesian signed-rank test with region of practical equivalence 
+
+(
+Benavoli et al., 2017
+)
+.
+
+(P2)
+
+Local non-inferiority.
+ LIMUNE’s LCMC at 
+ is not worse than MERIDIAN 0.7’s by
+more than 
+.
+
+(P3)
+
+Global non-inferiority.
+ The mean of LIMUNE’s three global scores is not worse than
+AnchorMap’s by more than 
+.
+
+(P4)
+
+Ranks.
+ Overall mean rank under AnchorMap’s protocol, with a bootstrap confidence
+interval over datasets and a Friedman test with Nemenyi critical differences
+
+(
+Demšar, 2006
+)
+.
+
+Under this pre-registered rule, overall dominance on AnchorMap’s fixed-
+ protocol is claimed
+only if (P1) holds and neither (P2) nor (P3) is violated.
+
+8.5 
+Secondary criteria and audits
+
+•
+
+Pass rate on the unrolling battery.
+
+•
+
+Novelty: AUROC, and realised false discovery proportion at nominal level 
+.
+
+•
+
+New points: 
+ of placed points, and their displacement against a refit that includes
+them.
+
+•
+
+Stability: Procrustes 
+ between maps from eight seeds.
+
+•
+
+Cost: wall-clock time and peak memory on the same hardware, from 
+ to 
+ points.
+
+•
+
+Overfitting audit:
+ for every method, the difference between its mean rank on the
+development suite and on the held-out suite.
+
+8.6 
+Ablations
+
+On the 71-dataset development suite (five seeds per arm): discontinuous step early exaggeration
+(
+ step) versus the parameter-free 
+ cosine homotopy; bipartite landmark pairs
+(
+) versus the regular random pair graph; 
+;
+the profile-Gaussian and log-normal distance models; uniform dyadic scales up to 
+ and a
+single scale (perplexity 30) in place of the adaptive 3-scale mixture; geodesic, diffusion,
+Gauss-developability automatic and held-out predictive targets; symmetric entropic affinities
+
+(
+Van Assel et al., 2023
+)
+; no early exaggeration (
+); PCA initialisation; heavier
+Student-
+ tail (
+); and no Jacobi preconditioner.
+
+9 
+Sampling uncertainty on the 71-dataset benchmark
+
+Prior to running new experiments, we quantified the dataset-level sampling uncertainty of
+AnchorMap’s published 71-dataset benchmark. AnchorMap publishes per-dataset scores for itself and
+14 other methods on its 71 datasets, evaluated at one random seed per method
+
+(
+Gildenblat & Pahnke, 2026
+)
+. Its MERIDIAN rows correspond to version 0.4.0. We reproduced its
+rank aggregation exactly and quantified the bootstrap uncertainty across datasets.
+
+Reproduction.
+
+Our scorer, run on the published CSV, matches AnchorMap’s 
+ranks71.py
+ exactly (largest
+difference in any mean rank: 0.0). The overall rank is the mean of the seven per-score ranks, not of
+the local and global means. With four local and three global scores, the overall rank of 4.001 that
+MERIDIAN’s documentation reports for version 0.7, with local and global ranks 4.356 and 3.528, is
+
+, so its aggregation is consistent with this rule.
+
+Figure 3
+: 
+Overall mean rank of the 15 methods on AnchorMap’s published scores, with 95% bootstrap
+intervals over datasets (2,000 resamples). The bar at the top is the Nemenyi critical
+difference at 
+ for 15 methods and 71 datasets. MERIDIAN’s rows are of version 0.4.0.
+One seed per method and dataset.
+
+Table 3
+: 
+The five best methods on AnchorMap’s published scores.
+
+Method
+
+Mean rank
+
+95% interval
+
+Distance Spearman (mean)
+
+AnchorMap
+
+3.97
+
+3.70 to 4.27
+
+0.770
+
+MERIDIAN 0.4.0
+
+4.98
+
+4.71 to 5.24
+
+0.632
+
+NCVis+
+
+5.01
+
+4.74 to 5.29
+
+0.743
+
+DREAMS
+
+5.57
+
+5.26 to 5.92
+
+0.617
+
+t-SNE (openTSNE)
+
+6.25
+
+5.91 to 6.59
+
+0.501
+
+What the intervals say.
+
+Figures
+ 
+3
+ and 
+3
+ show three things.
+
+•
+
+Equal ranks are rejected.
+ Friedman tests reject equal ranks for every score and for
+the overall rank (largest 
+ below 
+).
+
+•
+
+The critical difference is large.
+ Nemenyi’s critical difference is 2.55 ranks for 15
+methods and 71 datasets, and 2.89 for the centroid score, which exists on 55 labelled sets.
+By this test AnchorMap cannot be told apart even from t-SNE (gap 2.28), let alone from
+MERIDIAN 0.4 (gap 1.01).
+
+•
+
+Single-method intervals are about 
+ ranks.
+ The half-widths of the bootstrap
+intervals range from 0.26 to 0.30 ranks for the leading methods. MERIDIAN 0.7’s
+documentation reports a lead of 0.22 ranks over AnchorMap 
+(
+Tarashansky, 2026
+)
+.
+That is smaller than either method’s interval half-width and a tenth of the critical
+difference. Whether it is real needs a paired test on per-dataset scores of version 0.7,
+which are not published; our five-seed reruns in 
+section
+ 
+11
+ supply them.
+
+Intervals on mean ranks are not intervals on paired differences, which can be narrower. The
+Nemenyi test is conservative. Paired tests are therefore the right instrument, and they are what
+our protocol uses.
+
+Paired comparisons.
+
+Paired comparisons separate what the ranks blur.
+
+•
+
+AnchorMap against MERIDIAN 0.4.
+ AnchorMap has the higher LCMC on 65 of 71 datasets
+(mean difference 
+) and the higher distance Spearman on 66 (mean 
+). MERIDIAN
+0.4 has the higher continuity on 66 of 71, but by less than 0.01: the Bayesian signed-rank
+test with a region of practical equivalence of 
+ puts the whole posterior mass inside it.
+
+•
+
+AnchorMap against NCVis+ on distance Spearman.
+ AnchorMap’s mean is 0.027 higher, yet
+NCVis+ attains a higher score on 47 of 71 datasets. The Wilcoxon signed-rank test does not
+reject (
+), and the Bayesian test assigns NCVis+ a posterior probability of 0.78 of
+exceeding AnchorMap. Means and ranks diverge because AnchorMap’s positive margins are
+larger in magnitude than its negative margins.
+
+{cautionbox}
+
+[Implications for comparative evaluation]
+A difference of a few tenths of a mean rank, evaluated on a single random seed, lies within
+dataset-level sampling variability on this suite. Our protocol (
+section
+ 
+8
+) therefore uses
+five seeds per method, paired equivalence tests with a pre-registered region of practical
+equivalence, an independent held-out suite, and side-by-side reporting of means and ranks.
+
+10 
+Controlled experiments
+
+These experiments test the theoretical properties of 
+sections
+ 
+4
+ and 
+5
+ in settings
+where a ground-truth reference or analytical oracle is available. They ran on CPU,
+seed 0, with particle-mesh repulsion active above the CPU threshold of 1,024 points. They isolate
+individual mathematical mechanisms rather than comparative benchmark performance. The script
+
+scripts/paper_experiments.py
+ reproduces them (
+section
+ 
+14
+).
+
+10.1 
+Checks of the derivations
+
+The 38-test suite checks the KL gradient 
+equation
+ 
+7
+ against finite differences for
+
+ (relative error below 
+), the closed-form analytical distance gradients
+against 64-bit finite differences for the rank-copula, affine Gaussian and log-normal models
+(relative error below 
+, plus exact monotone invariance of the rank-copula loss and exact
+chunked equivalence on regular pair graphs), exact scale invariance across sixteen orders of
+magnitude and degree 
+ gradient homogeneity with zero radial component
+(
+propositions
+ 
+4.5
+ and 
+5.2
+), endpoint and first-derivative continuity of the parameter-free
+
+ early-exaggeration homotopy, exact affine input invariance of fits, placements and conformal
+
+-values, Parseval identity for 
+ and 2-D/3-D particle-mesh accuracy with outliers, convergence
+of the Newton-PCG and Schur-complement SEA solver across every dyadic perplexity
+
+ on digits, exact out-of-sample Landmark-MDS triangulation and Coifman–Lafon
+Nyström extension, Gauss-developability automatic sheet detection with zero false triggers on
+non-sheet controls, rare-class preservation and batched conditional MAP equivalence in the
+density-tempered 200k-subsample streaming mode, and rare-class validity of stratified Mondrian conformal
+splitting.
+
+10.2 
+Particle-mesh repulsion
+
+We placed 4,096 map points in eight Gaussian clusters with 16 far outliers, and compared the
+particle-mesh estimates of 
+ and of the field 
+ with exact sums (
+figure
+ 
+4
+). Ten of the
+outliers fell outside the quantised robust box and were summed directly; six fell inside it and
+stretched the box, so at 
+ the grid spacing was 0.37 kernel widths rather than the target
+0.1. Even so, at 
+ the relative error of 
+ was between 
+ and
+
+ (with a signed-error zero crossing near 
+ for 
+) and that of 
+
+between 0.028 (
+) and 0.051 (
+), with cosine similarity above 0.9988 between
+estimated and exact fields. Errors fall steadily with 
+; heavier tails (
+) need finer
+grids. On one CPU thread with cached kernel spectra and Parseval 
+, one mesh evaluation took
+9.2 to 11.9 ms from 1,000 to 32,000 points, against 1.27 s for exact sums at 16,000
+(109
+ faster). On CPU the mesh crosses exact sums between 1,000 and 2,000 points,
+matching the default CPU switch at 1,024.
+
+Figure 4
+: 
+Particle-mesh repulsion against exact sums. (a,b) Relative 
+ error of the field and
+of the normaliser for three tail weights, on 4,096 points in eight clusters with 16 far
+outliers. (c) Time per evaluation, best of three, one CPU thread, 
+, 
+.
+
+10.3 
+Swiss roll: targets, coarse geometry and the preconditioner
+
+A Swiss roll is a developable two-dimensional sheet embedded in three dimensions, providing a known
+ground-truth planar chart up to similarity. We used MERIDIAN’s generator (3,000 points, noise
+0.05, seed 0) and its two
+scores: the 
+ of the best linear map from the true sheet coordinates (arc length and height)
+to the map, and the largest Spearman correlation between a projection of the map and the roll
+angle. We also report 10-nearest-neighbour recall against the three-dimensional data; the true
+sheet itself scores 0.952, the ceiling for a perfectly unrolled map. All fits used 
+ and
+700 iterations (
+figures
+ 
+5
+ and 
+4
+).
+
+Table 4
+: 
+Swiss roll, 3,000 points, one seed (profile-Gaussian bipartite model, 
+). 
+:
+final correlation of the distance likelihood. Held-out: 300 points placed by 
+equation
+ 
+9
+
+into a map fitted on the other 2,700.
+
+Target
+
+Sheet 
+
+Angle Spearman
+
+10-NN recall
+
+Held-out recall
+
+True sheet
+
+–
+
+1
+
+1
+
+0.952
+
+–
+
+Ambient
+
+0.870
+
+0.133
+
+0.300
+
+0.807
+
+0.773
+
+Diffusion
+
+0.973
+
+0.859
+
+0.9966
+
+0.813
+
+0.758
+
+Geodesic, no preconditioner
+
+0.9977
+
+0.9989
+
+0.9995
+
+0.594
+
+–
+
+Geodesic
+
+0.9999
+
+0.9999
+
+0.9999
+
+0.908
+
+0.921
+
+Figure 5
+: 
+Swiss roll, coloured by roll angle. (a) Data. (b–e) LIMUNE maps with 
+ and
+the target named; (d) and (e) differ only in the preconditioner of 
+equation
+ 
+14
+. Recall:
+10 nearest neighbours against the three-dimensional data. Sheet 
+: fit of the true flat
+sheet to the map. One seed.
+
+{resultbox}
+
+[What the Swiss roll shows]
+
+•
+
+The target decides the global layout.
+ With ambient targets the map folds the sheet
+(sheet 
+ 0.133), as any method that matches ambient distances must. With geodesic
+targets it unrolls it almost isometrically (sheet 
+ 0.9999, 
+, fit time
+18.2 s).
+
+•
+
+The preconditioner preserves local structure near isometry.
+ With 
+ approaching 1,
+the unpreconditioned fit unrolled the sheet globally (sheet 
+ 0.9989) yet distorted
+local neighbourhoods (recall 0.594, below the folded ambient map’s 0.807). The Jacobi
+preconditioner raised recall by 
+ to 0.908, consistent with 
+proposition
+ 
+5.3
+:
+unpreconditioned gradient steps overshoot along stiff near-isometric directions (and, on
+bipartite graphs, along 
+-amplified landmark blocks).
+
+•
+
+Out-of-sample placement preserves intrinsic coordinates.
+ Placed by 
+equation
+ 
+9
+
+into a geodesic map of the remaining 2,700 points using exact Landmark-MDS coarse
+triangulation, held-out queries retained 92.1% of their 10 nearest neighbours and
+recovered the roll angle (Spearman 0.99996); in the ambient map they retained 77.3%.
+
+•
+
+Commute-time diffusion preserves sheet width and places new points coherently.
+
+Weighting diffusion eigenvectors by 
+ rather than
+
+ keeps both axes of the sheet at 
+ scale (10-NN
+recall 0.813, angle Spearman 0.9966, gently curved with sheet 
+ 0.859), and the
+Coifman–Lafon Nyström extension places held-out queries onto the unrolled arc (held-out
+recall 0.758, angle Spearman 0.9972).
+
+Note that the true sheet’s recall of 0.952 shows that even an exact unrolling does not keep every
+ambient neighbour: under additive 3-D noise, fine ambient and intrinsic neighbourhoods differ
+slightly.
+
+10.4 
+The weight 
+ and affinity choices on handwritten digits
+
+On the 1,797 handwritten digits of 
+Alpaydin & Kaynak (1998)
+ (64 pixels each), we fitted LIMUNE
+with ambient targets for 
+ from 0 to 10, alongside symmetric entropic affinities (SEA) and
+the log-normal distance model at 
+ (
+figures
+ 
+6
+ and 
+5
+). Every fit on the
+
+ path ran to the cap of 800 iterations without meeting the stopping rule, so the numbers
+are those of capped runs.
+
+Figure 6
+: 
+The weight 
+ on digits. (a) 10-nearest-neighbour recall against the Spearman
+correlation of data and map distances (200,000 random pairs), along 
+ (labels), with symmetric entropic affinities (SEA), the log-normal model, a single scale
+and scikit-learn’s t-SNE for reference. (b) 
+ AUC over all 
+ along the same path. (c–e)
+Maps at 
+, 1 and 10, coloured by digit. One seed.
+
+Table 5
+: 
+Digits, one seed (profile-Gaussian bipartite model across 
+, uniform 
+ scales).
+Recall and trustworthiness at 
+; Spearman over 200,000 random pairs; 
+ AUC over all 
+
+with weights 
+.
+
+Method
+
+10-NN recall
+
+ AUC
+
+Spearman
+
+Trust.
+
+LIMUNE, 
+
+0.558
+
+0.556
+
+0.449
+
+0.992
+
+LIMUNE, 
+
+0.558
+
+0.560
+
+0.493
+
+0.991
+
+LIMUNE, 
+
+0.557
+
+0.570
+
+0.572
+
+0.991
+
+LIMUNE, 
+
+0.556
+
+0.570
+
+0.614
+
+0.991
+
+LIMUNE, 
+
+0.536
+
+0.565
+
+0.665
+
+0.988
+
+LIMUNE, 
+
+0.485
+
+0.538
+
+0.704
+
+0.977
+
+LIMUNE, SEA, 
+
+0.529
+
+0.530
+
+0.612
+
+0.990
+
+LIMUNE, log-normal, 
+
+0.540
+
+0.551
+
+0.545
+
+0.986
+
+Single scale (perplexity 30), 
+
+0.586
+
+0.534
+
+0.450
+
+0.993
+
+t-SNE (scikit-learn, perplexity 30)
+
+0.584
+
+0.538
+
+0.506
+
+0.993
+
+PCA
+
+0.118
+
+0.233
+
+0.581
+
+0.830
+
+{resultbox}
+
+[What the 
+ path shows on digits]
+
+•
+
+Favourable local-global trade-off up to 
+.
+ From 
+ to 1,
+distance Spearman rose from 0.449 to 0.614 while 10-NN recall decreased by only 0.002 and
+
+ AUC rose from 0.556 to 0.570. Beyond 
+ the trade-off steepened: at
+
+, Spearman 0.704 reduced 10-NN recall by 0.073.
+
+•
+
+Multi-scale preservation versus single-scale recall.
+ The single-scale objective
+(perplexity 30) attained the highest 10-NN recall (0.586) but a lower all-scale 
+ AUC
+(0.534) than the multi-scale mixture (0.556 to 0.570), which distributes probability mass
+across dyadic octaves.
+
+•
+
+SEA converges across all fine scales; row-symmetrised EA remains the stronger default.
+
+With Newton-PCG row balancing and Schur-complement temperature updates, SEA converged across
+all five fine scales (
+) to row error below 
+ and matched EA’s
+global Spearman (0.612 vs 0.614), whereas enforcing doubly stochastic margins at small
+perplexities lowered 10-NN recall (0.529 vs 0.556).
+
+•
+
+The profile-Gaussian model outperformed the log-normal model here.
+ At 
+
+the log-normal model scored lower on every metric, including Spearman (0.545 vs 0.614).
+
+One dataset and one seed show a direction, not a size; the full 
+ sweep across 71 datasets
+is evaluated in 
+section
+ 
+11.3
+ (
+tables
+ 
+10
+ and 
+8
+c).
+
+10.5 
+Choosing the target by held-out fit
+
+We also tested the optional held-out predictive selection mode (
+method="holdout"
+) of
+
+section
+ 
+4.3
+ across eight data sets: four cases with
+bent developable sheets from MERIDIAN’s unrolling battery (the standard Swiss roll, a Swiss roll
+with a central rectangular hole, an S-curve, and a multi-component mixture pairing a coiled roll
+with four Gaussian clusters) and four data sets with no flat sheet to unroll (a sphere, a torus,
+isotropic 20-dimensional Gaussian clusters, and the handwritten digits). Each used 3,000 points
+(all 1,797 digits), a 90/10 split and 500 iterations per candidate fit (
+table
+ 
+6
+).
+
+Table 6
+: 
+Held-out target selection across eight data sets. Mean 
+ AUC over 
+ of the
+held-out points, the paired difference from ambient with its standard error, and the rule’s choice
+(ambient unless a target improves on it by more than two standard errors). One seed.
+
+Held-out 
+ AUC, 
+
+Difference from ambient
+
+Data
+
+Ambient
+
+Geodesic
+
+Diffusion
+
+Geodesic
+
+Diffusion
+
+Choice
+
+Swiss roll
+
+0.793
+
+0.870
+
+0.773
+
+geodesic
+
+Swiss roll with hole
+
+0.780
+
+0.796
+
+0.772
+
+ambient
+
+S-curve
+
+0.711
+
+0.741
+
+0.719
+
+geodesic
+
+Roll + 4 clusters
+
+0.708
+
+0.744
+
+0.677
+
+geodesic
+
+Sphere
+
+0.768
+
+0.764
+
+0.756
+
+ambient
+
+Torus
+
+0.712
+
+0.730
+
+0.748
+
+diffusion
+
+Gaussian clusters, 20-D
+
+0.021
+
+0.016
+
+0.007
+
+ambient
+
+Digits
+
+0.590
+
+0.567
+
+0.581
+
+ambient
+
+The rule selected the geodesic target on the Swiss roll (
+ standard errors), the S-curve
+(
+ standard errors) and the multi-component roll-plus-clusters mixture (
+ standard
+errors, where all-pairs component bridges keep inter-cluster paths from detouring through the
+sheet). On the holed Swiss roll at 
+, geodesic targets still scored highest (
+),
+but shortest-path detours around the non-convex hole kept the margin at 
+ standard errors,
+below the conservative 
+-SE threshold. Among non-sheet manifolds, the rule kept ambient on the
+sphere, the 20-d

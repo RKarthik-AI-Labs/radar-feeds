@@ -1,0 +1,550 @@
+ClaimPilot: An Agentic System for Auditable Healthcare Claims Anomaly Investigation
+https://arxiv.org/abs/2612.45895
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+ClaimPilot: An Agentic System for Auditable Healthcare Claims Anomaly Investigation
+
+Conference: 
+Proceedings of the Twentieth ACM International Conference on Web Search and Data Mining; February 15–19, 2027; Hong Kong, China
+Proceedings of the Twentieth ACM International Conference on Web Search and Data Mining (WSDM ’27), February 15–19, 2027, Hong Kong, China
+DOI: 
+10.1145/3862322.3872119
+ISBN: 
+979-8-4007-3117-4/2027/02
+CCS: 
+Applied computing Health care information systems
+CCS: 
+Computing methodologies Intelligent agents
+
+Xiangyu Wen
+
+email: 
+xwen3@ncsu.edu
+
+Affiliation: 
+North Carolina State University
+, 
+Raleigh
+, 
+NC
+, 
+USA
+
+, 
+
+Xuchen Li
+
+email: 
+xli263@ncsu.edu
+
+Affiliation: 
+North Carolina State University
+, 
+Raleigh
+, 
+NC
+, 
+USA
+
+, 
+
+Ronald Hagan
+
+email: 
+rhagan@kpmgfederal.us
+
+Affiliation: 
+KPMG LLP
+, 
+Knoxville
+, 
+TN
+, 
+USA
+
+, 
+
+Ning Wang
+
+Note: 
+Corresponding authors.
+
+email: 
+ningwang1@kpmgfederal.us
+
+Affiliation: 
+KPMG LLP
+, 
+Houston
+, 
+TX
+, 
+USA
+
+ and 
+
+Kaixiong Zhou
+
+email: 
+kzhou22@ncsu.edu
+
+Affiliation: 
+North Carolina State University
+, 
+Raleigh
+, 
+NC
+, 
+USA
+
+© cc
+
+Abstract.
+
+Healthcare claims fraud detection seeks to identify suspicious billing and prevent fraudulent payments. Graph-based methods capture relationships among healthcare entities, but anomaly scores alone do not provide interactive explanations, integrate billing statistics, time series, and policy text, or reveal recurring fraud patterns. We present ClaimPilot, an agentic system for auditable investigation of anomalous Medicare claims. The system builds a heterogeneous claims graph from public synthetic Medicare records and applies AHEAD and GAD-NR to identify anomalous entities. A large language model (LLM) agent coordinates four local explanation tools: detector attribution, statistical analysis, temporal analysis, and policy pattern mapping. Global concept rules summarize recurring detector behavior, while cross-view analysis checks whether complementary evidence supports a finding or suggests a legitimate explanation. Through natural-language conversations, domain experts can inspect supporting records and visualizations, test alternative explanations, and refine the investigation across multiple rounds. ClaimPilot assembles the findings into evidence-linked reports that help experts interpret anomalies and select claims for further review.
+
+Keywords: 
+healthcare claims, anomaly detection, heterogeneous graphs, LLM agents, explainable AI, audit decision support
+
+†
+†
+cc-license: 
+by
+
+1. 
+Introduction
+
+Healthcare claims fraud detection seeks to identify potentially deceptive billing for expert investigation. The claim fraud poses a substantial financial threat: the U.S. Department of Justice reported over $14.6 billion in alleged intended losses and $6.5 billion in alleged false claims in 2025 and 2026, respectively 
+(
+U.S. Department of Justice, 2025
+; 
+U.S. Department of Justice, 2026
+)
+. Claims record beneficiaries, physicians, institutions, diagnoses, procedures, and payments. Common fraud schemes include 
+phantom billing
+ for unprovided services, 
+upcoding
+ to more expensive services, 
+unbundling
+ a covered procedure into separate charges, and 
+duplicate billing
+ for the same service. Such fraudulent activity can remain hidden within complex records and relationships among healthcare entities, making advanced analytical systems critical for uncovering suspicious patterns and supporting expert investigation.
+
+Figure 1. 
+Overview of the proposed system. The agent selects specialist tools
+to conduct statistical, temporal, and policy analyses, producing local and
+global explanations and investigation reports.
+System overview: an analyst queries the ClaimPilot agent, which
+plans, acts with specialist tools on the claims graph, inspects results, and
+synthesizes local explanations, global explanations, and cross-view analysis.
+
+Graph-based methods have emerged as a leading approach to healthcare claims fraud detection by capturing complex relationships among healthcare entities. They organize claims into a knowledge graph, with nodes representing healthcare entities and edges representing their relationships, then detect unusual node attributes and edge or neighborhood patterns 
+(
+Paudel et al., 2017
+)
+. Methods such as AHEAD and GAD-NR use these attributes and relationships to identify anomalous entities 
+(
+Yang et al., 2022
+; 
+Roy et al., 2024
+)
+. However, their scores do not provide the intuitive, interactive explanations that domain users need. Conventional graph explanations can highlight influential attributes and connections in an anomaly’s neighborhood, but two gaps remain. First, evidence takes multiple forms, including tabular billing features, time series, and policy text; graph explanations alone do not integrate these into a comprehensive account that experts can explore through follow-up questions. Second, individual explanations do not summarize recurring suspicious billing patterns as global rules. Such rules could help experts locate likely anomalies more quickly and inform future policy revision.
+
+We present ClaimPilot, a large language model (LLM) agent system that coordinates specialist tools to investigate anomalous claims (Figure 
+1
+). Starting from an analyst’s natural-language request, the agent selects graph detection, statistical, temporal, and policy tools, inspects their results, and chooses subsequent analyses; retained context supports follow-up questions across conversation rounds. For local explanation, it identifies features and relationships driving an entity’s score, compares billing with peers, locates unusual activity over time, and checks applicable reimbursement rules. Cross-view analysis aligns these findings to test competing interpretations. By connecting tables, timelines, graph views, and policy evidence to the conversation, ClaimPilot addresses the need for interactive, multimodal explanation. For global explanation, it groups local attribution patterns into shared concepts and derives logical rules that summarize recurring detector behavior across entities. These rules address the second gap by helping experts interpret and prioritize suspicious billing patterns. The agent combines both explanation levels in evidence-linked investigation reports for expert review.
+
+Figure 2. 
+Illustration of CMS Synthetic Medicare knowledge graph.
+A heterogeneous graph centered on claims and claim lines, with typed links to beneficiaries, providers, organizations, ICD-10 diagnosis codes, and HCPCS service codes.
+
+2. 
+System Overview
+
+2.1. 
+Claims Data and Graph Construction
+
+The demonstration uses the CMS 
+Synthetic Medicare Enrollment, Fee-for-Service Claims, and Prescription Drug Event
+ collection 
+(
+Centers for Medicare & Medicaid Services, 2023
+)
+. Its annual enrollment files describe beneficiaries and their coverage. Separate fee-for-service files record professional, inpatient, outpatient, equipment, home health, hospice, and skilled nursing claims, with individual service lines representing billed services. The prescription drug event file records Part D drug claims. We link claims to enrollment records by beneficiary identifier and retain the service lines. These records describe synthetic patients rather than actual individuals.
+
+Based on this dataset, we build the heterogeneous healthcare claims knowledge graph shown in Figure 
+2
+. Its seven node types are beneficiaries, providers, organizations, claims, claim lines, diagnosis codes (ICD-10), and service codes (Healthcare Common Procedure Coding System, HCPCS). Nine relation types connect beneficiaries and billing organizations to claims, claims to diagnoses and lines, lines to diagnoses and service codes, and providers to claims they attend or refer and lines they perform. Features describe payments, service quantities, utilization, and code diversity; service dates support temporal analysis. The demonstration subset contains 129,573 claims and 1,236,939 claim lines.
+
+2.2. 
+Anomaly Detection and Agent
+
+We use two complementary detectors to identify unusual entities and investigate their relationships. AHEAD performs node-level anomaly detection: it learns typical entity features and graph connections, then flags providers, claims, claim lines, and beneficiaries that it cannot reconstruct well 
+(
+Yang et al., 2022
+)
+. GAD-NR detects anomalous provider nodes by examining both their own billing features and the number and billing characteristics of neighboring providers 
+(
+Roy et al., 2024
+)
+. Providers are connected when they share patients, organizations, referral sources, or similar billing patterns. The model flags provider-provider relationships whose features or neighborhoods are difficult to reconstruct from the learned patterns. Both detectors were evaluated on the labeled Rohitrox dataset and further validated on the CMS synthetic claims dataset, showing consistent anomaly patterns 
+(
+Yang et al., 2022
+; 
+Roy et al., 2024
+; 
+Gupta, 2019
+)
+.
+
+Our ClaimPilot uses DeepAgents to plan investigations and retain context, and LangGraph to connect tool calls and pass findings between steps 
+(
+LangChain, 2026b
+; 
+LangChain, 2026a
+)
+. These frameworks support an investigation that evolves through multiple conversation rounds. First, the analyst requests an anomaly investigation and optionally specifies an entity and time window. The agent calls detection tools, then selects attribution, statistical, temporal, and policy tools to explain the findings locally through tables, graph views, and timelines. It compares evidence across views and retrieves global rules describing detector patterns shared across entities. Tool outputs are recorded as evidence and cited in the report. The analyst can then refine the question or request further checks using the retained findings.
+
+3. 
+Local Explanation
+
+A local explanation shows why a particular entity is flagged as anomalous. ClaimPilot combines feature attribution, billing comparisons, temporal patterns, and policy checks as agent tools. Domain experts can request these analyses through conversation, inspect supporting records and visualizations, and ask follow-up questions to support interactive analysis.
+
+Feature Attribution.
+
+The goal of this local explanation is to identify the input features that drive an entity’s anomaly score. Gradients measure how changes to input features affect the score 
+(
+Sundararajan et al., 2017
+)
+: AHEAD attribution examines entity features, while GAD-NR attribution examines provider features and connections. The agent records influential inputs as evidence and displays important connections in an interactive graph (Figure 
+4
+, left).
+
+Statistical Analysis.
+
+Statistical analysis explains how billing differs from the population or similar providers. Tools compare claim counts, payments, patient numbers, and code diversity, then retrieve contributing claims and service lines. They also examine diagnosis and service-code combinations and test whether practice size or service mix explains a flag.
+
+Temporal Analysis.
+
+Temporal analysis identifies when unusual billing occurs and whether it persists. STL separates seasonal patterns from unexpected spikes 
+(
+Cleveland et al., 1990
+)
+, while PELT locates lasting shifts in billing levels 
+(
+Killick et al., 2012
+)
+. Daily checks identify repeated same-day service lines, extreme billing volume, and services dated after a beneficiary’s recorded death (Figure 
+4
+, middle).
+
+Policy Pattern Mapping.
+
+Policy mapping checks billing against CMS rules applicable on the service date. Tools compare service quantities with Medically Unlikely Edits (MUE) limits 
+(
+Centers for Medicare & Medicaid Services, 2026
+)
+, check telehealth services against the annual coverage list 
+(
+Centers for Medicare & Medicaid Services, 2025
+)
+, and verify that service codes were active. Charts show quantities against policy limits (Figure 
+4
+, right); checks lacking reference data are marked not evaluable.
+
+Figure 3. 
+Cross-view analysis in ClaimPilot. Left: the agent records hypotheses and tool evidence while answering a policy question. Right: billing changes aligned with policy and program events to test possible explanations, with missing policy coverage shown explicitly.
+Two screenshots show an investigation conversation with recorded tool steps and an alignment card relating billing changes to dated policy and program events.
+
+4. 
+Global Explanation
+
+Global explanation places individual anomalies in the context of recurring detector behavior and corroborating evidence. It has two components: concept-level rules summarize patterns across entities, and cross-view analysis checks explanations against complementary evidence.
+
+Concept-Level Explanation of the Detectors.
+
+GLGExplainer derives global rules describing how the detectors identify different types of anomalous entities 
+(
+Azzolin et al., 2022
+)
+. It uses AHEAD and GAD-NR anomaly scores together with feature and edge attributions, grouping recurring explanation patterns into concepts and combining them into logical rules. An illustrative provider rule is that diverse diagnosis codes (ICD-10), high average payment, and many claim lines together indicate that a provider is likely to be flagged as anomalous. These rules help domain experts prioritize likely anomalies and identify recurring billing patterns to consider when improving screening policies.
+
+Cross-View Analysis.
+
+A cross-review report tests a local explanation using evidence from another local analysis. For example, when temporal analysis identifies increased use of a service code during COVID-19, the agent checks whether a dated policy change permitted that increase for the same service and period (Figure 
+3
+). Medically Unlikely Edits (MUE) provide the main policy reference for checking billed quantities, while other dated policy records help explain usage changes. This cross-check strengthens explanation plausibility by showing whether complementary evidence supports a finding or suggests a legitimate reason for unusual billing.
+
+Figure 4. 
+Visualizations recorded in a ClaimPilot case. Left: the GAD-NR
+explanation subgraph of the provider’s neighbors and the global concept
+fidelity of both detectors. Middle: temporal evidence with monthly payments,
+deseasonalized anomalies, fingerprint deviations, and day-level rule
+findings. Right: CMS policy checks with units billed against the MUE limit
+in force each quarter and the status of each check.
+Three screenshots of evidence cards: an explanation subgraph
+with global concept fidelity, temporal evidence with a payment chart and
+anomaly tables, and policy checks with MUE scatter plots and a check-status
+table.
+
+5. 
+User Pipeline and Case Study
+
+ClaimPilot guides the analyst from an investigation request to an evidence-linked report through four steps:
+
+•
+
+Step 1: Request.
+ The analyst asks a natural-language question, optionally specifies an entity and time window, or selects a provider or beneficiary from the review queue.
+
+•
+
+Step 2: Local evidence.
+ The agent screens for anomalies and calls detector attribution, statistical analysis, temporal analysis, and policy pattern mapping tools as needed, recording their findings as evidence.
+
+•
+
+Step 3: Cross-view checking.
+ The agent proposes possible explanations, including legitimate reasons for unusual billing, and checks them against evidence from the other analysis views.
+
+•
+
+Step 4: Global context and report.
+ The agent relates the target to concept-level rules derived through GLGExplainer and writes a report linking its findings and charts to recorded evidence.
+
+The analyst can ask follow-up questions in subsequent conversations, and the agent uses findings to refine the investigation.
+
+5.1. 
+Case Study
+
+We demonstrate this workflow with a provider ranked second by both detectors among 9,497 providers in our synthetic claims graph. The analyst asks why its billing appears unusual, whether legitimate factors explain it, and whether spending spikes coincide with policy changes. The agent gathers the following evidence, illustrated in Figure 
+4
+:
+
+•
+
+Statistical evidence.
+ The provider submitted 3,587 claims, compared with a typical (median) count of 3 and a 99th percentile of 172 across providers. Its payment per service line was close to the peer median, directing attention to billing volume and service mix rather than high prices.
+
+•
+
+Temporal and policy evidence.
+ The agent traces monthly spending spikes to individual service codes. In March 2019, payments for service code 94010 reached 21.7 times the provider’s usual level, while same-specialty peers remained at 1.2 times theirs. January and May 2020 also showed provider-specific spikes involving services billed above MUE limits. Daily checks found 2,678 duplicate same-day service lines (Figure 
+4
+, middle). Across 2020–2023, 4,961 of 7,283 evaluable lines exceeded the applicable MUE limit, including up to 50 units of an annual depression screening with a limit of one (Figure 
+4
+, right). Lines before 2020 could not be evaluated because the available MUE tables did not cover them.
+
+•
+
+Hypotheses.
+ The agent first records two legitimate explanations, a large practice and a policy change permitting increased billing, and two suspicious explanations, short billing bursts and unusually high billing activity. Unusual activity persisted after adjusting for practice size, and no aligned policy fact explained the provider-specific spikes. These checks did not support either legitimate explanation. The suspicious explanations remained inconclusive pending review of individual claims, and normal per-line pricing was retained as contrary evidence.
+
+•
+
+Model explanation.
+ The provider matched the AHEAD concept, associated with many distinct procedures and diagnoses. However, its billing values exceeded the range used to learn the concept, so the report treats this match cautiously. For GAD-NR, the provider’s own features accounted for 93% of the estimated contributions to its anomaly score, while connections to providers sharing patients accounted for about 6% (Figure 
+4
+, left).
+
+The report links these findings to supporting claims and charts and recommends reviewing over-limit service lines and duplicated services.
+
+6. 
+Conclusion
+
+In this paper, we presented ClaimPilot, an innovative AI agent workflow enabling interactive human-AI teaming for healthcare fraud analysts and investigators. Starting from natural language queries, the AI agent synthesizes data-driven, policy-grounded leads and structured evidence packages by combining graph anomaly detection with local explanations across billing statistics, temporal patterns, and policy consistency. It then relates findings to global concept rules and cross-checks evidence across analysis views. Domain experts can interactively interrogate findings, test alternative hypotheses, and triage suspicious claims. We benchmarked detection accuracy and demonstrated explanation usability; future work will conduct rigorous testing and evaluation, including expert human review.
+
+Acknowledgements.
+
+This work is, in part, supported by NSF (#CNS 2431516, #IIS 2551751) and NIH (#1OT2OD038051-01). We thank the anonymous reviewers for their constructive feedback on this work. The views, opinions, and/or
+findings contained in this paper are those of the authors and should not be interpreted as representing any funding agencies.
+
+References
+
+Azzolin et al
+.
+ (2022)
+
+Steve Azzolin, Antonio
+Longa, Pietro Barbiero, Pietro Liò,
+and Andrea Passerini. 2022.
+
+Global explainability of GNNs via logic combination
+of learned concepts.
+
+arXiv preprint arXiv:2210.07147
+
+(2022).
+
+Centers for Medicare & Medicaid Services (2023)
+
+Centers for Medicare & Medicaid
+Services. 2023.
+
+Synthetic Medicare Enrollment, Fee-for-Service
+Claims, and Prescription Drug Event.
+
+https://data.cms.gov/collection/synthetic-medicare-enrollment-fee-for-service-claims-and-prescription-drug-event
+
+Accompanying User Guide: CMS Synthetic RIF Files, May 2023.
+
+Centers for Medicare & Medicaid Services (2025)
+
+Centers for Medicare & Medicaid
+Services. 2025.
+
+Telehealth & Remote Monitoring.
+
+https://www.cms.gov/files/document/mln901705-telehealth-remote-monitoring.pdf
+
+Medicare Learning Network booklet MLN901705, December 2025.
+
+Centers for Medicare & Medicaid Services (2026)
+
+Centers for Medicare & Medicaid
+Services. 2026.
+
+Medicare NCCI FAQ Library.
+
+https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-faq-library
+
+Cleveland et al
+.
+ (1990)
+
+R. B. Cleveland, W. S.
+Cleveland, J. E. McRae, and I.
+Terpenning. 1990.
+
+STL: A seasonal-trend decomposition procedure based
+on loess.
+
+J Off Stat
+ 6
+(1990), 3–73.
+
+Gupta (2019)
+
+Rohit Anand Gupta.
+2019.
+
+Healthcare Provider Fraud Detection Analysis.
+
+https://www.kaggle.com/datasets/rohitrox/healthcare-provider-fraud-detection-analysis
+
+Killick et al
+.
+ (2012)
+
+Rebecca Killick, Paul
+Fearnhead, and Idris A Eckley.
+2012.
+
+Optimal detection of changepoints with a linear
+computational cost.
+
+J. Amer. Statist. Assoc.
+
+107, 500 (2012),
+1590–1598.
+
+LangChain (2026a)
+
+LangChain.
+2026a.
+
+Deep Agents Overview.
+
+https://docs.langchain.com/oss/python/deepagents/overview
+
+LangChain (2026b)
+
+LangChain.
+2026b.
+
+LangGraph Graph API Overview.
+
+https://docs.langchain.com/oss/python/langgraph/graph-api
+
+Paudel et al
+.
+ (2017)
+
+Ramesh Paudel, William
+Eberle, and Douglas A Talbert.
+2017.
+
+Detection of Anomalous Activity in Diabetic
+Patients Using Graph-Based Approach. In 
+FLAIRS
+.
+423–429.
+
+Roy et al
+.
+ (2024)
+
+Amit Roy, Juan Shu,
+Jia Li, Carl Yang,
+Olivier Elshocht, Jeroen Smeets, and
+Pan Li. 2024.
+
+GAD-NR: Graph anomaly detection via neighborhood
+reconstruction. In 
+Proceedings of the 17th ACM
+international conference on web search and data mining
+.
+576–585.
+
+Sundararajan et al
+.
+ (2017)
+
+Mukund Sundararajan, Ankur
+Taly, and Qiqi Yan. 2017.
+
+Axiomatic attribution for deep networks. In
+
+International conference on machine learning
+.
+PMLR, 3319–3328.
+
+U.S. Department of Justice (2025)
+
+U.S. Department of Justice.
+2025.
+
+National Health Care Fraud Takedown Results in 324
+Defendants Charged in Connection with Over $14.6 Billion in Alleged Fraud.
+
+https://www.justice.gov/opa/pr/national-health-care-fraud-takedown-results-324-defendants-charged-connection-over-146
+
+U.S. Department of Justice (2026)
+
+U.S. Department of Justice.
+2026.
+
+National Health Care Fraud Takedown Results in 455
+Defendants Charged in Connection with Over $6.5 Billion in Alleged Fraud.
+
+https://www.justice.gov/opa/pr/national-health-care-fraud-takedown-results-455-defendants-charged-connection-over-65
+
+Yang et al
+.
+ (2022)
+
+Shujie Yang, Binchi
+Zhang, Shangbin Feng, Zhaoxuan Tan,
+Qinghua Zheng, Jun Zhou, and
+Minnan Luo. 2022.
+
+AHEAD: A Triple Attention Based Heterogeneous Graph
+Anomaly Detection Approach.
+
+arXiv:2208.08200 [cs.SI]
+
+https://arxiv.org/abs/2208.08200
+

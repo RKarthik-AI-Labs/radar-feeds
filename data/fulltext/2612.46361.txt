@@ -1,0 +1,3185 @@
+PatentSim: Improving Global Prior-Art Retrieval with Citation-Informed Embeddings
+https://arxiv.org/abs/2612.46361
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+PatentSim: Improving Global Prior-Art Retrieval with Citation-Informed Embeddings
+
+Sebastian Erhardt
+
+Email: 
+research@erhardt.net
+
+December 2026
+
+Abstract
+
+PatentSim, a general-purpose 8-billion-parameter embedding model adapted with examiner X and Y citations, outperforms dedicated patent encoders on held-out prior-art retrieval and the public PaECTER index across the global archive of 74.2 million English patent families. Adaptation uses LoRA on English titles and abstracts. On a held-out benchmark of 500,000 families, compact 1,024-dimensional PatentSim vectors find a cited family within the top 22 results for 90% of queries; the strongest patent encoder needs 47. In the global archive, PatentSim places a cited family in the top 20 for 41.5% of queries, against 32.2% for the public PaECTER index and 19.9% for untuned BM25. On the independent DAPFAM benchmark, it ranks cited families higher than all external baselines, although PatEmbed-large recovers more of them within the top 500. Benchmark, code, and adapter weights are openly released.
+
+1 
+Introduction
+
+Finding relevant prior art is a core challenge of patent examination. Examiners must search tens of millions of global filings to identify earlier inventions that challenge the novelty or inventive step of a new application. Because patent applicants frequently describe similar technical solutions with different terminology, keyword search can miss key prior art 
+[
+1
+, 
+2
+]
+. An effective retrieval system must recover as many relevant inventions as possible while ranking the strongest candidates near the top.
+
+Patent search operates over 
+patent families
+: groups of filings across jurisdictions that protect the same underlying invention. During examination, patent offices record 
+X and Y citations
+ in official search reports to flag prior art that challenges novelty or inventive step on its own (X), or inventive step in combination with another document (Y). Earlier domain-specific neural encoders such as PaECTER 
+[
+3
+]
+ and PatEmbed-large 
+[
+4
+]
+ showed that learned representations outperform lexical matching on patent texts. Building on these advances, we investigate whether adapting a larger bidirectional embedding model with examiner citations improves retrieval quality, how negative sampling and multi-resolution training affect full and compact representations, and whether compact representations scale to the global patent archive.
+
+We introduce 
+PatentSim
+, which adapts a general-purpose 8-billion-parameter bidirectional embedding backbone 
+[
+5
+]
+ via low-rank adaptation (LoRA) 
+[
+6
+]
+ using examiner X and Y citations over English patent titles and abstracts. Trained with collision-masked contrastive learning and nested Matryoshka supervision, PatentSim concentrates retrieval performance into compact 1,024-dimensional embeddings. On our held-out 500,000-family benchmark, it reduces the review cutoff needed for a 90% hit rate from 47–71 for existing dense models to 22, and across the global archive of 74.2 million patent families it places a cited family in the top 20 for 41.5% of queries versus 32.2% for the public PaECTER index and 19.9% for untuned BM25.
+
+To evaluate PatentSim systematically without proprietary bulk-data redistribution restrictions, we construct a family-level benchmark strictly from Google Patents Public Data (CC BY 4.0) 
+[
+7
+]
+ and evaluate it across three distinct settings: a held-out benchmark of 20,000 queries against 500,000 patent families, the independent cross-domain DAPFAM benchmark 
+[
+8
+]
+, and a global archive of 74.2 million patent families. Alongside Recall@
+ and ranking metrics, we report 
+, the minimum number of top-ranked results needed to retrieve at least one cited family for 90% of queries, and stratify performance across patent authorities and the Cooperative Patent Classification (CPC), the hierarchical technical taxonomy used by patent offices.
+
+Our empirical evaluation addresses four research questions in sequence. First, we measure how much citation-informed adaptation improves held-out recall and early ranking over unadapted and domain-specific baselines (
+RQ1
+, Section 
+5.1
+). Second, we compare a 40,000-query single-negative run, larger in-batch negative pools, and our full 160,000-query Matryoshka configuration (hereafter 
+160k MRL
+) to isolate how training design affects full 4,096d versus compact 1,024d retrieval (
+RQ2
+, Section 
+5.2
+). Third, we test cross-domain generalization on the independent DAPFAM benchmark (
+RQ3
+, Section 
+5.3
+). Fourth, we evaluate how compact 1,024d embeddings behave when scaling from 500,000 to 74.2 million patent families against global lexical and neural indexes (
+RQ4
+, Section 
+5.4
+), before dissecting subgroup consistency, residual misses, and qualitative error modes in Section 
+5.5
+.
+
+Figure 1: 
+Overview of PatentSim.
+ (I) 
+Family-level supervision:
+ temporally valid English patent-family pairs from Google Patents Public Data (CC BY 4.0) examiner X/Y citations with CPC-stratified negatives, near-duplicate closure, and disjoint splits (Sec. 
+3.1
+, 
+4.1
+). (II) 
+Adaptation:
+ attention LoRA over a frozen 8B encoder with collision-masked GradCache InfoNCE and nested Matryoshka loss (Sec. 
+3.2
+–
+3.4
+). (III) 
+Multi-scale retrieval:
+ one checkpoint evaluated on DAPFAM (45k), the 500k test split, and 74.2M global families (Sec. 
+4
+–
+5
+).
+
+Our main contributions are threefold (Figure 
+1
+):
+
+1.
+
+An openly licensed, leak-audited patent-family benchmark.
+ Built exclusively from CC BY 4.0 Google Patents Public Data so the queries, corpora, relevance judgments, and training-pair IDs can be redistributed directly, our benchmark pairs examiner X/Y citations with uncapped near-duplicate closure, full query-and-document split disjointness, family-level temporal controls, and external-benchmark exclusion.
+
+2.
+
+Citation-informed adaptation and stepwise training analysis.
+ PatentSim adapts an 8B bidirectional backbone with collision-masked GradCache InfoNCE and nested Matryoshka supervision; comparing three independently trained runs shows that a 40,000-query single-negative run accounts for 91% of the 4,096d Recall@10 gain, whereas larger negative pools and the 160k MRL configuration provide 47% of the improvement at 1,024 dimensions.
+
+3.
+
+Multi-scale evaluation from 500,000 to 74.2 million families.
+ We pair our controlled 500k benchmark with independent cross-domain testing on DAPFAM, subgroup and failure-mode analyses, and a global retrieval evaluation across 74.2 million patent families using compact 1,024d embeddings.
+
+2 
+Related Work
+
+Patent retrieval and domain encoders.
+
+Prior-art search has long relied on lexical retrieval such as TF-IDF and BM25 
+[
+2
+, 
+1
+, 
+9
+]
+, evaluated in classic citation-based benchmarks such as CLEF-IP 
+[
+10
+, 
+11
+]
+. Neural patent models evolved from domain-pretrained transformers like BERT-for-Patents 
+[
+12
+]
+ and Siamese architectures like PatentSBERTa 
+[
+13
+, 
+14
+, 
+15
+]
+ and SEARCHFORMER 
+[
+16
+]
+ toward citation-supervised encoders inspired by SPECTER 
+[
+17
+]
+. PaECTER 
+[
+3
+]
+ trains on examiner citations and powers global search in the open-access Logic Mill platform 
+[
+18
+]
+, QaECTER 
+[
+19
+]
+ extends citation supervision with multi-view objectives, and PatEmbed-large 
+[
+4
+]
+ uses instruction-prefixed contrastive training across patent tasks. Innovation studies further show that encoder choice materially affects measured technological similarity 
+[
+20
+]
+. Concurrently, X-Embedding 
+[
+21
+]
+ trains multilingual Matryoshka embeddings (64d and 1,024d) using examiner X citations as positives and A citations as negatives, while SPECTER3 
+[
+22
+]
+ trains joint scientific-and-patent LLM embedders (270M–4B) with Matryoshka compression and binary quantization, outperforming earlier patent encoders on multi-task patent-and-science benchmarks (SPECTER-Bench and PatRepEval) and noting that PatenTEB is near saturation. Prior citation-supervised patent benchmarks often relied on proprietary bulk databases with redistribution restrictions 
+[
+3
+]
+, whereas openly licensed releases such as Google Patents Public Data (CC BY 4.0) allow benchmark splits, texts, and relevance judgments to be shared openly alongside code. In contrast to earlier compact encoders and joint science–patent models, PatentSim focuses on family-level examiner X and Y citations over an 8-billion-parameter bidirectional backbone, tests cross-domain transfer on DAPFAM, and evaluates compact representations up to 74.2 million patent families.
+
+Generalist LLM embedders and contrastive training.
+
+Recent work converts large language models into strong general-purpose embedders, including LoRA-adapted RepLLaMA 
+[
+23
+]
+, E5-Mistral 
+[
+24
+]
+, NV-Embed 
+[
+25
+]
+, Qwen3 Embedding 
+[
+26
+]
+, and Nemotron-3-Embed-8B 
+[
+5
+]
+. Effective dense retrieval depends on negative diversity and false-negative mitigation 
+[
+27
+, 
+28
+]
+. Three established techniques address the main constraints in adapting an 8B encoder for compact retrieval: GradCache 
+[
+29
+]
+ decouples contrastive batch size from GPU memory, LoRA 
+[
+6
+]
+ restricts updates to low-rank adapters, and Matryoshka Representation Learning (MRL) 
+[
+30
+]
+ packs retrieval capacity into leading vector dimensions. Rather than proposing new contrastive primitives, we combine these methods in controlled configurations to examine how a 40,000-query single-negative run, negative scaling, and scaling to 160,000 queries with Matryoshka supervision affect full versus compact patent vectors.
+
+Cross-domain and global-scale evaluation.
+
+Evaluating prior-art retrieval fairly requires testing beyond a single in-house split. DAPFAM 
+[
+8
+]
+ benchmarks family-level retrieval across technological boundaries by separating in-domain (same-IPC3) and cross-domain (out-of-IPC3) citations. At archive scale, platforms such as Logic Mill 
+[
+18
+]
+ combine dense patent embeddings with HNSW graphs 
+[
+31
+]
+, yet dense low-dimensional retrieval can degrade faster than sparse matching as index size grows 
+[
+32
+]
+. Whereas prior neural patent evaluations typically use corpora of tens to hundreds of thousands of families, and classic lexical benchmarks such as CLEF-IP 2011 covered roughly 1.5 million patents (3.5 million XML documents) 
+[
+11
+]
+, we pair a controlled 500,000-family benchmark and DAPFAM with an evaluation across 74.2 million English patent families against both exact Lucene BM25 and the public Logic Mill PaECTER index.
+
+3 
+Method
+
+3.1 
+Patent Families and Relevance Labels
+
+We build our dataset from DOCDB patent families 
+[
+33
+]
+ in Google Patents Public Data (
+patents-public-data.patents.publications
+, snapshot September 23, 2026, CC BY 4.0) 
+[
+7
+]
+. Each family is represented by a single text consisting exclusively of an English title and abstract. Following PaECTER 
+[
+3
+]
+, we select one representative publication per family using the authority priority
+
+Within each authority tier, we prefer application publications over utility models and grants (
+) and favor earlier publication dates with deterministic publication-number tie-breaking. After HTML stripping, we require a title of at least five characters and a non-placeholder abstract of at least 40 characters.
+
+For each query family, we extract X and Y citations from official patent search reports (national, international, supplementary, and pre-search reports), following the international WIPO Standard ST.14 relevance categories.
+1
+1
+
+1
+
+              
+              
+              
+            WIPO Standard ST.14: 
+https://www.wipo.int/documents/d/standards/docs-en-03-14-01.pdf
+ Across the 41.92 million temporally valid family-to-family search-report X/Y citation links in the snapshot (39.86 million inside our 12-authority English family universe; Section 
+4.1
+), 39 issuing authorities contribute. The top six offices account for 98.6% of issuing-office link records (48.9% 
+CN
+, 24.1% 
+WO
+/PCT, 11.5% 
+EP
+, 8.8% 
+JP
+, 3.2% 
+US
+, and 2.2% 
+FR
+; individual shares rounded). We exclude applicant citations, opposition citations, and self-family citations. To enforce temporal ordering at the family level, the earliest publication date of any cited family must precede the earliest filing date of the query family, 
+. This constraint applies to the family’s earliest publication rather than always to the chosen representative text (analyzed in Section 
+4.1
+). Examiner citations provide documented relevance labels but do not exhaust all legally relevant prior art 
+[
+34
+, 
+35
+]
+.
+
+3.2 
+Model Architecture and Adaptation
+
+Backbone selection.
+
+We select Nemotron-3-Embed-8B-BF16 
+[
+5
+]
+ as our backbone because 8B models consistently outperformed smaller encoders in preliminary zero-shot screening (not reported), and Nemotron combines bidirectional mean pooling (rather than causal last-token pooling) with native prefix truncation for compact embeddings. These preliminary experiments ran strictly on earlier development splits disjoint from the locked held-out test set and screened compact encoders (BGE-M3 
+[
+36
+]
+, GTE-large 
+[
+37
+]
+, SPECTER2 
+[
+38
+]
+, PatentSBERTa 
+[
+15
+]
+), 0.6B–1B LLM embedders (Qwen3-Embedding-0.6B 
+[
+26
+]
+, Nemotron-3-Embed-1B 
+[
+39
+]
+), and 8B generalists (Qwen3-Embedding-8B 
+[
+26
+]
+, Nemotron-3-Embed-8B-BF16), with Nemotron-3-Embed-8B-BF16 matching or exceeding Qwen3-Embedding-8B on recent X/Y and cross-domain development slices.
+
+PatentSim adapts this 7.95-billion-parameter frozen bidirectional transformer (7.97 billion parameters including LoRA adapters), which has a native embedding dimension of 4,096. Queries receive the prefix 
+"query: "
+ and candidate families receive 
+"passage: "
+, with inputs truncated to 
+ tokens. We aggregate final-layer token hidden states 
+ via FP32 attention-masked mean pooling:
+
+(1)
+
+where 
+ is the attention mask, 
+ is the pooled representation, and 
+ is the L2-normalized 
+-dimensional prefix embedding. The base backbone natively supports prefix truncation with L2 renormalization 
+[
+5
+]
+. During our fine-tuning, Matryoshka supervision explicitly optimizes 
+; in evaluation, we also test 
+ as prefixes not directly supervised during fine-tuning to assess interpolation and extreme compression.
+
+We adapt the backbone with native BF16 LoRA 
+[
+6
+]
+ applied to all four self-attention projections (
+q_proj
+, 
+k_proj
+, 
+v_proj
+, 
+o_proj
+) in every layer, using rank 
+, scaling 
+, and dropout 
+. This adds 14.48 million trainable parameters (0.18% of the 7.97-billion-parameter adapted model) while keeping all 7.95 billion base weights frozen.
+
+3.3 
+Contrastive Learning and Compact Embeddings
+
+Training pair construction.
+
+Each training step samples 
+ unique query families uniformly without replacement using a query-grouped epoch sampler. Each query is paired with one temporally valid X/Y-cited positive family 
+ and one explicit negative family 
+ that has no recorded citation link from the query in the full 298.9-million-edge Google Patents family-citation graph. To mix hard technical distractors with broader negatives, explicit negatives target a CPC-stratified mix of 45% same subclass, 25% same class, 15% same section, and 15% global (realized rates are within 0.9 percentage points of targets; Appendix 
+A
+).
+
+Collision-masked GradCache InfoNCE.
+
+Rather than contrasting each query against only its single explicit negative, we reuse all 
+ candidate passages 
+ in the batch as shared negatives. To suppress known false-negative collisions, a binary collision mask 
+ excludes candidates belonging to the query’s own family or near-duplicate component, duplicating the designated positive family or text, or appearing among the 734,047 known positive links in the training citation index. Each query therefore contrasts against one explicit verified non-citing negative plus up to 126 collision-masked in-batch candidates (roughly 127 negatives per query). Absence of a recorded citation does not guarantee irrelevance.
+
+At embedding dimension 
+, we minimize the collision-masked InfoNCE loss 
+[
+40
+]
+ with temperature 
+:
+
+(2)
+
+Matryoshka supervision.
+
+To support compact vectors without retraining separate models, we jointly optimize Equation (
+2
+) at 512, 1,024, and 4,096 dimensions 
+[
+30
+]
+:
+
+(3)
+
+Three-pass GradCache 
+[
+29
+]
+ splits each batch of 64 queries into 16 micro-batches of four queries, replaying saved per-chunk CPU/CUDA RNG states so LoRA dropout masks match across passes and computing exact full-batch gradients under bounded GPU memory (hardware profiles in Appendix 
+A
+).
+
+3.4 
+Training Configurations and Ablation Design
+
+To separate the effect of negative-pool size from the combined effect of larger training data and Matryoshka supervision, we train three models sharing the same backbone, BF16 LoRA adapters, effective batch size (
+), learning rate (
+ with cosine decay and 6% linear warmup), random seed, and pinned training manifest:
+
+1.
+
+SingleNeg-40k (Non-MRL):
+ 625 steps (40,000 unique queries), one explicit negative per query, loss at 4,096d only.
+
+2.
+
+GradCache-40k (Non-MRL):
+ 625 steps on the same 40,000 queries, expanding to roughly 127 collision-masked negatives via GradCache, loss at 4,096d only.
+
+3.
+
+PatentSim (160k MRL):
+ 2,500 steps (160,000 unique queries from the 277.3k pool; four times as many training queries and optimization steps as the 40k controls) with GradCache and nested MRL loss across 512d, 1,024d, and 4,096d.
+
+SingleNeg-40k versus GradCache-40k isolates negative-pool size under identical data and steps, whereas GradCache-40k versus PatentSim (160k MRL) measures the joint effect of 
+ more training queries and Matryoshka supervision (separating those two factors requires an additional 160k non-MRL control; runtimes appear in Table 
+3
+ and Appendix 
+A
+).
+
+4 
+Experimental Setup
+
+4.1 
+Datasets, Split Disjointness, and Temporal Checks
+
+Working corpus and distractor construction.
+
+From the 72.43 million English DOCDB families across our 12 core authorities in Google Patents Public Data, we extract 39.86 million temporally valid examiner X/Y citation links and a complete 298.9-million-edge family-citation graph. Because computing exact dense baselines over all 74.2 million global families is infeasible, we build a deterministic working pool of 2,337,519 patent families with valid English titles and abstracts using a reproducible hash-based sample. To support CPC-stratified negative sampling and subgroup reporting, candidate query families (85.0% of all 15.27 million X/Y citing families) and background distractors are restricted to families carrying a valid CPC code, whereas positive target families are retained unconditionally regardless of CPC availability (so 100% of test queries and 97.0% of the 500,000-family test corpus carry CPC codes). Every selected query includes 100% of its temporally valid X/Y positive targets. To form the 500,000-family validation and held-out test corpora, each split combines its queries’ positive targets with background distractor families drawn strictly from unused components.
+
+Duplicate closure and full split disjointness.
+
+To prevent text leakage across splits, we cluster duplicate and near-duplicate families using exact text hashes, exact abstract hashes, and identical titles paired with an abstract word-set Jaccard similarity of at least 0.80, applying uncapped connected-component closure. Before splitting, we match all Lens.org DAPFAM query and corpus texts directly against our Google Patents universe using the same exact text-hash, exact abstract-hash, and normalized-title plus abstract-Jaccard (
+) criteria and exclude every matching connected component (4,113 components / 4,345 families). Split separation holds across 
+both queries and corpus documents
+: zero families and zero near-duplicate components overlap between the 1,038,847 unique families used in the training pool (queries, positives, and explicit negatives), the 500,000-family validation corpus, and the 500,000-family held-out test corpus (Table 
+1
+). The held-out test split was locked read-only prior to training and never used for model selection. Cryptographic hashes and audit records are documented in Appendix 
+A
+.
+
+Dataset Split
+
+Queries
+
+Corpus / Pairs
+
+Positives
+
+Pos/Q
+
+Disjointness Guarantee
+
+Training Pool
+
+277,278
+
+1,011,325 pairs
+
+734,047
+
+2.65
+
+0% overlap with val, test, or DAPFAM
+
+Validation (
+val
+)
+
+20,000
+
+500,000 fam.
+
+53,433
+
+2.67
+
+100% target coverage; 0% train/test overlap
+
+Held-Out Test (
+test
+)
+
+20,000
+
+500,000 fam.
+
+53,553
+
+2.68
+
+Locked pre-training; 0% tuning exposure
+
+External DAPFAM
+
+1,247
+
+45,336 fam.
+
+24,929
+
+19.99
+
+0% exact/near-duplicate overlap with training
+
+Table 1: 
+Dataset and benchmark summary.
+ 
+Pos/Q
+ is mean cited families per query. All internal splits derive strictly from Google Patents Public Data (CC BY 4.0) with 100% English title-and-abstract completeness, family-level temporal consistency (
+), and zero query or document overlap across near-duplicate components (Appendix 
+A
+).
+
+Corpus composition and input length.
+
+Because Chinese patent filings dominate recent global filing volume, 54.3% of held-out test queries (10,852 of 20,000) carry a Chinese (
+CN
+) representative publication with an English title and abstract, followed among queries by 
+EP
+ (23.6%), 
+WO
+ (15.8%), and 
+US
+ (4.7%). In the 500,000-family test corpus, the leading representative authorities are 
+CN
+ (45.1%), 
+US
+ (15.9%), 
+EP
+ (12.4%), and 
+WO
+ (7.4%). English texts for non-English filings such as 
+CN
+ come from the English entries of Google Patents’ localized title and abstract fields (
+title_localized
+ and 
+abstract_localized
+, primarily machine translations and office-provided English abstracts). To check whether PatentSim’s 1,024-token limit advantages it over 512-token baselines, we tokenized our test split with PaECTER’s tokenizer. Median length is 197 tokens for both queries and corpus documents, and only 0.05% of test queries (10 of 20,000) and 0.42% of test corpus documents (2,114 of 500,000) exceed 512 tokens under PaECTER’s tokenizer.
+
+Temporal text check.
+
+Every positive citation in our internal splits satisfies family-level temporal ordering, 
+. However, for 3.2% of held-out positive pairs (1,712 of 53,553), the selected English representative publication appeared on or after the query’s earliest filing date. For 92.7% of held-out queries (18,539 of 20,000), all positive representative texts were published strictly before query filing. We verify robustness on this strictly text-prior subset in Sections 
+5.1
+ and 
+5.4
+.
+
+4.2 
+Baselines, Evaluation Protocol, and Metrics
+
+Baselines.
+
+We compare our three adapted runs against four baselines. As a lexical reference, we use untuned 
+BM25
+ 
+[
+2
+]
+ in Apache Lucene 9.12.3 (
+StandardAnalyzer
+ without stopword removal, 
+, 
+). As domain-specific patent encoders, we evaluate 
+PaECTER
+ 
+[
+3
+]
+ (1,024d, 512-token limit, mean pooling) and 
+PatEmbed-large
+ 
+[
+4
+]
+ (1,024d, 512-token limit, using its official 
+retrieval_MIXED
+ prompts: “
+encode query for mixed document retrieval: 
+” and “
+encode document for mixed retrieval: 
+”). Finally, 
+Unadapted Nemotron
+ 
+[
+5
+]
+ serves as the frozen 8B base backbone evaluated across 256–4,096d with identical pooling and 1,024-token limit. On the external DAPFAM benchmark, we additionally evaluate two external references: the contemporaneous 4B joint science-and-patent encoder 
+SPECTER3-large
+ 
+[
+22
+]
+ (based on Octen-Embedding-4B / Qwen3 4B, native BF16, official model-card 
+Title:
+/
+Abstract:
+ formatting without instruction, last-token pooling at 1,024d and full 2,560d) and the proprietary API model 
+OpenAI 
+text-embedding-3-large
+ 
+[
+41
+]
+ (evaluated via the OpenAI API on December 21, 2026 at full 3,072d and L2-renormalized 1,024d prefix). Both SPECTER3-large and OpenAI 
+text-embedding-3-large
+ are evaluated exclusively on DAPFAM rather than the 500k held-out split or global archive.
+
+Scoring protocols.
+
+On the 500,000-family validation and held-out test corpora, every query applies family-level temporal filtering (
+) and self-family exclusion. Dense models compute exact FP32 cosine similarity on GPU and additionally exclude same-component and exact-text matches (affecting 155 component and 86 text pairs across all 20,000 queries), whereas BM25 applies temporal filtering and self-ID exclusion. Both evaluators break ties deterministically by corpus index and leave the 2,569 temporally valid non-X/Y citations in the test corpus unmasked. On DAPFAM 
+[
+8
+]
+, we follow the official MTEB title-and-abstract task (
+DAPFAMAllTitlAbsToTitlAbsRetrieval
+: 1,247 queries 
+ 45,336 families, unmasked bidirectional family citations without temporal filtering, so DAPFAM tests cross-domain citation similarity rather than strictly causal prior-art search; in-domain and out-of-IPC3 subsets cover 1,217 and 905 queries respectively, with 875 overlapping queries, evaluated over the same unrestricted corpus ranking). Consistent with using English titles and abstracts only rather than title, abstract, and first claim, absolute scores are roughly 2.0–2.2 NDCG@100 points lower than the title-abstract-plus-first-claim evaluation reported in PatenTEB (Table 16 of 
+[
+4
+]
+) for both PatEmbed-large (35.5 vs. 37.7) and PaECTER (32.3 vs. 34.3). For the global-scale evaluation (Section 
+5.4
+), we evaluate compact 1,024d PatentSim and exact Lucene BM25 on all 74.2 million clean English families in Google Patents Public Data across all 20,000 held-out queries, and compare all 20,000 queries against the public 74.2-million-family Logic Mill PaECTER index 
+[
+18
+]
+ using the same temporal filter and self-family exclusion.
+
+Metrics and statistical testing.
+
+We report two complementary recall metrics. 
+Recall@
+ is the fraction of a query’s cited families retrieved in the top 
+ results, averaged equally across queries. 
+Hit@
+ is the percentage of queries that retrieve at least one cited family in the top 
+. For instance, finding one of four cited families counts as a hit (100%) but yields 25% recall. Following recall-oriented patent evaluation metrics that connect recovery to examiner review effort 
+[
+42
+]
+, 
+ denotes the smallest 
+ reaching at least 90% Hit@
+. We also report 
+MRR
+ (early rank of the first cited family) and 
+NDCG@
+ (rank-discounted top-
+ quality under binary citation relevance). We quantify query-sampling uncertainty via paired query-level percentile bootstrap 95% confidence intervals over 5,000 resamples (
+seed=20261129
+; nominal intervals without multiplicity adjustment); complete tables appear in Appendix 
+B
+.
+
+5 
+Results
+
+5.1 
+Held-Out Benchmark Performance (RQ1)
+
+PatentSim outperforms all four baselines across every recall cutoff and ranking metric on the held-out test set (Table 
+2
+ and Figure 
+2
+) as well as on validation (Appendix Table 
+7
+). At the matched 1,024-dimensional embedding size used in our global archive, PatentSim places at least one cited family in the top 22 results for 90.3% of held-out queries (
+). Reaching the same 90% hit rate requires 47 results for PatEmbed-large, 58 for PaECTER, 71 for unadapted Nemotron (1,024d), and 1,402 for untuned Lucene BM25.
+
+Averaged across held-out queries at 1,024d, PatentSim recovers 64.7% of cited families within the top 10 results and 93.6% within the top 500. Against PatEmbed-large at matched 1,024d, it leads by 9.1 percentage points in Recall@10 and 2.2 percentage points in Recall@500; against unadapted Nemotron at 1,024d, adaptation adds 11.0 and 6.1 percentage points, cutting the missed share within the top 500 from 12.6% to 6.4% (a 49% relative reduction).
+
+Model
+
+Dim
+
+R@10
+
+R@20
+
+R@100
+
+R@300
+
+R@500
+
+MRR
+
+NDCG@10
+
+BM25 (Lucene 9.12.3)
+
+Lexical
+
+32.96
+
+38.54
+
+52.39
+
+62.25
+
+66.47
+
+37.24
+
+28.49
+
+1,402
+
+PaECTER (512 tok)
+
+1,024d
+
+54.14
+
+62.27
+
+78.39
+
+86.87
+
+89.99
+
+56.82
+
+46.81
+
+58
+
+PatEmbed-large (512 tok)
+
+1,024d
+
+55.61
+
+64.24
+
+80.52
+
+88.60
+
+91.39
+
+57.79
+
+47.98
+
+47
+
+Unadapted Nemotron
+
+1,024d
+
+53.72
+
+61.22
+
+76.10
+
+84.31
+
+87.41
+
+57.17
+
+46.97
+
+71
+
+Unadapted Nemotron
+
+4,096d
+
+56.95
+
+64.66
+
+79.87
+
+87.52
+
+90.17
+
+59.54
+
+49.66
+
+48
+
+SingleNeg-40k (Non-MRL)
+
+1,024d
+
+59.57
+
+66.80
+
+80.10
+
+86.91
+
+89.53
+
+63.56
+
+53.21
+
+41
+
+SingleNeg-40k (Non-MRL)
+
+4,096d
+
+65.00
+
+72.43
+
+85.01
+
+90.95
+
+92.93
+
+67.86
+
+58.00
+
+21
+
+GradCache-40k (Non-MRL)
+
+1,024d
+
+62.80
+
+70.29
+
+83.84
+
+90.06
+
+92.30
+
+65.59
+
+55.74
+
+27
+
+GradCache-40k (Non-MRL)
+
+4,096d
+
+65.38
+
+73.07
+
+86.16
+
+91.91
+
+93.85
+
+67.89
+
+58.19
+
+19
+
+PatentSim (512d MRL)
+
+512d
+
+62.77
+
+70.22
+
+83.88
+
+90.33
+
+92.56
+
+65.08
+
+55.43
+
+26
+
+PatentSim (1,024d MRL)
+
+1,024d
+
+64.72
+
+72.36
+
+85.72
+
+91.49
+
+93.55
+
+67.10
+
+57.45
+
+22
+
+PatentSim (4,096d MRL)
+
+4,096d
+
+65.78
+
+73.37
+
+86.63
+
+92.20
+
+94.03
+
+68.06
+
+58.47
+
+19
+
+Table 2: 
+Controlled prior-art retrieval on the Held-Out Test
+ (20,000 queries 
+ 500,000 families; 53,553 temporal X/Y positives; metrics in % except 
+, rank cutoff, lower is better). All three PatentSim rows derive from one checkpoint truncated and L2-renormalized post-hoc. All percentage metrics agree within one percentage point across validation and test (Appendix Table 
+7
+).
+
+Full 4,096-dimensional vectors raise held-out performance further to 65.8% Recall@10, 94.0% Recall@500, and 
+, compared with 57.0% Recall@10, 90.2% Recall@500, and 
+ for unadapted Nemotron at 4,096d (a 39% relative reduction in top-500 misses, from 9.8% to 6.0%). All percentage metrics reported in both tables agree within one percentage point across validation and test, and every held-out baseline contrast reported in Appendix Table 
+8
+ is statistically significant (Figure 
+2
+B).
+
+Model rankings and margins hold on the 18,539 held-out queries (92.7%) whose positive representative texts all predate query filing: PatentSim (1,024d) reaches 64.9% Recall@10, 93.5% Recall@500, and 
+ (4,096d: 66.0%, 94.0%, 
+), versus 
+ for PatEmbed-large, 63 for PaECTER, 78 for unadapted Nemotron at 1,024d (53 at 4,096d), and 1,508 for BM25.
+
+Figure 2: 
+Held-Out Test recall curves and paired bootstrap contrasts
+ (20,000 queries 
+ 500,000 families). (A) Recall across review budgets 
+: all three PatentSim MRL dimensions stay above every baseline across all cutoffs, including unadapted Nemotron at 4,096d. (B) Paired 5,000-resample bootstrap 95% CIs for 
+Recall@10 and 
+Recall@500 across baseline and ablation contrasts; exact intervals appear in Appendix Table 
+8
+.
+
+5.2 
+Training Configurations, Contrastive Negatives, and Compact Embeddings (RQ2)
+
+Training mechanisms affect full and compact dimensions differently across our three runs (Table 
+3
+). At 4,096d, SingleNeg-40k already accounts for 91% of the Recall@10 gain (
+ of 
+ pp), whereas 1,024d vectors depend heavily on larger negative pools and the 160k MRL configuration. In 
+ (Table 
+2
+), the three runs cut 1,024d from 71 to 41, 27, and 22, whereas at 4,096d SingleNeg-40k already drops it from 48 to 21 (then 19 and 19).
+
+Training Run (Independent from Base)
+
+GPU Hours
+
+4,096d R@10
+
+ (Share)
+
+1,024d R@10
+
+ (Share)
+
+1,024d R@500
+
+Unadapted Nemotron
+
+0.0 h
+
+56.95
+
+–
+
+53.72
+
+–
+
+87.41
+
+SingleNeg-40k (1 neg, 4,096d)
+
+3.1 h
+
+65.00
+
++8.05 (91%)
+
+59.57
+
++5.85 (53%)
+
+89.53 (+2.12)
+
+GradCache-40k (
+127 negs, 4,096d)
+
+4.1 h
+
+65.38
+
++0.39 (4%)
+
+62.80
+
++3.24 (29%)
+
+92.30 (+2.77)
+
+PatentSim (160k MRL)
+
+16.2 h
+
+65.78
+
++0.39 (4%)
+
+64.72
+
++1.91 (17%)
+
+93.55 (+1.25)
+
+Total Adaptation Gain
+
+–
+
+–
+
++8.83 (100%)
+
+–
+
++11.00 (100%)
+
++6.15
+
+Table 3: 
+Stepwise comparison across three independent training configurations
+ (20,000 queries 
+ 500,000 families; metrics in %). Each adapted row starts independently from the base checkpoint on a single RTX 5090 GPU. Step deltas (
+) and shares follow this sequence on unrounded means (rounded integer shares may sum to 99%; CIs in Appendix Table 
+8
+): at 4,096d, SingleNeg-40k accounts for 91% of the Recall@10 gain, whereas at 1,024d, larger negatives and 160k MRL account for 47%.
+
+Larger negative pools and the 160k MRL configuration account for much of the compact-embedding gain. Under matched 40k conditions, expanding from 1 to roughly 127 negatives via GradCache adds 0.39 pp in Recall@10 at 4,096d (with no significant MRR change), yet raises 1,024d Recall@10 by 3.24 pp and Recall@500 by 2.77 pp. The 4,096d-to-1,024d Recall@10 gap confirms this pattern: single-negative adaptation widens it from 3.2 to 5.4 pp, GradCache narrows it to 2.6 pp without Matryoshka loss, and 160k MRL reduces it further to 1.1 pp (Table 
+2
+).
+
+Figure 3: 
+Embedding truncation curves across prefix dimensions
+ on (A) Held-Out Test Recall@10 (20,000 queries 
+ 500,000 families) and (B) External DAPFAM NDCG@100 (1,247 queries 
+ 45,336 families). Asterisks (
+∗
+) mark prefix dimensions (256d, 2,048d) not directly supervised during PatentSim fine-tuning; PatEmbed-large and PaECTER markers are offset slightly horizontally around 1,024d for legibility. Larger negative pools (
+ pp) and 160k MRL (
+ pp) together preserve compact-vector accuracy, so 512d PatentSim exceeds both 1,024d domain baselines on the held-out test and shows no statistically significant difference from PatEmbed-large on DAPFAM NDCG@100.
+
+Moving from GradCache-40k to PatentSim (160k MRL) adds another 1.91 pp in Recall@10 and 1.25 pp in Recall@500 at 1,024d, compared with 0.39 pp in Recall@10 and 0.17 pp in Recall@500 at 4,096d (and a non-significant 
+ pp change in MRR; Appendix Table 
+8
+). Together, larger negatives and 160k MRL account for 47% of the 1,024d Recall@10 gain within this sequence (Table 
+3
+). Because query count and Matryoshka supervision change together in the 160k run, a 160k non-MRL control is needed to separate their individual shares.
+
+Across the full dimension sweep, retrieval accuracy declines as vector dimension shrinks, consistent with theoretical single-vector capacity limits 
+[
+43
+]
+, yet PatentSim declines modestly (Figure 
+3
+). Truncating from 4,096d to 1,024d lowers Recall@500 by only 0.47 percentage points (94.0% to 93.6%) and shifts 
+ from 19 to 22. At 512d, PatentSim still achieves 62.8% Recall@10 and 92.6% Recall@500, outperforming both PatEmbed-large and PaECTER at half their dimensionality. Even at 256d (not directly supervised during fine-tuning), PatentSim retains 58.3% Recall@10 and 89.9% Recall@500.
+
+5.3 
+Cross-Domain Generalization on Independent DAPFAM (RQ3)
+
+On the independent cross-domain DAPFAM benchmark 
+[
+8
+]
+ (1,247 queries, 45,336 families, and 24,929 citations, with 4,345 matching families removed from training), PatentSim leads NDCG@100, MRR, and NDCG@10 among matched 1,024d models while PatEmbed-large retains higher overall Recall@500 (Table 
+4
+ and Appendix Figure 
+6
+). Among external baselines at 1,024d, the contemporaneous 4B SPECTER3-large achieves the strongest ranking scores, ahead of PatEmbed-large. Matched at 1,024d, PatentSim outperforms SPECTER3-large clearly on NDCG@100 (
+) and NDCG@10 (
+), with weaker statistical evidence on MRR (
+, lower CI bound 
+) and Recall@500 (
+, lower bound 
+, without multiplicity adjustment; Appendix Table 
+8
+). PatEmbed-large remains ahead in overall Recall@500 (68.7% vs. 65.7%), while its 0.8 pp edge in cross-domain out-of-IPC3 Recall@500 is not statistically significant.
+
+Model
+
+Dim
+
+NDCG@100
+
+MRR
+
+NDCG@10
+
+R@100
+
+R@500
+
+IN R@500
+
+OUT R@500
+
+BM25 (Lucene 9.12.3)
+
+Lexical
+
+20.31
+
+40.66
+
+18.41
+
+22.89
+
+38.25
+
+45.20
+
+18.69
+
+OpenAI 
+text-embedding-3-large
+
+1,024d
+
+31.70
+
+50.23
+
+26.30
+
+37.93
+
+59.85
+
+69.57
+
+29.52
+
+OpenAI 
+text-embedding-3-large
+
+3,072d
+
+32.09
+
+50.41
+
+26.58
+
+38.52
+
+60.37
+
+69.97
+
+30.34
+
+PaECTER (512 tok)
+
+1,024d
+
+32.25
+
+49.63
+
+26.32
+
+38.88
+
+61.97
+
+72.18
+
+32.70
+
+PatEmbed-large (512 tok)
+
+1,024d
+
+35.46
+
+52.25
+
+28.75
+
+43.00
+
+68.69
+
+78.92
+
+37.39
+
+SPECTER3-large (4B)
+
+1,024d
+
+35.88
+
+52.91
+
+29.57
+
+43.15
+
+65.24
+
+75.68
+
+35.70
+
+SPECTER3-large (4B)
+
+2,560d
+
+35.90
+
+52.99
+
+29.57
+
+43.07
+
+65.36
+
+75.75
+
+35.85
+
+Unadapted Nemotron
+
+1,024d
+
+32.10
+
+52.40
+
+27.31
+
+37.53
+
+57.44
+
+67.08
+
+28.57
+
+Unadapted Nemotron
+
+4,096d
+
+34.88
+
+53.73
+
+28.98
+
+41.55
+
+62.43
+
+72.45
+
+32.96
+
+SingleNeg-40k (Non-MRL)
+
+1,024d
+
+33.60
+
+52.92
+
+28.79
+
+39.40
+
+59.92
+
+69.77
+
+31.92
+
+SingleNeg-40k (Non-MRL)
+
+4,096d
+
+36.51
+
+54.84
+
+30.66
+
+43.23
+
+64.60
+
+74.89
+
+34.91
+
+GradCache-40k (Non-MRL)
+
+1,024d
+
+35.71
+
+54.06
+
+30.24
+
+42.26
+
+63.77
+
+74.08
+
+34.84
+
+GradCache-40k (Non-MRL)
+
+4,096d
+
+37.64
+
+55.54
+
+31.15
+
+44.95
+
+67.03
+
+77.35
+
+37.42
+
+PatentSim (512d MRL)
+
+512d
+
+35.56
+
+54.29
+
+29.77
+
+42.14
+
+63.67
+
+74.10
+
+34.12
+
+PatentSim (1,024d MRL)
+
+1,024d
+
+36.80
+
+54.44
+
+30.75
+
+43.86
+
+65.73
+
+76.18
+
+36.59
+
+PatentSim (4,096d MRL)
+
+4,096d
+
+37.85
+
+55.24
+
+31.27
+
+45.39
+
+67.71
+
+77.95
+
+38.25
+
+Table 4: 
+Independent DAPFAM benchmark
+ (1,247 queries 
+ 45,336 corpus families, 24,929 citations; title-and-abstract MTEB view). 
+IN R@500
+ covers same-IPC3 queries (
+); 
+OUT R@500
+ covers cross-domain out-of-IPC3 queries (
+; 875 queries appear in both subsets, evaluated over the same unrestricted corpus ranking). PatentSim leads NDCG@100, MRR, and NDCG@10 at 1,024d and outperforms all external baselines on those ranking metrics at 4,096d (exceeding SPECTER3-large significantly on every reported ranking and Recall@500 metric) with no statistically significant difference from PatEmbed-large on OUT R@500 (Appendix Table 
+8
+); PatEmbed-large retains higher overall and IN R@500. Ranking metrics are scaled 0–100; bar plots and CIs appear in Appendix Figure 
+6
+ and Appendix Table 
+8
+.
+
+At full 4,096d capacity, PatentSim leads all external baselines on NDCG@100 (37.9), MRR (55.2), and NDCG@10 (31.3; Table 
+4
+). It beats full 2,560d SPECTER3-large across every reported ranking and Recall@500 metric, including cross-domain out-of-IPC3 Recall@500 (
+ pp in paired BF16 replay), and stays well ahead of OpenAI 
+text-embedding-3-large
+ at both matched 1,024d and full capacity (Appendix Table 
+8
+). On cross-domain Recall@500, PatentSim shows no statistically significant difference from PatEmbed-large (38.2% vs. 37.4%), whereas PatEmbed-large retains higher overall and in-domain Recall@500 (68.7% vs. 67.7% and 78.9% vs. 78.0%). At 512d, PatentSim still exceeds PatEmbed-large in MRR and NDCG@10 despite lower Recall@500; potential overlap between DAPFAM and the upstream pretraining corpora of all evaluated backbones remains to be verified.
+
+5.4 
+Global-Scale Retrieval Across 74.2 Million Families (RQ4)
+
+Scaled to the global archive of 74.2 million English patent families, compact 1,024d PatentSim maintains higher hit and recall rates than both exact lexical search and the public Logic Mill PaECTER index, even as absolute scores drop sharply from the 500,000-family benchmark. Across all 20,000 held-out queries, PatentSim more than doubles untuned Lucene BM25 on Hit@20 and Recall@500, and cuts median first-relevant rank against global PaECTER more than twofold, from 97 to 41 (Table 
+5
+).
+
+Global index construction.
+
+Compact 1,024d representations allow all 74,153,944 DOCDB patent families with valid English titles and abstracts in our Google Patents Public Data snapshot to be indexed on a single server using a 2-bit quantized HNSW graph 
+[
+31
+]
+ in memory with fourfold oversampling and 
+float16
+ rescoring from disk. On the identical 74,153,944 family texts and dates, we build an exact Apache Lucene 9.12.3 BM25 index. Both global indexes achieve 100.0% coverage and temporal eligibility across all 53,553 positive test links (zero missing positives) and evaluate all 20,000 held-out queries under family-level temporal filtering and self-family exclusion (hardware footprint, encoding cost, and index parameters appear in Appendix 
+A
+).
+
+Index Setting
+
+Corpus Size
+
+Hit@1
+
+Hit@10
+
+Hit@20
+
+Hit@100
+
+Hit@500
+
+R@500
+
+ Rank
+
+Controlled 500k Reference (PatentSim 1,024d; 
+)
+
+500k Exact Cosine (Table 
+2
+)
+
+500,000
+
+57.14
+
+85.08
+
+89.61
+
+96.20
+
+98.74
+
+93.55
+
+1
+
+500k 2-Bit HNSW + 4
+ f16 Control
+
+500,000
+
+57.11
+
+85.06
+
+89.65
+
+96.21
+
+98.74
+
+93.56
+
+1
+
+Global 74.2M Archive: Full Held-Out Test (
+; unified filing periods matching Figure 
+4
+A)
+
+BM25 (Lucene 9.12.3, All)
+
+74,153,944
+
+6.51
+
+16.08
+
+19.92
+
+31.37
+
+45.47
+
+27.60
+
+500
+
+Filing 
+ (
+)
+
+74,153,944
+
+–
+
+–
+
+19.26
+
+30.57
+
+44.32
+
+26.37
+
+500
+
+Filing 2006–2012 (
+)
+
+74,153,944
+
+–
+
+–
+
+16.27
+
+26.51
+
+40.49
+
+21.07
+
+500
+
+Filing 2013–2017 (
+)
+
+74,153,944
+
+–
+
+–
+
+20.18
+
+31.26
+
+44.36
+
+26.96
+
+500
+
+Filing 2018–2020 (
+)
+
+74,153,944
+
+–
+
+–
+
+19.43
+
+30.72
+
+45.39
+
+27.99
+
+500
+
+Filing 2021+ (
+)
+
+74,153,944
+
+–
+
+–
+
+21.58
+
+33.92
+
+48.50
+
+30.39
+
+500
+
+PaECTER (Logic Mill, All)
+
+74,200,677
+
+8.99
+
+25.51
+
+32.24
+
+50.33
+
+68.26
+
+45.88
+
+97
+
+Filing 
+ (
+)
+
+74,200,677
+
+–
+
+–
+
+34.41
+
+53.89
+
+71.22
+
+49.91
+
+73
+
+Filing 2006–2012 (
+)
+
+74,200,677
+
+–
+
+–
+
+31.81
+
+51.82
+
+71.15
+
+44.25
+
+87
+
+Filing 2013–2017 (
+)
+
+74,200,677
+
+–
+
+–
+
+33.69
+
+51.14
+
+69.59
+
+46.90
+
+90
+
+Filing 2018–2020 (
+)
+
+74,200,677
+
+–
+
+–
+
+31.24
+
+49.23
+
+67.48
+
+45.31
+
+106
+
+Filing 2021+ (
+)
+
+74,200,677
+
+–
+
+–
+
+31.25
+
+48.76
+
+65.77
+
+44.53
+
+110
+
+PatentSim (1,024d MRL, All)
+
+74,153,944
+
+11.88
+
+33.40
+
+41.48
+
+61.37
+
+77.64
+
+56.57
+
+41
+
+Filing 
+ (
+)
+
+74,153,944
+
+–
+
+–
+
+49.13
+
+69.52
+
+84.02
+
+66.36
+
+22
+
+Filing 2006–2012 (
+)
+
+74,153,944
+
+–
+
+–
+
+40.80
+
+61.85
+
+79.78
+
+54.75
+
+41
+
+Filing 2013–2017 (
+)
+
+74,153,944
+
+–
+
+–
+
+43.04
+
+62.64
+
+78.75
+
+57.50
+
+37
+
+Filing 2018–2020 (
+)
+
+74,153,944
+
+–
+
+–
+
+39.23
+
+59.24
+
+75.70
+
+54.45
+
+48
+
+Filing 2021+ (
+)
+
+74,153,944
+
+–
+
+–
+
+39.45
+
+58.86
+
+75.25
+
+54.45
+
+50
+
+Table 5: 
+Global-scale retrieval on 74.2 million English patent families and 500k control reference
+ (all percentages; 
+ Rank is median rank of the first cited family). The two 500k rows use different evaluators (FP32 with near-duplicate-component filtering vs. 
+float16
+ with family-level filtering); on identical 
+float16
+ vectors and family-level filters (
+), HNSW and exact search agree to four decimals (
+ pp). All global rows evaluate the exact same 20,000 held-out queries under family-level temporal filtering and self-family exclusion: PatentSim and Lucene BM25 use identical 74.15M Google Patents texts (100.0% coverage), while PaECTER queries the public 74.20M Logic Mill index (99.96% query and 99.57% positive-pair coverage; the 9 absent queries return zero candidates and are scored as misses). Paired 95% bootstrap CIs and single-server latency probes appear in Appendices 
+A
+ and 
+B
+.
+
+PatentSim versus global BM25.
+
+On 74.2 million English patent families, PatentSim (1,024d) finds at least one cited family in the top 20 results for 41.5% of queries, compared with 19.9% for our untuned Lucene BM25 baseline (Table 
+5
+). It more than doubles untuned BM25 on Hit@20 and Recall@500 (56.6% vs. 27.6%) and improves Hit@100 (61.4% vs. 31.4%), Hit@500 (77.6% vs. 45.5%), MRR@500 (19.1% vs. 9.8%), and NDCG@100 (19.6 vs. 9.3). The gain holds consistently across queries: for every query solved only by BM25 at Top-20, six are solved only by PatentSim (5,168 vs. 855 queries; 13.4:1 at Top-500). Improvements persist across all five filing periods, and restricting to the 92.7% strictly text-prior subset preserves similar margins (40.4% vs. 19.3% Hit@20; 56.4% vs. 27.6% Recall@500).
+
+Comparison against global PaECTER (Logic Mill).
+
+Against the public 74.2-million-family Logic Mill PaECTER index 
+[
+18
+, 
+3
+]
+ (99.96% query and 99.57% positive-pair coverage across all 20,000 queries; the 9 absent queries return zero candidates and are scored as misses), compact 1,024d PatentSim outperforms PaECTER across every metric and every filing period in Table 
+5
+. Overall, PatentSim raises Hit@20 from 32.2% to 41.5% and Recall@500 from 45.9% to 56.6% (all aggregate paired 95% CIs exclude zero; Appendix Table 
+8
+; 3.17 rescues per regression at Top-500), cuts median first-relevant rank from 97 to 41, and yields 
+ to 
+ pp higher Recall@500 across all five filing periods. Restricting to the 19,991 queries present in Logic Mill shifts PaECTER by at most 
+ pp across all reported metrics (e.g., Hit@500 from 68.26% to 68.29%, Recall@500 from 45.88% to 45.90%), and the 92.7% strictly text-prior subset preserves similar margins (40.4% vs. 31.2% Hit@20; 56.4% vs. 45.7% Recall@500). Because this comparison spans two independently hosted indexes with slightly different corpus snapshots (74.15M vs. 74.20M families), it assesses end-to-end retrieval quality rather than isolated index speed.
+
+Scale effect and single-server feasibility.
+
+Comparing the 500,000-family and 74.2-million-family endpoints, PatentSim’s 1,024d scores drop by metric-dependent factors: 4.8
+ at Hit@1 (57.1% to 11.9%), 2.2
+ at Hit@20 (89.6% to 41.5%), 1.7
+ at Recall@500 (93.6% to 56.6%), and 1.3
+ at Hit@500 (98.7% to 77.6%). In relative terms across these two endpoints, Recall@500 falls by 58% for untuned BM25 (66.5% to 27.6%), 49% for PaECTER (90.0% to 45.9%), and 40% for PatentSim (93.6% to 56.6%). PatentSim’s observed Recall@500 lead over PaECTER widens from 3.6 percentage points on the 500k benchmark to 10.7 percentage points in the global archive, while its lead over BM25 stays at 27–29 percentage points. Because corpus size, CPC eligibility, duplicate filtering, vector quantization, ANN search, and Logic Mill’s independent index infrastructure change jointly between endpoints, these shifts reflect end-to-end endpoint differences rather than isolated corpus-size effects alone. On a 2,000-query check in the 500k control index (all 500,000 corpus vectors extracted directly from the global shards), 2-bit HNSW with 
+ rescoring matches exact search to four decimal places (
+ pp), though global approximation loss against exact search over 74.2 million families remains unmeasured.
+
+Single-server index lookup over all 74.2 million families achieves sub-second median and p95 latency once query vectors are computed, with sequential 500-query probes measuring median lookup times of 20.8 ms for Top-20 (
+; p95 160.7 ms, p99 299.4 ms) and 217.1 ms for Top-500 (
+; p95 514.6 ms, p99 1,041.8 ms, excluding online 8B query encoding). Because our exact Lucene BM25 probes run on separate local workstation hardware and include query tokenization and unpruned full-text Boolean scoring, we report these HNSW timings solely as a single-server feasibility check rather than a head-to-head latency comparison (full latency distributions appear in Appendix 
+A
+).
+
+5.5 
+Performance Across Patent Groups and Qualitative Error Analysis
+
+Consistency across patent groups.
+
+At matched 1,024 dimensions, PatentSim improves Recall@10 over unadapted Nemotron across every filing period, citation category, and CPC relation (Figure 
+4
+ and Appendix Table 
+9
+), as well as all six displayed representative authorities (
+ to 
+ pp) and every CPC section (
+ to 
+ pp; Appendix Figure 
+7
+). All subgroup breakdowns, paired rank-transition counts, residual-miss analyses, and qualitative 500k examples in this section evaluate 1,024d embeddings across all four dense models (PatentSim, PatEmbed-large, PaECTER, and unadapted Nemotron). On the 5,866 queries filed from 2021 onward, PatentSim reaches 62.3% Recall@10 and 92.3% Recall@500, ahead of PatEmbed-large (52.3% Recall@10) and PaECTER (51.9%). Across citation categories, Recall@10 appears higher for X-only queries (73.1%) than for Y-only (63.1%) or mixed X+Y queries (57.7%), a pattern consistent with differing positive-count denominators rather than necessarily reflecting harder retrieval: X-only queries average 1.72 cited families compared with 2.61 for Y-only and 3.85 for mixed X+Y, so Hit@10 rises from 80.3% (X-only) to 85.9% (Y-only) and 89.3% (X+Y) while Top-500 miss rates fall from 2.18% to 0.59%.
+
+CPC Section Y consists of cross-cutting tagging codes rather than primary technology sections; each family is assigned its first primary A–H CPC symbol when available, falling back to Section Y only if no A–H code is present (512 held-out queries carry only Section-Y tags). To avoid conflating tagging codes or partial missingness with cross-section citations, Figure 
+4
+C and Appendix Table 
+9
+ partition all 20,000 queries into five mutually exclusive A–H relation strata (assigned for multi-positive queries by precedence: 
+Same Subclass
+ 
+ 
+Same Sec/Class
+ 
+ 
+All Cross-Section
+ 
+ 
+Cross-Sec + Unknown
+ 
+ 
+Unknown / Y-only
+): 
+Same Subclass
+ (
+), 
+Same Sec/Class
+ (
+), 
+All Cross-Section
+ (
+), mixed 
+Cross-Sec + Unknown
+ (
+), and 
+Unknown / Y-only
+ (
+, 86.7% of which carry CN representative publications). PatentSim adds 
+ to 
+ pp in Recall@10 across all five strata, including 
+ pp on primary A–H cross-section citations where selected primary sections disagree (62.2% vs. 53.6% for unadapted Nemotron), though this stratum shows the lowest Hit@10 (72.7%) and the highest Top-500 miss rate (5.56%, nine times the 0.62% rate of Same Subclass).
+
+First-relevant ranks and remaining misses.
+
+At 1,024d, PatentSim finds a cited family within the top four results for 75% of queries, within the top 22 for 90.3% (
+; full 4,096d reaches 
+), and within the top 68 for 95% (top 60 at 4,096d; Figure 
+5
+A). In paired query-level transitions against unadapted Nemotron at matched 1,024d (Figure 
+5
+B), PatentSim solves 1,839 previously missed queries at Top-20 while losing 323, a net gain of 1,516 queries (5.7:1 ratio; 11.0:1 at Top-500, 453 vs. 41). Only 252 queries (1.3%; 236 at 4,096d) fail to retrieve any cited family within the top 500; of these 252 misses, 213 (85%) surface between ranks 501 and 5,000, leaving 39 queries (0.2% of all 20,000) beyond rank 5,000. Genuine A–H cross-section queries make up 6.1% of the test set (1,224 of 20,000) yet account for 27.0% of residual Top-500 misses (68 of 252, a 
+ enrichment). Cross-checking the four baselines shows partial complementarity: 130 of the 252 misses (51.6%) are recovered within Top-500 by at least one baseline (79 by PatEmbed-large, 76 by PaECTER, 41 by unadapted Nemotron, and 36 by BM25), whereas 122 queries (48.4%) are missed by all five title-and-abstract systems, which may reflect citations with weak abstract overlap or technical similarity carried primarily by claims, drawings, or chemical structures.
+
+Figure 4: 
+Held-Out Test Recall@10 across three patent-group axes at matched 1,024d
+ (20,000 queries 
+ 500,000 families): (A) five unified filing periods, (B) citation category, and (C) five mutually exclusive query–target CPC relations over primary sections A–H. PatentSim gains 
+ to 
+ pp over unadapted Nemotron across every stratum and leads PatEmbed-large and PaECTER throughout (PaECTER bars are diagonally hatched for grayscale and protanopia legibility). Full numerical tables appear in Appendix Table 
+9
+; authority and CPC-section slices appear in Appendix Figure 
+7
+.
+
+Figure 5: 
+First-relevant rank ECDF (Hit@
+) and matched-1,024d paired query transitions
+ (20,000 queries 
+ 500,000 families). (A) Share of queries with at least one cited family by rank cutoff 
+, cutting 
+ from 47–71 for dense baselines to 22 (19 at 4,096d). (B) Queries solved exclusively by PatentSim (1,024d) versus unadapted Nemotron (1,024d), favoring PatentSim by 4.7:1 to 11.0:1 across cutoffs, together with the breakdown of the 252 residual Top-500 misses.
+
+Concrete qualitative examples.
+
+Qualitative examples show how PatentSim resolves strong lexical mismatch where BM25 fails, while remaining vulnerable to cross-section chemical transfers where structural formulas carry the technical overlap (Table 
+6
+). The table contrasts two hand-selected single-citation queries where BM25 ranks the cited family outside the top 90,000 on 500k and PatentSim (1,024d) ranks it first against one cross-section query where PatentSim misses the top 500. In the first two examples, examiner X citations describe equivalent medical or manufacturing concepts with almost no shared keywords (
+suction of body fat
+ with a detachable grip vs. 
+surgical cannula
+ with a locking detachable handle; 
+manufacturing of electrical conductors
+ from two components in CPC 
+D07B
+ vs. an 
+electrical wire
+ with a central aluminum wire surrounded by copper wire in 
+H01B
+). BM25 ranks both cited families far down the list (90,511 and 208,004), whereas PatentSim (1,024d) ranks both first on the 500k corpus and recovers them at ranks 17 and 68 among 74.2 million families. By contrast, the third example shows a cross-section chemical miss: the query abstract describes cancer-treating 
+sulfinylpyridines
+ (
+A61K
+) via a generic Markush placeholder (
+compounds of formula I
+), while the cited family discloses structurally related 
+2-phenylsulphinyl-nitro-pyridines
+ as fungicides (
+C07D
+) with a chemical-diagram placeholder and British spelling. Here unadapted Nemotron retrieves the cited family at rank 199, whereas all three patent-domain models miss the top 500 at 1,024d (PatentSim 934, PaECTER 1,073, PatEmbed-large 1,769; BM25 4,425); in this isolated case, the generalist backbone ranks the cited family higher, and a single example cannot establish why.
+
+500k Rank (1,024d)
+
+74.2M Rank
+
+Query Family Title (DOCDB ID)
+
+Cited Family Title (X; DOCDB ID)
+
+CPC
+
+BM25
+
+PaEC.
+
+PatE.
+
+Unad.
+
+PS
+
+BM25
+
+PS
+
+Instrument for the suction of body fat (
+EP
+, 
+7677746
+)
+
+Surgical cannula (
+US
+, 
+22361954
+)
+
+A
+A
+
+90,511
+
+21
+
+17
+
+132
+
+1
+
+500
+
+17
+
+Manufacturing of electrical conductors (
+WO
+, 
+76845199
+)
+
+Electrical wire (
+EP
+, 
+53801143
+)
+
+D
+H
+
+208,004
+
+111
+
+7
+
+156
+
+1
+
+500
+
+68
+
+Sulfinylpyridines and their use in the treatment of cancer (
+EP
+, 
+61226605
+)
+
+2-phenylsulphinyl-nitro-pyridines, and their use as fungicides (
+US
+, 
+6351828
+)
+
+A
+C
+
+4,425
+
+1,073
+
+1,769
+
+199
+
+934
+
+500
+
+500
+
+Table 6: 
+Hand-selected qualitative examples from the Held-Out Test at matched 1,024d
+ (each query has one cited X family; exact DOCDB family IDs in parentheses; all dense models use 1,024d). Top two rows illustrate lexical-mismatch cases where PatentSim (
+PS
+) ranks the cited family first on 500k and inside Top-100 globally while BM25 ranks it outside Top-90,000 on 500k (and beyond 500 globally). Bottom row illustrates a residual cross-section chemical Top-500 miss (query abstract uses generic Markush “formula I” in 
+A61K
+; cited family discloses a fungicide in 
+C07D
+), where unadapted Nemotron ranks higher than all three patent-domain models. Abbreviations: 
+PaEC.
+ = PaECTER; 
+PatE.
+ = PatEmbed-large; 
+Unad.
+ = Unadapted Nemotron.
+
+6 
+Discussion
+
+Comparison of training configurations.
+
+Our stepwise comparison across training configurations highlights a practical tradeoff between compute budget and storage footprint (Section 
+5.2
+). When full 4,096-dimensional vectors are affordable, a 40,000-query single-negative run already delivers the vast majority of the Recall@10 improvement within our three-run sequence. Larger in-batch negative pools and the 160k MRL configuration serve a distinct engineering purpose: they account for nearly half of the Recall@10 improvement at 1,024 dimensions within this sequence, enabling compact representations suitable for archive-scale indexing.
+
+The scale gap between small benchmarks and global archives.
+
+Comparing the 500,000-family benchmark and the 74.2-million-family archive shows substantial drops in absolute hit and recall rates, with the drop depending on the evaluation cutoff (Section 
+5.4
+). Reimers and Gurevych 
+[
+32
+]
+ show that dense representations can fall below sparse baselines beyond a corpus-size tipping point. Up to 74.2 million English patent families, we do not observe such a tipping point: the absolute Recall@500 gap over untuned BM25 stays at 27–29 percentage points, and PatentSim continues to outperform PaECTER on the global Logic Mill index across all 20,000 held-out queries. Both BM25 and PatentSim drop by roughly 37–39 percentage points in absolute Recall@500 while the gap between them remains steady, so we observe no dense-versus-sparse reversal across this joint shift in corpus size, filtering, quantization, and approximate search.
+
+Shared data construction versus independent generalization.
+
+PatentSim’s margin narrows but persists when moving from our in-house Google Patents split to the independent DAPFAM benchmark. On our held-out test set, training and testing share the same citation-filtering rules, family-member selection chain, and English text distribution, which may favor PatentSim over external baselines (while PaECTER and PatEmbed-large may have observed some held-out families during their own training, which works in the opposite direction). Conversely, DAPFAM 
+[
+8
+]
+ and PatEmbed-large 
+[
+4
+]
+ originate from the same research group, providing context when comparing relative margins across benchmarks. On the independent cross-system DAPFAM benchmark, PatentSim leads NDCG@100, MRR, and NDCG@10 among matched 1,024d models and outperforms all external baselines at 4,096d on those three ranking metrics with no statistically significant difference from PatEmbed-large on cross-domain out-of-IPC3 Recall@500, whereas PatEmbed-large retains higher overall and in-domain Recall@500. Citation adaptation raises cross-domain OUT Recall@500 substantially over unadapted Nemotron (
+ pp at 1,024d and 
+ pp at 4,096d) rather than hurting cross-domain transfer.
+
+Implications for examination and innovation research.
+
+Ranking cited families earlier and demonstrating sub-second median and p95 single-server index lookup (excluding query encoding) over 74.2 million families suggest that compact adapted embeddings can serve as a practical first-stage candidate generator. Beyond examination workflows, consistent improvements across CPC sections and filing periods motivate testing PatentSim in empirical innovation studies that use patent similarity to track technological relatedness and knowledge spillovers 
+[
+20
+]
+, backed by a CC BY 4.0 data pipeline.
+
+6.1 
+Limitations
+
+Labels and data.
+
+PatentSim encodes only English titles and abstracts; full-text similarity studies show that claims and descriptions carry additional prior-art signal 
+[
+44
+]
+, and chemical structures or drawings are not represented at all (Table 
+6
+, row 3). Examiner citations capture documented prior art rather than an exhaustive ground truth 
+[
+45
+]
+: even for the same patent family, only roughly 20% of USPTO rejection citations coincide with EPO X/Y citations 
+[
+34
+, 
+35
+]
+, and our Google Patents X/Y labels derive predominantly from 
+CN
+, 
+WO
+, and 
+EP
+ search reports (Section 
+3.1
+). Uncited top-ranked results may therefore include additional relevant prior art requiring manual verification. Although every internal positive link obeys family-level temporal ordering, 3.2% of positive test pairs use a representative publication dated on or after query filing; our 92.7% strictly text-prior check preserves rankings, yet full text-level temporal isolation across non-positive candidates is not guaranteed. Because the public BigQuery table receives quarterly updates from IFI CLAIMS, re-querying the live table at a later date will reflect a newer snapshot rather than the exact September 23, 2026 release; exact replication therefore depends on archived benchmark splits rather than live BigQuery queries alone.
+
+In addition, internal splits are sampled randomly at the family level rather than partitioned temporally by filing year (though each query filters candidates to prior publications and the 2021+ cohort is reported separately), and 54.3% of held-out queries carry a Chinese representative publication whose English text relies largely on translated localized fields in Google Patents, so headline held-out scores reflect translated 
+CN
+ filings more heavily than native English drafting. Finally, because the 500k benchmark requires valid CPC codes for queries and background distractors while retaining positive targets unconditionally, the 3.0% of 500k corpus families without CPC codes are almost exclusively cited positives (99.95%, with zero uncoded background distractors), whereas roughly half of all global archive families lack CPC codes. These uncoded targets thus lack natural uncoded distractors in the 500k pool (apart from other queries’ uncoded positives), helping explain why 
+Unknown / Y-only
+ attains the highest 500k Recall@10 across all four dense models (Table 
+9
+). Slicing the 74.2M global archive, where all uncoded families return as distractors, is consistent with this distractor asymmetry: PatentSim’s Hit@20 on 
+Unknown / Y-only
+ drops more steeply (89.8% to 38.2%, falling 7.9 pp below 
+Same Subclass
+ at 46.1%) than on 
+Same Subclass
+ (92.0% to 46.1%), while PatentSim’s lead over global PaECTER persists in both strata (
+ and 
+ pp Hit@20).
+
+Evaluation design.
+
+Compared retrieval systems differ in backbone size, pretraining data, and training recipes, so cross-model comparisons reflect end-to-end systems rather than isolated architectural choices (though fewer than 0.5% of test texts exceed 512 tokens). Our BM25 baseline is untuned (
+StandardAnalyzer
+ without stemming over full title and abstract), and SPECTER3-large and OpenAI 
+text-embedding-3-large
+ are evaluated exclusively on DAPFAM rather than the 500k held-out split or global archive. Within our ablations, PatentSim (160k MRL) changes both query count and Matryoshka supervision relative to GradCache-40k, leaving their individual contributions confounded. In addition, the stepwise percentages in Table 
+3
+ depend on the order in which mechanisms are introduced, and all training runs use a single random seed; our bootstrap intervals measure query-sampling uncertainty rather than training-seed variance, which matters when interpreting 0.3–0.4 pp step differences at 4,096d. Our dense 500k evaluator filters near-duplicate components while BM25 and the 74.2M index apply family-level filtering; non-X/Y citations remain unmasked everywhere, and potential overlap between DAPFAM and upstream backbone pretraining corpora has not been audited. At archive scale, the Logic Mill PaECTER comparison spans two independently hosted indexes with slightly different corpus snapshots (74.15M vs. 74.20M families, 99.57% positive-pair coverage in Logic Mill), other dense baselines such as PatEmbed-large were not indexed at 74.2M scale, and global ANN approximation loss against exact search remains unmeasured.
+
+Operational scope.
+
+Improvements in offline citation recall do not directly prove reductions in examiner search time or gains in legal examination quality without controlled user studies. In addition, our 20.8 ms and 217.1 ms global index lookup timings exclude online query encoding by the 8B model, and building the global archive requires a one-time offline encoding pass of roughly 670 RTX 4090 GPU-hours.
+
+6.2 
+Future Work
+
+Several extensions follow directly from our error analysis and ablation boundaries. First, because most residual Top-500 misses still surface within ranks 501–5,000, over half are recovered by at least one baseline, and cross-section citations are heavily overrepresented among misses (Section 
+5.5
+), two-stage pipelines are a natural next step: combining PatentSim with tuned lexical or learned sparse retrieval via rank fusion 
+[
+46
+]
+, followed by domain-adapted cross-encoder rerankers that read patent claims alongside titles and abstracts. Second, expanding inputs beyond English titles and abstracts to full claims and descriptions 
+[
+44
+]
+, native non-English filings without translation loss, and non-textual modalities (chemical structures and technical drawings) may help recover part of the residual misses that elude all five title-and-abstract models, alongside citations whose technical overlap is weakly reflected in abstracts alone. Third, controlled follow-up experiments (a matched 160k non-MRL control, multi-seed variance checks, and a matched fine-tuning comparison across bidirectional and causal 8B backbones such as Qwen3-Embedding-8B 
+[
+26
+]
+) will further separate architectural and training effects.
+
+At global deployment scale, two additional directions stand out. Measuring exact-versus-ANN recall loss directly over the 74.2-million-family index, accelerating online query encoding (e.g., via quantization or distillation of the query tower), and conducting controlled user studies with patent examiners are needed to test whether offline recall gains translate into shorter search times and stronger legal search quality. Finally, because examiner search reports cite scientific articles alongside patents as non-patent literature (NPL), extending citation-informed adaptation to joint patent-and-publication retrieval would allow one compact representation to bridge technological and scientific archives, following knowledge-navigation systems such as Logic Mill 
+[
+18
+]
+ and joint science-and-patent encoders such as SPECTER3 
+[
+22
+]
+.
+
+7 
+Conclusion
+
+We introduced PatentSim, a general-purpose 8-billion-parameter embedding model adapted with examiner X and Y citations on Google Patents Public Data (CC BY 4.0) for global patent-family prior-art retrieval. Across a leak-audited 500,000-family benchmark (20,000 queries), compact 1,024-dimensional PatentSim vectors reduce the top-
+ review cutoff needed for a 90% hit rate from 
+ for the unadapted backbone, 58 for PaECTER, and 47 for PatEmbed-large to 
+ (and to 
+ at 4,096d). Within our controlled training sequence, larger contrastive negative pools and the 160k MRL configuration provide nearly half of the Recall@10 improvement at 1,024 dimensions, enabling compact representations that preserve nearly all full-dimensional accuracy at a quarter of the vector footprint. On the independent cross-domain DAPFAM benchmark, PatentSim ranks cited families higher than all external baselines on NDCG@100, MRR, and NDCG@10 at both 1,024d and 4,096d, with no statistically significant difference from PatEmbed-large on cross-domain Recall@500, whereas PatEmbed-large recovers more cited families overall within the top 500.
+
+To our knowledge, this is among the first studies to evaluate dense prior-art retrieval quantitatively at global archive scale across 74.2 million English patent families against both exact lexical search and a public global neural index. Across all 20,000 held-out queries in the global archive, compact 1,024d PatentSim reaches a 41.5% top-20 hit rate and 56.6% Recall@500, outperforming both the public PaECTER index (32.2% Hit@20; 45.9% Recall@500; median rank 41 vs. 97) and untuned lexical BM25 (19.9% / 27.6%). Between our 500,000-family benchmark and the 74.2-million-family archive, absolute hit rates drop sharply while PatentSim’s observed Recall@500 lead over PaECTER widens from 3.6 to 10.7 percentage points (subject to separate index builds and archive snapshots), indicating that our 500,000-family benchmark substantially overstates archive-scale hit rates while compact citation-adapted embeddings maintain their relative lead across the English patent archive. Together, the openly released benchmark, code, and adapter weights provide a reproducible foundation for prior-art examination and empirical studies of technological relatedness.
+
+References
+
+[1]
+
+Sam Arts, Bruno Cassiman, and Juan Carlos Gomez.
+
+Text matching to measure patent similarity.
+
+Strategic Management Journal
+, 39(1):62–84, 2018.
+
+doi: 
+10.1002/smj.2699
+.
+
+URL 
+https://doi.org/10.1002/smj.2699
+.
+
+[2]
+
+Stephen Robertson and Hugo Zaragoza.
+
+The probabilistic relevance framework: BM25 and beyond.
+
+Foundations and Trends in Information Retrieval
+, 3(4):333–389, 2009.
+
+doi: 
+10.1561/1500000019
+.
+
+URL
+
+https://www.nowpublishers.com/article/DownloadEBook/INR-019
+.
+
+[3]
+
+Mainak Ghosh, Michael E. Rose, Sebastian Erhardt, Erik Buunk, and Dietmar
+Harhoff.
+
+PaECTER: Patent-level representation learning using
+citation-informed transformers.
+
+PLOS ONE
+, 21(10):e0358188, 2026.
+
+doi: 
+10.1371/journal.pone.0358188
+.
+
+URL
+
+https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0358188
+.
+
+[4]
+
+Iliass Ayaou and Denis Cavallucci.
+
+PatenTEB: A comprehensive benchmark and model family for patent
+text embedding.
+
+arXiv:2510.22264, 2025.
+
+URL 
+https://arxiv.org/abs/2510.22264
+.
+
+Preprint.
+
+[5]
+
+NVIDIA.
+
+Nemotron-3-Embed-8B-BF16.
+
+Hugging Face Model Card, 2026a.
+
+URL 
+https://huggingface.co/nvidia/Nemotron-3-Embed-8B-BF16
+.
+
+[6]
+
+Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean
+Wang, Lu Wang, and Weizhu Chen.
+
+LoRA: Low-rank adaptation of large language models.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2022.
+
+URL 
+https://openreview.net/forum?id=nZeVKeeFYf9
+.
+
+[7]
+
+IFI CLAIMS Patent Services and Google.
+
+Google Patents Public Data
+(
+patents-public-data.patents.publications
+,
+snapshot 2026-09-23).
+
+Google Cloud BigQuery Public Dataset, Creative Commons Attribution
+4.0 International (CC BY 4.0), 2026.
+
+URL
+
+https://console.cloud.google.com/marketplace/product/google_patents_public_datasets/google-patents-public-data
+.
+
+[8]
+
+Iliass Ayaou, Denis Cavallucci, and Hicham Chibane.
+
+DAPFAM: A domain-aware family-level dataset to benchmark cross
+domain patent retrieval.
+
+Array
+, 29:100720, 2026.
+
+doi: 
+10.1016/j.array.2026.100720
+.
+
+URL 
+https://doi.org/10.1016/j.array.2026.100720
+.
+
+[9]
+
+Bryan Kelly, Dimitris Papanikolaou, Amit Seru, and Matt Taddy.
+
+Measuring technological innovation over the long run.
+
+American Economic Review: Insights
+, 3(3):303–320, 2021.
+
+doi: 
+10.1257/aeri.20190499
+.
+
+URL 
+https://www.aeaweb.org/articles?id=10.1257/aeri.20190499
+.
+
+[10]
+
+Erik Graf and Leif Azzopardi.
+
+A methodology for building a patent test collection for prior art
+search.
+
+In 
+Proceedings of the 2nd International Workshop on Evaluating
+Information Access (EVIA 2008)
+, pages 60–71, 2008.
+
+URL
+
+https://research.nii.ac.jp/ntcir/workshop/OnlineProceedings7/pdf/EVIA2008/11-EVIA2008-GrafE.pdf
+.
+
+[11]
+
+Florina Piroi, Mihai Lupu, Allan Hanbury, and Veronika Zenz.
+
+CLEF-IP 2011: Retrieval in the intellectual property domain.
+
+In 
+CLEF 2011 Labs and Workshop Notebook Papers
+, volume 1177 of
+
+CEUR Workshop Proceedings
+, 2011.
+
+URL
+
+https://ceur-ws.org/Vol-1177/CLEF2011wn-CLEF-IP-PiroiEt2011.pdf
+.
+
+[12]
+
+Rob Srebrovic and Jay Yonamine.
+
+Leveraging the BERT algorithm for patents with TensorFlow and
+BigQuery.
+
+White paper, Google LLC, 2020.
+
+URL
+
+https://services.google.com/fh/files/blogs/bert_for_patents_white_paper.pdf
+.
+
+[13]
+
+Nils Reimers and Iryna Gurevych.
+
+Sentence-BERT: Sentence embeddings using siamese BERT-networks.
+
+In 
+Proceedings of EMNLP-IJCNLP
+, pages 3982–3992, 2019.
+
+doi: 
+10.18653/v1/D19-1410
+.
+
+URL 
+https://aclanthology.org/D19-1410/
+.
+
+[14]
+
+Daniel S. Hain, Roman Jurowetzki, Tobias Buchmann, and Patrick Wolf.
+
+A text-embedding-based approach to measuring patent-to-patent
+technological similarity.
+
+Technological Forecasting and Social Change
+, 177:121559, 2022.
+
+doi: 
+10.1016/j.techfore.2022.121559
+.
+
+URL
+
+https://www.sciencedirect.com/science/article/pii/S0040162522000919
+.
+
+[15]
+
+Hamid Bekamiri, Daniel S. Hain, and Roman Jurowetzki.
+
+PatentSBERTa: A deep NLP based hybrid model for patent distance
+and classification using augmented SBERT.
+
+Technological Forecasting and Social Change
+, 206:123536, 2024.
+
+doi: 
+10.1016/j.techfore.2024.123536
+.
+
+URL 
+https://doi.org/10.1016/j.techfore.2024.123536
+.
+
+[16]
+
+Konrad Vowinckel and Volker D. Hähnke.
+
+SEARCHFORMER: Semantic patent embeddings by siamese transformers
+for prior art search.
+
+World Patent Information
+, 73:102192, 2023.
+
+doi: 
+10.1016/j.wpi.2023.102192
+.
+
+URL 
+https://doi.org/10.1016/j.wpi.2023.102192
+.
+
+[17]
+
+Arman Cohan, Sergey Feldman, Iz Beltagy, Doug Downey, and Daniel S. Weld.
+
+SPECTER: Document-level representation learning using
+citation-informed transformers.
+
+In 
+Proceedings of the 58th Annual Meeting of the Association
+for Computational Linguistics (ACL)
+, pages 2270–2282, 2020.
+
+doi: 
+10.18653/v1/2020.acl-main.207
+.
+
+URL 
+https://aclanthology.org/2020.acl-main.207/
+.
+
+[18]
+
+Sebastian Erhardt, Mainak Ghosh, Erik Buunk, Michael E. Rose, and Dietmar
+Harhoff.
+
+Logic Mill: A knowledge navigation system.
+
+In 
+Proceedings of the 5th Workshop on Patent Text Mining and
+Semantic Technologies (PatentSemTech 2024)
+, volume 3775 of 
+CEUR
+Workshop Proceedings
+, pages 25–35, 2024.
+
+doi: 
+10.48550/arXiv.2301.00200
+.
+
+URL 
+https://ceur-ws.org/Vol-3775/paper7.pdf
+.
+
+[19]
+
+Younes Djemmal, You Zuo, Kim Gerdes, and Kirian Guiller.
+
+Citation-driven multi-view training for patent embeddings: QaECTER
+and Sophia-Bench.
+
+arXiv:2604.22897, 2026.
+
+URL 
+https://arxiv.org/abs/2604.22897
+.
+
+Preprint.
+
+[20]
+
+Ina Ganguli, Jeffrey Lin, Vitaly Meursault, and Nicholas F. Reynolds.
+
+Patent text and long-run innovation dynamics: The critical role of
+model selection.
+
+Technical Report 32934, National Bureau of Economic Research, 2024.
+
+URL 
+https://www.nber.org/papers/w32934
+.
+
+[21]
+
+Wentao Wu, Xu Wang, Linqing Chen, Fenhong Zhu, Hanmeng Zhong, and Yuanxiang
+Huangfu.
+
+X-Embedding: Two-stage training for multilingual patent prior-art
+retrieval.
+
+arXiv:2610.29521, 2026.
+
+URL 
+https://arxiv.org/abs/2610.29521
+.
+
+Preprint.
+
+[22]
+
+Amanpreet Singh, Shriya Atmakuri, Dany Haddad, Varsha Kishore, Aryeh Tiktinsky,
+Doug Downey, and Sergey Feldman.
+
+SPECTER3: Embeddings for scientific search and patent retrieval.
+
+Technical report, Allen Institute for AI, December 2026.
+
+URL 
+https://allenai.org/papers/specter3
+.
+
+[23]
+
+Xueguang Ma, Liang Wang, Nan Yang, Furu Wei, and Jimmy Lin.
+
+Fine-tuning LLaMA for multi-stage text retrieval.
+
+In 
+Proceedings of the 47th International ACM SIGIR Conference
+on Research and Development in Information Retrieval (SIGIR)
+, pages
+2421–2425, 2024.
+
+doi: 
+10.1145/3626772.3657951
+.
+
+URL 
+https://doi.org/10.1145/3626772.3657951
+.
+
+[24]
+
+Liang Wang, Nan Yang, Xiaolong Huang, Linjun Yang, Rangan Majumder, and Furu
+Wei.
+
+Improving text embeddings with large language models.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association
+for Computational Linguistics (ACL)
+, pages 11897–11916, 2024.
+
+doi: 
+10.18653/v1/2024.acl-long.642
+.
+
+URL 
+https://aclanthology.org/2024.acl-long.642/
+.
+
+[25]
+
+Chankyu Lee, Rajarshi Roy, Mengyao Xu, Jonathan Raiman, Mohammad Shoeybi, Bryan
+Catanzaro, and Wei Ping.
+
+NV-Embed: Improved techniques for training LLMs as generalist
+embedding models.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2025.
+
+URL 
+https://openreview.net/forum?id=lgsyLSsDRe
+.
+
+[26]
+
+Yanzhao Zhang, Mingxin Li, Dingkun Long, Xin Zhang, Huan Lin, Baosong Yang,
+Pengjun Xie, An Yang, Dayiheng Liu, Junyang Lin, Fei Huang, and Jingren Zhou.
+
+Qwen3 Embedding: Advancing text embedding and reranking through
+foundation models.
+
+arXiv:2506.05176, 2025.
+
+URL 
+https://arxiv.org/abs/2506.05176
+.
+
+Preprint.
+
+[27]
+
+Wayne Xin Zhao, Jing Liu, Ruiyang Ren, and Ji-Rong Wen.
+
+Dense text retrieval based on pretrained language models: A survey.
+
+ACM Transactions on Information Systems
+, 42(4):89:1–89:60, 2024.
+
+doi: 
+10.1145/3637870
+.
+
+URL 
+https://doi.org/10.1145/3637870
+.
+
+[28]
+
+Yingqi Qu, Yuchen Ding, Jing Liu, Kai Liu, Ruiyang Ren, Wayne Xin Zhao, Daxiang
+Dong, Hua Wu, and Haifeng Wang.
+
+RocketQA: An optimized training approach to dense passage retrieval
+for open-domain question answering.
+
+In 
+Proceedings of NAACL-HLT
+, pages 5835–5847, 2021.
+
+doi: 
+10.18653/v1/2021.naacl-main.466
+.
+
+URL 
+https://aclanthology.org/2021.naacl-main.466/
+.
+
+[29]
+
+Luyu Gao, Yunyi Zhang, Jiawei Han, and Jamie Callan.
+
+Scaling deep contrastive learning batch size under memory limited
+setup.
+
+In 
+Proceedings of the 6th Workshop on Representation Learning
+for NLP (RepL4NLP-2021)
+, pages 316–321, 2021.
+
+doi: 
+10.18653/v1/2021.repl4nlp-1.31
+.
+
+URL 
+https://aclanthology.org/2021.repl4nlp-1.31/
+.
+
+[30]
+
+Aditya Kusupati, Gantavya Bhatt, Aniket Rege, Matthew Wallingford, Aditya
+Sinha, Vivek Ramanujan, William Howard-Snyder, Kaifeng Chen, Sham Kakade,
+Prateek Jain, and Ali Farhadi.
+
+Matryoshka representation learning.
+
+In 
+Advances in Neural Information Processing Systems
+(NeurIPS)
+, volume 35, pages 30233–30249, 2022.
+
+URL 
+https://arxiv.org/abs/2205.13147
+.
+
+[31]
+
+Yu A. Malkov and D. A. Yashunin.
+
+Efficient and robust approximate nearest neighbor search using
+hierarchical navigable small world graphs.
+
+IEEE Transactions on Pattern Analysis and Machine
+Intelligence
+, 42(4):824–836, 2020.
+
+doi: 
+10.1109/TPAMI.2018.2889473
+.
+
+URL 
+https://doi.org/10.1109/TPAMI.2018.2889473
+.
+
+[32]
+
+Nils Reimers and Iryna Gurevych.
+
+The curse of dense low-dimensional information retrieval for large
+index sizes.
+
+In 
+Proceedings of the 59th Annual Meeting of the Association
+for Computational Linguistics and the 11th International Joint Conference on
+Natural Language Processing (ACL-IJCNLP)
+, pages 605–611, 2021.
+
+doi: 
+10.18653/v1/2021.acl-short.77
+.
+
+URL 
+https://aclanthology.org/2021.acl-short.77/
+.
+
+[33]
+
+Catalina Martínez.
+
+Patent families: when do different definitions really matter?
+
+Scientometrics
+, 86(1):39–63, 2011.
+
+doi: 
+10.1007/s11192-010-0251-3
+.
+
+URL 
+https://doi.org/10.1007/s11192-010-0251-3
+.
+
+[34]
+
+Tetsuo Wada.
+
+The choice of examiner patent citations for refusals: evidence from
+the trilateral offices.
+
+Scientometrics
+, 117(2):825–843, 2018.
+
+doi: 
+10.1007/s11192-018-2885-5
+.
+
+URL 
+https://doi.org/10.1007/s11192-018-2885-5
+.
+
+[35]
+
+Tetsuo Wada.
+
+When do the USPTO examiners cite as the EPO examiners? An
+analysis of examination spillovers through rejection citations at the
+international family-to-family level.
+
+Scientometrics
+, 125:1591–1615, 2020.
+
+doi: 
+10.1007/s11192-020-03674-4
+.
+
+URL 
+https://doi.org/10.1007/s11192-020-03674-4
+.
+
+[36]
+
+Jianlyu Chen, Shitao Xiao, Peitian Zhang, Kun Luo, Defu Lian, and Zheng Liu.
+
+M3-Embedding: Multi-linguality, multi-functionality,
+multi-granularity text embeddings through self-knowledge distillation.
+
+In 
+Findings of the Association for Computational Linguistics:
+ACL 2024
+, pages 2318–2335, 2024.
+
+doi: 
+10.18653/v1/2024.findings-acl.137
+.
+
+URL 
+https://aclanthology.org/2024.findings-acl.137/
+.
+
+[37]
+
+Zehan Li, Xin Zhang, Yanzhao Zhang, Dingkun Long, Pengjun Xie, and Meishan
+Zhang.
+
+Towards general text embeddings with multi-stage contrastive
+learning.
+
+arXiv:2308.03281, 2023.
+
+URL 
+https://arxiv.org/abs/2308.03281
+.
+
+Preprint.
+
+[38]
+
+Amanpreet Singh, Mike D’Arcy, Arman Cohan, Doug Downey, and Sergey Feldman.
+
+SciRepEval: A multi-format benchmark for scientific document
+representations.
+
+In 
+Proceedings of the 2023 Conference on Empirical Methods in
+Natural Language Processing (EMNLP)
+, pages 5548–5566, 2023.
+
+doi: 
+10.18653/v1/2023.emnlp-main.338
+.
+
+URL 
+https://aclanthology.org/2023.emnlp-main.338/
+.
+
+[39]
+
+NVIDIA.
+
+Nemotron-3-Embed-1B-BF16.
+
+Hugging Face Model Card, 2026b.
+
+URL 
+https://huggingface.co/nvidia/Nemotron-3-Embed-1B-BF16
+.
+
+[40]
+
+Aaron van den Oord, Yazhe Li, and Oriol Vinyals.
+
+Representation learning with contrastive predictive coding.
+
+arXiv:1807.03748, 2018.
+
+URL 
+https://arxiv.org/abs/1807.03748
+.
+
+Preprint.
+
+[41]
+
+OpenAI.
+
+New embedding models and API updates.
+
+OpenAI Blog, January 2024.
+
+URL
+
+https://openai.com/index/new-embedding-models-and-api-updates/
+.
+
+Introduces 
+text-embedding-3-small
+ and
+
+text-embedding-3-large
+; API evaluated December 21, 2026.
+
+[42]
+
+Walid Magdy and Gareth J. F. Jones.
+
+PRES: A score metric for evaluating recall-oriented information
+retrieval applications.
+
+In 
+Proceedings of the 33rd International ACM SIGIR Conference
+on Research and Development in Information Retrieval (SIGIR)
+, pages
+611–618, 2010.
+
+doi: 
+10.1145/1835449.1835551
+.
+
+URL 
+https://doi.org/10.1145/1835449.1835551
+.
+
+[43]
+
+Orion Weller, Michael Boratko, Iftekhar Naim, and Jinhyuk Lee.
+
+On the theoretical limitations of embedding-based retrieval.
+
+In 
+International Conference on Learning Representations
+(ICLR)
+, 2026.
+
+URL 
+https://arxiv.org/abs/2508.21038
+.
+
+[44]
+
+Lea Helmers, Franziska Horn, Franziska Biegler, Tim Oppermann, and Klaus-Robert
+Müller.
+
+Automating the search for a patent’s prior art with a full text
+similarity search.
+
+PLOS ONE
+, 14(3):e0212103, 2019.
+
+doi: 
+10.1371/journal.pone.0212103
+.
+
+URL 
+https://doi.org/10.1371/journal.pone.0212103
+.
+
+[45]
+
+Chris Buckley and Ellen M. Voorhees.
+
+Retrieval evaluation with incomplete information.
+
+In 
+Proceedings of the 27th Annual International ACM SIGIR
+Conference on Research and Development in Information Retrieval (SIGIR)
+,
+pages 25–32, 2004.
+
+doi: 
+10.1145/1008992.1009000
+.
+
+URL 
+https://doi.org/10.1145/1008992.1009000
+.
+
+[46]
+
+Gordon V. Cormack, Charles L. A. Clarke, and Stefan Büttcher.
+
+Reciprocal rank fusion outperforms Condorcet and individual rank
+learning methods.
+
+In 
+Proceedings of the 32nd I

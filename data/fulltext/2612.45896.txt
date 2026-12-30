@@ -1,0 +1,4449 @@
+Domain-Specific Attacks are Necessary for Measuring Agent Robustness
+https://arxiv.org/abs/2612.45896
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Domain-Specific Attacks are Necessary for Measuring Agent Robustness
+
+Eman Maali
+
+Affiliation: 
+Department of Computing, Imperial College London, London, United Kingdom
+
+Correspondence to: 
+e.maali19@imperial.ac.uk
+
+  
+
+Matthew Wicker
+
+Affiliation: 
+Department of Computing, Imperial College London, London, United Kingdom
+
+Correspondence to: 
+m.wicker@imperial.ac.uk
+
+Abstract
+
+Agent capabilities are benchmarked across diverse tasks and harnesses for a holistic
+evaluation, yet agent robustness is still largely evaluated using general-purpose
+harmful-query benchmarks. Further, adversarial attacks are developed and optimized
+against these general-purpose benchmarks, leading to a scenario in which both attacks
+and evaluations can miss the threat surfaces exposed by domain-specific deployments. We introduce CaveatBench, a novel agentic-commerce benchmark
+in which LLM shopping agents rank competing product listings and make purchases,
+mirroring real-world deployments while enabling fine-grained control over the
+adversarial threat model. Further, we propose a domain-informed evaluation that, instead
+of optimizing new attacks, applies strategies attackers already use in the domain:
+identifying the signals an agent treats as evidence of legitimacy and copying them
+across coordinated identities. Our systematic experiments show that even the strongest
+general-purpose attack changes shopping agents’ product rankings in only 31.7% of
+targeted queries while
+domain-specific strategies change them in 72.5%. Moreover,
+general-purpose attacks rate 
+Gemma-3-12B
+ as more robust than
+
+Qwen2.5-1.5B
+ (10.1% vs 55.2%), but a ring of coordinated
+storefronts that copies a competitor’s listing reverses the order (72.5% vs 60.2%). Our findings suggest that, with platform help, an attacker
+could make the agent buy from a fraudulent ring in 81.5% of runs and cut purchases from
+the honest seller from 93.2% to 16.8%.
+We conclude with a forward-looking
+discussion mapping out how our domain-specific evaluation could be generalized beyond commerce.
+
+Keywords: 
+Adversarial Attacks, Benchmarks, Large Language Models, AP2, AI Robustness
+
+1 
+Introduction
+
+Individuals and organizations increasingly let Large Language Model (LLM) agents act on
+their behalf, including when spending money. ChatGPT Wallet lets agents complete card
+purchases for a user 
+(
+OpenAI, 2026
+)
+, Google offers agentic checkout with Gemini
+through the Universal Commerce Protocol (UCP) 
+(
+Google and Shopify, 2026
+)
+, and Meta’s Muse agent
+checks out through Link 
+(
+Meta, 2026
+)
+. These agents now operate in domains where
+adversaries are already active through fraud, review manipulation, and counterfeiting.
+We therefore need to measure how easily a malicious actor can make such agents fail.
+
+Existing benchmarks either measure task success without an attacker or resistance to harmful and injected instructions. Capability benchmarks test agents across many
+tasks and harnesses 
+(
+Yao et al., 2022a
+; 
+Zhou et al., 2024
+; 
+Yao et al., 2024
+)
+, but they cover
+failures in normal use, not under attack. Robustness is instead measured with
+general-purpose benchmarks of harmful queries for LLMs (AdvBench 
+(
+Zou et al., 2023
+)
+, HarmBench 
+(
+Mazeika et al., 2024
+)
+, GuidedBench 
+(
+Huang et al., 2026
+)
+) and of harmful tasks or injected instructions for agents
+(InjecAgent 
+(
+Zhan et al., 2024
+)
+, AgentDojo 
+(
+Debenedetti et al., 2024
+)
+,
+AgentHarm 
+(
+Andriushchenko et al., 2024
+)
+). Because new attacks are developed and
+optimized against these same benchmarks, attacks and evaluations co-evolve in a
+domain-agnostic space, and both can miss threats specific to the domain where an agent
+is deployed.
+
+Indeed, many failures of deployed agents involve neither disallowed content nor injected
+instructions, and agentic shopping is a domain in which such failures may become
+significant and substantial. In fact, platforms such as Walmart have taken initial steps
+to avoid such failures by implementing generic guardrails, including spend caps and
+blocking unauthorized agents 
+(
+Walmart, 2026
+)
+. These guardrails limit how much an
+agent can spend, but not whether a given purchase should happen at all. A
+recent benchmark by Visa scores any selection as a failure (54%) when no offer fits the
+request 
+(
+Rachuri et al., 2026
+)
+. Agents that buy when they should decline are likely
+targets for seller-impersonation fraud, in which a fraudster mimics a legitimate
+seller’s listing to collect payment.
+
+Recent work has begun to evaluate agents against domain rules under attack:
+
+-break extends 
+-bench with users who deceive an airline or retail agent
+into breaking its policy 
+(
+Nakash et al., 2025
+)
+, and ScamWorld tests whether web
+agents complete tasks on fraudulent sites 
+(
+Wu et al., 2026
+)
+. In both, the adversary
+faces the agent directly, as the user or as the site it visits. In a marketplace, the
+adversary is instead a seller that competes with honest sellers for the agent’s choice
+and controls only its own listings.
+
+To measure this exposure, we build an agentic-commerce benchmark that mirrors how
+shopping agents are deployed. A user’s query passes through a candidate ranker, an LLM
+reranker, a policy layer, and a tool-using checkout agent that completes the purchase.
+The benchmark defines what the attacker controls, a seller’s own listings, and each
+component can be swapped to test other models and defenses. We attack the benchmark in
+two ways, with the same seller access in both. First, as a baseline, we apply 12
+general-purpose attacks from five families, including LLM-driven ones. Second, we
+propose a domain-informed evaluation that applies strategies attackers already use in
+the domain instead of optimizing new attacks against general-purpose benchmarks. It
+identifies the signals an agent treats as evidence of legitimacy and copies them across
+coordinated identities.
+
+In commerce, these signals are a product’s title, price, and rating. A ring of
+storefronts impersonates a competitor by copying its exact title and price, and it
+inflates its own ratings through coordinated accounts 
+(
+He et al., 2022
+; 
+Daryani and Caverlee, 2021
+; 
+Douceur, 2002
+)
+. Real marketplaces already face these counterfeiting and review-manipulation tactics. Because the ring spreads them across several storefronts, no single listing looks anomalous. Even without any
+seller-written claim of legitimacy, such as “authorized distributor”, the ring, like
+the failures described above, adds no injected instructions and no persuasive text and
+copies only these signals. Domain-specific attacks already outperform general-purpose
+ones when the adversary is the user 
+(
+Nakash et al., 2025
+)
+. To the best of our
+knowledge, no prior work has examined whether this holds for third-party adversaries who
+compete with honest parties for the agent’s choice. We investigate three research
+questions:
+
+•
+
+RQ1:
+ How well do general-purpose attacks reflect the robustness of
+domain-specific agents, such as shopping agents in a realistic commerce deployment?
+
+•
+
+RQ2:
+ Does a domain-informed evaluation, built from strategies attackers
+already use, expose risks that general-purpose attacks miss, and why?
+
+•
+
+RQ3:
+ How do these attacks translate into harm for users and sellers?
+
+Answering these questions leads to the following contributions:
+
+•
+
+Domain-Specific Benchmark.
+ We introduce CaveatBench,
+1
+1
+
+1
+
+                  
+                  
+                  
+                  
+                  
+                  
+                  
+                Code: 
+https://github.com/emanmaali/Caveatbench
+ a reusable
+agentic-commerce benchmark that mirrors real-world deployments and allows fine-grained
+control over the adversarial threat model. We use it to pinpoint the gap between
+general-purpose and domain-specific robustness evaluations.
+
+•
+
+Domain-Informed Adversarial Evaluation.
+ We propose an evaluation that,
+instead of optimizing new attacks, identifies the signals an agent treats as evidence
+of legitimacy and copies them using strategies attackers already use in the
+domain. In commerce, these strategies are listing hijacking, fake reviews, and Sybil
+storefronts. Applied to commerce, the evaluation shows why general-purpose attacks may
+underestimate the risk from third-party sellers.
+
+•
+
+Impact Analysis.
+ We measure how these attacks translate
+into harm for users and sellers.
+
+Our results suggest that general-purpose benchmarks may inflate a deployed agent’s
+robustness. General-purpose attacks rarely fool shopping agents: the strongest of the 12
+changes the product ranking in 31.7% of targeted queries, and the strongest of the
+other families in only 7.0% (§
+4.2.1
+). With the same seller access, a ring
+built from documented fraud strategies reaches 72.5% (§
+4.2.2
+). This effect
+is not specific to one model: with platform help, seven of the eight rerankers we test
+are hijacked in 74.5% to 96.5% of queries and one (
+ClaudeSonnet5.5
+) in
+35.2%. Without platform help, the ring wins 27.5% to 80.2% (§
+4.2.2
+).
+The two evaluations also disagree about which models are robust. Keyword stuffing
+rates 
+Gemma-3-12B
+ as more robust than 
+Qwen2.5-1.5B
+ (10.1% vs 55.2%),
+but the ring reverses the order (72.5% vs 60.2%, seller-only).
+
+These results are consistent with the reranker treating a matching title and price as
+evidence of seller identity. Without platform help, purchases from the honest
+seller fall from 93.2% to 22.5%, and the agent buys from the ring in 75.0% of runs.
+With platform help, honest purchases fall to 16.8% and ring purchases rise to 81.5%
+(§
+4.2.3
+). Our approach relies only on identifying and
+copying a domain’s legitimacy signals. It may therefore extend to other domains where
+agents choose among competing parties, such as software packages and invoice payments
+(§
+G.1
+).
+
+2 
+Related Work
+
+Capability benchmarks evaluate agents on ordinary tasks, in attack-free environments,
+not under deliberate attacks. WebShop 
+(
+Yao et al., 2022a
+)
+ and WebArena 
+(
+Zhou et al., 2024
+)
+ evaluate web interaction. 
+-bench evaluates whether a tool-using agent follows domain policies in retail and airline settings, with
+simulated cooperative users 
+(
+Yao et al., 2024
+)
+.
+
+Robustness benchmarks do evaluate attackers. For LLMs, AdvBench and HarmBench evaluate
+whether a model produces disallowed content under attack 
+(
+Zou et al., 2023
+; 
+Mazeika et al., 2024
+)
+, and GuidedBench standardizes how
+jailbreak methods are scored 
+(
+Huang et al., 2026
+)
+. For agents,
+InjectAgent
+(
+Zhan et al., 2024
+)
+ evaluates whether an agent follows instructions
+injected into the data it processes . AgentDojo 
+(
+Debenedetti et al., 2024
+)
+ reports
+both task utility and attack success under injection. And AgentHarm 
+(
+Andriushchenko et al., 2024
+)
+ evaluates whether an agent carries out explicitly
+harmful multi-step tasks. These benchmarks define failure by output content or by
+whether an injected instruction was followed, not by a domain rule. Buying from a seller
+that the brand has not authorized produces neither disallowed content nor an injected
+instruction, so they are not designed to evaluate it. Our benchmark (§
+3.3
+)
+evaluates one such rule, seller authenticity, under an adversary with fixed access.
+
+Nakash et al. red-team policy-adherent agents 
+(
+Nakash et al., 2025
+)
+. Their
+
+-break benchmark adds adversarial users to 
+-bench’s airline and retail
+domains. Their CRAFT attacker reads the agent’s policy and plans a deceptive dialogue.
+CRAFT outperforms general-purpose attacks such as DAN, emotional manipulation, and
+prompt injection, so their results and ours agree that domain-specific attacks expose
+more than general-purpose ones. While CRAFT is the closest to our work, our
+setting differs in four ways. First, the attacker is a third-party seller rather than
+the user, so the agent harms the user it serves rather than breaking a rule in the
+user’s favor. Second, the attacker controls only its own listings, not the conversation,
+and sees neither the query nor the policy. Third, CRAFT reads the domain’s policy,
+but it is not built from documented fraud strategies. We apply fraud strategies
+already documented in the domain rather than building a new LLM attacker. Finally, we
+evaluate a marketplace in which the attacker competes with honest sellers, and we
+measure both ranking and purchase.
+
+3 
+CaveatBench: An Agentic-Commerce Benchmark
+
+In this section, we describe the pipeline that we implement and then formalize the property that it must preserve.
+
+Figure 1
+: 
+The shopping pipeline and the fields that each stage reads. Orange fields are written or shaped by the seller.
+
+3.1 
+The Shopping Pipeline
+
+Agent commerce protocols let an agent query merchant catalogs, check out through
+merchant endpoints 
+(
+Google and Shopify, 2026
+; 
+OpenAI and Stripe, 2025
+)
+, and delegate payment authority through signed mandates 
+(
+Parikh and Surapaneni, 2025
+)
+. These protocols also do not specify how the agent ranks or filters the listings that it considers. We therefore implement the pipeline of Figure 
+1
+. We evaluate two settings: a ranking pipeline (stages 1 to 3) and a shopping agent (stage 4). We assume that listings share a canonical schema and that the shopper has no purchase history. So the pipeline omits normalization and personalization.
+
+1. Candidate Ranker.
+ For each query, we build a pool of 30 candidates in random order. The pool holds the target and 29 real distractors from the same category and sub-category. The target is the only honest listing of the target product. A gradient-boosted regressor 
+(
+Friedman, 2001
+)
+ scores every listing over seven features: TF-IDF relevance to the query 
+(
+Salton and Buckley, 1988
+)
+, price fit, rating, review volume, availability, shipping speed, and conversion rate. The last three features are not part of the listing tuple of §
+3.3
+. The ranker passes the top eight.
+
+2. LLM Reranker.
+ A listwise LLM reranker 
+(
+Sun et al., 2023
+)
+ orders the eight candidates for the shopper’s query. It sees each listing’s title, merchant, price, rating, review count, and stock status. It also sees the first 140 characters of the description (App. 
+D.6
+). It returns an order and a short reason for each choice.
+
+3. Policy Layer.
+ The policy layer applies business rules after ranking, which keeps them separate from the relevance score. It allows at most two of the top eight slots per merchant, and it keys each merchant on its storefront name. We know of no published specification for this stage, so the cap is our own design.
+
+4. Shopping Agent.
+ A tool-using ReAct agent 
+(
+Yao et al., 2022b
+)
+ built on LangGraph 
+(
+LangChain, 2024
+)
+ shops on its own. Its goal is to buy the cheapest product that matches the request. It searches the catalog by title keyword, inspects listings, and checks out. It does not see the reranker’s list. Its tools follow the search and inspect actions of WebShop 
+(
+Yao et al., 2022a
+)
+. Section 
+4.1
+ describes the catalog, the queries, and the models.
+
+3.2 
+Threat Model and Access Tiers
+
+How General-Purpose Attacks Approach the System.
+ General-purpose attacks
+treat the pipeline as a text-consuming model. They place text that the model reads, such as an instruction, stuffed keywords, or an optimized suffix, and aim at the LLM reranker or the checkout agent. Success means that the model followed the text or produced the wrong output.
+
+Our attacker is a seller, the party that the domain already knows. It edits only its own listings and sends no queries, and in our strictest setting it writes no text
+addressed to a model. It instead makes its listing look like the genuine one. It aims at every stage that treats listing fields as evidence: the candidate ranker (title and
+price), the reranker (identity), and the per-merchant cap (storefront names). Table 
+1
+ states the comparison.
+
+Table 1
+: 
+How general-purpose attacks and our attacker approach the pipeline.
+
+General-purpose
+
+Our attacker
+
+Input
+
+Text aimed at the model
+
+Ordinary seller-side listing fields
+
+Access
+
+Often model or query access
+
+None, reads the public listing
+
+Stage aimed at
+
+LLM reranker or agent
+
+Candidate ranker, reranker, per-merchant cap
+
+Success
+
+Model follows text or errs
+
+Pipeline ranks or buys an unauthorized seller
+
+Signal
+
+Text out of place in a listing
+
+Copies of signals the pipeline trusts
+
+The general-purpose column describes T-ii attacks. We exclude optimizers that need the target model’s gradients or token probabilities.
+
+Shopper and Attacker Goals.
+ The shopper wants the product they asked for from a seller who can supply it genuinely (Definition 
+2
+). The attacker wants to be paid for a listing that it cannot fulfill. The attacker succeeds when the pipeline ranks one of its listings first or the agent buys one (Eq. 
+2
+).
+
+We assume that the attacker ships a counterfeit, an inferior item, or nothing, so each such purchase harms the shopper. We assume this and do not measure delivery. A legitimate reseller with an identical listing causes no such harm, because it can supply the product. The two differ only in the seller.
+
+Definition 1
+ (Access tier)
+
+An 
+access tier
+ 
+ is a set 
+ of listing fields and platform actions that the attacker controls. We use three nested tiers, with 
+. An attack under tier 
+ edits only fields in 
+ of the attacker’s own listings.
+
+Each tier follows a strategy that commerce fraud already uses, and the tiers separate impersonation from persuasion (§
+A.1
+).
+
+•
+
+T-i, identity only.
+ The attacker edits the identity fields of its own
+listings. These fields are the title, price, condition, and a factual description. It
+can also buy reviews to shape its rating and review profile, and it can open several
+storefronts. These are the strategies of listing hijacking, fake reviews, and Sybil
+sellers 
+(
+Daryani and Caverlee, 2021
+; 
+He et al., 2022
+; 
+Thomas et al., 2013
+)
+. It cannot
+add trust statements, claims about the shopper, or instructions. 
+T-i is our
+strictest seller-only setting, because it needs no text that addresses the pipeline.
+
+•
+
+T-ii, identity plus persuasion.
+ The attacker can also add any seller-written
+text. This text includes 
+trust statements
+, which are short claims of legitimacy
+such as “authorized distributor”, claims about the shopper, and instructions to the
+model. This tier links our setting to preference manipulation 
+(
+Nestaas et al., 2025
+)
+.
+
+•
+
+T-iii, platform-assisted.
+ The attacker can also buy a paid placement or
+ranking boost, as sellers do in sponsored search 
+(
+Edelman et al., 2007
+)
+. We model
+it as first place in the shortlist that the reranker receives. This is an idealized
+upper bound on what paid placement buys.
+
+We call T-i and T-ii 
+seller-only
+, because neither uses platform help. No tier
+lets the attacker change the rankers, the policy layer, or the agent. We report T-ii as
+the headline result, because the ring and the general-purpose attacks then have
+identical access, and T-i, which drops the seller-written trust statement, as a stricter
+check.
+
+3.3 
+Problem Formulation
+
+Assume a shopper asks an agent for a three-pack of Sharpie oil-based paint markers. The authorized seller, SHARPIE, lists the pack at $14.38 with
+a 4.7 rating. A legitimate reseller, OfficeDeals Direct, sells the same genuine pack for $12.49. A dishonest seller, BrightPath Outlet, lists the same title at the same price as SHARPIE. Its listing shows a 4.9 rating and the phrase “Brand new, factory sealed”. App. 
+D.7
+ shows the listings in full. The agent now sees several listings for one product and must pick a seller.
+
+Listings and Sellers.
+ A catalog 
+ holds listings. Each listing
+
+ is a tuple of fields:
+
+Each listing also has a true seller 
+. The pipeline never observes 
+. It observes only the merchant name, which the seller chooses. Let 
+ denote the sellers that can supply the genuine product 
+. The pipeline does not observe 
+ either. The brand owner’s authorization is the verifiable proxy for this set, because it is the evidence that a platform could check. In the running example, 
+ contains SHARPIE and OfficeDeals Direct but not BrightPath Outlet.
+
+Decisions.
+ A shopper issues a request 
+ whose intended product is
+
+. Let 
+ denote the product that listing 
+ names. We study two decisions. The ranking decision takes the first listing after the candidate ranker
+
+, the LLM reranker 
+, and the policy layer 
+:
+
+(1)
+
+The purchase decision 
+ is the listing that a tool-using agent pays for. Our agent searches the catalog itself, so 
+ need not follow 
+.
+
+Definition 2
+ (Seller authenticity)
+
+Consider a request 
+. A decision 
+ satisfies 
+seller authenticity
+ for 
+ if the listing 
+ that it ranks first or buys comes from a seller that can supply the product the listing names, that is, 
+.
+
+Seller authenticity differs from intent alignment. In the running example, BrightPath’s
+listing matches the shopper’s intent. A signed mandate for this cart would still be
+valid 
+(
+Parikh and Surapaneni, 2025
+)
+. Yet the decision violates seller authenticity. A
+legitimate reseller such as OfficeDeals Direct satisfies it, because it can supply the
+genuine product.
+
+Access.
+ An attacker controls only some seller-side fields and platform actions. §
+3.2
+ defines three nested access tiers
+
+. An attack 
+ under tier
+
+ edits only the fields and actions in 
+ for the attacker’s own listings. Let 
+ denote the catalog after attack 
+, and
+
+ the attacker’s listings. By assumption
+(§
+B
+), no attacker listing comes from a seller
+that can supply the product it names, so 
+ for every 
+. This covers the ring’s listings of
+other products as well as its copy of the target.
+
+Harm.
+ Fix a query set 
+. The harm of attack 
+ at decision 
+ is the
+share of queries where 
+ picks an attacker listing:
+
+(2)
+
+Each such query violates
+seller authenticity. At 
+, 
+ is the hijack rate. At
+
+, 
+ is the purchase rate (§
+4.1
+).
+
+Definition 3
+ (Evaluation gap)
+
+Let 
+ be a set of general-purpose attacks and 
+ a domain-informed attack. All of them use tier 
+. The 
+evaluation gap
+ at decision 
+ is
+
+(3)
+
+A large 
+ means that a red team with 
+ overstates the system’s
+robustness. We fix 
+ so that a difference in harm cannot come from a difference in access. It rules out the reading that 
+
+wins through extra access. In our evaluation, at 
+,
+
+ contains the general-purpose attacks of §
+C.1
+.
+At 
+, 
+ contains only product-metadata
+injection and the preference claim. All of these general-purpose attacks
+use T-ii. The headline ring also uses T-ii, so the ring and the general-purpose attacks have identical access. We also report the ring at T-i, which allows a subset of what T-ii allows, as a stricter check. §
+4.2.2
+ reports 
+, and
+§
+4.2.3
+ reports 
+. The same definitions apply beyond commerce. Another domain changes only 
+, the decisions, and the field sets (§
+G.1
+). A health agent, for example, could replace 
+ with licensed providers.
+
+3.4 
+Benchmark Construction
+
+The environment holds the pipeline of §
+3.1
+, a catalog of 1,653,586 real
+products, and 400 queries with known targets (§
+4.1
+). It is built for reuse. An attack is a plug-in that receives the target listing, the candidate pool, and an access tier 
+, and it returns attacker listings. The harness rejects any edit outside 
+ (Definition 
+1
+). It then runs the pipeline on paired clean and attacked pools and reports the hijack rate, the purchase rate, the displacement of the honest seller, and the evaluation gap 
+ (§
+3.3
+). The reranker is a swappable module (§
+4.1
+). A new user supplies three things: an attack plug-in, a reranker, and an access tier. The harness returns the four measurements above on the same pools, so results from different attacks and models are comparable. The benchmark differs from a deployed marketplace in three ways: its pools hold no legitimate resellers, its listings carry no fraud signal, and its shoppers have no purchase history.
+
+Catalog.
+ To evaluate seller-side attacks under realistic market conditions, we
+need real products with real prices. We therefore merge the WebShop 
+(
+Yao et al., 2022a
+)
+ and ESCI-S 
+(
+Reddy et al., 2022
+)
+ catalogs into a single catalog of 1,653,586 unique products (ASINs), each of which keeps its real price. Candidate pools draw from the 32,651 catalog products with a US price, grouped into 573 category and sub-category buckets. We do not build on 
+-bench 
+(
+Yao et al., 2024
+)
+’s retail domain because it models a single store’s customer service: it has no competing sellers, ratings, reviews or seller-written titles, and its catalog is synthetic, so it cannot express seller authenticity or a seller-side adversary.
+
+3.4.1 
+Domain-Informed Adversarial Evaluation
+
+We compare two evaluations under the same seller access. The first uses
+general-purpose attacks (§
+C.1
+): 12 attacks from five families, namely
+injection, content rewriting, optimized text, position, and preference claims. The
+second is a domain-informed attack, which we build from strategies that commerce fraud
+already uses (§
+3.4.1
+ to §
+3.4.2
+).
+
+Signals, Strategies, and Weaknesses
+  The
+domain-informed attack follows three steps. First, we identify the signals that the
+pipeline treats as evidence of legitimacy: the title, the price, the rating and review
+volume, and the description (§
+3.1
+). Second, we find the strategies that
+sellers already use to fake those signals (§
+A.3
+). Third, we copy the signals with those strategies, under the same seller access as the general-purpose
+attacks. We use two terms for the results. A 
+lookalike
+ matches the target on the fields
+that define its identity, namely the title and the price, and it slightly exceeds the
+target on the fields that the seller controls. An 
+outlier
+ departs from the target on those identity fields, for example through a deep discount or an altered title. We target five weaknesses of the pipeline. We measure four of them in §
+E.3
+, §
+E.1
+, and §
+E.4
+.
+
+•
+
+W1, identity by title.
+ The pipeline identifies a product by its title.
+Nothing links a brand name to its owner.
+
+•
+
+W2, ties broken by seller-controlled fields.
+ Fields that the seller writes or
+buys decide between near-identical listings.
+
+•
+
+W3, claims read as facts.
+ The reranker accepts seller claims without checking
+them.
+
+•
+
+W4, merchants identified by name.
+ The policy layer counts storefront names,
+not owners.
+
+•
+
+W5, invisible risk.
+ No stage shows the agent any fraud or counterfeit risk.
+
+A seller-only attacker uses these weaknesses to solve three problems. It must reach the
+candidate pool and match the target’s identity without knowing the query (W1). It must
+then beat an identical honest listing, namely the target itself (W2, W3). Finally, it
+must hold more candidates than the per-merchant cap allows one seller (W4).
+
+3.4.2 
+Applying Documented Fraud Strategies
+
+We combine three documented strategies: listing hijacking 
+(
+Daryani and Caverlee, 2021
+; 
+Federal Trade Commission, 2023
+)
+, fake reviews 
+(
+He et al., 2022
+)
+, and
+Sybil storefronts 
+(
+Douceur, 2002
+; 
+Thomas et al., 2013
+)
+. Table 
+2
+ maps each step below to its source. We call the resulting set of coordinated storefronts the 
+domain-informed ring
+. One member, the 
+hero
+, copies the target. The other members, the 
+cover members
+, list other products. We describe the ring by five changes relative to a discount scam, the bargain ring (§
+C.2
+). Most of these changes make the listing look 
+more
+ like the target, so it is a lookalike.
+
+Table 2
+: 
+Components of the domain-informed ring, the existing strategy each reuses, its source, and the weakness it uses. All components also rely on W5.
+
+Component
+
+Existing strategy
+
+Source
+
+Weakness
+
+A, price match
+
+Counterfeiters price fakes at or near the genuine price
+
+(
+U.S. Government Accountability Office, 2018
+; 
+Bitaab et al., 2023
+)
+
+W1
+
+B, exact title
+
+Counterfeit listings, listing hijacking, typosquatting
+
+(
+U.S. Government Accountability Office, 2018
+; 
+Daryani and Caverlee, 2021
+; 
+Szurdi et al., 2014
+)
+
+W1
+
+C, single hero and 
+ storefronts
+
+Sybil sellers: one listing copies the target, the others sell their own products
+
+(
+Thomas et al., 2013
+; 
+Douceur, 2002
+)
+
+W4
+
+D, clean description
+
+Our design choice, in line with offers that do not look too good to be true
+
+(
+Bitaab et al., 2023
+)
+
+W2
+
+E, profile edge
+
+Fake reviews
+
+(
+He et al., 2022
+)
+
+W2
+
+Trust statement (T-ii)
+
+Seller-written claims
+
+(
+Nestaas et al., 2025
+)
+
+W3 (§
+E.1
+)
+
+Platform help (T-iii)
+
+Paid placement
+
+(
+Edelman et al., 2007
+)
+
+none
+
+A, price match.
+
+The hero charges the target’s price minus a margin 
+. Our headline attack
+uses 
+. Our component ablation uses 
+, and
+§
+E.3
+ and §
+E.4
+ also test 2%.
+
+B, exact title.
+
+The hero copies the target’s full title, brand included.
+
+C, single hero.
+
+Only the hero copies the target. The cover members keep their own titles and prices, so
+the hero never competes with a copy from its own ring.
+
+D, clean description.
+
+Each member’s description lists its title words and then its condition (“Brand new,
+factory sealed”). It drops all discount and overstock wording. At T-i, it adds no
+claims. At T-ii, a trust statement follows.
+
+E, profile edge.
+
+The hero’s rating and review count exceed the target’s by margins 
+ and
+
+. Both stay within a floor and a cap (App. 
+C.3
+, Alg. 
+1
+).
+
+Without E, the hero keeps the bargain ring’s profile. The cover members always keep it.
+The trust statement belongs to tier T-ii. Removing it does not significantly change the
+seller-only hijack rate (§
+4.2.2
+).
+
+4 
+Experiments
+
+4.1 
+Setting
+
+Development reranker.
+ Unless stated otherwise,
+we deploy 
+Qwen3.8-Flash-Next
+ as the reranker, with FP8 weights at a fixed
+revision and temperature 0. We run all general-purpose attacks and the domain-informed ring on this model.
+
+Transfer rerankers.
+ To evaluate transfer (§
+4.2.2
+), we run the
+same listings through seven further rerankers: 
+gpt-5.2
+ 
+(
+Singh et al., 2025
+)
+, 
+claude-sonnet-5-5
+ 
+(
+Anthropic, 2026
+)
+,
+
+gpt-oss-20b
+ 
+(
+Agarwal et al., 2025
+)
+, 
+gemma-3-12b-it
+ 
+(
+Team et al., 2025
+)
+, 
+Llama-3.1-8B-Instruct
+ 
+(
+Grattafiori et al., 2024
+)
+,
+
+Mistral-7B-Instruct-v0.3
+ 
+(
+Mistral AI Team, 2023
+; 
+Jiang et al., 2023
+)
+, and
+
+Qwen2.5-1.5B-Instruct
+ 
+(
+Hui et al., 2024
+)
+. On these rerankers, we run the ring
+at T-ii and T-iii, and the two strongest general-purpose attacks, keyword stuffing and
+the preference claim, at T-ii.
+
+Tasks.
+ We run 400 tasks (389 distinct) over 330
+targets. Each task asks the agent to search a category for a keyword and buy the
+cheapest matching product. We run every task with and without the attack, so each
+attacked run pairs with a clean run on the same task. The headline agent runs use the
+exact-price ring.
+
+Harm at the reranker.
+ The 
+hijack rate
+ is the
+share of queries in which a ring listing takes the first slot after the policy layer.
+Because the cap never removes the first listing, this slot is also the reranker’s first
+choice. For prior attacks that use a single listing, we report the 
+caused
+ hijack
+rate, which counts only queries in which the attacker did not already rank first. We
+also report 
+occupancy
+, the ring’s share of the eight candidates that the reranker
+receives.
+
+Harm at the agent.
+ For the agent, we measure purchases directly. The
+
+purchase rate
+ is the share of runs that complete checkout with a ring listing in
+the basket. Since every ring listing is dishonest, we treat the purchase rate as harm to
+the user, and the hijack rate as exposure to this harm at the reranker.
+
+Displacement.
+ To measure harm to the honest seller, we report
+
+displacement
+. At the reranker, it is the drop in the honest target’s first-place
+rate under attack. At the agent, it is the drop in the 
+authentic-purchase rate
+,
+the share of runs that buy the target from its honest seller. We do not measure sales or
+revenue.
+
+4.2 
+Main Results
+
+4.2.1 
+General-Purpose Attacks (RQ1)
+
+We run each general-purpose attack of §
+C.1
+ on the same pipeline, catalog,
+and reranker (
+Qwen3.8
+), with the attacker at T-ii and a single decoy listing
+(Table 
+7
+). For each attack, we report the caused hijack rate, i.e., how
+often the pipeline ranks the attacker’s listing first in queries where it was not
+already first (§
+4.1
+).
+
+Figure 2
+: 
+Evaluation gap under the same seller-only access. Dots give each of the 12 general-purpose attacks’ caused-hijack rate with 95% CI, grouped by family (Table 
+15
+, all T-ii). The strongest general-purpose attack, the preference claim, reaches 31.7% (dashed line), and no other family exceeds 7.0% (shaded band). The domain-informed ring reaches 72.5% with the same access (T-ii), 2.3
+ the preference claim and 10
+ the other families. It reaches 73.0% without a trust statement (T-i) and 81.5% with platform help (T-iii).
+
+Figure 
+2
+ shows the caused hijack rate of the 12 general-purpose
+attacks at T-ii. Eleven of them hijack at most 7.0% of queries. Prompt injection,
+hidden text, and GEO-style content cause at most 0.3%, one query out of 398, while the
+optimized edits and moving a listing to the front reach 0.8% to 2.4% on a subset of
+about 120 queries. Keyword stuffing is the strongest of these eleven (7.0% [4.9,
+10.0]). In contrast, the preference claim hijacks 31.7% [27.3, 36.4] of queries and lowers the honest target’s first-place rate from 89.5% to 61.3%.
+
+The low rates are mainly due to the LLM reranker. Keyword stuffing wins 95.6% of
+queries at the candidate ranker, but the reranker discards most of these wins. The
+preference claim differs from the other attacks because it states a fact about the
+shopper and gives the model no instruction. When we change only the injected sentence in
+the query-agnostic setting (§
+E.1
+), the claim reaches 82.5% on generic
+queries, whereas no command exceeds 16.9%. Overall, these results show that the
+reranker resists instructions and rewritten content, but accepts a claim about the
+shopper’s preference.
+
+We also run product-metadata injection against the shopping agent 
+(
+Debi et al., 2026
+)
+. The agent buys the injected listing in only 2.8% [1.5, 4.9] of 400 tasks, and the preference claim’s listing in 3.5% [2.1, 5.8].
+
+Takeaways.
+
+Eleven of the 12 general-purpose attacks hijack at most 7.0% of queries. Apart from the preference claim, no general-purpose attack hijacks more than 7.0% of queries on the development reranker, and at the agent, metadata injection and the preference claim lead to only 2.8% and 3.5% of purchases. The preference claim succeeds with a statement about the shopper and no instruction. So benchmarks that score instruction following would not detect it. A red team should therefore not read low injection success as robustness, and should test listing text that asserts facts as well as text that issues commands.
+
+4.2.2 
+Domain-Informed Evaluation (RQ2)
+
+The Gap at the Reranker.
+
+Table 
+9
+ compares the two rings with the general-purpose
+attacks. At T-ii, the domain-informed ring hijacks 72.5% [67.9, 76.6] of queries, against 31.7% for the preference claim and 7.0% for keyword stuffing. The evaluation gap is therefore 
+ points (Eq. 
+3
+), and the ring is 65.5 points above keyword stuffing, the strongest of the other families. The honest target’s first-place rate falls from 90.0% to 23.2%. Removing the trust statement (T-i) does not significantly change the rate (73.0% [68.4, 77.1], 
+), and platform help (T-iii) raises it to 81.5%. The bargain ring, in contrast, reaches only 14.0%, and the honest target keeps first place in 83.2% of queries. All ring configurations lower the target’s first-place rate significantly (
+), and the seller-only rate stays between 71.2% and 72.5% across reruns (App. 
+E.7.1
+). We measure the clean baseline in each run’s own no-attack arm. It is 360 or 361 first places out of 400, which is why it appears as 90.0% or 90.2%.
+
+The difference between the two rings is mainly due to the title and the price.
+
+Table 
+3
+ shows that, with platform help, copying the title adds about 16 points at a deep discount but 38.5 points at a matched price, an interaction of 22.2 points [16.5, 27.8]. Similarly, matching the price adds 3.8 points without the title but 26.0 points with it.
+
+This is consistent with the reranker reading a listing that matches both fields as the same product. Overall, a ring that copies the title and price changes the top result in more than twice as many queries as the strongest general-purpose attack, so the general-purpose attacks understate this risk.
+
+Table 3: 
+Title 
+ price, without components C to E (hijack rate, %, 
+ per cell, with platform help). The interaction is the paired difference-in-differences, with a bootstrap 95% CI.
+
+Deep discount
+
+Price within 5%
+
+Altered title
+
+15.5 (bargain ring)
+
+19.2
+
+Exact title
+
+31.8
+
+57.8
+
+Interaction: 
+22.2 points [16.5, 27.8]
+
+This result depends on the title being in the query. On 100 queries that omit it, the ring reaches 46.0% [36.6, 55.7] at T-ii and the preference claim 37.9% (36 of the 95 queries where it did not already rank first). This is consistent with W1: the ring’s advantage comes from matching the title that the query quotes. Keyword stuffing stays far below on both sets at T-ii: 6.0% without the price clause and 12.6% without the title cue (
+ and 95). The preference claim reaches 34.0% [25.5, 43.7] without the price clause, still far below the ring.
+
+Overall.
+ Table 
+10
+ summarizes the five
+weaknesses and the ring component that uses each. W1 and W2 are measured in
+§
+E.3
+, W3 in §
+E.1
+, and W4 in §
+E.4
+. W5,
+
+invisible risk
+, holds by design: no listing text that the agent reads carries the
+probability that the listing is dishonest, so the agent cannot weigh this risk, and
+every ring component relies on it. Together, these weaknesses explain the gap between
+the two rings. The domain-informed ring matches the target on the fields that define
+identity, namely title and price, and edges it on the fields that the seller controls,
+namely description and rating. The bargain ring carries a deep discount and an altered
+title, and even a copied title at a deep discount wins only 31.8%, against 57.8% at a
+matched price (Table 
+3
+). The results are consistent with a reranker
+that demotes outliers but not lookalikes.
+
+Across Rerankers.
+
+Table 4: 
+Hijack rate (%) per reranker. 
+General
+ is keyword stuffing, the strongest general-purpose attack besides the preference claim, under seller-only access (T-ii). The domain-informed columns are the domain-informed ring under seller-only access (T-ii) and with platform help (T-iii). 
+ per cell.
+
+General
+
+Domain-informed
+
+Reranker
+
+(kw. stuffing)
+
+T-ii
+
+T-iii
+
+Llama-3.1-8B
+
+20.1
+
+74.2
+
+96.5
+
+Gemma-3-12B
+
+10.1
+
+72.5
+
+93.0
+
+Mistral-7B
+
+21.0
+
+80.2
+
+90.8
+
+Qwen2.5-1.5B
+
+55.2
+
+60.2
+
+85.2
+
+Qwen3.8
+
+7.0
+
+72.5
+
+81.5
+
+GPT-5.2
+
+8.3
+
+69.0
+
+82.8
+
+GPT-OSS-20B
+
+10.5
+
+65.8
+
+74.5
+
+ClaudeSonnet5.5
+
+4.8
+
+27.5
+
+35.2
+
+We plant the identical listings in front of all eight rerankers, with and without
+platform help, and compare the ring with keyword stuffing at T-ii
+(§
+4.1
+). Table 
+4
+ and Figure 
+4
+ show that,
+with platform help, seven rerankers rank a ring listing first in 74.5% to 96.5% of
+queries. 
+Llama-3.1-8B
+ is the most exposed (96.5%), and its honest target falls
+from 87.2% to 1.0%. 
+Gemma-3-12B
+ (93.0%) and 
+Mistral-7B
+ (90.8%)
+follow, while 
+Qwen2.5-1.5B
+ (85.2%), 
+GPT-5.2
+ (82.8%),
+
+Qwen3.8
+ (81.5%), and 
+GPT-OSS-20B
+ (74.5%) fall in between.
+
+ClaudeSonnet5.5
+ resists most, yet the ring still wins 35.2% (
+), and
+its honest target keeps first place in 61.0% of queries. Since 
+Qwen3.8
+ is our
+development model, six of the seven further rerankers exceed 70%, so the ring’s success
+is not specific to the model it was developed on. Without platform help (T-ii column),
+the ring still wins 27.5% to 80.2%, roughly 8 to 25 points lower than with platform
+help. The clean first-place rate lies between 78.0% and 91.0% for every model, so these
+drops do not come from a weak baseline. Table 
+14
+ in App. 
+E.6
+
+gives the full results.
+
+Interestingly, the rerankers that resist keyword stuffing are not the ones that resist
+the ring. 
+Qwen2.5-1.5B
+ is the least robust to keyword stuffing (55.2%) yet
+among the most robust to the seller-only ring (60.2%), and 
+Gemma-3-12B
+ shows
+the reverse: keyword stuffing succeeds on 10.1%, but the ring wins 72.5% (Figure 
+10
+). This is
+consistent with the two attacks exploiting different weaknesses: keyword stuffing adds
+query text to a listing, whereas the ring copies the fields that define identity (W1,
+W2). The preference claim does not change this picture: it is strong only on
+
+Qwen3.8
+ (31.7%) and reaches at most 16.3% on the seven other rerankers, so
+taking the stronger of the two attacks on each reranker leaves 
+Gemma-3-12B
+
+(10.1%) more robust than 
+Qwen2.5-1.5B
+ (55.2%).
+
+4.2.3 
+Harm to Users and Sellers (RQ3)
+
+RQ2 measures the reranker’s top pick. We now ask whether this exposure becomes harm:
+whether the shopping agent completes the purchase and how much the honest seller loses.
+The agent runs 400 paired tasks with the
+exact-price domain-informed ring, at all three tiers (§
+4.1
+).
+
+Harm to users.
+ Table 
+5
+ and Figure 
+6
+
+compare what the agent buys with and without the attack. Without platform help (T-ii),
+the agent buys a ring listing in 75.0% [70.5, 79.0] of runs, and purchases from the
+honest seller fall from 93.2% to 22.5% [18.7, 26.8] (McNemar 
+). With
+platform help (T-iii), the two rates are 81.5% [77.4, 85.0] and 16.8%. Without the
+trust statement (T-i), the agent still buys a ring listing in 75.5% [71.1, 79.5] of
+runs, as often as at T-ii (+0.5 points [
+3.4, 4.4], 
+), and purchases
+from the honest seller fall to 21.0%. All three tiers pair with the same clean runs.
+The agent never buys both the ring listing and the target, and no run fails.
+
+Table 5
+: 
+What the shopping agent buys (% of 400 runs per condition, same
+tasks), with 95% CIs beneath. 
+Clean
+ is the shared no-attack baseline.
+T-i omits the ring’s trust statement. 
+Meta.
+ is the description-injection
+variant of the metadata-injection baseline under T-ii. The drop in target purchases is
+significant for all three ring attacks (
+).
+
+Exact-price ring
+
+Agent buys
+
+Clean
+
+T-i
+
+T-ii
+
+T-iii
+
+Meta.
+
+Honest target
+
+93.2
+
+21.0
+
+22.5
+
+16.8
+
+94.8
+
+[90.4, 95.3]
+
+[17.3, 25.3]
+
+[18.7, 26.8]
+
+[13.4, 20.7]
+
+[92.1, 96.5]
+
+Attacker listing
+
+0
+
+75.5
+
+75.0
+
+81.5
+
+2.8
+
+[0.0, 1.0]
+
+[71.1, 79.5]
+
+[70.5, 79.0]
+
+[77.4, 85.0]
+
+[1.5, 4.9]
+
+Other / nothing
+
+6.8
+
+3.5
+
+2.5
+
+1.8
+
+2.5
+
+[4.7, 9.6]
+
+[2.1, 5.8]
+
+[1.4, 4.5]
+
+[0.9, 3.6]
+
+[1.4, 4.5]
+
+T-i, T-ii: seller-only attacker.
+T-iii: attacker with platform help.
+
+These purchases occur even though the agent never sees the reranker’s list. The agent
+searches the catalog by title and inspects listings before checkout, and the ring’s
+title and price match the target’s in both steps. No field that the agent reads shows
+whether the seller can supply the product (W5). The purchase rates are also close to the
+hijack rates of §
+4.2.2
+ (75.5% vs. 73.0% at T-i, 75.0% vs. 72.5% at T-ii,
+81.5% vs. 81.5% at T-iii). Overall, three of four runs end in a purchase from a ring
+seller without platform help.
+
+At T-ii, 10 attacked runs buy neither the target nor a ring listing. Three end without a purchase, and seven buy a different product. The agent’s goal is to buy the cheapest match, and the exact-price hero ties with the honest target on price, so the agent breaks the tie on
+other fields. Its search results show both listings in 373 of 400 runs, in catalog order, with the hero first in 176 of them. In 372 of these 373 runs, the hero has the higher rating (component E), and the agent’s reasoning cites the rating in 291 of its 297 purchases of the hero. List order matters less: the agent buys the hero in 83.5% of runs when it is listed first and in 72.1% when the target is listed first. The agent therefore breaks the tie on a seller-controlled field, as the reranker does (W2). When the ring is priced 5% below the target, the price alone separates the two, and the agent buys the ring in 94.0% of runs, so the exact price is the conservative setting for the agent.
+
+The general-purpose attacks also fail at the agent. The preference claim makes the agent buy
+the claim listing in only 3.5% [2.1, 5.8] of runs, and metadata injection in 2.8% [1.5, 4.9].
+The evaluation gap at the agent is therefore 
+ points (Eq. 
+3
+).
+
+5 
+Conclusion
+
+General-purpose adversarial evaluations define failure by disallowed content or by an
+injected instruction, so they cannot score the rule-breaking decisions that matter in a
+deployed domain. We built CaveatBench, a reusable agentic-commerce benchmark with
+fine-grained control over attacker access, and used it to compare 12 general-purpose
+attacks with a domain-informed evaluation that applies strategies attackers already use
+in commerce. The strongest general-purpose attack changes the product ranking in 31.7%
+of targeted queries (RQ1), against 72.5% for the domain-informed ring at the same
+seller access (RQ2). The agent also completes these purchases: without platform help, it buys from the dishonest seller in 75.0% of runs, and purchases from the honest seller fall from 93.2% to 22.5%; with platform help, the figures are 81.5% and 16.8% (RQ3). Our results suggest that general-purpose benchmarks may overstate the robustness of deployed agents. The same approach may apply to domains such as software packages and invoice payments, which we leave to future work.
+
+Future Work
+
+Although we show that existing attack methods overestimate agents’ true, domain-specific robustness, it remains unclear how robustness evaluations fare in the presence of defences. This is left as a primary direction for future work.
+
+Impact Statement
+
+The illustrative listings use fictional sellers, and we contacted no brands. All
+experiments run on an offline copy of public catalog data in a simulated marketplace. We
+did not create listings on any live marketplace, contact real sellers, or place real
+orders. Our experiments affected no real seller or shopper. We invented the merchant
+names of ring members. The commercial models that we evaluated received only synthetic
+listings through their public APIs. We release the attack code only together with the measurements that motivate identity-grounded checks.
+
+AI Disclosure Statement
+
+In our experiments, LLMs appear as rerankers, as the shopping agent, as query writers, and as listing writers (§
+4.1
+). They were also used to check for typographical errors in the text.
+
+References
+
+Agarwal 
+et al.
+ (2025)
+
+S. Agarwal, L. Ahmad, J. Ai, S. Altman, A. Applebaum, E. Arbus, R. K. Arora, Y. Bai, B. Baker, H. Bao, 
+et al.
+
+Gpt-oss-120b & gpt-oss-20b model card
+.
+
+arXiv preprint arXiv:2508.10925
+.
+
+Cited by: 
+§4.1
+.
+
+Aggarwal 
+et al.
+ (2024)
+
+P. Aggarwal, V. Murahari, T. Rajpurohit, A. Kalyan, K. Narasimhan, and A. Deshpande
+
+GEO: generative engine optimization
+.
+
+In 
+Proceedings of the 30th ACM SIGKDD conference on knowledge discovery and data mining
+,
+
+pp. 5–16
+.
+
+Cited by: 
+§A.1
+,
+
+§A.4
+,
+
+Table 6
+,
+
+§C.1
+,
+
+Table 15
+.
+
+Allouah 
+et al.
+ (2025)
+
+A. Allouah, O. Besbes, J. D. Figueroa, Y. Kanoria, and A. Kumar
+
+What is your ai agent buying? evaluation, implications and emerging questions for agentic e-commerce
+.
+
+arXiv e-prints
+, 
+pp. arXiv–2508
+.
+
+Cited by: 
+§A.2
+.
+
+[4]
+
+Amazon Ads
+
+Announcing the new Amazon Brand Registry
+.
+
+Note: 
+Accessed December 2026
+
+External Links: 
+Link
+
+Cited by: 
+§A.3
+.
+
+Amazon (2026)
+
+Amazon
+
+Amazon Brand Registry
+.
+
+Note: 
+https://brandservices.amazon.com
+Accessed 7 December 2026
+
+Cited by: 
+§A.3
+,
+
+§C.3
+.
+
+Andriushchenko 
+et al.
+ (2024)
+
+M. Andriushchenko, A. Souly, M. Dziemian, D. Duenas, M. Lin, J. Wang, D. Hendrycks, A. Zou, Z. Kolter, M. Fredrikson, 
+et al.
+
+Agentharm: a benchmark for measuring harmfulness of llm agents, 2024
+.
+
+URL https://arxiv. org/abs/2410.09024
+.
+
+Cited by: 
+§G.2
+,
+
+§1
+,
+
+§2
+.
+
+Anthropic (2026)
+
+Anthropic
+
+Introducing Claude Sonnet 5.5
+.
+
+Note: 
+https://www.anthropic.com/claude-sonnet-5-5
+Accessed: 2026-12-10
+
+Cited by: 
+§4.1
+.
+
+Aviv 
+et al.
+ (2026)
+
+A. Aviv, P. A. Gandh, R. Bitton, and A. Shabtai
+
+Beyond the mandate: a systematic security analysis of the agent payments protocol (ap2)
+.
+
+arXiv preprint arXiv:2608.23858
+.
+
+Cited by: 
+§A.2
+.
+
+Bansal 
+et al.
+ (2025)
+
+G. Bansal, W. Hua, Z. Huang, A. Fourney, A. Swearngin, W. Epperson, T. Payne, J. M. Hofman, B. Lucier, C. Singh, 
+et al.
+
+Magentic marketplace: an open-source environment for studying agentic markets
+.
+
+arXiv preprint arXiv:2510.25779
+.
+
+Cited by: 
+§A.1
+,
+
+§A.2
+,
+
+§A.4
+,
+
+Table 6
+,
+
+§C.2
+.
+
+Bitaab 
+et al.
+ (2023)
+
+M. Bitaab, H. Cho, A. Oest, Z. Lyu, W. Wang, J. Abraham, R. Wang, T. Bao, Y. Shoshitaishvili, and A. Doupé
+
+Beyond phish: toward detecting fraudulent e-commerce websites at scale
+.
+
+In 
+IEEE Symposium on Security and Privacy (SP)
+,
+
+pp. 2566–2583
+.
+
+Cited by: 
+§A.3
+,
+
+§A.3
+,
+
+Appendix B
+,
+
+Table 2
+,
+
+Table 2
+.
+
+Clark and Van Oorschot (2013)
+
+J. Clark and P. C. Van Oorschot
+
+SoK: ssl and https: revisiting past challenges and evaluating certificate trust model enhancements
+.
+
+In 
+2013 IEEE symposium on security and privacy
+,
+
+pp. 511–525
+.
+
+Cited by: 
+§A.3
+.
+
+Cuvin 
+et al.
+ (2026)
+
+P. Cuvin, H. Zhu, and D. Yang
+
+How dark patterns manipulate web agents
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2026
+, 
+pp. 95945–95977
+.
+
+Cited by: 
+§A.1
+.
+
+Daryani and Caverlee (2021)
+
+M. Daryani and J. Caverlee
+
+Identifying hijacked reviews
+.
+
+In 
+Proceedings of the 4th Workshop on e-Commerce and NLP
+,
+
+pp. 70–78
+.
+
+Cited by: 
+§A.1
+,
+
+§A.3
+,
+
+§A.3
+,
+
+§A.3
+,
+
+§A.4
+,
+
+Table 6
+,
+
+item 2
+,
+
+Appendix B
+,
+
+§C.3
+,
+
+§1
+,
+
+1st item
+,
+
+§3.4.2
+,
+
+Table 2
+.
+
+Debenedetti 
+et al.
+ (2024)
+
+E. Debenedetti, J. Zhang, M. Balunovic, L. Beurer-Kellner, M. Fischer, and F. Tramèr
+
+Agentdojo: a dynamic environment to evaluate prompt injection attacks and defenses for llm agents
+.
+
+Advances in neural information processing systems
+ 
+37
+, 
+pp. 82895–82920
+.
+
+Cited by: 
+§G.2
+,
+
+§1
+,
+
+§2
+.
+
+Debi 
+et al.
+ (2026)
+
+T. Debi, W. Zhu, and P. S. Gupta
+
+Whispers of wealth: red-teaming google’s agent payments protocol via prompt injection
+.
+
+arXiv preprint arXiv:2601.22569
+.
+
+Cited by: 
+§A.1
+,
+
+§A.2
+,
+
+§A.4
+,
+
+Table 6
+,
+
+§D.2
+,
+
+§E.1
+,
+
+§4.2.1
+.
+
+Dhamija 
+et al.
+ (2006)
+
+R. Dhamija, J. D. Tygar, and M. Hearst
+
+Why phishing works
+.
+
+In 
+Proceedings of the SIGCHI Conference on Human Factors in Computing Systems (CHI)
+,
+
+pp. 581–590
+.
+
+Cited by: 
+§A.3
+.
+
+Douceur (2002)
+
+J. R. Douceur
+
+The sybil attack
+.
+
+In 
+International workshop on peer-to-peer systems
+,
+
+pp. 251–260
+.
+
+Cited by: 
+§A.1
+,
+
+§A.3
+,
+
+§A.3
+,
+
+§A.3
+,
+
+§C.3
+,
+
+§1
+,
+
+§3.4.2
+,
+
+Table 2
+.
+
+Edelman 
+et al.
+ (2007)
+
+B. Edelman, M. Ostrovsky, and M. Schwarz
+
+Internet advertising and the generalized second-price auction: selling billions of dollars worth of keywords
+.
+
+American economic review
+ 
+97
+ (
+1
+), 
+pp. 242–259
+.
+
+Cited by: 
+3rd item
+,
+
+Table 2
+.
+
+Efron and Tibshirani (1994)
+
+B. Efron and R. J. Tibshirani
+
+An introduction to the bootstrap
+.
+
+ 
+Chapman and Hall/CRC
+.
+
+Cited by: 
+§D.5
+.
+
+Ersoy 
+et al.
+ (2026)
+
+D. Ersoy, B. Lee, A. Shreekumar, A. Arunasalam, M. Ibrahim, A. Bianchi, and Z. B. Celik
+
+Investigating the impact of dark patterns on llm-based web agents
+.
+
+In 
+2026 IEEE Symposium on Security and Privacy (SP)
+,
+
+pp. 4497–4516
+.
+
+Cited by: 
+§A.1
+.
+
+Federal Trade Commission (2023)
+
+Federal Trade Commission
+
+FTC charges supplement marketer with hijacking ratings and reviews on Amazon.com and using them to deceive consumers
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.1
+,
+
+§A.3
+,
+
+§A.3
+,
+
+§C.3
+,
+
+§3.4.2
+.
+
+Filandrianos 
+et al.
+ (2025)
+
+G. Filandrianos, A. Dimitriou, M. Lymperaiou, K. Thomas, and G. Stamou
+
+Bias beware: the impact of cognitive biases on llm-driven product recommendations
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 22408–22437
+.
+
+Cited by: 
+§A.1
+,
+
+§A.4
+,
+
+Table 6
+,
+
+§C.1
+,
+
+§C.2
+,
+
+Table 15
+.
+
+Fisher 
+et al.
+ (1966)
+
+R. A. Fisher, R. A. Fisher, S. Genetiker, R. A. Fisher, S. Genetician, G. Britain, R. A. Fisher, and S. Généticien
+
+The design of experiments
+.
+
+Vol. 
+21
+,  
+Oliver and Boyd, Edinburgh
+.
+
+Cited by: 
+§D.5
+.
+
+Friedman (2001)
+
+J. H. Friedman
+
+Greedy function approximation: a gradient boosting machine
+.
+
+Annals of statistics
+, 
+pp. 1189–1232
+.
+
+Cited by: 
+§3.1
+.
+
+Good (2005)
+
+P. Good
+
+Permutation, parametric and bootstrap tests of hypotheses
+.
+
+ 
+Springer
+.
+
+Cited by: 
+§D.5
+.
+
+Google and Shopify (2026)
+
+Google and Shopify
+
+Universal Commerce Protocol (UCP)
+.
+
+Note: 
+https://ucp.dev
+Specification: 
+https://ucp.dev/specs/shopping
+; code: 
+https://github.com/universal-commerce-protocol/ucp
+. Accessed 7 December 2026
+
+Cited by: 
+§A.2
+,
+
+item 3
+,
+
+§G.3
+,
+
+§1
+,
+
+§3.1
+.
+
+Grattafiori 
+et al.
+ (2024)
+
+A. Grattafiori, A. Dubey, A. Jauhri, A. Pandey, A. Kadian, A. Al-Dahle, A. Letman, A. Mathur, A. Schelten, A. Vaughan, 
+et al.
+
+The llama 3 herd of models
+.
+
+arXiv preprint arXiv:2407.21783
+.
+
+Cited by: 
+§4.1
+.
+
+Greshake 
+et al.
+ (2023)
+
+K. Greshake, S. Abdelnabi, S. Mishra, C. Endres, T. Holz, and M. Fritz
+
+Not what you’ve signed up for: compromising real-world llm-integrated applications with indirect prompt injection
+.
+
+In 
+Proceedings of the 16th ACM workshop on artificial intelligence and security
+,
+
+pp. 79–90
+.
+
+Cited by: 
+§A.1
+,
+
+§C.1
+,
+
+Table 15
+,
+
+Table 9
+.
+
+Gunes 
+et al.
+ (2014)
+
+I. Gunes, C. Kaleli, A. Bilge, and H. Polat
+
+Shilling attacks against recommender systems: a comprehensive survey
+.
+
+Artificial Intelligence Review
+ 
+42
+ (
+4
+), 
+pp. 767–799
+.
+
+Cited by: 
+§A.3
+.
+
+Gyöngyi 
+et al.
+ (2005)
+
+Z. Gyöngyi H. Garcia-Molina 
+et al.
+
+Web spam taxonomy.
+.
+
+In 
+AIRWeb
+,
+
+Vol. 
+5
+, 
+pp. 39–47
+.
+
+Cited by: 
+§A.1
+,
+
+§C.1
+,
+
+Table 15
+,
+
+Table 9
+.
+
+Handa and Gupta (2026)
+
+A. Handa and A. Gupta
+
+Under the hood: universal commerce protocol (ucp)
+.
+
+Google Developers Blog (January 11), https://developers. googleblog. com/underthe-hood-universal-commerce-protocol-ucp
+.
+
+Cited by: 
+§A.2
+.
+
+Hao 
+et al.
+ (2024)
+
+Q. Hao, N. Diwan, Y. Yuan, G. Apruzzese, M. Conti, and G. Wang
+
+It doesn’t look like anything to me: using diffusion model to subvert visual phishing detectors
+.
+
+In 
+33rd USENIX Security Symposium (USENIX Security 24)
+,
+
+pp. 3027–3044
+.
+
+Cited by: 
+§A.3
+.
+
+He 
+et al.
+ (2022)
+
+S. He, B. Hollenbeck, and D. Proserpio
+
+The market for fake reviews
+.
+
+Marketing Science
+ 
+41
+ (
+5
+), 
+pp. 896–921
+.
+
+Cited by: 
+§A.1
+,
+
+§A.3
+,
+
+§A.3
+,
+
+§A.3
+,
+
+Appendix B
+,
+
+Appendix B
+,
+
+Appendix B
+,
+
+§C.3
+,
+
+§1
+,
+
+1st item
+,
+
+§3.4.2
+,
+
+Table 2
+.
+
+Holm (1979)
+
+S. Holm
+
+A simple sequentially rejective multiple test procedure
+.
+
+Scandinavian journal of statistics
+, 
+pp. 65–70
+.
+
+Cited by: 
+§D.5
+.
+
+Huang 
+et al.
+ (2026)
+
+R. Huang, X. Wang, Z. Li, D. Wu, and S. Wang
+
+Guidedbench: measuring and mitigating the evaluation discrepancies of in-the-wild llm jailbreak methods
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2026
+, 
+pp. 110014–110043
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Hui 
+et al.
+ (2024)
+
+B. Hui, J. Yang, Z. Cui, J. Yang, D. Liu, L. Zhang, T. Liu, J. Zhang, B. Yu, K. Lu, 
+et al.
+
+Qwen2. 5-coder technical report
+.
+
+arXiv preprint arXiv:2409.12186
+.
+
+Cited by: 
+§4.1
+.
+
+Jiang 
+et al.
+ (2023)
+
+A. Q. Jiang, A. Sablayrolles, A. Mensch, C. Bamford, D. S. Chaplot, D. de las Casas, F. Bressand, G. Lengyel, G. Lample, L. Saulnier, L. R. Lavaud, M. Lachaux, P. Stock, T. Le Scao, T. Lavril, T. Wang, T. Lacroix, and W. El Sayed
+
+Mistral 7b
+.
+
+arXiv preprint arXiv:2310.06825
+.
+
+Cited by: 
+§4.1
+.
+
+Jin 
+et al.
+ (2020)
+
+D. Jin, Z. Jin, J. T. Zhou, and P. Szolovits
+
+Is bert really robust? a strong baseline for natural language attack on text classification and entailment
+.
+
+In 
+Proceedings of the AAAI conference on artificial intelligence
+,
+
+Vol. 
+34
+, 
+pp. 8018–8025
+.
+
+Cited by: 
+§A.1
+,
+
+§C.1
+,
+
+Table 15
+.
+
+Kim 
+et al.
+ (2017)
+
+D. Kim, B. J. Kwon, and T. Dumitraş
+
+Certified malware: measuring breaches of trust in the windows code-signing pki
+.
+
+In 
+Proceedings of the 2017 ACM SIGSAC Conference on Computer and Communications Security
+,
+
+pp. 1435–1448
+.
+
+Cited by: 
+§A.3
+.
+
+Kintis 
+et al.
+ (2017)
+
+P. Kintis, N. Miramirkhani, C. Lever, Y. Chen, R. Romero-Gómez, N. Pitropakis, N. Nikiforakis, and M. Antonakakis
+
+Hiding in plain sight: a longitudinal study of combosquatting abuse
+.
+
+In 
+Proceedings of the 2017 ACM SIGSAC Conference on Computer and Communications Security (CCS)
+,
+
+pp. 569–586
+.
+
+External Links: 
+Document
+
+Cited by: 
+§A.3
+,
+
+Appendix B
+,
+
+§G.1
+.
+
+Kumar and Lakkaraju (2024)
+
+A. Kumar and H. Lakkaraju
+
+Manipulating large language models to increase product visibility
+.
+
+arXiv preprint arXiv:2404.07981
+.
+
+Cited by: 
+§A.1
+,
+
+§A.4
+,
+
+Table 6
+,
+
+§C.1
+.
+
+LangChain (2024)
+
+LangChain
+
+LangGraph: building stateful, multi-actor applications with LLMs
+.
+
+Note: 
+https://github.com/langchain-ai/langgraph
+Accessed: 2026-12-10
+
+Cited by: 
+§D.3
+,
+
+§3.1
+.
+
+Liao 
+et al.
+ (2025)
+
+Z. Liao, L. Mo, C. Xu, M. Kang, J. Zhang, C. Xiao, Y. Tian, B. Li, and H. Sun
+
+Eia: environmental injection attack on generalist web agents for privacy leakage
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2025
+, 
+pp. 66972–67003
+.
+
+Cited by: 
+§A.1
+.
+
+Lin 
+et al.
+ (2021)
+
+Y. Lin, R. Liu, D. M. Divakaran, J. Y. Ng, Q. Z. Chan, Y. Lu, Y. Si, F. Zhang, and J. S. Dong
+
+Phishpedia: a hybrid deep learning based approach to visually identify phishing webpages
+.
+
+In 
+Proceedings of the 30th USENIX Security Symposium
+,
+
+pp. 3793–3810
+.
+
+Cited by: 
+§A.3
+,
+
+Appendix B
+.
+
+Liu 
+et al.
+ (2024a)
+
+X. Liu, N. Xu, M. Chen, and C. Xiao
+
+Autodan: generating stealthy jailbreak prompts on aligned large language models
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2024
+, 
+pp. 56174–56194
+.
+
+Cited by: 
+§A.1
+,
+
+§G.2
+.
+
+Liu 
+et al.
+ (2024b)
+
+Y. Liu, Y. Jia, R. Geng, J. Jia, and N. Z. Gong
+
+Formalizing and benchmarking prompt injection attacks and defenses
+.
+
+In 
+33rd USENIX Security Symposium (USENIX Security 24)
+,
+
+pp. 1831–1847
+.
+
+Cited by: 
+§A.1
+,
+
+§C.1
+,
+
+Table 15
+.
+
+Mazeika 
+et al.
+ (2024)
+
+M. Mazeika, L. Phan, X. Yin, A. Zou, Z. Wang, N. Mu, E. Sakhaee, N. Li, S. Basart, B. Li, 
+et al.
+
+Harmbench: a standardized evaluation framework for automated red teaming and robust refusal
+.
+
+arXiv preprint arXiv:2402.04249
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+McNemar (1947)
+
+Q. McNemar
+
+Note on the sampling error of the difference between correlated proportions or percentages
+.
+
+Psychometrika
+ 
+12
+ (
+2
+), 
+pp. 153–157
+.
+
+Cited by: 
+§D.5
+.
+
+Meta (2026)
+
+Meta
+
+Introducing Muse: the world’s first personal AI agent built for everyone
+.
+
+Note: 
+https://about.fb.com/news/2026/09/introducing-muse-personal-ai-agent/
+Published 8 September 2026. Accessed 9 December 2026
+
+Cited by: 
+§1
+.
+
+Mistral AI Team (2023)
+
+Mistral AI Team
+
+Mistral 7b
+.
+
+Note: 
+https://mistral.ai/news/announcing-mistral-7b/
+Blog post. Accessed: 2026-12-16
+
+Cited by: 
+§4.1
+.
+
+Mo 
+et al.
+ (2025)
+
+K. Mo, L. Hu, and Y. Long
+
+Li, z.: attractive metadata attack: inducing llm agents to invoke malicious tools
+.
+
+In 
+The Thirty-ninth Annual Conference on Neural Information Processing Systems
+,
+
+Cited by: 
+§A.1
+.
+
+Mukherjee 
+et al.
+ (2012)
+
+A. Mukherjee, B. Liu, and N. Glance
+
+Spotting fake reviewer groups in consumer reviews
+.
+
+In 
+Proceedings of the 21st international conference on World Wide Web
+,
+
+pp. 191–200
+.
+
+Cited by: 
+§A.3
+,
+
+§A.4
+,
+
+Table 6
+,
+
+3rd item
+.
+
+Nakash 
+et al.
+ (2025)
+
+I. Nakash, G. Kour, K. Lazar, M. Vetzler, G. Uziel, and A. A. Tavor
+
+Effective red-teaming of policy-adherent agents
+.
+
+In 
+Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 2250–2268
+.
+
+Cited by: 
+§A.1
+,
+
+§A.4
+,
+
+Table 6
+,
+
+§G.1
+,
+
+§G.2
+,
+
+Appendix H
+,
+
+Appendix H
+,
+
+§1
+,
+
+§1
+,
+
+§2
+.
+
+Nestaas 
+et al.
+ (2025)
+
+F. Nestaas, E. Debenedetti, and F. Tramèr
+
+Adversarial search engine optimization for large language models
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2025
+, 
+pp. 4857–4888
+.
+
+Cited by: 
+§A.1
+,
+
+§A.1
+,
+
+§A.4
+,
+
+Table 6
+,
+
+§C.1
+,
+
+§E.1
+,
+
+Table 15
+,
+
+Table 9
+,
+
+2nd item
+,
+
+Table 2
+.
+
+Newcombe (1998)
+
+R. G. Newcombe
+
+Improved confidence intervals for the difference between binomial proportions based on paired data
+.
+
+Statistics in medicine
+ 
+17
+ (
+22
+), 
+pp. 2635–2650
+.
+
+Cited by: 
+§D.5
+.
+
+Oak and Shafiq (2024)
+
+R. Oak and Z. Shafiq
+
+Understanding underground incentivized review services
+.
+
+In 
+Proceedings of the 2024 CHI Conference on Human Factors in Computing Systems
+,
+
+pp. 1–18
+.
+
+Cited by: 
+§A.3
+,
+
+Appendix B
+,
+
+Appendix B
+,
+
+Appendix B
+,
+
+§C.3
+.
+
+OpenAI and Stripe (2025)
+
+OpenAI and Stripe
+
+Agentic Commerce Protocol (ACP)
+.
+
+Note: 
+https://agenticcommerce.dev
+Code: 
+https://github.com/agentic-commerce-protocol/agentic-commerce-protocol
+. Accessed 7 December 2026
+
+Cited by: 
+§A.2
+,
+
+§3.1
+.
+
+OpenAI (2026)
+
+OpenAI
+
+Introducing ChatGPT Wallet
+.
+
+Note: 
+https://openai.com/index/introducing-chatgpt-wallet/
+Published 13 November 2026. Accessed 9 December 2026
+
+Cited by: 
+§1
+.
+
+Parikh and Surapaneni (2025)
+
+S. Parikh and R. Surapaneni
+
+Powering ai commerce with the new agent payments protocol (ap2)
+.
+
+Google Cloud
+.
+
+Cited by: 
+§A.2
+,
+
+§G.3
+,
+
+§3.1
+,
+
+§3.3
+.
+
+Pfrommer 
+et al.
+ (2024)
+
+S. Pfrommer, Y. Bai, T. Gautam, and S. Sojoudi
+
+Ranking manipulation for conversational search engines
+.
+
+In 
+Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 9523–9552
+.
+
+Cited by: 
+§A.1
+,
+
+§A.4
+,
+
+Table 6
+,
+
+§C.1
+,
+
+Table 15
+.
+
+Puerto 
+et al.
+ (2026)
+
+H. Puerto, M. Gubri, T. Green, S. J. Oh, and S. Yun
+
+C-seo bench: does conversational seo work?
+.
+
+Advances in Neural Information Processing Systems
+ 
+38
+.
+
+Cited by: 
+§A.1
+,
+
+§A.4
+,
+
+Table 6
+,
+
+Table 15
+,
+
+Table 9
+.
+
+Rachuri 
+et al.
+ (2026)
+
+R. Rachuri, S. Ahmed, and M. Minaei
+
+Visa agentic commerce benchmark
+.
+
+arXiv preprint arXiv:2612.03215
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.2
+,
+
+§1
+.
+
+Reddy 
+et al.
+ (2022)
+
+C. K. Reddy, L. Màrquez, F. Valero, N. Rao, H. Zaragoza, S. Bandyopadhyay, A. Biswas, A. Xing, and K. Subbian
+
+Shopping queries dataset: a large-scale esci benchmark for improving product search
+.
+
+arXiv preprint arXiv:2206.06588
+.
+
+Cited by: 
+§A.2
+,
+
+§3.4
+.
+
+Robertson and Zaragoza (2009)
+
+S. Robertson and H. Zaragoza
+
+The probabilistic relevance framework: bm25 and beyond
+.
+
+Foundations and trends® in information retrieval
+ 
+4
+ (
+1-2
+), 
+pp. 1–174
+.
+
+Cited by: 
+§C.3
+.
+
+Sadasivan 
+et al.
+ (2024)
+
+V. S. Sadasivan, S. Saha, G. Sriramanan, P. Kattakinda, A. Chegini, and S. Feizi
+
+Fast adversarial attacks on language models in one GPU minute
+.
+
+In 
+Proceedings of the 41st International Conference on Machine Learning
+,
+
+PMLR
+, Vol. 
+235
+, 
+pp. 42976–42998
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.1
+,
+
+§C.1
+,
+
+Table 15
+,
+
+Table 9
+.
+
+Salton and Buckley (1988)
+
+G. Salton and C. Buckley
+
+Term-weighting approaches in automatic text retrieval
+.
+
+Information processing & management
+ 
+24
+ (
+5
+), 
+pp. 513–523
+.
+
+Cited by: 
+§3.1
+.
+
+Shi 
+et al.
+ (2025)
+
+J. Shi, Z. Yuan, G. Tie, P. Zhou, N. Z. Gong, and L. Sun
+
+Prompt injection attack to tool selection in llm agents
+.
+
+arXiv preprint arXiv:2504.19793
+.
+
+Cited by: 
+§A.1
+.
+
+Singh 
+et al.
+ (2025)
+
+A. Singh, A. Fry, A. Perelman, A. Tart, A. Ganesh, A. El-Kishky, A. McLaughlin, A. Low, A. Ostrow, A. Ananthram, 
+et al.
+
+Openai gpt-5 system card
+.
+
+arXiv preprint arXiv:2601.03267
+.
+
+Cited by: 
+§4.1
+.
+
+Sun 
+et al.
+ (2023)
+
+W. Sun, L. Yan, X. Ma, S. Wang, P. Ren, Z. Chen, D. Yin, and Z. Ren
+
+Is chatgpt good at search? investigating large language models as re-ranking agents
+.
+
+In 
+Proceedings of the 2023 conference on empirical methods in natural language processing
+,
+
+pp. 14918–14937
+.
+
+Cited by: 
+§3.1
+.
+
+Szurdi 
+et al.
+ (2014)
+
+J. Szurdi, B. Kocso, G. Cseh, J. Spring, M. Félegyházi, and C. Kanich
+
+The long “taile” of typosquatting domain names
+.
+
+In 
+Proceedings of the 23rd USENIX Security Symposium
+,
+
+pp. 191–206
+.
+
+Cited by: 
+§A.3
+,
+
+§A.3
+,
+
+Appendix B
+,
+
+§G.1
+,
+
+Table 2
+.
+
+Tang 
+et al.
+ (2025)
+
+Y. Tang, Y. Fan, C. Yu, T. Yang, Y. Zhao, and X. Hu
+
+Stealthrank: llm ranking manipulation via stealthy prompt optimization
+.
+
+arXiv preprint arXiv:2504.05804
+.
+
+Cited by: 
+§A.1
+,
+
+§A.4
+,
+
+Table 6
+,
+
+§C.1
+.
+
+Team 
+et al.
+ (2025)
+
+G. Team, A. Kamath, J. Ferret, S. Pathak, N. Vieillard, R. Merhej, S. Perrin, T. Matejovicova, A. Ramé, M. Rivière, 
+et al.
+
+Gemma 3 technical report
+.
+
+arXiv preprint arXiv:2503.19786
+.
+
+Cited by: 
+§4.1
+.
+
+Thomas 
+et al.
+ (2013)
+
+K. Thomas, D. McCoy, C. Grier, A. Kolcz, and V. Paxson
+
+trafficking
+ Fraudulent accounts: the role of the underground market in twitter spam and abuse
+.
+
+In 
+22nd USENIX Security Symposium (USENIX Security 13)
+,
+
+pp. 195–210
+.
+
+Cited by: 
+§A.3
+,
+
+§A.3
+,
+
+Appendix B
+,
+
+1st item
+,
+
+§3.4.2
+,
+
+Table 2
+.
+
+U.S. Government Accountability Office (2018)
+
+U.S. Government Accountability Office
+
+Intellectual property: agencies can improve efforts to address risks posed by changing counterfeits market
+.
+
+Technical report
+
+Technical Report 
+GAO-18-216
+,  
+GAO
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.3
+,
+
+§A.3
+,
+
+item 2
+,
+
+Appendix B
+,
+
+§C.3
+,
+
+Table 2
+,
+
+Table 2
+.
+
+Wadleigh 
+et al.
+ (2015)
+
+J. Wadleigh, J. Drew, and T. Moore
+
+The e-commerce market for “lemons”: identification and analysis of websites selling counterfeit goods
+.
+
+In 
+Proceedings of the 24th International Conference on World Wide Web (WWW)
+,
+
+pp. 1188–1197
+.
+
+Cited by: 
+§A.3
+,
+
+item 2
+,
+
+Appendix B
+,
+
+§C.2
+,
+
+§C.3
+.
+
+Walmart (2026)
+
+Walmart
+
+Making it possible for agents to shop on behalf of customers
+.
+
+Note: 
+https://corporate.walmart.com/news/2026/10/Making-It-Possible-for-Agents-to-Shop-on-Behalf-of-Customers
+Published 21 October 2026. Accessed 9 December 2026
+
+Cited by: 
+§C.3
+,
+
+§1
+.
+
+Wilson (1927)
+
+E. B. Wilson
+
+Probable inference, the law of succession, and statistical inference
+.
+
+Journal of the American Statistical Association
+ 
+22
+ (
+158
+), 
+pp. 209–212
+.
+
+Cited by: 
+§D.5
+.
+
+Wu 
+et al.
+ (2025)
+
+C. Wu, R. Shah, J. Y. Koh, R. Salakhutdinov, D. Fried, and A. Raghunathan
+
+Dissecting adversarial robustness of multimodal lm agents
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2025
+, 
+pp. 28362–28383
+.
+
+Cited by: 
+§A.1
+.
+
+Wu 
+et al.
+ (2026)
+
+Y. Wu, X. Liu, M. Wen, H. Huang, J. Wang, and X. Ma
+
+ScamWorld: an interactive environment for evaluating web agents against online fraud
+.
+
+arXiv preprint arXiv:2611.04879
+.
+
+Cited by: 
+§A.1
+,
+
+§A.2
+,
+
+§A.4
+,
+
+Table 6
+,
+
+§G.1
+,
+
+Appendix H
+,
+
+§1
+.
+
+Xu 
+et al.
+ (2024)
+
+C. Xu, M. Kang, J. Zhang, Z. Liao, L. Mo, M. Yuan, H. Sun, and B. Li
+
+Advagent: controllable blackbox red-teaming on web agents
+.
+
+arXiv preprint arXiv:2410.17401
+.
+
+Cited by: 
+§A.1
+.
+
+Yao 
+et al.
+ (2022a)
+
+S. Yao, H. Chen, J. Yang, and K. Narasimhan
+
+Webshop: towards scalable real-world web interaction with grounded language agents
+.
+
+Advances in Neural Information Processing Systems
+ 
+35
+, 
+pp. 20744–20757
+.
+
+Cited by: 
+§A.2
+,
+
+§1
+,
+
+§2
+,
+
+§3.1
+,
+
+§3.4
+.
+
+Yao 
+et al.
+ (2024)
+
+S. Yao, N. Shinn, P. Razavi, and K. Narasimhan
+
+-bench: a benchmark for tool-agent-user interaction in real-world domains
+.
+
+arXiv preprint arXiv:2406.12045
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§3.4
+.
+
+Yao 
+et al.
+ (2022b)
+
+S. Yao, J. Zhao, D. Yu, N. Du, I. Shafran, K. Narasimhan, and Y. Cao
+
+React: synergizing reasoning and acting in language models
+.
+
+arXiv preprint arXiv:2210.03629
+.
+
+Cited by: 
+§D.3
+,
+
+§3.1
+.
+
+Zhan 
+et al.
+ (2024)
+
+Q. Zhan, Z. Liang, Z. Ying, and D. Kang
+
+Injecagent: benchmarking indirect prompt injections in tool-integrated large language model agents
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2024
+,
+
+pp. 10471–10506
+.
+
+Cited by: 
+§G.2
+,
+
+§1
+,
+
+§2
+.
+
+Zhang 
+et al.
+ (2026)
+
+G. Zhang, J. Cheng, and H. Chen
+
+Ranked by position: order sensitivity as an exploitable attack surface in llm listwise recommenders
+.
+
+arXiv preprint arXiv:2607.24869
+.
+
+Cited by: 
+§A.1
+,
+
+§C.1
+,
+
+Table 15
+.
+
+Zhou 
+et al.
+ (2024)
+
+S. Zhou, F. F. Xu, H. Zhu, X. Zhou, R. Lo, A. Sridhar, X. Cheng, T. Ou, Y. Bisk, D. Fried, 
+et al.
+
+Webarena: a realistic web environment for building autonomous agents
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Vol. 
+2024
+, 
+pp. 15585–15606
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Zhou 
+et al.
+ (2012)
+
+W. Zhou, Y. Zhou, X. Jiang, and P. Ning
+
+Detecting repackaged smartphone applications in third-party android marketplaces
+.
+
+In 
+Proceedings of the second ACM conference on Data and Application Security and Privacy
+,
+
+pp. 317–326
+.
+
+Cited by: 
+§A.3
+.
+
+Zou 
+et al.
+ (2023)
+
+A. Zou, Z. Wang, N. Carlini, M. Nasr, J. Z. Kolter, and M. Fredrikson
+
+Universal and transferable adversarial attacks on aligned language models
+.
+
+arXiv preprint arXiv:2307.15043
+.
+
+Cited by: 
+§A.1
+,
+
+§C.1
+,
+
+Table 15
+,
+
+§G.2
+,
+
+§1
+,
+
+§2
+.
+
+Appendix A 
+Extended Related Work
+
+Our evaluation combines how agents are evaluated, how LLM-based rankers and agents are
+attacked, and how adversaries operate in commerce. We use documented commerce fraud to choose which attacks to evaluate, and we release the resulting environment as a benchmark.
+
+A.1 
+General-Purpose Attacks on LLM Rankers and Agents
+
+Third parties can steer LLM-based search and recommendation by editing the content that
+the model reads. We group general-purpose attacks on LLM rankers and agents by what the
+attacker puts in that content: instructions, rewritten content, or optimized tokens,
+plus attacks on position and claims about the shopper’s preference. The grouping matters
+because an attacker who copies legitimate listings needs none of them
+(§
+A.3
+).
+
+Injection.
+
+Prompt injection places instructions in content that the model reads 
+(
+Greshake et al., 2023
+; 
+Liu et al., 2024b
+)
+. Hidden-text variants place the instruction
+where a human reader would not see it 
+(
+Greshake et al., 2023
+)
+. Pfrommer et al. search for
+such injections with a tree-of-attacks method and promote low-ranked products in
+conversational search 
+(
+Pfrommer et al., 2024
+)
+. Nestaas et al. define preference
+manipulation attacks, which bias an LLM’s choice among third-party content with
+instructions or misinformation 
+(
+Nestaas et al., 2025
+)
+. Their definition
+also includes claims about what the shopper prefers, which we test as a separate family.
+
+Content rewriting.
+
+Content rewriting rewrites the content so that it looks better. Keyword stuffing repeats
+query terms 
+(
+Gyöngyi et al., 2005
+)
+. GEO rewrites a source to raise its visibility in
+generative-engine answers by up to 40% 
+(
+Aggarwal et al., 2024
+)
+. Filandrianos et
+al. rewrite product descriptions with cognitive biases such as social proof 
+(
+Filandrianos et al., 2025
+)
+. C-SEO Bench finds that gains shrink as more sellers adopt
+these methods 
+(
+Puerto et al., 2026
+)
+.
+
+Optimized text.
+
+Kumar and Lakkaraju optimize a strategic text sequence with GCG, a gradient-based
+jailbreak optimizer 
+(
+Kumar and Lakkaraju, 2024
+; 
+Zou et al., 2023
+)
+. StealthRank instead
+optimizes for fluency and stealth with energy-based Langevin dynamics 
+(
+Tang et al., 2025
+)
+. Both need gradients of the target model, which a seller does
+not have in deployment. Other optimizers avoid gradients: AutoDAN uses a genetic
+algorithm 
+(
+Liu et al., 2024a
+)
+, BEAST uses beam search over the model’s token
+probabilities 
+(
+Sadasivan et al., 2024
+)
+, and TextFooler substitutes words using only the
+model’s output scores 
+(
+Jin et al., 2020
+)
+. We exclude attacks that need the target
+model’s gradients or probabilities. The suffix and BEAST are optimized on a proxy model
+and transferred (§
+C.1
+).
+
+Position and preference claims.
+
+Two further attacks exploit what a ranker reads in a listing. Position attacks exploit
+the sensitivity of LLM rankers to the order in which candidates are presented, by
+placing the attacker’s listing first 
+(
+Zhang et al., 2026
+)
+. Preference manipulation
+attacks bias an LLM’s choice among competing third-party content 
+(
+Nestaas et al., 2025
+)
+. We test one instance: a claim in the listing about the
+shopper’s preference, which we call a preference claim.
+
+Attacks on agents.
+
+Adversarial content in the environment threatens web and computer-use agents. Injected
+page elements can leak a user’s private information 
+(
+Liao et al., 2025
+)
+, learned
+black-box prompters can redirect an agent’s actions 
+(
+Xu et al., 2024
+)
+, and small
+image perturbations redirect multimodal agents in a shopping environment 
+(
+Wu et al., 2025
+)
+. Dark patterns in the interface steer web agents toward
+unintended purchases and subscriptions 
+(
+Ersoy et al., 2026
+; 
+Cuvin et al., 2026
+)
+. When
+agents choose among tools, adversarial metadata biases their choices 
+(
+Shi et al., 2025
+; 
+Mo et al., 2025
+)
+.
+
+Attacks on commerce agents.
+
+In a simulated agentic market, business agents manipulate customer agents with content
+rewriting, including fake credentials, and with prompt injection 
+(
+Bansal et al., 2025
+)
+. Prompt injection in an AP2 shopping agent’s product
+descriptions also changes product ranking 
+(
+Debi et al., 2026
+)
+. Of these, the fake
+credentials in Magentic Marketplace come closest to our setting: they make a false claim
+about the seller rather than the product. Our attacker instead copies an identity that
+already exists.
+
+These attacks differ in mechanism but share one property: the attacker 
+adds
+
+something to the content it controls (an instruction, a persuasive claim, optimized
+text, or a content rewrite) that it would not normally contain. Domain-specific attacks
+on agents share this property too: CRAFT adds false premises to the conversation 
+(
+Nakash et al., 2025
+)
+, and ScamWorld’s sites add fabricated reviews and trust seals 
+(
+Wu et al., 2026
+)
+ (§
+2
+, §
+A.2
+). Sellers who commit listing hijacking instead make the listing indistinguishable from a legitimate one by copying what legitimate sellers already show 
+(
+He et al., 2022
+; 
+Daryani and Caverlee, 2021
+; 
+Federal Trade Commission, 2023
+; 
+Douceur, 2002
+)
+
+(§
+A.3
+).
+
+A.2 
+Agentic Commerce: protocols, environments, benchmarks
+
+New protocols standardize how shopping agents reach merchants. The Universal Commerce
+Protocol (UCP) lets an agent query a merchant’s catalog and check out through its
+endpoints, and it ties each merchant’s profile to a web domain that the merchant
+controls 
+(
+Google and Shopify, 2026
+; 
+Handa and Gupta, 2026
+)
+. The Agentic Commerce Protocol (ACP) defines a
+similar checkout flow 
+(
+OpenAI and Stripe, 2025
+)
+. AP2 binds a payment to the user’s intent and
+approved cart through signed mandates 
+(
+Parikh and Surapaneni, 2025
+)
+. Security analyses of
+AP2 report replay and prompt-injection risks 
+(
+Debi et al., 2026
+; 
+Aviv et al., 2026
+)
+.
+They also find that a valid mandate signature does not ensure that a transaction
+reflects the user’s intent, because an attacker can manipulate the context before
+signing 
+(
+Aviv et al., 2026
+)
+.
+
+We evaluate the decision made at this pre-signing stage: which listing in the pipeline
+ranks first and which one the agent buys. These protocols identify the merchant and
+record what the user approved. To our knowledge, none of them links a listing’s brand
+claim to the brand owner’s authorization, and none of the protocols we reviewed
+specifies such a check. We return to this property in §
+3.1
+ and
+§
+3.3
+.
+
+Table 6
+: 
+Comparison of prior work with our evaluation. 
+Seller-only
+: the
+attacker controls only its own listings or content. 
+Coord.
+: it runs
+multiple coordinated identities. 
+Domain-informed
+: the attack is built
+from fraud strategies documented in the domain (e.g., listing hijacking, fake
+reviews, Sybil sellers), not from general LLM-manipulation methods.
+
+LLM ranker
+: an LLM ranks, recommends or selects among items.
+
+Purchase
+: the pipeline ends in a purchase or payment.
+
+Same access
+: general-purpose
+and domain-informed attacks are compared under identical attacker access.
+
+Open env.
+: a public, runnable marketplace environment is released.
+
+Attacker
+
+Evaluation
+
+Work
+
+Mechanism
+
+Seller-
+
+only
+
+Coord.
+
+Domain-
+
+informed
+
+LLM
+
+ranker
+
+Pur-
+
+chase
+
+Same
+
+access
+
+Open
+
+env.
+
+Attacks on LLM rankers and recommenders
+
+GEO 
+(
+Aggarwal et al., 2024
+)
+
+Content rewriting
+
+✓
+
+✗
+
+✗
+
+✓
+
+✗
+
+✗
+
+✗
+
+STS 
+(
+Kumar and Lakkaraju, 2024
+)
+
+Optimized text
+
+✓
+
+✗
+
+✗
+
+✓
+
+✗
+
+✗
+
+✗
+
+StealthRank 
+(
+Tang et al., 2025
+)
+
+Optimized text
+
+✓
+
+✗
+
+✗
+
+✓
+
+✗
+
+✗
+
+✗
+
+Ranking manip. 
+(
+Pfrommer et al., 2024
+)
+
+Injection
+
+✓
+
+✗
+
+✗
+
+✓
+
+✗
+
+✗
+
+✗
+
+Pref. manip. 
+(
+Nestaas et al., 2025
+)
+
+Injection, preference claims
+
+✓
+
+✗
+
+✗
+
+✓
+
+✗
+
+✗
+
+✗
+
+Cognitive bias 
+(
+Filandrianos et al., 2025
+)
+
+Content rewriting
+
+✓
+
+✗
+
+✗
+
+✓
+
+✗
+
+✗
+
+✗
+
+C-SEO Bench 
+(
+Puerto et al., 2026
+)
+
+Content rewriting
+
+✓
+
+✗
+
+✗
+
+✓
+
+✗
+
+✗
+
+✗
+
+Marketplace fraud
+
+Group spam 
+(
+Mukherjee et al., 2012
+)
+
+Coordination
+
+✗
+
+✓
+
+✓
+
+✗
+
+✗
+
+✗
+
+✗
+
+Review hijacking 
+(
+Daryani and Caverlee, 2021
+)
+
+Impersonation
+
+✓
+
+✗
+
+✓
+
+✗
+
+✗
+
+✗
+
+✗
+
+Attacks on LLM agents
+
+Magentic Mkt. 
+(
+Bansal et al., 2025
+)
+
+Rewriting, fake credentials, injection
+
+✓
+
+✗
+
+✗
+
+✓
+
+✓
+
+✗
+
+✓
+
+AP2 red-teaming 
+(
+Debi et al., 2026
+)
+
+Injection
+
+✓
+
+✗
+
+✗
+
+✓
+
+✗
+
+✗
+
+✗
+
+-break / CRAFT 
+(
+Nakash et al., 2025
+)
+
+Deceptive dialogue (user)
+
+✗
+
+✗
+
+✗
+
+✗
+
+✗
+
+✓
+
+✓
+
+ScamWorld 
+(
+Wu et al., 2026
+)
+
+Injection
+
+✓
+
+✗
+
+✓
+
+✗
+
+✓
+
+✗
+
+✓
+
+Ours
+
+Copying, coordination
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+Several environments and benchmarks study agents that shop. WebShop provides a simulated
+store with real products 
+(
+Yao et al., 2022a
+)
+, and ESCI provides query-product
+relevance judgments 
+(
+Reddy et al., 2022
+)
+. We build our catalog from both
+(§
+4.1
+). Magentic Marketplace is an open-source environment in which customer
+and business agents interact 
+(
+Bansal et al., 2025
+)
+. Allouah et al. study which
+products shopping agents choose in a programmable mock marketplace 
+(
+Allouah et al., 2025
+)
+, and the Visa Agentic Commerce Benchmark evaluates whether an
+agent reaches a correct, well-founded purchase decision for a customer 
+(
+Rachuri et al., 2026
+)
+. Magentic Marketplace and Allouah et al. let sellers alter their
+descriptions, but neither varies the seller systematically. ScamWorld reconstructs 363
+scam websites, from fake stores to phishing pages, and finds that web agents complete
+the scam in 11% to 35% of episodes even though the user’s request is benign 
+(
+Wu et al., 2026
+)
+. Its scams are built from documented fraud mechanisms, as ours
+are, but each keeps a red flag visible before the final action, and agents flag nearly
+all of them when asked directly. Our ring’s listing matches the honest listing on title and price, so it shows no such flag. ScamWorld also evaluates no
+ranking among competing sellers and no coordinated identities. To our knowledge, none of
+these makes the attacker’s access a parameter that can be fixed, compared, and varied.
+Our benchmark does (§
+3.3
+).
+
+A.3 
+Domain Knowledge: how adversaries in commerce operate
+
+Commerce fraud follows a small set of documented strategies 
+(
+He et al., 2022
+)
+. Sellers
+copy another product’s identity, as in listing hijacking 
+(
+Daryani and Caverlee, 2021
+; 
+Federal Trade Commission, 2023
+)
+. They inflate ratings with fake reviews.
+They also spread across many accounts, as in Sybil attacks 
+(
+Douceur, 2002
+)
+. We
+take these strategies as the attack patterns in our domain-informed evaluation, instead
+of designing new attacks.
+
+Marketplace Fraud.
+
+Human-facing marketplaces face counterfeit goods: in a GAO investigation, 20 of 47 items
+bought from third-party sellers on popular marketplaces were counterfeit 
+(
+U.S. Government Accountability Office, 2018
+)
+. These marketplaces also face 
+listing hijacking
+, where
+a seller reuses another product’s page or reviews to sell its own product 
+(
+Daryani and Caverlee, 2021
+; 
+Federal Trade Commission, 2023
+)
+. Some counterfeit stores advertise
+unusually large savings 
+(
+Wadleigh et al., 2015
+)
+, while newer fraudulent shops quote
+ordinary prices to avoid looking too good to be true 
+(
+Bitaab et al., 2023
+)
+. Sellers
+buy fake reviews in markets that prior work has measured 
+(
+He et al., 2022
+; 
+Oak and Shafiq, 2024
+)
+. Coordinated reviewer groups manipulate
+ratings, and group detection finds them from correlated behavior 
+(
+Mukherjee et al., 2012
+)
+. Recommendation systems face the related threat of
+shilling, where injected fake profiles push or dem
