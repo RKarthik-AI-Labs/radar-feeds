@@ -1,6 +1,6 @@
 # News candidates — 2026-12-30 (IST)
 
-Generated 2026-12-30 07:07 UTC. Showing 243 items first seen in the last 18 h or published in the last 30 h; 111 older items from the 3-day window are only in news.json.
+Generated 2026-12-30 07:24 UTC. Showing 243 items first seen in the last 18 h or published in the last 30 h; 112 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -18,7 +18,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-29 09:49 UTC] 50-Agency AI Readiness Benchmark: 21 of 50 North American Agencies Have No llms.txt, and None Block AI Crawlers — openPR.com — (Google News link; search the headline) · Crawl · +3 other hits
 - [2026-12-29 06:21 UTC] Why AI Companies Now Pay People To Record Their Everyday Conversations — Forbes — https://www.forbes.com/sites/terdawn-deboe/2026/12/29/why-ai-companies-now-pay-people-to-record-their-everyday-conversations/ · Crawl
 
-### Ads (15)
+### Ads (14)
 - [2026-12-30 05:30 UTC] Adveritas (ASX:AV1): How TrafficGuard Is Taking Ad-Fraud AI Into ChatGPT Ads — Kalkine Media — (Google News link; search the headline) · Ads
 - [2026-12-30 03:36 UTC] Access token — PPC Land — https://ppc.land/access-token/ · Ads
 - [2026-12-30 03:32 UTC] Conversion event — PPC Land — https://ppc.land/conversion-event/ · Ads
@@ -33,7 +33,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-29 12:41 UTC] Google AI Mode Tests Location Tags On Product Images — Search Engine Roundtable — https://www.seroundtable.com/google-ai-mode-location-tags-on-product-images-42799.html · GEO/AEO, Ads
 - [2026-12-29 12:11 UTC] Google Ads Not A Government Website Sponsored Result Label — Search Engine Roundtable — https://www.seroundtable.com/google-ads-not-a-government-website-label-42865.html · Ads
 - [2026-12-29 05:21 UTC] What Are ChatGPT Ads? How to Spot, Skip, and Manage Visual Ads in 2026 — Online Tech Tips — (Google News link; search the headline) · (already listed on an earlier day) · Ads
-- [2026-12-29 00:00 UTC] Top 10 PPC expert columns of 2026 — Search Engine Land — https://searchengineland.com/top-ppc-expert-columns-2026-504654 · Ads · +1 other hits
 
 ### Search / AEO / GEO (14)
 - [2026-12-30 05:03 UTC] OpenAI and Google’s AI visibility tools cloud GEO cottage industry’s future — Digiday — (Google News link; search the headline) · GEO/AEO
@@ -52,15 +51,13 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-29 03:49 UTC] Link Publishers Expands Brand Mention Services to Strengthen Online and AI Search Visibility — USA TODAY — https://www.usatoday.com/press-release/story/63483/link-publishers-expands-brand-mention-services-to-strengthen-online-and-ai-search-visibility/ · (already listed on an earlier day) · Brand/product recommendation, GEO/AEO
 
 ### Model & lab launches (news search) (79)
-- [2026-12-30 07:10 UTC] Alibaba's Qwen-Audio-4 tops speech leaderboard, trained partly on own chips — MLQ.ai — (Google News link; search the headline)
 - [2026-12-30 06:25 UTC] Alibaba Launches Three Qwen-Audio-4 Speech Models, Tops Real-Time Dialogue and Speech Synthesis Rankings — BigGo Finance — (Google News link; search the headline)
 - [2026-12-30 06:18 UTC] Google Reports Theft of Gemini 4 Model Code — ForkLog — (Google News link; search the headline)
 - [2026-12-30 06:16 UTC] Moonshot AI brings Kimi into drug discovery with new life sciences toolkit — TechNode — (Google News link; search the headline)
 - [2026-12-30 06:15 UTC] Alibaba launches Qwen-Audio-4 models trained partly on its own AI chips — TechNode — (Google News link; search the headline)
 - [2026-12-30 06:01 UTC] Alibaba’s Qwen-Audio-4-TTS tops both Artificial Analysis English speech leaderboards — Crypto Briefing — https://cryptobriefing.com/alibaba-qwen-audio-4-tts-tops-english-leaderboards/ · +1 other hits
 - [2026-12-30 04:20 UTC] Gemini 4 code theft puts AI lab security in question after Mistral breach — Cryptopolitan — (Google News link; search the headline)
-- [2026-12-30 04:05 UTC] Moonshot launches Kimi research toolkit with more than 10 biomedical database connections — Superpower Daily — (Google News link; search the headline)
-- [2026-12-30 03:57 UTC] DeepSeek-V4 Series In-Depth Evaluation: Performance Breakthroughs and Developer Use Cases — Baidu AI Cloud — (Google News link; search the headline)
+- [2026-12-30 04:05 UTC] Moonshot launches Kimi research toolkit with more than 10 biomedical database connections — Superpower Daily — https://superpowerdaily.com/posts/moonshot-launches-kimi-research-toolkit-with-more-than-10-biomedical-database-connections · +1 other hits
 - [2026-12-30 03:48 UTC] Open Models for Science: How Researchers Use Kimi — Howl.Link — (Google News link; search the headline)
 - [2026-12-30 03:35 UTC] Moonshot AI launches a Kimi life sciences suite and keeps its model weights open — Business Upturn — (Google News link; search the headline)
 - [2026-12-30 03:19 UTC] DeepSeek tops AI hacking benchmark with a simulated 23-cent breach as 13 frontier models refuse — dukagjini.com — (Google News link; search the headline)
@@ -70,7 +67,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-30 00:33 UTC] DeepSeek Captures Half the Market: China’s Large AI Model Industry Launches Full-Scale Counteroffensive — eu.36kr.com — (Google News link; search the headline) · GEO/AEO
 - [2026-12-29 22:50 UTC] Google says hacker stole code of two Gemini AI models in data breach — Reuters — https://www.reuters.com/technology/google-says-attacker-stole-code-two-gemini-ai-models-testing-environment-breach-2026-12-29/ · GEO/AEO
 - [2026-12-29 21:03 UTC] Alibaba releases the Qwen-Audio-4 series of speech models, with some post-training using T-Head Zhenwu AI chips. — techflowpost — https://www.techflowpost.com/en-US/newsletter/151702/alibaba-launches-qwen-audio-4-speech-models-t-head-chip
-- [2026-12-29 21:00 UTC] OpenAI, Anthropic and Google release over 70 AI models despite calls to slow down — Chosunbiz — (Google News link; search the headline) · GEO/AEO · +1 other hits
+- [2026-12-29 21:00 UTC] OpenAI, Anthropic and Google release over 70 AI models despite safety calls — Chosunbiz — (Google News link; search the headline) · GEO/AEO · +1 other hits
 - [2026-12-29 20:54 UTC] Alibaba Unveils Qwen-Audio-4 Speech Model Series Built in Part on Self-Developed AI Chip — phemex — https://phemex.com/news/article/alibaba-unveils-qwenaudio4-speech-model-series-built-in-part-on-selfdeveloped-ai-chip-108010
 - [2026-12-29 20:46 UTC] What Google told SEC on getting hacked on Christmas and biggest ‘unknown’ in ‘theft’ of the company’s ‘most-powerful’ AI model — The Times of India — https://timesofindia.indiatimes.com/technology/tech-news/what-google-told-sec-on-getting-hacked-on-christmas-and-biggest-unknown-in-theft-of-the-companys-most-powerful-ai-model/articleshow/137158528.cms · GEO/AEO
 - [2026-12-29 20:38 UTC] Google’s New Gemini Helium AI Model Cuts Coding Costs Up to 30% and Impresses Elon Musk. Here’s What That Means for GOOGL Stock. — Yahoo Finance — (Google News link; search the headline) · GEO/AEO
@@ -78,8 +75,9 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-29 20:10 UTC] OpenAI Is Coming for Your Startup Idea: 5 Survival Rules for Pakistani AI Founders in 2027 — TechJuice — https://www.techjuice.pk/pakistani-ai-founders-survive-openai-2027/
 - [2026-12-29 19:30 UTC] OpenAI Now Leads the AI Race, but Google’s Gemini Is Close Behind at Half the Price per Token — Yahoo Finance — (Google News link; search the headline)
 - [2026-12-29 19:30 UTC] Google Reports Theft of Code for Two Gemini 4 Models in Hacker Attack — Mezha — (Google News link; search the headline)
+- [2026-12-29 19:25 UTC] Chinese Lightweight Model Breaks Into Global Top Five as China's AI Industry Takes the Efficiency Route Amid Compute Gap — finance.biggo — https://finance.biggo.com/news/4ef2cb46-2733-4f16-aaf7-e4c8c940f483
 - [2026-12-29 18:42 UTC] DeepSeek model leads hacking benchmark after simulated breach costing 23 cents — Mezha — https://mezha.net/eng/news/mezha-84d25bc2a4e07e566a56b36a_deepseek_model_leads/
-- [2026-12-29 18:37 UTC] Kimi K3.2 Flash ranks first among open-weight models in Agent Arena Index — Crypto Briefing — (Google News link; search the headline)
+- [2026-12-29 18:37 UTC] Kimi K3.2 Flash ranks first among open-weight models in Agent Arena Index — Crypto Briefing — https://cryptobriefing.com/kimi-k32-flash-ranks-first-among-open-weight-models-in-agent-arena-index/ · +1 other hits
 - [2026-12-29 18:09 UTC] Qwen Glasses Are Coming to CES With Alibaba's 2026 Global Launch Still Missing — https://vr.org/ — https://vr.org/articles/alibaba-qwen-glasses-ces-2027-global-launch · +1 other hits
 - [2026-12-29 17:43 UTC] Smartsheet Launches Plugin for Google Cloud’s Gemini Agent — Demand Gen Report — (Google News link; search the headline)
 - [2026-12-29 17:35 UTC] Hacker steals code from two of Google's Gemini AI models — The Decoder — (Google News link; search the headline) · GEO/AEO
@@ -96,7 +94,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-29 14:43 UTC] Anthropic Removes Claude Fraud Detection Test After Privacy Concerns — ETV Bharat — (Google News link; search the headline)
 - [2026-12-29 14:36 UTC] Hackers steal Google’s Gemini code in first reported AI theft at major US firm — Interesting Engineering — https://interestingengineering.com/ai-robotics/hackers-steal-google-gemini-models-code
 - [2026-12-29 14:30 UTC] Google Gemini cyberattack: What hackers stole from two AI models and what remained safe — Business Today on MSN — https://www.msn.com/en-in/technology/artificial-intelligence/google-gemini-cyberattack-what-hackers-stole-from-two-ai-models-and-what-remained-safe/ar-AA2kzpJ3 · GEO/AEO
-- [2026-12-29 14:24 UTC] "Humans are so stupid": Meta AI chief Alexandr Wang told founders AI will make them obsolete, leaked audio shows — Inven Global on MSN — https://www.msn.com/en-us/news/other/humans-are-so-stupid-meta-ai-chief-alexandr-wang-told-founders-ai-will-make-them-obsolete-leaked-audio-shows/ar-AA2kzA9g
+- [2026-12-29 14:24 UTC] "Humans are so stupid": Meta AI chief Alexandr Wang told founders AI will make them obsolete, leaked audio shows — Inven Global on MSN — https://www.msn.com/en-us/technology/artificial-intelligence/humans-are-so-stupid-meta-ai-chief-alexandr-wang-told-founders-ai-will-make-them-obsolete-leaked-audio-shows/ar-AA2kzA9g
 - [2026-12-29 14:15 UTC] Anthropic Disables System-Scanning Software on Claude Apps — CNET — https://www.cnet.com/tech/services-and-software/anthropic-disables-system-scanning-software-on-claude-apps/
 - [2026-12-29 14:09 UTC] Anthropic collected Claude user data. Should you worry? — USA TODAY — https://www.usatoday.com/story/tech/2026/12/29/anthropic-claude-data-collection-privacy-concerns/93408491007/
 - [2026-12-29 13:29 UTC] Who Is Mira Murati? Ex-OpenAI CTO Bio & Net Worth — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
@@ -120,6 +118,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-29 07:05 UTC] Oxtak Announces a Watch with Grok for $199 — Brief IA — (Google News link; search the headline)
 - [2026-12-29 06:58 UTC] Anthropic ends Claude data collection test from desktops after privacy backlash — CNBC — https://www.cnbc.com/2026/12/29/anthropic-claude-desktop-fraud-test-privacy-backlash.html
 - [2026-12-29 06:28 UTC] DeepSeek Agent Arena Result Puts V4.1-Flash Second — remio — https://www.remio.ai/articles/deepseek-agent-arena-result-puts-v4-1-flash-second · (already listed on an earlier day) · +1 other hits
+- [2026-12-29 06:21 UTC] Alibaba’s Qwen to showcase new AI wearables at CES 2027 — TechNode — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-29 04:45 UTC] Grok 4.8 launch watch — Musk’s chart shows a 22.4-point jump — Kingy AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-29 03:38 UTC] Anthropic’s A.I. Found 270 Potential Biological ‘Discoveries.’ Now, the Company Will Pay Scientists Up to $100 Million to Test Them — Smithsonian Magazine — https://www.smithsonianmag.com/smart-news/anthropics-ai-found-270-potential-biological-discoveries-now-the-company-will-pay-scientists-up-to-100-million-to-test-them-180990114/
 - [2026-12-29 02:09 UTC] xAI Built Codebench v5 After Grok 4.8 Found v4 Too Easy — BASENOR — https://www.basenor.com/blogs/news/xai-built-codebench-v5-after-grok-4-8-found-v4-too-easy · (already listed on an earlier day) · +1 other hits
@@ -138,15 +137,18 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-29 12:02 UTC] Three AI Search Blind Spots That Cost B2B Marketers a Place on the Shortlist — Demand Gen Report — https://www.demandgenreport.com/demanding-views/three-ai-search-blind-spots-that-cost-b2b-marketers-a-place-on-the-shortlist/56034/ · Citation & source selection, GEO/AEO · +3 other hits
 - [2026-12-29 04:00 UTC] AI's Constraint Is Containment, Not Capability — Forbes — https://www.forbes.com/councils/forbestechcouncil/2026/12/29/ais-constraint-is-containment-not-capability/
 
-### Sites with no usable feed (via Google News site: search) (4)
+### Sites with no usable feed (via Google News site: search) (5)
 - [2026-12-29 23:37 UTC] Perplexity AI — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-29 20:33 UTC] - Search Engine Land — Search Engine Land — (Google News link; search the headline) · (already listed on an earlier day) · +1 other hits
+- [2026-12-29 13:00 UTC] Top 10 PPC expert columns of 2026 — Search Engine Land — (Google News link; search the headline)
+- [2026-12-29 04:22 UTC] Gemini Carbon released by...? — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-29 02:01 UTC] Pushes in a Burst Share Their Clicks: Randomized Evidence from a Notification Filter — AI at Meta — (Google News link; search the headline)
-- [2026-12-28 16:35 UTC] Conduent Q3 Adj. EPS $(0.11) Misses $(0.05) Estimate, Sales $534.000M Miss $545.667M Estimate — Perplexity — (Google News link; search the headline) · GEO/AEO
 
 ## Other items from source feeds
 
 ### Labs (official feeds + trackers) (22)
+- [2026-12-30 07:30 UTC] Backlash over Claude Desktop fraud prevention tech tests Anthropic's safety pitch; CrowdStrike CEO George Kurtz said, "Trust. Earned in drips. Lost in buckets." (Shikhar Gupta/CNBC) — Techmeme — https://www.techmeme.com/261230/p10#a261230p10
+- [2026-12-30 07:20 UTC] Sources: Kalshi gives its biggest traders free, fast data feeds for split-second advantages over retail bettors in parlays and tools to avoid sharp bettors (Wall Street Journal) — Techmeme — https://www.techmeme.com/261230/p9#a261230p9
 - [2026-12-30 07:10 UTC] Visible Alpha: Amazon, Alphabet, Meta, Microsoft, and Oracle will spend a combined $1.2T on capex in 2027, more than all other S&P 500 companies combined (Joshua Franklin/Financial Times) — Techmeme — https://www.techmeme.com/261230/p8#a261230p8
 - [2026-12-30 07:00 UTC] Sources: Google expects to match Nvidia in AI chip production volumes at contract chipmakers like TSMC in 2027, as Nvidia customers become more open to rivals (Reuters) — Techmeme — https://www.techmeme.com/261230/p7#a261230p7
 - [2026-12-30 06:50 UTC] Gate of the Era, which sold ~$400M in smuggled Nvidia B200s in China, is using its profits and compute resources to build AI software and operate a data center (Financial Times) — Techmeme — https://www.techmeme.com/261230/p6#a261230p6
@@ -162,8 +164,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-30 01:10 UTC] How advances in computational imagery and AI diffusion models have triggered a foundational collapse of photography's credibility as a 200-year-old institution (Jason Farago/New York Times) — Techmeme — https://www.techmeme.com/261229/p26#a261229p26
 - [2026-12-30 00:20 UTC] Smugglers detail schemes to get Nvidia chips into China, including a seller's pitch to set fire to a South Korean data center and report the chips destroyed (The Information) — Techmeme — https://www.techmeme.com/261229/p25#a261229p25
 - [2026-12-30 00:05 UTC] Anthropic now keeps Opus 5.6 API usage data for 30 days by default, after widely offering zero data retention for Opus, sparking backlash from some companies (Laura Bratton/The Information) — Techmeme — https://www.techmeme.com/261229/p24#a261229p24 · GEO/AEO
-- [2026-12-29 23:50 UTC] An analysis of Claude Desktop's Umber Finch test finds it could collect 37 device fields and tie Macs to a Secure Enclave key, but doesn't resemble spyware (Patrick Wardle/Objective-See's Blog) — Techmeme — https://www.techmeme.com/261229/p23#a261229p23
-- [2026-12-29 22:25 UTC] Google is working with the FBI on the theft of Gemini 4 Carbon and Hydrogen code; a source says the models would be "hard" to recreate from the stolen copies (Financial Times) — Techmeme — https://www.techmeme.com/261229/p22#a261229p22
 - [2026-12-29 20:24 UTC] The people and traditions that give XBOX Studios their personalities — Microsoft AI Blog — https://news.xbox.com/en-us/2026/12/29/behind-closed-doors-the-unique-personalities-of-xbox-studios/
 - [2026-12-29 20:24 UTC] Datasette video advent calendar retrospective — Simon Willison — https://simonwillison.net/2026/Dec/29/advent-calendar-retrospective/
 - [2026-12-29 15:00 UTC] 60 of our biggest announcements in 2026 — Google Blog AI — https://blog.google/innovation-and-ai/technology/ai/google-announcements-recap-2026/ · +2 other hits
@@ -174,6 +174,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-29 00:00 UTC] Thank you, 2026! (With extra confetti and rubber chickens!) — Google Search Central Blog — https://developers.google.com/search/blog/2026/12/thank-you-2026
 
 ### SEO / search press (97)
+- [2026-12-30 07:28 UTC] Gemini code was copied from Google at Christmas. The key: a staff credential — PPC Land — https://ppc.land/gemini-code-was-copied-from-google-at-christmas-the-key-a-staff-credential/
 - [2026-12-30 03:37 UTC] Complexity class — PPC Land — https://ppc.land/complexity-class/
 - [2026-12-30 03:33 UTC] Multimodal search — PPC Land — https://ppc.land/multimodal-search/
 - [2026-12-30 03:33 UTC] Attention-adjusted CPM — PPC Land — https://ppc.land/attention-adjusted-cpm/
@@ -266,7 +267,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-29 16:12 UTC] Transfer impact assessment — PPC Land — https://ppc.land/transfer-impact-assessment/
 - [2026-12-29 16:11 UTC] Household exemption — PPC Land — https://ppc.land/household-exemption/
 - [2026-12-29 16:10 UTC] Directed share issue — PPC Land — https://ppc.land/directed-share-issue/
-- [2026-12-29 16:07 UTC] Distillation attack — PPC Land — https://ppc.land/distillation-attack/ · GEO/AEO
 - [2026-12-29 15:00 UTC] Daily Search Forum Recap: December 29, 2026 — Search Engine Roundtable — https://www.seroundtable.com/recap-12-29-2026-42869.html
 - [2026-12-29 12:51 UTC] Google Publisher Center Updates To Pricing & Access, Paywall & Contributions & CTAs — Search Engine Roundtable — https://www.seroundtable.com/google-publisher-center-updates-42847.html
 - [2026-12-29 12:31 UTC] Google Ads Lead Form Assets Adds Minimum Spend Requirements & More — Search Engine Roundtable — https://www.seroundtable.com/google-ads-lead-form-assets-doc-42802.html
