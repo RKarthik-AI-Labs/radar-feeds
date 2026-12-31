@@ -1,0 +1,2161 @@
+PreMo: Decoding Motion Trajectory from Frozen Vision Language Models for Robot Manipulation
+https://arxiv.org/abs/2612.47921
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+PreMo: Decoding Motion Trajectory from Frozen 
+
+Vision Language Models for Robot Manipulation
+
+Yizhuo Wu   Bingxuan Li   Huan Zhang
+
+ University of Illinois Urbana-Champaign
+
+ 
+premo-motion.github.io
+
+Figure 1: 
+
+Robot trajectories can be decoded directly from the hidden states of the frozen VLM.
+
+Left:
+ Unlike prior approaches that autoregressively generate textual action commands, 
+PreMo
+ directly decodes executable robot trajectories from a frozen VLM’s hidden states in a single forward pass.
+
+Middle:
+ Coarse-to-fine decoding reveals that the hidden states of a frozen VLM sufficiently capture the global structure of the intended motion, without text decoding.
+
+Right:
+ 
+PreMo
+ reduces time to success by 54% on LIBERO while improving success rates and nearly doubling success on unseen RoboLab tasks.
+
+Bottom:
+ 
+PreMo
+ transfers zero-shot to four real-world manipulation tasks.
+
+Abstract
+
+Vision-language models (VLMs) have recently shown strong promise for robot control, yet existing approaches rely on slow, coarse text-command generation. In this work, we demonstrate that the frozen VLM already encodes the intended arm trajectory in its hidden states prior to decoding.
+To read this trajectory hierarchically, we introduce 
+PreMo-Tok
+, a prefix-executable, coarse-to-fine B-spline tokenization in which every prefix decodes into a complete trajectory.
+Probing through this representation reveals that deep hidden states capture both the destination and the global path of the intended motion.
+Executed directly, these trajectories achieve a success rate on LIBERO comparable to that of the VLM’s own text commands.
+Building on these findings, we propose 
+PreMo
+, which reads this coarse trajectory in a single prefill pass and lets a lightweight, geometry-conditioned policy supply the finer levels by continuing the same token sequence.
+On LIBERO, 
+PreMo
+ improves the success rate by 
+ percentage points over the text-generating agent built on the same VLM and harness while reducing time to success by 
+. It also transfers zero-shot to unseen tasks and environments, including real-world manipulation, achieving a 
+ success rate across four tasks on a physical robot.
+
+1 
+Introduction
+
+Vision-language models (VLMs) have emerged as powerful planners for robot manipulation, leveraging their rich semantic knowledge and reasoning capabilities to generate actionable plans while retaining the broad open-world generalization of frozen pretrained models 
+(
+Liang and others, 2023
+; 
+Li and others, 2026
+; 
+Guo and others, 2026
+; 
+Chen and others, 2026
+)
+. Yet relying on a frozen VLM for control comes at a substantial inference latency, as every decision must be generated token by token as text before the robot can act. This bottleneck raises a question:
+
+Before a frozen VLM writes its command, is the action trajectory itself already in its hidden states?
+
+We hypothesize that the intended trajectory can be read directly from the VLM’s hidden states, with this motion information encoded unevenly across spatial scales.
+To test this hypothesis, we need to isolate the motion information recoverable at different spatial scales. This calls for a coarse-to-fine representation with a complete trajectory at every level.
+We therefore introduce 
+PreMo-Tok
+, which represents an action chunk as a B-spline 
+(
+Zhou and others, 2025
+; 
+Han et al., 2026
+)
+ whose global control points are encoded with residual FSQ 
+(
+Mentzer et al., 2024
+; 
+Zeghidour et al., 2021
+)
+, followed by local spline refinements appended until a target error is met.
+Because every token refines a curve that already spans the full horizon, any prefix decodes analytically into a complete, smooth trajectory.
+Beyond probing, the tokens serve as a strong target for policy learning, outperforming other tokenizers 
+(
+Pertsch and others, 2025
+; 
+Zhou and others, 2025
+; 
+Liu et al., 2026
+)
+ and diffusion policies 
+(
+Chi and others, 2023
+; 
+Han et al., 2026
+)
+.
+
+Probing the open-weight Qwen3.8-Flash-Next 
+(
+Qwen Team, 2026
+)
+ through this representation supports both parts of the hypothesis (Fig. 
+1
+).
+First, a lightweight readout decodes the intended trajectory, including the path, tool rotation, and gripper command, from the hidden states of a mid-to-late VLM layer in a single prefill pass. Executed directly without generating text commands, these trajectories succeed in 
+ of LIBERO 
+(
+Liu et al., 2023
+)
+ episodes, close to the 
+ of the same VLM reasoning in text.
+Second, coarse scales are read out more reliably than fine ones. A probe on layer 35 recovers 
+ of the coarsest level, with most recoverable information concentrated at coarse scales, and this pattern persists on unseen scenes.
+
+Building on this asymmetry, we propose 
+PreMo
+.
+It reads the coarse prefix from the frozen VLM, and a lightweight policy conditioned only on local geometry and the prefix continues the same token sequence 
+in place
+ where fine geometric detail is needed.
+
+PreMo
+ improves success rates and reduces time to success over text-generating agents.
+Because task intent enters only through the prefix, the policy learns task-agnostic execution, enabling zero-shot transfer to unseen tasks, environments, and real-world robots.
+
+In summary, our contributions are threefold:
+
+•
+
+Action Trajectories in a Frozen VLM’s Hidden Layer:
+ Before any command is written, the hidden states of a frozen open-weight VLM hold an executable action trajectory. Both its destination and global path are largely recoverable.
+
+•
+
+Prefix-Executable Action Representation:
+ We introduce 
+PreMo-Tok
+, a coarse-to-fine spline tokenization in which any prefix decodes into an executable trajectory and subsequent tokens add progressively finer spatial detail. The same sequence supports multi-scale probing, frozen VLM readout, and lightweight policy refinement, while serving as a strong target for policy learning.
+
+•
+
+Decoupled VLM and Policy Control:
+ We propose 
+PreMo
+, which pairs a single-pass readout from a frozen VLM with a geometry-conditioned policy that refines the same token sequence in place. This design preserves the VLM’s open-world generalization, enabling zero-shot transfer to unseen tasks and environments, including real-world robot manipulation.
+
+2 
+Related Work
+
+Probing hidden states.
+
+Probes on the hidden states of VLMs and VLAs reveal information not explicitly expressed in their outputs, including task progress 
+(
+Bhardwaj et al., 2026
+)
+, robot states and commanded actions 
+(
+Buurmeijer et al., 2026
+)
+, and spatial relations between objects 
+(
+Yang et al., 2026b
+)
+.
+Closest to ours, 
+Ayanthi et al. (2026)
+ regress image-space waypoints from a frozen VLM, but train on annotated trajectories and evaluate offline.
+VFlash 
+(
+Chou and others, 2026
+)
+ decodes trajectories from hidden states in a single pass, but also requires fine-tuning the VLM for trajectory generation.
+More broadly, hierarchical VLAs pass plans from a fine-tuned VLM to a low-level policy as 2D paths, sparse waypoints, language subtasks, or latent features 
+(
+Gu and others, 2023
+; 
+Li and others, 2025
+; 
+Shi and others, 2025
+; 
+Bjorck and others, 2025
+; 
+Xie et al., 2026
+)
+.
+We show that a frozen VLM without action training already holds an executable trajectory with its path, rotation, and gripper events, which we run in closed loop on unseen tasks and scenes.
+
+Frozen VLMs as manipulation agents.
+
+A growing line of work controls robots with frozen general-purpose VLMs.
+The model writes programs over perception and motion primitives 
+(
+Liang and others, 2023
+; 
+Si and others, 2026
+)
+, selects among pretrained skills 
+(
+Ahn and others, 2022
+; 
+Zhang and others, 2026
+)
+, or issues low-level motion commands within a task-agnostic harness 
+(
+Li and others, 2026
+; 
+Chen and others, 2026
+; 
+Guo and others, 2026
+)
+.
+Every decision reaches the robot as autoregressively generated text or code, so the latency of each step grows with the length of the output.
+Recent efforts reduce this overhead by issuing fewer model calls 
+(
+Si and others, 2026
+)
+ or by post-training a smaller model as the agent 
+(
+Si and others, 2026
+; 
+Fan et al., 2026
+)
+.
+
+PreMo
+ leaves both the VLM and its harness unchanged and decodes the trajectory before any command is written.
+
+Action representation.
+
+Per-step discretization 
+(
+Zitkovich and others, 2023
+; 
+Kim and others, 2024
+)
+ produces long token sequences. FAST 
+(
+Pertsch and others, 2025
+)
+ compresses them through a discrete cosine transform and byte-pair encoding, but its prefixes need not decode into executable actions.
+B-spline representations quantize control points per dimension 
+(
+Zhou and others, 2025
+)
+ or predict them as continuous parameters 
+(
+Han et al., 2026
+)
+, both at a single resolution without coarse-to-fine order.
+Learned tokenizers introduce such an order in latent space through nested dropout 
+(
+Liu et al., 2026
+)
+, decoder-aligned stages 
+(
+Zhang et al., 2026
+)
+, or residual encoding 
+(
+Huang et al., 2026
+; 
+Zhan et al., 2026
+)
+. However, decoding a prefix requires a learned decoder, and individual tokens lack explicit geometric meaning.
+
+PreMo-Tok
+ defines the coarse-to-fine order directly in trajectory space, where each token has a fixed geometric interpretation. Every prefix decodes analytically into an executable trajectory, and subsequent tokens add progressively finer spatial detail.
+
+3 
+Motion Readout and Refinement
+
+PreMo
+ reads the coarse action trajectory that a frozen VLM encodes in its hidden states and refines it with a lightweight policy, without fine-tuning the VLM or generating text commands.
+It represents each 
+-step action chunk as a variable-length sequence of prefix-executable B-spline tokens (Sec. 
+3.1
+).
+In each cycle, a readout self-distilled from VLM-generated commands extracts a coarse prefix from the VLM’s hidden states in one forward pass (Sec. 
+3.2
+), and a compact policy trained only on demonstrations continues the sequence to refine the trajectory in place from local 3D geometry (Sec. 
+3.3
+), as shown schematically in Fig. 
+2
+.
+
+3.1 
+PreMo-Tok
+: Prefix-Executable Spline Tokens
+
+An action chunk 
+ consists of 
+ end-effector commands, each a 6-D arm pose increment (translation and axis-angle) and a gripper command.
+To support a coarse-to-fine hierarchy and in-place editing, we represent the cumulative arm trajectory 
+ as a clamped cubic B-spline, converting back to step increments via first differences.
+Each chunk maps to a variable-length token sequence 
+ comprising the initial gripper state, 
+ coarse arm tokens, timestamped gripper tokens, 
+ adaptive refinement blocks, and an end token (Fig. 
+2
+).
+
+Coarse prefix.
+
+We first fit a clamped cubic B-spline to 
+ by least squares, without interior knots.
+
+(1)
+
+ fixes the start, 
+ specifies the endpoint, and 
+ shape the global path.
+Each free control point 
+ is quantized via 
+-level residual FSQ 
+(
+Mentzer et al., 2024
+)
+, 
+.
+We order these 
+ tokens by residual level so that the first three tokens specify a complete coarse trajectory and subsequent levels refine its precision.
+Following the coarse arm tokens, each gripper action is encoded as a timestamped token that specifies the step 
+ at which the gripper changes state.
+
+Figure 2: 
+Overview of 
+PreMo
+.
+
+PreMo-Tok
+ represents an action chunk as a coarse B-spline followed by local refinements.
+A lightweight readout predicts the tokens encoding the spline’s control points 
+ from the frozen VLM’s hidden states.
+This prefix alone decodes into an executable trajectory.
+The refinement policy predicts local edits from point clouds while preserving the prefix, each edit specifying a basis function 
+ and its amplitude codes 
+.
+Darker shades indicate later stages of residual quantization.
+
+Adaptive refinement.
+
+While 
+ captures the global trajectory, a single cubic segment lacks the capacity to represent fine-grained details, leaving local errors.
+To address them, subsequent blocks 
+ iteratively add basis terms to the curve,
+
+(2)
+
+where 
+ is a scalar basis function and 
+ is its quantized amplitude.
+Each block begins with a head token specifying the edit operation, followed by residual FSQ tokens encoding this amplitude.
+Without altering prior tokens, each edit either inserts a new knot at step 
+ or adjusts the amplitude along an existing basis.
+Knot insertion expands the spline space by one dimension, introducing a new basis function 
+ orthogonalized against the existing ones, whereas amplitude adjustment modifies an existing coefficient.
+To encode a demonstration chunk, a greedy loop reduces the current residual 
+ by selecting the edit that minimizes the post-update residual,
+
+(3)
+
+where 
+ is fitted by least squares before quantization and 
+ denotes the candidate edits at step 
+.
+A block is appended only when the update lowers the error, and the loop emits an end token once 
+.
+
+Decoding and properties.
+
+Decoding is analytic and requires no learned decoder. We reconstruct 
+ from the coarse tokens, add the refinement terms 
+, and take first differences to recover 
+.
+Because these terms combine additively, any prefix containing the first coarse level already decodes into a complete, executable chunk, with each additional block reducing the error.
+Stopping once the error falls within tolerance therefore keeps sequences short for simple motions and allocates extra tokens only to complex ones.
+
+3.2 
+Coarse-Prefix Readout from a Frozen VLM
+
+In each execution cycle, the frozen VLM receives a prompt including the current subgoal, camera images, robot state, and motion history. Instead of generating a text command, we run a single prefill pass anchored at the command-start position. We then extract the hidden states of the last token and the top-K attended prompt tokens from an intermediate layer, augmenting each with its attention weight and relative position.
+
+To decode the coarse prefix, a small set of learned queries cross-attends to these augmented tokens. A three-layer causal transformer conditioned on the queries autoregressively predicts the 
+ coarse action tokens. Three classification heads on the same queries predict command flags for arm translation, rotation, and gripper actuation.
+When the gripper head flags actuation without a refinement policy, we append a timestamped gripper token at step 
+ after the coarse arm tokens to form the prefix. Otherwise, the refinement policy selects the timing of the requested gripper change.
+
+Self-distillation.
+
+We self-distill the readout from the frozen VLM without robot demonstrations. The VLM runs with its standard text generation, without filtering by task success, and we pair each step’s prefill features with its generated command.
+We convert the generated commands into an H-step trajectory by interpolating along the commanded path and distributing the rotation uniformly across steps.
+We encode the trajectory into coarse tokens 
+ and train the readout to predict them from prefill features 
+ using the following loss:
+
+(4)
+
+We train the three command heads using class-weighted cross-entropy.
+
+3.3 
+Refinement Policy
+
+Inputs.
+
+The policy takes a point cloud with the robot masked out and cropped around the decoded coarse trajectory, which is appended as oriented waypoints anchored at the current end-effector pose; scene points carry DINOv2 features 
+(
+Oquab and others, 2024
+)
+.
+Waypoints attend to one another and to scene points with a learned distance penalty.
+With no language instruction, task ID, or absolute end-effector position, task intent enters solely through the prefix.
+
+Continuation and correction.
+
+A four-layer Transformer (width 256, four heads) cross-attends to the endpoint and mean waypoint features fused with the gripper state.
+The policy autoregressively appends the refinement blocks of Section 
+3.1
+ to the prefix. They correct local errors of the coarse trajectory by inserting knots and adjusting amplitudes without altering prior tokens.
+
+Training.
+
+The policy is trained solely on demonstrations, independently of the VLM and the harness.
+We replace the ground-truth coarse prefix of each demonstration chunk with perturbed prefixes.
+In correction variants, the prefix is perturbed near contacts and the targets are the tokens that greedily guide it back to the demonstration.
+As intent enters only through the prefix, always reverting would teach the policy to ignore it, so in follow variants we perturb the prefix in collision-free regions and train the policy to track it.
+
+Training objective.
+
+We train the refinement policy with token cross-entropy and a geometric loss.
+The geometric loss encourages the expected displacement of the predicted codes to match the target residual.
+At token position 
+, let 
+ denote the probability of code 
+, 
+ its decoded displacement, and 
+ the residual to be predicted.
+We define
+
+(5)
+
+We apply the geometric loss to the refinement amplitude tokens in the policy and the coarse control-point tokens in the readout.
+
+Closed-loop execution.
+
+At execution time, each planning step runs one prefill pass, reads the prefix, appends refinement blocks, and executes the decoded chunk before re-planning.
+
+4 
+Experiments
+
+We first investigate what motion information can be recovered from a frozen VLM’s hidden states and how its recoverability varies across spatial scales.
+We then assess the performance and efficiency of 
+PreMo
+ on LIBERO and its ability to generalize across VLM backbones, unseen tasks, and environments in simulation.
+Finally, we evaluate 
+PreMo-Tok
+ as a standalone action representation for policy learning and test 
+PreMo
+ zero-shot on a real robot.
+
+Setup.
+
+Unless stated otherwise, we evaluate on the four LIBERO suites 
+(
+Liu et al., 2023
+)
+, which span 40 tasks and 2,000 demonstrations.
+For VLM-guided control, we use the open-weight Qwen3.8-Flash-Next as the frozen VLM inside the MotorMind harness 
+(
+Li and others, 2026
+)
+. 
+PreMo
+ reads a 
+-step coarse prefix from the top-
+ attended tokens at roughly three-quarters of the VLM’s depth. We evaluate each task from two initial states with a 900 s budget.
+For standalone policy learning, multi-task policies are trained on all demonstrations and evaluated with 50 rollouts per task.
+
+We report success rate and, for VLM-guided runs, time to success (mean time of successful episodes) and time score (
+, with 
+ the mean time over all episodes). To account for differences in hardware and server load, we normalize inference time across methods using a common reference throughput.
+
+4.1 
+The Action Trajectory in Frozen VLMs’ Hidden States
+
+Figure 3: 
+Recoverability of each token level.
+ Share of the ground-truth error reduction that a probe recovers from layer-0 embeddings and layer-35 hidden states of Qwen3.8-Flash-Next, on held-out LIBERO missions and zero-shot on RoboLab scenes. Path error is the average displacement error.
+
+We train a probe with the readout’s architecture to predict the full token sequence of the VLM’s command and decode prefixes of increasing length.
+Fig. 
+3
+ compares probes on layer-0 input embeddings and layer-35 hidden states, on held-out LIBERO missions and zero-shot on RoboLab. For each token level, it reports the error reduction from the probe’s tokens relative to that from the ground-truth tokens.
+
+VLM computation reveals the trajectory.
+
+On held-out LIBERO missions, the layer-35 probe recovers more of every coarse level than the layer-0 probe (72% against 39% at the first level).
+Both probes receive the same prompt, including the harness’s partial target measurements, so this gain largely reflects the VLM’s internal computation.
+Zero-shot on RoboLab, the layer-0 probe collapses at every level, suggesting that it overfits to the LIBERO prompts. The layer-35 probe declines only modestly, showing that deep hidden states carry trajectory information that generalizes.
+
+More than spatial information.
+
+Spatial information such as the target location fixes only the end point of a motion.
+The decoded trajectory also specifies the path, the tool rotation, and the gripper command.
+With each path split at its corners, the layer-35 probe recovers the direction of the first two segments with cosine similarities of 
+ and 
+, against 
+ and 
+ for layer 0.
+On states that rotate the tool, it reduces the final rotation error from 
+ (no rotation) to 
+, and the readout heads predict the gripper command with 
+ accuracy.
+Executed directly, these trajectories complete LIBERO tasks at a rate comparable to the full VLM agent (Section 
+4.2
+).
+
+Coarse in the VLM, fine in the policy.
+
+Most of the recoverable information lies in the first two token levels.
+The recovered share declines from the coarse level toward the refinements (Fig. 
+3
+), indicating that the VLM’s hidden states encode the coarse shape of the motion more reliably than its fine detail.
+This asymmetry motivates the division of labor in Section 
+4.2
+, where the VLM outlines the motion and the policy refines it.
+
+4.2 
+Prefix Execution and In-Place Refinement
+
+Success rate (%) 
+
+Efficiency
+
+Method
+
+Goal
+
+Spatial
+
+Object
+
+LIBERO-10
+
+Average
+
+TtS (s) 
+
+Time score 
+
+Autoregressive text commands
+
+MotorMind 
+(
+Li and others, 2026
+)
+
+75.0
+
+75.0
+
+70.0
+
+20.0
+
+60.0
+
+296
+
+6.10
+
+MotorMind w/o reasoning
+
+70.0
+
+40.0
+
+75.0
+
+25.0
+
+52.5
+
+150
+
+8.10
+
+MotorMind (Nemotron)
+
+40.0
+
+75.0
+
+65.0
+
+30.0
+
+52.5
+
+477
+
+4.35
+
+RoboDawn 
+(
+Guo and others, 2026
+)
+ (one-shot)
+
+45.0
+
+70.0
+
+50.0
+
+15.0
+
+45.0
+
+425
+
+3.93
+
+CaPtain 
+(
+Fan et al., 2026
+)
+
+40.0
+
+55.0
+
+75.0
+
+10.0
+
+45.0
+
+675
+
+3.72
+
+Single-pass readout (direct)
+
+PreMo
+ (regression)
+
+60.0
+
+60.0
+
+70.0
+
+10.0
+
+50.0
+
+182
+
+7.40
+
+PreMo
+ (OAT-16, 
+Liu et al., 2026
+)
+
+35.0
+
+60.0
+
+55.0
+
+25.0
+
+43.8
+
+185
+
+6.61
+
+PreMo
+
+45.0
+
+70.0
+
+80.0
+
+35.0
+
+57.5
+
+182
+
+8.22
+
+Single-pass readout + policy refinement
+
+PreMo
+ (regression) + res.
+
+50.0
+
+70.0
+
+75.0
+
+40.0
+
+58.8
+
+129
+
+11.35
+
+PreMo
+ (OAT-16) + res.
+
+60.0
+
+65.0
+
+50.0
+
+15.0
+
+47.5
+
+168
+
+7.64
+
+PreMo
+ (Nemotron)
+
+55.0
+
+75.0
+
+60.0
+
+40.0
+
+57.5
+
+199
+
+9.22
+
+PreMo
+
+65.0
+
+90.0
+
+80.0
+
+40.0
+
+68.8
+
+137
+
+13.51
+
+Table 1: 
+Closed-loop results on LIBERO (80 episodes, 20 per suite). The frozen VLM is Qwen3.8-Flash-Next unless marked Nemotron (3.5 Super VL). TtS is time to success, and “+ res.” adds a residual policy to the readout.
+
+To evaluate direct execution and subsequent refinement, we compare three motion representations read out from the frozen VLM, with the architecture, inputs, training data, and hidden states held fixed.
+
+Regression
+ predicts a continuous 
+-step action chunk, 
+OAT-16
+ 
+(
+Liu et al., 2026
+)
+ a fixed sequence of 
+ learned tokens, and 
+PreMo
+ our coarse prefix.
+We evaluate each representation both with and without policy refinement.
+For 
+PreMo
+, the policy continues the spline sequence in place (Section 
+3.3
+).
+Neither baseline supports such continuation, since OAT-16 orders its tokens through nested dropout rather than residual refinement and Regression has no tokens to continue.
+Each is therefore paired with an external residual policy that corrects the decoded chunk.
+We also compare against two other harnesses that generate text commands with the same frozen VLM, RoboDawn 
+(
+Guo and others, 2026
+)
+ given one demonstration and CaPtain 
+(
+Fan et al., 2026
+)
+.
+
+Direct prefix execution.
+
+Executed directly (Table 
+1
+, middle block), the 
+PreMo
+ readout alone performs comparably to MotorMind while reaching success 
+ faster, and it outperforms the other two harness baselines as well as MotorMind without reasoning.
+Two factors may contribute to this result.
+In this harness, the hidden states at the read position may already carry some of the information that explicit reasoning would provide.
+Moreover, a much faster step lets the closed loop observe and correct its errors more often, which compensates for the imprecision of the readout.
+Our coarse prefix also outperforms 
+Regression
+ and 
+OAT-16
+.
+We hypothesize that its explicit control points and its restriction to the coarse prefix both contribute, since the two baselines are trained to also fit fine detail that is less reliably recovered from the hidden states (Section 
+4.1
+),
+which can interfere with learning the coarse motion.
+
+In-place refinement and efficiency.
+
+The refinement policy improves the 
+PreMo
+ readout by 
+ points, more than residual policies improve Regression (
+) and OAT-16 (
+).
+
+PreMo
+ exceeds MotorMind by 
+ points while reducing its time to success by 
+, and achieves the highest time score among all methods.
+These results suggest that in-place refinement allows the policy to leverage embodied priors learned from demonstrations to refine the VLM’s coarse motion.
+
+4.3 
+Generalization Evaluation
+
+We evaluate the zero-shot generalization of 
+PreMo
+ across VLM backbones, unseen tasks, and environments.
+
+VLM Transferability.
+
+We replace the frozen VLM with Nemotron 3.5 Super VL 
+(
+NVIDIA, 2026
+)
+, retrain only the readout on its commands, and reuse the refinement policy unchanged.
+
+PreMo
+ again outperforms the harness baseline, improving
+success by 
+ percentage points and reducing time to success by 
+ (Table 
+1
+).
+These results indicate that our system is not tied to a particular VLM architecture.
+Moreover, the readout is trained only on the VLM’s own commands and the refinement policy only on demonstrations, and the two interact solely through the decoded prefix.
+The policy is therefore decoupled from the backbone.
+
+Average score (%)
+
+Efficiency
+
+Method
+
+Pick-place
+
+(6)
+
+Spatial
+
+(2)
+
+Stacking
+
+(2)
+
+Avg.
+
+(10)
+
+Time to
+
+success (s)
+
+Time
+
+score
+
+-DROID
+†
+ 
+(
+Black and others, 2025
+)
+
+83.3
+
+75.0
+
+62.5
+
+77.5
+
+19
+
+80.00
+
+-LIBERO
+
+33.3
+
+0.0
+
+0.0
+
+20.0
+
+20
+
+9.45
+
+MotorMind 
+(
+Li and others, 2026
+)
+
+50.0
+
+0.0
+
+25.0
+
+35.0
+
+162
+
+9.62
+
+PreMo
+
+66.7
+
+100.0
+
+37.5
+
+67.5
+
+105
+
+13.40
+
+Table 2: 
+Zero-shot evaluation on RoboLab
+ (20 episodes, two per task; tasks per category in parentheses). 
+†
+Near in-domain, trained on real data from DROID, the platform RoboLab simulates.
+
+Unseen tasks and scenes.
+
+We select ten tasks from RoboLab 
+(
+Yang et al., 2026a
+)
+, comprising six pick-and-place, two spatial-relation, and two stacking tasks, whose objects, scenes, and instructions do not occur in LIBERO.
+We evaluate MotorMind, 
+ fine-tuned on LIBERO, and 
+PreMo
+ zero-shot, with the readout and refinement policy trained only on LIBERO, and run two episodes per task with the step limit set to 3 times the official limit.
+As a near in-domain reference, we also report 
+-DROID, which is fine-tuned using real-robot data 
+(
+Khazatsky and others, 2024
+)
+ collected with the same Franka robot and camera setup that RoboLab simulates.
+
+PreMo
+ nearly doubles the average score of MotorMind, which generates its commands as text with the same VLM, and reaches success in about two thirds of the time, consistent with its efficiency on LIBERO (Table 
+2
+).
+It is also the only zero-shot method that solves both spatial-relation tasks.
+Since MotorMind plans with the same VLM, its failure there lies in execution rather than understanding, suggesting that the refinement policy contributes its embodied priors at this stage.
+These results indicate that the decoupled design also preserves the open-world generalization of the frozen VLM.
+Specifically, the readout predicts only the VLM’s own intent, and the policy, which receives no instruction or task identity, deliberately follows the resulting prefix.
+In contrast, VLAs fine-tuned end to end on in-domain demonstrations such as 
+-LIBERO fail to generalize to new scenes on RoboLab.
+
+4.4 
+Standalone Policy Learning with 
+PreMo-Tok
+
+LIBERO (%) 
+
+MimicGen (%) 
+
+Cost
+
+Method
+
+Goal
+
+Spatial
+
+Object
+
+LIBERO-10
+
+Avg.
+
+Square
+
+Threading
+
+Coffee
+
+Avg.
+
+Tokens
+
+ms 
+
+FAST
+
+8.6
+
+5.4
+
+56.2
+
+39.8
+
+27.5
+
+26.0
+
+30.0
+
+56.0
+
+37.3
+
+119.7
+
+92.9
+
+BSP
+
+14.0
+
+58.2
+
+88.0
+
+57.0
+
+54.3
+
+20.0
+
+16.0
+
+60.0
+
+32.0
+
+–
+
+12.9
+
+BEAST
+
+76.2
+
+51.6
+
+83.6
+
+46.8
+
+64.6
+
+16.0
+
+24.0
+
+66.0
+
+35.3
+
+112
+
+19.3
+
+DP
+
+35.4
+
+70.0
+
+87.8
+
+68.2
+
+65.4
+
+0.0
+
+10.0
+
+44.0
+
+18.0
+
+–
+
+13.4
+
+OAT
+
+55.6
+
+59.4
+
+88.0
+
+67.4
+
+67.6
+
+30.0
+
+34.0
+
+56.0
+
+40.0
+
+16
+
+19.1
+
+PreMo-Tok
+
+75.2
+
+75.8
+
+95.2
+
+77.8
+
+81.0
+
+48.0
+
+44.0
+
+78.0
+
+56.7
+
+18.3
+
+20.7
+
+Table 3: 
+Standalone policy learning on LIBERO and MimicGen.
+ We report success rates over 50 rollouts per task. Cost reports mean tokens and median latency per policy call across both benchmarks.
+
+To test whether 
+PreMo-Tok
+ is an effective action representation for standalone policy learning, we train visuomotor policies without a VLM.
+All policies share a four-layer Transformer backbone conditioned on images, proprioception, and task identity.
+We compare three discrete tokenizers. OAT 
+(
+Liu et al., 2026
+)
+ learns an ordered sequence of latent tokens, FAST 
+(
+Pertsch and others, 2025
+)
+ compresses actions in the frequency domain, and BEAST 
+(
+Zhou and others, 2025
+)
+ discretizes B-spline control points.
+We also compare two diffusion policies that predict raw action chunks (DP, 
+Chi and others, 2023
+) or continuous B-spline control points (BSP, 
+Han et al., 2026
+).
+We further evaluate the policies on Square, Threading, and Coffee from MimicGen D1 
+(
+Mandlekar et al., 2023
+)
+. These three insertion tasks require more precise alignment than typical LIBERO pick-and-place tasks.
+For each method, we train a single policy jointly on all three tasks using 900 demonstrations per task and reserve another 100 per task for validation.
+
+PreMo-Tok
+ achieves the highest average success on both benchmarks with a compact sequence and a latency comparable to the other tokenizers (Table 
+3
+).
+We attribute this to its geometric, coarse-to-fine structure.
+Each token decodes to a B-spline control point, so a mispredicted code usually stays near the correct one, and the coarse-to-fine order lets the policy commit to the overall motion before refining it.
+
+4.5 
+Zero-Shot Real-World Deployment
+
+Setting.
+
+We deploy 
+PreMo
+ zero-shot on an xArm6 with two external RGB-D cameras and a wrist camera. Neither the readout nor the refinement policy collects real-robot data for training.
+We compare 
+PreMo
+ with MotorMind 
+(
+Li and others, 2026
+)
+ and CaPtain
+
+(
+Fan et al., 2026
+)
+ on four real-world manipulation tasks
+(Fig. 
+4
+).
+These tasks cover basic pick-and-place, precise spatial alignment, and semantic reasoning.
+We conduct 10 trials per method for the first and third tasks
+and 5 for the other two, totaling 30 trials per method.
+
+Figure 4: 
+Real-world task setting.
+ We evaluate 
+PreMo
+ on four real-world manipulation tasks, shown from left to right: placing a block in a bowl, nesting one bowl inside another, stacking one block on another, and placing two food items on a plate. Object positions are randomized at the start of each trial.
+
+Success
+
+Efficiency
+
+Method
+
+Block in
+
+bowl
+
+Bowl in
+
+bowl
+
+Stack
+
+Food on
+
+plate
+
+Total
+
+Action
+
+decision (s)
+
+Time to
+
+success (s)
+
+Time
+
+score
+
+CaPtain 
+(
+Fan et al., 2026
+)
+
+10/10
+
+2/5
+
+6/10
+
+4/5
+
+22/30
+
+–
+
+301
+
+13.12
+
+MotorMind 
+(
+Li and others, 2026
+)
+
+10/10
+
+4/5
+
+7/10
+
+3/5
+
+24/30
+
+2.18
+
+231
+
+18.52
+
+PreMo
+
+10/10
+
+5/5
+
+9/10
+
+4/5
+
+28/30
+
+0.54
+
+201
+
+25.67
+
+Table 4: 
+Real-world manipulation on the xArm6.
+ Decision time is averaged over executor calls in successful trials.
+
+Results.
+
+As in simulation, 
+PreMo
+ achieves the highest success rate of 
+ and the shortest time to success among the three methods, as shown in Table 
+4
+.
+The gains are most evident in stacking and bowl nesting, where precise alignment is required and 
+PreMo
+ succeeds in 14 of 15 trials, compared with 11 for MotorMind and 8 for CaPtain.
+The refinement policy thus appears to leverage embodied priors learned in simulation on unseen real-world tasks and scenes.
+We further break down episode time to examine the latency of action decisions and find that 
+PreMo
+ achieves a 
+ speedup over MotorMind, reducing the average decision time from 2.18 s to 0.54 s per call.
+Overall, these results demonstrate that 
+PreMo
+ preserves the open-world generalization of the frozen VLM while enabling precise and efficient real-world manipulation.
+
+5 
+Conclusions
+
+We presented 
+PreMo
+, which reads a coarse trajectory prefix from a frozen VLM before it generates a command and lets a task-agnostic policy refine it in place.
+Our experiments show that the VLM’s hidden states encode the intended trajectory most reliably at coarse spatial scales.
+This finding motivates a division of labor in which the VLM provides motion intent and a lightweight policy supplies the geometric refinements.
+Our action representation, 
+PreMo-Tok
+, also serves as a strong learning target for standalone policies.
+Across simulated and real-world tasks, 
+PreMo
+ improves success and efficiency over text-generating agents while retaining zero-shot generalization.
+These findings suggest that frozen VLMs can serve as a direct source of continuous robot motion, complementing their role in high-level planning.
+
+Limitations and Future Work.
+
+Our readout uses attention scores to select tokens from a single VLM layer.
+Future work could investigate whether learned queries or features from multiple layers help recover finer details of the intended trajectory.
+Since 
+PreMo
+ requires access to hidden states and attention weights, we use open-weight VLMs.
+This requirement may limit our ability to leverage the broader world knowledge and stronger reasoning capabilities of frontier models.
+
+References
+
+Ahn 
+et al.
+ (2022)
+
+M. Ahn 
+et al.
+
+Do as I can, not as I say: grounding language in robotic affordances
+.
+
+In 
+Conference on Robot Learning
+,
+
+pp. 287–318
+.
+
+Cited by: 
+§2
+.
+
+Ayanthi 
+et al.
+ (2026)
+
+A. Ayanthi, D. Priyasad, T. Fernando, D. Miller, S. Sridharan, C. Fookes, and P. Moghadam
+
+Decoding geometry, not tokens: efficient VLMs for robot affordance and trajectory prediction
+.
+
+arXiv:2610.39416
+.
+
+Cited by: 
+§2
+.
+
+Bhardwaj 
+et al.
+ (2026)
+
+A. Bhardwaj, E. W. Duan, P. Dan, W. Ma, and P. Culbertson
+
+Decoding task progress from VLA representations
+.
+
+arXiv:2608.13474
+.
+
+Cited by: 
+§2
+.
+
+Bjorck 
+et al.
+ (2025)
+
+J. Bjorck 
+et al.
+
+GR00T N1: an open foundation model for generalist humanoid robots
+.
+
+arXiv:2503.14734
+.
+
+Cited by: 
+§2
+.
+
+Black 
+et al.
+ (2025)
+
+K. Black 
+et al.
+
+: A vision-language-action model with open-world generalization
+.
+
+In 
+Conference on Robot Learning
+,
+
+pp. 17–40
+.
+
+Cited by: 
+Table 2
+.
+
+Buurmeijer 
+et al.
+ (2026)
+
+H. Buurmeijer, C. Amo Alonso, A. Swann, and M. Pavone
+
+Observing and controlling features in vision-language-action models
+.
+
+arXiv:2603.05487
+.
+
+Cited by: 
+§2
+.
+
+Chen 
+et al.
+ (2026)
+
+Y. Chen 
+et al.
+
+Show-Harness: just a VLM agent can play robots
+.
+
+arXiv:2609.10522
+.
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Chi 
+et al.
+ (2023)
+
+C. Chi 
+et al.
+
+Diffusion policy: visuomotor policy learning via action diffusion
+.
+
+In 
+Robotics: Science and Systems
+,
+
+Cited by: 
+§1
+,
+
+§4.4
+.
+
+Chou 
+et al.
+ (2026)
+
+Y. Chou 
+et al.
+
+VFlash: fast, accurate visual planning via flash primitive decoding
+.
+
+arXiv:2611.08449
+.
+
+Cited by: 
+§2
+.
+
+Fan 
+et al.
+ (2026)
+
+Y. Fan, X. He, Y. Jiang, D. Wu, J. Wang, and X. Yue
+
+CaPtain: a pipeline for post-training code-as-policy robot agents
+.
+
+arXiv:2610.40799
+.
+
+Cited by: 
+§2
+,
+
+Figure 4
+,
+
+§4.2
+,
+
+§4.5
+,
+
+Table 1
+.
+
+Gu 
+et al.
+ (2023)
+
+J. Gu 
+et al.
+
+RT-Trajectory: robotic task generalization via hindsight trajectory sketches
+.
+
+arXiv:2311.01977
+.
+
+Cited by: 
+§2
+.
+
+Guo 
+et al.
+ (2026)
+
+M. Guo 
+et al.
+
+Transferring the intelligence of VLMs to robotic control
+.
+
+arXiv:2609.22966
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§4.2
+,
+
+Table 1
+.
+
+Han 
+et al.
+ (2026)
+
+X. Han, H. Xiong, H. Chen, C. Liu, A. Torralba, Y. Zhu, and Y. Du
+
+B-spline policy: accelerating manipulation policies via b-spline action representations
+.
+
+arXiv:2607.09648
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§4.4
+.
+
+Huang 
+et al.
+ (2026)
+
+R. Huang, C. Zeng, W. Tang, J. Cai, C. Lu, and P. Cai
+
+Mimic intent, not just trajectories
+.
+
+In 
+Robotics: Science and Systems
+,
+
+External Links: 
+Document
+
+Cited by: 
+§2
+.
+
+Khazatsky 
+et al.
+ (2024)
+
+A. Khazatsky 
+et al.
+
+DROID: a large-scale in-the-wild robot manipulation dataset
+.
+
+In 
+Robotics: Science and Systems
+,
+
+External Links: 
+Document
+
+Cited by: 
+§4.3
+.
+
+Kim 
+et al.
+ (2024)
+
+M. J. Kim 
+et al.
+
+OpenVLA: an open-source vision-language-action model
+.
+
+In 
+Conference on Robot Learning
+,
+
+pp. 2679–2713
+.
+
+Cited by: 
+§2
+.
+
+Li 
+et al.
+ (2026)
+
+B. Li 
+et al.
+
+MotorMind: scaffolding general vision language models for zero-shot robot manipulation
+.
+
+arXiv:2609.38078
+.
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+Figure 4
+,
+
+§4.5
+,
+
+Table 1
+,
+
+Table 2
+,
+
+§4
+.
+
+Li 
+et al.
+ (2025)
+
+Y. Li 
+et al.
+
+HAMSTER: hierarchical action models for open-world robot manipulation
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+§2
+.
+
+Liang 
+et al.
+ (2023)
+
+J. Liang 
+et al.
+
+Code as policies: language model programs for embodied control
+.
+
+In 
+IEEE International Conference on Robotics and Automation
+,
+
+Cited by: 
+§1
+,
+
+§2
+.
+
+Liu 
+et al.
+ (2023)
+
+B. Liu, Y. Zhu, C. Gao, Y. Feng, Q. Liu, Y. Zhu, and P. Stone
+
+LIBERO: benchmarking knowledge transfer for lifelong robot learning
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Cited by: 
+§1
+,
+
+§4
+.
+
+Liu 
+et al.
+ (2026)
+
+C. Liu, X. Han, J. Gao, Y. Zhao, H. Chen, and Y. Du
+
+OAT: ordered action tokenization
+.
+
+In 
+Robotics: Science and Systems
+,
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§4.2
+,
+
+§4.4
+,
+
+Table 1
+.
+
+Mandlekar 
+et al.
+ (2023)
+
+A. Mandlekar, S. Nasiriany, B. Wen, I. Akinola, Y. Narang, L. Fan, Y. Zhu, and D. Fox
+
+MimicGen: a data generation system for scalable robot learning using human demonstrations
+.
+
+In 
+Proceedings of the 7th Conference on Robot Learning
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+229
+, 
+pp. 1820–1864
+.
+
+External Links: 
+Link
+
+Cited by: 
+§4.4
+.
+
+Mentzer 
+et al.
+ (2024)
+
+F. Mentzer, D. Minnen, E. Agustsson, and M. Tschannen
+
+Finite scalar quantization: VQ-VAE made simple
+.
+
+In 
+International Conference on Learning Representations
+,
+
+Cited by: 
+§1
+,
+
+§3.1
+.
+
+NVIDIA (2026)
+
+NVIDIA
+
+Nemotron 3.5 Super and Lightning: open, efficient mixture-of-experts hybrid Mamba-Transformer models for agentic AI
+.
+
+arXiv:2610.38095
+.
+
+Cited by: 
+§4.3
+.
+
+Oquab 
+et al.
+ (2024)
+
+M. Oquab 
+et al.
+
+DINOv2: learning robust visual features without supervision
+.
+
+Transactions on Machine Learning Research
+.
+
+Cited by: 
+§3.3
+.
+
+Pertsch 
+et al.
+ (2025)
+
+K. Pertsch 
+et al.
+
+FAST: efficient action tokenization for vision-language-action models
+.
+
+In 
+Robotics: Science and Systems
+,
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§4.4
+.
+
+Qwen Team (2026)
+
+Qwen Team
+
+On the design of Qwen3.8-Next architecture: evaluation, efficiency, and training stability
+.
+
+arXiv:2608.30320
+.
+
+Cited by: 
+§1
+.
+
+Shi 
+et al.
+ (2025)
+
+L. X. Shi 
+et al.
+
+Hi Robot: open-ended instruction following with hierarchical vision-language-action models
+.
+
+arXiv:2502.19417
+.
+
+Cited by: 
+§2
+.
+
+Si 
+et al.
+ (2026)
+
+R. Si 
+et al.
+
+Fewer tokens, better action: GPT-6 Astra robot agents with 14% higher success rate but 65% fewer tokens
+.
+
+arXiv:2610.01939
+.
+
+Cited by: 
+§2
+.
+
+Xie 
+et al.
+ (2026)
+
+C. Xie, B. Ma, G. Li, Y. Liu, H. Chen, X. Zhou, and J. Yang
+
+Fast plans, faithful actions: closing the planning–execution gap in hierarchical vision-language-action models
+.
+
+arXiv:2609.30833
+.
+
+Cited by: 
+§2
+.
+
+Yang 
+et al.
+ (2026a)
+
+J. X. Yang, R. Dagli, A. Zook, H. Hadfield, A. Goyal, S. Birchfield, F. Ramos, and J. Tremblay
+
+RoboLab: a high-fidelity simulation benchmark for analysis of task generalist policies
+.
+
+In 
+Proceedings of Robotics: Science and Systems
+,
+
+Cited by: 
+§4.3
+.
+
+Yang 
+et al.
+ (2026b)
+
+J. Yang, Y. Yin, J. Xie, and T. Shu
+
+SpatialProbe: diagnosing internal 3D representations of vision-language models for fine-grained spatial reasoning
+.
+
+arXiv:2611.39740
+.
+
+Cited by: 
+§2
+.
+
+Zeghidour 
+et al.
+ (2021)
+
+N. Zeghidour, A. Luebs, A. Omran, J. Skoglund, and M. Tagliasacchi
+
+SoundStream: an end-to-end neural audio codec
+.
+
+IEEE/ACM Transactions on Audio, Speech, and Language Processing
+ 
+30
+, 
+pp. 495–507
+.
+
+Cited by: 
+§1
+.
+
+Zhan 
+et al.
+ (2026)
+
+D. Zhan, Z. Li, X. Xu, S. Zheng, J. Li, W. Wang, and J. Tang
+
+ReAT: residual action tokenization for autoregressive robot policies
+.
+
+arXiv:2610.13093
+.
+
+Cited by: 
+§2
+.
+
+Zhang 
+et al.
+ (2026)
+
+C. Zhang, Y. Cao, D. Du, Y. Lu, J. Shao, R. Chen, J. Liu, L. Cao, Y. Liu, H. Zhao, and M. Xu
+
+Rethinking causal action tokenization with conditional annealing in flow matching
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Cited by: 
+§2
+.
+
+Zhang 
+et al.
+ (2026)
+
+Y. Zhang 
+et al.
+
+Harness VLA: steering frozen VLAs into reliable manipulation primitives via memory-guided agents
+.
+
+arXiv:2607.08448
+.
+
+Cited by: 
+§2
+.
+
+Zhou 
+et al.
+ (2025)
+
+H. Zhou 
+et al.
+
+BEAST: efficient tokenization of B-splines encoded action sequences for imitation learning
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§4.4
+.
+
+Zitkovich 
+et al.
+ (2023)
+
+B. Zitkovich 
+et al.
+
+RT-2: vision-language-action models transfer web knowledge to robotic control
+.
+
+In 
+Conference on Robot Learning
+,
+
+pp. 2165–2183
+.
+
+Cited by: 
+§2
+.
+

@@ -1,0 +1,4847 @@
+Better Pass@k, Worse Decisions: Identifiability and Auditing of Verifier-Guided Selection
+https://arxiv.org/abs/2612.48338
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+ 
+Better
+ 
+Pass
+k
+,
+ 
+Worse
+ 
+Decisions:
+
+Identifiability and Auditing of Verifier-Guided Selection
+
+Abstract
+
+Increasing the number of samples makes it more likely that a language model generates a correct answer. Yet, when a verifier selects among these samples, the probability of returning a correct answer can decrease. Can a better reranker always resolve this discrepancy? We show that, in fast-to-slow cascades, even an oracle reranker at 
+ can perform worse than the same cascade at 
+. When wrong candidates pass verification alone, they trigger an early exit and block a reliable fallback, creating an error floor that no fixed-gate reranker can repair. We formalize these limits through sharp partial-identification bounds from aggregate 
+ curves and an exact accuracy ceiling for all fixed-gate rerankers. Because querying one label per task cannot certify whether the best fixed-gate reranker can outperform the same cascade at 
+, we introduce First-Hit Maclaurin Audit (FH-Audit). On each audited task, FH-Audit shuffles accepted candidates and reveals gold labels until the first correct hit, yielding finite-sample sign certification without full-batch grading. Across LiveCodeBench, MATH-500, and EvalPlus, FH-Audit reduces expected gold labels by 
+–
+ and rules out all fixed-gate rerankers on 
+ zero-price and 
+ priced configurations (
+ certified signs with zero errors). When selecting among existing priced policies, zero-label pruning with 
+-label calibration improves held-out utility by 
+ to 
+.
+
+Keywords: 
+Verifier-Guided Selection, Pass@k, Partial Identifiability, Statistical Auditing, Fast-to-Slow Cascades, Test-Time Scaling
+
+Yuhan Rui
+∗
+   Guanyu Zhu
+∗
+   Dongsheng Hou
+∗
+   Yanqiao Chen
+∗
+   Xiang Chen   Tianze Zhou
+
+Xiaoye Cheng   Zhuoqun Wu   Ziyao Lin   Junxi Zhang   Athena Zhuoming Zhong
+†
+
+\icml@noticeprintedtrue
+†
+†
+footnotetext: 
+∗
+Equal contribution. 
+†
+Corresponding author. Correspondence to: 
+ruiyuhan0110@gmail.com
+.
+
+1 
+Introduction
+
+Verifier-guided selection is a standard way to scale test-time compute in language model reasoning. By drawing 
+ candidate solutions per prompt and checking them with a verifier, such as public unit tests, a process reward model (PRM), or a learned judge, a system either returns a passing answer or escalates to a slower fallback model 
+(
+Chen et al., 2021
+; 
+Cobbe et al., 2021
+; 
+Lightman et al., 2024
+; 
+Brown et al., 2024
+; 
+Snell et al., 2025
+; 
+Chen et al., 2024
+)
+. Across code and math benchmarks 
+(
+Lightman et al., 2024
+; 
+Liu et al., 2023
+; 
+Jain et al., 2025
+)
+, models and budgets are often compared via aggregate 
+ curves; to study imperfect verification, we separate visible pass rates (
+) from hidden gold pass rates (
+).
+
+Consider LiveCodeBench task 3469 (
+Figure
+ 
+1
+A). Increasing the fast sampling budget from 
+ to 
+ raises gold 
+ from 
+ to 
+. Over the same range, the accuracy of a fast-to-slow cascade falls from 
+ to 
+. Even an oracle reranker achieves only 
+ accuracy at 
+, below the 
+ achieved by the same cascade at 
+. Recent work has examined resampling ceilings, verification traps, oracle gaps, and compute allocation under imperfect verifiers 
+(
+Stroebl et al., 2026
+; 
+Hu, 2026
+; 
+He et al., 2026
+; 
+Iyengar, 2026
+)
+. On LiveCodeBench at 
+, the same blind spot leaves all 
+ within-mode policy pairs strictly unorderable from aggregate 
+ curves alone.
+
+Figure 1: 
+Higher 
+ can degrade verifier-guided decisions.
+ (A) On LiveCodeBench task 3469, increasing 
+ lifts gold 
+ while uniform cascade accuracy 
+ drops and even the fixed-gate ceiling 
+ falls below a single draw. (B) Wrong passers cause rerankable selection dilution 
+ and gate-only false-stop blockage 
+.
+
+Both failures stem from one omitted statistic: how verifier acceptance and ground-truth correctness overlap within individual tasks. Gold 
+ credits a batch whenever any correct candidate appears among the 
+ draws, whereas deployment requires a correct candidate to pass verification and win selection. In fast-to-slow cascades, wrong passers cause two distinct errors (
+Figure
+ 
+1
+B). 
+Selection dilution
+ occurs when wrong passers outcompete a correct passer in the same batch and can be reduced by training a stronger reranker. 
+False-stop blockage
+ occurs when wrong passers pass alone and trigger an early exit, blocking a reliable fallback in a way that no fixed-gate reranker can repair.
+
+This distinction raises three questions that guide the rest of the paper: (1) Why do aggregate 
+ curves fail to identify deployed accuracy? (2) Which accuracy losses can be recovered by reranking, and which require changing the exit gate? (3) Before training a new reranker, can we certify its performance ceiling without grading every candidate in a 
+-draw batch? Existing sample-efficient evaluators—active testing 
+(
+Kossen et al., 2021
+)
+, multi-policy evaluation 
+(
+Dann et al., 2023
+; 
+Chen et al., 2025
+)
+, prediction-powered inference 
+(
+Angelopoulos et al., 2023
+)
+, and finite-population betting 
+(
+Waudby-Smith and Ramdas, 2024
+)
+—address fixed-policy or general-estimand inference rather than certifying nonlinear fixed-gate ceilings under within-task noise.
+
+To answer these questions, we first characterize what aggregate 
+ curves leave unidentified and derive the exact accuracy ceiling governing all fixed-gate rerankers. We then introduce First-Hit Maclaurin Audit (FH-Audit). On each audited task, FH-Audit uniformly shuffles the accepted candidates and reveals gold labels sequentially until the first correct passer. Because observable flags fix the hypergeometric distribution of passers in a 
+-draw batch, the first-hit position yields an unbiased ceiling estimate while the first slot estimates single-draw accuracy at no extra cost. Combining these marks across cached without-replacement passes with Maclaurin e-values gives exact finite-sample sign certification under within-task noise. For the related problem of selecting among existing priced policies, we also derive a zero-label pruning rule based on total-variation distance and pair it with cross-fitted prediction-powered inference.
+
+Our main contributions are as follows:
+
+•
+
+Identifiability and ceilings (
+Section
+ 
+3
+).
+ We prove that exact 
+ curves leave deployed accuracy partially identified with strict double reversals, derive sharp simultaneous bounds and minimal 
+ overlap reporting, and establish the exact accuracy ceiling for all fixed-gate cascade rerankers.
+
+•
+
+Auditing and policy selection (
+Section
+ 
+4
+).
+ We prove that one-label auditing incurs minimax sign error at least 
+, introduce FH-Audit with exact finite-sample error control and at most two accepted labels per task in expectation per pass when precision is at least 
+, and establish a 
+ minimax rank factor alongside zero-label TV-Cost Pruning.
+
+•
+
+Empirical findings (
+Section
+ 
+5
+).
+ Across LiveCodeBench, MATH-500, and EvalPlus, FH-Audit reduces expected gold labels by 
+–
+ and certifies 
+ of 
+ signs in the blind deployment study without error, error decomposition reveals a zero-call gate repair on MATH-500, and pruning with calibration improves held-out utility over naive cascades.
+
+2 
+Preliminaries
+
+We condition on realized candidate pools generated across 
+ equally weighted tasks 
+, each containing 
+ candidates with unknown binary correctness labels 
+. All randomness enters solely through which candidates are sampled, which candidate a selector returns, and which gold labels an evaluator queries.
+
+Verifier interfaces.
+
+Figure 2: 
+Double reversal and sharp identification intervals on LiveCodeBench.
+ (A) Signed performance gap between 
+Qwen3-14B-NT(0.6)
+ and 
+Qwen3-8B-NT(1.0)
+: the 8B model leads both 
+ and 
+ across the shaded region, whereas 14B leads deployed accuracy 
+ everywhere. (B) Sharp identification intervals 
+ and realized 
+ across 12 
+Qwen3
+ policies.
+
+We study two standard observable verification interfaces, with a complete symbol table in 
+Appendix
+ 
+A
+:
+
+•
+
+Binary verifier.
+ Each candidate carries an observable pass flag 
+. For task 
+, define the accepted, correct, and overlap counts (
+: weak verifier, 
+: gold) as 
+, 
+, and 
+, with accepted precision 
+ (
+ when 
+). A verifier is 
+nested
+ when 
+, meaning it has no false negatives and 
+. PRMs and generated unit tests can reject correct solutions and violate nesting.
+
+•
+
+Ranked verifier.
+ A scalar score 
+ induces a deterministic total order 
+ from highest (rank 
+) to lowest (rank 
+) with fixed or uniform tie-breaking, and may also define a binary exit gate 
+.
+
+Sampling, deployed accuracy, and utility.
+
+At budget 
+, drawing a uniform size-
+ subset 
+ without replacement hits a set of size 
+ with probability 
+ (
+ outside 
+, 
+). Averaging across tasks yields the public pass rate 
+ and gold 
+ 
+. Under a binary verifier returning a uniform passer from 
+ and abstaining for zero credit when none pass, exact deployed accuracy is
+
+(1)
+
+where 
+ for 
+ and 
+. Under a ranked verifier, returning the top-ranked candidate in 
+ picks rank 
+ with probability 
+, giving 
+. At token price 
+, policy 
+ has utility 
+.
+
+3 
+Theoretical Analysis
+
+We first prove that exact aggregate pass curves leave deployed accuracy partially identified (
+Section
+ 
+3.1
+), and then derive the exact accuracy ceiling governing all fixed-gate cascade rerankers (
+Section
+ 
+3.2
+).
+
+3.1 
+Partial Identification of Deployed Accuracy
+
+Equation (
+1
+) makes the statistical gap clear: deployed accuracy depends on how accepted counts 
+ and overlap counts 
+ covary across tasks, whereas 
+ determine only their marginals. A minimal three-task pool illustrates this ambiguity. Take 
+, accepted counts 
+, and a single correct candidate in the entire pool. Placing that correct candidate on task 
+ yields 
+, whereas moving it to task 
+ cuts 
+ to 
+. Both pools have identical 
+, identical 
+, and the same pooled 
+ confusion matrix of 
+.
+
+Theorem 3.1
+ 
+(Partial Identification and Sharp Bounds)
+.
+
+Fix 
+ and exact pass curves 
+. Then:
+
+(i)
+
+The curves 
+ and 
+ are in exact bijection with the marginal count histograms 
+.
+
+(ii)
+
+For every 
+, there exist three-task nested pools for policies 
+ and 
+ satisfying 
+ and 
+ for all 
+, while compatible couplings satisfy 
+ for all 
+.
+
+(iii)
+
+Under nesting (
+), a valid coupling exists if and only if 
+ for all 
+. Two fixed couplings, comonotonic pairing for the minimum and ascending-
+ greedy matching for the maximum, attain the sharp bounds 
+ simultaneously for all 
+ 
+(
+Puccetti and Wang, 2015
+; 
+Nutz and Wang, 2022
+)
+.
+
+Intuition.
+
+Because 
+ defines an invertible triangular transform, exact pass curves recover only the marginal histograms of 
+ and 
+. Under nesting (
+), (
+1
+) simplifies to 
+ with 
+ strictly decreasing for 
+. Pairing large 
+ with large 
+ minimizes accuracy by concentrating correct answers in crowded batches, whereas greedy matching maximizes it (proof in 
+Appendix
+ 
+B
+).
+
+To remove this ambiguity without releasing candidate-level gold labels, benchmark suites only need to report stratified overlap counts.
+
+Proposition 3.2
+ 
+(Minimal Stratified Reporting)
+.
+
+For arbitrary binary flags 
+, the pooled confusion matrix fixes only 
+. Defining 
+ for 
+ yields
+
+(2)
+
+with full-rank matrix 
+. Given the pooled confusion matrix, 
+ linear summaries identify the entire curve 
+ on every finite pool and are generically necessary over fractional laws with interior support.
+
+Figure
+ 
+2
+ illustrates 
+Theorem
+ 
+3.1
+ across 
+ 
+Qwen3
+ policies on LiveCodeBench 
+(
+samuki-hf, 2026
+)
+. Our closed-form bounds match exact bipartite linear assignment to machine precision (
+), span up to 
+, and leave 
+ (
+) of policy pairs unordered at 
+. These 
+ unordered pairs account for all within-mode comparisons (
+ NoThink and 
+ Think; 
+ cross-mode), meaning aggregate 
+ curves cannot strictly rank any two models that share a reasoning mode. In addition, 
+14B-NT(0.6)
+ versus 
+8B-NT(1.0)
+ exhibits a strict double reversal over 
+. Reporting 
+ removes this ambiguity for uniform selection.
+
+3.2 
+Fixed-Gate Reranking Ceilings
+
+Publishing 
+ identifies uniform selection, yet still cannot tell whether a stronger reranker can rescue a degrading cascade. Consider two tasks with 
+, two accepted candidates each, and gold counts 
+: overlap profiles 
+ and 
+ share identical pass curves, confusion matrices, and 
+, yet a correct passer exists on half the tasks in the first pool and on every task in the second. Uniform selection rewards the average precision of passers, whereas an oracle reranker needs only one correct passer in the batch.
+
+Cascade model.
+
+Motivated by cascades and escalation 
+(
+Chen et al., 2024
+; 
+Hudes, 2026
+)
+, we model a budget-
+ fast-to-slow cascade (
+) drawing 
+ fast candidates without replacement: if any candidate passes a possibly non-nested binary verifier 
+, it exits early with a chosen passer; otherwise it escalates to an independent slow fallback with success probability 
+. Let 
+ denote the class of all fixed-gate selectors at the same batch and gate cost, including the gold-informed oracle reranker 
+, that obey this mandatory fast-exit rule; rejecting all passers would alter the exit gate itself. Writing 
+ for the joint probability that 
+ exits fast with a correct answer, uniform selection achieves 
+, a gate-bypassing oracle achieves 
+, and any fixed-gate selector 
+ achieves
+
+We let Always-Slow (
+) denote invoking the fallback directly.
+
+Three-way error decomposition.
+
+Three nonnegative terms partition 
+ for any 
+: 
+missed opportunity
+ 
+, when no correct candidate passes and fallback fails; 
+false-stop blockage
+ 
+, when wrong passers block a successful fallback; and 
+selection dilution
+ 
+, when a correct passer enters the batch yet 
+ picks a wrong one. Complementing false-premise mis-selection (
+Trap@N
+; 
+He et al., 2026
+) and oracle-gap diagnostics 
+(
+Hu, 2026
+)
+, our decomposition covers non-nested gates with explicit fallbacks: 
+only dilution can be reduced by fixed-gate reranking
+.
+
+Theorem 3.3
+ 
+(Fixed-Gate Ceiling and Incumbent Dominance)
+.
+
+For arbitrary binary flags 
+ and independent fallback probabilities 
+, define 
+, 
+, and 
+ (with 
+). Then 
+ and 
+ are invariant across 
+, and every 
+ satisfies 
+. Consequently:
+
+(i)
+
+Every 
+ obeys
+
+(3)
+
+attained sharply by the gold-informed reranker 
+.
+
+(ii)
+
+Since 
+, every 
+ satisfies
+
+(4)
+
+Thus every selector in 
+ degrades from 
+ to 
+ if and only if 
+.
+
+(iii)
+
+For known per-task cost differences 
+ relative to Always-Slow (
+),
+
+(5)
+
+Hence Always-Slow strictly dominates every selector in 
+ if and only if 
+.
+
+On any realized 
+-batch, a fixed-gate selector succeeds via the fast branch at most when a correct candidate passes (
+) and reaches the fallback only when none pass (
+). Comparing event-by-event against 
+ isolates 
+ and 
+ as gate invariants independent of 
+ (proof in 
+Appendix
+ 
+D
+). On LiveCodeBench task 3469 (
+Figure
+ 
+1
+A), (
+3
+) pins 
+, below a single draw at 
+.
+
+Figure 3: 
+Overview of First-Hit Maclaurin Audit (FH-Audit; 
+Theorem
+ 
+4.2
+).
+ (A) A 
+-draw cascade routes zero-passer batches to fallback and positive batches to selector 
+, while a shared cache 
+ prevents duplicate label queries across passes. (B) Shuffling passers and stopping at the first correct hit 
+ yields unbiased marks for both scaling and incumbent contrasts. (C) Fixed-budget Maclaurin betting certifies the ceiling sign with exact finite-sample error control.
+
+4 
+Method
+
+Given an unlabeled candidate pool, we consider two label-efficient decision problems: auditing whether any fixed-gate reranker can improve on the incumbent (
+Section
+ 
+4.1
+), and selecting the highest-utility policy from a set of existing policies with known costs (
+Section
+ 
+4.2
+).
+
+4.1 
+First-Hit Maclaurin Audit
+
+Full-batch auditing of a 
+-draw cascade queries 
+ gold labels per audited task, covering 
+ fast candidates and one fallback. One might hope to certify the sign of 
+ using only a single accepted label per task, but the next result shows that one-label designs cannot certify the sign.
+
+Proposition 4.1
+ 
+(One-Label Minimax Impossibility)
+.
+
+Fix 
+ and 
+. Even when all verifier flags 
+ and fallback probabilities 
+ are known, any adaptive auditing rule querying at most one accepted candidate per task incurs minimax forced-sign error at least 
+ for 
+, and achieves worst-case certification probability at most 
+ under uniform wrong-sign error control 
+.
+
+Intuition.
+
+Suppose every candidate passes the gate. In world 1, exactly one of 
+ candidates per task is correct; in world 2, all candidates on a task are correct with probability 
+ and otherwise all are wrong. One label per task returns 
+ identically in both worlds, yet a 
+-batch contains a correct answer with probability 
+ versus 
+. Pairing both worlds with one shared task whose sole passer is wrong at 
+ flips the sign of 
+ while keeping one-label observations indistinguishable (
+Appendix
+ 
+D
+).
+
+Lazy first-hit coupling.
+
+Table 1: 
+Mechanism decomposition and zero-call gate repair on MATH-500 (
+, 
+Gemma-4
+ fallback).
+ Requiring a parsed final answer alongside the PRM threshold reduces false-stop blockage 
+ and dilution 
+ with zero extra model calls, turning scaling gains positive under both graders. All entries are in percentage points (
+ in 
+).
+
+Grader
+
+Exit Gate
+
+Blockage 
+
+Dilution 
+
+SymPy
+
+   
++ Parsed Answer
+
+   
++ Parsed Answer
+
+math_verify
+
+   
++ Parsed Answer
+
+   
++ Parsed Answer
+
+To certify the ceiling at a fraction of full-batch cost, First-Hit Maclaurin Audit (FH-Audit; 
+Figure
+ 
+3
+) uniformly shuffles the accepted candidates on each audited task 
+. A random 
+-batch containing 
+ passers couples directly to the prefix 
+: if the first correct passer sits at position 
+, the batch hits a correct passer if and only if 
+. Because observable flags fix the exact hypergeometric tail 
+, stopping at the first hit 
+ (or after 
+ misses) estimates 
+ unbiasedly. Simultaneously, 
+ estimates the single-draw precision 
+ inside 
+ with no extra queries.
+
+Theorem 4.2
+ 
+(First-Hit Maclaurin Audit (FH-Audit))
+.
+
+Fix 
+. For each task 
+, let 
+, draw 
+, and set 
+ (
+), 
+, 
+, and 
+. On each active task (
+), reveal a uniform permutation of accepted candidates until the first hit 
+ (setting 
+ on a miss), query an independent fallback indicator 
+ only when its coefficient is nonzero, and form the bounded unbiased marks
+
+(6)
+
+setting 
+ and 
+ with zero queries when 
+. Across 
+ passes, independently draw a uniform without-replacement task subset 
+ of size 
+ and fresh permutations, reading revealed labels from a shared cache 
+, and write 
+ for the pass-
+ mark. For pre-specified weights 
+ (
+) and stakes 
+ maintaining 
+, define the Maclaurin e-values
+
+(7)
+
+Certify 
+ if 
+ and 
+, certify 
+ symmetrically, and abstain otherwise. Then:
+
+(i)
+
+For every fixed 
+ and every finite pool, 
+.
+
+(ii)
+
+A single pass queries at most 
+ accepted candidates per task in expectation, or at most two whenever 
+.
+
+Proof idea.
+
+Conditioning on 
+, passers in a random 
+-batch match the first 
+ entries of a uniform permutation, so 
+. Across tasks and passes, Maclaurin’s inequality bounds the without-replacement product expectation by its with-replacement counterpart. Because gold labels are deterministic, reading them from an immutable cache 
+ preserves the exact per-pass distribution, yielding 
+ under the null and exact 
+-validity via Markov’s inequality (
+Appendix
+ 
+D
+). Subtracting 
+ from 
+ gives the priced scaling audit.
+
+4.2 
+Cost-Aware Policy Selection
+
+We next consider a related deployment problem. Given a set of existing policies with known costs, how can we identify the policy with the highest utility under a limited labeling budget? Under a binary verifier, changing 
+ only reweights 
+ in (
+1
+), so one accepted label per task estimates the full curve at rate 
+; under a ranked verifier, Horvitz–Thompson estimation 
+(
+Horvitz and Thompson, 1952
+)
+ from 
+ incurs a logarithmic factor.
+
+Proposition 4.3
+ 
+(Minimax Full-Curve Rank Factor)
+.
+
+Define 
+ and 
+. For every 
+,
+
+(8)
+
+so 
+, with 
+ via Sion/Rényi-2 duality 
+(
+Sion, 1958
+; 
+Nakiboğlu, 2019
+)
+ (proof in 
+Appendix
+ 
+C
+).
+
+When choosing a single policy from a priced menu, however, we need not estimate dominated budgets. For ranked budgets 
+ and 
+, write the weight contrast 
+ and total-variation distance 
+. Because 
+ is the sharpest accuracy gap across all binary pools, any budget whose extra cost exceeds 
+ can be pruned without querying any gold label.
+
+Theorem 4.4
+ 
+(Zero-Label TV-Cost Pruning and Contrast Sampling)
+.
+
+Write 
+, 
+, and 
+. Then:
+
+(i)
+
+Budget 
+ strictly dominates budget 
+ on every binary pool if and only if 
+, leaving a nonempty survivor set 
+.
+
+(ii)
+
+On any 
+, let 
+ and 
+. The unique proposal minimizing 
+ is 
+, yielding unbiased pairwise contrasts (proof in 
+Section
+ 
+C.3
+).
+
+A three-stage workflow.
+
+Combining 
+Theorems
+ 
+4.2
+ and 
+4.4
+ yields a three-stage workflow (
+Appendix
+ 
+H
+): Stage 1 applies zero-label TV-Cost Pruning (
+ of entries removed at default pricing before any gold query); Stage 2 runs FH-Audit to test whether unseen fixed-gate rerankers 
+ can outperform the incumbent; and Stage 3 ranks the surviving policies using two-fold cross-fitted PPI (2-fold CF-PPI; 
+Angelopoulos et al., 2023
+; 
+Angelopoulos et al., 2026
+; 
+Zrnic and Candès, 2024
+).
+
+Table 2: 
+FH-Audit versus betting and concentration baselines on shared first-hit draws (
+, 
+).
+ Entries report certification power (Type-I error on row 1) with wrong-sign counts in parentheses over 
+ trials (
+ on the synthetic null); 
+ marks empirical error exceeding 
+. Cached FH-Audit runs four passes over shared revealed labels; per-regime budgets appear in 
+Table
+ 
+16
+.
+
+Regime
+
+FH-Audit (Single)
+
+FH-Audit (Cached)
+
+WSR-aGRAPA
+
+WSR-WOR
+
+Emp. Bernstein
+
+Synthetic Noisy Null (Type-I)
+
+ (4)
+
+—
+
+ (2)
+
+ (1,496)
+†
+
+—
+
+LiveCodeBench vs. Slow
+
+ (1)
+
+—
+
+ (1)
+
+ (63)
+
+ (0)
+
+LiveCodeBench Scaling (All Pairs)
+
+ (0)
+
+ (0)
+
+ (0)
+
+ (244)
+†
+
+ (0)
+
+LiveCodeBench Scaling (14B Pair)
+
+ (0)
+
+ (0)
+
+ (0)
+
+ (0)
+
+ (0)
+
+MATH-500 Scaling
+
+ (0)
+
+ (0)
+
+ (0)
+
+ (0)
+
+ (0)
+
+HumanEval+ Scaling
+
+ (0)
+
+ (0)
+
+ (0)
+
+ (0)
+
+ (0)
+
+5 
+Experiments
+
+Experimental setup.
+
+We evaluate realized candidate pools across three coding and math benchmarks (
+Appendix
+ 
+F
+): LiveCodeBench (
+, 
+, 
+ 
+Qwen3-8B/14B
+ fast-to-slow pairs; 
+Jain et al., 2025
+; 
+samuki-hf, 2026
+), MATH-500 (
+, 
+, PRM verifier with 
+Gemma-4
+ fallback under 
+SymPy
+ and 
+math_verify
+; 
+Lightman et al., 2024
+), and EvalPlus (HumanEval+ and MBPP+ v0.2.0 across 
+Ministral-3
+ and 
+Qwen3
+; 
+Liu et al., 2023
+; 
+EvalPlus, 2024
+). Utility is 
+ at default price 
+ per 
+ completion tokens (swept over 
+). All decisions are locked on calibration tasks before test labels are opened.
+
+Figure 4: 
+Fixed-gate reranking ceilings across benchmarks (
+Theorem
+ 
+3.3
+).
+ Accuracy change 
+ with 
+ ceiling CIs. Red ceilings above the dashed line mark unfixable regimes where no fixed-gate reranker beats one draw.
+
+5.1 
+Fixed-Gate Ceilings and Gate Repair
+
+Unfixable regimes across benchmarks.
+
+On LiveCodeBench, scaling fast draws from 
+ to 
+ degrades log-probability reranking on all 
+ pairs because dilution and blockage outweigh coverage gains (
+Table
+ 
+13
+); on 
+ of 
+ pairs, even the fixed-gate oracle falls below a single draw at zero token cost (
+Figure
+ 
+4
+). On EvalPlus, replacing curated public tests with LLM-generated tests introduces false negatives and degrades scaling across all six suites, turning five negative (HE+ 
+Gemma-4
+ drops to 
+; 
+Table
+ 
+14
+). Varying only the exit gate on MATH-500 illustrates 
+Theorem
+ 
+3.3
+: at 
+, top-score reranking retains a 
+ gain (scaling ceiling 
+), whereas tightening the gate to 
+ drops reranking to 
+ and turns the scaling ceiling 
+ negative at 
+ (
+Table
+ 
+16
+B), because the stricter threshold discards correct passers faster than wrong ones.
+
+Table 3: 
+Reranking audits and held-out deployment (
+, MATH-500 at 
+).
+ FH-Audit rules out 
+ on 
+ priced and 
+ zero-price configurations. Deployment columns compare tokens, utility gain 
+ over naive 
+-draw cascades, and held-out regret (
+, pp) against Always-Slow (
+-label CF-PPI reaches 
+ to 
+; 
+Tables
+ 
+22
+ and 
+25
+).
+
+Benchmark Cohort
+
+ Ruled Out
+
+Tokens (Naive 
+ Ours)
+
+Ours 
+ (pp)
+
+Slow 
+ (pp)
+
+Regret (Ours / Slow) 
+
+LiveCodeBench (36 pairs)
+
+36/36
+
+ / 
+
+MATH-500 (
+SymPy
+)
+
+1/1
+
+ / 
+
+MATH-500 (
+math_verify
+)
+
+1/1
+
+ / 
+
+HumanEval+ (2 pairs)
+
+0/2 (abstain)
+
+ / 
+
+MBPP+ (2 pairs)
+
+0/2 (abstain)
+
+ / 
+
+A zero-call gate repair on MATH-500.
+
+Inspecting the full-pool error decomposition (
+ in 
+Table
+ 
+1
+) and accepted traces shows that 
+ wrong passers at 
+ lack a parsed final answer. Requiring a parsed answer alongside 
+ with zero extra model calls reduces blockage 
+ from 
+ to 
+ (
+ on 
+math_verify
+) and dilution 
+ from 
+ to 
+. This check increases 
+-draw accuracy by 
+–
+ at 
+ and 
+–
+ at 
+ (shifting the scaling ceiling from 
+ to 
+), while changing the 
+ control by only 
+ (
+Section
+ 
+H.7
+).
+
+5.2 
+Statistical Power and Label Efficiency
+
+Label savings and single-pass power.
+
+At 
+, full-batch auditing requires 
+ labels per 
+-task audit. By coupling first-hit positions to exact hypergeometric tails 
+, FH-Audit remains unbiased for every 
+ and reduces gold labels by 
+–
+ along 
+Figure
+ 
+5
+ (
+–
+ in expectation across 
+ regimes; 
+Table
+ 
+16
+A). On shared draws (
+Table
+ 
+2
+), FH-Audit reaches 
+ power on zero-cost LiveCodeBench vs. Slow (
+; 
+ at 
+), compared with 
+ for Empirical Bernstein 
+(
+Bardenet and Maillard, 2015
+)
+. At 
+, 
+ tasks (
+ labels, 
+ of the pool) reach 
+ power versus 
+, with zero wrong signs across 
+ priced trials.
+
+Figure 5: 
+Single-pass lazy audit curves (
+, 
+).
+ Certification probability vs. expected gold labels queried; markers denote benchmark budgets. Zero wrong-sign errors occur on displayed curves.
+
+Repeated audits with cached labels.
+
+Noiseless WSR-WOR 
+(
+Waudby-Smith and Ramdas, 2024
+)
+ breaks under within-task randomness, inflating null Type-I error to 
+ and producing 
+ wrong signs on LiveCodeBench scaling (
+Table
+ 
+2
+). Because FH-Audit preserves finite-sample WOR validity under noise, it can reuse cached labels across passes. Across the 
+ LiveCodeBench pairs, four passes (
+ distinct labels) raise zero-cost scaling power from 
+ to 
+ at 
+ on a 
+ mean margin, where an uncertified normal test reaches 
+ with 
+ wrong signs (
+ to 
+ at active census; 
+Table
+ 
+21
+), and from 
+ to 
+ on the selected 
+ pair. On MATH 
+ and HumanEval+, four passes reach 
+ with zero errors.
+
+5.3 
+Reranking Audits and Policy Selection
+
+We evaluate two questions: whether training a new fixed-gate reranker can beat the incumbent, and which existing priced policy maximizes utility.
+
+Comparison with slow-only audits.
+
+Figure
+ 
+6
+ verifies the 
+ rank law (Proposition 
+4.3
+; 
+). 
+Table
+ 
+4
+ compares FH-Audit with the tightest Slow-Only bound 
+ from (
+5
+) (assuming 
+ fast accuracy). Across 
+ setups, certified Slow-Only (
+) excludes 
+ at 
+ (
+ oracle), whereas FH-Audit excludes 
+ (
+ over oracle), issuing 
+ certified signs (
+, 
+ abstentions) with zero errors (
+Table
+ 
+26
+A); on exploratory MMLU-Pro (
+Section
+ 
+H.4
+), it certifies positive headroom (
+).
+
+Figure 6: 
+Minimax rank-sampling scaling (Proposition 
+4.3
+).
+ Minimax 
+ tracks 
+, outperforming oblivious baselines while binary accepted-only stays 
+.
+
+Table 4: 
+Unseen-reranker exclusion (
+) out of 
+ setups.
+ Slow-Only uses the task-weighted bound 
+ vs. Always-Slow (Hoeffding 
+ / oracle; 
+Section
+ 
+H.7
+). FH-Audit issues 
+ certified signs (
+) with zero errors.
+
+Price 
+
+Slow-Only (Cert / Oracle)
+
+FH-Audit
+
+Extra
+
+Held-out policy selection.
+
+At 
+, our workflow cuts tokens by 
+–
+, raises held-out utility by 
+ to 
+ over naive 
+-draw cascades, and matches or beats Always-Slow on 
+ cohorts, avoiding its 
+ HE+ loss (
+ regret) and 
+ regret at 
+ (
+Table
+ 
+3
+). Without certifying 
+, TV-Cost Pruning (
+) with 
+-label CF-PPI reaches 
+ to 
+ (
+Tables
+ 
+25
+ and 
+26
+C).
+
+6 
+Related Work
+
+Test-time scaling and verifiers.
+
+Verifier-guided sampling 
+(
+Chen et al., 2021
+; 
+Cobbe et al., 2021
+; 
+Lightman et al., 2024
+; 
+Brown et al., 2024
+; 
+Snell et al., 2025
+)
+ motivates cascades, self-repair, and verifier-aware allocation 
+(
+Chen et al., 2024
+; 
+Olausson et al., 2024
+; 
+Hudes, 2026
+; 
+Iyengar, 2026
+)
+. Diagnostics study resampling ceilings 
+(
+Stroebl et al., 2026
+)
+, oracle gaps 
+(
+Hu, 2026
+)
+, Trap@N 
+(
+He et al., 2026
+)
+, fixed-rollout identification 
+(
+Singh and Singh, 2026
+)
+, and crossovers 
+(
+Yang, 2026
+)
+. We derive exact 
+ bounds via extremal couplings 
+(
+Puccetti and Wang, 2015
+; 
+Nutz and Wang, 2022
+)
+ and fixed-gate ceilings.
+
+Sample-efficient evaluation and betting.
+
+Bandits 
+(
+Even-Dar et al., 2006
+; 
+Bubeck et al., 2011
+; 
+Carpentier and Locatelli, 2016
+)
+, active testing 
+(
+Kossen et al., 2021
+)
+, and multi-policy evaluation 
+(
+Dann et al., 2023
+; 
+Chen et al., 2025
+; 
+Dragazis et al., 2026
+)
+ target general policies; nested best-of-
+ weights yield our 
+ constant, TV-Cost Pruning, and Contrast Sampling. PPI 
+(
+Angelopoulos et al., 2023
+; 
+Angelopoulos et al., 2026
+; 
+Zrnic and Candès, 2024
+)
+, betting 
+(
+Waudby-Smith and Ramdas, 2024
+)
+, and Best-of-
+ rank/holdout estimators 
+(
+Schweisthal et al., 2026
+; 
+Shah and Li, 2026
+)
+ target fixed policies or standard estimands rather than nonlinear 
+ ceilings with cached WOR reuse.
+
+7 
+Conclusion and Limitations
+
+Aggregate 
+ curves omit task-level correctness–verification overlap, reversing rankings and hiding unfixable ceilings. Benchmarks should report 
+ with 
+; practitioners should run FH-Audit and check 
+ before training rerankers, and prune via TV-Cost before CF-PPI.
+
+Limitations.
+
+Our guarantees hold on fixed pools under the chosen cost metric; when judge overhead is large, verifier prompts should be priced (on MMLU-Pro, 
+ cuts regret to 
+; 
+Sections
+ 
+H.4
+ and 
+26
+B). Multi-turn repair 
+(
+Olausson et al., 2024
+; 
+Hudes, 2026
+)
+, abstaining gates, and distribution shift remain future work.
+
+References
+
+Angelopoulos 
+et al.
+ (2023)
+
+A. N. Angelopoulos, S. Bates, C. Fannjiang, M. I. Jordan, and T. Zrnic
+
+Prediction-powered inference
+.
+
+Science
+ 
+382
+ (
+6671
+), 
+pp. 669–674
+.
+
+Cited by: 
+§1
+,
+
+§4.2
+,
+
+§6
+.
+
+Angelopoulos 
+et al.
+ (2026)
+
+A. N. Angelopoulos, J. C. Duchi, and T. Zrnic
+
+PPI++: efficient prediction-powered inference
+.
+
+The Annals of Applied Statistics
+ 
+20
+ (
+3
+), 
+pp. 2235–2252
+.
+
+Cited by: 
+§4.2
+,
+
+§6
+.
+
+Bardenet and Maillard (2015)
+
+R. Bardenet and O. Maillard
+
+Concentration inequalities for sampling without replacement
+.
+
+Bernoulli
+ 
+21
+ (
+3
+), 
+pp. 1361–1385
+.
+
+Cited by: 
+§D.2
+,
+
+§5.2
+.
+
+Brown 
+et al.
+ (2024)
+
+B. Brown, J. Juravsky, R. Ehrlich, R. Clark, Q. V. Le, C. Ré, and A. Mirhoseini
+
+Large language monkeys: scaling inference compute with repeated sampling
+.
+
+arXiv preprint arXiv:2407.21787
+.
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+Bubeck 
+et al.
+ (2011)
+
+S. Bubeck, R. Munos, and G. Stoltz
+
+Pure exploration in finitely-armed and continuous-armed bandits
+.
+
+Theoretical Computer Science
+ 
+412
+ (
+19
+), 
+pp. 1832–1852
+.
+
+Cited by: 
+§6
+.
+
+Carpentier and Locatelli (2016)
+
+A. Carpentier and A. Locatelli
+
+Tight (lower) bounds for the fixed budget best arm identification bandit problem
+.
+
+In 
+Conference on Learning Theory
+,
+
+pp. 590–604
+.
+
+Cited by: 
+§6
+.
+
+Chen 
+et al.
+ (2024)
+
+L. Chen, M. Zaharia, and J. Zou
+
+FrugalGPT: how to use large language models while reducing cost and improving performance
+.
+
+Transactions on Machine Learning Research
+.
+
+Cited by: 
+§1
+,
+
+§3.2
+,
+
+§6
+.
+
+Chen 
+et al.
+ (2021)
+
+M. Chen, J. Tworek, H. Jun, Q. Yuan, 
+et al.
+
+Evaluating large language models trained on code
+.
+
+arXiv preprint arXiv:2107.03374
+.
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+Chen 
+et al.
+ (2025)
+
+Y. Chen, A. Pacchiano, and I. Ch. Paschalidis
+
+Multiple-policy evaluation via density estimation
+.
+
+In 
+Proceedings of the 42nd International Conference on Machine Learning
+,
+
+Vol. 
+267
+, 
+pp. 8794–8820
+.
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+Cobbe 
+et al.
+ (2021)
+
+K. Cobbe, V. Kosaraju, M. Bavarian, M. Chen, H. Jun, Ł. Kaiser, M. Plappert, J. Tworek, J. Hilton, R. Nakano, C. Hesse, and J. Schulman
+
+Training verifiers to solve math word problems
+.
+
+arXiv preprint arXiv:2110.14168
+.
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+Dann 
+et al.
+ (2023)
+
+C. Dann, M. Ghavamzadeh, and T. V. Marinov
+
+Multiple-policy high-confidence policy evaluation
+.
+
+In 
+Proceedings of the 26th International Conference on Artificial Intelligence and Statistics
+,
+
+Vol. 
+206
+, 
+pp. 9470–9487
+.
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+Dragazis 
+et al.
+ (2026)
+
+S. Dragazis, Y. Chen, and A. Pacchiano
+
+Explore once, evaluate many: multiple policy evaluation for stochastic linear bandits
+.
+
+arXiv preprint arXiv:2610.22252
+.
+
+Cited by: 
+§6
+.
+
+EvalPlus (2024)
+
+EvalPlus
+
+MBPP+ v0.2.0
+.
+
+Note: 
+GitHub dataset release, 
+https://github.com/evalplus/mbppplus_release/releases/tag/v0.2.0
+
+Cited by: 
+§5
+.
+
+Even-Dar 
+et al.
+ (2006)
+
+E. Even-Dar, S. Mannor, and Y. Mansour
+
+Action elimination and stopping conditions for the multi-armed bandit and reinforcement learning problems
+.
+
+Journal of Machine Learning Research
+ 
+7
+, 
+pp. 1079–1105
+.
+
+Cited by: 
+§6
+.
+
+He 
+et al.
+ (2026)
+
+F. He, H. Wang, L. Meng, M. Gao, and Q. Li
+
+Verification trap: understanding test-time selection failures under false premises in code generation
+.
+
+In 
+Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing
+,
+
+pp. 3613–3637
+.
+
+Cited by: 
+§1
+,
+
+§3.2
+,
+
+§6
+.
+
+Horvitz and Thompson (1952)
+
+D. G. Horvitz and D. J. Thompson
+
+A generalization of sampling without replacement from a finite universe
+.
+
+Journal of the American Statistical Association
+ 
+47
+ (
+260
+), 
+pp. 663–685
+.
+
+Cited by: 
+§4.2
+.
+
+Hu (2026)
+
+J. Hu
+
+Oracle gap and signal fidelity: a fixed-pool diagnostic for test-time collaboration
+.
+
+arXiv preprint arXiv:2607.17531
+.
+
+Cited by: 
+§1
+,
+
+§3.2
+,
+
+§6
+.
+
+Hudes (2026)
+
+B. K. Hudes
+
+Escalate on failure: a single-model mode-switching cascade for local code generation
+.
+
+arXiv preprint arXiv:2611.38055
+.
+
+Cited by: 
+§3.2
+,
+
+§6
+,
+
+§7
+.
+
+Iyengar (2026)
+
+S. Iyengar
+
+Sample, mix, or verify? allocating test-time compute under imperfect verifiers
+.
+
+arXiv preprint arXiv:2610.23255
+.
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+Jain 
+et al.
+ (2025)
+
+N. Jain, K. Han, A. Gu, W. Li, F. Yan, T. Zhang, S. I. Wang, A. Solar-Lezama, K. Sen, and I. Stoica
+
+LiveCodeBench: holistic and contamination free evaluation of large language models for code
+.
+
+In 
+The Thirteenth International Conference on Learning Representations
+,
+
+Cited by: 
+§1
+,
+
+§5
+.
+
+Kossen 
+et al.
+ (2021)
+
+J. Kossen, S. Farquhar, Y. Gal, and T. Rainforth
+
+Active testing: sample-efficient model evaluation
+.
+
+In 
+Proceedings of the 38th International Conference on Machine Learning
+,
+
+pp. 5753–5763
+.
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+Lightman 
+et al.
+ (2024)
+
+H. Lightman, V. Kosaraju, Y. Burda, H. Edwards, B. Baker, T. Lee, J. Leike, J. Schulman, I. Sutskever, and K. Cobbe
+
+Let’s verify step by step
+.
+
+In 
+The Twelfth International Conference on Learning Representations
+,
+
+Cited by: 
+§1
+,
+
+§5
+,
+
+§6
+.
+
+Liu 
+et al.
+ (2023)
+
+J. Liu, C. S. Xia, Y. Wang, and L. Zhang
+
+Is your code generated by ChatGPT really correct? rigorous evaluation of large language models for code generation
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+36
+, 
+pp. 21558–21572
+.
+
+Cited by: 
+§1
+,
+
+§5
+.
+
+Nakiboğlu (2019)
+
+B. Nakiboğlu
+
+The Rényi capacity and center
+.
+
+IEEE Transactions on Information Theory
+ 
+65
+ (
+2
+), 
+pp. 841–860
+.
+
+Cited by: 
+Proposition 4.3
+.
+
+Nutz and Wang (2022)
+
+M. Nutz and R. Wang
+
+The directional optimal transport
+.
+
+The Annals of Applied Probability
+ 
+32
+ (
+2
+), 
+pp. 1400–1420
+.
+
+Cited by: 
+item (iii)
+,
+
+§6
+.
+
+Olausson 
+et al.
+ (2024)
+
+T. X. Olausson, J. P. Inala, C. Wang, J. Gao, and A. Solar-Lezama
+
+Is self-repair a silver bullet for code generation?
+.
+
+In 
+The Twelfth International Conference on Learning Representations
+,
+
+Cited by: 
+§6
+,
+
+§7
+.
+
+Puccetti and Wang (2015)
+
+G. Puccetti and R. Wang
+
+Extremal dependence concepts
+.
+
+Statistical Science
+ 
+30
+ (
+4
+), 
+pp. 485–517
+.
+
+Cited by: 
+item (iii)
+,
+
+§6
+.
+
+samuki-hf (2026)
+
+samuki-hf
+
+thinking-rollouts
+.
+
+Note: 
+Hugging Face Datasets, 
+https://huggingface.co/datasets/samuki-hf/thinking-rollouts
+
+Cited by: 
+§3.1
+,
+
+§5
+.
+
+Schweisthal 
+et al.
+ (2026)
+
+J. Schweisthal, Y. Wang, A. Deviyani, S. Feuerriegel, and D. Frauen
+
+Efficient best-of-n policy evaluation for inference-time alignment
+.
+
+arXiv preprint arXiv:2610.09250
+.
+
+Cited by: 
+§6
+.
+
+Shah and Li (2026)
+
+S. Shah and Y. Li
+
+Holdout best-of-n: unbiased evaluation and its cost
+.
+
+arXiv preprint arXiv:2610.08719
+.
+
+Cited by: 
+§6
+.
+
+Singh and Singh (2026)
+
+P. Singh and P. Singh
+
+What fixed-rollout pass@k evaluations can identify
+.
+
+arXiv preprint arXiv:2609.09245
+.
+
+Cited by: 
+§6
+.
+
+Sion (1958)
+
+M. Sion
+
+On general minimax theorems
+.
+
+Pacific Journal of Mathematics
+ 
+8
+ (
+1
+), 
+pp. 171–176
+.
+
+Cited by: 
+§C.1
+,
+
+Proposition 4.3
+.
+
+Snell 
+et al.
+ (2025)
+
+C. Snell, J. Lee, K. Xu, and A. Kumar
+
+Scaling LLM test-time compute optimally can be more effective than scaling parameters for reasoning
+.
+
+In 
+The Thirteenth International Conference on Learning Representations
+,
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+Stroebl 
+et al.
+ (2026)
+
+B. Stroebl, S. Kapoor, and A. Narayanan
+
+The limits of inference scaling through resampling
+.
+
+In 
+The Fourteenth International Conference on Learning Representations
+,
+
+Cited by: 
+§1
+,
+
+§6
+.
+
+Wang 
+et al.
+ (2024)
+
+Y. Wang, X. Ma, G. Zhang, Y. Ni, A. Chandra, S. Guo, W. Ren, A. Arulraj, X. He, Z. Jiang, T. Li, M. Ku, K. Wang, A. Zhuang, R. Fan, X. Yue, and W. Chen
+
+MMLU-Pro: a more robust and challenging multi-task language understanding benchmark
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+37
+, 
+pp. 95266–95290
+.
+
+Cited by: 
+§H.4
+.
+
+Waudby-Smith and Ramdas (2024)
+
+I. Waudby-Smith and A. Ramdas
+
+Estimating means of bounded random variables by betting
+.
+
+Journal of the Royal Statistical Society Series B: Statistical Methodology
+ 
+86
+ (
+1
+), 
+pp. 1–27
+.
+
+Cited by: 
+§D.2
+,
+
+§H.7
+,
+
+§1
+,
+
+§5.2
+,
+
+§6
+.
+
+Yang (2026)
+
+C. Yang
+
+When pass@
+ crossovers are real—and why: paired inference and the markov kernel of RLVR
+.
+
+arXiv preprint arXiv:2609.22547
+.
+
+Cited by: 
+§6
+.
+
+Zrnic and Candès (2024)
+
+T. Zrnic and E. J. Candès
+
+Cross-prediction-powered inference
+.
+
+Proceedings of the National Academy of Sciences
+ 
+121
+ (
+15
+), 
+pp. e2322083121
+.
+
+Cited by: 
+§4.2
+,
+
+§6
+.
+
+Appendix A 
+Appendix Roadmap, Notation, and Minimal Counterexamples
+
+A.1 
+Appendix Roadmap
+
+Table
+ 
+5
+ maps each appendix to the corresponding main-text results. Throughout the appendices, we write 
+ when convenient to keep combinatorial formulas compact.
+
+Table 5: 
+Guide to the Appendix.
+
+Sec.
+
+Topic
+
+Contents & Main-Text Link
+
+A
+
+Setup & Counterexamples
+
+Unified notation (
+Table
+ 
+6
+) and three hand-verifiable minimal pools (
+Table
+ 
+7
+).
+
+B
+
+Proofs for 
+Section
+ 
+3.1
+
+Theorem 
+3.1
+ (partial identification, sharp bounds, reporting dimension) and Proposition 
+B.1
+ (voting boundary).
+
+C
+
+Proofs for 
+Section
+ 
+4.2
+
+Proposition 
+4.3
+, Theorem 
+4.4
+, and Theorem 
+C.1
+ (
+ constant, TV pruning, contrast screening, 
+ separation, and full 
+ asymptotic complexity matrix).
+
+D
+
+Proofs for 
+Section
+ 
+3.2
+
+Theorems 
+3.3
+–
+4.2
+ and Proposition 
+D.1
+ (selector ceilings, lazy audits, Maclaurin WOR betting, 
+-replication, pairing, 
+CF-PPI
+).
+
+E
+
+Algorithms
+
+Self-contained pseudocode for all six methods (Algorithms 
+1
+–
+6
+).
+
+F
+
+Datasets & Case Studies
+
+Benchmark summary, complete policy table (
+Table
+ 
+10
+), and three concrete task-level failure analyses.
+
+G
+
+Extended Empirical Results
+
+Full ranked-decision, generated-test, MATH-500, lazy-audit, crossover, and transfer-safety tables.
+
+H
+
+Blind Intervention Protocol
+
+Structured Prune–Audit–Calibrate protocol, 
+-replicated FH-Audit power, 
+-method ledger, and exploratory MMLU-Pro audit.
+
+A.2 
+Unified Notation and Observable Information Matrix
+
+Table
+ 
+6
+ summarizes the observables, gold-query budget, and target estimand of every evaluation, auditing, and calibration procedure studied in the paper. Distinct zero-label frequency proxies are named separately by interface so observables are never conflated.
+
+Table 6: 
+Observable information matrix across evaluation, auditing, and calibration methods.
+
+Method / Object
+
+Observed Without Gold
+
+Gold Queries
+
+Target / Guarantee
+
+Pass curves 
+
+Binary flags 
+
+Aggregate pool only
+
+Marginal count laws 
+; 
+ and 
+Plurality@k
+ unidentified
+
+Ranked 
+
+Rank orders 
+
+ cell/task (
+)
+
+Unbiased full curve 
+
+Fixed-Bracket (
+Algorithm
+ 
+2
+)
+
+Rank orders + costs
+
+ distinct tasks
+
+Optimal 
+, asymptotic regret 
+
+TV-Contrast Screening (
+TV-ScreenFocus
+, 
+Algorithm
+ 
+5
+)
+
+Rank orders + costs
+
+ (early stop 
+)
+
+Sharp TV set 
+ + contrast proposal 
+
+Binary Accepted-Only
+
+Flags 
+
+ acc. cell if 
+
+Unbiased full curve 
+; RMS 
+
+FH-Audit (
+Algorithm
+ 
+6
+)
+
+Flags 
+
+First-hit 
+ acc. + fb.
+
+Unbiased ceiling & finite-sample sign test (
+)
+
+Orig. Prx.
+ (Code / MATH)
+
+Public / answer masks
+
+ target gold
+
+Plug-in gate contrast from visible masks
+
+Pub- / Gen-Pass-Freq
+
+Public / gen. pass rates
+
+ target gold
+
+Plug-in contrast from per-task pass frequencies
+
+Ans-Freq
+ (MATH)
+
+Answer-class frequencies
+
+ target gold
+
+Plug-in contrast from self-consistency frequency
+
+Local-Pair
+ (Act. WOR)
+
+Flags (
+)
+
+ paired WOR
+
+Unbiased 
+; 
+ minimax optimal
+
+2-Fold CF-PPI
+ (
+Algorithm
+ 
+3
+)
+
+Flags + proxy 
+
+Design-unbiased 
+ across 2 folds
+
+Anch. 
+ (
+Algorithm
+ 
+4
+)
+
+Source 
+ + target 
+
+ target paired
+
+Switches from 
+ only when gain exceeds 
+
+A.3 
+Minimal Hand-Verifiable Counterexamples
+
+Why can exact 
+ curves invert deployment rankings, why does discrete simultaneous sharpness fail without nesting, and why is 
+Plurality@k
+ unidentified? 
+Table
+ 
+7
+ collects three minimal finite pools that verify each phenomenon by hand.
+
+Table 7: 
+Three minimal counterexamples for Theorem 
+3.1
+ and Proposition 
+B.1
+.
+ All entries can be checked directly from (
+1
+) and hypergeometric hit probabilities.
+
+Example 1: Nested Double Reversal (
+)
+
+World
+
+ (comonotonic)
+
+ (greedy max)
+
+ (dominates 
+)
+
+Example 2: Non-Nested Discrete Simultaneous Failure (
+; 
+, 
+, 
+)
+
+Allocation
+
+Minimizes?
+
+Integer 1
+
+ only
+
+Integer 2
+
+ only
+
+Integer 3
+
+Neither
+
+Fractional LP (
+–
+ mix)
+
+mix on feasible triples
+
+All 
+ jointly
+
+Example 3: Plurality Non-Identifiability (
+; 
+, identical 
+)
+
+Answer Classes
+
+Wrong-Class Structure
+
+All 
+ wrong candidates agree on one trap answer 
+
+ wrong candidates scatter across distinct classes 
+
+Appendix B 
+Proofs for Section 
+3.1
+ (Partial Identification and Voting)
+
+B.1 
+Proof of Theorem 
+3.1
+
+Proof overview.
+
+Part (a) establishes the bijection between pass curves and count histograms via triangular binomial inversion, then constructs a 
+-task reversal witness. Part (b) uses monotonicity of 
+ to prove simultaneous optimality of comonotonic and greedy matchings. Part (c) shows that the overlap operator 
+ has full rank 
+, yielding the 
+ reporting dimension, and verifies the 
+ non-nested counterexample.
+
+Part (a): Histogram equivalence and strict double reversals.
+
+For 
+, define the complement-count histogram 
+ and the scaled miss probability 
+ with 
+. By definition of 
+,
+
+establishing the exact bijection between 
+ and 
+.
+
+To construct a strict double reversal for any 
+ with 
+ tasks, set
+
+For every 
+, policy 
+ strictly dominates 
+ on both aggregate curves: 
+ and 
+. Yet the two couplings 
+ and 
+ share identical 
+ while satisfying
+
+Part (b): Simultaneous sharp bounds under nesting.
+
+Under nesting (
+), feasibility of a coupling requires 
+, so 
+ for all 
+; conversely, quantile coupling constructs a valid coupling whenever this stochastic dominance condition holds.
+
+By Pascal’s identity, the forward difference 
+ is nonincreasing in 
+ with 
+ for every 
+. Therefore, its running average
+
+is strictly decreasing on 
+ for all 
+. Discarding rows with 
+, swapping gold counts 
+ on two rows with 
+ changes the task-mean objective 
+ by
+
+Because 
+ for every 
+ simultaneously:
+
+•
+
+Lower bound:
+ Sorting 
+ comonotonically with 
+ places larger 
+ onto larger 
+ (smaller 
+), minimizing 
+ simultaneously for all 
+.
+
+•
+
+Upper bound:
+ Processing tasks in ascending order of 
+ and greedily assigning the largest remaining 
+ places larger 
+ onto smaller 
+ (larger 
+), maximizing 
+ simultaneously for all 
+. Specifically, removing 
+ preserves 
+ on the remaining 
+ tasks: for 
+, no remaining 
+ lies in 
+ (so 
+ trivially); and for 
+, both counts drop by 
+. Conversely, any feasible coupling assigning 
+ to 
+ must place 
+ on some 
+, and swapping 
+ preserves 
+ while changing 
+ by 
+ for all 
+ simultaneously. Induction on 
+ proves optimality for every finite 
+ (and weak limits of rational approximations extend the bound to general fractional laws).
+
+Part (c): Reporting dimension and non-nested boundary.
+
+For arbitrary binary flags, the pooled confusion matrix determines one overlap total 
+. Define 
+ for 
+, so that 
+ and 
+. Taking first differences in 
+ (
+) gives
+
+Since 
+ for 
+ and 
+, reversing the columns produces an invertible triangular matrix; hence 
+ has full rank 
+. In fractional laws, perturbing positive interior mass by 
+ preserves 
+ while shifting 
+ along 
+, showing that 
+ linear summaries are generically necessary.
+
+For pointwise non-nested bounds, integer counts 
+ over feasible triples 
+ with 
+ must match the marginals 
+, 
+, and 
+. At 
+ with 
+, 
+, and 
+, the three feasible integer allocations (
+Table
+ 
+7
+, Example 2) yield 
+, so 
+. In the fractional LP, the unnormalized overlap totals 
+ satisfy 
+ and 
+ (equivalently 
+), giving 
+, 
+, and 
+; across 
+, mixing 
+ on the 
+-task vector pair 
+ with 
+ on 
+ (each coordinate feasible since 
+) attains all minima simultaneously. ∎
+
+B.2 
+Exact Voting Boundary (Proposition 
+B.1
+)
+
+Proposition B.1
+ 
+(Exact Voting Boundary)
+.
+
+Assign each candidate one vote in an answer class such that all gold-correct candidates share one unique class with no wrong collision, counting every sampled candidate toward 
+ and breaking plurality ties uniformly over classes.
+
+(a)
+
+Strict majority is point-identified:
+ 
+ (zero credit without a 
+ majority) is uniquely determined by 
+ via binomial inversion.
+
+(b)
+
+Plurality is unidentified:
+ Ordinary non-identification begins at 
+ (
+ vs. 
+ give 
+ vs. 
+), and the minimal 
+-vs-
+ witness occurs at 
+ (
+ vs. 
+).
+
+Proof.
+
+Part (a).
+ On a task with 
+, sampled correct votes follow 
+, so strictly exceeding 
+ votes has exact probability 
+. Because 
+ uniquely determines the histogram 
+ via Part (a) of Theorem 
+3.1
+, 
+ is point-identified.
+
+Part (b).
+ On a single row with 
+ and unrestricted wrong answer classes, concentrating all 
+ wrong votes in one trap class attains the lower endpoint, whereas dispersing them into distinct singletons attains the upper endpoint. At 
+, this yields the exact six-case sharp interval:
+
+When 
+, any repeated wrong class beats 
+ outright (
+) while all singletons create an 
+-way tie (
+). When 
+ and 
+, at most one wrong class can tie 
+ (
+ under uniform class tie-breaking) and none can beat it. When 
+ and 
+, concentrating 
+ wrong votes beats 
+ (
+) while singletons let 
+ win outright (
+). Averaging these endpoint functions over the identified histogram of 
+ yields sharp aggregate bounding intervals.
+∎
+
+Appendix C 
+Proofs for Section 
+4.2
+ (Minimax Constant, 
+ Complexity, and Screening)
+
+C.1 
+Proof of Proposition 
+4.3
+ (Exact 
+ Minimax Constant)
+
+Step 1: Sion duality and interior attainment.
+
+Because 
+ for all 
+, any boundary proposal 
+ with 
+ incurs infinite 
+, so the minimum over 
+ is attained in the open simplex 
+. Applying Sion’s minimax theorem 
+(
+Sion, 1958
+)
+ on the compact dual simplex 
+ and convex open primal simplex 
+ together with Cauchy–Schwarz gives
+
+Any dual maximizer 
+ satisfies 
+ for all 
+: mixing mass 
+ onto 
+ gains 
+ at any zero coordinate while losing at most 
+ elsewhere. Thus the primal optimum is uniquely attained in 
+ by 
+.
+
+Step 2: Lower bound 
+.
+
+Factorial symmetry yields 
+. Fix 
+ and write 
+; each row 
+ is log-concave (
+) without internal zeros, so shifting outer indices inward (
+) only increases products 
+ until indices meet at 
+ or 
+:
+
+Hence 
+ for every 
+. Substituting the harmonic dual weight 
+ gives 
+.
+
+Step 3: Upper bound 
+.
+
+Define unnormalized masses 
+; by normalization it suffices to show 
+ for every 
+.
+
+•
+
+For 
+, 
+ gives 
+.
+
+•
+
+For 
+, set 
+, 
+, and 
+. Since 
+ and 
+ for all 
+, induction gives the geometric majorant 
+, while 
+ is nonnegative and concave on 
+. Extending the sum to infinity with 
+ on 
+ (
+) and applying Jensen’s inequality gives
+
+Now 
+, and 
+ implies 
+. Multiplying by 
+ and adding proves 
+, so 
+.
+
+Therefore 
+.
+
+Step 4: Envelope scaling, rational certificate, centering, and multi-selector mixing.
+
+For the pointwise envelope 
+, standard bounds 
+ (
+) yield 
+. At 
+, the explicit 
+-point dual distribution 
+ supported on 
+ with weights 
+ (summing to 
+) yields the self-contained primal–dual certificate 
+ (and exact rational refinement narrows the upper bound to 
+), certifying 
+. For fixed-half centering,
+
+Finally, for 
+ selectors on one shared pool, mixing 
+ gives 
+, multiplying the worst-case factor by at most 
+. ∎
+
+C.2 
+Asymptotic Gold-Label Complexity (
+ Matrix) and Rademacher Bound
+
+Formal minimax objectives and query classes.
+
+Fix 
+, 
+, and gold-label budget 
+. Let 
+ be the class of deterministic binary pools 
+ (with known verifier flags or ranks, and fallback bits 
+ in the binary decision setting). An 
+oblivious
+ algorithm draws its query coordinates 
+ from an internal random seed prior to observing gold labels, whereas an 
+adaptive
+ algorithm may choose each query 
+ measurably from prior outcomes and randomness. Upper bounds restrict algorithms to at most one gold query per sampled task (without replacement); lower bounds hold even with unrestricted task reuse across the 
+ queries. For full-curve estimation, risk is worst-case root-mean-squared sup-error 
+; for policy selection at known costs 
+ and price 
+, risk is worst-case expected simple utility regret 
+ (where decision lower bounds are proved via Bayes risk over explicit priors supported on 
+).
+
+Theorem C.1
+ 
+(Asymptotic Gold-Label Complexity of Estimation and Selection)
+.
+
+Fix 
+, 
+, and 
+, and set 
+, 
+, and 
+. Across deterministic finite pools (allowing unrestricted task reuse in lower bounds and at most one gold query per sampled task in upper bounds), minimax errors satisfy:
+
+Objective / Query Class
+
+Binary Verifier
+
+Ranked Verifier
+
+Full-curve RMS
+
+Regret (adaptive)
+
+Regret (oblivious)
+
+Upper bounds hold for every fixed cost vector and 
+. Decision lower bounds hold at equal costs and under worst-case costs at 
+. For 
+, adaptive and oblivious ranked regrets separate by 
+. The 
+ singleton cases appear in the remark at the end of this subsection.
+
+Table
+ 
+8
+ records the explicit non-asymptotic constants proved for every cell of Theorem 
+C.1
+.
+
+Table 8: 
+Explicit non-asymptotic lower and upper bounds for Theorem 
+C.1
+ (
+).
+
+Objective / Query Class
+
+Binary Verifier
+
+Ranked Verifier
+
+Full-curve RMS
+
+Regret (adaptive)
+
+Regret (oblivious)
+
+Lemma C.2
+ 
+(WOR Symmetrization and Prefix Maxima)
+.
+
+Draw a uniform 
+-subset 
+ (
+) with independent marks per selected row, and let 
+. Then for independent Rademacher signs 
+,
+
+(9)
+
+Furthermore, for 
+ prefix maxima 
+ with 
+, we have 
+. For any nonincreasing sequence 
+, Abel summation yields 
+.
+
+Proof.
+
+Let 
+ be an independent copy of 
+. Matching shared rows in 
+ (swapping their independent marks) and pairing exclusive rows by a uniform bijection preserves the joint law of 
+ under fair swaps 
+. Applying conditional Jensen and 
+ yields (
+9
+). Stopping the supermartingale 
+ at first crossing gives 
+; integrating the union tail above 
+ gives 
+.
+∎
+
+Part 1: Binary verifier bounds.
+
+Upper bounds.
+ Sample 
+ distinct uniform rows 
+.
+
+•
+
+Full-curve RMS:
+ Query one uniform accepted label 
+ per active row in 
+ and form 
+. Sorting rows by decreasing 
+ makes 
+ nonincreasing; Abel summation, Doob’s 
+ maximal inequality (
+), and (
+9
+) give squared risk 
+ (trivial constant 
+ caps RMS at 
+).
+
+•
+
+Decision regret:
+ On each sampled active row, flip an independent fair coin 
+ to query either 
+ or slow fallback 
+, setting 
+ (
+, mean 
+). Measure utilities relative to Always-Slow (zero estimation error) and write 
+. Because 
+ is monotone in 
+, the same bound gives 
+. For any fixed optimal action 
+, unbiasedness gives 
+; since 
+, taking expectations yields 
+.
+
+Lower bounds.
+
+•
+
+Full-curve RMS (
+):
+ Partition 
+ tasks into 
+ groups of 
+ rows (all flags 
+), assigning two independent fair bits per group to ranks 
+ and the remainder. Any transcript of 
+ queries leaves 
+ fair bits unread, each with weight 
+ in 
+, forcing conditional variance 
+.
+
+•
+
+Decision regret (
+ for 
+):
+ Set all flags to 
+ so every gate exits w.p. 
+ (with equal costs, or matched minimum cost between a cheapest gate and Always-Slow). Set 
+ and 
+, partitioning 
+ tasks into 
+ blocks with independent fair signs 
+ governing constant fast bits 
+ and slow bits 
+ (leftover rows 
+). The advantage of a cheapest gate over Always-Slow is 
+. Reveal the block structure to the algorithm and extend any adaptive transcript of 
+ queries to read exactly 
+ distinct signs while preserving its decision. Conditional on the transcript path, the 
+ unread signs remain independent fair 
+ variables, so the revealed sum is a length-
+ symmetric random walk even under adaptive sampling. Writing 
+ for a simple fair random walk of length 
+, symmetry and zero posterior mean of unread signs yield exact Bayes risk in the extended experiment (lower-bounding the original one)
+
+Because 
+ increments by its probability of returning to zero,
+
+using 
+ by induction from 
+. With 
+ and 
+ (and 
+, 
+ at 
+), this yields 
+.
+
+Part 2: Ranked full-curve RMS and oblivious regret.
+
+Upper bound.
+ Sample 
+ distinct uniform rows with harmonic proposal 
+ (
+) and estimator 
+. Decomposing 
+ reduces the supremum in (
+9
+) to prefix maxima over 
+ dyadic scales 
+ (
+) with 
+ (
+, 
+). Applying 
+ on 
+ and Jensen’s inequality gives 
+ for 
+, yielding squared risk 
+. By the same unbiasedness step 
+, this also bounds oblivious decision regret by 
+.
+
+Adaptive full-curve lower bound (
+).
+ For 
+, 
+ and the 
+ bound suffices. For 
+, define 
+ disjoint rank blocks 
+ (
+) with target budgets 
+, so each 
+ concentrates mass 
+ on 
+. Draw independent fair signs 
+ and independent binary cells with mean 
+ on 
+ (
+). Hoeffding’s inequality holds realized deviations within 
+ with probability 
+. Given the transcript, the posterior signs 
+ remain independent with log-odds 
+, satisfying 
+. Setting 
+ gives 
+, so 
+. By Jensen, the largest posterior atom is 
+, forcing decoding failure 
+ on that event and unconditional error 
+ with probability 
+. Since 
+, squared risk is at least 
+.
+
+Part 3: Adaptive ranked decision upper bound (Algorithm 
+2
+).
+
+Partition 
+ into 
+ dyadic blocks 
+ (
+). For any 
+, the likelihood ratio 
+ satisfies 
+ and is nonincreasing in 
+ on its positive support. On an 
+-task chunk with 
+, 
+ is unbiased. Preassigning potential ranks for 
+ candidate blocks on that chunk, Abel summation and Lemma 
+C.2
+ give unconditional maximum error 
+ even when the surviving block is data-dependent.
+
+Pad the 
+ blocks to 
+ leaves in a fixed binary tree (outputting a cheapest action if 
+). At height 
+, assign disjoint chunks of size 
+ to each child slot (total queries 
+). Along the fixed path from an optimal leaf 
+ to the root, each slot has at most 
+ candidate blocks; telescoping losses across levels yields
+
+Part 4: Adaptive vs. oblivious ranked decision lower bounds.
+
+Fix equal costs. For 
+, set 
+, 
+, 
+, 
+, and 
+, so the blocks 
+ are disjoint (hence at most one 
+ exceeds 
+), 
+, and 
+. Fix the first 
+ columns deterministically to ones on the first 
+ rows and zeros elsewhere, and draw all remaining cells independently once with mean 
+ under 
+ and mean 
+ on 
+ under 
+, where 
+ (adaptive) or 
+ (oblivious); in both cases 
+ and 
+. With 
+, the expected accuracy is 
+, and the deterministic prefix cost at 
+ satisfies 
+.
+
+Setting 
+ (vanishing for 
+), the prefix-mixture decomposition gives 
+. On each dyadic block 
+ (
+), violating 
+ on 
+ implies a centered column-ordered partial sum exceeding 
+ within 
+ bounded 
+ terms. Stopping the Hoeffding supermartingale (variance factor 
+ per step) yields failure probability 
+ per block, so the simultaneous realized-gap event 
+ satisfies 
+. On 
+, we have 
+ whereas every action 
+ with 
+ satisfies 
+. Decoding any returned action 
+ to the unique block index 
+ with 
+ (or to a fixed default index if none exists) ensures that every decoding error incurs regret 
+ across the entire menu 
+.
+
+•
+
+Adaptive queries:
+ By the KL chain rule on distinct reads 
+ in 
+, 
+. Since 
+, Pinsker’s inequality and Cauchy–Schwarz give 
+.
+
+•
+
+Oblivious queries:
+ With 
+ and seed/transcript 
+, 
+ is determined by the seed before outcomes, so 
+. Fano’s inequality yields decoding error 
+.
+
+Subtracting 
+ forces joint error-and-
+ probability 
+, hence worst-case regret 
+, yielding 
+ (adaptive) and 
+ (oblivious) via 
+ and 
+.
+
+Remark C.3
+ 
+(Small sizes and explicit singleton witnesses)
+.
+
+For 
+ and 
+, the two-block random-walk prior over ranks 
+ (
+) vs. 
+ has coefficient range 
+, giving Bayes risk 
+ and covering both ranked rates since 
+. At 
+:
+
+•
+
+Ranked 
+ (
+):
+ Put 
+, 
+, 
+, and mix equally the four rows whose correct rank sets are 
+. If the single query is outside rank 
+, the first two rows are indistinguishable with accuracies 
+ and 
+ (optima 
+ and 
+); using 
+, their regret sum is 
+. If the query is rank 
+, the last two rows are indistinguishable: 
+ loses 
+ on row 
+, while 
+ loses 
+ on row 
+. Averaging over the four rows gives regret 
+ for every query (or skip).
+
+•
+
+Ranked 
+:
+ At equal costs (
+), querying rank 
+ and outputting 
+ if 
+ else 
+ achieves exact regret 
+ (at 
+, interior 
+ has accuracy 
+). Under 
+ at 
+, set 
+, 
+, and 
+ elsewhere, and mix equally the base row 
+ with its 
+ one-bit flips: the base favors 
+ over 
+ by 
+, each flip favors 
+ by 
+, and any single query leaves some flip indistinguishable from the base, forcing risk 
+.
+
+•
+
+Binary 
+:
+ At equal costs (
+), reading the slow bit and choosing Always-Slow if 
+ or a maximum-exit gate if 
+ achieves exact regret 
+. Under 
+ at 
+, set all flags to 
+, penalize every gate by 
+ relative to Always-Slow, and mix equally the constant (fast, slow) bit pairs 
+; either query leaves an indistinguishable pair with opposite optimal sides and gap 
+, forcing risk 
+.
+
+Proof of the label-free Rademacher bound (
+Algorithm
+ 
+1
+).
+
+Draw 
+ independent of 
+ and write 
+. By convexity of 
+, conditional Jensen, and pair-swap symmetry,
+
+Conditional on 
+, the sign 
+ is shared across all 
+, so 
+, leaving 
+ independent of 
+. ∎
+
+C.3 
+Proof of Theorem 
+4.4
+ (Cost-Aware TV Dominance and Two-Stage Screening)
+
+Part (a): Sharp TV dominance and contrast-optimal proposals.
+
+Write 
+, 
+, and 
+. Since 
+, the positive entries of 
+ sum to 
+, so every binary pool satisfies 
+, attained sharply by 
+. Hence a fixed competitor 
+ strictly beats 
+ on every binary pool iff 
+. By the triangle inequality on 
+, strict dominance is irreflexive and transitive, so removing dominated actions leaves a nonempty survivor set 
+ containing every cheapest action and every true maximizer.
+
+For any nonempty 
+ and nonnegative vector 
+ with 
+, any finite ratio cap 
+ satisfies 
+, with unique equality at 
+. Applying this to 
+ and 
+ proves optimality of 
+ and 
+ whenever 
+. Multiplying the ratio cap by 
+ gives the uncentered pairwise second moment bound 
+, and half-centering multiplies this by 
+, yielding 
+. Because 
+, the contrast estimator 
+ (
+) remains unbiased even when 
+ puts zero mass on ranks where 
+.
+
+Part (b): WOR pooling identity and certified screen.
+
+For a uniform 
+-subset from 
+ fixed rows of range 
+, exposing a uniform permutation yields martingale increments bounded by 
+, giving the Serfling tail 
+ with probability 
+, where 
+ (
+). For independent random marks on the 
+ sampled rows with row MGFs 
+, repeatedly averaging the largest and smallest 
+ increases elementary symmetric sums and proves the WOR MGF dominance 
+, so standard Hoeffding and Bernstein tails hold for marked WOR samples.
+
+Now assume 
+, 
+, 
+, and 
+. Stage 1 draws the first 
+ rows 
+ of a uniform permutation with independent half-centered rank draws (
+) from a fixed proposal 
+ 
+positive on the entire contrast support
+ of 
+, forming 
+. Let 
+ record 
+, Stage-1 ranks, outcomes, and screen randomness without revealing future permutation positions. For any nonempty 
+-measurable survivor set 
+, return its sole element when 
+. On continuation (
+), Stage 2 samples the next 
+ permutation rows with conditionally independent half-centered rank draws from an 
+-measurable proposal 
+ 
+positive on the entire contrast support
+ of 
+ (setting contrasts to 
+ on a zero-contrast set; level HT requires full level support). Given 
+, every row in 
+ has inclusion probability 
+, so 
+ for all 
+. Substituting 
+ proves the WOR pooling identity:
+
+(10)
+
+For the certified pairwise-difference screen at level 
+ with 
+, set 
+, 
+ on continuation, 
+, 
+, 
+, and 
+. Deleting 
+ iff 
+ with 
+ (retaining an empirical maximizer since contrasts telescope) guarantees via four 
+ union bounds—Stage-1 mark noise 
+, Stage-1 row imbalance 
+ (hence 
+), and conditionally on 
+, Stage-2 mark noise 
+ and row imbalance 
+—that 
+ and, on continuation, 
+ with probability 
+ (using the direct screen radius 
+ alone via the marked-sample bound replaces 
+ by 
+ in both logarithms to cover five events).
+
+Part (c): Strict finite-budget minimax separation at 
+.
+
+Take two pairs 
+ and 
+ with 
+, 
+, 
+, 
+, 
+, and 
+. Set 
+, 
+, 
+, and cost 
+ elsewhere, so TV pruning retains exactly 
+. At 
+ (
+), let 
+ contain all deterministic pools indexed by family 
+, sign 
+, and binary vector 
+ with exactly 
+ ones (
+, 
+):
+
+•
+
+Family 
+:
+ Set 
+ and 
+ for 
+. Then 
+ (
+), members of 
+ earn 
+, and members of 
+ earn 
+.
+
+•
+
+Family 
+:
+ Set 
+, and for 
+ set 
+ if 
+, 
+ if 
+, and 
+ if 
+. Since 
+ for integers, every nonzero weight of 
+ after rank 
+ earns 
+ in row average, giving 
+ (
+), members of 
+ earn 
+, and members of 
+ earn 
+.
+
+Thus every member of the active pair beats both members of the opposite pair by 
+.
+
+•
+
+Adaptive upper bound:
+ Use centered contrast proposals at both stages, the direct screen with fixed radius 
+, and Stage-2-only selection (
+). By the marked-sample bound, Stage-1 misses the active pair with probability 
+ (since 
+ and 
+), after which 
+ contracts by 
+. To avoid conditioning on screen success (which could distort the suffix distribution), pre-generate for each fixed pool the 
+unconditional
+ hypothetical Stage-2 draw for its true pair on the last 
+ permutation rows; on screen success it coincides with the actual Stage 2, so adding the screen-failure bound bounds total error. Let 
+ count ones among the last 
+ bits of 
+; the omitted 
+ bits form a uniform subset, so 
+. On family 
+, both informative ranks yield the centered contrast 
+, so a wrong sign requires 
+ in the adverse direction, with probability 
+. On family 
+, the centered mark is 
+ with 
+ (ranks 
+ contribute 
+), the cost offset 
+ shifts the threshold for 
+ to 
+, and conditional on 
+ we have binomial thinning 
+. Taking 
+ and 
+, a wrong decision (including ties) requires 
+, which has probability 
+ (exponents in 
+ for 
+ and 
+ for 
+). Since regret on a bad screen is 
+, 
+.
+
+•
+
+Oblivious lower bound:
+ Draw family, sign, and the permutation of 
+ uniformly, and condition on the algorithm’s full seed. Because queries on 
+ and 
+ sum to 
+, the active family receives 
+ queries on its informative side with prior probability 
+. Even if the family is then revealed, the transcript is simulable from 
+ distinct bits of 
+, whose count 
+ has hypergeometric mass 
+ (
+). The two mass functions reflect about 
+ (
+, so the likelihood ratio satisfies reciprocal symmetry 
+), and the consecutive-mass ratio 
+ increases in 
+, making 
+ strictly increasing on common support. Hence equal-prior two-point testing has error 
+ (full tail 
+). Every decoding error costs 
+, forcing oblivious worst-case regret 
+. ∎
+
+Appendix D 
+Proofs for Section 
+3.2
+ (Selector Ceilings, Lazy Audits, and Calibration Laws)
+
+D.1 
+Proof of Theorem 
+3.3
+ (Selector Ceilings and Incumbent Dominance)
+
+Step 1: Non-nested three-way decomposition.
+
+Fix arbitrary binary flags 
+, gate 
+, and independent fallback 
+. For any mandatory-fast-exit selector 
+, let 
+ denote its unconditional probability of returning a gold-correct fast candidate on task 
+. Fast success requires drawing at least one accepted gold candidate (
+, attained by the gold oracle) and is compulsory whenever an acceptance occurs with no accepted errors (
+). Since every 
+ exits fast with the same probability 
+, subtracting 
+ from 
+ yields
+
+Here 
+ and 
+ are invariant across all 
+, while 
+ is attained sharply by the gold oracle, proving (
+3
+). Since 
+, taking 
+ minus 
+ proves (
+4
+).
+
+Step 2: Thresholded ranked cascades and token costs.
+
+For a thresholded score gate 
+ (accepted candidates indexed 
+ in descending score order), top-score selection achieves 
+ (with uniform tie-breaking averaging 
+ across tied score blocks). Because its fast-exit probability remains 
+, 
+ and 
+ match 
+ identically. For fixed fast token lengths 
+ (task mean 
+, accepted/rejected means 
+) and fallback cost 
+, full-batch evaluation costs 
+, whereas first-acceptance sequential stopping costs
+
+Step 3: Incumbent-relative dominance (
+5
+) and general fixed incumbents.
+
+Every selector 
+ pays the same common batch/gate deployment cost 
+ (including prescribed fallback exposure), must return an accepted sampled candidate on 
+, and uses the fallback exactly on 
+. For Always-Slow (
+) with known cost difference 
+, every 
+ achieves task utility at most 
+ (
+), attained simultaneously on every task and subset by the gold oracle (so (
+5
+) is sharp for the oracle-inclusive class 
+ and an upper bound for any implementable subclass). Subtracting 
+ and averaging proves (
+5
+).
+
+More generally, for any fixed cascade or sequential incumbent 
+ with acceptance set 
+, accepted precision 
+ (
+ if 
+), known fast-exit probability 
+ (
+ if 
+), 
+uniform selection over 
+ conditional on fast exit
+, and common independent fallback 
+, the incumbent’s accuracy is 
+, giving the sharp incumbent-relative ceiling
+
+D.2 
+Proof of Theorem 
+4.2
+ (Lazy Audits, Maclaurin Betting, and 
+-Replication)
+
+Part (a): One-label minimax impossibility for 
+ and identifiability distinction.
+
+Fix 
+ and 
+. First note the distinction between 
+fixed-pool identifiability
+ and 
+finite-experiment estimation
+: under one uniform accepted draw per named active task on a fixed pool, matching marginals 
+ identify every 
+, ruling out a deterministic identical-law witness under uniform draws. By contrast, two restricted observation models still admit fixed-pool witnesses with identical observations and opposite signs of 
+ (using the same flags and fallback 
+, remaining rows inactive with 
+): (i) under a 
+fixed-index query
+ (e.g., always querying accepted index 
+), comparing an all-zero task 
+ (
+) against task 
+ having a single gold label outside the queried index (
+), with 
+ in both, yields identical observed bits and 
+; (ii) under 
+anonymized aggregate rates
+ (suppressing task identity), comparing 
+ versus 
+ matches both 
+ and the fallback mean while flipping 
+.
+
+For finite-experiment minimax impossibility on 
+, construct two priors on a pool where task 
+ is fully accepted (
+), task 
+ has 
+, and all remaining tasks are inactive with 
+:
+
+•
+
+World 
+:
+ Place one gold label uniformly on task 
+; every realized pool has 
+.
+
+•
+
+World 
+:
+ Make task 
+ all-gold with probability 
+ and all-zero otherwise; every realized pool has 
+.
+
+Under any adaptive rule querying at most one accepted candidate per task, the single query on task 
+ returns 
+ independently of prior observations in both worlds. Thus the full transcript distributions are identical: forced-sign minimax error is 
+, and any abstaining rule with uniform wrong-sign error 
+ has worst-case certification probability (on the common transcript law of these two priors) at most 
+.
+
+Part (b): Unbiased lazy marks, WOR variance, and active-only sampling.
+
+Suppress 
+ and let 
+ count accepted draws in the 
+-subset, with 
+ (
+, 
+). Conditional on 
+, the accepted draws form a uniform 
+-subset, realizable as the first 
+ entries of a uniform permutation of accepted indices independent of 
+. Thus an accepted gold hit occurs iff 
+, giving
+
+Drawing 
+ independently whenever its coefficient is nonzero makes both 
+ and 
+ unbiased with sharp design intervals 
+ and 
+. Writing 
+ with 
+, a uniform 
+-subset WOR (
+) with independent per-row marks has exact variance 
+ (where 
+, 
+; WR replaces 
+ by 
+). (For a general conditionally uniform fixed incumbent 
+, the unbiased mark is 
+, coupling 
+ when 
+ at zero extra queries or drawing 
+ independently when 
+ otherwise.)
+
+For active-only sampling on 
+ (
+, 
+, 
+, 
+, 
+, 
+, 
+), if 
+ we report 
+ exactly with zero variance. For 
+ and 
+, sampling 
+ active tasks WOR with 
+ has exact variance 
+. At equal task budget 
+, the full-pool estimator of 
+ plus the known offset 
+ has variance
+
+so active-only variance is at most 
+ times this full-pool variance since 
+. By contrast, against the 
+raw
+ cost-adjusted mark 
+ at 
+, known costs can cancel heterogeneity: on 
+ with 
+, 
+, and 
+, raw 
+ has zero variance whereas active-only sampling (
+) has variance 
+.
+
+Part (c): Fixed-budget Maclaurin WOR/WR betting and 
+-replicated cached passes.
+
+Let 
+ be the zero-padded design hull (padding prevents cost shifts from reversing stake signs), and fix data-independent fractions 
+ with nonnegative weights 
+, 
+. For any fixed stake 
+ when 
+, we have 
+ a.s., so 
+.
+
+Conditional on the frozen pool, reading deterministic labels through a shared immutable cell cache evaluates the exact same function of each pass’s random tape as querying the underlying array. Across 
+ independent WOR passes 
+ of size 
+ with independent per-occurrence permutations and fallback draws, pass products factor by independence and Maclaurin’s inequality on positive reals 
+:
+
+with exact equality 
+ under independent WR draws. Under 
+, every mixture component has expectation 
+, so summing with fixed nonnegative weights 
+ (
+) 
+after
+ taking products gives 
+, and symmetrically 
+ under 
+. When 
+ (resp. 
+), every mark satisfies 
+ (resp. 
+), so setting 
+ (resp. 
+) and triggering deterministically upon observing any 
+ (resp. 
+) has null probability 
+ under the opposite sign. By Markov’s inequality at threshold 
+:
+
+•
+
+If 
+, 
+ (and symmetrically if 
+).
+
+•
+
+If 
+, 
+.
+
+(Note that reusing one 
+fixed
+ proper subset 
+ across passes is invalid: on two deterministic rows 
+ with 
+, 
+. Likewise, under WOR sampling with independent within-task mark noise 
+ (
+), plugging noisy 
+ into the noiseless WOR conditional mean 
+ 
+(
+Waudby-Smith and Ramdas, 2024
+)
+ yields 
+ (equivalently, 
+), breaking the supermartingale property; and general predictable nonnegative stakes with fixed 
+ fail WOR already on 
+ rows 
+ via 
+, which has 
+; see 
+Section
+ 
+H.7
+ for empirical verification.) Classical concentration baselines (Empirical-Bernstein, Split-Serfling, Hoeffding, and Bonferroni intersection; 
+Bardenet and Maillard, 2015
+) follow from the WOR MGF inequality in 
+Section
+ 
+C.3
+ on rescaled marks 
+.
+
+Part (d): Exact distinct gold expenditure under WOR and WR.
+
+Fix a row with 
+ and 
+, setting absent-class probabilities to 
+ (
+ if 
+; 
+ if 
+). In one included lazy pass:
+
+•
+
+At most one correct cell is queried (uniform over the 
+ correct cells given a hit), so a specified correct cell is queried with probability 
+ (
+).
+
+•
+
+A specified wrong cell is queried iff, among the 
+ cells consisting of that error plus all 
+ correct cells, it appears first and within position 
+, giving 
+ (
+).
+
+For 
+ independent WOR passes with task inclusion 
+, linearity over cell indicators yields:
+
+(11)
+
+whereas 
+ independent WR passes of size 
+ (each draw hitting the row with probability 
+) yield
+
+Under 
+WOR
+ at 
+, Pascal’s hockey-stick identity simplifies this to 
+ (not under WR, where e.g. 
+ yields 
+ under WOR vs. 
+ under WR). Letting 
+ denote the row’s known fallback-needed indicator, independent WR fallback draws on a frozen 
+-cell fallback pool query 
+ distinct slow cells under WOR and 
+ under WR (while a stochastic fallback uses 
+ fresh calls in expectation). ∎
+
+D.3 
+Finite-Menu Calibration Laws and Proof of Proposition 
+D.1
+
+Proposition D.1
+ 
+(Sufficient Statistics 
+, Pairing Law, 2-Fold 
+CF-PPI
+, and Safety)
+.
+
+(a)
+
+Supremum & 
+:
+ Searching all 
+ count gates adds zero multiple-comparison error beyond the 
+ tail gates 
+. With 
+, 
+ has minimal linear reporting dimension 
+ over convex fractional feasible laws 
+, and active-only paired WOR attains uniform error 
+.
+
+(b)
+
+Pairing & design-unbiased 2-fold 
+CF-PPI
+:
+ At even 
+ on 
+ active tasks (
+ for WOR; 
+), 
+ (
+ WR, 
+ WOR). Splitting 
+, fitting opposite-fold 
+, and forming 
+ is 
+exactly unbiased
+ for every fixed action and finite pool.
+
+(c)
+
+Anchoring & zero-gold floor:
+ Penalizing switches from 
+ by 
+ guarantees 
+ when 
+; conversely, matched-observable pools force exact zero-target-gold minimax regret 
+ for every 
+.
+
+Part (a): Supremum identity, reporting dimension 
+, and active paired WOR.
+
+Since 
+ is nondecreasing with 
+, its nonnegative increments 
+ sum to 
+, so 
+ is bounded by 
+, attained at tail gates 
+. Grouping by 
+ yields 
+ with inverse 
+. Over any convex fractional feasible set 
+ with 
+, 
+ linear coordinates suffice, while any 
+linear
+ summary map with 
+ coordinates has a nontrivial kernel direction perturbing the barycenter of an 
+-simplex inside 
+ while altering 
+.
+
+For active-only paired WOR (
+—covering the paper’s 
+ regime, with 
+ returning a cheapest action of regret 
+—and 
+), sorting active tasks by decreasing 
+ and applying Abel summation with conditional Hoeffding (on labels) and ghost-swap concentration (on subsets) bounds 
+ w.p. 
+, integrating via 
+ (using 
+ when 
+) to regret 
+ (exact constant 
+).
+
+Part (b): Exact pairing law and design-unbiased 2-fold 
+CF-PPI
+.
+
+Set 
+, 
+, and 
+. For even budget 
+ (
+; requiring 
+ under WOR) with 
+ under WOR and 
+ under WR, subtracting the centered-coin variance 
+ from the paired variance 
+ cancels 
+ and leaves
+
+For 2-fold population-split 
+CF-PPI
+ (
+Algorithm
+ 
+3
+) on 
+ (
+), randomly partition 
+ (
+, 
+) and draw independent WOR subsets 
+ of sizes 
+. For any fixed action 
+, let 
+ (row mean 
+) and 
+, with fold sample means 
+ and full-fold means 
+. Fitting any bounded weight 
+ solely from fold 
+, setting 
+, and forming 
+ with fold weights 
+ makes 
+ constant conditional on 
+ while 
+ retains uniform inclusion 
+. Hence
+
+for every fixed action 
+ and every finite pool. Moreover, conditional on the partition 
+, 
+ where 
+, giving 
+ where 
+.
+
+Part (c): Deterministic anchoring, zero-gold floor, and shared-envelope calibration.
+
+With 
+, 
+, and penalty 
+, optimality of 
+ gives 
+. Evaluating at 
+ and 
+ yields 
+.
+
+For the zero-target-gold minimax floor (
+, every task has 
+, fast length 
+, slow length 
+), sequential stopping gives 
+, so Always-Slow and 
+ share exact minimum cost 
+ with exit probabilities 
+ and 
+. Any decision law with expected fast-exit rate 
+ and excess cost penalty 
+ incurs regret 
+ when 
+ and 
+ when 
+, whose maximum is at least 
+ for every 
+. Finally, for joint 
+-threshold calibration (
+), sampling 
+ with 
+ gives fixed-half centered variance 
+ (
+ for nested thresholds). ∎
+
+Appendix E 
+Reproducible Algorithms
+
+Algorithms 
+1
+–
+6
+ specify the six evaluation, selection, auditing, and calibration procedures analyzed in Sections 
+4.2
+–
+5
+.
+
+Algorithm 1
+ 
+ Label-Free Simultaneous Full-Curve Ranked Evaluation (
+)
+
+1:
+
+            
+            
+           
+Input:
+ Pool size 
+, taskwise ranked candidates, synthetic design size 
+, grid 
+, trials 
+.
+
+2:
+
+            
+            
+           Construct 
+ with 
+; solve the Sion dual for 
+ and set 
+.
+
+3:
+
+            
+            
+           
+for
+ each 
+ 
+do
+
+4:
+
+            
+            
+            Form 
+ and estimate 
+ over 
+ synthetic draws (zero gold labels).
+
+5:
+
+            
+            
+           
+end
+ 
+for
+
+6:
+
+            
+            
+           Freeze 
+ (
+ for 
+).
+
+7:
+
+            
+            
+           On each task 
+, sample 
+, query 
+, and return 
+.
+
+Algorithm 2
+ 
+ Fixed-Bracket Pairwise Elimination for Adaptive Ranked 
+-Selection (
+, Zero Task Reuse)
+
+1:
+
+            
+            
+           
+Input:
+ Pool size 
+, ranked candidates (
+ tasks), known costs 
+, price 
+, budget 
+.
+
+2:
+
+            
+            
+           Partition 
+ into 
+ dyadic blocks 
+ (
+), padded to 
+ leaves.
+
+3:
+
+            
+            
+           
+Small-budget fallback:
+ If 
+, return 
+ (zero gold queries).
+
+4:
+
+            
+            
+           Draw a uniform permutation of 
+ and assign disjoint consecutive chunks of size 
+ to each child slot at tree height 
+.
+
+5:
+
+            
+            
+           
+for
+ height 
+ to 
+ 
+do
+
+6:
+
+            
+            
+            
+for
+ each internal node at height 
+ with nonempty surviving child blocks 
+do
+
+7:
+
+            
+            
+             For each surviving child block 
+, draw 
+ on its chunk 
+ (
+), query 
+, and compute 
+ for all 
+.
+
+8:
+
+            
+            
+             Advance the child block with larger 
+ (fixed tie-break).
+
+9:
+
+            
+            
+            
+end
+ 
+for
+
+10:
+
+            
+            
+           
+end
+ 
+for
+
+11:
+
+            
+            
+           Return 
+ from the root match.
+
+Algorithm 3
+ 
+ Active Paired WOR with 2-Fold Population-Split 
+CF-PPI
+
+1:
+
+            
+            
+           
+Input:
+ Binary flags 
+ (counts 
+), gate weights 
+, known costs 
+, per-task surrogate difference 
+, budget 
+, price grid 
+.
+
+2:
+
+            
+            
+           Form the active set 
+ (
+, 
+).
+
+3:
+
+            
+            
+           
+if
+ 
+ 
+then
+
+4:
+
+            
+            
+            Set 
+ for all 
+.
+
+5:
+
+            
+            
+           
+else
+ 
+if
+ 
+ or 
+ 
+then
+
+6:
+
+            
+            
+            Draw 
+ active tasks WOR, query paired 
+, and set 
+.
+
+7:
+
+            
+            
+           
+else
+
+8:
+
+            
+            
+            Randomly partition 
+ with sizes 
+, 
+.
+
+9:
+
+            
+            
+            Draw uniform WOR subsets 
+ of sizes 
+ and 
+, query paired 
+, and set 
+, 
+.
+
+10:
+
+            
+            
+            
+for
+ each fold 
+ 
+do
+
+11:
+
+            
+            
+             Fit shared slope 
+ on 
+ (or 
+ if 
+).
+
+12:
+
+            
+            
+            
+end
+ 
+for
+
+13:
+
+            
+            
+            
+for
+ each action 
+ 
+do
+
+14:
+
+            
+            
+             Using opposite-fold weight 
+ and full fold proxy sum 
+, set
+
+.
+
+15:
+
+            
+            
+            
+end
+ 
+for
+
+16:
+
+            
+            
+           
+end
+ 
+if
+
+17:
+
+            
+            
+           Set 
+ for Always-Slow and return 
+ for all 
+.
+
+Algorithm 4
+ 
+ Source-Anchored Transfer Selection
+
+1:
+
+            
+            
+           
+Input:
+ Frozen source action 
+, target contrast estimates 
+, known costs 
+, price 
+, anchor margin 
+.
+
+2:
+
+            
+            
+           Set 
+ and return 
+ (retaining 
+ on ties).
+
+Algorithm 5
+ 
+ TV-Contrast Screening (Cost-Aware TV-Pruned Contrast Screening; 
+TV-ScreenFocus-Contrast
+ in Appendix G, Zero Task Reuse)
+
+1:
+
+            
+            
+           
+Input:
+ Pool size 
+, ranked candidates (
+ tasks), known costs 
+, price 
+, budget 
+ (
+; if 
+ run single-pass 
+TV-Oblivious-Contrast
+), threshold 
+ (default 
+).
+
+2:
+
+            
+            
+           
+Zero-label TV pruning:
+ Compute 
+ and retain 
+. If 
+, return its sole action (0 queries).
+
+3:
+
+            
+            
+           Draw a uniform permutation 
+ of 
+. Form 
+ and query one rank 
+ on each prefix task 
+ to form centered utilities 
+ and pairwise SEs 
+ relative to 
+.
+
+4:
+
+            
+            
+           Retain 
+. If 
+, stop early and return 
+ (
+ queries).
+
+5:
+
+            
+            
+           Form 
+, query one rank 
+ on disjoint suffix tasks 
+ (
+), pool pairwise differences against a fixed pivot 
+ with weight 
+, and return 
+.
+
+Algorithm 6
+ 
+ First-Hit Maclaurin Audit (FH-Audit: Gold-Budgeted Coupled 
+-Subset Ceiling Certification)
+
+1:
+
+            
+            
+           
+Input:
+ Binary flags 
+ (counts 
+), endpoint 
+, task budget 
+, passes 
+, confidence 
+, contrast type (
+scale
+ or 
+incumbent

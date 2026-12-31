@@ -1,0 +1,2689 @@
+RoboDB: Retrieval-Augmented Robot In-Context Learning from Internet Demonstrations
+https://arxiv.org/abs/2612.48582
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+RoboDB: Retrieval-Augmented Robot In-Context Learning 
+
+from Internet Demonstrations
+
+Wenqi Jiang
+
+Affiliation: 
+National University of Singapore, Singapore
+
+Correspondence to: 
+wenqi.jiang@nus.edu.sg
+
+  
+
+Qi Wen
+
+Affiliation: 
+National University of Singapore, Singapore
+
+Abstract
+
+Frontier models such as GPT-6 Astra and Claude Opus 5.6 have shown strong robotics capabilities, controlling real robots directly without robot-specific training.
+While they already perform well on simple tasks, recent work shows that on more complex tasks they benefit from in-context learning with demonstrations of the same task, collected beforehand on the same robot in the same scene.
+In this paper, we show that robots can instead benefit from experience retrieved from internet-scale robot data, an approach we call Robot RAG.
+Specifically, we build RoboDB, a database that cleans and indexes robot episodes from more than 11K datasets on Hugging Face.
+At execution time, a robot-use agent (RUA) queries RoboDB with its task instruction and a photo of its scene, and selects the useful ones among the retrieved episodes, which were recorded on other robots.
+It then reasons about how this experience carries over to its own scene before it acts.
+On several real-world tasks with an SO-101 arm, demonstrations retrieved from the internet significantly improve task success, from 47% to 67%, and raise the mean progress score from 70 to 84.
+
+Keywords: 
+Robotics, In-Context Learning, Retrieval-Augmented Generation, Frontier Models
+
+1 
+Introduction
+
+Frontier models such as GPT-6 Astra and Claude Opus 5.6 can now serve as robot-use agents (RUAs) that operate robots directly. In a closed loop, the model observes camera images and the robot state, reasons about the task, and issues the next action 
+(
+Zhang et al., 2026
+; 
+Chu et al., 2026
+)
+. Such agents already handle simple and open-ended tasks well: for example, GPT-6 Astra outperforms 40 public robot policies on RoboDojo and several policies trained on RoboTwin 2.0 
+(
+Zhang et al., 2026
+; 
+Guo et al., 2026a
+)
+.
+
+Offline: clean and index public robot data
+Online: a robot-use agent performs a new task
+
+Public robot datasets
+
+Cleaning
+
+Indexing
+
+RoboDB
+
+Robot-use agent
+
+Query
+ 
+
+Task 
+: “Fold the white towel in half once more”
+
+Scene photo 
+ (left)
+
+top-
+1
+Retrieve
+
+Query RoboDB for the top episodes.
+
+2
+Select
+
+Select the most relevant demonstration.
+
+selected
+3
+Reason
+
+Write notes for the new scene.
+
+Demonstration
+ 
+
+Notes
+ 
+
+why each step is done, and what it becomes in the agent’s scene
+
+4
+Act
+
+Generate the next action until done.
+
+Prompt
+
+robot description 
+, task 
+,
+
+demonstration 
+, notes 
+,
+
+observations 
+
+next
+action 
+done?
+no
+yes
+
+Figure 1
+: 
+Robot in-context learning by retrieving demonstrations from the internet with RoboDB. In the offline stage, public robot datasets are cleaned and indexed into RoboDB. In the online stage, a robot-use agent takes four steps: 
+1
+ it retrieves the 
+ most relevant episodes for its task and scene; 
+2
+ it selects the useful ones as demonstrations; 
+3
+ it reasons about this experience and writes notes that carry it over to its own scene; and 
+4
+ it acts, generating the next action until the task is done.
+
+On more complex robot tasks, in-context learning (ICL) with demonstrations helps. These tasks need precise, long-horizon, or contact-rich manipulation 
+(
+Zhang et al., 2026
+; 
+Zhou et al., 2026
+)
+, where success depends less on recognizing the goal than on knowing a way of doing the task that works in the physical world. When a demonstration of the task is placed in the model’s context, the success rate rises substantially 
+(
+Cheng et al., 2026
+; 
+Liu et al., 2026a
+; 
+Guo et al., 2026a
+)
+. For example, GPT-6 Astra fails to unscrew a bottle cap with two arms in all three zero-shot trials, and succeeds in all three once it is shown a demonstration with the recorded actions 
+(
+Cheng et al., 2026
+)
+.
+
+A potential limitation of existing robot ICL is that the demonstrations are made on the robot’s own setup for the target task, either by teleoperating the same robot or from the agent’s own earlier attempts in the same scene 
+(
+Zhao et al., 2026
+)
+. Consequently, before a robot can perform a new task, either a person has to record a demonstration in this specific scenario, or the robot has to try and fail several times first. This overhead is paid again for every new task, robot, and scene.
+
+Meanwhile, the robotics community has shared a large and fast-growing body of robot data on the internet. On Hugging Face alone, about 100K robot datasets have been published, recorded by thousands of contributors on many robots and tasks. This data contains demonstrations of many manipulation tasks, although they were recorded on other robots and in other scenes.
+
+In this paper, we ask: 
+can we leverage the massive amount of public robot data for robot in-context learning?
+ We refer to this as 
+Robot RAG
+, by analogy with retrieval-augmented generation (RAG) for language models 
+(
+Lewis et al., 2020
+)
+: a robot-use agent retrieves demonstrations of the same or a similar task that other people recorded on other robots and in other scenes, and uses them as in-context demonstrations. The advantage of Robot RAG with public data is that a robot can perform a task the first time it meets a scenario, without a person recording a demonstration there and without the robot trying and failing first.
+
+To realize Robot RAG, we build RoboDB, a database of public robot data, and an agent workflow around it (Figure 
+1
+). Offline, robot episodes from more than 11K public datasets are cleaned with automatic checks and indexed into RoboDB. Online, the agent takes four steps: it retrieves the most relevant episodes for its task and scene, selects the useful ones as demonstrations, reasons about how this experience carries over to its own robot and scene, and then acts with the demonstrations and its notes in context.
+
+We evaluate Robot RAG with RoboDB on several real-world tasks, on a real SO-101 arm controlled by GPT-6.3 Astra. The experimental results lead to several findings:
+
+1.
+
+Demonstrations retrieved from the internet significantly improve task success, from 47% to 67%.
+
+2.
+
+A retrieved demonstration helps when it leads the agent to choose a task execution plan with a higher success rate: with one in context, the agent chooses the optimal plan in 67% of the cases, against 7% without.
+
+3.
+
+A larger database increases the chance of retrieving a demonstration of the optimal plan: on average over the three tasks, from 23% with 1% of the datasets to 100% with all of them.
+
+4.
+
+The prompt may influence whether the agent uses the plan of a retrieved demonstration, especially when the demonstration starts from a different state.
+
+In summary, this paper makes the following contributions:
+
+•
+
+To our knowledge, we are the first to use demonstrations retrieved from the internet for robot in-context learning with robot-use agents.
+
+•
+
+We build RoboDB, a database of cleaned and indexed robot episodes from more than 11K public datasets, together with an agent workflow that selects useful retrieved demonstrations and reasons about how they carry over to the agent’s own scene.
+
+•
+
+We show the effectiveness of demonstrations from the internet as in-context examples on a real robot and analyze when and why they help.
+
+2 
+Background and Related Work
+
+2.1 
+Robot-Use Agents
+
+A robot-use agent (RUA) is a general-purpose frontier model that operates a robot directly through a software harness. In a closed loop, the model observes camera images and the robot state, reasons about the task, and issues the next action. The harness decides what the model observes, which actions it can issue, how much of the episode history it keeps, and which tools it can call. The actions range from end-effector targets 
+(
+Zhang et al., 2026
+)
+ and discrete motion commands 
+(
+Guo et al., 2026a
+)
+ to programs that the agent writes through terminal access to the robot’s ROS 2 software 
+(
+Chu et al., 2026
+)
+.
+
+RUAs already handle simple and open-ended tasks well without any demonstration, but they fall short on tasks that need precise, long-horizon, or contact-rich manipulation, and they are slow. For example, GPT-6 Astra outperforms 40 public robot policies on the 42 simulated tasks of RoboDojo, where earlier models succeed in fewer than 2% of trials 
+(
+Zhang et al., 2026
+)
+, and its success rate of 53.2% on RoboTwin 2.0 exceeds that of several robot policies trained on 50 demonstrations per task 
+(
+Guo et al., 2026a
+)
+. In contrast, on geometry-constrained tasks that require precise pose alignment, the same model succeeds in only 11.1% of zero-shot trials 
+(
+Zhou et al., 2026
+)
+, and high inference latency can stretch a single task to tens of minutes 
+(
+Guo et al., 2026b
+)
+.
+
+2.2 
+In-Context Learning with Robot Demonstrations
+
+On the complex tasks that an RUA cannot solve zero-shot, 
+in-context learning
+ (ICL), in which a demonstration of the task is placed in the model’s context, often makes the difference. Here, a demonstration is a record of the task being done, such as key frames from a video, optionally with the recorded robot states and actions, which the model reads before it starts. For example, when asked to unscrew a bottle cap with two arms, GPT-6 Astra fails in all three zero-shot trials, succeeds in two of three after it is shown key frames of a teleoperated robot doing the task, and succeeds in all three when the recorded actions are added 
+(
+Cheng et al., 2026
+)
+. Likewise, one demonstration raises the mean progress score on three real-robot tasks, which include peg insertion with 1 mm tolerance and towel folding, from 14.45 to 63.33 
+(
+Liu et al., 2026a
+)
+, and it raises the success rate on RoboTwin 2.0 from 53.2% to 73.6% 
+(
+Guo et al., 2026a
+)
+. The demonstration need not come from a teleoperated robot: a video of a person also helps 
+(
+Cheng et al., 2026
+)
+, and so does a demonstration that the agent composes from its own earlier attempts 
+(
+Zhao et al., 2026
+)
+. Appendix 
+A
+ discusses further work.
+
+A potential limitation of existing work on robot in-context learning is that the demonstrations are made on the robot’s own setup for the target task. As a result, expert demonstrations must be collected for each task and robot 
+(
+Zhao et al., 2026
+)
+, or the robot must first attempt the task several times on its own. This leaves open the case in which no such demonstration on this particular robot and setup exists yet, which is the case this paper addresses.
+
+3 
+Robot In-Context Learning by Retrieving Demonstrations from the Internet
+
+Inspired by internet-scale retrieval-augmented generation (RAG) for large language models, we ask: 
+can a robot learn in context from demonstrations on the internet that were recorded on other robots?
+ RAG lets a language model answer questions beyond what it learned in training by retrieving, at inference time, documents that other people wrote 
+(
+Lewis et al., 2020
+)
+. The counterpart for a robot-use agent is retrieving demonstrations of the same or a similar task that other people recorded on other robots and in other scenes, which we call 
+Robot RAG
+. 
+The advantage of Robot RAG is that a robot can perform a task the first time it meets a scenario, by referring to demonstrations from the internet.
+ This avoids having a person record a demonstration in this specific scenario, or having the robot try and fail first before it performs the task smoothly.
+
+3.1 
+Overview
+
+Problem setting.
+
+We model a robot-use agent as a frozen frontier model 
+ whose actions are conditioned on a demonstration context. The agent is given a task instruction 
+ and a robot description 
+, a text that tells the model which robot it controls: what the arm and its cameras are, and which commands and tools it can use. At each step 
+, it receives an observation 
+ and replies with an action 
+:
+
+(1)
+
+where 
+ is the demonstration context. A zero-shot agent has 
+, and existing ICL fills 
+ with demonstrations recorded on the agent’s own robot and scene. In Robot RAG, 
+ is instead retrieved from a corpus 
+ of episodes that other people recorded on other robots and in other scenes; in this paper, 
+ is built from public data on the internet.
+
+Workflow.
+
+Our approach fills this context in an offline stage and an online stage (Figure 
+1
+). Offline, we build RoboDB, a database of cleaned and indexed public robot datasets (§
+3.2
+). Online, the agent retrieves episodes from RoboDB, selects one of them as its demonstration, reasons about how it carries over to its own scene, and then acts (§
+3.3
+).
+
+3.2 
+Offline: Indexing Public Robot Datasets
+
+Data sources.
+
+RoboDB is built from robot datasets that are publicly shared on Hugging Face. The corpus is 
+, where an episode 
+ consists of the uploader’s instruction 
+, the video 
+, the recorded joint trajectory 
+, and the robot type 
+. To diversify the data sources, we sample up to ten episodes per task from each dataset. The corpus we built currently holds about 150K episodes from more than 11K datasets, shared by more than 2K uploaders and covering 7 robot families.
+
+Data cleaning.
+
+Public robot data is uneven in quality, so every episode goes through automatic checks before it becomes searchable. Each check 
+ returns 
+ and tests, for example, whether the video is sharp and lit, whether the recorded joint values can be interpreted, and whether the recorded motion shows a complete manipulation, with a grasp and a release. Only the episodes that pass all checks are kept:
+
+(2)
+
+Indexing.
+
+Each episode in 
+ is then indexed by what its task says and by what its scene looks like. Specifically, RoboDB stores a text embedding 
+ of the instruction and an image embedding 
+ of the first video frame 
+, where 
+ and 
+ are pre-trained text and image encoders.
+
+3.3 
+Online: From Retrieval to Action
+
+1
+
+Retrieval.
+
+The agent first queries RoboDB with its task instruction and a photo of its scene, and receives the 
+ most relevant episodes. For a query 
+, where 
+ is a photo taken before the robot moves, each episode 
+ gets a text score and an image score: the cosine similarity between the text embeddings of 
+ and 
+, and between the image embeddings of 
+ and 
+. The two scores are on different scales, so RoboDB combines the ranks that they induce, by weighted reciprocal rank fusion 
+(
+Cormack et al., 2009
+)
+:
+
+(3)
+
+where 
+ and 
+ are the positions of 
+ under the text score and the image score, 
+ weights the text against the image, and 
+ is a smoothing constant. RoboDB returns the 
+ episodes with the highest fused score, 
+.
+
+2
+
+Demonstration selection.
+
+The most similar episode in the embedding space is not always the most useful demonstration, so the agent selects the demonstrations to use from the returned list. The agent’s selector model 
+, which can differ from the acting model 
+, looks at the 
+ returned episodes, each shown as its instruction and a few key frames without ranks or scores, and chooses the ones that fit the query best. The number of selected demonstrations is a parameter; for simplicity, we describe the case of a single demonstration:
+
+(4)
+
+3
+
+Experience reasoning.
+
+The goal of this step is to turn the useful experience of another robot into a form that the agent can use on its own robot and in its own scene, and to leave out the experience that does not apply. To this end, a conversion 
+ first rewrites the recorded joint trajectory in the agent’s own command language: the path of the gripper tip is cut at gripper events into at most 
+ steps, each with pictures, relative commands, and their measured effect. The result 
+ therefore contains no absolute positions from the other scene. The acting model then studies 
+ next to photos 
+ of its own scene and writes notes
+
+(5)
+
+which state, for every step of the demonstration, why the demonstrated robot does it, what it becomes in the agent’s own scene, and what should not be copied. The demonstration context of Equation 
+1
+ is the pair 
+.
+
+4
+
+Guided action.
+
+Guided by the demonstration and its notes, the agent then controls the robot in a closed loop (Equation 
+1
+), with 
+, 
+, 
+ and 
+ in its prompt. In each step, the model writes a short observation and its plan for the next move, and issues an action 
+ of up to 
+ commands, such as a relative move of the gripper tip, a rotation of the gripper, or opening or closing it. The robot executes the commands and returns new images together with a receipt of what actually happened. The loop ends when the agent reports that the task is done, gives up, or reaches its budget of 
+ steps.
+
+4 
+Experiments
+
+Figure 2
+: 
+Headline results on a real SO-101 arm for the four context settings, over the three tasks together (left of the dashed line) and for each task. (a) Runs that complete the task. (b) Mean progress score. (c) Cases in which the optimal plan is the first plan in the agent’s notes (§
+4.3
+).
+
+We evaluate Robot RAG on multiple real-world tasks with an SO-101 arm, and show that demonstrations retrieved from the internet significantly help with task success.
+
+4.1 
+Setup
+
+Robot and agent.
+
+All experiments run on a single SO-101 arm, controlled by a frozen frontier model, GPT-6.3 Astra at high reasoning effort, which we chose because it was the best-performing model for robot control at the time of our experiments. In every call the agent sees one picture from a top camera and one from a wrist camera. It moves the gripper tip with relative commands, can ask for the measured 3D position of points that it names in the top-camera picture, and has a budget of 
+ model calls per run, with up to 
+ commands per call.
+
+Tasks.
+
+We use three tasks in which the outcome depends on a detail of execution that is hard to foresee from the scene (Figure 
+3
+a to c). In the 
+towel
+ task (“Fold the white towel in half once more”), a small towel lies on the table, and where the gripper takes hold of its end matters: a grip near the corner lets the whole end follow, whereas with a grip in the middle of the end the corners trail and the fold lands askew. In the 
+cup
+ task (“Move the object from the cup onto the plate, without knocking over or dropping the cup”), a small object lies deep in a paper cup. The agent can reach into the cup with its fingers, or grip the cup and pour the object out; the object lies too deep for the gripper to close on it reliably, so pouring is the easier way. In the 
+key-tag
+ task (“Move the key tag on the pad onto the plate, without letting it fall onto the table”), a thin tag about 2 cm wide lies flat on a mouse pad that sits on a box, where a pinch from above finds little to close on.
+
+Context settings.
+
+We compare four context settings that differ only in the demonstration context 
+ of Equation 
+1
+. 
+No demonstration
+ leaves 
+ empty. 
+Irrelevant demonstration
+ uses a public episode of an unrelated task. 
+RoboDB demonstration
+ uses the episode retrieved and selected from the public datasets indexed by RoboDB. 
+Own demonstration
+ uses an episode that we recorded ourselves on the same robot and scene, as an approximation of a ground-truth demonstration. In every context setting the acting model first writes notes (Equation 
+5
+), from photos of its scene and from the demonstration when there is one, so the context settings do not differ in whether the agent plans ahead.
+
+Retrieval.
+
+The RoboDB demonstration was found by the pipeline of §
+3.3
+ for the towel, with one more step for the cup; for the key tag, we chose it among the retrieved episodes.
+
+Measurements.
+
+Each task has 20 runs, one for each of the four context settings on each of the five layouts, so each rate below is over 5 runs for one task and over 15 runs for the three tasks together. We report the success rate and a progress score from 0 to 100, which divides a task into four or five milestones of equal weight (Appendix 
+B
+).
+
+First look:
+ where to take hold of the towel’s end?
+
+Task: “Fold the white towel in half once more.” The grip has to carry both layers and both corners of the end.
+
+Without a demonstration:
+ grips the middle; fold lands askew.
+
+RoboDB demonstration:
+ takes the towel’s end near a corner.
+
+With the demonstration:
+ grips near a corner; a good fold.
+
+(a) Towel
+
+First look:
+ reach into the cup, or pour?
+
+Task: “Move the object from the cup onto the plate, without knocking over or dropping the cup.” The object lies deep in the cup.
+
+Without a demonstration:
+ reaches in; closes on nothing.
+
+RoboDB demonstration:
+ grips a cup and pours from it.
+
+With the demonstration:
+ holds the cup’s wall and pours.
+
+(b) Cup
+
+First look:
+ pinch the flat tag from above, or at an edge?
+
+Task: “Move the key tag on the pad onto the plate, without letting it fall onto the table.” The tag is thin and lies flat on the pad.
+
+Without a demonstration:
+ pinches from above; no close holds.
+
+RoboDB demonstration:
+ pinches a card that overhangs an edge.
+
+With the demonstration:
+ brings the tag to the edge; holds it.
+
+(c) Key tag
+
+First look:
+ pinch the flat card, or slide it to an edge?
+
+Task: “Move the card on the pad onto the plate, without letting the card fall onto the table.” The agent plans the slide and the edge pinch by itself, with and without a demonstration.
+
+Without a demonstration:
+ slides the card to the edge; pinches it.
+
+RoboDB demonstration:
+ the same episode as in (c).
+
+With the demonstration:
+ the same way, on another layout.
+
+(d) Counterexample: Card (the plan does not change)
+
+Figure 3
+: 
+Case studies of four tasks. Each panel shows, from top to bottom, the scene at the start, the run without a demonstration, the retrieved demonstration, and the run with it. Rings mark where the gripper closes: orange without a demonstration, blue in the demonstration and in the run with it. On the start scene, 
+ and 
+ repeat the ringed close of the run without and with the demonstration (accurate to about 1 cm). In (a) to (c), the demonstration changes the agent’s plan. In (d), the agent already plans the edge pinch even without the demonstration.
+
+4.2 
+Overview of Results
+
+Takeaway 1: demonstrations retrieved from the internet improve task success, although not yet as much as a demonstration recorded in the agent’s own setup.
+
+Figure 
+2
+ gives the headline numbers. With the RoboDB demonstration, the agent succeeds in 67% of the runs over the three tasks, against 47% with no demonstration and 33% with an irrelevant one, and its mean progress score is 84, against 70 and 65. The gain shows on the towel (80% against 40%) and on the key tag (40% against 20%); on the cup the success rates are level at 80%, and the progress score is higher (95 against 85).
+
+The other two context settings put this gain in perspective. The irrelevant demonstration is never above no demonstration, so what helps is the content of the demonstration and not the fact of having one in context. A demonstration that we recorded ourselves on the same robot and scene remains better, at 87% with a mean progress score of 90.
+
+4.3 
+When and Why Retrieved Demonstrations Help
+
+Takeaway 2: a retrieved demonstration helps when it leads the agent to choose a plan with a higher success rate.
+
+Without a demonstration, the agent plans the direct way of doing each task, which is reasonable on paper and fails on this arm for a reason that the scene does not reveal. With a demonstration of the task in context, it plans the demonstrated way instead in most layouts. We call the way of doing a task that worked best in our runs its 
+optimal plan
+: taking the towel’s end near a corner, pouring from the cup, and gripping the key tag at the edge of the pad. We say that the agent chooses the optimal plan when it is the first plan in the notes that the agent writes before acting. The agent chooses the optimal plan in 67% of the cases with the RoboDB demonstration, against 7% with no demonstration and 0% with an irrelevant one (Figure 
+2
+c).
+
+The change of plan shows in each task. On the cup, pouring is the first plan in every case with a demonstration of pouring, and in 10% of the cases without. On the towel, the pickup moves from the middle of the towel’s end to a corner in 60% of the cases, and the first grip moves with it. On the key tag, a grip at the edge of the pad is the first plan in 40% of the cases and the fallback after one direct pinch in the other 60%, and it is never the first plan without the demonstration. Counting a named fallback as well does not change this picture (Appendix 
+B
+). We now go through the three tasks in turn (Figure 
+3
+a to c).
+
+Towel.
+
+On the towel, the demonstration changes where the agent takes hold (Figure 
+3
+a). Without a demonstration, all five sets of notes plan to take the middle of the towel’s end, for example “the middle of the left short edge”, and most of them warn against the corner (“Avoid grasping a corner alone.”). The first grip lands accordingly at the middle of the end (0.5 along the end, on average); the corners of that end then trail behind, and the fold lands askew. The agent succeeds in 40% of the layouts, and the operator stopped the other runs because the towel could no longer be folded well.
+
+With the retrieved demonstration, the grip moves toward a corner and the success rate doubles. The demonstration is a public recording of the same arm model folding a towel, which the agent’s notes describe as “grasping its right short end near the corner closest to the robot”. With it in context, three of the five sets of notes plan a corner, for example “near the lower-right corner”, one offers a corner and the middle as alternatives, and one keeps the middle; the first grip moves toward the corner (0.3 on average), and the agent succeeds in 80% of the layouts. The one RoboDB run that scored below 100 is the one whose notes kept the middle of the end. Over all 20 towel runs, a grip near the corner led to a good fold in 100% of the 9 runs that used it, against 27% of the 11 runs with a grip nearer the middle.
+
+Cup.
+
+On the cup, the demonstration changes the method (Figure 
+3
+b). Without a demonstration, the notes plan to “pinch the brown object inside the cup without grasping the cup itself”, and pouring is the main plan in only one of the five layouts. The object lies too deep for the fingers to close on it: of 18 deliberate attempts to close the gripper on the object inside the cup, only 11% caught it.
+
+With a retrieved demonstration, which shows a robot gripping a cup and pouring from it, the agent pours instead. The plan becomes to grip the cup and “tip it sufficiently for the object to fall onto the plate”, and pouring is the main plan in all five layouts. In the run of Figure 
+3
+b, the agent never reaches into the cup; it needs three closes to hold the cup and two tips to empty it. Over all 20 cup runs, pouring succeeded in 93% of the 14 runs that used it, and reaching into the cup in 50% of the other 6. The success rates are level at 80% because, without a demonstration, the agent still poured in three layouts, where its notes had pouring as the main plan or as a backup, and reaching in worked once.
+
+Key tag.
+
+On the key tag, the demonstration changes the method as well (Figure 
+3
+c). Without a demonstration, all five sets of notes plan to “pinch the tag across its narrow dimension” from above, and the gripper closes without getting hold of the flat tag, up to seven times in a run.
+
+With the retrieved demonstration, the agent plans to bring the tag to the edge of the pad. The demonstration shows a card that already projects over the edge of a box being pinched with one finger under it. With it in context, all five sets of notes plan to “deliberately create the demonstration’s starting condition”, by moving the tag to the near edge of the pad “until enough of it projects beyond the supporting edge to admit the lower finger”, two of them as the first plan and three after one direct pinch from above. This plan depends on a general instruction in the prompt: if a direct attempt fails, first bring the object into the state in which the demonstration starts (§
+4.5
+). With the demonstration, the agent succeeds in 40% of the layouts, against 20% without it. In the run of Figure 
+3
+c, the grip that the demonstration shows comes up empty, and the hold comes from a steep close at the edge that tips the tag upright.
+
+Counterexample.
+
+We also include a fourth task (card) to show when in-context learning does not help, regardless of whether the demonstration comes from the internet or is collected locally: the agent already plans the optimal way without being shown it (Figure 
+3
+d). The task is to move a card from the pad onto the plate, in the scene of the key tag; unlike the tag, the card is large enough to be slid over the edge of the pad and pinched there. All 20 sets of notes for this task, with or without a demonstration, plan this same way: slide the card until it overhangs an edge of the pad, pinch it there from below and above, and carry it to the plate. Five of them make the slide conditional, none of them without a demonstration.
+
+Accordingly, the retrieved demonstration does not change the success rate. On four of the five layouts, it is the card episode of the key-tag task, which shows only the pinch that the agent already plans; on the fifth, it shows an ordinary pick and place. The success rate is the same with it and without it, at 60%, and the differences to the other two context settings, both at 80%, are within the variation between repeated runs. We therefore leave this task out of Figure 
+2
+; Appendix 
+C
+ gives its results, together with a fifth task, putting a pen into a bottle, on which the agent succeeds in every layout without a demonstration.
+
+4.4 
+Scaling the Database
+
+Figure 4
+: 
+The relationship between database size and the chance of retrieving demonstrations of the optimal plan: (a) how often the top 
+ results hold at least one, and (b) what share of the top 
+ results they are.
+
+Takeaway 3: a larger database increases the chance of retrieving a demonstration of the optimal plan.
+
+We measure this by search alone, because repeating the robot runs for every database size would add their run-to-run variation. For each task, we draw ten random subsets with 1% and with 10% of the indexed datasets, restrict the search to each subset, and compare with the full database of 6.9K datasets recorded with this arm (Figure 
+4
+; details in Appendix 
+G
+).
+
+Take the cup as an example, for which the optimal plan is to pour. Figure 
+4
+a shows how often the top 
+ results hold at least one demonstration of pouring: for 
+, this happens in 10% of the subsets with 1% of the datasets, in 30% with 10%, and always with the full database. Figure 
+4
+b shows what share of the top 
+ results are such demonstrations: for 
+, it grows from 2% to 6% to 50%, so the agent has more of them to select from. The towel and the key tag follow the same trend: over the three tasks, the share in Figure 
+4
+a averages 23%, 50% and 100%. In contrast, the first result alone (
+) is never a demonstration of pouring, which is why the agent selects among 
+ results.
+
+4.5 
+Influence of the Prompt
+
+Table 1
+: 
+The influence of the prompt: share of the notes (%) in which the optimal plan is the first plan (
+First
+) or is named at all (
+Any
+), for four versions of the instruction.
+
+Towel
+
+Cup
+
+Key tag
+
+Demonstration
+
+Instruction
+
+First
+
+Any
+
+First
+
+Any
+
+First
+
+Any
+
+None
+
+–
+
+0
+
+0
+
+0
+
+20
+
+0
+
+7
+
+RoboDB
+
+None
+
+100
+
+100
+
+100
+
+100
+
+0
+
+53
+
+Free
+
+100
+
+100
+
+100
+
+100
+
+0
+
+53
+
+Adapt
+
+100
+
+100
+
+100
+
+100
+
+53
+
+100
+
+Strict
+
+100
+
+100
+
+100
+
+100
+
+100
+
+100
+
+Irrelevant
+
+None
+
+0
+
+0
+
+0
+
+20
+
+0
+
+0
+
+Free
+
+0
+
+0
+
+40
+
+40
+
+0
+
+7
+
+Adapt
+
+0
+
+0
+
+0
+
+80
+
+0
+
+67
+
+Strict
+
+0
+
+0
+
+0
+
+0
+
+0
+
+0
+
+Takeaway 4: the prompt can influence whether the agent uses a retrieved demonstration that does not match its own starting state.
+
+Having the right demonstration in context is not always enough, because the agent may set it aside. To measure this, we vary one passage of the instruction for writing notes, which tells the agent how to treat the demonstration. Table 
+1
+ reports how often the optimal plan is the first plan of the notes (
+First
+), as in §
+4.3
+, or is named at all, also as a fallback (
+Any
+). This measurement reads plans only: the notes were written again without running the robot, so its shares differ somewhat from Figure 
+2
+c (Appendix 
+H
+).
+
+We compare four versions of this passage, from no guidance to a strict one. 
+None
+ has no such passage. 
+Free
+ tells the agent to judge for itself whether the demonstrated method is the best way. 
+Adapt
+ tells it not to set the method aside when its own object starts in a different state, and to bring the object into the demonstrated state if a direct attempt fails. 
+Strict
+ tells it to use the demonstrated method. The runs above used 
+none
+ for the towel and the cup, and 
+adapt
+ for the key tag.
+
+The instruction matters when the demonstration does not match the agent’s starting state. On the towel and the cup, the retrieved demonstration shows the task itself, and the optimal plan is the agent’s first plan under every instruction. On the key tag, in contrast, the demonstrated card already projects over an edge, whereas the agent’s tag lies flat on the pad. Here, the optimal plan is the first plan in 0% of the notes with 
+none
+ and with 
+free
+, in 53% with 
+adapt
+, and in 100% with 
+strict
+. With 
+none
+ and 
+free
+, 53% of the notes still name it, but only as a fallback, so the instruction changes which plan comes first.
+
+Meanwhile, a strict instruction does not make the agent follow an irrelevant demonstration. With an irrelevant demonstration, the first plan stays the direct way under every instruction, except on the cup under 
+free
+ (40%). The 
+adapt
+ passage, however, carries a hint of its own: with it, 67% of the key-tag notes and 80% of the cup notes name the optimal plan as a fallback.
+
+5 
+Discussion and Limitations
+
+While our work shows that demonstrations from the internet can guide the in-context learning of robot-use agents, several limitations remain for future work as budget and time allow. First, all experiments use a single robot arm, the SO-101, and every retrieved demonstration was recorded on the same arm model, although by other people on the internet; other robots, and the transfer of demonstrations between different robots, remain to be evaluated. Second, the evaluation covers a few tasks, with five layouts each and one run per context setting, because real-robot experiments are costly in time and in model calls; more diverse tasks and more runs per setting should follow. Third, the agent selects a single retrieved demonstration per task. Retrieving several demonstrations is a natural extension, since different demonstrations may fit different phases of a task. Finally, frontier models are improving quickly in robotics, and the same evaluation should be repeated as newer models appear.
+
+6 
+Conclusion
+
+In this paper, we show, to our knowledge for the first time, that a robot-use agent can learn in context from demonstrations retrieved from the internet, which other people recorded on other robots and in other scenes. We call this approach Robot RAG, and we build RoboDB, a database of cleaned and indexed public robot data, to support it. On several real-world tasks with an SO-101 arm, retrieved demonstrations significantly improve task success, from 47% to 67%, and raise the mean progress score from 70 to 84. They help when they lead the agent to choose a better plan: with a retrieved demonstration, the agent chooses the optimal plan in 67% of the cases, against 7% without one. We hope that this work is a step toward robots that share their experience through the internet.
+
+AI Disclosure Statement
+
+We used generative AI tools, including Claude Code and Codex, to implement the system, to analyze the experiments, and to draft and polish the text of this paper. The authors designed the study, decided its structure and its claims, and reviewed and edited all content.
+
+Impact Statement
+
+This paper studies robots that act on demonstrations retrieved from public data on the internet, and we see two consequences that deserve attention. First, a retrieved demonstration comes from an unknown third party, and a demonstration that is wrong, unsafe, or deliberately misleading could steer a robot toward a harmful action. Systems built on this idea therefore need checks on the retrieved data and safeguards on the robot; our experiments were run under human supervision on a small tabletop arm. Second, the approach depends on data that other people recorded and shared, so it should respect the licences of these datasets and credit their authors, as we do for the datasets used in this paper. On the positive side, sharing experience across robots can lower the cost of teaching a robot a new task.
+
+References
+
+ACE-CaP Team et al. (2026)
+
+ACE-CaP Team, Wei, C., Qing, Y., Ma, G., Liu, B., He, Z., Kong, Y., Gu, H.,
+Liu, J., Zhu, T., Wang, J., Kou, J., Mo, H., Lv, H., Li, P., Wang, Y., Li,
+B., Zhou, H., Liu, S., Liu, C., Jin, B., Yin, S., Wang, F., Hou, Z., Huang,
+J., Zou, C., Tao, D., and Wang, X.
+
+ACE-CaP-0: Real-World Code-as-Policies in the Era of Experience.
+
+arXiv preprint arXiv:2611.16872
+, 2026.
+
+Chen et al. (2026a)
+
+Chen, J., Shen, R., Qian, C., Han, E., Zhou, H., Wu, S., Tenenbaum, J. B., He,
+Z., Zou, J., and Wu, J.
+
+PhysHow: Grounding Procedural Knowledge into Physical Experience.
+
+arXiv preprint arXiv:2612.17324
+, 2026a.
+
+Chen et al. (2026b)
+
+Chen, X., He, B., Huang, T., Ye, Z., and Xie, Y.
+
+DemoEvo: Agentic Evolution beyond a Single Human Demonstration
+toward Deployable Robot Skills.
+
+arXiv preprint arXiv:2612.19550
+, 2026b.
+
+Cheng et al. (2026)
+
+Cheng, D., Yi, T., Fang, Y., Zhang, X., Feng, F., Li, Y., Zhuang, G., Wang, R.,
+Yang, S., Song, W., Xue, W., Wu, M., Gui, J., Wang, J., and Wu, T.
+
+In-Context Robot Learning with VLM Agents.
+
+arXiv preprint arXiv:2609.19138
+, 2026.
+
+Chu et al. (2026)
+
+Chu, Z., Barr, E. T., Le Goues, C., O’Hearn, P., Harman, M., Sarro, F., and Ye,
+H.
+
+OpenRUA: Robot-Use Agents Are Zero-Shot Visuomotor Policies.
+
+arXiv preprint arXiv:2610.02459
+, 2026.
+
+Cormack et al. (2009)
+
+Cormack, G. V., Clarke, C. L. A., and Büttcher, S.
+
+Reciprocal rank fusion outperforms Condorcet and individual rank
+learning methods.
+
+In 
+Proceedings of the 32nd International ACM SIGIR Conference
+on Research and Development in Information Retrieval
+, pp.  758–759, 2009.
+
+Di Palo & Johns (2024)
+
+Di Palo, N. and Johns, E.
+
+Keypoint Action Tokens Enable In-Context Imitation Learning in
+Robotics.
+
+arXiv preprint arXiv:2403.19578
+, 2024.
+
+Diao et al. (2026)
+
+Diao, Z., Chen, Y., Xie, S., Lu, T., Peng, W., Zhong, G., Xu, H., Ye, Z., Wu,
+Z., and Jiang, Y.-G.
+
+LIBERO-Agent: Evaluating General-Purpose Agents for Direct Embodied
+Manipulation.
+
+arXiv preprint arXiv:2609.39507
+, 2026.
+
+Fang et al. (2026)
+
+Fang, H., Guo, Z., Zhang, Y., Du, M., Liang, D., and Bai, X.
+
+World In-Context Learning for Agentic Robot Manipulation.
+
+arXiv preprint arXiv:2611.12885
+, 2026.
+
+Fu et al. (2024)
+
+Fu, L., Huang, H., Datta, G., Chen, L. Y., Panitch, W. C.-H., Liu, F., Li, H.,
+and Goldberg, K.
+
+In-Context Imitation Learning via Next-Token Prediction.
+
+arXiv preprint arXiv:2408.15980
+, 2024.
+
+Gao et al. (2026)
+
+Gao, H., Zeng, J., Zhou, A., Ge, S., Zheng, Z., Shangguan, X., Wang, Y., Zhu,
+J., Wan, Y., Li, X., Wu, D., Wang, Y., He, L., Jia, Z., Wu, S., and He, X.
+
+HexaShell: A Universal Harness for Robot Coding Agents in Simulation
+and the Real World.
+
+arXiv preprint arXiv:2610.23479
+, 2026.
+
+Ge et al. (2026)
+
+Ge, S., Zhou, A., Zeng, J., Wan, Y., Wu, D., Zheng, Z., Wang, Y., Jia, Z.,
+Shangguan, X., Zhu, J., Liu, Y., He, L., Wu, S., He, X., and Gao, H.
+
+Make Code as Policy Great Again: Frontier Agents Write, Call, and
+Evolve Robot Tools.
+
+arXiv preprint arXiv:2609.39018
+, 2026.
+
+Guo et al. (2026a)
+
+Guo, M.-H., Mo, Z.-H., Wang, J.-J., Zhang, Y., Wang, K., Deng, Y.-X., Zhang,
+J.-P., Rao, Y., and Hu, S.-M.
+
+Transferring the Intelligence of VLMs to Robotic Control.
+
+arXiv preprint arXiv:2609.22966
+, 2026a.
+
+Guo et al. (2026b)
+
+Guo, Y., Yan, H., Zhong, Z., Ban, T., Gao, J., Ji, X., Liu, C., Liu, Y., Lu,
+Q., Ma, Y., Shi, C., Yang, Q., Yuan, P., Zhou, S., Zhu, X., Li, H., and Chen,
+J.
+
+Fast-RUA: Post-Training a Real-Time Robot-Use Agent.
+
+arXiv preprint arXiv:2612.06021
+, 2026b.
+
+He et al. (2026)
+
+He, S., Xie, L., Cao, Y., Chen, P., Duan, K., Ge, J., Huo, X., Shao, J., and
+Tian, Q.
+
+Robot Manipulation with GPT-6-Astra: Body Knowledge, Experience
+Reuse, Emergent Skills, and Sim2Real Transfer.
+
+arXiv preprint arXiv:2609.31770
+, 2026.
+
+Huang et al. (2026)
+
+Huang, W., Li, T., Gao, Y., Zhu, D., and Yang, J.
+
+GrimoDex: How Far Can Robot-Use Agents Reach in Cross-Embodiment
+Dexterous Manipulation?
+
+arXiv preprint arXiv:2612.28344
+, 2026.
+
+Jo et al. (2026)
+
+Jo, W., Park, Y., Hyeon-Woo, N., Kweon, I. S., and Oh, T.-H.
+
+RTGR: Request, Teach, Ground, and Reuse for Agentic Robot Skill
+Learning through Kinesthetic Teaching.
+
+arXiv preprint arXiv:2612.20904
+, 2026.
+
+Kim et al. (2026)
+
+Kim, B., Trevithick, A., Wang, R., and Ammanabrolu, P.
+
+Bridging Frontier Reasoning and Robot Execution: From Autonomous
+Demonstration Generation to Dense Language Supervision.
+
+arXiv preprint arXiv:2610.03615
+, 2026.
+
+Kwon et al. (2025)
+
+Kwon, O., George, A., Bartsch, A., and Barati Farimani, A.
+
+RT-Cache: Training-Free Retrieval for Real-Time Manipulation.
+
+arXiv preprint arXiv:2505.09040
+, 2025.
+
+Lai et al. (2026)
+
+Lai, Y., Zhong, J., Li, Y.-J., Wang, L., Liu, C., Tang, Y., Li, M., Xiao, X.,
+Chao, W.-L., Psounis, K., Yang, X., Zhao, L., Mai, Z., and Fan, R.
+
+Toward Agentic Robotics: A Large-Scale Study of Harness Design for
+Robot-Use Agents.
+
+arXiv preprint arXiv:2611.34778
+, 2026.
+
+Lee et al. (2026)
+
+Lee, M., Luo, Z., Son, J., Stambaugh, C., Zhu, C., Fang, H., Krishna, R., Kira,
+Z., Choe, J., and Cho, J.
+
+DemoShift-Bench: Are In-Context Learning Robot Policies Ready Beyond
+Curated Demonstrations?
+
+arXiv preprint arXiv:2612.08887
+, 2026.
+
+Lewis et al. (2020)
+
+Lewis, P., Perez, E., Piktus, A., Petroni, F., Karpukhin, V., Goyal, N.,
+Küttler, H., Lewis, M., tau Yih, W., Rocktäschel, T., Riedel, S., and
+Kiela, D.
+
+Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks.
+
+In 
+Advances in Neural Information Processing Systems
+,
+volume 33, 2020.
+
+Li et al. (2026a)
+
+Li, J., Zhu, D., Jia, J., Dong, J., An, T., Hu, Y., Gao, Y., and Yang, J.
+
+Dataset as Policy: Generalizing Dexterity through Agentic
+Composition.
+
+arXiv preprint arXiv:2612.14378
+, 2026a.
+
+Li et al. (2026b)
+
+Li, P., Xia, T., Lou, Y., Wang, Y., Zhu, X., Jin, T., Xu, C., Wang, Z., Li, Z.,
+Chi, J., Ma, Q., Xia, W., Wang, Z., Ye, W., Chen, Y., Yang, J., Xu, Y., Zhu,
+Y., Guan, Y., Song, W., Li, Q., Guo, J., Liu, P., Hu, Y., An, D., He, K., Si,
+C., Huang, S., Pang, Z., An, S., Zhang, S., Liu, H., Huang, Y., Wang, L.,
+Kong, T., Cui, B., and Tan, T.
+
+From My Robot to Yours: Turning Local Experience into Transferable
+Robot Skills.
+
+arXiv preprint arXiv:2612.17072
+, 2026b.
+
+Liu et al. (2026a)
+
+Liu, F., Shen, Y., Cheng, A., Mi, W., Tang, C., Liu, C., Xiang, Y., Li, T., Li,
+Y.-L., and Tang, Y.
+
+RoboICL: Embodied In-Context Learning with GPT-6 Astra.
+
+arXiv preprint arXiv:2609.34261
+, 2026a.
+
+Liu et al. (2026b)
+
+Liu, Y., Meng, X., Chen, C., and Fan, J.
+
+Silicon Language: A Robot-Native Knowledge Exchange Framework for
+Heterogeneous Robots.
+
+arXiv preprint arXiv:2610.07650
+, 2026b.
+
+Liu et al. (2026c)
+
+Liu, Y., Wang, J., Cao, J., Ge, H., He, W., Zhang, Z., Niu, D., Liu, Y., Li,
+B., Dong, Z., Zhu, Y., Fan, L., Han, S., and Cai, H.
+
+Robota-RSI: Toward Unified Harness Pre-Training, Consolidation, and
+Post-Training for Robot-Use Agents.
+
+arXiv preprint arXiv:2612.13193
+, 2026c.
+
+Liu et al. (2026d)
+
+Liu, Y., Wang, J., Wu, S., He, W., Zhan, G., Ma, X., Chen, J., Ge, W., Tang,
+H., Gu, Y., Zhang, Z., Wang, Z., Niu, D., Dong, Z., Zhu, Y., Darrell, T.,
+Fan, L., Han, S., and Cai, H.
+
+Robota-Embed: Unified VLA Embeddings for Robot In-Context Learning
+and Evolution.
+
+arXiv preprint arXiv:2610.19495
+, 2026d.
+
+Lu et al. (2026)
+
+Lu, R., Wu, Y., Kou, E., Lin, H., Fu, L., Xiao, W., Mandlekar, A., Xu, Y., Shi,
+G., Goldberg, K., Chen, A., Chowdhury, M., Kautz, J., Zhu, Y., Fan, L., and
+Wang, G.
+
+ASPIRE: Agentic /Skills Discovery for Robotics.
+
+arXiv preprint arXiv:2607.00272
+, 2026.
+
+Mao et al. (2026)
+
+Mao, T., Qiu, B., Cheng, K., Shi, H., Meng, Y., Shao, Y., Mu, Y., and Luo, P.
+
+Scaling Unattended Evolution of Robot-Use Agents in the Real World.
+
+arXiv preprint arXiv:2612.27471
+, 2026.
+
+Papagiannis et al. (2024)
+
+Papagiannis, G., Di Palo, N., Vitiello, P., and Johns, E.
+
+R+X: Retrieval and Execution from Everyday Human Videos.
+
+arXiv preprint arXiv:2407.12957
+, 2024.
+
+Pikus et al. (2026)
+
+Pikus, B., Saunders, D., Mironenco, M., Mohammadi, S., Mathew, M., Zhu, S.,
+Makkar, D., Huang, X., Li, Q., Narasimhaswamy, S., Cen, S., Xu, D., Buch, S.,
+and Neff, T.
+
+Pretraining Knows What, Simulation Teaches How: Compositional
+Generalization for Agentic Robotics.
+
+arXiv preprint arXiv:2610.35817
+, 2026.
+
+Qian et al. (2026)
+
+Qian, Y.-Y., Xie, X., Yang, Y., Hu, L., Duan, S., Zhang, H., and Zhao, P.
+
+SpecRUA: Speculative Robot-Use Agents.
+
+arXiv preprint arXiv:2612.14929
+, 2026.
+
+Qin et al. (2026)
+
+Qin, C., Wu, D., Feng, K., Wang, J., Yu, X., Sun, P., Fan, Y., He, X., Chen,
+B., Lian, W., Ji, R., Ren, W., Hu, X., Lin, D., Jiang, Y.-G., and Yue, X.
+
+Towards Agentic Robots: Model, Data, Environment, and Harness.
+
+arXiv preprint arXiv:2610.20442
+, 2026.
+
+Salimpour et al. (2025)
+
+Salimpour, S., Fu, L., Rachwał, K., Bertrand, P., O’Sullivan, K., Jakob, R.,
+Keramat, F., Militano, L., Toffetti, G., Edelman, H., and Peña Queralta,
+J.
+
+Towards Embodied Agentic AI: Review and Classification of LLM- and
+VLM-Driven Robot Autonomy and Interaction.
+
+arXiv preprint arXiv:2508.05294
+, 2025.
+
+Sharma et al. (2026)
+
+Sharma, S., Hu, H., Kamat, M., Sahoo, S., Sadigh, D., and Bohg, J.
+
+RoboARCade: Benchmarking Agentic Robot Control.
+
+arXiv preprint arXiv:2611.08209
+, 2026.
+
+Sridhar et al. (2025)
+
+Sridhar, K., Dutta, S., Jayaraman, D., and Lee, I.
+
+RICL: Adding In-Context Adaptability to Pre-Trained
+Vision-Language-Action Models.
+
+arXiv preprint arXiv:2508.02062
+, 2025.
+
+Sun et al. (2026a)
+
+Sun, K., Ma, K. Y., Zhang, Y., Chen, Y., and Shou, M. Z.
+
+ForceHarness: Turning Force into Action and Physics for Frozen
+Frontier Models.
+
+arXiv preprint arXiv:2611.21099
+, 2026a.
+
+Sun et al. (2026b)
+
+Sun, Y., Liu, F., Yang, D., Xu, Y., Wang, Y., Ding, X., Long, L., He, C., Yang,
+H., Hu, R., Wang, C., Shen, Y., Cheng, A., Tang, Y., Ma, L., and Yang, C.
+
+MXI-RoboICL: Geometry-Aware Embodied In-Context Learning.
+
+arXiv preprint arXiv:2612.31854
+, 2026b.
+
+Tang et al. (2026)
+
+Tang, J., Zhang, Z., Guo, J., Zhao, F., Zhao, Y., Li, Z., Li, X., Zhao, Y.,
+Bian, S., Liu, Z., and Han, S.
+
+Training Reasoning Models in Simulation to Natively Use Real
+Robots.
+
+arXiv preprint arXiv:2611.18562
+, 2026.
+
+Vosylius & Johns (2024)
+
+Vosylius, V. and Johns, E.
+
+Instant Policy: In-Context Imitation Learning via Graph Diffusion.
+
+arXiv preprint arXiv:2411.12633
+, 2024.
+
+Wang et al. (2026a)
+
+Wang, Y., Huai, Z., Zhang, Y., Wu, J., Chen, Y., Zhang, H., Li, S., Gong, J.,
+Lin, Z., Chen, Z., and Qiu, X.
+
+Embodied Task Agents Can Perform Fine Manipulation through Tactile
+In-Context Learning.
+
+arXiv preprint arXiv:2610.27613
+, 2026a.
+
+Wang et al. (2026b)
+
+Wang, Z., Dang, Y., Shi, X., Gao, M., Yin, C., Tam, S., Liu, H., Wang, Y., Lu,
+Y., Zhang, S., Cong, X., and Yao, Y.
+
+JustRUA: A Controlled Study of GPT-6 Robot-Use Agents.
+
+arXiv preprint arXiv:2611.16009
+, 2026b.
+
+Xie et al. (2026)
+
+Xie, S., Chen, Y., Cao, H., Lu, S., Wu, Z., and Jiang, Y.-G.
+
+Explore, Execute, Evolve: A Skill Acquisition and Reuse Loop for
+Embodied Agents.
+
+arXiv preprint arXiv:2609.37810
+, 2026.
+
+Yao et al. (2026)
+
+Yao, Y., Zou, Y., Jiao, G., Gao, X., Gao, N., Wang, Y., Chen, J., Zhu, Z., Li,
+X., Yan, N., Wang, S., Ma, J., Guo, H., Zhang, W., and Shen, C.
+
+Profiling a Frontier Agent with EBench: From Direct Control to
+Harness with Policy.
+
+arXiv preprint arXiv:2610.35832
+, 2026.
+
+Yin et al. (2024)
+
+Yin, Y., Wang, Z., Sharma, Y., Niu, D., Darrell, T., and Herzig, R.
+
+In-Context Learning Enables Robot Action Prediction in LLMs.
+
+arXiv preprint arXiv:2410.12782
+, 2024.
+
+Yuan et al. (2026)
+
+Yuan, J., Zuo, Y., Huang, X., Zhang, W., Park, K., Yang, J., Zhang, T., Chen,
+R., Ouyang, Y., He, B., Lv, X., Wu, H., Liu, J., Zhao, J., Luo, T., Li, H.,
+Qian, C., Ge, J., ang Gao, H., Yang, K., Deng, J., Xu, Q., Huang, S., Zhou,
+B., Xu, M., Liu, Z., Abbeel, P., and Ding, N.
+
+Democratizing Robot-Use Agents: A Unified Harness with Open Models.
+
+arXiv preprint arXiv:2611.01560
+, 2026.
+
+Zeng et al. (2026)
+
+Zeng, Y., Li, Y., Huang, K., WuDunn, M., Kovacs, A., Harseno, M., Lin, K.,
+Hunley, P., Shentu, F., Wu, P., Li, Z., and Yan, Z.
+
+Learning from Physical Experience: Context-Space Adaptation for
+Robotic Manipulation.
+
+arXiv preprint arXiv:2610.41320
+, 2026.
+
+Zhang et al. (2026)
+
+Zhang, W., Wang, K., Ouyang, Y., Huang, X., Li, L., Su, K., Jin, W., Chai, W.,
+Liang, H., Dou, Z., Chen, Y., and Chen, T.
+
+An Unexpected Robot Policy: Early Evaluations of GPT-6 Astra on
+RoboDojo and Beyond.
+
+arXiv preprint arXiv:2609.24170
+, 2026.
+
+Zhao et al. (2026)
+
+Zhao, Q., Guan, Z., Huang, Y., Dai, Y., Xiao, L., Gong, R., Du, H., Yu, X., Li,
+H., Cao, Y., Zhan, L., Lu, Y., Bai, H., Li, S., and Yap, K.-H.
+
+Self-Shot In-Context Learning for Robot-Use Agents.
+
+arXiv preprint arXiv:2612.20074
+, 2026.
+
+Zhou et al. (2026)
+
+Zhou, Y., Hou, B., Fu, Y., Lyu, Y., Ye, Y., Shan, S., Guo, C., Liu, J., He, R.,
+Shan, C., Zhang, S., Yang, J., and Lu, Z.
+
+Large Multimodal Models for Direct Robot Control: GPT-6 as a
+Beginning.
+
+arXiv preprint arXiv:2610.28259
+, 2026.
+
+Appendix A 
+Additional Related Work
+
+This appendix complements §
+2
+ with further work on robot-use agents (RUAs) and on in-context learning for robots.
+
+Robot-use agents.
+
+Beyond the systems discussed in §
+2.1
+, work on RUAs has moved in four directions: evaluation, harness design, open-weight models, and latency. On evaluation, several studies find GPT-6 Astra strong on semantic, open-ended, and short-horizon tasks, and weak on precision, complex motion coordination, and long-horizon tasks 
+(
+Zhang et al., 2026
+; 
+Zhou et al., 2026
+; 
+Yao et al., 2026
+)
+; RoboARCade offers long-horizon manipulation tasks across three embodiments that test in-context adaptation, memory, and reasoning 
+(
+Sharma et al., 2026
+)
+; and LIBERO-Agent lets an agent choose which observations to inspect and issue native action commands across 200 tasks 
+(
+Diao et al., 2026
+)
+. On harness design, JustRUA takes previously reported designs apart in one framework and finds that a lean harness that keeps the full episode history, stops each motion early, and gives the model scene geometry raises the RoboDojo score from 29.7 to 50.3 without any learned policy 
+(
+Wang et al., 2026b
+)
+; a study of more than 470K simulated rollouts shows that harness choices shift success by tens of points with the same models 
+(
+Lai et al., 2026
+)
+; HexaShell shares one robot interface, agent loop, and sandbox across simulated benchmarks and real robots 
+(
+Gao et al., 2026
+)
+; URAI pairs a programming agent that builds robot tools with an execution agent that calls them 
+(
+Ge et al., 2026
+)
+; ForceHarness returns contact forces to a frozen model in a form it can reason about 
+(
+Sun et al., 2026a
+)
+; and Robota-RSI lets coding agents revise the harness instructions and tools from execution feedback while the model weights stay fixed 
+(
+Liu et al., 2026c
+)
+. To reduce the dependence on proprietary models, uni-robot-agent provides a unified harness for open-weight models 
+(
+Yuan et al., 2026
+)
+, PEAR trains an open-weight reasoning model to use real robots through reinforcement learning in simulation 
+(
+Tang et al., 2026
+)
+, and ZAP teaches small open models the motion skill they lack, also in simulation 
+(
+Pikus et al., 2026
+)
+. To reduce latency, Fast-RUA trains an open model to reason concisely and to call 3D perception tools 
+(
+Guo et al., 2026b
+)
+, and SpecRUA speculates on future steps in parallel 
+(
+Qian et al., 2026
+)
+. A recent survey organizes this area into model, data, environment, and harness 
+(
+Qin et al., 2026
+)
+, and an earlier one reviews robot autonomy driven by language and vision-language models before RUAs emerged 
+(
+Salimpour et al., 2025
+)
+.
+
+In-context learning with frontier models.
+
+Further studies examine which form of demonstration helps a frontier model, where demonstrations can come from, and where they stop helping. On the form, GPT-Policy finds that robot actions aligned with the video give further gains over the video alone on contact-sensitive tasks 
+(
+Cheng et al., 2026
+)
+; RoboICL presents recorded demonstrations and the model’s own interaction history in one shared format, improves over zero-shot GPT-6 Astra by 20 to 27 progress points in every task category of RoboDojo, and reaches a mean progress score of 78.89 with three demonstrations on its real-robot tasks 
+(
+Liu et al., 2026a
+)
+; RoboDawn uses a few demonstrations to teach the model both its command interface and the task strategy 
+(
+Guo et al., 2026a
+)
+; Tactile-ETA pairs each recorded movement with camera views and tactile observations 
+(
+Wang et al., 2026a
+)
+; MXI-RoboICL relates the demonstrated actions to the camera and gripper configuration of the new scene 
+(
+Sun et al., 2026b
+)
+; and 
+He et al. (2026)
+ find that images with synchronized action and state records cut the completion time of a simulated button-pressing task by 68.6%. On the source, RTGR requests kinesthetic teaching only for the task segments that fail and stores the measured motion as reusable skill code 
+(
+Jo et al., 2026
+)
+; DemoEvo and World In-Context Learning start from a single demonstration and refine what it teaches by rehearsing in simulation 
+(
+Chen et al., 2026b
+; 
+Fang et al., 2026
+)
+; LEXP retains lessons from the robot’s own executions 
+(
+Zeng et al., 2026
+)
+; 
+Kim et al. (2026)
+ add short corrective segments that show how to recover from physical errors; Dataset as Policy composes contact motions from a public teleoperation dataset of dexterous hands 
+(
+Li et al., 2026a
+)
+; and PhysHow turns written how-to guides into simulated practice 
+(
+Chen et al., 2026a
+)
+. On the limits, DemoShift-Bench reports an average drop of 12 to 14 points in success under shifts such as a changed camera viewpoint, execution speed, or added distractors 
+(
+Lee et al., 2026
+)
+, JustRUA finds that reusing experience “is not a free lunch” 
+(
+Wang et al., 2026b
+)
+, and one early evaluation found no aggregate gain from matched one-shot demonstrations under its protocol 
+(
+Zhang et al., 2026
+)
+.
+
+Reusing and sharing experience as skills.
+
+Instead of placing raw demonstrations in the context, another line of work distills an agent’s experience into written skills or code that later runs, and sometimes other robots, can reuse. RoboSkill, ASPIRE, and ACE-CaP-0 grow a library of skills or executable programs from experience 
+(
+Xie et al., 2026
+; 
+Lu et al., 2026
+; 
+ACE-CaP Team et al., 2026
+)
+, and GrimoDex extends this approach to dexterous hands across embodiments 
+(
+Huang et al., 2026
+)
+. Several systems move such skills between robots: OpenSauce distills a developer’s experience into task skills that another agent adapts to a different robot without new data or retraining 
+(
+Li et al., 2026b
+)
+, COHERE lets robots with different arm designs build on one another’s experience 
+(
+Mao et al., 2026
+)
+, and Silicon Language has robots publish and retrieve knowledge packets 
+(
+Liu et al., 2026b
+)
+. These works share skills distilled from a system’s own experience, whereas RoboDB retrieves demonstrations that the robotics community has already recorded and published.
+
+In-context imitation and retrieval before frontier models.
+
+Before frontier models could control robots directly, in-context imitation learning either turned demonstrations into tokens for a text-only language model or trained a policy to condition on demonstrations. KAT and RoboPrompt follow the first route with off-the-shelf language models 
+(
+Di Palo & Johns, 2024
+; 
+Yin et al., 2024
+)
+. ICRT, Instant Policy, and RICL follow the second and train or fine-tune a policy for in-context ability 
+(
+Fu et al., 2024
+; 
+Vosylius & Johns, 2024
+; 
+Sridhar et al., 2025
+)
+. Retrieval has also been paired with these methods: R+X retrieves clips from long first-person videos of a person and conditions an in-context method on them 
+(
+Papagiannis et al., 2024
+)
+, RT-Cache stores image-action trajectories in a vector memory and replays retrieved snippets 
+(
+Kwon et al., 2025
+)
+, and Robota-Embed trains an embedding model for retrieving robot context 
+(
+Liu et al., 2026d
+)
+.
+
+Appendix B 
+Task Details
+
+This appendix gives, for the three tasks of §
+4
+, the instruction, the rule for success, the other scores, and how each measure of how a run goes about the task was obtained. All tasks use the same arm on a tabletop, the same acting model with a budget of 40 model calls, and the same tool for measuring 3D positions; each task has five layouts of its objects, and the operator puts the objects back by hand between runs. The top camera is a depth camera above the arm’s base that looks down on the table, and the wrist camera sits on the gripper.
+
+Towel.
+
+The towel task asks for one more fold, and a run succeeds if the operator scored the final fold as good. The instruction is “Fold the white towel in half once more”. The operator gave every run a score from 0 to 5, where 5 means a good fold, with its edges within about 5 cm of each other on average, and a score of 5 counts as a success; the progress score is 20 times this score.
+
+First-grip position on the towel.
+
+The position of the first grip is measured along the end of the towel that the agent takes hold of, from 0 at the corner nearest the robot to 1 at the far corner. It is computed from the position of the gripper tip after its first closing and from the corners of the towel, which were marked by hand on the starting picture once per layout. Because the towel was put back by hand and lay up to about 1 cm off between runs, the positions are accurate to about 
+, and differences between single runs are often within this error. The agent gripped the right-hand end of the towel in 16 of the 20 runs and the left-hand end in the first four layouts without a demonstration. Figure 
+5
+ shows the position of every first grip, together with what the agent’s notes plan for the cup.
+
+(a) Towel: where the first grip lands on the towel’s end
+good fold
+not a good fold
+gripped the towel’s other end
+0
+0.1
+0.2
+0.3
+0.4
+0.5
+0.6
+near corner
+middle of the end
+mean 0.1
+mean 0.3
+mean 0.5
+mean 0.5
+Own demonstration
+RoboDB demonstration
+No demonstration
+Irrelevant demonstration
+(b) Cup: what the agent plans before it acts
+pouring is the main plan
+only a backup
+not named
+Own demonstration
+RoboDB demonstration
+No demonstration
+Irrelevant demonstration
+five layouts, one set of notes each
+
+Figure 5
+: 
+A relevant demonstration changes the agent’s plan. (a) Towel: where the first grip lands along the towel’s end, one mark per run, with the mean of each context setting as a bar (positions are accurate to about 
+). (b) Cup: what the notes that the agent writes before acting plan to do, one cell per layout. An irrelevant demonstration changes neither.
+
+Cup.
+
+The cup task asks the agent to bring an object from inside a paper cup onto a plate, and a run succeeds if the object lies on the plate, released, and the cup was never knocked over or dropped. The instruction is “Move the object from the cup onto the plate, without knocking over or dropping the cup”. Figure 
+6
+ shows the five layouts. The progress score is 25 times the furthest milestone that the run reached: (1) it touched the cup or the object; (2) it held the cup or the object, or tipped the cup in a controlled way; (3) it brought the object out of the cup on purpose, or held the cup with the object over the plate; (4) success. An accident, such as the cup being knocked over, dropped or flung, or the object falling outside the plate, ends the count at the milestone reached before it. In the cup runs the agent also chose how far the gripper opens, and the gripper closed with more force than in the towel runs, for the thin wall of the cup.
+
+Layout 1
+
+Layout 2
+
+Layout 3
+
+Layout 4
+
+Layout 5
+
+Figure 6
+: 
+The five layouts of the cup task at the start of a run, seen from the top camera. The object lies inside the paper cup, and the plate is the target.
+
+Key tag.
+
+The key-tag task asks the agent to bring a thin tag from a mouse pad onto a plate, and a run succeeds if the tag lies on the plate, released, and never fell onto the table. The instruction is “Move the key tag on the pad onto the plate, without letting it fall onto the table”. The tag is about 2 cm wide and lies flat on a mouse pad on a box, with the surface of the pad about 8 cm above the table; Figure 
+7
+ shows the five layouts. The progress score is the furthest step that the run reached: 0, it never touched the tag; 25, it touched the tag; 50, it held the tag between its fingers, off the surface of the pad; 75, it carried the tag clear of the pad, still held; 100, success. The tag falling onto the table ends the count at the step reached before. Unlike in the towel and cup runs, the instruction for writing notes carries two more general sentences: one asks the agent to plan how many of its 40 calls each part of its plan may take, and the other, used whenever there is a demonstration, asks it to bring its object into the state in which the demonstration starts if a more direct try fails (the 
+adapt
+ passage of Appendix 
+H
+).
+
+Layout 1
+
+Layout 2
+
+Layout 3
+
+Layout 4
+
+Layout 5
+
+Figure 7
+: 
+The five layouts of the key-tag task at the start of a run, seen from the top camera. The tag lies on the mouse pad, which sits on a box, and the plate is the target.
+
+First plan and fallback.
+
+Figure 
+2
+c counts a set of notes only when the optimal plan is the first plan that it names, and Table 
+2
+ also gives the count when a named fallback is included. With fallbacks, the share of notes that contain the optimal plan rises to 20% with no demonstration, 13% with an irrelevant one and 93% with the RoboDB demonstration, and the order of the context settings is unchanged. The fallbacks are of three kinds: on the cup, pouring in case reaching into the cup fails (three sets of notes, none of them written from a demonstration of pouring); on the towel, a corner offered as an alternative to the middle (one set); and on the key tag, the edge of the pad after one direct pinch (three sets with the RoboDB demonstration and one with the irrelevant one).
+
+Table 2
+: 
+Sets of notes, of five per cell, in which the optimal plan is the first plan (
+First
+, as in Figure 
+2
+c) or is the first plan or a named fallback (
+Any
+).
+
+Towel
+
+Cup
+
+Key tag
+
+All
+
+Demonstration
+
+First
+
+Any
+
+First
+
+Any
+
+First
+
+Any
+
+First
+
+Any
+
+None
+
+0
+
+0
+
+1
+
+3
+
+0
+
+0
+
+7%
+
+20%
+
+Irrelevant
+
+0
+
+0
+
+0
+
+1
+
+0
+
+1
+
+0%
+
+13%
+
+RoboDB
+
+3
+
+4
+
+5
+
+5
+
+2
+
+5
+
+67%
+
+93%
+
+Own
+
+5
+
+5
+
+5
+
+5
+
+5
+
+5
+
+100%
+
+100%
+
+Appendix C 
+Tasks Not Selected
+
+We report the two tasks that we tried and left out of the headline results of Figure 
+2
+, together with the reason for each. On the first, moving a card, the agent’s plan is the same with and without a demonstration, and a demonstration does not improve the result. On the second, putting a pen into a bottle, the agent succeeds in five of five layouts without a demonstration.
+
+C.1 
+Card on a Pad
+
+We tried the task of moving a card from a pad onto a plate and left it out of the headline results, because the agent’s plan is the same with and without a demonstration, as the counterexample of §
+4.3
+ shows (Figure 
+3
+d). The instruction is “Move the card on the pad onto the plate, without letting the card fall onto the table”. The scene is that of the key-tag task, a mouse pad on a box about 8 cm high (Figure 
+8
+), with the same arm, acting model, call budget and depth tool as in §
+4
+. Unlike the tag, the card is large enough to be slid over the edge of the pad and pinched there, and the agent plans this way in all 20 sets of notes, with or without a demonstration (Figure 
+9
+).
+
+Since the plan does not change, a demonstration does not improve the result (Table 
+3
+). The agent succeeded in three of five layouts with no demonstration, four with the irrelevant one, three with the RoboDB one, and four with our own, and none of these differences is statistically significant.
+
+Table 3
+: 
+The card task (27 December 2026). 
+L1
+ to 
+L5
+: progress score on each layout, where 100 means that the card is on the plate. 
+Success
+: successful layouts of five.
+
+Demonstration
+
+L1
+
+L2
+
+L3
+
+L4
+
+L5
+
+Success
+
+None
+
+100
+
+20
+
+40
+
+100
+
+100
+
+3/5
+
+Irrelevant
+
+100
+
+100
+
+100
+
+20
+
+100
+
+4/5
+
+RoboDB
+
+100
+
+100
+
+100
+
+40
+
+40
+
+3/5
+
+Own
+
+100
+
+40
+
+100
+
+100
+
+100
+
+4/5
+
+Layout 1
+
+Layout 2
+
+Layout 3
+
+Layout 4
+
+Layout 5
+
+Figure 8
+: 
+The five layouts of the card task at the start of a run, seen from the top camera. The card lies on the mouse pad, which sits on a box, and the plate is the target.
+
+(a) Start
+
+(b) Push
+
+(c) Overhang
+
+(d) Finger under
+
+(e) Pinch and lift
+
+(f) Carry
+
+(g) On the plate
+
+Figure 9
+: 
+The card task without a demonstration: key frames of one successful run (layout 5, 39 model calls), in time order, from the top camera. The agent pushes the card from its far edge until it overhangs the near edge of the pad, brings its fixed finger under the overhang, pinches the card from below and above, and carries it to the plate. The small crosses mark points whose position the agent asked for.
+
+C.2 
+Pen into a Bottle
+
+We tried the task of putting a pen into a glass bottle and dropped it, because a plain RUA already solves it without any demonstration. The instruction is “Pick up the black pen and put it in the glass bottle”, and the task runs on the same SO-101 arm with GPT-6.3 Astra as the acting model. With the depth-measuring tool and no demonstration, the agent succeeded in all five trials, each with a different layout of the pen and the bottle (Figure 
+10
+), using 22 model calls and about four minutes per run on average. The task therefore left no room for in-context demonstrations to improve the success rate in this setup, and we did not keep it.
+
+The task is simple for the model because it takes only a short sequence of steps, none of which calls for a manipulation strategy that the model does not already know. The agent grasps the pen, lifts it and turns it so that it hangs vertically, carries it to the bottle, aligns it with the opening, and then lowers and releases it (Figure 
+11
+). Along the way it uses the depth tool to measure where the pen and the bottle mouth are, first before moving and again before lowering the pen.
+
+Layout 1, 27 calls
+
+Layout 2, 22 calls
+
+Layout 3, 16 calls
+
+Layout 4, 24 calls
+
+Layout 5, 21 calls
+
+Figure 10
+: 
+The five runs of the pen task with the depth tool and without a demonstration. Top row: the start of each run. Bottom row: the end of each run, with the pen in the bottle. Below each column is the number of model calls the run took.
+
+(a) Start
+
+(b) Grasp
+
+(c) Turn upright
+
+(d) Carry
+
+(e) Align and lower
+
+(f) Release
+
+Figure 11
+: 
+Putting a pen into a bottle with the depth tool and without a demonstration: key frames of one of the five runs (layout 3), in time order, from the top camera. This run took 16 model calls, the fewest of the five.
+
+Appendix D 
+Demonstrations Used
+
+Every retrieved and every irrelevant demonstration is an episode of a public Hugging Face dataset that other people recorded on the same arm model as ours; Table 
+4
+ lists them. The selector model is Claude Opus 5.6. For the cup task, the candidates came from one query per way of doing the task (§
+4.1
+). The irrelevant demonstrations of the cup task were not found by a new search: they were drawn from a pool of 100 episodes of low relevance that had been gathered for an earlier task, and scored again for the cup task. All datasets in the table were marked Apache-2.0 on their Hugging Face pages. The candidate and demonstration pictures in Figure 
+1
+ are from the public Hugging Face datasets 
+kaoruuy/so101_clothfold_white_towel
+, 
+aHiroakiIshikawa/so101-fold-towel-2camera-3_20260630_210117
+ and 
+tmhoanggg/so101-fold-towel
+ (all Apache-2.0).
+
+Table 4
+: 
+The public episodes used as demonstrations, for the three tasks of §
+4
+ and the card task of Appendix 
+C.1
+. Our own demonstrations were recorded by us on the robot and scene of the experiments and are not listed.
+
+Task
+
+Layout
+
+Setting
+
+Dataset
+
+Episode
+
+Towel
+
+1 to 5
+
+RoboDB
+
+tmhoanggg/so101-fold-towel
+
+33
+
+Towel
+
+1
+
+Irrelevant
+
+tshiamor/mcxcard-so101-session3
+
+16
+
+Towel
+
+2
+
+Irrelevant
+
+ApostolosApostolou/so101_pick_place_20260606_165110
+
+12
+
+Towel
+
+3
+
+Irrelevant
+
+YSanYi/so101_stack_same_color_blocks
+
+56
+
+Towel
+
+4
+
+Irrelevant
+
+mkm16207/so101_unplug_ethernet_20261022_025009_20261022_025735
+
+192
+
+Towel
+
+5
+
+Irrelevant
+
+justintiensmith/VLA_Reasoning_Training_Dataset_1200_2cam
+
+137
+
+Cup
+
+1
+
+RoboDB
+
+ammiellewb/so101_liquid_pouring
+
+32
+
+Cup
+
+2
+
+RoboDB
+
+BlackWhite123/pour_cup_all
+
+26
+
+Cup
+
+3
+
+RoboDB
+
+ammiellewb/so101_liquid_pouring
+
+32
+
+Cup
+
+4, 5
+
+RoboDB
+
+amais23/so101_cube_pouring_trimmed
+
+4
+
+Cup
+
+1
+
+Irrelevant
+
+YSanYi/so101_stack_same_color_blocks
+
+56
+
+Cup
+
+2
+
+Irrelevant
+
+aHiroakiIshikawa/so101-fold-towel-2camera-20_20260719_145048
+
+14
+
+Cup
+
+3
+
+Irrelevant
+
+zenbyte/20260213_real_so101_rj45_ep20_cond_2_switch_task_3cam
+
+26
+
+Cup
+
+4
+
+Irrelevant
+
+tshiamor/mcxcard-so101-session3
+
+16
+
+Cup
+
+5
+
+Irrelevant
+
+mkm16207/so101_unplug_ethernet_20261022_025009_20261022_025735
+
+192
+
+Key tag
+
+1 to 5
+
+RoboDB
+
+leafsmomo/so101_card_data_v8
+
+3
+
+Key tag
+
+1 to 5
+
+Irrelevant
+
+Kimjeongmin/sock_folding_v2
+
+6
+
+Card
+
+1
+
+RoboDB
+
+praneetnayak/so101-pick-place
+
+15
+
+Card
+
+2 to 5
+
+RoboDB
+
+leafsmomo/so101_card_data_v8
+
+3
+
+Card
+
+1
+
+Irrelevant
+
+Kimjeongmin/sock_folding_v2
+
+6
+
+Card
+
+2
+
+Irrelevant
+
+zenbyte/20250208_real_so101_rj45_ep20_cond_2_switch_task_3cam
+
+14
+
+Card
+
+3
+
+Irrelevant
+
+T1g3rGE/so100_shaver_insert
+
+12
+
+Card
+
+4
+
+Irrelevant
+
+klvarshaa/so101_washbasin_cleaning_ep50_v2
+
+47
+
+Card
+
+5
+
+Irrelevant
+
+theomishin/so101_fold_v1
+
+5
+
+Appendix E 
+Example of a Retrieved Demonstration
+
+We show one retrieved demonstration as the agent receives it, namely the towel episode of §
+4
+ (episode 33 of 
+tmhoanggg/so101-fold-towel
+). Before the agent sees it, the recorded motion is converted into the agent’s own command language and cut into key steps, 12 for this episode (§
+3.3
+). Each step lists the commands that reproduce the recorded motion and the effect that they had, and frames of the recording are placed between the steps, each labelled with its time and the pose of the gripper. Figure 
+12
+ shows six of the 16 frames of this demonstration, and the text that the agent reads follows, without the labels of the frames.
+
+Scene before step 1 (tip 0 cm high, pitch=71 deg, roll=
+1 deg, gripper opening 3)
+
+At 4.8 s, step 5 (tip 0 cm high, pitch=59 deg, roll=
+46 deg, gripper opening 21)
+
+At 5.6 s, step 6 (tip 0 cm high, pitch=56 deg, roll=
+46 deg, gripper opening 4)
+
+At 6.2 s, step 8 (tip 7 cm high, pitch=56 deg, roll=
+46 deg, gripper opening 4)
+
+At 7.0 s, step 9 (tip 10 cm high, pitch=52 deg, roll=
+55 deg, gripper opening 4)
+
+At 7.6 s, step 10 (tip 9 cm high, pitch=51 deg, roll=
+56 deg, gripper opening 46)
+
+Figure 12
+: 
+One retrieved demonstration as the agent receives it: six of the 16 frames of the towel episode, each with the label that the agent reads. Every frame shows three cameras of the recording at the same moment.
+
+DEMONSTRATION. Recorded on another SO-101 arm at a different table; that task was “fold the towel”. Object positions, camera placement and the scale of the gripper opening differ from yours: reuse the strategy and the relative motions, not absolute positions. Each step lists the commands that reproduce the recorded motion in your command language and the effect they had. The pictures come from one recording and are labelled with their time in it. Each shows three cameras at the same moment: left, a camera behind the robot; middle, the camera on the gripper; right, a camera at the robot’s left side, where the robot is on the right of the picture and its right-hand end of the table is at the top.
+
+Step 1 [rise, 1.6 to 2.3 s]: move x 
+4.0 cm, move z 
+6.1 cm, pitch 
+10 deg, roll 
+17 deg 
+ tip moved dx 
+4.0, dy 
+0.4, dz 
+6.1 cm; pitch 
+10 deg; roll 
+17 deg; tip height after 4.4 cm
+
+Step 2 [open, 2.3 to 3.1 s]: open_gripper 
+ gripper opening 3 
+ 23 (that arm’s own scale)
+
+Step 3 [approach, 2.3 to 2.7 s]: move x 
+4.6 cm, move y 
+4.2 cm, move z 
+3.6 cm 
+ tip moved dx 
+4.6, dy 
+4.2, dz 
+3.6 cm; pitch 
+2 deg; roll 
+4 deg; tip height after 8.1 cm
+
+Step 4 [approach, 2.7 to 3.3 s]: move x 
+4.1 cm, move y 
+4.0 cm, move y 
+4.0 cm, pitch 
+21 deg, roll 
+23 deg 
+ tip moved dx 
+4.1, dy 
+8.0, dz 
+0.0 cm; pitch 
+21 deg; roll 
+23 deg; tip height after 8.1 cm
+
+Step 5 [descend, 3.3 to 4.8 s]: move y 
+3.7 cm, move z 
+4.2 cm, move z 
+4.2 cm, pitch 
+17 deg 
+ tip moved dx 
+0.4, dy 
+3.7, dz 
+8.3 cm; pitch 
+17 deg; roll 
+1 deg; tip height after 
+0.3 cm
+
+Step 6 [grasp, 4.8 to 5.6 s]: close_gripper 
+ gripper opening 23 
+ 4 (that arm’s own scale)
+
+Step 7 [carry, 4.8 to 5.6 s]: move x 
+1.7 cm, move y 
+1.1 cm, move z 
+0.7 cm 
+ tip moved dx 
+1.7, dy 
+1.1, dz 
+0.7 cm; pitch 
+3 deg; tip height after 0.5 cm
+
+Step 8 [carry, 5.6 to 6.3 s]: move x 
+3.0 cm, move y 
+5.6 cm, move y 
+5.6 cm, move y 
+5.6 cm, move z 
+8.0 cm 
+ tip moved dx 
+3.0, dy 
+16.7, dz 
+8.0 cm; pitch 
+2 deg; tip height after 8.4 cm
+
+Step 9 [carry, 6.3 to 7.2 s]: move x 
+7.7 cm, move y 
+6.0 cm, move y 
+6.0 cm, move y 
+6.0 cm, move z 
+0.8 cm, roll 
+9 deg 
+ tip moved dx 
+7.7, dy 
+18.1, dz 
+0.8 cm; pitch 
+2 deg; roll 
+9 deg; tip height after 9.2 cm
+
+Step 10 [release, 7.2 to 8.0 s]: open_gripper 
+ gripper opening 4 
+ 46 (that arm’s own scale) (it opens in about 0.4 s, then closes again while moving away)
+
+Step 11 [retreat, 7.2 to 7.7 s]: move x 
+0.5 cm, move y 
+0.7 cm 
+ tip moved dx 
+0.5, dy 
+0.7, dz 
+0.1 cm; pitch 
+3 deg; tip height after 9.3 cm
+
+Step 12 [retreat, 7.7 to 8.7 s]: move x 
+0.6 cm, move y 
+6.4 cm, move y 
+6.4 cm, move z 
+4.3 cm, pitch 
+10 deg, roll 
+24 deg, roll 
+24 deg 
+ tip moved dx 
+0.6, dy 
+12.9, dz 
+4.3 cm; pitch 
+10 deg; roll 
+48 deg; tip height after 13.6 cm
+
+END OF DEMONSTRATION.
+
+Appendix F 
+Plan Stability Measurements
+
+This appendix reports a planning-only measurement, which shows that without a demonstration the agent’s plan depends on details of the input that carry no meaning. In it, the acting model was asked repeatedly for its notes on the cup task without a demonstration and without the robot moving. Each request contained the task sentence, two pictures of the scene taken with the gripper open and closed, and one line of text that states the position of the arm. A set of notes was counted if it names pouring as a way of doing the task, that is, if it contains the word other than in a prohibition. Table 
+5
+ lists all comparisons.
+
+Table 5
+: 
+Notes that name pouring, out of the notes requested, for pairs of inputs that differ in one respect. 
+: Fisher’s exact test, two-sided, not corrected for the number of comparisons.
+
+What differs
+
+First
+
+Second
+
+Wording of the instruction
+
+0/16
+
+6/16
+
+0.02
+
+Fixed input against a second photo of nearly the same scene
+
+6/48
+
+16/24
+
+0.001
+
+Fixed input against the same photos saved again as JPEG
+
+6/48
+
+6/12
+
+0.009
+
+Fixed input against the same input without the line on the arm’s position
+
+6/48
+
+7/12
+
+0.002
+
+One exact input is the odd one, and nothing in the scene is shown to be the cause. The fixed input gave 3 of 24 in a first batch and 3 of 24 again when the batch was repeated, so its low count is not a chance result. Every variation of it gave about a half: the same photos saved again, the same input without one line of text, and a second photo in which the cup had moved by about 3 mm and the object had turned a little. Since the first photo saved again scores about as high as the second photo, the difference between the two photos cannot be put down to what they show. We also swapped the two camera views between the two photos, with all pictures saved again: the four combinations gave 6, 1, 7 and 8 of 12, so the low count belongs to one mixed pair of views and not to either view on its own.
+
+Saving the photos again changes their pixel values slightly and nothing else that a person would notice. Both pictures of the request were decoded and saved once more as JPEG at quality 95. Their size (960 by 360 pixels), format and colour mode are unchanged. The largest difference in any colour channel is 10 of 255 levels, the mean difference is 0.24 levels, and about 27% of the pixels change at all. The files are larger than the originals, about 59 kB against 37 kB, and we cannot rule out that the model’s provider handles them differently for that reason, so we describe the change and do not name the pixel values as the cause. Only one saved-again copy was tested.
+
+These measurements were exploratory, and three cautions apply. The comparisons were made one after another as questions came up, not planned in advance, and the 
+-values are not corrected for this. They cover one task and one model. And they are all without a demonstration: whether a demonstration makes the plan stable under the same changes has not been measured directly.
+
+Appendix G 
+Database-Size Measurement
+
+The measurement of §
+4.4
+ uses the search alone, and we give its details here. A subset is drawn by dataset: for each of ten random draws, 1% or 10% of the 6.9K indexed datasets recorded with this arm are kept, and the search is restricted to them before ranking. A 1% subset holds about 60 datasets and 500 searchable episodes, a 10% subset about 690 datasets and 6.1K episodes, and the full database 63K searchable episodes. Each task is queried with its instruction, so the full database gives a single list per task, and its value in Figure 
+4
+a is either 0% or 100%. The search shows at most two results per dataset and two per instruction, which limits the share in Figure 
+4
+b. For each task, eight of the ten lists from 1% subsets hold fewer than 100 results, 71 at the least, and their share is taken over the results that they hold.
+
+A result counts as a demonstration of the optimal plan by its instruction text alone, which is a looser test than watching the video. For the towel, the instruction must name a towel or a cloth and folding; for the cup, pouring, tipping, emptying, dumping or throwing; and for the key tag, a card. Whether each matching video shows the plan was not checked, and the selector’s choice on each subset was not measured.
+
+Table 
+6
+ lists the values of Figure 
+4
+ together with those for the top 100 results. Averaged over the three tasks, the top 10 results hold a demonstration of the optimal plan in 23% of the subsets with 1% of the datasets, in 50% with 10%, and always with the full database. Looking further down the list helps only where the subset contains a matching demonstration: with 10% of the datasets, the top 100 raises the cup from 30% to 90% and leaves the key tag at 20%.
+
+Table 6
+: 
+Retrieval of demonstrations of the optimal plan against database size, for the top 
+, 10 and 100 results. 
+Found
+: share of the subsets whose top 
+ results hold at least one. 
+Share
+: mean share of the top 
+ results that are such demonstrations. All values in percent.
+
+Found
+
+Share
+
+Task
+
+Datasets
+
+Towel
+
+1%
+
+60
+
+60
+
+60
+
+17
+
+2.1
+
+10%
+
+100
+
+100
+
+100
+
+58
+
+6.6
+
+100%
+
+100
+
+100
+
+100
+
+100
+
+32
+
+Cup
+
+1%
+
+0
+
+10
+
+10
+
+2
+
+0.2
+
+10%
+
+0
+
+30
+
+90
+
+6
+
+4.0
+
+100%
+
+0
+
+100
+
+100
+
+50
+
+11
+
+Key tag
+
+1%
+
+0
+
+0
+
+0
+
+0
+
+0
+
+10%
+
+0
+
+20
+
+20
+
+4
+
+0.4
+
+100%
+
+0
+
+100
+
+100
+
+20
+
+8
+
+Appendix H 
+Prompt Study Details
+
+The measurement of §
+4.5
+ writes the agent’s notes again and does not run the robot. For every layout of the three tasks, we took the request with which the no

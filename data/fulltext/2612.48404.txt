@@ -1,0 +1,3687 @@
+From Pretrained LLMs to Industrial Generative Retrieval: Adaptation, Personalization, and Efficiency
+https://arxiv.org/abs/2612.48404
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+From Pretrained LLMs to Industrial Generative Retrieval: Adaptation, Personalization, and Efficiency
+
+Zida Liang
+
+Note: 
+These authors contributed equally.
+
+Affiliation: 
+Kuaishou Technology
+, 
+Beijing
+, 
+China
+
+, 
+
+Shuhang Chen
+
+Affiliation: 
+Kuaishou Technology
+, 
+Beijing
+, 
+China
+
+, 
+
+Wencai Ye
+
+Affiliation: 
+Kuaishou Technology
+, 
+Beijing
+, 
+China
+
+, 
+
+Chaoyi Wang
+
+Affiliation: 
+Kuaishou Technology
+, 
+Beijing
+, 
+China
+
+, 
+
+Wenbin Luo
+
+Affiliation: 
+Kuaishou Technology
+, 
+Beijing
+, 
+China
+
+, 
+
+Wenjin Wu
+
+Note: 
+Corresponding author.
+
+Affiliation: 
+Kuaishou Technology
+, 
+Beijing
+, 
+China
+
+ and 
+
+Peng Jiang
+
+Affiliation: 
+Kuaishou Technology
+, 
+Beijing
+, 
+China
+
+© none
+
+Abstract.
+
+Pretrained large language models (LLMs) offer new opportunities for industrial generative retrieval by generating semantic identifiers (SIDs) directly from user context. However, adapting them to production systems presents three challenges: acquiring domain knowledge and recommendation capabilities while preserving general-purpose abilities, effectively leveraging long textual user profiles under limited input budgets, and supporting high-throughput candidate generation.
+
+To address these challenges, we propose 
+KAD
+, a unified LLM-based framework for industrial generative retrieval. First, WideTuning expands pretrained feed-forward networks with trainable channels to provide additional adaptation capacity. Combined with multi-task continued pretraining and retrieval supervised fine-tuning, it supports SID grounding, domain knowledge acquisition, and personalized retrieval while aiming to limit degradation of pretrained capabilities. Second, we compress long global user profiles into a small set of soft tokens and introduce InterGate, a lightweight interaction-driven gating mechanism that dynamically weights each soft token through intermediate-layer residual fusion. Third, GRBeam enables efficient wide-beam SID generation for hybrid-attention LLMs by exploiting stateless suffix replay to reduce decoding-state memory overhead.
+
+An online A/B test on Kuaishou shows that KAD increases revenue by 
+2.23%
+ in e-commerce advertising scenarios. KAD is now deployed across these scenarios on the Kuaishou App, serving over 400 million users daily. Project page: https://github.com/Greek-Guardian/KADllm.
+
+Keywords: 
+Large Language Model, Generative Retrieval, Advertising, Semantic Identifiers
+
+1. 
+Introduction
+
+Pretrained large language models (LLMs) have demonstrated
+remarkable capabilities in language
+understanding 
+(
+Brown et al., 2020
+)
+,
+world knowledge acquisition 
+(
+Petroni et al., 2019
+)
+,
+and complex reasoning 
+(
+Chen et al., 2026c
+; 
+Chen et al., 2026b
+)
+,
+opening up new opportunities for personalized
+recommendation 
+(
+Chen et al., 2024
+; 
+Liu et al., 2026
+)
+.
+Recent work on generative recommendation combines pretrained
+linguistic knowledge with collaborative and behavioral
+signals 
+(
+He et al., 2026
+; 
+Ye et al., 2026
+; 
+OneRec Team et al., 2026
+)
+.
+However, industrial advertising retrieval demands more than
+the alignment of pretrained LLMs with recommendation tasks 
+(
+OneRec Team et al., 2026
+)
+.
+The central challenge lies in 
+efficiently translating
+the rich knowledge and expressive capacity of pretrained LLMs
+into effective personalized retrieval
+ 
+(
+He et al., 2026
+; 
+Xue et al., 2026
+; 
+Li et al., 2025
+)
+.
+
+Figure 1. 
+
+Overview of our industrial generative retrieval
+framework.
+
+During multi-task continued pretraining, WideTuning freezes all
+original model parameters and trains 64 new channels in each
+widened FFN along with the new vocabulary rows.
+Retrieval supervised fine-tuning (SFT) updates all parameters
+from the resulting checkpoint. The interaction context combines
+sequences of user actions with e-commerce text. A separate
+encoder and token adapter compress the user profile into four
+soft tokens. InterGate uses the current hidden state to
+weight these tokens for a residual update.
+GRBeam replays each beam’s short SID suffix from a shared prompt
+state. The nearline system caches candidates for online lookup.
+
+Despite their rich linguistic and world knowledge,
+pretrained LLMs lack direct associations between their
+acquired knowledge and the item representation space
+of industrial recommendation systems.
+In SID-based generative recommendation 
+(
+Rajput et al., 2023
+; 
+He et al., 2026
+; 
+Ye et al., 2026
+)
+, items are represented by
+discrete semantic identifiers (SIDs), whose underlying
+semantics are not inherently accessible to pretrained LLMs.
+Adapting LLMs to this paradigm therefore requires
+establishing semantic associations between item identifiers (Item IDs)
+and their underlying content, as well as learning
+domain-specific recommendation behavior.
+However, acquiring new knowledge through parameter updates
+may interfere with previously acquired knowledge and
+general-purpose capabilities 
+(
+OneRec Team et al., 2026
+; 
+Zhou et al., 2025
+)
+.
+This creates an inherent dilemma: 
+the pretrained
+capabilities that make LLMs attractive for recommendation
+are themselves vulnerable to recommendation-specific
+adaptation
+.
+Rather than replacing pretrained knowledge with
+domain-specific knowledge, effective adaptation should
+extend the model’s capabilities while minimizing
+interference with its existing knowledge.
+
+Beyond domain adaptation, personalized retrieval requires
+the model to use individual preferences when generating
+candidate SIDs 
+(
+Li et al., 2025
+; 
+Ye et al., 2026
+)
+.
+Global user profiles capture long-term and cross-domain interests that recent
+interactions alone may miss 
+(
+Ramos et al., 2024
+; 
+Zheng et al., 2024b
+)
+.
+Including these lengthy profiles in the prompt increases
+inference costs, motivating the use of compact continuous
+representations 
+(
+Liao et al., 2024
+; 
+Shan et al., 2025
+; 
+Chen et al., 2026d
+)
+.
+With input-layer conditioning, user preferences reach deeper
+hidden states through successive Transformer blocks.
+Even for a single user, different candidate SID paths may
+reflect different interests. As decoding progresses, the model
+may therefore need to draw on different parts of the same
+profile. The challenge is to
+
+efficiently represent rich user information and
+effectively leverage it for personalized generative retrieval
+under limited computational budgets
+.
+
+Furthermore, unlike conventional text generation,
+industrial generative retrieval requires a large set
+of valid candidates rather than a single output sequence,
+necessitating wide beam search under stringent latency
+and throughput constraints 
+(
+Yang et al., 2026b
+; 
+Xue et al., 2026
+)
+.
+Although general-purpose inference optimizations
+have substantially improved LLM serving
+efficiency 
+(
+Dao, 2024
+; 
+Kwon et al., 2023
+)
+,
+maintaining beam-specific decoding states introduces
+additional memory overhead as the beam width increases.
+This overhead is particularly important for hybrid-attention
+LLMs, whose recurrent states must be managed across
+beam candidates.
+Meanwhile, SID-based retrieval exhibits a distinctive
+workload characterized by long shared user contexts
+and extremely short generated suffixes.
+
+This asymmetry creates an opportunity to trade
+limited suffix recomputation for reduced persistent
+decoding-state storage
+, rather than maintaining
+independent decoding histories throughout beam search.
+Exploiting this workload structure is essential for
+efficient large-scale candidate generation under
+practical serving constraints.
+
+To address these challenges, we propose 
+KAD
+,
+a unified framework that adapts pretrained LLMs for
+industrial-scale generative advertising retrieval,
+as illustrated in Figure 
+1
+.
+KAD first adapts the pretrained LLM through multi-task
+continued pretraining (CPT). During this stage,
+
+WideTuning
+ adds trainable channels to feed-forward
+layers while keeping the original parameters frozen.
+This allows the model to acquire domain-specific
+knowledge and ground semantic identifiers with minimal
+interference to its pretrained capabilities.
+We then fine-tune the adapted model to predict the SID of the
+next ad a user engages with. The model encodes the user’s
+interaction context, which includes recent ad interactions,
+shopping history, and e-commerce text. We compress the user’s
+global profile into four soft tokens and add their weighted
+sum to the hidden state through a residual connection.
+As the model reads the history and generates
+the SID, 
+InterGate
+ uses the hidden state at each position
+to weight each soft token independently. Once candidate paths
+diverge, the model can emphasize different interests within the
+same profile.
+At inference time, 
+GRBeam
+ exploits the asymmetry
+between long shared user contexts and short SID suffixes
+to trade lightweight recomputation for substantial
+memory savings during wide beam search.
+
+Our main contributions are summarized as follows:
+
+•
+
+We present 
+KAD
+, a unified framework for adapting
+pretrained LLMs to industrial generative advertising retrieval,
+integrating domain adaptation, user-profile conditioning,
+and efficient candidate generation.
+
+•
+
+We introduce 
+WideTuning
+, which expands pretrained
+FFNs with trainable channels for domain adaptation and SID
+grounding while keeping the original parameters frozen during
+continued pretraining. We further propose 
+InterGate
+,
+which dynamically weights compact user-profile soft tokens
+through intermediate-layer residual fusion without extending
+the input sequence.
+
+•
+
+We develop 
+GRBeam
+, a wide-beam inference engine
+for hybrid-attention LLMs. By replaying short SID suffixes from
+shared prompt states, it trades limited recomputation for
+reduced persistent decoding-state memory.
+
+•
+
+We validate KAD through offline experiments, system
+benchmarks, and an online A/B test on Kuaishou, which shows a
+
+2.23%
+ lift in e-commerce advertising revenue.
+KAD is deployed across these scenarios on the Kuaishou App,
+serving over 400 million users daily.
+
+2. 
+Related Work
+
+2.1. 
+LLM Adaptation for Recommendation
+
+Following TIGER 
+(
+Rajput et al., 2023
+)
+, recent studies
+have explored adapting pretrained LLMs to SID-based
+generative recommendation 
+(
+He et al., 2026
+; 
+Zhou et al., 2025
+; 
+Liu et al., 2026
+; 
+OneRec Team et al., 2026
+)
+.
+Existing approaches bridge the gap between linguistic
+knowledge and collaborative semantics through multi-level
+alignment 
+(
+Zheng et al., 2024a
+; 
+Ye et al., 2026
+)
+,
+vocabulary initialization 
+(
+Chen et al., 2026a
+)
+, and
+continued pretraining 
+(
+He et al., 2026
+; 
+Zhou et al., 2025
+)
+.
+However, acquiring domain-specific knowledge can interfere
+with pretrained capabilities 
+(
+Shirkavand et al., 2026
+; 
+OneRec Team et al., 2026
+)
+.
+To mitigate such interference, prior work has explored
+low-rank adaptation 
+(
+Hu et al., 2021
+)
+, architectural
+expansion 
+(
+Wu et al., 2024
+; 
+Zhang et al., 2026
+)
+, and
+expert specialization 
+(
+Shirkavand et al., 2026
+)
+.
+Despite these advances, how to efficiently accommodate
+new SID semantics and collaborative knowledge while
+preserving pretrained capabilities remains an open
+challenge in industrial generative recommendation.
+
+2.2. 
+Personalization through User Conditioning
+
+LLM-based recommender systems incorporate user preferences
+through textual interaction histories 
+(
+Bao et al., 2023
+)
+,
+relevance-based selection of historical behaviors 
+(
+Lin et al., 2024
+)
+,
+and natural-language summaries and profiles 
+(
+Zheng et al., 2024b
+; 
+Ramos et al., 2024
+)
+.
+To reduce the computational overhead of lengthy textual
+inputs, recent studies explore continuous user representations
+through hierarchical representation learning 
+(
+Chen et al., 2024
+)
+,
+collaborative embedding alignment 
+(
+Liao et al., 2024
+)
+,
+and soft prompting with collaborative signals 
+(
+Shan et al., 2025
+)
+.
+Recent advances in token compression and representation
+learning further enable compact encoding of diverse
+contextual signals 
+(
+Chen et al., 2026d
+; 
+Ge et al., 2024
+; 
+Cheng et al., 2024
+)
+.
+However, while these approaches improve representation
+efficiency, how to dynamically regulate the contribution
+of compressed user information across autoregressive
+decoding steps remains underexplored in generative
+recommendation.
+
+2.3. 
+Efficient Generative Retrieval
+
+Efficient inference is critical for industrial generative
+retrieval under large candidate budgets.
+General-purpose LLM inference optimizations improve
+attention computation 
+(
+Dao, 2024
+)
+ and
+KV cache management 
+(
+Kwon et al., 2023
+)
+.
+For generative retrieval, recent studies accelerate
+trie-constrained decoding 
+(
+Su et al., 2026
+; 
+Anandakumar et al., 2026
+)
+, incorporate metadata-aware
+constraints 
+(
+Fofadiya et al., 2026
+)
+, and improve
+candidate generation through system-level and kernel
+optimizations 
+(
+Pun et al., 2026
+)
+ and reward-guided
+decoding 
+(
+Yang et al., 2026a
+)
+.
+More recently, OneLA 
+(
+Yang et al., 2026b
+)
+ addresses
+the memory overhead of wide-beam search in linear-attention
+models by sharing prompt states and maintaining compact
+beam-specific transition records.
+However, the trade-off between decoding-state storage
+and recomputation remains underexplored for hybrid-attention
+LLMs, particularly in SID-based retrieval characterized
+by long shared contexts and short generated suffixes.
+
+3. 
+Methodology
+
+In industrial advertising systems, the retrieval stage selects a
+personalized set of candidates from a large ad inventory for
+downstream ranking. Our generative retrieval framework, 
+KAD
+,
+uses a pretrained LLM to generate the semantic identifiers (SIDs)
+of candidate ads from user context. The pipeline comprises two
+training stages for domain adaptation and personalized modeling,
+followed by efficient nearline inference.
+We first adapt the pretrained LLM through multi-task CPT with
+
+WideTuning
+. In this stage, the model learns
+to associate SIDs with ad content and acquires domain-specific
+knowledge. We then fine-tune the adapted model
+to predict the SID of the next ad a user engages with. Given the
+user’s recent ad interactions and shopping history, 
+InterGate
+
+dynamically adjusts the contribution of the user’s global profile
+as the model generates the SID.
+To keep LLM inference off the critical path of online requests,
+KAD precomputes candidates in a nearline pipeline. 
+GRBeam
+
+uses wide-beam search to generate a ranked list of SIDs for each
+user. We map these SIDs to ads and cache the resulting candidate
+lists for online filtering and ranking.
+
+3.1. 
+Domain Adaptation with WideTuning
+
+Multi-task continued pretraining to bridge the semantic gap.
+
+A pretrained LLM can interpret an ad’s description but has yet to
+associate its newly introduced SID with the concepts in that
+description 
+(
+He et al., 2026
+; 
+Zheng et al., 2024a
+)
+. Grounding and personalized retrieval answer different questions.
+Grounding connects an SID to the content it denotes. Retrieval
+estimates which item a particular user will engage with next.
+Direct retrieval SFT must infer both from interactions, which
+provide only indirect evidence about an item’s meaning.
+
+For 
+item SID grounding
+, we pair the
+three-token SID 
+ of each item 
+ with its description 
+,
+which combines the video caption with the product caption when available.
+We train in both directions because the model must generate SIDs
+as retrieval targets and interpret the SIDs in user histories.
+For the same item 
+, the two prediction losses are
+
+(1)
+
+where 
+ is the autoregressive negative
+log-likelihood of the target sequence 
+ given 
+.
+Building on Align
+3
+GR 
+(
+Ye et al., 2026
+)
+, we extend this
+bidirectional supervision to 
+user SID grounding
+
+by pairing each user description with a four-token user SID
+drawn from a separate vocabulary.
+
+Neighbor prediction
+ supplies lists of related
+entities. Item lists reflect semantic similarity or collaborative
+behavior, and user lists reflect semantic similarity. In the
+archived training examples, the prompt specifies the relation
+and the target contains an ordered list of SIDs. The query SID
+was stored separately and omitted from the rendered prompt.
+These examples thus expose the model to co-occurring SIDs
+within a list but provide no explicit query-to-neighbor mapping.
+
+We complement SID-based supervision with 
+commerce-domain
+text
+ tasks that link short-video content to products, creators,
+and potential user interests. For example, the model learns to
+generate product descriptions and creator profiles from video
+descriptions and to identify which aspects of a video may appeal
+to users. For 
+general-language rehearsal
+, we mix
+instruction, reasoning, and dialogue examples with the domain
+data to help preserve the LLM’s general capabilities during CPT.
+We combine all five types of supervision in a single CPT stage,
+sampling from 12 data sources according to the weights in
+Appendix 
+B
+.
+With source probabilities 
+ and per-source example
+distributions 
+, the prediction loss is
+
+(2)
+
+WideTuning to mitigate knowledge interference.
+
+General-language rehearsal provides supervision for retaining
+pretrained capabilities. If all parameters are trainable, however,
+domain and general-language examples update the same weights.
+Learning new catalog associations can then interfere with
+instruction following and
+reasoning 
+(
+Zhou et al., 2025
+; 
+Shirkavand et al., 2026
+)
+.
+The associative memory view of feed-forward networks
+(FFNs) 
+(
+Geva et al., 2021
+; 
+Meng et al., 2022
+)
+ suggests a way
+to accommodate new associations. Each intermediate channel
+responds to patterns in the input and contributes a learned vector
+to the output. Building on this observation and prior work on model
+expansion 
+(
+Zhang et al., 2026
+)
+, we propose 
+WideTuning
+,
+which gives the model additional FFN channels for catalog
+associations. Each new channel can learn both a pattern to detect
+and a vector to add to the residual stream. This motivates expanding
+the FFN while retaining the original computation as a fixed branch.
+Whether the learned additions preserve general capabilities is an
+empirical question.
+We expand the intermediate width of a bias-free SwiGLU
+FFN 
+(
+Shazeer, 2020
+)
+ from 
+ to 
+ by appending 
+ rows
+to each of the gate and up projection matrices and 
+ columns
+to the down projection matrix. For input 
+,
+we can thus write the output of the widened FFN as
+
+(3)
+
+Here, 
+ and
+
+ are the pretrained matrices.
+The added parameters 
+ and
+
+ increase the parameter count by
+
+ per widened FFN while leaving the hidden dimension 
+
+unchanged. During CPT, we freeze all pretrained parameters and
+train only the added FFN channels and the new SID rows in the
+input embeddings and output projection.
+
+One dense FFN at inference.
+
+The two terms in Equation 
+3
+ can be evaluated by a single
+SwiGLU block. Stack the input projections vertically and concatenate
+the output projections horizontally:
+
+(4)
+
+Since SiLU and multiplication act elementwise,
+
+ equals 
+ exactly.
+LoRA 
+(
+Hu et al., 2021
+)
+ parameterizes low-rank updates to existing
+matrices. WideTuning expands the intermediate feature space itself.
+In our reference configuration, widening the last 17 FFNs from
+3,584 to 3,648 channels adds 3.34M backbone parameters
+(Table 
+1
+).
+
+Freezing the pretrained weights preserves 
+
+for a fixed input 
+. Even on general text, however,
+
+ can alter the hidden states passed to
+subsequent layers. To regulate this contribution at each token,
+we exploit the sigmoid factor in 
+.
+Let 
+ and 
+, and let 
+ denote column 
+
+of 
+. Expanding Equation 
+3
+ over the added channels gives
+
+(5)
+
+where 
+ is the sigmoid function. For each added channel 
+,
+
+ scales the vector 
+ as a function of
+the current hidden state. Each term acts as a small gated expert: its sigmoid controls
+how strongly the channel writes in direction 
+. Several
+channels can contribute simultaneously. The gates are intrinsic
+to SwiGLU and depend only on the current hidden state.
+The same channels can therefore respond differently across
+tasks and SID positions (Table 
+2
+).
+
+What freezing preserves.
+
+For a fixed 
+, let 
+ and
+
+. The triangle inequality gives
+
+(6)
+
+When the sum is bounded, closing the gates makes the local
+perturbation arbitrarily small. A low mean gate alone gives no
+such guarantee: a single active channel can have a large output.
+
+At the end of CPT, explicitly zeroing every added contribution recovers
+the pretrained hidden states layer by layer for inputs drawn from
+the original vocabulary. The frozen output rows then yield
+exactly the pretrained logits on that vocabulary. Normalizing
+over the expanded vocabulary can still change probabilities.
+Full-parameter retrieval SFT can subsequently change the original weights. With the gates active,
+we measure retention directly (Table 
+1
+)
+and test sensitivity to the added channels by scaling their
+outputs (Figure 
+2
+).
+
+3.2. 
+Personalized Retrieval with InterGate
+
+Retrieval SFT for personalized SID generation.
+
+During multi-task CPT, the LLM learns how SIDs relate to ad
+content and how items relate to one another. In retrieval supervised
+fine-tuning (SFT), we train the model on observed interactions to
+predict the SID of the next ad a user engages with. We initialize the retriever
+from the CPT checkpoint and update all LLM parameters, including
+those frozen during CPT.
+
+Given the context 
+ of user 
+ and the target ad’s SID
+
+, we maximize the conditional
+likelihood
+
+(7)
+
+The user context 
+ consists of the 
+interaction context
+
+and a long-form global user profile 
+. The interaction context
+includes sequences of recent ad interactions and shopping activity
+along with related e-commerce text.
+
+InterGate for context-adaptive profile fusion.
+
+Our global user profiles are long-form descriptions of user
+attributes and behavior across organic content, e-commerce,
+and advertising (see Appendix 
+D
+ for an
+example). Together, these signals capture long-term interests
+and purchasing preferences that may be difficult to infer from
+recent interactions alone. Prior work includes profile text
+directly in the prompt 
+(
+Ramos et al., 2024
+; 
+Zheng et al., 2024b
+)
+,
+which substantially increases inference costs for long profiles.
+
+Following xRAG 
+(
+Cheng et al., 2024
+)
+, we use an embedding
+model 
+ to encode 
+ offline. A trainable token adapter
+
+ maps the resulting embedding to 
+ soft tokens
+in the LLM’s hidden space,
+
+(8)
+
+where 
+ is the LLM hidden dimension. We keep 
+ separate
+from the input sequence. The model accesses 
+ only through
+intermediate-layer residual fusion.
+Appendix 
+A.4
+ gives a reference configuration.
+
+The soft tokens remain fixed as the model reads the user’s
+history and generates the SID, but their relevance may change.
+For example, two candidate paths for the same user may reflect
+different interests. We introduce 
+InterGate
+ to let the
+hidden state at each position determine how much each soft
+token contributes to the residual update.
+
+At each position 
+ in the main sequence, InterGate computes
+a separate gate for each soft token 
+ based on its
+interaction with the current hidden state 
+.
+To reduce the cost of scoring each pair, we project both vectors
+into a shared space of dimension 
+,
+
+(9)
+
+where 
+ are trainable.
+A shared MLP scores each pair using the two projections, their
+element-wise product, and their absolute difference,
+
+(10)
+
+where 
+ denotes concatenation and 
+ maps each
+score independently to a scalar gate in 
+.
+
+Several soft tokens may be useful at once, or recent
+interactions may already convey the user’s intent. Independent
+sigmoid gates let the model emphasize multiple tokens or
+suppress the entire residual update. We apply the gates to
+the original full-dimensional tokens,
+
+(11)
+
+where 
+ sets the residual scale and
+
+ contains the non-padding positions
+in the prompt and the SID tokens read so far.
+With the fixed factor 
+, halving all gates halves
+the residual update. Normalizing by the sum of the gates would
+leave the update unchanged.
+
+All beams for a request reuse 
+ and 
+.
+They share the same gates at the final prompt position when
+predicting 
+. At subsequent steps, InterGate recomputes
+the gates from the current hidden state, which depends on the
+SID prefix 
+ already generated
+(Appendix 
+C.1
+).
+
+3.3. 
+GRBeam: An Inference Engine for SID Beam Search
+
+GRBeam is an end-to-end inference engine for wide-beam SID
+retrieval with hybrid-attention LLMs. Hundreds of candidate paths
+share a long user context 
+ and diverge for only two or three
+tokens. We exploit this asymmetry within each request, even when
+users share no prompt tokens. A batch has fixed depth 
+ and a
+beam budget 
+ at each level 
+. An inventory trie restricts
+each extension to tokens in 
+ that lead to a stored
+SID. Two-level retrieval can stop at a valid prefix.
+
+Stateless suffix replay to reduce decoding-state memory.
+
+All beams share the keys and values (KV) computed for 
+ in
+full-attention layers. In a Gated DeltaNet layer 
+(
+Yang et al., 2025
+)
+,
+however, each new token updates a recurrent state matrix. As the
+paths diverge, storing a separate matrix for each beam makes
+recurrent-state memory grow linearly with beam width.
+OneLA 
+(
+Yang et al., 2026b
+)
+ shares the initial matrix across beams
+and stores compact records of subsequent updates. It replays these
+records to compute the state projections needed at the next step.
+
+GRBeam reconstructs the needed projections from the request’s
+prefill state and the surviving SID tokens. The SID depth determines the replay cost.
+Processing 
+ once (prefill) predicts the first
+token. For two-token prefix retrieval, we then read the first
+token to predict the second, completing retrieval without
+reprocessing any tokens. For a full three-token SID, we can
+predict the third token by reading the first two together from
+the same prefill state. Only the first token is processed twice.
+
+We exploit this short decoding horizon in 
+GRBeam
+ through
+
+stateless suffix replay
+. We retain one read-only prefill state
+
+ per request, including the prefix KV tensors, recurrent matrices, and
+convolution states. After generating 
+ of the 
+ tokens,
+we replay the entire SID suffix of each surviving beam 
+ from
+
+ to obtain the next-token logits
+
+(12)
+
+Beam selection tracks token histories and cumulative scores.
+No beam-specific layer states or transition records persist
+across decoding steps. When a parent survives through several children, GRBeam gathers
+its token history for each child. The prefill state stays in place,
+so beam selection never copies or reorders recurrent matrices.
+For two-level SIDs, this design uses 30–44% less peak device
+memory than the evaluated OneLA configuration across five model
+sizes, with a throughput reduction of at most 1.2%
+(Figure 
+3
+).
+
+For a batch of 
+ requests with 
+ active beams each, a Gated DeltaNet
+layer with 
+ value heads and a 
+ state per head
+thus requires 
+ persistent recurrent storage,
+compared with 
+ when each beam retains a
+full state. Suffix activations and logits still scale with beam width.
+At fixed 
+, replay and incremental decoding both require 
+
+forward passes after prefill. Replaying each beam independently
+processes 
+ suffix-token positions, compared with
+
+ for incremental decoding. The quadratic growth in 
+
+makes replay costly for longer outputs. For three-token SIDs,
+beams that share the first token can also share its recomputation.
+
+Efficient execution through computation sharing.
+
+Consider two surviving paths 
+ and 
+ for the same
+user. The hidden state at 
+ depends only on 
+ and 
+,
+so it is identical on both paths at every layer.
+When predicting the third SID token, GRBeam groups beams by
+their first token and computes the projections and FFN
+output for 
+ once per group. If the 
+ surviving paths have
+
+ distinct first tokens, these operations process 
+ token
+positions per request during this pass, compared with 
+ for
+independent replay.
+
+In each Gated DeltaNet layer, sibling beams also share the
+recurrent state computed at 
+. We discard this state as soon as
+the layer finishes processing the children. At the last token of
+each replay window, no subsequent token needs the updated matrix.
+We therefore compute the output directly from the previous state
+and the current token’s rank-one update, without forming the updated
+matrix. Writing the decayed state as 
+, the update as
+
+, and the query as 
+, the kernel evaluates
+
+ directly.
+Only the scalar 
+ is needed to scale 
+.
+Earlier positions still update the state used by their successors. For a single-token window, this is the zero-history case
+of OneLA’s projection replay 
+(
+Yang et al., 2026b
+)
+ (see
+Appendix 
+A.1
+ for the derivation).
+
+Even beams with different first tokens share the same user context.
+Reading 
+ independently for each beam would repeatedly
+transfer the same data from GPU memory. In Gated DeltaNet layers,
+we load each block of the prefill matrix once per group of beams
+and reuse the convolution history from the same request. In
+full-attention layers, we tile queries across beams so they can
+reuse the same blocks of prefix keys and values. Following
+
+Hydragen
+, we compute
+attention over the shared context and the causal SID suffix
+separately with FlashAttention 
+(
+Dao, 2024
+)
+
+and combine the outputs using their softmax normalizers
+(Appendix 
+A.2
+).
+
+Scoring across beams.
+
+At each level, we add each token’s log probability to its parent’s
+cumulative score, mask invalid extensions with 
+, and
+select the top paths jointly across parents. We normalize before
+masking. Renormalizing over each parent’s legal children can
+change the relative scores of paths from different parents.
+To reduce the cost of scoring candidate extensions, our production
+system uses an SID-only output head during decoding. It retains
+only the projection rows for 
+.
+For parent context 
+, this adds
+
+to every retained log probability, where
+
+. This shift cancels
+within a sibling group but can change which parents survive.
+The public adapter normalizes over its configured vocabulary.
+The conditional benchmark normalizes over the current SID level.
+These scoring choices are separate from the replay algorithm.
+A tensorized inventory trie supplies validity masks and, at nonterminal
+levels, successor nodes through batched lookups 
+(
+Su et al., 2026
+; 
+Anandakumar et al., 2026
+)
+.
+Each batch uses one inventory snapshot throughout decoding.
+Appendix 
+A.3
+ details the scoring rules
+and inventory updates.
+
+4. 
+Experiments
+
+We evaluate KAD from three perspectives: domain adaptation and capability retention with WideTuning, personalized retrieval with InterGate-based user profile fusion, and wide-beam inference efficiency with GRBeam. We then assess the full system’s business impact through an online A/B test.
+
+4.1. 
+Effects of Continued Pretraining
+
+We first ask whether WideTuning can ground item SIDs while preserving general capabilities. We then test whether continued pretraining improves personalized retrieval after supervised fine-tuning (SFT).
+
+Domain tasks account for 84.13% of expected sample draws and general-language rehearsal for 15.87% (Appendix 
+B
+). OpenOneRec reports a 62.34% general-domain sampling weight in Stage 2 
+(
+Zhou et al., 2025
+)
+. Compute shares also depend on sequence length and per-token cost.
+
+We evaluate the text-to-SID direction of the item grounding objective in Equation 
+1
+. Given a video’s title, the model predicts that video’s SID using trie-constrained beam search with a width of 128. L1 Hit@128 is the fraction of titles for which at least one candidate matches the first token of the reference SID. L1-2 Hit@128 requires the same candidate to match the first two tokens in order. Table 
+1
+ reports these scores alongside five general-capability benchmarks from the archived Kadllm release.
+
+Table 1. 
+Title-to-SID prediction and general capabilities.
+
+Scores use a 0–1 scale. Base is the original Qwen3.5-0.8B
+checkpoint. Ours denotes WideTuning. Backbone counts (millions) exclude
+token embeddings, the output head, and the vision encoder. Counts use
+reference configurations: WideTuning adds 64 FFN channels in 17 layers,
+and LoRA targets all three FFN projections in 24 layers and all four
+attention projections in the six full-attention layers.
+
+Backbone params (M)
+
+Hit@128
+
+Method
+
+Added
+
+Trainable
+
+L1
+
+L1-2
+
+LoRA (
+)
+
+12.78
+
+12.78
+
+.349
+
+.075
+
+LoRA (
+)
+
+25.56
+
+25.56
+
+.380
+
+.101
+
+Full fine-tuning
+
+0
+
+498.11
+
+.435
+
+.117
+
+WideTuning
+
+3.34
+
+3.34
+
+.506
+
+.174
+
+General capability
+
+Base
+
+LoRA (
+)
+
+Ours
+
+MMLU
+
+.482
+
+.439
+
+.484
+
+C-Eval valid
+
+.494
+
+.408
+
+.451
+
+HellaSwag
+
+.389
+
+.371
+
+.393
+
+WinoGrande
+
+.576
+
+.569
+
+.576
+
+ARC-Challenge
+
+.333
+
+.295
+
+.340
+
+In the reference configurations, WideTuning
+has 73.8% fewer trainable backbone parameters than rank-32 LoRA,
+reducing the theoretical optimizer-state memory for these parameters
+by the same fraction at equal state precision and with the same optimizer.
+WideTuning achieves .174
+L1-2 Hit@128, versus .117 for full fine-tuning, .101 for
+LoRA (
+), and .075 for LoRA (
+).
+It also exceeds LoRA (
+) on all five reported general
+benchmarks. Relative to the original checkpoint, the changes
+are 
+, 
+, 
+, 
+, and 
+ score points,
+respectively. Thus, four scores remain close to the base
+values, while C-Eval reveals some capability degradation. These
+observations support an adaptation–preservation trade-off;
+matched training budgets and variance estimates are not
+available for a stronger controlled comparison.
+
+Table 2. 
+Mean layer-12 gates across examples and added channels. Prompt marks the last prompt token, 
+–
+ the SID tokens read. Blanks indicate positions absent from the target.
+
+Task
+
+Prompt
+
+Item text 
+ SID
+
+17
+
+.437
+
+.358
+
+.411
+
+.463
+
+-
+
+User text 
+ SID
+
+16
+
+.477
+
+.376
+
+.414
+
+.434
+
+.463
+
+SID 
+ item text
+
+18
+
+.472
+
+-
+
+-
+
+-
+
+-
+
+OpenOneRec general text
+
+35
+
+.007
+
+-
+
+-
+
+-
+
+-
+
+When do the new channels participate?
+
+We inspect the sigmoid gates of the 64 added channels in layer 12.
+At the final prompt token, before any answer is generated, the mean
+gate ranges from .437 to .477 across the three advertising tasks but
+is .007 on general text (Table 
+2
+). In both SID
+generation tasks, the mean falls as the model reads the first SID
+token and rises at each subsequent level. These measurements show
+that gate activation depends on both the input and the position
+within the SID. Appendix 
+B.1
+ examines which
+earlier tokens the model attends to at those positions.
+
+How much does retrieval depend on the added channels?
+
+At inference, we multiply their aggregate output in each of the 17
+widened layers by the same factor 
+. This holds the pretrained
+checkpoint fixed, including its learned SID vocabulary. On a separate
+set of 384 item descriptions (192 seen and 192 unseen items), disabling
+the branches (
+) leaves just one two-level hit. The trained setting
+(
+) recovers 136 hits. Amplifying the branches to 
+
+reduces this to 102 (Figure 
+2
+). Thus the branches
+carry information needed for item retrieval, but a larger contribution
+does not consistently improve recall. General accuracy responds
+differently across benchmarks: from 
+ to 
+, MMLU falls by
+1.5 percentage points, HellaSwag rises by 2.7, and ARC-Challenge
+changes by less than one point.
+
+Figure 2. 
+Inference-time scaling of the WideTuning branches. Points
+show measured settings. Dashed lines give the original base model’s
+accuracy. We score answer letters on 456 five-shot MMLU questions
+and rank completions by mean token log probability on 512 questions
+each for HellaSwag and ARC-Challenge.
+
+Table 3. 
+Effect of pretraining supervision on personalized retrieval.
+
+Hit@128 is reported at three SID depths.
+
+Model setting
+
+L1
+
+L1–2
+
+Full SID
+
+Direct SFT
+
+.392
+
+.188
+
+.110
+
+Bidirectional SID–text
+
+pretraining 
+ SFT
+
+.440
+
+.255
+
+.197
+
+Full pretraining mixture 
+ SFT
+
+.557
+
+.363
+
+.304
+
+We compare three training recipes for personalized retrieval. Direct SFT fine-tunes the base LLM on retrieval examples without an intervening stage of continued pretraining. Given user history, a hit requires one of the top 128 candidates to match the target next item’s SID through the indicated depth. Within this separate experiment (Table 
+3
+), full-SID Hit@128 is .110 with direct SFT, .197 with bidirectional SID–text
+pretraining followed by SFT, and .304 with the full pretraining mixture
+followed by SFT. The last comparison measures the combined effect of
+the additional supervision, including collaborative relations and
+commerce-domain knowledge.
+All three SID-depth metrics improve. This study supports
+staged supervision but does not isolate WideTuning or any
+individual component of the pretraining mixture.
+
+4.2. 
+Effectiveness of User Profile Fusion
+
+Table 4. 
+Profile fusion.
+ We report the mean number of text or
+soft tokens per profile, full-SID Hit@128, and single-GPU throughput.
+
+Method
+
+Tokens
+
+Hit@128
+
+Req/s
+
+w/o Long-form user profile
+
+0
+
+.288
+
+85.13
+
+Long-form user profile text input
+
+409.1
+
+.301
+
+52.43
+
+Suffix
+
+4
+
+.315
+
+73.52
+
+Prefix
+
+4
+
+.320
+
+74.88
+
+Residual Fusion
+
+4
+
+.327
+
+82.95
+
+InterGate (Ours)
+
+4
+
+.335
+
+79.92
+
+Profile compression.
+
+Adding the full profile improves Hit@128 over the interaction
+context alone (Table 
+4
+), suggesting that
+the profile captures preferences that recent interactions and
+e-commerce text may miss. However, each profile adds an average
+of 409.1 text tokens to the prompt, reducing throughput by more
+than a third.
+To assess whether compression preserves the retrieval gain, we
+focus on Prefix and Suffix. Like the full-text baseline, both
+supply the profile at the input layer. With just four soft
+tokens, Prefix and Suffix improve Hit@128 over the full-text
+baseline by 1.9 and 1.4 percentage points, respectively.
+Both recover most of the lost throughput.
+
+Context-adaptive fusion.
+
+Residual Fusion outperforms both Prefix and Suffix in Hit@128
+and throughput (Table 
+4
+).
+Prefix and Suffix 
+(
+Chen et al., 2026d
+)
+ place the four soft
+tokens before and after the interaction context, respectively.
+Residual Fusion adds their mean directly to the hidden state at
+each position, giving the model access to the profile without
+lengthening the input sequence.
+
+This static update gives every candidate the same mix of profile
+information. 
+InterGate
+ uses the current hidden state to
+weight each soft token independently, so different SID prefixes
+can emphasize different interests within the same profile
+(Appendix 
+C.1
+). This dynamic weighting raises
+Hit@128 from .327 to .335 (+2.45%) over Residual Fusion,
+with a 3.65% reduction in throughput.
+
+Table 5. 
+Direct profile access by stage.
+ ✓ and
+✗ indicate whether InterGate can access the soft tokens
+at each stage. 
+ is the gain in full-SID Hit@128 over
+✗/✗ in percentage points (pp).
+
+Context Encoding
+
+SID Decoding
+
+Hit@128
+
+ (pp)
+
+✗
+
+✗
+
+.308
+
+0.0
+
+✗
+
+✓
+
+.320
+
+✓
+
+✗
+
+.323
+
+✓
+
+✓
+
+.335
+
+Does SID decoding still benefit from direct profile access?
+
+To isolate the benefit of direct profile access at each stage,
+we independently vary InterGate’s access to the soft tokens as
+the model reads the interaction context (
+context encoding
+)
+and generates the SID (
+SID decoding
+)
+(Table 
+5
+).
+Even when the model uses the profile during encoding, letting it
+consult the profile again during decoding raises full-SID Hit@128
+from .323 to .335 (+1.2 pp). One possible explanation is that
+all candidates share the encoded context, but their SID prefixes
+may reflect different user interests. Direct access lets InterGate
+reweight the same soft tokens as these prefixes diverge.
+
+4.3. 
+Serving Efficiency
+
+Single-GPU scaling.
+
+Figure 
+3
+ compares end-to-end throughput and device memory for two- and three-level SID decoding across five Qwen3.5 sizes. Each batch contains 32 synthetic prompts of 500 tokens each and uses 256 beams per request. Each SID level has 4,096 classes. After normalization over a level, each parent admits 1,024 children. All engines return a ranked list of 256 legal SIDs and scores per request. vLLM uses its native beam driver with a conditional-score processor and cold cross-call prefix caches.
+
+Throughput and peak device memory across five model sizes. Solid lines denote three levels and dashed lines denote two.
+
+Figure 3. 
+Two- and three-level conditional SID on one GPU. The throughput axis skips 1–8 requests/s. The triangle labels the GRBeam point in that interval. GRBeam and OneLA memory curves show device peaks sampled every 10 ms.
+Throughput and peak device memory across five model sizes. Solid lines denote three levels and dashed lines denote two.
+
+Memory savings at near-OneLA throughput.
+
+For two-level SIDs across all five sizes, GRBeam uses 30–44% less peak
+device memory than the evaluated OneLA configuration, with at most
+1.2% lower throughput. At 27B, the two engines serve 12.33 and 12.47
+requests/s using 64.1 and 94.7 GiB, respectively. At 0.8B the trade-off
+also holds for three-level SIDs: GRBeam uses 5.73 versus 9.11 GiB
+(37% less) and serves 134.8 versus 144.3 requests/s (6.6% lower).
+
+Three-level decoding adds a second post-prefill forward. Sharing the first SID token across sibling beams reduces the second decode from 100.4 to 83.2 ms on the 0.8B workload in Figure 
+3
+. Across ten independent single-GPU trials on five GPUs (24 timed batches per engine per trial), GRBeam averages 236.8 ms end to end versus 220.6 ms for OneLA, a 7.3% latency premium with 46.7% less peak memory occupied by active allocations (3.76 versus 7.06 GiB); Figure 
+3
+ reports sampled whole-device peaks. On all 31 distinct test batches, the optimized and original versions of GRBeam return identical ranked candidates and scores.
+
+Table 6. 
+Cumulative system configurations on one GPU. Qwen3.5-0.8B, three-level SID, 32 requests, 256 beams. Prompt lengths span 400–600 tokens in one batch.
+
+Configuration
+
+Batch ms
+
+Req/s
+
+GiB
+
+vLLM native beam
+
+130,982.0
+
+0.24
+
+59.04
+
++ Prefix sharing
+
+366.2
+
+87.39
+
+42.30
+
++ Stateless decoding
+
+392.2
+
+81.59
+
+6.30
+
++ SID-only head
+
+381.9
+
+83.80
+
+5.57
+
++ Beam-axis Query Tiling
+
+334.7
+
+95.61
+
+5.57
+
+Cumulative ablation.
+
+Table 
+6
+ traces the throughput and memory trade-off on the 0.8B three-level workload with mixed prompt lengths. Switching from native vLLM to a custom beam driver with prefix sharing raises throughput from 0.24 to 87.39 requests/s. This comparison includes both changes. Stateless decoding then reduces peak device memory from 42.30 to 6.30 GiB, while batch latency rises from 366.2 to 392.2 ms. Restricting the output head to the current SID level lowers the peak to 5.57 GiB. At that same peak, tiling attention queries across beams reduces latency from 381.9 to 334.7 ms and raises throughput to 95.61 requests/s.
+
+4.4. 
+Online A/B Test
+
+We conduct a multi-week online A/B test using 10% of
+traffic (approximately 40+ million users) in Kuaishou’s e-commerce advertising scenarios.
+As shown in Table 
+7
+, KAD improves
+overall revenue and order-payment rate by 
+2.23%
+
+and 
+2.68%
+, respectively, over the control.
+Both metrics improve across all activity segments,
+with larger relative gains among less-active users,
+suggesting stronger benefits for the activity-defined
+mid- and long-tail population. Following the evaluation,
+KAD has been fully deployed to serve all traffic in these scenarios.
+
+Table 7. 
+Online A/B test: relative lifts in revenue and
+order-payment rate in e-commerce advertising.
+Overall and segment-level results are compared with
+their respective controls.
+
+User segment
+
+Revenue
+
+Lift
+
+Order-Pay
+
+Rate Lift
+
+Overall
+
+Low-activity users
+
+Medium-activity users
+
+High-activity users
+
+5. 
+Conclusion
+
+We present 
+KAD
+, a framework adapting pretrained LLMs to industrial generative retrieval. KAD integrates WideTuning for domain and SID adaptation, InterGate for fusion of user-profile soft tokens, and GRBeam for memory-efficient wide-beam generation, addressing knowledge adaptation, personalized conditioning, and inference efficiency. In an online A/B test at Kuaishou, KAD delivers a 
+2.23%
+ revenue lift in e-commerce advertising and now serves over 400 million users daily. These results support co-designing adaptation, user conditioning, and inference for production-scale LLM-based retrieval.
+
+References
+
+Anandakumar 
+et al.
+ (2026)
+
+D. B. Anandakumar, A. Mukkara, W. Hu, A. K. Mohankumar, J. Chen, Q. Lou, J. Jiao, and T. Ye
+
+FlashTrie: a GPU-accelerated constrained beam search for generative retrieval
+.
+
+In 
+Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing: Industry Track
+,
+
+Budapest, Hungary
+, 
+pp. 2662–2683
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§A.3
+,
+
+§2.3
+,
+
+§3.3
+.
+
+Bao 
+et al.
+ (2023)
+
+K. Bao, J. Zhang, Y. Zhang, W. Wang, F. Feng, and X. He
+
+TALLRec: an effective and efficient tuning framework to align large language model with recommendation
+.
+
+In 
+Proceedings of the 17th ACM Conference
+on Recommender Systems
+,
+
+pp. 1007–1014
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.2
+.
+
+Brown 
+et al.
+ (2020)
+
+T. Brown, B. Mann, N. Ryder, M. Subbiah, J. D. Kaplan, P. Dhariwal, A. Neelakantan, P. Shyam, G. Sastry, A. Askell, S. Agarwal, A. Herbert-Voss, G. Krueger, T. Henighan, R. Child, A. Ramesh, D. Ziegler, J. Wu, C. Winter, C. Hesse, M. Chen, E. Sigler, M. Litwin, S. Gray, B. Chess, J. Clark, C. Berner, S. McCandlish, A. Radford, I. Sutskever, and D. Amodei
+
+Language models are few-shot learners
+.
+
+In 
+Advances in Neural Information Processing Systems
+,
+
+Vol. 
+33
+, 
+pp. 1877–1901
+.
+
+Cited by: 
+§1
+.
+
+Chen 
+et al.
+ (2026a)
+
+D. Chen, Z. Fu, C. Jiang, H. Zhang, R. Zhou, T. Wang, C. Yao, G. Li, R. Cai, Y. Cao, R. Jiang, F. Borisyuk, J. Shen, J. Wu, and R. K. Vinayak
+
+Grounded token initialization for new vocabulary in LMs for generative recommendation
+.
+
+In 
+Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing
+,
+
+Budapest, Hungary
+, 
+pp. 39629–39644
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2.1
+.
+
+Chen 
+et al.
+ (2024)
+
+J. Chen, L. Chi, B. Peng, and Z. Yuan
+
+HLLM: enhancing sequential recommendations via hierarchical large language models for item and user modeling
+.
+
+arXiv preprint arXiv:2409.12740
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+Chen 
+et al.
+ (2026b)
+
+S. Chen, Y. Xu, J. Xie, A. Lu, T. Feng, Z. Huang, N. Zhang, Y. Sun, Y. Yang, and H. Yuan
+
+CogFlow: bridging perception and reasoning through knowledge internalization for visual mathematical problem solving
+.
+
+In 
+International Conference on Learning
+Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§1
+.
+
+Chen 
+et al.
+ (2026c)
+
+S. Chen, H. Yuan, Y. Xu, P. Liu, T. Feng, J. Cen, Z. Huang, and Y. Yang
+
+MathFlow: enhancing the perceptual flow of MLLMs for visual mathematical problems
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the
+Association for Computational Linguistics
+(Volume 1: Long Papers)
+,
+
+pp. 967–992
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+.
+
+Chen 
+et al.
+ (2026d)
+
+X. Chen, S. Wang, B. Cakici, L. Heldt, L. Hong, R. Keshavan, A. Nath, L. Wei, and X. Yi
+
+Token Factory: efficiently integrating diverse signals into large recommendation models
+.
+
+In 
+Proceedings of the 20th ACM Conference on Recommender Systems
+,
+
+RecSys ’26
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+§4.2
+.
+
+Cheng 
+et al.
+ (2024)
+
+X. Cheng, X. Wang, X. Zhang, T. Ge, S. Chen, F. Wei, H. Zhang, and D. Zhao
+
+xRAG: extreme context compression for retrieval-augmented generation with one token
+.
+
+In 
+Advances in Neural Information Processing
+Systems
+,
+
+Vol. 
+37
+, 
+pp. 109487–109516
+.
+
+Cited by: 
+§2.2
+,
+
+§3.2
+.
+
+Dao (2024)
+
+T. Dao
+
+FlashAttention-2: faster attention with better parallelism and work partitioning
+.
+
+In 
+International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§A.2
+,
+
+§1
+,
+
+§2.3
+,
+
+§3.3
+.
+
+Fofadiya 
+et al.
+ (2026)
+
+D. Fofadiya, Y. Liu, S. Sun, K. Park, and J. Kangaspunta
+
+RoutingTrie: metadata routing for constrained generative retrieval
+.
+
+arXiv preprint arXiv:2611.11016
+.
+
+External Links: 
+Link
+
+Cited by: 
+§A.3
+,
+
+§2.3
+.
+
+Ge 
+et al.
+ (2024)
+
+T. Ge, J. Hu, L. Wang, X. Wang, S. Chen, and F. Wei
+
+In-context autoencoder for context compression in a large language model
+.
+
+In 
+International Conference on Learning
+Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§2.2
+.
+
+Geva 
+et al.
+ (2021)
+
+M. Geva, R. Schuster, J. Berant, and O. Levy
+
+Transformer feed-forward layers are key-value memories
+.
+
+In 
+Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing
+,
+
+Online and Punta Cana, Dominican Republic
+, 
+pp. 5484–5495
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§3.1
+.
+
+He 
+et al.
+ (2026)
+
+R. He, L. Heldt, L. Hong, R. H. Keshavan, S. Mao, N. Mehta, Z. Su, A. Tsai, Y. Wang, S. Wang, X. Yi, L. Baugher, B. Cakici, E. H. Chi, C. Goodrow, N. Han, H. Ma, R. Rosales, A. Van Soest, D. Tandon, S. Wu, W. Yang, and Y. Zheng
+
+PLUM: adapting pre-trained language models for industrial-scale generative recommendations
+.
+
+In 
+Proceedings of the ACM Web Conference 2026
+,
+
+pp. 8093–8104
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2.1
+,
+
+§3.1
+.
+
+Hu 
+et al.
+ (2021)
+
+E. J. Hu, Y. Shen, P. Wallis, Z. Allen-Zhu, Y. Li, S. Wang, L. Wang, and W. Chen
+
+LoRA: low-rank adaptation of large language models
+.
+
+External Links: 
+2106.09685
+,
+
+Document
+,
+
+Link
+
+Cited by: 
+§2.1
+,
+
+§3.1
+.
+
+Kwon 
+et al.
+ (2023)
+
+W. Kwon, Z. Li, S. Zhuang, Y. Sheng, L. Zheng, C. H. Yu, J. E. Gonzalez, H. Zhang, and I. Stoica
+
+Efficient memory management for large language model serving with PagedAttention
+.
+
+In 
+Proceedings of the 29th Symposium on
+Operating Systems Principles
+,
+
+pp. 611–626
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2.3
+.
+
+Li 
+et al.
+ (2025)
+
+F. Li, Y. Li, Y. Liu, C. Zhou, Y. Wang, X. Deng, W. Xue, D. Liu, L. Xiao, H. Gu, J. Jiang, H. Liu, B. Qin, and J. He
+
+LEADRE: multi-faceted knowledge enhanced LLM empowered display advertisement recommender system
+.
+
+Proceedings of the VLDB Endowment
+ 
+18
+ (
+12
+), 
+pp. 4763–4776
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§1
+.
+
+Liao 
+et al.
+ (2024)
+
+J. Liao, S. Li, Z. Yang, J. Wu, Y. Yuan, X. Wang, and X. He
+
+LLaRA: large language-recommendation assistant
+.
+
+In 
+Proceedings of the 47th International ACM SIGIR
+Conference on Research and Development
+in Information Retrieval
+,
+
+pp. 1785–1795
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+Lin 
+et al.
+ (2024)
+
+J. Lin, R. Shan, C. Zhu, K. Du, B. Chen, S. Quan, R. Tang, Y. Yu, and W. Zhang
+
+ReLLa: retrieval-enhanced large language models for lifelong sequential behavior comprehension in recommendation
+.
+
+In 
+Proceedings of the ACM Web Conference 2024
+,
+
+pp. 3497–3508
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.2
+.
+
+Liu 
+et al.
+ (2026)
+
+Z. Liu, S. Wang, X. Wang, R. Zhang, J. Deng, H. Bao, J. Zhang, W. Li, P. Zheng, X. Wu, Y. Hu, Q. Hu, X. Luo, L. Ren, Z. Zhang, Q. Wang, K. Cai, Y. Wu, H. Cheng, Z. Cheng, L. Ren, H. Wang, Y. Su, R. Tang, K. Gai, and G. Zhou
+
+OneRec-Think: in-text reasoning for generative recommendation
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 2664–2681
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Meng 
+et al.
+ (2022)
+
+K. Meng, D. Bau, A. Andonian, and Y. Belinkov
+
+Locating and editing factual associations in GPT
+.
+
+External Links: 
+2202.05262
+,
+
+Document
+,
+
+Link
+
+Cited by: 
+§3.1
+.
+
+OneRec Team 
+et al.
+ (2026)
+
+OneRec Team, B. Yang, B. Ding, C. Chu, D. Zang, F. Pan, H. Li, H. Jiang, H. Bao, H. Wang, J. Liang, J. Cao, J. Ou, J. Deng, J. Zhang, K. Gai, L. Ren, P. Du, P. Zheng, R. Zhang, R. Tang, S. Wang, S. Mao, S. Lou, T. Shi, W. Yuan, W. Xu, X. Liu, X. Wang, X. Jin, Y. Sun, Y. Wang, Y. Hu, Y. He, Y. Ye, Y. Wang, Y. Zhou, Y. Dai, Z. Liu, Z. Wei, Z. Ling, Z. Li, Z. Zhang, Z. Liu, A. Zhang, C. Lao, C. Ma, C. Song, D. Lian, F. Yang, G. Zhang, H. Peng, J. Shen, J. Chen, J. Xu, J. Chen, K. Zhang, K. Cai, M. Wen, M. Wang, M. Lv, Q. Zhang, Q. Luo, S. Yu, S. Li, S. Yi, S. Yang, S. Liu, S. Chen, T. Zhang, T. Gao, X. Wang, X. Wu, X. Zhao, X. Lv, X. Zhou, X. Wang, Y. Du, Z. Zhang, Z. Liu, Z. Zhang, Z. Zhuang, Z. Wang, and Z. Zhao
+
+OneReason technical report
+.
+
+External Links: 
+2606.06260
+,
+
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§2.1
+.
+
+Petroni 
+et al.
+ (2019)
+
+F. Petroni, T. Rocktäschel, S. Riedel, P. Lewis, A. Bakhtin, Y. Wu, and A. Miller
+
+Language models as knowledge bases?
+.
+
+In 
+Proceedings of the 2019 Conference on Empirical
+Methods in Natural Language Processing and the
+9th International Joint Conference on Natural
+Language Processing
+,
+
+pp. 2463–2473
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+.
+
+Pun 
+et al.
+ (2026)
+
+S. W. Pun, K. Wu, P. Xia, H. Zang, W. Guo, and Y. Liu
+
+Optimize the cob, then the kernel: optimizing beam search for generative recommendation inference
+.
+
+arXiv preprint arXiv:2611.23339
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2.3
+.
+
+Rajput 
+et al.
+ (2023)
+
+S. Rajput, N. Mehta, A. Singh, R. H. Keshavan, T. Vu, L. Heldt, L. Hong, Y. Tay, V. Q. Tran, J. Samost, M. Kula, E. H. Chi, and M. Sathiamoorthy
+
+Recommender systems with generative retrieval
+.
+
+External Links: 
+2305.05065
+,
+
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2.1
+.
+
+Ramos 
+et al.
+ (2024)
+
+J. Ramos, H. A. Rahmani, X. Wang, X. Fu, and A. Lipani
+
+Transparent and scrutable recommendations using natural language user profiles
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of
+the Association for Computational Linguistics
+(Volume 1: Long Papers)
+,
+
+pp. 13971–13984
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+§3.2
+.
+
+Shan 
+et al.
+ (2025)
+
+R. Shan, J. Zhu, J. Lin, C. Zhu, B. Chen, R. Tang, Y. Yu, and W. Zhang
+
+Full-stack optimized large language models for lifelong sequential behavior comprehension in recommendation
+.
+
+arXiv preprint arXiv:2501.13344
+.
+
+External Links: 
+Link
+
+Cited by: 
+§1
+,
+
+§2.2
+.
+
+Shazeer (2020)
+
+N. Shazeer
+
+GLU variants improve transformer
+.
+
+External Links: 
+2002.05202
+,
+
+Document
+,
+
+Link
+
+Cited by: 
+§3.1
+.
+
+Shirkavand 
+et al.
+ (2026)
+
+R. Shirkavand, X. Wei, C. Wang, Z. Hui, H. Huang, and M. Gong
+
+Catalog-native LLM: speaking item-ID dialect with less entanglement for recommendation
+.
+
+In 
+International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§2.1
+,
+
+§3.1
+.
+
+Su 
+et al.
+ (2026)
+
+Z. Su, I. Katsman, Y. Wang, R. He, L. Heldt, R. Keshavan, S. Wang, X. Yi, M. Gao, O. Dalal, L. Hong, E. H. Chi, and N. Han
+
+Vectorizing the trie: efficient constrained decoding for LLM-based generative retrieval on accelerators
+.
+
+In 
+Proceedings of the 32nd ACM SIGKDD Conference on Knowledge Discovery and Data Mining V.2
+,
+
+pp. 8009–8020
+.
+
+External Links: 
+Document
+,
+
+Link
+
+Cited by: 
+§A.3
+,
+
+§2.3
+,
+
+§3.3
+.
+
+Wu 
+et al.
+ (2024)
+
+C. Wu, Y. Gan, Y. Ge, Z. Lu, J. Wang, Y. Feng, Y. Shan, and P. Luo
+
+LLaMA Pro: progressive LLaMA with block expansion
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of
+the Association for Computational Linguistics
+(Volume 1: Long Papers)
+,
+
+pp. 6518–6537
+.
+
+External Links: 
+Document
+
+Cited by: 
+§2.1
+.
+
+Xue 
+et al.
+ (2026)
+
+B. Xue, D. Liu, L. Wang, M. Sun, P. Wang, P. Zhang, S. Shi, T. Xu, Y. Sha, Z. Liu, B. Kong, B. Wang, H. Yang, J. Xue, J. Wang, S. Wang, S. Hui, W. Ye, X. Lin, Y. Li, Y. Chen, Z. Yin, Q. Chen, S. Wen, W. Wu, H. Li, G. Zhou, C. Li, P. Jiang, and K. Gai
+
+Generative recommendation for large-scale advertising
+.
+
+External Links: 
+2602.22732
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§1
+.
+
+Yang 
+et al.
+ (2026a)
+
+R. Yang, Y. Huang, Y. Zheng, S. Wen, L. Chen, P. Xu, X. Zhang, S. Wang, S. Yang, Z. Liu, L. Hu, W. Ou, J. Sheng, and T. Liu
+
+Reward guided decoding for generative recommendation
+.
+
+arXiv preprint arXiv:2607.25344
+.
+
+External Links: 
+Link
+
+Cited by: 
+§2.3
+.
+
+Yang 
+et al.
+ (2025)
+
+S. Yang, J. Kautz, and A. Hatamizadeh
+
+Gated delta networks: improving Mamba2 with delta rule
+.
+
+In 
+International Conference on Learning Representations
+,
+
+External Links: 
+Link
+
+Cited by: 
+§A.1
+,
+
+§3.3
+.
+
+Yang 
+et al.
+ (2026b)
+
+X. Yang, C. Peng, Y. Zhao, L. Zeng, A. Hu, J. Yang, S. Wang, J. Lv, X. Liang, C. Yang, J. Liu, and Y. Qiu
+
+OneLA: scaling linear-attention decoding to large beams in generative recommendation
+.
+
+arXiv preprint arXiv:2609.12399
+.
+
+External Links: 
+2609.12399
+,
+
+Document
+,
+
+Link
+
+Cited by: 
+§A.1
+,
+
+§1
+,
+
+§2.3
+,
+
+§3.3
+,
+
+§3.3
+.
+
+Ye 
+et al.
+ (2026)
+
+W. Ye, M. Sun, S. Chen, W. Wu, and P. Jiang
+
+Align
+GR: unified multi-level alignment for LLM-based generative recommendation
+.
+
+In 
+Proceedings of the AAAI Conference on
+Artificial Intelligence
+,
+
+Vol. 
+40
+, 
+pp. 16154–16162
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§1
+,
+
+§1
+,
+
+§2.1
+,
+
+§3.1
+.
+
+Zhang 
+et al.
+ (2026)
+
+J. Zhang, F. He, X. Liang, Z. Xu, H. Xu, H. Huang, S. Wu, and N. Zhang
+
+Cortex: consolidating context into parametric memory
+.
+
+arXiv preprint arXiv:2610.20399
+.
+
+External Links: 
+2610.20399
+,
+
+Document
+,
+
+Link
+
+Cited by: 
+§2.1
+,
+
+§3.1
+.
+
+Zheng 
+et al.
+ (2024a)
+
+B. Zheng, Y. Hou, H. Lu, Y. Chen, W. X. Zhao, M. Chen, and J. Wen
+
+Adapting large language models by integrating collaborative semantics for recommendation
+.
+
+External Links: 
+2311.09049
+,
+
+Link
+
+Cited by: 
+§2.1
+,
+
+§3.1
+.
+
+Zheng 
+et al.
+ (2024b)
+
+Z. Zheng, W. Chao, Z. Qiu, H. Zhu, and H. Xiong
+
+Harnessing large language models for text-rich sequential recommendation
+.
+
+In 
+Proceedings of the ACM Web Conference 2024
+,
+
+pp. 3207–3216
+.
+
+External Links: 
+Document
+
+Cited by: 
+§1
+,
+
+§2.2
+,
+
+§3.2
+.
+
+Zhou 
+et al.
+ (2025)
+
+G. Zhou, H. Bao, J. Huang, J. Deng, J. Zhang, J. She, K. Cai, L. Ren, L. Ren, Q. Luo, Q. Wang, Q. Hu, R. Zhang, R. Tang, S. Wang, W. Li, X. Wu, X. Luo, X. Wang, Y. Hu, Y. Wu, Z. Liu, Z. Zhang, Z. Zhang, B. Chen, B. Wen, C. Ma, C. Song, C. Chu, D. Lian, F. Yang, F. Jiang, H. Cheng, H. Wang, K. Gai, P. Zheng, Q. Wang, R. Huang, S. Mao, T. Gao, W. Yuan, Y. Wang, Y. Zhou, Y. Su, Z. Cheng, Z. Ling, and Z. Li
+
+OpenOneRec technical report
+.
+
+External Links: 
+2512.24762
+,
+
+Document
+,
+
+Link
+
+Cited by: 
+§1
+,
+
+§2.1
+,
+
+§3.1
+,
+
+§4.1
+.
+
+Appendix
+
+Table of Contents
+
+Appendix A 
+Implementation Details
+
+Open-source implementation.
+
+We release 
+Kadllm
+, providing plug-in WideTuning modules,
+GRBeam operators, a dense Qwen3.5 adapter, and benchmark scripts:
+
+https://github.com/Greek-Guardian/KADllm
+.
+Supported models integrate through an explicit
+
+prefill
+/
+decode
+ interface.
+
+A.1. 
+GRBeam Recurrent Execution
+
+Replay schedule.
+
+GRBeam uses a fixed decoding depth per batch and a beam budget
+
+ after level 
+. For 
+ requests, the input to the
+
+-th forward pass after prefill consists of 
+ histories
+of length 
+. Before sharing work among siblings, replay thus
+processes 
+ suffix positions.
+The final selection returns the requested SID depth 
+ without
+feeding the last token back into the model.
+
+Recurrent updates within a replay window.
+
+Consider one Gated DeltaNet head 
+(
+Yang et al., 2025
+)
+.
+Let 
+ be its state in
+
+ from Equation 
+12
+. We use 
+ to
+index tokens within a replay window of length 
+.
+The query and key 
+ incorporate
+normalization and query scaling. Given the value
+
+, log decay 
+, and update gate
+
+, the recurrence is
+
+(13)
+
+The Triton kernel groups beams from the same request so that
+each group loads a tile of 
+ once. In a two-token window,
+children of the same first token can reuse its intermediate
+state 
+ within the layer.
+
+Output at the last position.
+
+Only the output 
+ is needed at the end of the window.
+Substituting Equation 
+13
+ gives
+
+(14)
+
+The scalar 
+ scales the update vector 
+.
+This avoids forming the outer product 
+ and
+writing a final state matrix to device memory for each beam.
+For 
+, the two projections use only the shared prefill
+matrix, as in OneLA’s projection replay with no prior
+transitions 
+(
+Yang et al., 2026b
+)
+.
+
+A.2. 
+Shared-Prefix Attention and Convolution
+
+Merging attention over two partitions.
+
+A beam-to-request index maps each query to the corresponding
+prefix KV tensors. Following
+
+Hydragen
+, we group
+queries across beams for the shared prefix. Separate
+FlashAttention calls 
+(
+Dao, 2024
+)
+ compute
+attention over the user context 
+ and the visible portion
+
+ of the beam’s causal suffix. For a fixed query, let
+
+ be the attention logit at position 
+. Each partition
+
+ yields a locally normalized output 
+ and
+a log normalizer 
+.
+We combine them in FP32 using
+
+(15)
+
+Each weight 
+ equals the probability mass assigned
+to partition 
+ by a single softmax over both partitions.
+The merged output therefore equals attention over the
+concatenated sequence in real arithmetic.
+
+Short convolution.
+
+A fused Triton kernel reads the last input positions needed
+from the shared prefix and advances a local convolution window
+as it processes the suffix. The released kernel specializes
+this operation to a width-four convolution with SiLU activation
+and no bias. The released Qwen3.5 adapter supports unpadded
+inputs on a single device for dense text models with default
+rotary position embeddings.
+
+A.3. 
+SID Scoring and Inventory Constraints
+
+Scoring and beam selection.
+
+The released search interface applies log-softmax over the
+adapter’s output vocabulary, then masks invalid extensions
+with 
+ without renormalizing. For each request, it
+adds the parent scores and selects the highest-scoring
+extensions across all parents. If fewer than 
+ valid
+paths remain, the interface flags unfilled slots so callers
+can exclude them from the results.
+
+Vocabulary compaction.
+
+During decoding, the production SID-only head retains the
+output-projection rows for the union of the level-specific
+vocabulary intervals
+
+.
+This reduces both projection cost and logit storage.
+For a parent context 
+ comprising the user context and
+the generated SID tokens, the retained logits are unchanged.
+Their softmax denominator, however, excludes non-SID tokens.
+For 
+,
+
+(16)
+
+The correction in Equation 
+16
+
+is constant among siblings but can differ across parents.
+On the inputs used to validate our production checkpoint,
+the two heads returned the same top-
+ sequences. This
+agreement need not hold for other inputs or checkpoints.
+The conditional SID benchmark in
+Figure 
+3
+ uses a separate scoring
+protocol. It normalizes over the current level’s vocabulary
+before restricting each parent to its allowed children.
+
+Inventory lookup and updates.
+
+As in STATIC and FlashTrie 
+(
+Su et al., 2026
+; 
+Anandakumar et al., 2026
+)
+,
+we batch trie lookups on the accelerator. We store valid edges
+and successor node IDs in tensors indexed by SID level.
+Lookups produce validity masks and
+successor IDs for candidate extensions. The final level needs
+only the mask. We compile inventory updates asynchronously.
+Each batch uses one trie snapshot throughout decoding, and
+a versioned reference lets subsequent batches use a new
+snapshot once it is ready. The serving index maps predicted
+SIDs to items for downstream filtering and ranking.
+Inventory membership alone does not establish eligibility
+for a particular request 
+(
+Fofadiya et al., 2026
+)
+.
+The public package provides the model adapter and constraint
+interfaces. The compact head, inventory trie, and snapshot
+management belong to the production system.
+
+A.4. 
+InterGate Configuration
+
+Both residual methods inject the profile only at layer 15 in our
+experiments. In the reference configuration
+(Table 
+8
+), static Residual Fusion averages
+the four soft tokens. InterGate weights each soft token before averaging
+(Equation 
+11
+).
+
+Table 8. 
+InterGate and Residual Fusion reference settings.
+
+Parameter
+
+Value
+
+Profile representation
+
+User embedding dimension
+
+256
+
+Soft token dimension 
+
+1,024
+
+Number of soft tokens 
+
+4
+
+Interaction and gating
+
+Compatibility dimension 
+
+64
+
+Gate MLP (input, hidden, output)
+
+Hidden activation
+
+SiLU
+
+Output activation
+
+Sigmoid
+
+Residual fusion
+
+Injection layer
+
+L15
+
+Residual scale 
+
+0.01 (fixed)
+
+Static aggregation
+
+Mean pooling
+
+Appendix B 
+Continued Pretraining Data Mixture
+
+Table 
+9
+ gives the full mixture for a single phase of
+multi-task continued pretraining. For each draw, the sampler selects one
+of 12 sources in proportion to its weight and samples an example uniformly
+from that source with replacement. The weights sum to 1.26. The item
+grounding source anchors the epoch length so that its expected number
+of draws per epoch equals its available sample count. Bidirectional
+grounding tasks share one source weight per entity type.
+
+Table 9. 
+Continued pretraining sources. Share denotes expected percentage of sampled examples, rounded per row.
+
+Source and prediction task
+
+Weight
+
+Share (%)
+
+Item description 
+ item SID
+
+.65
+
+51.59
+
+General instruction, reasoning, dialogue
+
+.20
+
+15.87
+
+User description 
+ user SID
+
+.15
+
+11.90
+
+Product name 
+ related product name
+
+.03
+
+2.38
+
+Video content 
+ summary
+
+.03
+
+2.38
+
+Video content 
+ interest points
+
+.03
+
+2.38
+
+Video description 
+ product description
+
+.03
+
+2.38
+
+Product description 
+ video description
+
+.03
+
+2.38
+
+Video description 
+ creator profile
+
+.02
+
+1.59
+
+Semantic item neighbor lists
+
+.03
+
+2.38
+
+Collaborative item neighbor lists
+
+.03
+
+2.38
+
+Semantic user neighbor lists
+
+.03
+
+2.38
+
+Item descriptions combine a video caption with a product caption when
+available. User descriptions are paired with user SIDs drawn from a
+separate vocabulary. The general-language source pools OpenOneRec’s
+general instruction data, Opus Reasoning, and BELLE Chinese dialogue.
+All three use the same source-level sampling weight in aggregate.
+
+Role of the CPT checkpoint.
+
+We apply WideTuning only during multi-task continued pretraining.
+Retrieval SFT starts from the resulting checkpoint and updates all
+language-model parameters for personalized ad retrieval.
+Before this specialization, the checkpoint already supports ad-domain
+understanding and analysis: it links ad descriptions to catalog SIDs
+and is trained to summarize ad content and identify the interests it
+addresses. We retain this checkpoint as an advertising foundation
+model that we plan to adapt to other advertising tasks and business
+settings.
+
+B.1. 
+Attention to Context While Reading an Item SID
+
+For 384 item descriptions, we supply the reference SID prefix and
+measure attention from each SID token to preceding tokens in the six
+standard softmax attention layers. We exclude self-attention to the
+current token, renormalize each head over earlier positions, and
+average equally over examples, layers, and heads.
+The item description receives the largest share at every level,
+from 75.6% at the first token to 45.4% at the third
+(Figure 
+4
+).
+
+Figure 4. 
+Attention mass by source while reading each reference SID
+token. Dashes indicate positions outside the preceding context.
+
+Figure 5. 
+WideTuning gates across layers and dialogue positions.
+(A) Rows fix an input and reference answer. The source default is
+business Chinese for the six advertising rows and reasoning English,
+short English, or no system message for the last three rows, respectively.
+White lines mark the user-message start. Orange downward triangles mark
+the first user-text token, cyan circles the item-description field
+(including its video tag), and pink upward triangles the first SID
+actually read, whether in the prompt or reference answer. (B) Daily denotes everyday
+Chinese questions, QA denotes OpenOneRec questions, and Item denotes
+description-to-SID grounding. Dotted and dashed lines mark user text
+and answer onsets. A and B preserve token spacing within each row and
+column, respectively; gray denotes absent tokens. (C,D) Question and
+answer translations are paired; translating the item description
+preserves the target SID. Each user (U) or answer (A) segment occupies
+equal display width regardless of token count. All panels share the
+same gate scale.
+
+B.2. 
+How Prompt Context Modulates WideTuning Gates
+
+We extend Table 
+2
+ to all 17 widened layers of the
+frozen checkpoint. Each pixel in Figure 
+5
+
+averages the sigmoid gate over 64 added channels at one token.
+Answers are teacher-forced. Gate values describe channel activation
+factors; the residual update also depends on the up and down projections.
+
+A shared gate vector at the end of the prompt branches
+into two vectors for the second prediction and four for the third.
+The top two paths share their first SID token. After their second
+tokens diverge, the largest gate is on the first soft token for
+one path and the third for the other.
+
+Figure 6. 
+InterGate activations during beam search for one
+request. Each strip shows the sigmoid gates for soft tokens
+
+ through 
+ before predicting the next SID token. Darker
+cells indicate larger gate values. Branch labels identify the
+tokens added to the prefix.
+A shared gate vector at the end of the prompt branches
+into two vectors for the second prediction and four for the third.
+The top two paths share their first SID token. After their second
+tokens diverge, the largest gate is on the first soft token for
+one path and the third for the other.
+
+System prompt and current task.
+
+During continued pretraining, both sources share a ChatML template.
+Advertising examples draw a system message from a pool of 1,000 Chinese
+business prompts; OpenOneRec retains its original messages, including
+examples without a system prompt. The user-message marker is
+followed by the role name and a newline, so user text starts three
+tokens later. At the marker a causal model has seen any preceding
+system prompt but none of the task text. Before any user text (A), the layer-12 gate at the user marker averages
+.509 with a business Chinese prompt, .448 with a general Chinese prompt,
+and .015 without a system message. The short English prompt gives .002
+despite matching the general Chinese prompt in length (seven tokens).
+The prefix response is reversible: under the same business prompt,
+mean activation over user text goes from .015 on an OpenOneRec question
+to .404 on an item request and back to .009 on the next question (B).
+
+Language and history.
+
+With a short English system prompt, all-Chinese turns still show the
+same task contrast (
+, C). Holding the English
+first turn and its answer fixed, translating only the second-turn
+item request from Chinese to English lowers its mean from .308 to .009.
+When the English item request comes first (D), it gives .315 under the
+business Chinese prompt and .005 under the short English prompt.
+Thus the same grounding task can elicit quite different gate responses.
+Multi-turn values average the original user tokens within a turn,
+then weight two pairings equally. The plots show one pairing.
+The bilingual comparisons cover two items and two questions.
+
+Appendix C 
+Where Do User Profiles Help in Generative Retrieval?
+
+C.1. 
+Context-Adaptive Gating Across Candidate Paths
+
+How can the same profile support different candidate paths within
+a single request? During beam search, the user’s history and soft
+tokens remain fixed. Each distinct SID prefix, however, can
+produce a different hidden state and hence a different gate vector
+in Equation 
+10
+. Figure 
+6
+
+shows four candidate paths for one request.
+
+When do the gates diverge?
+
+The two upper paths share the prefix 
+ and therefore use
+the same gates to predict 
+. Their gates can first differ
+when predicting 
+. In the example, the largest gate falls
+on 
+ after 
+ at .83 and on 
+ after
+
+ at .81. Comparing these paths holds the user,
+the decoding step, and the first SID token fixed while varying
+only the second token.
+
+Gate distance by shared prefix length.
+
+Let 
+ denote the vector of 
+ gates used to
+predict 
+ from prefix 
+. For two distinct prefixes 
+
+and 
+ at the same step, we define their gate distance as
+
+(17)
+
+We count each unordered pair once and group pairs by the length
+of their longest common prefix. The first prediction has a single
+shared state, so it contributes no pairs.
+
+Table 10. 
+Mean gate distance for the request in
+Figure 
+6
+. Shared length counts consecutive
+matching SID tokens from the start of each prefix.
+
+Target
+
+Shared length
+
+Pairs
+
+Mean distance
+
+0
+
+1
+
+.355
+
+0
+
+4
+
+.414
+
+1
+
+2
+
+.204
+
+For 
+, the mean distance between paths with different first
+tokens is 
+ that between paths sharing their first
+token (.414 versus .204, Table 
+10
+).
+In this request, paths that diverge earlier differ more in their
+gate values on average. Gate distance measures how much the
+weights change across paths. It does not quantify the effect of
+the profile on prediction accuracy.
+
+C.2. 
+History Position and Semantic Prediction Level
+
+In a separate intervention study on a Global Cross-Attention model,
+we divide each example’s eligible history tokens into thirds by
+relative position. At layer L15, we switch one region from a shared,
+non-personalized representation to the user’s own profile. For each
+ground-truth SID token, we measure the change in its log probability
+and average over the four configurations of the other two regions.
+
+Columns represent the early, middle, and late thirds
+of the history. The second SID token has the largest gain in
+each region, with gains of 3.464, 1.828, and 6.687 in units of
+one thousandth, respectively.
+
+Figure 7. 
+Marginal gain in the log probability of the target SID
+token when the Global Cross-Attention model uses the user’s
+profile in one history region at L15. Values are in units of
+
+.
+Columns represent the early, middle, and late thirds
+of the history. The second SID token has the largest gain in
+each region, with gains of 3.464, 1.828, and 6.687 in units of
+one thousandth, respectively.
+
+Profile utility varies non-monotonically across
+history positions.
+
+The measured mean gains across SID levels are
+
+, 
+, and 
+ (in units of 
+) for the
+early, middle, and late regions, respectively. The late region
+yields the largest gain, but the early region also yields more
+than twice the gain of the middle region. Proximity to decoding
+alone therefore does not explain the observed pattern.
+
+The second SID level accounts for much of the gain.
+
+Dividing the measured 
+ gain in Figure 
+7
+
+by three times the measured mean gives its share of the total gain
+across levels. This share is 58%, 66%, and 69% in the early,
+middle, and late regions, respectively. Once the first SID token
+identifies a broad category, the profile may help distinguish finer
+interests within it. These observations motivate conditioning
+profile fusion on the current hidden state, as in InterGate.
+
+C.3. 
+Number of Soft Tokens per Profile
+
+With one soft token (
+), InterGate can vary only the
+magnitude of the profile update for a given user. With multiple
+tokens, it can also change the direction of the update by
+adjusting their relative weights as the SID prefix changes
+(Equation 
+11
+).
+Each additional token requires one more gate evaluation per
+position but leaves the prompt length unchanged.
+
+Table 11. 
+Effect of the number of soft tokens on InterGate’s
+full-SID Hit@128 and single-GPU throughput.
+
+Soft tokens per profile
+ (
+)
+
+Hit@128
+
+Throughput/s
+
+1
+
+.328
+
+80.05
+
+2
+
+.329
+
+80.01
+
+4
+
+.335
+
+79.92
+
+8
+
+.331
+
+79.46
+
+16
+
+.325
+
+78.62
+
+Increasing 
+ from 1 to 4 raises full-SID Hit@128 from .328
+to .335 (+0.7 pp) while reducing throughput by only 0.16%
+(Table 
+11
+). Beyond four tokens, Hit@128
+changes little (.334 at 
+ and .332 at 
+), while
+throughput continues to decline. We use 
+ in the main
+experiments (Table 
+4
+) because it yields
+the highest Hit@128 among the settings tested.
+
+Appendix D 
+Long-Form User Profile Example
+
+The global profile 
+ summarizes four sources of information
+about a user. Figure 
+8
+ follows a recurring
+interest in skincare across these sources. KAD encodes the full
+text offline and maps the resulting embedding to four soft
+tokens jointly as shown in Equation 
+8
+.
+
+Four rows cover user attributes, organic content,
+e-commerce, and advertising. The profile describes a user's background,
+interest in skincare and family dramas, and purchases during livestreams.
+The illustrative advertising row describes ad clicks, coupon claims,
+and purchase intent.
+
+Figure 8. 
+Example of a long-form user profile. Each row pairs input
+fields (left) with the corresponding profile text in Chinese (right).
+The last row uses hypothetical ad interactions.
+Four rows cover user attributes, organic content,
+e-commerce, and advertising. The profile describes a user's background,
+interest in skincare and family dramas, and purchases during livestreams.
+The illustrative advertising row describes ad clicks, coupon claims,
+and purchase intent.
+
+User attributes.
+
+Age range, gender, location, etc.
+
+Organic behavior.
+
+This group describes engagement with organic content.
+Typical features include followed creators, search queries,
+viewing history, likes, and comments. Searches for face cream and
+likes on skincare videos point to the same interest. Viewing and
+commenting on family dramas reveal a separate interest that the
+shopping history alone would miss.
+
+E-commerce behavior.
+
+Cart additions, purchases, product reviews, and messages to
+sellers describe what the user considers and buys. The user
+added skincare products priced around CNY 100 or more to the
+cart but purchased a CNY 6.99 face cream during a livestream.
+Keeping these actions distinct separates the price range explored
+from the price actually paid.
+
+Ad behavior.
+
+This group records how far the user proceeds after seeing an ad.
+The hypothetical example distinguishes ad clicks, shallow
+conversions such as product detail views and coupon claims, and
+deep conversions such as completed purchases. The user frequently
+clicks skincare ads and claims coupons but rarely pays for
+higher-priced products. This pattern illustrates how strong
+interest in a product category can coexist with limited purchases
+at higher prices.
+
