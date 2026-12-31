@@ -1,10 +1,10 @@
-# Paper candidates — 2026-12-30 (IST)
+# Paper candidates — 2026-12-31 (IST)
 
-Generated 2026-12-30 08:28 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 29 new topic matches · 11 other new cs.IR · 59 seen in earlier runs.
+Generated 2026-12-31 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 25 new topic matches · 11 other new cs.IR · 48 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
-## New papers matching your topics (29), highest score first
+## New papers matching your topics (25), highest score first
 
 ### Context-Slot Priors in AI Source Selection for AEO and GEO: Controlled Measurements on One Model
 - arXiv 2612.45621v1 · v1 2026-12-28 22:24 UTC · cs.CL, cs.IR
@@ -164,43 +164,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 > Agent capabilities are benchmarked across diverse tasks and harnesses for a holistic evaluation, yet agent robustness is still largely evaluated using general-purpose harmful-query benchmarks. Further, adversarial attacks are developed and optimized against these general-purpose benchmarks, leading to a scenario in which both attacks and evaluations can miss the threat surfaces exposed by domain-specific deployments. We introduce CaveatBench, a novel agentic-commerce benchmark in which LLM shopping agents rank competing product listings and make purchases, mirroring real-world deployments while enabling fine-grained control over the adversarial threat model. Further, we propose a domain-informed evaluation that, instead of optimizing new attacks, applies strategies attackers already use in the domain: identifying the signals an agent treats as evidence of legitimacy and copying them across coordinated identities. Our systematic experiments show that even the strongest general-purpose attack changes shopping agents' product rankings in only 31.7% of targeted queries while domain-specific strategies change them in 72.5%. Moreover, general-purpose attacks rate Gemma-3-12B as more robust than Qwen2.5-1.5B (10.1% vs 55.2%), but a ring of coordinated storefronts that copies a competitor's listing reverses the order (72.5% vs 60.2%). Our findings suggest that, with platform help, an attacker could make the agent buy from a fraudulent ring in 81.5% of runs and cut purchases from the honest seller from 93.2% to 16.8%. We conclude with a forward-looking discussion mapping out how our domain-specific evaluation could be generalized beyond commerce.
 
-### GRAM: Geometric Relational Action Model for Robotic Manipulation
-- arXiv 2612.40603 · v1 2026-12-24 00:00 UTC · 
-- Authors: Yingji Zhong, Xiaoji Zheng, Xiaoyang Guo, Xiaoyu Yue et al.
-- Topics: Manipulation · score 6 · found via HF daily papers
-- Link: https://arxiv.org/abs/2612.40603
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> Recent Vision-Language-Action models have achieved strong robotic manipulation performance by predicting future visual goals to guide action generation through inverse dynamics. However, we find that policies learn shortcuts from visual-goal conditioning that limit spatial generalization, and these shortcuts continue to dominate even when additional geometric information is provided. To address this limitation, we propose a Geometric Relational Action Model (GRAM), a unified model that integrates geometric perception, relational modeling, and action proposal generation. Building on geometric features, GRAM explicitly decouples the modeling of task-relevant geometry for interacting entities and constructs relations between them. These relational representations are then decoded into action proposals to guide action generation. This design effectively mitigates shortcut learning, enabling the policy to adaptively exploit both visual world modeling and geometric reasoning. We further introduce RoboCasa-Geom to systematically evaluate spatial generalization, including interpolation and extrapolation as well as combinatorial and relational generalization, with controlled variations in lateral position, depth, and height. GRAM achieves leading performance on the RoboCasa GR1 Tabletop benchmark, its out-of-distribution variants, and RoboCasa-Geom. Experiments on a real-world IRON humanoid robot further demonstrate its effectiveness in spatial reasoning.
-
-### Look Ahead Together, Act Locally: Learning a Shared Predictive Brain for Multi-Robot Manipulation
-- arXiv 2612.45387 · v1 2026-12-28 00:00 UTC · 
-- Authors: Yu-Yang Sheng, Chang-Hsun Wu, Kuei-Chun Wang, Hung-Kai Chung et al.
-- Topics: Manipulation · score 6 · found via HF daily papers
-- Link: https://arxiv.org/abs/2612.45387
-- Full text: data/fulltext/2612.45387.txt
-
-> Multi-robot manipulation requires robots to coordinate their actions while reliably performing their individual operations. Existing approaches often face a trade-off between decentralized policies that preserve per-robot controllers but lack global coordination context, and centralized policies that model team interactions but tightly couple coordination with joint action generation. In this paper, we introduce a multi-robot manipulation framework built on the principle of Look Ahead Together, Act Locally. Our method separates coordination from control through a shared predictive Brain and individual Action Experts. Given all robots' observations and a language instruction, the Brain learns a shared prediction of the collaborative future through alignment with future multi-view 3D features, and derives corresponding guidance for each Action Expert. The frozen Brain then guides independently adapted single-robot policies, enabling coordinated action while preserving their modularity. Experiments on RoboFactory and bimanual tasks in RoboTwin 2.0 demonstrate 86.8% and 73.5% average success rates, respectively, consistently outperforming decentralized and centralized baselines while preserving a modular interface that enables individual experts to be replaced without retraining the Brain or other controllers.
-
-### Gamma-Zero (γ_0): A Coarse-to-Fine World-Action Model for Humanoid Loco-Manipulation
-- arXiv 2612.44265 · v1 2026-12-28 00:00 UTC · 
-- Authors: Jiakun Zheng, Zehao Yu, Feng Jian, Jiyuan Shi et al.
-- Topics: Manipulation · score 6 · found via HF daily papers
-- Link: https://arxiv.org/abs/2612.44265
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> Humanoid whole-body loco-manipulation requires continuous coordination between how a robot moves through its environment and how it interacts with objects. Learning such coordination across diverse tasks and environments remains challenging, particularly given the cost of collecting large-scale whole-body demonstrations. In this report, we present γ_0, a coarse-to-fine world-action model for humanoid whole-body loco-manipulation. Our approach builds on the observation that the same hand-object interaction can be realized through different whole-body motions. This flexibility allows us to learn interaction priors from large-scale egocentric human demonstrations and use them to guide whole-body motion generation. γ_0 operates at three levels of abstraction. System 2 jointly predicts future egocentric video and interaction trajectories to indicate the high-level intent. Then System 1 generates the coordinated whole-body motion for humanoid robots that realize the anticipated interactions. The resulting motions are translated to low-level motor commands by System 0 via a high-frequency whole-body humanoid controller. Within a single denoising process, interaction-mediated asymmetric attention gives System 1 access to visual context only through the evolving interaction states of System 2. We train γ_0 on over 11,000 hours of egocentric manipulation demonstrations with varying levels of motion annotation. Extensive evaluations on LocoManiLab and HumanoidArena demonstrate the competitive performance of γ_0 across diverse humanoid loco-manipulation tasks, particularly those requiring sustained coordination between locomotion and object manipulation. In real-world experiments on the physical robot, γ_0 outperforms all evaluated baselines, demonstrating its ability to coordinate whole-body movements across successive interactions in everyday environments.
-
-### Beyond Benchmark Scores: A Paired Audit of Acceptance and Correctness After Fine-Tuning Small Language Models
-- arXiv 2612.45380v1 · v1 2026-12-28 18:58 UTC · cs.CL
-- Authors: Kinga Tshering, Sumon Das, Shahriyar Zaman Ridoy, Md. Samiul Alim et al.
-- Topics: Clicks & measurement · score 6 · found via cs.CL
-- Link: https://arxiv.org/abs/2612.45380
-- arXiv comment: Preprint. Under review
-- Full text: data/fulltext/2612.45380.txt
-
-> Fine-tuning can raise a benchmark score while lowering answer accuracy: on GSM8K, supervised fine-tuning (SFT) of Gemma 2 2B raises joint success, the share of responses that the evaluator both accepts and marks correct, by 9.11 percentage points, yet lowers extracted-answer accuracy by 10.89 points on the same questions. We introduce the Paired Acceptance-Correctness Audit (PACA), which pairs responses before and after SFT and tracks acceptance and correctness separately. Auditing 15 checkpoints (270M-8B) on three English benchmarks with 300 questions, and five of them on 600 further questions, we find that most of the measured gain is acceptance, which rises by 38.37 points against 7.84 for accuracy. Because part of the newly accepted output is wrong, accepted errors rise by 23.17 points. Net gains also hide previously correct answers that become incorrect, and the choice of metric can change the verdict on SFT. When five checkpoints are rerun with longer generation limits on two benchmarks, the rise in accepted errors is stable, but the pooled accuracy change turns from positive to negative; training on permuted labels leaves the acceptance gain intact but not the accuracy gain. We recommend reporting acceptance, correctness, and paired transitions together.
-
 ### Why Memorize When You Can Mutate? A Stateless Defense Against Query-Based Black-Box Adversarial Attacks via Learned Model Diversity
 - arXiv 2612.45480v1 · v1 2026-12-28 19:31 UTC · cs.CR, cs.CV, cs.LG
 - Authors: Guoming Wu, Lannan Luo, Qiang Zeng
@@ -302,20 +265,16 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - CompanySim: Beyond Industry Taxonomies with Open Embeddings for Comparable-Company Retrieval — https://arxiv.org/abs/2612.46667
 - Evaluation Targets, Source Composition, and Candidate Limits in FEVER Retrieval — https://arxiv.org/abs/2612.46836
 
-## Already listed on an earlier day, still inside the look-back window (59)
-- What Stays the Same in Generative Search? A 103-Day Study of Answer Content, Entity Rankings, and Cited Sources — https://arxiv.org/abs/2612.42011 (score 18)
+## Already listed on an earlier day, still inside the look-back window (48)
 - Don't Summarize, Tether: Breaking Epistemic Decoupling in Long-Horizon Search Agent — https://arxiv.org/abs/2612.44278 (score 18)
 - The Company You Keep: Modeling Product Context for Search Advertising Image Generation — https://arxiv.org/abs/2612.44931 (score 15)
 - Decision Models in Web Crawling: A Case Study on Low-Resource Languages — https://arxiv.org/abs/2612.43458 (score 13)
 - Zero-Click News: How Evolving Search Interfaces Shape News Seeking — https://arxiv.org/abs/2612.44610 (score 11)
 - When Images Speak with Titles: Cooperative Diffusion and Autoregressive Models for Multimodal Advertisement Generation — https://arxiv.org/abs/2612.44930 (score 11)
-- Dr. Scout: Teaching Self-Evolving Search Agents Where to Search Next — https://arxiv.org/abs/2612.42089 (score 10)
 - What Makes Robot Motion Hesitant? Producing and Perceiving Hesitancy in Robotic Manipulators — https://arxiv.org/abs/2612.43010 (score 10)
 - Will This Answer Survive More Search? Forecasting Evidence Fragility in Generative Search — https://arxiv.org/abs/2612.44877 (score 10)
 - Focal Credit Assignment for Ultra Long-Horizon Agentic Reinforcement Learning — https://arxiv.org/abs/2612.37570 (score 9)
-- Real-Time Computer Use Agents with Asymmetric Self-Play — https://arxiv.org/abs/2612.41976 (score 8)
-- Preference Elicitation through Natural Language Interaction over Multi-Objective Combinatorial Optimization — https://arxiv.org/abs/2612.42078 (score 8)
-- History-Dependent Event Attribution in Chinese Family Health Handoffs: A Paired Evaluation of Relational Lookup and Structured Indexing — https://arxiv.org/abs/2612.42193 (score 8)
+- Helpful to the User, Harmless to Others? A Live-Service Benchmark for Helpful and Harmless Web Agents When the Two Conflict — https://arxiv.org/abs/2612.39754 (score 8)
 - VERDICT: Verification-based Diagnosis via Causal Topology for Multi-Agent Failure Attribution — https://arxiv.org/abs/2612.43098 (score 8)
 - Same Website, Different Implementations: Rethinking Robustness of Web Agents — https://arxiv.org/abs/2612.43324 (score 8)
 - Responsible Consumption as an Information and Communication Problem for Search Engines — https://arxiv.org/abs/2612.43558 (score 8)
@@ -325,10 +284,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Do Adversarially Robust Models Produce Better Explanations? An Empirical Study of Spatial Grounding and Explanation Stability — https://arxiv.org/abs/2612.42755 (score 7)
 - The Shape of Robustness: Understanding and Mitigating Corpus Poisoning Through Embedding Geometry — https://arxiv.org/abs/2612.42831 (score 7)
 - Should Chinese Open-Weight Language Models Be Trusted in Production? A Controlled Comparison of Five Chinese and Five US Models — https://arxiv.org/abs/2612.45073 (score 7)
-- ImiAgent: Geometry-Grounded Agentic Imitation for Robotic Manipulation — https://arxiv.org/abs/2612.41945 (score 6)
-- A Leakage-Aware Benchmark for Native-Script Urdu SMS Spam Detection: Corpus, Evaluation Protocol and From-Scratch Neural Baselines — https://arxiv.org/abs/2612.42015 (score 6)
-- DexHarness: Harness Learning for Dexterous Manipulation — https://arxiv.org/abs/2612.42300 (score 6)
-- Agentic AI for Wireless Communications Research: Current State, Domain Challenges, and Future Horizons — https://arxiv.org/abs/2612.42315 (score 6)
+- GRAM: Geometric Relational Action Model for Robotic Manipulation — https://arxiv.org/abs/2612.40603 (score 6)
 - CRANE: Training-Free Robot Manipulation with a VLM Agent, One Wrist Camera, and One Demonstration per Object — https://arxiv.org/abs/2612.42946 (score 6)
 - Who Guards the Guardrail? Stress-Testing Step-Level Agent Monitors against Prompt Injection — https://arxiv.org/abs/2612.43005 (score 6)
 - Evaluating the Robustness of MCP Vulnerability Patches Against Tool-Poisoning Attacks — https://arxiv.org/abs/2612.43034 (score 6)
@@ -341,7 +297,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Analysing foreign information manipulation and interference (FIMI) and disinformation with MISP — https://arxiv.org/abs/2612.44631 (score 6)
 - TimingAttack: Repair-Resilient Targeted Poisoning of Dynamic Graph-Based Agent Memory — https://arxiv.org/abs/2612.45072 (score 6)
 - In-Space Servicer Reinforcement Learning Locomanipulation: Simulation Training and Ground Testing — https://arxiv.org/abs/2612.45080 (score 6)
-- Who Gets Seen? Creator Visibility from Ranking to Generation — https://arxiv.org/abs/2612.42157 (score 5)
+- Beyond Benchmark Scores: A Paired Audit of Acceptance and Correctness After Fine-Tuning Small Language Models — https://arxiv.org/abs/2612.45380 (score 6)
 - SAGE-I: Salience-Aware, Geometry-Free Compression of Multi-Vector Document Indexes — https://arxiv.org/abs/2612.42790 (score 5)
 - Auditing RAG and Agent-Memory Evaluations with Measured Error Rates — https://arxiv.org/abs/2612.43880 (score 5)
 - Weaving the Web at Scale: A Data Probing Study on Document Relations for Long-Context and Beyond — https://arxiv.org/abs/2612.44256 (score 5)
