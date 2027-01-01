@@ -1,0 +1,2951 @@
+RegBench: Source-Grounded Benchmarks for Regulatory Cross-Reference Reasoning
+https://arxiv.org/abs/2612.49873
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+RegBench: Source-Grounded Benchmarks for
+
+Regulatory Cross-Reference Reasoning
+
+Dayi Song, Yiqiao Tang, Zean Chen, Yifu Hou, Yixuan Dou, Xue Yu
+
+Affiliation: 
+Fudan University Georgia Institute of Technology Peking University
+
+  
+
+Zitian Gong, Pengyu Chen, Jiawen Zou, Jianzhi Lu, Deming Ding
+
+Affiliation: 
+Shanghai Jiao Tong University MiniMax
+
+  
+
+Xiang Zha, Xudong Xu, Chenxi Ma, Weimin Tan, Bo Yan
+
+Abstract
+
+Compliance work in regulated domains requires tracking cross-references across sections and applying the resulting chain to numeric or categorical decisions.
+Existing benchmarks test long-document retrieval, multi-hop QA and citation-linked retrieval over short statute units, but none grades the complete source-grounded derivation that carries a scenario along a cross-reference chain through long regulatory documents to a verdict.
+We introduce RegBench, a specialised benchmark comprising 
+827 expert-level questions grounded in 4,766 atomic-fact propositions
+ from DNV Ship Rules and the U.S. Basel III capital regulation, 12 CFR Part 217.
+Frontier systems reach only 
+17–49%
+ strict accuracy on DNV and 
+17–57%
+ on Basel, with clear tier degradation as required context scope increases, and an independent judge from a third vendor preserves 40 of 42 pairwise orderings. With the reader held fixed, two published graph-RAG retrievers do not close the evidence-discovery gap: HippoRAG performs on par with BM25, and GraphRAG’s local-search context falls 16–18pp below it on both corpora.
+To scale such evaluations, we present a novel framework that converts regulatory cross-reference graphs into source-grounded QA items with minimal human effort.
+This is achieved through a graph-anchored generation pipeline that samples reference chains to synthesise scenarios, and a calibrated audit (v5d) that bounds quality without expert review of every question.
+Our automated audit agrees with SME annotation on 
+99.0%
+ of items and 
+99.1%
+ of atomic facts in a fully audited 200-item DNV pool, and transfers to 12 CFR Part 217 without tuning.
+Together with independently validated answer grading, these results support strict atomic-fact evaluation at benchmark scale.
+Code and data are available at 
+https://github.com/regbench/regbench
+.
+
+1 
+Introduction
+
+Regulated industries — banking, maritime classification, aviation, pharmaceuticals, nuclear licensing, tax and statutory codes — are governed by codified rules 
+(
+Board of Governors of the Federal Reserve System, 2024
+; 
+DNV, 2025
+; 
+U.S. Federal Aviation Administration, 2024
+; 
+U.S. Food and Drug Administration, 2024
+; 
+U.S. Nuclear Regulatory Commission, 2024
+; 
+U.S. House of Representatives, Office of the Law Revision
+Counsel, 2024
+)
+. Complex compliance checks can require tracing references across chapters and combining the cited provisions into a defensible verdict. The benchmarks reviewed below do not directly test this process on regulatory source text.
+
+Question answering (QA) over long technical documents is the natural test of this read-and-derive capability: it requires a model to locate the relevant clauses, follow them through the document, and return an answer grounded in the cited text. But existing QA datasets miss what makes regulatory review hard: an 
+extensive chain of cross-references
+ that the answer must traverse. This chain creates two coupled sub-problems. 
+Challenging question generation
+: each item must name an applicability anchor, traverse the regulatory graph, and resolve to a verdict that depends on every step. 
+Hard annotation
+: an expert must verify each derived fact against verbatim source, step by step, a time-consuming process. A model can also land the right verdict while skipping or fabricating steps; strict atomic-fact conjunction grading exposes such unearned credit, at the cost of lower scores and per-step gold labels that scale only with an automated audit.
+
+We propose 
+RegBench
+ (Figure 
+1
+), a regulatory benchmark that addresses each sub-problem directly. For question generation, a graph-anchored 
+generation pipeline
+ mirrors regulatory traversal: it samples chains from the corpus’ cross-reference graph, LLM-synthesises practitioner-style scenarios over them, and encodes each item as a tuple 
+ scored by strict atomic-fact conjunction, so any missing step breaks the verdict. For annotation, a calibrated 
+selective audit
+ (v5d) — an LLM filter that decomposes each item into per-fact checks and routes flagged items to subject-matter experts (SMEs) for source-grounded repair — applies locked rules across splits and corpora without retuning. On the held-out DNV TEST split (disjoint from the TRAIN items used to derive v5d) it misses 
+0/446
+ facts on passed items (rule-of-three 
+), and it agrees with SME re-review on 99.0% of items and 99.1% of facts in the combined 200-item DNV pool; the Basel evidence is thinner than DNV’s (Appendix 
+B
+). Applying the framework to DNV Ship Rules 
+(
+DNV, 2025
+)
+ and 12 CFR Part 217 
+(
+Board of Governors of the Federal Reserve System, 2024
+)
+ yields 
+827 questions / 4,766 atomic-fact propositions
+ (546 DNV + 281 Basel). Seven credentialed reviewers source-grounded the flagged items and sampled passes under the v5d-advisory protocol (Appendix 
+B
+).
+
+Contributions.
+
+•
+
+We propose a 
+portable graph-anchored generation pipeline
+ that turns a regulatory corpus’ 
+xref
+ graph into chain-anchored, source-grounded QA items; it ports across two regulatory regimes without retuning and extends to implicit, term-based references in civil law (§
+4.5
+).
+
+•
+
+We design a 
+calibrated selective audit (v5d)
+ that gates release quality without per-question expert authoring; its locked rules carry over from a development split to held-out splits and a second corpus without retuning, with a 
+0/446
+ fact-level miss rate (rule-of-three 
+) on the held-out DNV TEST split.
+
+•
+
+We construct 
+RegBench
+, with 
+827 questions / 4,766 atomic-fact propositions
+ from DNV Ship Rules and 12 CFR Part 217. Frontier accuracy tops out at 17–57% strict with clear tier degradation, an independent cross-judge preserves 40 of 42 pairwise orderings (§
+4.4
+), and a gold-chain oracle shows that the deep-tier decline combines missing evidence with a composition cost that persists when the evidence is given (§
+4.3
+).
+
+Figure 1: 
+Overview of RegBench. The pipeline (§
+3
+) extracts the cross-reference graph from a regulatory corpus, samples chains at controlled context scope, synthesises source-grounded scenarios over those chains, and gates the released set through a calibrated selective audit (v5d, §
+3.3
+). Each released item is a tuple 
+ scored by strict atomic-fact conjunction; tiers range from local short-context facts to broader cross-reference contexts (T0–T4 on DNV, T0–T3 on Basel, where cross-Part chains exit the Part 217 corpus and are excluded by scope).
+
+2 
+Related Work
+
+We compare RegBench with representative benchmarks across six construct axes (Table 
+1
+; per-row rationale in Appendix 
+A
+). We then walk through QA-benchmark families and benchmark-validation work in turn.
+
+QA benchmarks.
+
+HotpotQA and related benchmarks study linked evidence and compositional reasoning in open-domain, synthetic-rule, or event-centric settings 
+(
+Yang et al., 2018
+; 
+Trivedi et al., 2022
+; 
+Tafjord et al., 2021
+; 
+Li et al., 2024
+)
+. Benchmarks such as LongBench shift attention to long-context retrieval, stress testing, real documents, and evidence-position effects 
+(
+Bai et al., 2024
+; 
+An et al., 2024
+; 
+Hsieh et al., 2024
+; 
+Xu et al., 2024
+; 
+Hui et al., 2024
+; 
+Ma et al., 2024
+; 
+Liu et al., 2024
+)
+. LegalBench and related specialised-domain benchmarks move evaluation into legal, financial, industrial, and other specialised settings 
+(
+Guha et al., 2023
+; 
+Xie et al., 2024
+; 
+Ji et al., 2026
+; 
+Li et al., 2025
+; 
+Han et al., 2026
+; 
+Xie et al., 2026
+)
+. Concurrent legal and professional benchmarks evaluate open-ended reasoning with expert rubrics 
+(
+Lee et al., 2026
+; 
+Akyürek et al., 2026
+; 
+Shi et al., 2026
+)
+; these examples grade aspects of intermediate reasoning, but do not build items from the explicit cross-reference paths of a statutory corpus. Yet source-to-verdict QA over public regulatory rulebooks remains underexplored, and existing settings do not directly test explicit regulatory chain traversal with source-grounded intermediate-step reconstruction. Conventional conclusion-only grading admits 
+phantom credit
+: a model can land the right verdict while its intermediate steps go unchecked. RegBench addresses this gap by sampling paths through rulebooks, turning them into practitioner-scope applicability questions, grounding the resulting clause-level facts in the source text, and testing the same construction across regulatory domains.
+
+Statute and regulatory QA.
+
+Closest to our setting, recent work models statutes and regulations as citation-linked structures. SearchFireSafety 
+(
+Chae et al., 2026
+)
+ builds a citation graph over Korean fire-safety law and evaluates structure-aware retrieval and answering on practitioner consultation questions and on two-hop delegation items posed as multiple choice; RegOps-Bench 
+(
+Ju & Lee, 2026
+)
+ follows cross-document citations in national R&D regulations and evaluates citation-closure retrieval and per-rule attribution of answer claims; ObliQA, ObliQA-MP 
+(
+Gokhan et al., 2024
+; 
+Gokhan & Briscoe, 2025
+)
+ and STARD 
+(
+Su et al., 2024
+)
+ evaluate retrieval and answer generation over regulatory and statutory passages. These settings target consultation: identifying which provisions apply and what they say. RegBench targets specialist verification: the model stands in for the designer or analyst, carries a scenario through a chain of one to four sections to a computed value and verdict, and every intermediate fact of the derivation is graded.
+
+Benchmark validation and judging.
+
+Benchmark practice spans expert-authored evaluation, broad benchmark suites, and executable real-world tasks 
+(
+Rein et al., 2023
+; 
+Hendrycks et al., 2021
+; 
+Srivastava et al., 2023
+; 
+Liang et al., 2023
+; 
+Mazumder et al., 2023
+; 
+Jimenez et al., 2024
+; 
+Mialon et al., 2023
+; 
+Patwardhan et al., 2025
+)
+. Judge-focused work further shows that LLM-based scoring for free-form outputs must itself be checked against objective correctness labels and consistency criteria 
+(
+Tan et al., 2025
+; 
+Lù et al., 2025
+; 
+Wang et al., 2026b
+)
+. These studies show that benchmark quality depends on scoring reliability, not just item difficulty. For regulatory source-to-verdict QA, existing protocols still under-specify trace-level validation, making derivation failures hard to localise. RegBench instead makes defects localisable at the anchor, hop, fact, or verdict level, rather than collapsing them into a single aggregate answer score.
+
+Table 1: 
+Comparison with representative benchmark families. “Long-doc / real-source input” requires both a long source document in context and authentic source text; “audited intermediate-fact keys” concerns how reference keys are derived, not how answers are scored. ✓: explicit construction/evaluation target; 
+: partial or adjacent coverage; ✗: not explicit.
+
+Benchmark
+
+ 
+
+Long-doc /
+
+real-source
+
+input
+
+ 
+
+Professional /
+
+regulated
+
+domain
+
+ 
+
+Source-defined
+
+regulatory
+
+xref
+ chain
+
+ 
+
+Scenario-to-
+
+verdict
+
+reasoning
+
+ 
+
+Audited
+
+intermediate-
+
+fact keys
+
+ 
+
+Calibrated
+
+LLM audit /
+
+judge
+
+HotpotQA 
+(
+Yang et al., 2018
+)
+
+✗
+
+✗
+
+✗
+
+✗
+
+RULER 
+(
+Hsieh et al., 2024
+)
+
+✗
+
+✗
+
+✗
+
+✗
+
+✗
+
+UDA 
+(
+Hui et al., 2024
+)
+
+✓
+
+✗
+
+✗
+
+MMLongBench-Doc 
+(
+Ma et al., 2024
+)
+
+✓
+
+✗
+
+✗
+
+✗
+
+LegalBench 
+(
+Guha et al., 2023
+)
+
+✓
+
+✗
+
+✗
+
+FinBen 
+(
+Xie et al., 2024
+)
+
+✓
+
+✗
+
+✗
+
+PHANTOM 
+(
+Ji et al., 2026
+)
+
+✓
+
+✓
+
+✗
+
+✗
+
+IndustryEQA 
+(
+Li et al., 2025
+)
+
+✓
+
+✗
+
+✗
+
+LEGIT 
+(
+Lee et al., 2026
+)
+
+✗
+
+✓
+
+✗
+
+✓
+
+✓
+
+✓
+
+PRBench 
+(
+Akyürek et al., 2026
+)
+
+✓
+
+✗
+
+✓
+
+PLawBench 
+(
+Shi et al., 2026
+)
+
+✓
+
+✗
+
+✓
+
+✓
+
+✓
+
+SearchFireSafety 
+(
+Chae et al., 2026
+)
+
+✓
+
+✓
+
+✗
+
+JudgeBench 
+(
+Tan et al., 2025
+)
+
+✗
+
+✗
+
+✗
+
+✗
+
+✓
+
+RegBench
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+✓
+
+3 
+The RegBench method
+
+The RegBench framework is a reusable pipeline for constructing source-grounded QA benchmarks from regulatory corpora (Figure 
+2
+). This section defines the task object and framework components, then describes their instantiation on DNV Ship Rules and 12 CFR Part 217.
+
+3.1 
+Task formulation
+
+RegBench evaluates source-grounded regulatory reasoning: given a scenario and regulatory source context, a model applies the relevant cross-reference chain to derive a numeric or categorical verdict.
+
+A RegBench item is a tuple 
+:
+
+•
+
+scenario
+ — a self-contained natural-language situation (a ship design, a bank capital position, a transaction).
+
+•
+
+anchor
+ — the section in the regulatory corpus where reasoning starts.
+
+•
+
+chain
+ — an ordered list of source units, starting from 
+anchor
+, that must be applied to derive the answer. The chain may remain within a short local clause, span multiple clauses in one section, or require broader cross-section / cross-Part context.
+
+•
+
+required_facts
+ — atomic facts the answer must contain. Each fact is a verifiable proposition against the verbatim source text.
+
+•
+
+verdict
+ — a numeric value or compliance decision derived from applying 
+chain
+ to 
+scenario
+.
+
+A model answer is 
+strict-correct
+ only if the grader verifies every proposition in 
+required_facts
+. An answer that reaches the final verdict but omits an intermediate derivation fact is marked incorrect, since RegBench evaluates source-grounded derivation rather than conclusion-only accuracy. Strict accuracy therefore measures derivation completeness as well as reasoning: a correct but concise derivation that leaves an intermediate fact implicit is not credited.
+
+Appendix 
+H
+ gives a concrete released-item record and maps its JSON fields to this tuple representation.
+
+3.2 
+Source graph and construction pipeline
+
+RegBench first maps each corpus to a directed section graph (Figure 
+2
+A). Ingestion is corpus-specific: DNV Ship Rules are converted from PDF to section-level markdown with MinerU 
+(
+Wang et al., 2024
+)
+, while 12 CFR Part 217 
+(
+Board of Governors of the Federal Reserve System, 2024
+)
+ uses markdown prepared from the public eCFR text without PDF extraction. The shared graph interface normalises section identifiers (Pt.X.Ch.Y.Sec.Z for DNV; subpart-section-paragraph for Part 217), adds an edge for each section reference matched in the text (on DNV this includes matches in change-history tables and in references to DNV class guidelines; Appendix 
+C
+), and samples balanced chains stratified by required context scope. Each sampled chain fixes the intended reasoning path, defines the item’s tier, and diversifies anchors across the corpus. Evaluated systems and audits receive only the markdown source (Appendix 
+F
+).
+
+Tier definition.
+ We use a fixed context-scope tier schema: T0 = single-clause local derivation; T1 = single-section derivation requiring a table, formula, conditional branch, or multiple clauses; T2 = cross-section reasoning within the same chapter; T3 = cross-chapter reasoning within the same Part; and T4 = cross-Part or cross-volume reasoning. This schema is corpus-independent, but each corpus realizes only the tiers supported by its in-scope source: DNV uses T0–T4, while 12 CFR Part 217 uses T0–T3 because T4-style cross-Part chains leave the public Part 217 scope and are excluded. The tier labels are context-scope controls, not exact hop-count labels and not claims that same-numbered tiers have identical substantive difficulty across corpora.
+
+For each sampled chain, an LLM generates a schema-constrained tuple from §
+3.1
+. The scenario must read like a practitioner compliance case: it specifies the relevant ship-design or bank-capital facts, names the decision to be checked, and withholds both the answer and the intended cross-reference path. We reject drafts that leak answer tokens, section identifiers, or path cues into the scenario, since such items would not reflect real compliance review. A chain-visible confidence check then removes uncertain, internally inconsistent, or cue-dependent drafts. The retained tier-diverse pool enters the v5d selective audit in §
+3.3
+. Pipeline yields are reported in Appendix 
+D
+.
+
+Practitioner-scope consultation (DNV).
+
+The DNV question-generation scope (eligible Parts/Chapters, practitioner-relevant chain ranges, scenario parameters such as vessel class, length, and structural element) was set in consultation with practising ship structural designers, anchored to an 
+independent
+ structural-design need scope they identified before any item was synthesised. The same scope governs both the question-generation pool and the practitioner-scope (
+full_context
+) evaluation path (§
+4.1
+), so the benchmark replicates real review usage rather than an LLM-internal notion of which clauses are interesting. Basel scenarios are similarly scoped to bank-capital decisions reviewed in practice but were not validated by an in-the-loop banking practitioner. We treat DNV as the realism anchor and Basel as construction-pipeline portability evidence (Appendix 
+B
+).
+
+Figure 2: 
+RegBench workflow. (A) The construction pipeline extracts a normalised rule graph, samples tier-balanced chains, synthesises structured draft items, filters leakage and unstable candidates, and forms the pre-audit pool. (B) The audit-and-repair loop applies v5d, routes flagged items to SME triage, repairs source-grounded labels when possible, and drops irreparable items. (C) The evaluation pipeline runs model evaluation and answer judging against the released labels. (D) Calibration estimates audit reliability against SME source-grounded review.
+
+3.3 
+v5d selective audit
+
+v5d is the core quality-control mechanism in RegBench. It is a calibrated selective audit with three parts (Figure 
+4
+, Appendix 
+E
+): an 
+evidence packet
+, 
+locked defect rules
+, and 
+selective routing
+.
+
+Evidence packet.
+ For each generated candidate, v5d receives the sampled 
+chain
+, the corresponding verbatim source clauses, and the item’s 
+required_facts
+ (which encode the candidate gold answer). It decomposes the candidate label into per-fact checks and returns per-fact verdicts (
+correct
+, 
+incorrect
+, 
+uncertain
+, 
+hallucinated_citation
+), an item-level disposition (
+pass
+, 
+flag
+), and a fix recommendation (
+no_fix_needed
+, 
+fix_answer
+, 
+fix_question
+, 
+kill_question
+).
+
+Locked rules.
+ The prompt reserves 
+incorrect
+ for substantive, verifiable contradictions: a required fact asserts a concrete binding element, the source contains the corresponding element, and the two materially disagree. Ambiguity is resolved conservatively: when unsure whether a fact is wrong, the auditor prefers 
+correct
+, and an item is flagged only for a substantive 
+incorrect
+ fact or a 
+hallucinated_citation
+, never for uncertainty alone. Three guardrails (E1–E3 here, T1–T3 in the prompt) target chart/table row-column mismatches, formula integrity, and default-vs-special-branch errors; each fires only when all its source checks hold, anchoring the audit to regulatory table coordinates, formula operands, and case-tree branches rather than DNV-specific syntax. The rules were locked after SME-audited DNV TRAIN development and applied unchanged to DNV TEST and 12 CFR Part 217 (prompt, guardrails, and derivation in Appendices 
+I
+, 
+E
+, and 
+M
+).
+
+Selective routing.
+ Items that pass v5d continue through the release pipeline. Flagged items are routed to SME triage for confirmation, repair, or removal. Per-scope verification routines and caught examples are detailed in Appendix 
+E
+.
+
+3.4 
+Audit and repair loop
+
+The audit-and-repair loop turns v5d-screened candidates into released benchmark items (Figure 
+2
+B).
+
+SME triage and repair.
+
+Every v5d-flagged item is source-grounded re-reviewed by an SME, who assigns an item disposition in 
+confirm-defect, spurious-flag, repair, kill
+ and per-fact labels in 
+OK, defect, ambiguous
+. Items marked 
+repair
+ receive minimal edits to 
+required_facts
+ and/or 
+verdict
+. Items marked 
+kill
+ are removed when the ground truth cannot be repaired against the source. Auditors see no model outputs and no leaderboard signal during review. v5d’s per-fact reasoning is rendered only on items v5d flagged.
+
+3.5 
+Release protocol and calibration summary
+
+We release the post-audit-and-repair items with per-item v5d verdicts (item-level disposition and per-fact reads) and the construction, audit, and evaluation code, together with every contested SME label, the disposition ledger, and the SME-certified perturbed answer keys (Appendix 
+J
+). Agreeing SME labels stay internal, so the audit slate is not exposed to future re-use (Figure 
+2
+B–C). Calibration (Figure 
+2
+D) estimates v5d’s operating point on sampled slices, following sampled-validation practice; it does not certify each item of the 827-question / 4,766-fact release.
+
+Table 2: 
+v5d–SME calibration on the headline slices. “Routed confirmed”: precision on v5d-flagged items; “v5d missed”: SME-confirmed defects v5d did not flag; item and fact agreement: v5d–SME match rates on the audited slice. Bold: the abstract’s headline figure. Other slices and their aggregate: Table 
+6
+ (Appendix 
+B
+).
+
+Audit design
+
+Pool
+
+ 
+
+Items
+
+audited
+
+ 
+
+Facts
+
+audited
+
+ 
+
+v5d
+
+routed
+
+ 
+
+Routed
+
+confirmed
+
+ 
+
+v5d
+
+missed
+
+ 
+
+Item
+
+agreement
+
+ 
+
+Fact
+
+agreement
+
+Full audit
+
+(pass + routed)
+
+DNV TRAIN + TEST
+
+200
+
+1,117
+
+38
+
+100%
+
+1
+
+99.0%
+
+99.1%
+
+Routed + 20-pass
+
+sample
+
+Part 217 audited slice
+
+79
+
+478
+
+59
+
+94.9%
+
+0
+
+96.2%
+
+94.77%
+
+Because the DNV row audits passed and routed items alike, it estimates both agreement and the pass-set miss rate. On the held-out DNV TEST split, v5d misses 
+0/446
+ facts on passed items (rule-of-three 
+(
+Hanley & Lippman-Hand, 1983
+)
+ 95% upper bound 
+) and agrees with SME source-grounded re-review on 98.94% of facts. On the combined 200-item TRAIN
+TEST pool it reaches 
+198/200 = 99.0%
+ item-level and 
+1107/1117 = 99.1%
+ fact-level agreement, with 
+97.4%
+ recall and 
+100%
+ precision on SME-flagged items.
+
+Basel uses the locked prompt unchanged: its audited slice (all 59 v5d-routed items plus a 20-item v5d-pass sample) yields 76/79 = 96.2% item-level and 453/478 = 94.77% fact-level agreement, with 
+0/122
+ fact-level defects in the pass sample. We treat Basel as transfer evidence rather than a co-equal bounded-release-quality claim. The DNV pilot and selective-routing slices and the four-slice aggregate (97.9% item-level, 97.4% fact-level) are discussed with Table 
+6
+ in Appendix 
+B
+.
+
+3.6 
+Composition and statistics
+
+The released promoted benchmark contains 
+827 questions spanning 4,766 atomic-fact propositions
+, post-audit-and-repair under the §
+3.5
+ release pipeline (per-subset counts in Appendix 
+D
+, Table 
+7
+).
+
+DNV Ship Rules (546 released questions: 499 scale + 47 pilot, after 1 scale and 2 pilot items were killed; 3,104 facts post-repair) are 5-tier (T0–T4). 12 CFR Part 217 (281 questions, 1,662 facts post-repair; 7 items killed) is 4-tier (T0–T3, cross-Part excluded by scope). After the v5d audit pass and repair, the post-audit-and-repair pool is released alongside per-item v5d audit verdicts. Every v5d-flagged item underwent SME source-grounded re-review under the protocol in Appendix 
+B
+; contested SME labels, disagreement logs and the disposition ledger are released, and agreeing SME labels are retained internally (§
+3.5
+). The tier schema (§
+3.1
+) is structural and shared across corpora. What differs is which level of each corpus’s native hierarchy fills the schema’s 
+chapter
+ slot (DNV Chapter; Basel Subpart of Part 217). Cross-corpus claims therefore concern the tier-degradation pattern, not absolute level. Appendix 
+Q
+ documents the per-corpus mapping with concrete chain examples. A representative item appears in Appendix 
+G
+.
+
+4 
+Experiments
+
+4.1 
+Setup
+
+Models evaluated.
+
+Sonnet 4.6 
+(
+Anthropic, 2026b
+)
+, GPT-5.4, GPT-5.6-sol and GPT-5.6-terra 
+(
+OpenAI, 2026a
+; 
+OpenAI, 2026b
+)
+, Qwen3.6-Plus 
+(
+Qwen Team, 2026
+)
+, and MiniMax-M2.7 
+(
+MiniMax, 2026
+)
+, each evaluated under 
+practitioner-scope
+ (
+full_context
+) — DNV anchor-Part expansion as identified by the consulting ship-design team (§
+3.2
+), capped at 600K characters; Basel = Part 217 in document order under the same cap. We additionally explore a 
+BM25-retrieval
+ condition (
+bm25+reader
+: BM25 
+(
+Robertson & Zaragoza, 2009
+)
+ top-10 over the full corpus, fed to a Sonnet 4.6 reader) for 
+Sonnet 4.6 only
+, as a probe of whether lexical retrieval can substitute for full-context loading, and a 
+gold-chain oracle
+ (
+oracle
+: the full text of the anchor and every section on the item’s gold chain, in document order, with no retrieval) for Sonnet 4.6, GPT-5.4, GPT-5.6-sol, GPT-5.6-terra and Qwen3.6-Plus, to separate evidence discovery from composition (§
+4.3
+). Closed-book runs are reported in Appendix 
+P
+.
+
+Evaluation pools.
+
+We use two complementary pools, both subsets of the released 827-Q / 4,766-fact benchmark. (i) The 
+scale pool
+ is the released DNV scale split (499-Q, excluding the 47-Q pilot) plus the full 281-Q Basel release, and is what the leaderboard (§
+4.2
+) and tier-degradation analysis (§
+4.3
+) report — seven evaluation methods 
+ both corpora. (ii) The 
+pilot subset
+ is a 47-Q post-audit-and-repair stratified slice of the DNV release (
+P50_
+ prefix; 10/10/10/8/9 items at T0–T4) carrying denser per-fact SME annotation; it is used in §
+3
+ to evaluate a broader 13-system panel that adds Anthropic’s three-tier capability scale (Opus / Sonnet / Haiku) and three published graph-RAG variants (ArchRAG, HippoRAG, GraphRAG) which would be infeasible to run at scale. The pilot subset also anchors the SME-1 / SME-2 judge calibration described below and the cross-judge replay in Appendix 
+O
+. All numbers under both pools come from the same Sonnet 4.6 primary judge; leaderboard answers are additionally scored by an independent cross-judge (below).
+
+Prompts, decoding, and effort.
+
+Single-shot, step-by-step reasoning requested (prompts verbatim in Appendix 
+I
+); API calls send 
+, 
+ (
+ for 
+bm25+reader
+); Codex-CLI calls (GPT) send neither; GPT-5.6 effort 
+medium
+ (terra 
+high
+); GPT-5.4 runs at its default effort (
+high
+; none sent). Per-run settings are in Appendix 
+J
+.
+
+Grading.
+
+Atomic-fact strict conjunction: an answer is correct only if the LLM judge finds every required fact present. The primary judge is Sonnet 4.6. Because Sonnet 4.6 also generates the scenarios and is itself evaluated, every leaderboard answer is re-scored by an independent 
+cross-judge
+, DeepSeek-v4-pro 
+(
+DeepSeek-AI et al., 2026
+)
+, which has no other role in the pipeline and is not evaluated; the judge prompt is identical (decoding settings in Appendix 
+J
+). Both judges are validated against expert annotation on 
+model outputs
+. SME-1 labelled fact presence on 
+2,453
+ model-answer fact instances across 12 model–condition pairings; the primary judge agrees with SME-1 at 
+99.6%
+ (Wilson 95% CI 
+–
+, Gwet AC1 
+ 
+(
+Gwet, 2008
+)
+). A second independent annotator (SME-2), working from the same source and rubric on 
+2,350
+ labels, agrees with the primary judge at 
+97.5%
+ (AC1 
+) and with SME-1 at 
+97.2%
+ (AC1 
+) on the 
+1,341
+ shared labels, all in the “almost perfect” range of 
+Landis & Koch (1977)
+. The cross-judge agrees with SME-1 and SME-2 at 96.0% and 94.7%; its disagreements skew strict (about 3:1), so it scores every system lower, but it ranks them the same way (§
+4.4
+).
+
+4.2 
+Frontier model performance on the promoted DNV release
+
+Strict accuracy on the released DNV (
+) and 12 CFR Part 217 (
+) pools is in Table 
+3
+, under both judges. Frontier methods cluster in 36–57% under the primary judge, above MiniMax-M2.7’s 17% floor. Paired McNemar 
+(
+McNemar, 1947
+)
+ on DNV: GPT-5.6-sol leads (49.3%) and is distinguishable from Sonnet 
+fc
+ (
+) and GPT-5.4 
+fc
+ (
+), but not from BM25+Sonnet (
+); BM25+Sonnet, Sonnet 
+fc
+ and GPT-5.4 
+fc
+ are pairwise indistinguishable (
+); GPT-5.6-terra is indistinguishable from all three (
+); every system above Qwen3.6-Plus beats it (
+; GPT-5.6-terra 
+), and Qwen3.6-Plus beats MiniMax-M2.7 (
+). On Basel, GPT-5.6-sol and BM25+Sonnet are tied (
+) and the rest of the ordering recovers. Strict accuracy credits only complete derivations: for every system except MiniMax-M2.7, 26–49% of strict failures still reach the correct final answer. Scoring the final-answer facts alone (
+verdict accuracy
+) changes the ordering only within statistically tied groups (Table 
+22
+, Appendix 
+S
+).
+
+Table 3: 
+Strict accuracy (%) on the released DNV (
+) and 12 CFR Part 217 (
+) pools under the primary judge (Sonnet 4.6) and the independent cross-judge (DeepSeek-v4-pro), ordered by DNV primary score. Wilson 95% half-widths are at most 
+pp (DNV) and 
+pp (Basel); per-cell intervals in Appendix 
+J
+. 
+fc
+ = practitioner-scope 
+full_context
+.
+
+Model
+
+DNV
+ primary
+
+DNV
+ cross-judge
+
+Basel
+ primary
+
+Basel
+ cross-judge
+
+GPT-5.6-sol 
+fc
+
+49.3
+
+43.7
+
+56.2
+
+52.7
+
+BM25+Sonnet 4.6
+
+44.5
+
+40.9
+
+56.9
+
+49.8
+
+Sonnet 4.6 
+fc
+
+44.1
+
+41.5
+
+52.0
+
+47.0
+
+GPT-5.4 
+fc
+
+43.1
+
+39.9
+
+45.2
+
+37.7
+
+GPT-5.6-terra 
+fc
+
+40.5
+
+36.7
+
+49.5
+
+43.4
+
+Qwen3.6-Plus 
+fc
+
+35.9
+
+32.7
+
+35.6
+
+28.8
+
+MiniMax-M2.7 
+fc
+
+16.6
+
+15.0
+
+17.1
+
+16.7
+
+4.3 
+Stable degradation across reasoning tiers
+
+Because T0/T1 items (339 of 780) do not cross sections, we treat these per-tier results, not the aggregate of Table 
+3
+, as the measure of cross-reference difficulty. In an expert audit of 120 T2–T4 items (Appendix 
+S.7
+), every hop of the gold chain is used by the question in 92% of DNV and 87% of Part 217 items, and bears on the final decision in 40% and 58%. Strict accuracy shows clear tier degradation on both corpora (Figure 
+3
+): every method drops 
+pp from its T0 to its hardest tier (Sonnet 
+fc
+ 
+ on DNV; 
+ on Basel), with the largest tier-to-tier change in every row downward. Nine of the fourteen rows are strictly monotonic. The other five exhibit small T0
+T1 (Basel) or T2
+T3 (DNV) upticks (
+10.8pp) within Wilson-95% noise. Rankings shift across tiers: BM25+Sonnet trails Sonnet 
+full_context
+ at T0/T1 but overtakes it at the hardest DNV tiers (+9pp at T3, +17pp at T4) and at every Basel tier from T1 onwards. This comparison alone does not show that retrieval scales better: BM25 retrieves the complete gold chain for only 15–50% of DNV T2–T4 items (Table 
+21
+), and every system receives the same practitioner-scope input, capped at 600K characters (about 150K tokens) to fit the 200K-token context window under which Sonnet 4.6 was run, which at DNV T4 does not contain the complete gold chain. The gold-chain oracle below controls for this.
+
+Gold-chain oracle.
+
+The 
+oracle
+ condition removes both retrieval and long-context navigation (Table 
+4
+). The deepest-tier collapse partly reflects evidence that was not in the context: DNV T4 rises from 3–9% to 37–55% for all five models, and T3 gains 20–31pp (paired McNemar 
+ at DNV T3 and T4 for every model); at T0–T2 gains are smaller and model-dependent. A significant decline nonetheless remains with the evidence given: DNV falls from 71–81% at T0 to 37–55% at T4, and Basel from 65–90% to 32–65%. Controlling for required-fact count and gold-context length, tier stays significant (odds ratio 0.86 per tier on DNV, 
+; 0.68 on Basel, 
+; item-clustered), also when every oracle input is padded to the same length (Appendix 
+S.1
+). Verdict accuracy, which does not require the rest of the answer key to be stated, also declines with tier (Appendix 
+S
+), so the decline is not an artefact of longer answer keys. RegBench tiers therefore measure both cross-reference evidence discovery and composition.
+
+Table 4: 
+Strict accuracy (%) by tier under practitioner-scope full context 
+ gold-chain oracle (same items, prompt and judge). Significance tests, the fact-count-controlled regression and verdict-level results are in Appendix 
+S
+.
+
+DNV (
+)
+
+Basel (
+)
+
+Model
+
+T0
+
+T1
+
+T2
+
+T3
+
+T4
+
+T0
+
+T1
+
+T2
+
+T3
+
+GPT-5.6-sol
+
+73
+73
+
+66
+71
+
+55
+60
+
+43
+64
+
+9
+50
+
+72
+81
+
+71
+79
+
+49
+56
+
+32
+48
+
+GPT-5.6-terra
+
+64
+71
+
+58
+57
+
+46
+49
+
+30
+53
+
+4
+37
+
+71
+65
+
+61
+61
+
+39
+34
+
+27
+42
+
+GPT-5.4
+
+65
+77
+
+63
+68
+
+48
+56
+
+32
+61
+
+7
+44
+
+59
+72
+
+61
+70
+
+37
+51
+
+24
+42
+
+Sonnet 4.6
+
+73
+81
+
+67
+85
+
+49
+66
+
+28
+60
+
+3
+55
+
+71
+90
+
+69
+84
+
+38
+70
+
+31
+65
+
+Qwen3.6-Plus
+
+57
+72
+
+53
+61
+
+36
+41
+
+29
+52
+
+4
+41
+
+46
+74
+
+57
+71
+
+24
+37
+
+15
+32
+
+Figure 3: 
+Strict accuracy (%) by chain-depth tier on the released DNV (
+) and 12 CFR Part 217 (
+) pools. Every method drops with tier. BM25+Sonnet overtakes Sonnet 
+full_context
+ at the hardest tiers. Per-tier denominators: DNV 
+; Basel 
+. Right-margin labels: overall strict accuracy. 
+fc
+ = 
+full_context
+.
+
+A separate 13-system pilot panel (Appendix 
+N
+) extends the comparison to Anthropic’s capability scale and three graph-RAG variants 
+(
+Wang et al., 2026a
+; 
+Gutiérrez et al., 2024
+; 
+Edge et al., 2024
+)
+, and surfaces a 
+19pp median phantom-credit gap between conclusion-only and strict scoring, i.e. derivation detail that conclusion-only scoring does not require. Because the pilot’s graph-RAG systems differ in reader as well as retrieval, Appendix 
+S.5
+ also compares graph-RAG retrieval with BM25 on all 499 DNV and 281 Part 217 items under one shared reader.
+
+4.4 
+Robustness to the model judge
+
+We test whether the leaderboard is robust to the choice of model judge, and to the other models used in construction. The central result is that 
+the ranking is the same whichever model judges
+: the cross-judge scores every system lower (by 0.4–7.5pp) yet preserves 40 of the 42 pairwise orderings across the two corpora (Kendall 
+ on each), and both exceptions are pairs that are statistically tied under either judge (BM25+Sonnet vs Sonnet 
+fc
+ on DNV, 
+; GPT-5.6-sol vs BM25+Sonnet on Basel, 
+). The primary judge also shows no preference for its own model’s answers: under it, a model from another vendor leads DNV (GPT-5.6-sol, 
+ against Sonnet 
+fc
+). The construction side is independent by design: chains are extracted mechanically with no LLM in chain selection, the v5d audit runs a different vendor’s model (GPT-5.4) over every Sonnet-generated item, and SMEs verify flagged items against source. Three further checks find no generator self-preference (Sonnet 4.6 still leads on items generated by DeepSeek-v4-pro), no dependence on how answer keys are segmented, and no inflation of audit agreement from SMEs seeing v5d (97.3% item / 98.9% fact agreement where v5d output was hidden). Protocols and per-system results are in Appendix 
+R
+ (Table 
+16
+).
+
+4.5 
+Beyond explicit citations: a civil-law pilot
+
+The released corpora cite by address (“§217.100(b)(1)”); civil codes also refer implicitly, e.g. the term 
+lease
+ points to the provision that defines it. Implicit references differ from citations in form, not kind: both resolve against a document-derived index and become graph edges, so chain sampling, generation and the v5d audit are unchanged. We extended graph construction to four government-published English civil codes (6,630 provisions) with a corpus-specific deterministic parser, and two legal professionals verified the extracted edges on stratified samples (Appendix 
+T
+, Table 
+27
+). Implicit references (any reference naming no address: defined terms, institutional terms, relative pointers) outnumber citations 1.7:1 to 4.5:1, and 1,236 of 2,189 two-hop article-to-article chains pass through an implicit edge, so a citation-only graph would miss most of each code’s reference structure; resolution errors, concentrated in one sub-article descriptor class, create no false article-to-article edges. On 50 PRC Civil Code items from the unmodified pipeline and the locked v5d prompt, all reviewed by four practising lawyers and judges, v5d raised fact-level doubts on 9, and 35 of the other 41 (85%, 95% CI 72–93%) were judged usable as generated. Strict accuracy leaves headroom (Sonnet 4.6: 62% with the code in context, 46% closed-book; GPT-5.4: 38% / 30%), but a widely reproduced civil code is partly answerable from memory (DNV closed-book: 0%), so we treat it as evidence that the construction method carries over, not as a scored split (worked chains in Appendix 
+T
+).
+
+5 
+Conclusion
+
+RegBench evaluates the complete derivation of regulatory cross-reference traversal over long-document contexts — anchor, chain, atomic facts, verdict — against verbatim source. Around this construct we build a graph-anchored generation pipeline and a calibrated semi-automated audit (v5d) that ports without retuning across DNV and 12 CFR Part 217, achieving 0/446 fact-level miss rate on passed items and 99.0%/99.1% item/fact agreement on the 200-item DNV pool, at 
+one-fifth per-item SME re-review cost. Frontier methods reach 17–57% strict with clear tier degradation, and a gold-chain oracle shows that this decline combines missing evidence with a composition cost that remains when the evidence is given. The ranking does not depend on the models in the loop: an independent judge preserves 40 of 42 pairwise orderings, and the construction method extends to implicit references in civil law. We discuss limitations in Appendix 
+C
+; next, we will expand the benchmark’s scale and breadth and augment v5d towards a fully automated annotation pipeline.
+
+AI use statement
+
+Generative AI models are documented components of the RegBench artefact and of its evaluation protocol rather than incidental tools: benchmark items are LLM-synthesised over sampled cross-reference chains (§
+3.2
+), the v5d selective audit is an LLM audit whose flags route items to expert repair or removal (§
+3.3
+–§
+3.4
+), and model answers are graded by an LLM judge (§
+4.1
+). Model identities, versions, decoding settings, reasoning effort, and verbatim prompts are given in §
+4.1
+, Appendix 
+I
+, and Appendix 
+J
+.
+In the terms of the ICLR 2027 AI Policy for Authors, we used generative AI tools to 
+generate synthetic data sets
+ (item synthesis), 
+clean and reformat dataset
+ (the v5d audit and repair loop), 
+implement methods
+, 
+design or provide feedback on research methodology or experiments
+, 
+support qualitative and thematic data analysis
+, and 
+interpret results
+.
+We have not used generative AI tools to help develop theoretical models or conceptual frameworks, propose or refine hypotheses, or assist with translation; formulating mathematical claims, providing critical ingredients for proving them, and assisting in the writing of proofs are not applicable to this work.
+Additionally, we used generative AI tools to draft parts of the paper, edit the paper to improve readability, summarise and analyse existing literature, create or modify scientific figures, format references, and propose keywords.
+We have reviewed all AI-assisted work. Every LLM-synthesised item was released only after the calibrated v5d audit and source-grounded re-review by credentialed subject-matter experts described in §
+3.3
+–§
+3.5
+ (calibration in Table 
+2
+); the LLM judge was validated against expert labels on model outputs (§
+4.1
+); AI-assisted code, text, figures, and reference entries were reviewed and revised by the authors, and reported numbers were recomputed from the released artefact.
+We take responsibility for the final content of this work, including text, claims or artifacts produced with the aid of generative AI.
+
+Ethics statement
+
+RegBench is built exclusively from regulatory text: 12 CFR Part 217 is taken from the public eCFR, and the DNV Ship Rules are freely available after DNV registration. The DNV source text is not redistributed; released items carry section identifiers so users can re-fetch and re-extract it themselves (licensing and hosting terms in Appendix 
+L
+). Scenarios describe hypothetical ship designs and bank capital positions; the dataset contains no personal or sensitive information (Appendix 
+K
+). No human-subjects research was conducted: expert annotation was source-grounded review of synthetic items by credentialed domain reviewers, who saw no model outputs and no leaderboard signal during item review (§
+3.4
+). All expert reviewers (the DNV ship-design SMEs and the finance-credentialed Basel reviewers) are members of the research team. The two legal professionals who verified the civil-law reference graphs and the four practising lawyers and judges who reviewed the PRC pilot items (§
+4.5
+) are external to the team. The benchmark is intended for evaluating source-grounded reasoning; it is not regulatory advice and should not be used to automate compliance decisions or to train compliance-decision systems, as recorded in the Croissant responsible-AI fields (Appendix 
+L
+). The work received no external funding, and the authors declare no competing interests.
+
+Reproducibility statement
+
+The evaluated models, decoding settings, reasoning-effort levels, context conditions, and grading protocol are specified in §
+4.1
+, with the full prompt templates in Appendix 
+I
+ and per-run reasoning-effort and decoding settings in Appendix 
+J
+. The released artefact (
+https://github.com/regbench/regbench
+) contains the 827-item / 4,766-fact pool, the locked v5d audit prompt and driver (Appendix 
+M
+), per-item v5d verdicts, the judge prompt and a stand-alone strict-conjunction grader, the construction and evaluation source code, the PDF-to-markdown ingestion driver (Appendix 
+F
+), MLCommons Croissant metadata (Appendix 
+L
+), and a manifest with file checksums and model-version metadata (Appendix 
+J
+). For independent checking of the calibration and scoring claims it also contains the SME-vs-v5d and SME-vs-judge disagreement logs, the disposition ledger, per-fact judge verdicts for every evaluated system, and the SME-certified perturbed answer keys with a script that recomputes Table 
+17
+ (Appendix 
+J
+). The GPT-5.6 runs follow the same protocol (§
+4.1
+); the cross-judge re-scoring of all leaderboard answers and the other robustness checks are described in §
+4.4
+ and Appendix 
+R
+, the three-judge pilot replay in Appendix 
+O
+, and the civil-law pilot protocol in Appendix 
+T
+. The expert annotation protocol and all calibration statistics are given in §
+3.5
+ and Appendix 
+B
+; a worked released item and its JSON field mapping appear in Appendices 
+G
+ and 
+H
+; a datasheet is provided in Appendix 
+K
+.
+
+References
+
+Akhtar et al. (2024)
+
+Mubashara Akhtar, Omar Benjelloun, Costanza Conforti, Luca Foschini, Pieter
+Gijsbers, Joan Giner-Miguelez, Sujata Goswami, Nitisha Jain, Michalis
+Karamousadakis, Satyapriya Krishna, et al.
+
+Croissant: A metadata format for ML-ready datasets.
+
+Advances in Neural Information Processing Systems
+,
+37:82133–82148, 2024.
+
+Akyürek et al. (2026)
+
+Afra Feyza Akyürek, Advait Gosai, Chen Bo Calvin Zhang, Vipul Gupta,
+Jaehwan Jeong, Anisha Gunjal, Tahseen Rabbani, Maria Mazzone, David
+Randolph IV, Mohammad Mahmoudi Meymand, Gurshaan Chattha, Paula Rodriguez,
+Diego A. Mares Buendia, Pavit Singh, Michael Liu, Subodh Chawla, Peter Cline,
+Lucy Ogaz, Ernesto Gabriel Hernández Montoya, Zihao Wang, Pavi Bhatter,
+Marcos Ayestaran, Bing Liu, and Yunzhong He.
+
+PRBench: Large-scale expert rubrics for evaluating high-stakes
+professional reasoning.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association
+for Computational Linguistics (Volume 1: Long Papers)
+, pp.  42297–42325,
+2026.
+
+doi: 
+10.18653/v1/2026.acl-long.1958
+.
+
+URL 
+https://aclanthology.org/2026.acl-long.1958/
+.
+
+An et al. (2024)
+
+Chenxin An, Shansan Gong, Ming Zhong, Xingjian Zhao, Mukai Li, Jun Zhang,
+Lingpeng Kong, and Xipeng Qiu.
+
+L-Eval: Instituting standardized evaluation for long context
+language models.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association
+for Computational Linguistics (Volume 1: Long Papers)
+, pp.  14388–14411,
+2024.
+
+Anthropic (2025)
+
+Anthropic.
+
+Claude Haiku 4.5 System Card, October 2025.
+
+URL
+
+https://assets.anthropic.com/m/99128ddd009bdcb/original/Claude-Haiku-4-5-System-Card.pdf
+.
+
+Anthropic (2026a)
+
+Anthropic.
+
+Claude Opus 4.6 System Card, February 2026a.
+
+URL 
+https://www.anthropic.com/claude-opus-4-6-system-card
+.
+
+Anthropic (2026b)
+
+Anthropic.
+
+Claude Sonnet 4.6 System Card, February 2026b.
+
+URL 
+https://www.anthropic.com/claude-sonnet-4-6-system-card
+.
+
+Bai et al. (2024)
+
+Yushi Bai, Xin Lv, Jiajie Zhang, Hongchang Lyu, Jiankai Tang, Zhidian Huang,
+Zhengxiao Du, Xiao Liu, Aohan Zeng, Lei Hou, et al.
+
+LongBench: A bilingual, multitask benchmark for long context
+understanding.
+
+In 
+Proceedings of the 62nd annual meeting of the association
+for computational linguistics (volume 1: Long papers)
+, pp.  3119–3137,
+2024.
+
+Basel Committee on Banking Supervision (2010)
+
+Basel Committee on Banking Supervision.
+
+Basel III: A global regulatory framework for more resilient banks
+and banking systems.
+
+Technical report, Bank for International Settlements, Basel,
+Switzerland, December 2010.
+
+URL 
+https://www.bis.org/publ/bcbs189.htm
+.
+
+Board of Governors of the Federal Reserve System (2024)
+
+Board of Governors of the Federal Reserve System.
+
+12 CFR Part 217: Capital adequacy of bank holding companies,
+savings and loan holding companies, and state member banks (Regulation Q).
+
+U.S. Government Publishing Office, eCFR, 2024.
+
+URL
+
+https://www.ecfr.gov/current/title-12/chapter-II/subchapter-A/part-217
+.
+
+Chae et al. (2026)
+
+Kyubyung Chae, Jewon Yeom, Jeongjae Park, Seunghyun Bae, Ijun Jang, Hyunbin
+Jin, Jinkwan Jang, and Taesup Kim.
+
+Evaluating structure-aware retrieval and safety in statute-centric
+legal QA.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association
+for Computational Linguistics (Volume 1: Long Papers)
+, pp.  45553–45573,
+2026.
+
+doi: 
+10.18653/v1/2026.acl-long.2112
+.
+
+DeepSeek-AI et al. (2026)
+
+DeepSeek-AI et al.
+
+DeepSeek-V4: Towards highly efficient million-token context
+intelligence, 2026.
+
+URL 
+https://arxiv.org/abs/2606.19348
+.
+
+DNV (2025)
+
+DNV.
+
+DNV rules for classification of ships.
+
+DNV Group AS, 2025.
+
+Available via the DNV Rules and Standards Explorer at
+
+https://standards.dnv.com/explorer/RU-SHIP
+ (free DNV registration
+required).
+
+Edge et al. (2024)
+
+Darren Edge, Ha Trinh, Newman Cheng, Joshua Bradley, Alex Chao, Apurva Mody,
+Steven Truitt, Dasha Metropolitansky, Robert Osazuwa Ness, and Jonathan
+Larson.
+
+From local to global: A graph RAG approach to query-focused
+summarization.
+
+arXiv preprint arXiv:2404.16130
+, 2024.
+
+Gebru et al. (2021)
+
+Timnit Gebru, Jamie Morgenstern, Briana Vecchione, Jennifer Wortman Vaughan,
+Hanna Wallach, Hal Daumé III, and Kate Crawford.
+
+Datasheets for datasets.
+
+Communications of the ACM
+, 64(12):86–92,
+2021.
+
+Gokhan & Briscoe (2025)
+
+Tuba Gokhan and Ted Briscoe.
+
+Grounded answers from multi-passage regulations: Learning-to-rank for
+regulatory RAG.
+
+In 
+Proceedings of the Natural Legal Language Processing
+Workshop 2025
+, pp.  135–146, 2025.
+
+doi: 
+10.18653/v1/2025.nllp-1.10
+.
+
+Gokhan et al. (2024)
+
+Tuba Gokhan, Kexin Wang, Iryna Gurevych, and Ted Briscoe.
+
+RIRAG: Regulatory information retrieval and answer generation.
+
+arXiv preprint arXiv:2409.05677
+, 2024.
+
+Guha et al. (2023)
+
+Neel Guha, Julian Nyarko, Daniel Ho, Christopher Ré, Adam Chilton, Alex
+Chohlas-Wood, Austin Peters, Brandon Waldon, Daniel Rockmore, Diego Zambrano,
+et al.
+
+LegalBench: A collaboratively built benchmark for measuring legal
+reasoning in large language models.
+
+Advances in Neural Information Processing Systems
+,
+36:44123–44279, 2023.
+
+Gutiérrez et al. (2024)
+
+Bernal J Gutiérrez, Yiheng Shu, Yu Gu, Michihiro Yasunaga, and Yu Su.
+
+HippoRAG: Neurobiologically inspired long-term memory for large
+language models.
+
+Advances in Neural Information Processing Systems
+,
+37:59532–59569, 2024.
+
+Gwet (2008)
+
+Kilem Li Gwet.
+
+Computing inter-rater reliability and its variance in the presence of
+high agreement.
+
+British Journal of Mathematical and Statistical Psychology
+,
+61(1):29–48, 2008.
+
+Han et al. (2026)
+
+Hongyong Han, Wei Wang, Gaowei Zhang, Mingjie Li, and Yi Wang.
+
+CoralVQA: A large-scale visual question answering dataset for coral
+reef image understanding.
+
+Advances in Neural Information Processing Systems
+, 38, 2026.
+
+Hanley & Lippman-Hand (1983)
+
+James A Hanley and Abby Lippman-Hand.
+
+If nothing goes wrong, is everything all right?: interpreting zero
+numerators.
+
+JAMA
+, 249(13):1743–1745, 1983.
+
+Hendrycks et al. (2021)
+
+Dan Hendrycks, Collin Burns, Steven Basart, Andy Zou, Mantas Mazeika, Dawn
+Song, and Jacob Steinhardt.
+
+Measuring massive multitask language understanding, 2021.
+
+URL 
+https://arxiv.org/abs/2009.03300
+.
+
+Hsieh et al. (2024)
+
+Cheng-Ping Hsieh, Simeng Sun, Samuel Kriman, Shantanu Acharya, Dima Rekesh, Fei
+Jia, Yang Zhang, and Boris Ginsburg.
+
+RULER: What’s the real context size of your long-context language
+models?, 2024.
+
+URL 
+https://arxiv.org/abs/2404.06654
+.
+
+Hui et al. (2024)
+
+Yulong Hui, Yao Lu, and Huanchen Zhang.
+
+UDA: A benchmark suite for retrieval augmented generation in
+real-world document analysis.
+
+Advances in Neural Information Processing Systems
+,
+37:67200–67217, 2024.
+
+Ji et al. (2026)
+
+Lanlan Ji, Dominic Seyler, Gunkirat Kaur, Manjunath Hegde, Koustuv Dasgupta,
+and Bing Xiang.
+
+PHANTOM: A benchmark for hallucination detection in financial
+long-context QA.
+
+In 
+The Thirty-ninth Annual Conference on Neural Information
+Processing Systems Datasets and Benchmarks Track
+, 2026.
+
+URL 
+https://openreview.net/forum?id=5YQAo0S3Hm
+.
+
+Jimenez et al. (2024)
+
+Carlos E. Jimenez, John Yang, Alexander Wettig, Shunyu Yao, Kexin Pei, Ofir
+Press, and Karthik Narasimhan.
+
+SWE-bench: Can language models resolve real-world GitHub issues?,
+2024.
+
+URL 
+https://arxiv.org/abs/2310.06770
+.
+
+Ju & Lee (2026)
+
+Yeong-Joon Ju and Seong-Whan Lee.
+
+Citation-closure retrieval and per-rule attribution for real-world
+regulatory compliance question answering.
+
+arXiv preprint arXiv:2605.29742
+, 2026.
+
+Landis & Koch (1977)
+
+J Richard Landis and Gary G Koch.
+
+The measurement of observer agreement for categorical data.
+
+Biometrics
+, pp.  159–174, 1977.
+
+Lee et al. (2026)
+
+Jinu Lee, Kyoung-Woon On, Sophia Simeng Han, Arman Cohan, and Julia
+Hockenmaier.
+
+Evaluating legal reasoning traces with legal issue tree rubrics.
+
+In Maria Liakata, Viviane P. Moreira, Jiajun Zhang, and David Jurgens
+(eds.), 
+Proceedings of the 64th Annual Meeting of the Association for
+Computational Linguistics (Volume 1: Long Papers)
+, pp.  3299–3322, San
+Diego, California, United States, July 2026. Association for Computational
+Linguistics.
+
+ISBN 979-8-89176-390-6.
+
+doi: 
+10.18653/v1/2026.acl-long.150
+.
+
+URL 
+https://aclanthology.org/2026.acl-long.150/
+.
+
+Li et al. (2024)
+
+Ruosen Li, Zimu Wang, Son Q Tran, Lei Xia, and Xinya Du.
+
+MEQA: A benchmark for multi-hop event-centric question answering
+with explanations.
+
+Advances in Neural Information Processing Systems
+,
+37:126835–126862, 2024.
+
+Li et al. (2025)
+
+Yifan Li, Yuhang Chen, Anh Dao, Lichi Li, Zhongyi Cai, Zhen Tan, Tianlong Chen,
+and Yu Kong.
+
+IndustryEQA: Pushing the frontiers of embodied question answering
+in industrial scenarios, 2025.
+
+URL 
+https://arxiv.org/abs/2505.20640
+.
+
+Liang et al. (2023)
+
+Percy Liang, Rishi Bommasani, Tony Lee, Dimitris Tsipras, Dilara Soylu,
+Michihiro Yasunaga, Yian Zhang, Deepak Narayanan, Yuhuai Wu, Ananya Kumar,
+Benjamin Newman, Binhang Yuan, Bobby Yan, Ce Zhang, Christian Cosgrove,
+Christopher D. Manning, Christopher Ré, Diana Acosta-Navas, Drew A. Hudson,
+Eric Zelikman, Esin Durmus, Faisal Ladhak, Frieda Rong, Hongyu Ren, Huaxiu
+Yao, Jue Wang, Keshav Santhanam, Laurel Orr, Lucia Zheng, Mert Yuksekgonul,
+Mirac Suzgun, Nathan Kim, Neel Guha, Niladri Chatterji, Omar Khattab, Peter
+Henderson, Qian Huang, Ryan Chi, Sang Michael Xie, Shibani Santurkar, Surya
+Ganguli, Tatsunori Hashimoto, Thomas Icard, Tianyi Zhang, Vishrav Chaudhary,
+William Wang, Xuechen Li, Yifan Mai, Yuhui Zhang, and Yuta Koreeda.
+
+Holistic evaluation of language models, 2023.
+
+URL 
+https://arxiv.org/abs/2211.09110
+.
+
+Liu et al. (2024)
+
+Nelson F Liu, Kevin Lin, John Hewitt, Ashwin Paranjape, Michele Bevilacqua,
+Fabio Petroni, and Percy Liang.
+
+Lost in the middle: How language models use long contexts.
+
+Transactions of the Association for Computational Linguistics
+,
+12:157–173, 2024.
+
+Lù et al. (2025)
+
+Xing Han Lù, Amirhossein Kazemnejad, Nicholas Meade, Arkil Patel, Dongchan
+Shin, Alejandra Zambrano, Karolina Stanczak, Peter Shaw, Christopher Pal, and
+Siva Reddy.
+
+AgentRewardBench: Evaluating automatic evaluations of web agent
+trajectories.
+
+In 
+Second Conference on Language Modeling
+, 2025.
+
+URL 
+https://openreview.net/forum?id=fQcUZMPIvu
+.
+
+Ma et al. (2024)
+
+Yubo Ma, Yuhang Zang, Liangyu Chen, Meiqi Chen, Yizhu Jiao, Xinze Li, Xinyuan
+Lu, Ziyu Liu, Yan Ma, Xiaoyi Dong, et al.
+
+MMLongBench-Doc: Benchmarking long-context document understanding
+with visualizations.
+
+Advances in Neural Information Processing Systems
+,
+37:95963–96010, 2024.
+
+Mazumder et al. (2023)
+
+Mark Mazumder, Colby Banbury, Xiaozhe Yao, Bojan Karlaš, William
+Gaviria Rojas, Sudnya Diamos, Greg Diamos, Lynn He, Alicia Parrish,
+Hannah Rose Kirk, et al.
+
+DataPerf: Benchmarks for data-centric AI development.
+
+Advances in Neural Information Processing Systems
+,
+36:5320–5347, 2023.
+
+McNemar (1947)
+
+Quinn McNemar.
+
+Note on the sampling error of the difference between correlated
+proportions or percentages.
+
+Psychometrika
+, 12(2):153–157, 1947.
+
+Mialon et al. (2023)
+
+Grégoire Mialon, Clémentine Fourrier, Craig Swift, Thomas Wolf, Yann LeCun,
+and Thomas Scialom.
+
+GAIA: a benchmark for general AI assistants, 2023.
+
+URL 
+https://arxiv.org/abs/2311.12983
+.
+
+MiniMax (2026)
+
+MiniMax.
+
+MiniMax M2.7: Early echoes of self-evolution, March 2026.
+
+URL 
+https://www.minimax.io/news/minimax-m27-en
+.
+
+OpenAI (2026a)
+
+OpenAI.
+
+GPT-5.4 Thinking System Card, March 2026a.
+
+URL 
+https://openai.com/index/gpt-5-4-thinking-system-card/
+.
+
+OpenAI (2026b)
+
+OpenAI.
+
+GPT-5.6 System Card, July 2026b.
+
+URL 
+https://deploymentsafety.openai.com/gpt-5-6
+.
+
+Patwardhan et al. (2025)
+
+Tejal Patwardhan, Rachel Dias, Elizabeth Proehl, Grace Kim, Michele Wang,
+Olivia Watkins, Simón Posada Fishman, Marwan Aljubeh, Phoebe Thacker,
+Laurance Fauconnet, et al.
+
+GDPval: Evaluating AI model performance on real-world
+economically valuable tasks.
+
+arXiv preprint arXiv:2510.04374
+, 2025.
+
+Qwen Team (2025)
+
+Qwen Team.
+
+Qwen3-Max: Just scale it, September 2025.
+
+URL
+
+https://qwen.ai/blog?from=research.latest-advancements-list&id=241398b9cd6353de490b0f82806c7848c5d2777d
+.
+
+Qwen Team (2026)
+
+Qwen Team.
+
+Qwen3.6-Plus: Towards real world agents, April 2026.
+
+URL 
+https://qwen.ai/blog?id=qwen3.6
+.
+
+Rein et al. (2023)
+
+David Rein, Betty Li Hou, Asa Cooper Stickland, Jackson Petty, Richard Yuanzhe
+Pang, Julien Dirani, Julian Michael, and Samuel R Bowman.
+
+GPQA: A graduate-level Google-proof Q&A benchmark.
+
+arXiv preprint arXiv:2311.12022
+, 2023.
+
+Robertson & Zaragoza (2009)
+
+Stephen Robertson and Hugo Zaragoza.
+
+The probabilistic relevance framework: BM25 and beyond.
+
+Foundations and Trends in Information Retrieval
+, 4(1-2):1–174, 2009.
+
+doi: 
+10.1561/1500000019
+.
+
+URL 
+https://doi.org/10.1561/1500000019
+.
+
+Shi et al. (2026)
+
+Yuzhen Shi, Huanghai Liu, Yiran Hu, Gaojie Song, Xinran Xu, Yubo Ma, Tianyi
+Tang, Li Zhang, Qingjing Chen, Di Feng, Wenbo Lv, Weiheng Wu, Kexin Yang, Sen
+Yang, Wei Wang, Rongyao Shi, Yuanyang Qiu, Yuemeng Qi, Jingwen Zhang, Xiaoyu
+Sui, Yifan Chen, Yi Zhang, An Yang, Bowen Yu, Dayiheng Liu, Junyang Lin,
+Weixing Shen, Bing Zhao, Charles L. A. Clarke, and Hu Wei.
+
+PLawBench: A rubric-based benchmark for evaluating LLMs in
+real-world legal practice.
+
+In Maria Liakata, Viviane P. Moreira, Jiajun Zhang, and David Jurgens
+(eds.), 
+Proceedings of the 64th Annual Meeting of the Association for
+Computational Linguistics (Volume 1: Long Papers)
+, pp.  10067–10116,
+San Diego, California, United States, July 2026. Association for
+Computational Linguistics.
+
+ISBN 979-8-89176-390-6.
+
+doi: 
+10.18653/v1/2026.acl-long.458
+.
+
+URL 
+https://aclanthology.org/2026.acl-long.458/
+.
+
+Srivastava et al. (2023)
+
+Aarohi Srivastava, Abhinav Rastogi, Abhishek Rao, Abu Awal Md Shoeb, Abubakar
+Abid, Adam Fisch, Adam R Brown, Adam Santoro, Aditya Gupta, Adrià
+Garriga-Alonso, et al.
+
+Beyond the imitation game: Quantifying and extrapolating the
+capabilities of language models.
+
+Transactions on Machine Learning Research
+, 2023.
+
+Su et al. (2024)
+
+Weihang Su, Yiran Hu, Anzhe Xie, Qingyao Ai, Quezi Bing, Ning Zheng, Yun Liu,
+Weixing Shen, and Yiqun Liu.
+
+STARD: A Chinese statute retrieval dataset derived from real-life
+queries by non-professionals.
+
+In 
+Findings of the Association for Computational Linguistics:
+EMNLP 2024
+, pp.  10658–10671, 2024.
+
+Tafjord et al. (2021)
+
+Oyvind Tafjord, Bhavana Dalvi, and Peter Clark.
+
+ProofWriter: Generating implications, proofs, and abductive
+statements over natural language.
+
+In 
+Findings of the Association for Computational Linguistics:
+ACL-IJCNLP 2021
+, pp.  3621–3634, 2021.
+
+Tan et al. (2025)
+
+Sijun Tan, Siyuan Zhuang, Kyle Montgomery, William Y. Tang, Alejandro Cuadron,
+Chenguang Wang, Raluca Ada Popa, and Ion Stoica.
+
+JudgeBench: A benchmark for evaluating LLM-based judges, 2025.
+
+URL 
+https://arxiv.org/abs/2410.12784
+.
+
+Trivedi et al. (2022)
+
+Harsh Trivedi, Niranjan Balasubramanian, Tushar Khot, and Ashish Sabharwal.
+
+MuSiQue: Multihop questions via single-hop question composition.
+
+Transactions of the Association for Computational Linguistics
+,
+10:539–554, 2022.
+
+U.S. Federal Aviation Administration (2024)
+
+U.S. Federal Aviation Administration.
+
+Title 14 of the Code of Federal Regulations: Aeronautics and space.
+
+U.S. Government Publishing Office, eCFR, 2024.
+
+URL 
+https://www.ecfr.gov/current/title-14
+.
+
+U.S. Food and Drug Administration (2024)
+
+U.S. Food and Drug Administration.
+
+Title 21 of the Code of Federal Regulations: Food and drugs.
+
+U.S. Government Publishing Office, eCFR, 2024.
+
+URL 
+https://www.ecfr.gov/current/title-21
+.
+
+U.S. House of Representatives, Office of the Law Revision
+Counsel (2024)
+
+U.S. House of Representatives, Office of the Law Revision Counsel.
+
+United States Code.
+
+U.S. Government Publishing Office, 2024.
+
+URL 
+https://uscode.house.gov/
+.
+
+U.S. Nuclear Regulatory Commission (2024)
+
+U.S. Nuclear Regulatory Commission.
+
+Title 10 of the Code of Federal Regulations: Energy.
+
+U.S. Government Publishing Office, eCFR, 2024.
+
+URL 
+https://www.ecfr.gov/current/title-10
+.
+
+Wang et al. (2024)
+
+Bin Wang, Chao Xu, Xiaomeng Zhao, Linke Ouyang, Fan Wu, Zhiyuan Zhao, Rui Xu,
+Kaiwen Liu, Yuan Qu, Fukai Shang, et al.
+
+MinerU: An open-source solution for precise document content
+extraction.
+
+arXiv preprint arXiv:2409.18839
+, 2024.
+
+Wang et al. (2026a)
+
+Shu Wang, Yixiang Fang, Yingli Zhou, Xilin Liu, and Yuchi Ma.
+
+ArchRAG: Attributed community-based hierarchical
+retrieval-augmented generation.
+
+Proceedings of the AAAI Conference on Artificial Intelligence
+,
+40(19):15868–15876, 2026a.
+
+doi: 
+10.1609/aaai.v40i19.38619
+.
+
+Wang et al. (2026b)
+
+Yidong Wang, Yunze Song, Tingyuan Zhu, Xuanwang Zhang, Zhuohao Yu, Hao Chen,
+Chiyu Song, Qiufeng Wang, Zhen Wu, Xinyu Dai, Yue Zhang, Cunxiang Wang, Wei
+Ye, and Shikun Zhang.
+
+TrustJudge: Inconsistencies of LLM-as-a-judge and how to
+alleviate them.
+
+In 
+The Fourteenth International Conference on Learning
+Representations
+, 2026b.
+
+URL 
+https://openreview.net/forum?id=4uPyOCeN6U
+.
+
+Wilson (1927)
+
+Edwin B. Wilson.
+
+Probable inference, the law of succession, and statistical inference.
+
+Journal of the American Statistical Association
+, 22(158):209–212, 1927.
+
+Xie et al. (2024)
+
+Qianqian Xie, Weiguang Han, Zhengyu Chen, Ruoyu Xiang, Xiao Zhang, Yueru He,
+Mengxi Xiao, Dong Li, Yongfu Dai, Duanyu Feng, et al.
+
+FinBen: A holistic financial benchmark for large language models.
+
+Advances in Neural Information Processing Systems
+,
+37:95716–95743, 2024.
+
+Xie et al. (2026)
+
+Tianchi Xie, Minzhi Lin, Mengchen Liu, Yilin Ye, Changjian Chen, and Shixia
+Liu.
+
+InfoChartQA: A benchmark for multimodal question answering on
+infographic charts.
+
+Advances in Neural Information Processing Systems
+, 38, 2026.
+
+URL
+
+https://proceedings.neurips.cc/paper_files/paper/2025/hash/c7bd72f33e4b0ce16d2bec720d1e1597-Abstract-Datasets_and_Benchmarks_Track.html
+.
+
+Xu et al. (2024)
+
+Xiaoyue Xu, Qinyuan Ye, and Xiang Ren.
+
+Stress-testing long-context language models with lifelong ICL and
+task haystack.
+
+Advances in Neural Information Processing Systems
+,
+37:15801–15840, 2024.
+
+Yang et al. (2018)
+
+Zhilin Yang, Peng Qi, Saizheng Zhang, Yoshua Bengio, William Cohen, Ruslan
+Salakhutdinov, and Christopher D Manning.
+
+HotpotQA: A dataset for diverse, explainable multi-hop question
+answering.
+
+In 
+Proceedings of the 2018 conference on empirical methods in
+natural language processing
+, pp.  2369–2380, 2018.
+
+Appendix A 
+Related-work comparison rationale
+
+Table 
+5
+ gives the row-level rationale for Table 
+1
+. The six marks in each row follow the Table 
+1
+ column order: long-document / real-source input, professional or regulated domain, source-defined regulatory 
+xref
+ chain, scenario-to-verdict reasoning, audited intermediate-fact keys, and calibrated LLM audit / judge.
+
+Benchmark
+
+Marks
+
+Rationale
+
+HotpotQA 
+(
+Yang et al., 2018
+)
+
+ 
+
+ ✗ ✗
+
+✗ 
+ ✗
+
+Wikipedia multi-hop QA with sentence-level supporting facts, adjacent to real-source QA and trace supervision. It is not a professional regulatory benchmark, does not construct items from regulatory cross-reference chains, and does not evaluate source-to-verdict compliance reasoning or calibrated LLM audit.
+
+RULER 
+(
+Hsieh et al., 2024
+)
+
+ 
+
+ ✗ ✗
+
+✗ ✗ ✗
+
+A synthetic long-context stress test with controllable sequence length and task complexity. It probes long-context behaviour, but not real regulatory sources, professional-domain rule application, source-defined cross-reference traversal, trace validation, or audit.
+
+UDA 
+(
+Hui et al., 2024
+)
+
+ 
+
+✓ 
+ ✗
+
+ 
+ ✗
+
+A real-world document-analysis and RAG benchmark with expert QA over raw documents, including adjacent professional domains. Its questions can require complex document grounding, but the construction is not based on regulatory 
+xref
+ chains and does not enforce RegBench-style atomic-fact trace validation or calibrated audit.
+
+MMLongBench-Doc 
+(
+Ma et al., 2024
+)
+
+ 
+
+✓ ✗ ✗
+
+ 
+ ✗
+
+A real long-PDF document-understanding benchmark with expert-labelled questions and cross-page evidence. It is adjacent to scenario reasoning and evidence validation, but it is not a professional or regulated-domain benchmark, and it does not target regulatory cross-reference chains or calibrated audit.
+
+LegalBench 
+(
+Guha et al., 2023
+)
+
+ 
+
+ ✓ ✗
+
+ 
+ ✗
+
+A legal-reasoning benchmark authored by legal experts, including rule application and legal judgement tasks. It partially overlaps with source-grounded legal reasoning, but items are not generated from a public regulatory rulebook’s explicit 
+xref
+ graph and are not graded by strict required-fact reconstruction.
+
+FinBen 
+(
+Xie et al., 2024
+)
+
+ 
+
+ ✓ ✗
+
+ 
+ ✗
+
+A broad financial benchmark that includes a regulations-QA subset and other financial tasks. It is professional-domain and partially adjacent to regulatory QA, but it is not a chain-anchored source-to-verdict benchmark and does not use source-defined regulatory 
+xref
+ traversal or atomic-fact conjunction.
+
+PHANTOM 
+(
+Ji et al., 2026
+)
+
+ 
+
+✓ ✓ ✗
+
+ 
+ ✗
+
+A financial long-context QA hallucination-detection benchmark over source documents. It explicitly targets professional-domain source faithfulness, but its construct is faithful-vs-hallucinated QA rather than regulatory rule-chain application with clause-level required facts.
+
+IndustryEQA 
+(
+Li et al., 2025
+)
+
+ 
+
+ ✓ ✗
+
+ 
+ ✗
+
+An embodied QA benchmark for safety-critical industrial scenarios. It is professional-domain and adjacent to scenario-level safety reasoning, but its evidence is visual and embodied rather than regulatory source text; it does not define a regulatory 
+xref
+ chain or source-fact audit protocol.
+
+LEGIT 
+(
+Lee et al., 2026
+)
+
+ 
+
+✗ ✓ ✗
+
+✓ ✓ ✓
+
+Legal judgment prediction with reasoning traces scored against issue-tree rubrics derived from court decisions. It supplies expert intermediate keys and validates its LLM judge against two groups of licensed lawyers (Krippendorff’s 
+ up to 0.74), but the input is case facts without the statutory text, items are not built from a rulebook’s cross-reference graph, and scoring awards partial credit (about half of the points for the final order).
+
+PRBench 
+(
+Akyürek et al., 2026
+)
+
+ 
+
+ ✓ ✗
+
+ 
+ ✓
+
+Open-ended professional deliverables (legal and finance) graded with large expert-written rubrics and weighted partial credit. Its LLM judge is selected by agreement with two experts on 101 tasks (Cohen’s 
+, on par with expert–expert agreement). Reference texts are prepended for only a subset of tasks, rubrics mix required facts with instruction-following, practical-utility, and uncertainty-handling criteria, and no item requires traversing explicit cross-references through a codified rulebook.
+
+PLawBench 
+(
+Shi et al., 2026
+)
+
+ 
+
+ ✓ ✗
+
+✓ ✓ ✓
+
+Rubric-scored simulation of real-world legal-practice workflows. Most items (750 of 850) are case analyses from facts to a legal conclusion, with expert reference answers that list the required case facts, reasoning steps, and statutes, and its LLM judge is selected by correlation with three legal experts. Its inputs are short task materials adapted from real cases rather than a statutory corpus to be traversed, and rubric scoring is weighted rather than a conjunction over source-derived intermediate facts.
+
+SearchFireSafety 
+(
+Chae et al., 2026
+)
+
+ 
+
+ ✓ ✓
+
+ ✗ 
+
+Statute-centric legal QA over Korean fire-safety law (131 statutes, 4,467 articles) with citation edges from official hyperlinks and a parser, so its chains are source-defined. Practitioner consultation questions with official answers are scored by retrieval metrics and a human-validated LLM judge; synthetic items follow exactly one delegation edge (two hops) and are answered as multiple choice. Models see retrieved or gold documents rather than a long source in context, and no intermediate facts or computed verdicts are graded.
+
+JudgeBench 
+(
+Tan et al., 2025
+)
+
+ 
+
+✗ ✗ ✗
+
+✗ 
+ ✓
+
+A benchmark for evaluating LLM-based judges using objectively labelled answer pairs. It directly targets judge reliability and is adjacent to factual correctness checking, but it is not a document, professional-regulatory, cross-reference, or source-to-verdict benchmark.
+
+RegBench
+
+ 
+
+✓ ✓ ✓
+
+✓ ✓ ✓
+
+RegBench explicitly uses public regulatory source text, professional compliance scenarios, source-defined 
+xref
+ chains, scenario-to-verdict reasoning, strict required-fact reconstruction, and a calibrated LLM audit calibrated against SME source-grounded re-review.
+
+Table 5: 
+Rationale for the comparison marks in Table 
+1
+. Each mark tuple follows the column order of Table 
+1
+; ✓ indicates an explicit construction/evaluation target, 
+ indicates partial or adjacent coverage, and ✗ indicates that the property is not explicit.
+
+Appendix B 
+Audit calibration protocol and detailed results
+
+Calibration measures the v5d operating point rather than adding another construction step. We report calibration in two registers: (1) a 
+primary
+ fact-level-blind miss rate on v5d-passed items, and (2) 
+anchored
+ item-level and fact-level agreement on the full audit pool, where SMEs see v5d’s item-level disposition as an advisory hint and v5d’s cited clauses are visible during disputed-item re-review. The two registers carry different evidential weight; we keep them separate.
+
+Table 6: 
+v5d–SME calibration on all four disjoint audit slices (full version of Table 
+2
+). “Routed confirmed” is precision on the v5d-flagged subset; “v5d missed” counts SME-confirmed defects v5d failed to flag; “Item agreement” and “Fact agreement” are v5d–SME match rates on the audited slice. The bolded 99.0% / 99.1% on DNV TRAIN+TEST is the abstract’s headline calibration figure. The Aggregate row sums numerators and denominators across body rows; dashes mark quantities not available for that audit design.
+
+Audit design
+
+Pool
+
+ 
+
+Items
+
+audited
+
+ 
+
+Facts
+
+audited
+
+ 
+
+v5d
+
+routed
+
+ 
+
+Routed
+
+confirmed
+
+ 
+
+v5d
+
+missed
+
+ 
+
+Item
+
+agreement
+
+ 
+
+Fact
+
+agreement
+
+Full audit
+
+(pass + routed)
+
+DNV pilot
+
+49
+
+277
+
+9
+
+77.8%
+
+1
+
+93.9%
+
+98.2%
+
+Full audit
+
+(pass + routed)
+
+DNV TRAIN + TEST
+
+200
+
+1,117
+
+38
+
+100%
+
+1
+
+99.0%
+
+99.1%
+
+Routed + 20-pass
+
+sample
+
+Part 217 audited slice
+
+79
+
+478
+
+59
+
+94.9%
+
+0
+
+96.2%
+
+94.77%
+
+Selective routing
+
+only
+
+DNV selective audit split
+
+46
+
+271
+
+46
+
+100%
+
+–
+
+100%
+
+94.5%
+
+Aggregate
+
+union of audit slices
+
+374
+
+2,143
+
+152
+
+96.7%
+
+2
+
+97.9%
+
+97.4%
+
+DNV protocol.
+
+Calibration uses a held-out 100-question DNV TEST split, fully SME-audited end-to-end. SME-1 (session A) and SME-3 (session B), two of the three DNV ship-design SMEs, independently annotate every item (60 each with a 20-item shared overlap for inter-annotator agreement). The annotation interface shows v5d’s item-level verdict as an advisory hint; v5d’s per-fact reasoning is rendered only on flagged items, so per-fact judgements on v5d-passed items are independent of audit flagging at the fact level. The combined DNV audit pool spans 200 items: this 100-Q TEST split plus a 100-Q SME-3 development subset (TRAIN) on which the rules were originally derived. For the development subset, a pre-rejudge canonical audit was followed by a fresh SME re-review of v5d/canonical disagreements with v5d’s cited source clauses visible. The cycle is evidence-exposed but not deferential: on an SME-1 pilot disputed slice, SMEs overruled v5d-suspect verdicts after checking the source and independently flagged additional defects among facts v5d had labelled correct.
+
+Primary miss-rate estimate.
+
+On the held-out DNV TEST split, v5d’s miss rate on the 446 facts of v5d-passed items is 
+0/446
+ (rule-of-three 
+(
+Hanley & Lippman-Hand, 1983
+)
+ 95% upper bound 
+). On the reviewer-A v5d-passed Basel sample, the miss rate is 
+0/122
+ fact-level defects (Basel-specific rule-of-three 
+). On DNV, per-fact judgements on v5d-passed items are made without v5d’s per-fact reasoning visible (interface contract), so the per-fact-blind property is structural, not promised; the Basel review interface showed v5d’s per-fact verdicts and reasons on every fact, so the Basel figure is not per-fact blind (Table 
+18
+).
+
+Anchored DNV agreement.
+
+On TEST, v5d’s per-fact reads vs SME source-grounded re-review agree on 561/567 = 98.94% facts; inter-annotator 
+ item / 
+ fact on the 20-item shared overlap. Across the combined 200-item DNV audit pool, item-level agreement with final SME annotation is 
+198/200 = 99.0%
+, fact-level agreement is 
+1107/1117 = 99.1%
+, recall 
+38/39 = 97.4%
+, precision 
+38/38 = 100%
+. The disputed-slice re-review is empirically non-deferential: on an SME-1 pilot disputed slice, SMEs overruled three of v5d’s nine suspect verdicts after consulting the cited clauses and independently flagged six additional defects among facts v5d had labelled correct (pre-rejudge snapshot detail in Appendix 
+D
+).
+
+Cross-corpus protocol (12 CFR Part 217).
+
+The locked v5d prompt is applied to the 288-item Basel pool at the same matched pipeline as DNV TEST (xhigh reasoning effort, broad source loading). Four finance-credentialed reviewers (A–D) audit the Basel v5d outputs. The v5d-flagged set is redistributed across reviewers B–D at 23/22/22 slots, with four shared items (one per tier, T0–T3) rated by all three for inter-annotator agreement. A separate 20-item stratified sample (5 per tier, T0/T1/T2/T3) of v5d-passed items is audited by reviewer A, paralleling the DNV TEST v5d-pass-set audit, to extend the v5d-pass audit onto Basel.
+
+Basel cross-corpus port.
+
+We frame Basel as evidence that the audit ports to a second regulatory corpus without retuning, not a co-equal bounded-release-quality claim: the Basel evidence is thinner than the DNV evidence and we do not pool the pass-set miss rates as a single corpus-agnostic bound. v5d flags 59/288 Basel items at a tier-monotonic rate; SME re-review by reviewers B–D confirms 
+56/59 = 94.9%
+ as fact-level defective (49 repair, 7 kill, 3 spurious flags). On the audited slice (59 v5d-flagged + 20 v5d-passed), item / fact agreement with v5d is 
+76/79 = 96.2%
+ / 
+453/478 = 94.77%
+. B/C/D inter-annotator stability on the 4-item shared overlap is Gwet’s AC1 = 
+ (small-
+ stability stat, not transfer evidence: C
+D 4/4, B
+C and B
+D 2/4 each — B more lenient than the C/D consensus).
+
+Secondary slices and aggregate.
+
+The selective-routing slice (DNV selective audit split) reports agreement on the routed subset only — v5d-passed items are not exhaustively SME-reviewed — so its 100% item agreement and 94.5% (256/271) fact agreement are computed over a slice that is enriched for defects by construction and are not directly comparable to the full-audit rows (DNV pilot and DNV TRAIN+TEST). The 15 fact-level mismatches there all go in one direction (v5d marked the fact 
+correct
+/
+uncertain
+, SME marked it 
+defect
+/
+ambiguous
+), reflecting v5d’s design conservatism: even within items v5d flags, individual facts can still be under-flagged. The Aggregate row of Table 
+6
+ sums numerators and denominators across the four disjoint audit slices (366/374 = 97.9% item-level; 2,088/2,143 = 97.4% fact-level). We report this as a supplementary cross-corpus count.
+
+Cross-vendor protocol (pilot-scope).
+
+A vendor-swap of the v5d audit on the 49-question dense pilot replays the locked v5d prompt with Claude Sonnet against the GPT-5.4-xhigh primary. Sonnet runs at 
+medium
+ reasoning effort (deterministic decoding, 
+). The asymmetry — primary at 
+xhigh
+, secondary at 
+medium
+ — is a deliberately weaker secondary-compute regime. The replay tests whether v5d’s flag-set survives a weaker compute regime under a different vendor, not whether the two engines are equivalent on defect-detection sensitivity. The replay agrees on 43/49 dispositions (Cohen’s 
+); all 6 disagreements are GPT-5.4-flag / Sonnet-pass, so Sonnet’s flag-set is a subset of the primary’s — consistent with compute-dependent sensitivity, not vendor idiosyncrasy.
+
+Appendix C 
+Limitations
+
+Benchmark, not solver.
+
+RegBench is positioned as a benchmark, not a method that closes the regulatory-reasoning gap. The released gap (17–49% strict on DNV, 17–57% on Basel, clear tier degradation across all evaluated systems) is the open problem the benchmark exposes; v5d is a calibrated quality gate for benchmark construction, not a deployment-grade reasoning system.
+
+Construct scope.
+
+RegBench operationalises a deliberately narrow construct: traversal of explicit cross-references in verbatim source text. On DNV, the reference matcher also reads each chapter’s change-history table and resolves references into separate DNV class guidelines to the Rules section with the same number, so a minority of the released chain hops do not correspond to an operative cross-reference in the source. In the expert hop audit (Appendix 
+S.7
+), most sampled hops of this kind were still labelled necessary or side part only. A future release will restrict edge extraction to operative text. The civil-law pilot (§
+4.5
+) shows the construction extends to implicit, term-based references, but the released items contain none. It does not test implicit obligations, open-textured interpretation, versioning, or adversarial ambiguity. Construction also under-represents table-heavy deep-chain items: the generation confidence check rejects 169 of 681 DNV candidates, 162 of them at T2–T4, and rejected candidates reference tables more often than retained ones, whereas exception- and condition-heavy candidates are not disproportionately rejected (Table 
+25
+); the audit-and-repair loop removed only 10 items and repaired rather than removed most table defects. The two corpora cover marine engineering and financial regulation; transfer to pharmaceutical, aviation, tax, or non-English regimes is not demonstrated. The construction pipeline and v5d prompt apply unchanged across corpora, so broader coverage is bounded by audit budget rather than methodological rewrite.
+
+Scale and transfer.
+
+The release contains 827 questions / 4,766 atomic-fact propositions, which is modest relative to concept-recall benchmarks. Source-grounded chain construction with SME audit is expert-intensive per item, and we traded scale for verified quality. Per-tier counts (99–100 per tier on DNV, 69–71 on Basel) are adequate for the degradation analyses in §
+4.3
+/§
+3
+; cross-corpus comparison rests on pattern, not absolute level. The Basel evidence in §
+3.5
+ is meaningfully thinner than DNV (smaller audited slice, smaller v5d-pass audit, small inter-annotator overlap) and is treated as evidence that the audit ports to a second corpus, not as a co-equal bounded-release-quality measurement.
+
+Appendix D 
+Construction yield and pre-audit baseline
+
+Table 7: 
+Released RegBench composition. Item and atomic-fact counts per subset, with the subset’s role in the paper. Items dropped during SME re-review are noted in the role column. The release totals 827 items / 4,766 atomic-fact propositions.
+
+Subset
+
+Items
+
+Atomic facts
+
+Role
+
+DNV scale (
+R500_/F500_
+)
+
+499
+
+2,835
+
+scale evaluation, audit calibration (TRAIN/TEST splits); 1 item (F500_0129) killed during SME re-review
+
+DNV dense pilot (
+P50_
+)
+
+47
+
+269
+
+dense judge-calibration subset (12 model–cond. pairings); 2 items killed during SME re-review
+
+12 CFR Part 217
+
+281
+
+1,662
+
+cross-corpus transfer demonstration; 7 items killed during Basel audit
+
+Total
+
+827
+
+4,766
+
+DNV Ship Rules.
+
+Graph extraction from the DNV PDFs yields 182,582 cross-reference chains for the T2–T4 tiers; T0/T1 candidates are sampled from section-local sources. Of 681 generated items, the confidence gate rejects 169 (24.8%), leaving 512; the leak regex rejects 1 further item (
+F500_0151
+) that the gate had passed, leaving 511; we trim 11 items (2.2%) to balance per-tier counts at 100 each, yielding a 500-item pre-audit pool (
+). The leak regex’s overall rejection rate on generated items is 0.15%.
+
+From audit to release.
+
+Table 
+8
+ gives the v5d flags on each audited slice and how SMEs disposed of them. On the full DNV pool v5d flags 84 of the 500 scale items (16.8%) and 9 of the 49 pilot items; on Basel it flags 59 of 288 (20.5%). Twelve Basel candidates were removed before the audit (300 
+ 288). Across the 837-item pre-audit pool (500 DNV scale, 49 pilot, 288 Basel) SMEs removed 10 items as non-repairable (1 DNV scale item, 
+F500_0129
+; 2 pilot items; 7 Basel items), leaving the 827 released (499 + 47 + 281). A typical E1 repair: in 
+R500_0036
+ a required fact read 
+ for load case BSR-1P, whereas DNV Pt3.Ch4.Sec2 Table 11 gives 
+; the 
+ belongs to the adjacent 
+ row. The SME corrected the fact against the table and the item was released.
+
+Table 8: 
+v5d flags and SME dispositions on the audited slices. A DNV flag counts as confirmed if either TEST annotator marked the item defective; requiring both gives 37/38 (the annotators split on 
+R500_0433
+).
+
+Audited slice
+
+Items
+
+v5d-flagged
+
+Confirmed defective
+
+Repaired
+
+Removed
+
+Spurious
+
+DNV TRAIN + TEST
+
+200
+
+38
+
+38/38 (100%)
+
+—
+
+—
+
+0
+
+12 CFR Part 217 (locked prompt)
+
+288
+
+59 (20.5%)
+
+56/59 (94.9%)
+
+49
+
+7
+
+3
+
+Pre-audit calibration baseline.
+
+To anchor the v5d calibration row in Table 
+2
+, an SME (SME-3) conducts a blinded source-backed audit on a 100-question stratified development subset of the pre-audit pool. On this subset the pre-audit measurements are 526/564 = 93.3% fact-level GT accuracy [Wilson 95% CI 90.9–95.1% 
+(
+Wilson, 1927
+)
+]; 88/100 strict-correct; 12 items with at least one fact-level fail flag. These are the inputs the audit operates on.
+
+Pre-rejudge snapshot of the combined DNV audit pool.
+
+A pre-rejudge snapshot of v5d-vs-canonical-SME on the combined 200-item DNV audit pool gives item-level agreement 
+, recall 
+, precision 
+. Source-grounded re-review of the nine snapshot disagreements confirmed seven v5d-flag/SME-pass items as fact-level defective — defects the initial audit had missed and v5d had caught — which raises the post-rejudge agreement reported in §
+3.5
+ to 
+. The two residual disagreements are R500_0129 (v5d-pass / SME

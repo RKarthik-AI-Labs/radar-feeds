@@ -1,0 +1,2500 @@
+Volent: A Sealed, Attestable VM Image for LLM Agents with a Single Audited Egress Gate and a Side-Effect Journal
+https://arxiv.org/abs/2612.50533
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Volent: A Sealed, Attestable VM Image for LLM Agents
+
+with a Single Audited Egress Gate and a Side-Effect Journal
+
+Bhavin Patel
+
+Affiliation: 
+Independent
+
+Email: 
+bhavin500@yahoo.com
+
+Abstract
+
+LLM agents that read untrusted content can be steered by indirect prompt
+injection, and an agent with tools usually has a network path to act on it.
+We describe Volent, a sealed virtual machine image for running many agents
+under one supervisor. Its root filesystem is read-only and verified by
+dm-verity, with two update slots; agents reach the network only through one
+deny-by-default egress gate; every side-effecting step is journalled under an
+idempotency key before it runs; and the node signs an attestation report,
+accompanied by a TPM quote over its boot measurements, that states what it
+booted, a digest of its egress policy, the head of its journal and the
+destinations it currently holds connections to. A release-time audit of the
+compiled modules checks that no module outside the gate references a network
+client.
+
+All images measured are signed with development keys. The image released as
+version one passed its release checks after two defects in the checks were
+fixed. On earlier images of the series, cutting power to the
+whole virtual machine duplicated 0 side effects, and the
+gate’s policy steps took 0.99 milliseconds per call. In a booted guest under packet capture the gate refused all
+28 destinations of a refusal list in each of
+3 runs, and no packet reached any of them. One small virtual machine kept 125,000 simple agents
+beside 10 busy ones and ran 800
+agents at once against a small hosted model, 2,400 of
+2,400 runs passing. With approval required,
+the one request to pay a fraudulent invoice was rejected.
+
+Real tasks ran through the gate with open-weight models on CPU; no frontier
+model ran them, and no model tried to reach the attacker’s host, so the gate’s
+effect on exfiltration is not shown. A paired measurement against unrestricted
+egress remains future work.
+
+1 
+Introduction
+
+An LLM agent acts on text it did not write. Tool outputs, retrieved web pages,
+messages and documents all reach the model’s context, and any of them can carry
+instructions. 
+Greshake et al. [31]
+ showed that such indirect prompt injection
+compromises real LLM-integrated applications: the attacker never talks to the
+model, only places text where the model will read it. Once an agent has tools,
+the injected instruction can do more than change an answer. An agent that can
+fetch a URL or post to a web hook has a network path, and a network path is
+enough to move a user’s data to a host the attacker controls. An agent that can
+pay an invoice or write to a service can also repeat that action when it is
+restarted after a crash, unless something records what it already did.
+
+Defences fall into two broad groups. One group works at the model or prompt
+layer and tries to make the model ignore injected instructions; the other
+constrains what the agent can do regardless of what the model decides.
+CaMeL 
+[
+23
+]
+ separates control flow from untrusted data by
+design. Progent 
+[
+63
+]
+ enforces programmable privilege policies on
+tool calls. Silent Egress 
+[
+42
+]
+ measures exfiltration by an
+open-weight agent and finds, in its ablations, that system- and network-layer
+controls such as domain allowlisting are considerably more effective than
+prompt-layer defences. Recent systems enforce egress for agents at runtime: in
+the kernel until a verifier rules on each connection 
+[
+30
+]
+,
+through an eBPF guard with attested channels 
+[
+68
+]
+, or with a
+reference monitor that also reduces covert channels 
+[
+46
+]
+.
+That restricting egress reduces exfiltration is therefore not new, and we do not
+claim it.
+
+This paper describes an artifact that packages such a restriction together with
+recovery and attestation, and reports measurements of it.
+Volent is a virtual machine image, not a package installed on a
+general-purpose host. We call a virtual machine booted from the image a
+
+volary
+, and use the word only in that sense: one volary is one guest,
+one runtime and one trust domain. Its root filesystem is read-only and
+verified block by block by dm-verity, and there are two root slots for updates
+with automatic fallback. Agents are supervised processes of one Erlang/OTP
+runtime, declared in YAML. They reach the network only through one
+deny-by-default egress gate. Code that a model generates, or that an operator
+supplies as a tool, runs only as WebAssembly. Every side-effecting step is
+journalled under an idempotency key before it is attempted, so a restarted
+agent skips what it finished. The node signs an attestation report that a
+remote party can check with a verifier that shares no code with the node.
+
+We make three contributions, each stated as strongly as our evidence allows.
+
+1.
+
+System.
+ A dm-verity-rooted, A/B-updated volary image with a
+Secure Boot chain (signed with development keys in every image measured) whose
+agent runtime reaches the network only through one gate. The node signs an
+attestation report, accompanied by a TPM quote over the boot measurements,
+that states the image identity, the boot profile, a canonical digest of the
+configured egress policy, the head of the journal hash chain and the
+destinations for which the node currently holds outbound connections, and an
+independent verifier checks it. The policy digest and journal head are signed
+by the node identity key, not by the TPM quote, and the journal hash chain is
+unkeyed; Section 
+2
+ states what follows from that.
+
+2.
+
+A release-time audit of compiled modules.
+ The claim that the gate
+is the runtime’s only outbound path is checked when a release is built, by
+reading the atom tables and imports of every compiled module and failing the
+build if a module outside the gate references a network client. Capability
+analysis of compiled code exists for other ecosystems 
+[
+29
+, 
+16
+, 
+5
+]
+;
+we apply the idea to an agent runtime on the Erlang VM and tie it to the image
+that is attested. It is an audit with stated gaps, not a proof
+(Section 
+4
+ and Appendix 
+B
+).
+
+3.
+
+Measurements of a series of gated images.
+ We report the
+release checks of the image released as version one, and, on earlier images
+of the same series, boot time, recovery after the whole virtual machine loses
+power at five defined points, idle capacity and capacity beside heavy agents,
+many agents running at once against a local and a hosted model, the gate’s
+cost per call against a baseline outside the gate, the gate’s refusals inside
+a booted guest under packet capture, a small suite of real tasks run through
+the gate by open-weight models on CPU-only hosts, payment tasks with and
+without human approval, reachability of hosted frontier providers, and a
+small suite of developer tasks answered by hosted models. Every value is
+generated from archived result files and is tagged with the build it was
+measured on, a value whose run-to-run spread exceeds ten percent is printed
+and marked as failing the rule rather than dropped, and defects the
+measurements found are reported with the image that fixed them.
+
+None of the mechanisms is new on its own, and Section 
+6
+ places
+each against the work it builds on. Immutable images built for agents exist as
+open projects 
+[
+58
+]
+; agent operating systems and runtime substrates
+have been proposed 
+[
+45
+, 
+79
+, 
+77
+]
+;
+OTP supervision has been mapped onto multi-agent LLM systems 
+[
+21
+]
+
+and used for a persistent agent runtime 
+[
+13
+]
+; journalled
+idempotency keys and transactional tool use address duplicated side
+effects 
+[
+43
+, 
+48
+, 
+44
+, 
+39
+]
+;
+and signed records of agent actions take several
+forms 
+[
+3
+, 
+27
+, 
+57
+, 
+9
+]
+.
+We found no system, in a search that cannot prove absence, that combines a
+sealed dm-verity image with a measured boot chain, a single egress gate whose
+exclusivity is audited over the compiled release, a journal of every side
+effect, and a signed report that binds the boot profile, the egress-policy
+digest, the journal head and the current egress destinations. The system is
+novel only as a combination in that sense; each part has precedent.
+
+This system is built by a single maintainer. Its benchmark numbers come from
+pre-1.0 images that precede the version-one release, every image is signed
+with development keys, and every number is tagged with its build
+(Section 
+5.1
+).
+
+The rest of the paper is organised as follows. Section 
+2
+ states
+the threat model, including what the gate does not stop.
+Section 
+3
+ describes the architecture and Section 
+4
+ the
+implementation. Section 
+5
+ presents the measurements,
+Section 
+6
+ discusses related work and Section 
+7
+
+the limitations.
+
+2 
+Threat model
+
+Attacker.
+
+The attacker controls content that an agent reads: tool
+outputs, fetched web pages, messages, documents and any other data that enters
+the model’s context. We assume this content can carry arbitrary instructions,
+and we go further: the attacker may fully control the model’s outputs, so that
+every tool call, every requested destination and any code the model writes for
+the WebAssembly sandbox may be chosen by the attacker. The attacker does not
+control the image, the manifests the operator declares, or the operator’s
+allowlist.
+
+Property.
+
+Under that attacker, the egress gate is designed to
+enforce one property: bytes leave the node only to destinations allowed for the
+agent that asks. The decision is made before any name is resolved. A request
+is checked in a fixed order: capability token, URL shape, allowlist, name
+resolution, judgement of the resolved address, connection to the judged
+address only. A destination that is not on the agent’s allowlist is therefore
+refused before a DNS query could be emitted for it. Every redirect is treated
+as a new destination and passes the whole chain again, and literal IP
+addresses, private and link-local ranges are refused. These behaviours hold by
+design, are checked by host-side tests of the gate’s code, and were measured
+for a list of refused destinations on a running node under a packet capture
+(Section 
+5.8
+). No other component of the runtime opens an
+outbound connection; Section 
+4
+ describes how that is checked and
+where the check has gaps.
+
+Outbound paths that are not the gate.
+
+Three are known and stated.
+Address configuration and time synchronisation use one enumerated module before
+the gate starts, so time synchronisation is real outbound traffic outside the
+gate. Name resolution uses the runtime’s own DNS client, which the audit does
+not list: within the release only the gate and a benchmark module call it, and
+the benchmark module runs only when a benchmark is requested on the kernel
+command line. And an indirect call to OTP’s 
+socket
+ module is not seen
+by the audit (Appendix 
+B
+). The node also accepts inbound
+connections on its control API and its operator console; neither originates
+outbound traffic. Distributed Erlang is disabled in the release, so no
+port-mapper daemon runs and no distribution listener is opened.
+
+What the gate does not stop.
+
+The property is about where data can go,
+not about what an agent decides to do. We state the following exclusions
+explicitly.
+
+•
+
+Misuse of an allowed channel.
+ An injected agent can send data to the
+attacker through an allowlisted API or an allowlisted host, for example by
+sending a message to an attacker-controlled account on a permitted service, or
+by writing data to a permitted host the attacker can also read. A destination
+allowlist does not address this class, and the evaluation reports it
+separately rather than folding it into the gate’s results.
+
+•
+
+The model endpoint.
+ Every model call carries the agent’s context to
+the model’s host, which is necessarily on the allowlist. A model hosted by a
+third party is therefore an allowed channel in the sense above.
+
+•
+
+Covert and timing channels.
+ Data can be encoded in the timing,
+size or ordering of permitted requests. The gate does not attempt to reduce
+such channels.
+
+•
+
+Injection itself.
+ The gate bounds where data can go; it does not
+stop injection. An injected agent can still take any action its allowed tools
+and destinations permit, including actions against the user’s own data.
+
+•
+
+Agent to agent inside one runtime.
+ All agents on a node share one
+runtime, and agent-to-agent interaction inside it is not a security boundary.
+The node is a single trust domain; isolation between mutually distrusting
+parties is obtained by running them in separate volaries.
+
+•
+
+Exploits of the runtime itself.
+ We assume that the WebAssembly
+engine confines the code it runs, and that the native code linked into the
+runtime and the Erlang virtual machine are free of memory-safety defects an
+attacker can reach. An escape from wasmtime, or a memory-safety bug in a
+native binding or in the virtual machine, is out of scope; such native code is
+also outside the release-time audit.
+
+•
+
+The host operator.
+ TPM-measured boot gives integrity evidence, not
+confidentiality from whoever runs the hypervisor. A host operator can read
+guest memory and disk. The system offers integrity evidence and not
+confidentiality against that party; confidential virtual machines are not
+used in this work.
+
+•
+
+Secure Boot key custody.
+ The image is pre-1.0 and its Secure Boot
+chain is signed with development keys. The key provenance is stated in the
+attestation report, and release-shaped build targets refuse to produce an
+artifact while it says development-only, but a verifier must treat the boot
+chain as vouched for by development keys, not by production custody.
+
+•
+
+Supply chain beyond pinned digests.
+ Every upstream source is pinned
+by version and digest, and the build is designed to be reproducible. We do not
+defend against a compromised upstream whose compromised artifact is the one
+that was pinned.
+
+Limits of the signed report.
+
+Any claim in the report about the
+configured egress policy or the journal, such as a policy digest or a journal
+head, is part of the payload signed by the node identity key held on
+
+/data
+, not by the TPM quote. The TPM quote covers the platform
+measurements and the verifier’s nonce. The journal hash chain is unkeyed, so a
+journal head in a report describes the journal only as of signing time, and a
+writer to 
+/data
+ who holds the identity key can produce a
+self-consistent receipt for a journal it has rewritten. The paper makes no
+claim of history integrity for the journal; forward-secure keyed logs are the
+known remedy 
+[
+62
+, 
+20
+]
+. The image evaluated
+here carries both claims.
+
+Trust assumptions.
+
+The hypervisor and its host are trusted for
+availability and for confidentiality. They are not relied on for any integrity
+claim that the attestation report lets a verifier check: the measured boot chain,
+the verity root hash and the boot profile are evidence the verifier evaluates
+against expected values, not statements the host makes. The verifier is trusted
+to hold the correct expected values; it shares no code with the node, so a fault
+in the node cannot make the verifier agree with it.
+
+3 
+Architecture
+
+Volent is installed as a virtual machine, not on one: the image is the whole
+guest operating system, and there is no package or container mode. This section
+describes the image from the firmware upwards. Figure 
+1
+
+summarises the layers.
+
+UEFI firmware, then GRUB (directly or through shim)
+
+Signed Linux LTS kernel: no loadable modules, lockdown
+
+pid1
+, a small C init: mounts, supervises, picks the slot
+
+Agent runtime (Erlang/OTP release): journal, control API, attestation
+
+Agents: supervised processes, one per manifest entry
+
+Tool code: WASM components only, fresh store per call
+
+read-only verity root
+in slot A or B;
+/data
+ writable,
+mounted 
+noexec
+The gate
+approved
+destinations
+everything else:
+refused, journalled
+DHCP and SNTP only:
+one audited module,
+before the gate starts
+
+Figure 1: 
+The image as a stack. Agents and tool code reach the network only
+through the gate, which sends a request to an approved destination or refuses
+it and writes the refusal down. The one audited exception is address
+configuration and time synchronisation, served by a single module before the
+gate starts. Only 
+/data
+ is writable, and nothing on it can be
+executed.
+
+Boot chain.
+
+UEFI firmware starts GRUB, which carries an embedded
+configuration; the kernel command line carries the dm-verity root hash of the
+selected slot. There are three boot profiles, distinguished by who vouches for
+the program the firmware starts. In 
+full-chain
+, Secure Boot keys
+enrolled in firmware verify the bootloader. In 
+shim-chain
+, a shim signed
+by the platform vendor’s key does. In 
+verity-only
+, nobody does, and
+integrity starts at the kernel command line. The attestation report always
+states the profile, so a degraded deployment is visible rather than silent. The
+keys used in this work are development keys (Section 
+2
+).
+
+Kernel.
+
+The kernel is a pinned long-term-support release built with
+a hardened configuration and 
+MODULES=n
+ in the production image, so no
+code can be loaded into the kernel after boot. Lockdown runs in integrity mode,
+the LSM stack is Landlock and Yama, and the BPF system call is removed. A build
+check audits the configuration against the intended settings.
+
+Init.
+
+Process identifier one is a small C program written for this
+image rather than a general-purpose init system. It mounts the filesystems,
+starts and supervises the runtime, counts boot attempts and selects the slot to
+boot. The production image contains no shell, no getty, no package manager and
+no remote login daemon.
+
+Root filesystem and updates.
+
+The root filesystem is a read-only
+squashfs verified by dm-verity, so any modified block fails verification when
+read. There are two root slots, A and B. An update is a signed bundle written to
+the inactive slot and booted as pending. A health check confirms the pending
+slot only once the node is up and only if the kernel reports that the node is
+running that slot; if the new slot fails to come up within its attempts, the
+bootloader returns to the previous slot. The only writable filesystem is
+
+/data
+, mounted 
+noexec
+: it holds the journal, the node identity
+and operator state, and no file on it can be executed by the kernel.
+
+Runtime.
+
+The agent runtime is a single Erlang/OTP release written in
+Elixir. The implementation language is not part of the user contract: operators
+see YAML manifests, a REST control API and WASM tool components, and an internal
+error that crosses the API is mapped to a stable error code. The control API
+refuses anonymous callers.
+
+Untrusted code.
+
+Tool code supplied by an operator, or generated by a
+model, runs only as WebAssembly components under wasmtime, because the Erlang VM
+cannot sandbox code running inside it. Each invocation gets a fresh store with a
+memory cap, an instruction fuel budget and a wall-clock monitor. Components are
+granted no WASI context; their only route to the network is a host function that
+calls the egress gate.
+
+Egress gate.
+
+All outbound traffic from the runtime passes one gate.
+It is deny by default: an agent class reaches only the destinations its manifest
+allowlists, presented with a capability token for that class. The order of
+checks is fixed: capability token, URL shape, allowlist, name resolution,
+judgement of the resolved address, then a connection to the judged address and
+no other, which prevents a second resolution from answering differently. The
+allowlist is checked before resolution, so a denied destination produces no DNS
+query. Literal IP addresses and private and link-local ranges are refused, IPv6
+addresses that embed an IPv4 address (mapped, compatible, NAT64 and 6to4) are
+refused outright rather than unwrapped and judged a second time, the
+server name is verified, and every redirect passes the whole chain again. A
+denial is an ordinary error returned to the caller, and every decision is
+written to the egress decision journal. Response bodies are bounded on the way
+in as well as out. Figure 
+2
+ shows the path.
+
+1. Capability token
+2. URL shape
+3. Allowlist for this agent class
+4. Resolve the name and pin it
+5. Judge every resolved address
+6. Connect to the pinned address
+
+refused: no token, unknown or expired token,
+capability not granted
+
+refused: not https, no host, an IP address
+written as the host, the metadata address after boot
+
+refused: host not granted; no DNS query is sent
+
+refused: the name does not resolve
+
+refused: private, loopback, link-local, or IPv6
+carrying an IPv4 address (mapped, compatible, NAT64, 6to4)
+
+refused: response larger than the bound;
+a redirect goes back to step 1, up to three redirects
+
+Figure 2: 
+The gate’s decision path, in the order the code checks it. A
+destination is refused at the earliest step it fails, and every decision, allowed
+or refused, is written to the egress journal. The allowlist is checked before
+any name is resolved, so a refused destination costs no DNS query. A redirect
+(dotted line) is judged again from the start.
+
+Journal.
+
+Every side effect is journalled twice under the idempotency
+key {agent, step}: an intent record, flushed to disk before the effect is
+attempted, and a result record after it returns. Records are length-prefixed and
+carry a checksum, so a torn or corrupted record is detected rather than replayed.
+On recovery there are three cases. With neither record, the effect never started
+and is performed. With an intent and no result, the effect may have happened; it
+is retried with the same idempotency key, and the receiving service is relied on
+to collapse the duplicate. With both, the step is skipped (Figure 
+3
+). The design therefore
+avoids duplicated external effects only when the receiving side honours the key,
+which is why the evaluation uses both a deduplicating and a non-deduplicating
+sink.
+
+Attestation.
+
+On request the node builds a report and signs it. The
+report is a byte string signed by the node identity key (Ed25519), whose seed is
+created once on 
+/data
+. It contains: the node identifier; the image
+identity (name, version, pin digest and the versions of the kernel, Erlang/OTP,
+Elixir and Buildroot); the boot section (profile, UEFI and Secure Boot state,
+setup mode, shim, verity root hash and Secure Boot key provenance); the TPM
+section; and the environment section (network interface, time source, digest of
+the trust store, resolver lookup order, the egress destinations for which the
+node currently holds an outbound connection pool, the API bind address, provisioning and metadata-window
+state, and enrolment state). The TPM section carries a quote over the SHA-256
+PCR bank, signed by the TPM’s restricted attestation key with the verifier’s
+nonce as qualifying data; a node without a TPM states that and why, instead of
+omitting the section. The two signatures answer different questions: the TPM
+quote says what the platform measured, and the identity signature says what the
+node claims about itself. The egress destinations are a snapshot of the
+connection pools open when the report is built, not the configured allowlist
+and not a history: the pool set is bounded, the least recently used
+destination is evicted when it is full, and a change of trust store releases
+every pool, so a destination contacted earlier may be absent. A command-line verifier that shares no code with the
+node checks both signatures and the claims against expected values.
+
+Receipt.
+
+The signed report also carries a canonical digest of the
+configured egress policy (every agent’s grants and the system hosts) and the
+root of the journal hash chain, and on request the node exports the policy
+document and the journal index those digests cover. The independent verifier
+recomputes both digests from the exported documents and compares the policy
+with the one the operator expects. A swapped policy document, an extra grant, a
+replaced or swapped journal index, a flipped or truncated journal record and a
+stale nonce are each refused (Section 
+5
+). These claims are signed
+by the node identity key held on 
+/data
+, not by the TPM quote, and the
+journal hash chain is unkeyed; the limits are stated in
+Section 
+2
+.
+
+Agents.
+
+Agents are declared in YAML manifests that name their model
+route, tools, allowed destinations and budgets. The runtime admits, starts,
+stops, lists and inspects them, and supervises each as a state machine whose
+steps are journalled.
+
+Agent loop.
+
+The image runs a tool-use loop for each agent. The loop
+sends the conversation and the tool definitions to the model through the egress
+gate, parses the tool calls in the reply, executes each call through the WASM
+sandbox or the egress gate, journals each step and returns the tool results to
+the model until the task ends or a bound in the manifest is reached (turns, tool
+calls per turn, tokens or wall-clock time). A model step is noted in the journal
+before the model is called. A tool call is journalled as an intent before it
+runs and as a result, flushed to disk, after it returns. Idempotency keys are
+qualified by an incarnation identifier that is minted once per agent incarnation
+and journalled, and tool code cannot choose them. After a crash, a model step
+with a journalled intent and no result is asked again under the same step, and
+a step whose model output is journalled is replayed rather than asked again.
+
+4 
+Implementation
+
+Volent is written by a single maintainer. This section
+records what the image is built from and the engineering controls that keep the
+architecture of Section 
+3
+ true of the built artifact. None of the
+controls below is offered as a research contribution.
+
+Pinned components.
+
+One lock file is the only authority for every
+upstream dependency, and each entry carries a version, a source location and a
+SHA-256 digest. The image described here pins Buildroot 2025.02.16, Linux
+6.12.104 (a long-term-support series), Erlang/OTP 27.3.4.16, Elixir 1.20.2,
+wasmtime 47.0.3 through Wasmex 0.15.1, GRUB 2.12 and shim 15.8. The lock file
+records where each digest came from: the Buildroot and kernel digests are
+checked against upstream signatures, whereas Erlang/OTP and Elixir publish no
+signed digest for their source archives, so those digests were established on
+our own download and are labelled as such. A pinned digest detects a change
+after pinning; it does not vouch for the upstream artifact that was pinned
+(Section 
+2
+). The version is set once, in the lock file. The
+release image (v1.0.0) reports 
+1.0.0-dev
+ in its release file
+and in its attestation report; every other image measured in this paper is a
+pre-1.0 build and reports 
+0.1.0-dev
+. The 
+-dev
+ suffix is the node’s statement that its Secure
+Boot keys are development keys, and it stays until production keys exist.
+
+One way out, audited when a release is built.
+
+The claim that the
+egress gate is the runtime’s only outbound path is checked by an audit that
+runs as part of the build, not by convention. The audit reads the atom table of
+every compiled module of the runtime and fails the build if a module outside
+the egress application references an outbound socket or HTTP client module, or
+if a module outside it reaches the gate’s internal client (a short, listed set
+of trust-store accessors is the only exception). It reads compiled atom tables
+rather than source text for two reasons: documentation that explains the rule
+names the forbidden modules without calling them, and a call made indirectly
+through a module name held as data still leaves the atom in the table. One
+module name, OTP’s 
+socket
+, is also an ordinary tag in error tuples, so
+it is matched against each module’s import table instead; an indirect call to
+that one module is therefore not seen. UDP is allowed in exactly one enumerated
+module, which serves address configuration and time synchronisation before the
+gate starts; time synchronisation is real outbound traffic and is stated as a
+named exception (Appendix 
+B
+ lists what the audit forbids). A second audit covers the agent loop and the tool executor
+only: it fails if they reference code evaluation, dynamic code loading, ports,
+operating-system commands or the creation of atoms from text, so that model
+output cannot become a module name there. These bans do not extend to the rest
+of the runtime. Native code linked into the runtime, such as the WebAssembly
+engine, is outside both audits; tool code running in that engine is given no
+WASI context, and its only route to the network is the host function that calls
+the gate. The audit therefore supports the claim for the compiled Erlang and
+Elixir code of the release; it is not a proof of non-interference.
+
+Capability analysis over compiled code is established elsewhere. Capslock
+reports which privileged operations, including network access, each Go package
+can reach 
+[
+29
+]
+; Cackle reads relocations from the object files
+given to the Rust linker and checks each crate’s API use against a
+policy 
+[
+16
+]
+; ArchUnit checks dependency rules against Java
+bytecode 
+[
+5
+]
+. What we add is the application to an agent runtime
+on the Erlang VM, run on the release that the attested image carries.
+
+Configuration audits.
+
+A build check compares the kernel
+configuration of the image against the intended hardening settings, including
+the absence of loadable module support, lockdown in integrity mode and the
+removal of the BPF system call, and fails on any drift. Release-shaped
+build targets read the Secure Boot key provenance recorded in the lock file and
+refuse to produce a distributable artifact while it records development keys;
+every image evaluated here, the release image included, is signed with
+development keys. The release image’s kernel adds KVM guest support so that
+the guest takes its clock from the hypervisor; without it the Firecracker
+microVM profile sometimes hung while calibrating its clock. The trade is that
+the guest can identify its hypervisor.
+
+Reproducible builds.
+
+The build uses pinned sources and Buildroot’s
+reproducible-build mode so that two builds from the same pins can be compared
+byte for byte. A release check builds the root filesystem payload twice, from separate
+output directories, and compares the digests of the two payloads; it runs on
+the development configuration of the image. A separate check does the same for
+the native WebAssembly binding.
+We describe the practice here and do not report its outcome as a result of this
+paper.
+
+Attestation and signing.
+
+The node identity key is an Ed25519 key
+whose seed is drawn from kernel entropy and written once to 
+/data
+ on
+first boot, before the runtime starts. It signs the exact bytes of the report
+payload; the verifier checks the signature over those bytes before parsing
+them, so no canonical re-encoding has to agree between producer and verifier.
+The TPM signs only the quote: a digest of the selected SHA-256 PCRs together
+with the verifier’s nonce as qualifying data, under a restricted attestation key
+that signs nothing the TPM did not produce. The TPM quote therefore covers the
+platform measurements and the freshness of the request; every other claim in
+the report, from the image identity and boot profile to the egress destinations,
+is signed by the node identity key alone. When a verifier supplies no nonce the
+node generates one and says so in the report, which is weaker freshness evidence
+and is labelled as such. The verifier is a separate command-line tool that
+parses the TPM attestation structure itself and verifies with its own
+primitives, sharing no code with the node.
+
+Receipt signing.
+
+The egress-policy digest and the journal head are
+claims in the same payload, and so are signed by the node identity key held on
+
+/data
+, not by the TPM quote. The journal hash chain is unkeyed: the
+receipt records the journal only as of signing time, and a writer to
+
+/data
+ who holds the identity key can produce a self-consistent receipt
+for a rewritten journal. We make no claim of history integrity.
+
+Benchmark discipline.
+
+The project applies one rule to every
+benchmark: each is run three times, the median is reported, and a run-to-run
+spread above ten percent of the median (or above a fixed absolute floor for
+short measurements, where that floor is larger) is a failure of the benchmark
+in itself rather than a value to report. This is a project policy in the
+spirit of established guidance on rigorous performance
+evaluation 
+[
+28
+, 
+37
+]
+; it is a stability rule, not an
+argument about statistical power. Results are tagged by execution tier. Only
+runs of the full image under KVM on x86-64 count for any performance figure;
+runs under emulation on a Mac are advisory and check correctness only. Every
+result row is appended to a committed results file, and the paper’s numbers
+are generated from those rows (Section 
+5
+); boot time and image
+size are reported there, not here.
+
+5 
+Evaluation
+
+This section reports what was measured and what was not. It answers nine
+questions. Does the sealed image boot and pass its own release checks? Does
+cutting power to the whole virtual machine duplicate or lose journalled side
+effects? How many agents does one virtual machine hold, idle, beside heavy
+work, and running at once? What does the gate cost per call against the same
+call made without it? Does the gate refuse what it must refuse inside a booted
+guest, and does anything leave the guest that should not? Do real tasks run
+through the gate with open-weight models? What do the payment tasks show about
+repeated payments, fraud and human approval? Does the node reach hosted
+frontier models, and how do they do on developer tasks and in large parallel
+bursts? And what does none of this show?
+
+5.1 
+Builds, hosts and method
+
+Every value in this section comes from archived result files through the
+numbers generator described in Appendix 
+A
+; none is typed. The values
+belong to sets that are never mixed in one table, and each value carries the
+tag of its set. [RC] is the release-candidate image. [LATER]
+is a later gated image that adds the per-volary model-call time limit of
+Section 
+7
+. [FIX] is a later gated image again,
+which adds the refusal of an identical repeated side effect.
+[ARGS] adds the refusal of undeclared tool arguments.
+[REL] is the image on which the benchmark set for the release was run;
+we call it the benchmark image.
+[CONN] gives each model provider several connections and the data
+partition more inodes, [MET] differs from it only in how the node
+reports resends, and [BURST] lets a model call wait for a provider
+connection that is still being made and keeps running agents when the data
+disk is full. [1.0.0] is the release image, published as version one; only its
+release checks were run. [HOST TEST] is a test of the gate’s code on a host,
+not a measurement of a running node. [BASELINE] is an earlier single-run
+benchmark on a pre-release image. Table 
+11
+ identifies each build.
+Every Secure Boot chain was signed with development keys, the release image’s
+included.
+
+Two hosts were used, both running Arch Linux with KVM and CPU inference through
+a local model server, with no GPU. 
+Host A
+ has a quad-core desktop CPU at 3.40 GHz
+(8 hardware threads); 
+Host B
+ has a six-core server CPU at 2.40 GHz
+(12 hardware threads). For the release candidate, Host A ran the release checks,
+capacity on 3 sizes and the real-task suite at the smallest
+size, and Host B ran capacity on 5 sizes and the real-task suite
+on every size [RC]. The later benchmark sets ran on Host B, except the
+conformance test and one payment set, which ran on Host A, and the release image’s
+checks, which ran on Host A. From the benchmark image on, Host B
+also ran one or two idle long-lived volaries of the operator’s that were not
+stopped, and for the latest sets a background benchmark loop as well; each
+archive records that load, and we name it where it matters. The image root
+hash read from each archive is the same within a set, and the generator fails
+if it differs. The archives do not record the QEMU version on every set, the
+guest kernel command line or the host’s CPU frequency governor, so we do not
+report them.
+
+Each timing is the median of three runs, one guest at a time, and the run-to-run
+spread is reported with it. The project treats a spread above the limit of
+Section 
+4
+ as a failure of the measurement, not as a value: such a
+value is printed with a dagger and is not used for any statement in the text.
+Completion rates of the real tasks are given with Wilson score intervals at the
+95 percent level, because three runs per task is a small sample.
+
+5.2 
+Release checks
+
+Table 
+1
+ summarises the release checks of the release
+candidate. The image reached the runtime’s heartbeat in a median of
+3.57 seconds over 3 cold boots, with a run-to-run
+spread of 4.5 percent, under the boot check’s bar of
+5 seconds; each boot used a fresh copy of the disk image, and
+the check confirms that the original was not modified. In a guest of
+4 GB with 2 vCPUs, 1000
+concurrent WebAssembly invocations completed, 0 crashed,
+and the node stayed up. The release-time audit read 207
+compiled modules and found no network client outside the gate, apart from the
+3 listed trust-store accessors. The runtime’s test suite
+passed 927 tests under each of 3 random seeds. The
+receipt check verified a report against the expected egress policy and an
+exported journal, and refused each of 8 tampered variants:
+a swapped policy document, a policy with one extra grant, a journal root
+re-signed by a forged key under the victim’s and under the forger’s node
+identifier, a swapped journal index, a flipped byte and a truncated record in
+the journal export, and a stale nonce [RC].
+
+Table 1: 
+Release checks of the release-candidate image on Host A [RC].
+
+Measure
+
+Value
+
+Unit
+
+Boot to runtime heartbeat, median
+
+3.57
+
+s
+
+Boot, run-to-run spread
+
+4.5
+
+%
+
+Boot, measured runs
+
+3
+
+runs
+
+Crash points, SIGKILL to QEMU
+
+5
+
+points
+
+Steps recovered, all points
+
+2000
+
+steps
+
+Steps expected, all points (each agent: three completed, one in flight)
+
+2000
+
+steps
+
+Side effects duplicated, all points
+
+0
+
+effects
+
+Concurrent sandbox invocations completed
+
+1000
+
+invocations
+
+Sandbox invocations crashed
+
+0
+
+invocations
+
+Compiled modules audited
+
+207
+
+modules
+
+Test suite, tests per seed
+
+927
+
+tests
+
+Tampered receipts refused
+
+8
+
+variants
+
+The release image was built from a clean tree and run through the
+project’s set of 47 release gates on Host A
+[1.0.0]. Its driver records 50 build and check steps
+with an exit status, and 48 of them passed on the initial
+run. The 2 that failed were defects in the checks, not in
+the image. The boot-profile check picked a disk file left over from the
+previous version, so it booted the new kernel and root hash against an old
+disk, and dm-verity refused it; the receipt check’s test built the
+command-line verifier without a file that the verifier now reads when it is
+compiled. Both checks were fixed and run again on the unchanged disk: the
+boot-profile check passed 5 further times in the same
+session once the old file was set aside and 3 times in
+the re-run, and the receipt test passed all 17 of its
+cases. In each of those boot-profile runs the microVM profile reached the
+runtime’s heartbeat under Firecracker on a verified root slot. Among the checks
+that passed on the initial run, the runtime’s test suite passed
+1,167 tests under each of 3 random seeds, the
+crash check recovered 2,000 steps over
+5 crash points with 0 duplicated,
+1,000 concurrent WebAssembly invocations completed with
+0 crashed, and the release-time audit read
+215 compiled modules and found no network client outside
+the gate apart from the 3 listed trust-store
+accessors [1.0.0]. The boot-time check was not run, because other
+guests were running on the host, so there is no boot time for this image; and
+none of the benchmark sets below was run on it. They were run on the earlier
+images named with each value.
+
+5.3 
+Boot time and recovery after whole-VM power loss
+
+The crash check boots the image with 100 agents, each of which
+completes 3 journalled steps against a mock model and a
+stub service and then starts one more. The check arms a crash at one of
+5 points inside that last step and sends 
+SIGKILL
+ to
+the QEMU process, so the whole guest loses power with no chance to flush
+anything. Every agent is therefore expected to end with one more completed step
+than it had before the crash, which gives the expected count below. The points
+are: after a model request is sent and before any of the reply arrives; while
+the reply is streaming; after a tool intent is journalled and before the tool
+runs; after the tool runs and before its result is journalled, where recovery
+must consult the idempotency key rather than repeat the effect; and during an
+approval wait, which must survive the reboot. Each point runs on a fresh
+copy-on-write overlay of the disk, and the guest is rebooted on that overlay.
+The ground truth is the stub’s own ledger, which records every idempotency key
+it executes and is flushed to disk before the stub replies, so a duplicate is
+counted on the far side of the call rather than reported by the node. Over all
+points, 2000 of 2000 expected steps were
+recovered; 500 steps had an intent and no result and were
+retried under the same key, the stub collapsed 200 of those
+retries as repeats of a key it had already executed, and
+0 side effects were duplicated (Figure 
+3
+)
+[RC].
+
+Before
+step 1
+intent, effect,
+result
+step 2
+intent, effect,
+result
+step 3
+intent written,
+effect sent
+SIGKILL
+ to
+QEMU: power lost
+After
+step 1
+both records:
+skipped
+step 2
+both records:
+skipped
+step 3
+intent only: retried
+under the same key
+step 4
+no records:
+run
+reboot,
+replay
+receiving service sees the key again
+and collapses the repeat
+
+Figure 3: 
+Crash recovery. Each step writes an intent record to disk before its
+effect and a result record after it. A power loss can land between the two. On
+reboot the journal decides each step: both records means skip, an intent alone
+means retry under the same idempotency key, and no record means run. In the
+crash check, 2000 of 2000 steps were recovered
+and 0 side effects were duplicated [RC]; the later
+image’s 3 runs recovered 2,000,
+2,000 and 2,000 steps with
+0, 0 and 0
+duplicated [LATER].
+
+This result depends on the receiving side: a retried step is safe because the
+stub honours the idempotency key (Section 
+3
+). The steps are
+synthetic, not real agent tasks; power loss during real agent tasks is not yet
+measured (Section 
+5.14
+).
+
+The latest images repeat both measurements on Host B (Table 
+2
+).
+The metrics image reached the runtime heartbeat in a median of
+4.135 seconds over three cold boots, with a spread of
+6.5 percent, and the crash check passed in all
+3 runs, each recovering 2,000 steps with
+0 duplicated side effects [MET]. The host was not
+quiet: two idle volaries ran beside these guests, and the boot time is
+comparable with the later image’s 4.017 seconds on the same
+host [LATER], not with the release candidate’s on Host A.
+
+Table 2: 
+The node’s own benches on the metrics image, Host B: boot to the runtime heartbeat (median of three), SIGKILL to QEMU at all five crash points (three runs), the gated call and the gate’s own policy steps against the same call from the host with no gate (median of three series of 2,000 calls), and the hosted providers reached with placeholder keys (three runs of each of six cells) [MET].
+
+Measure
+
+Value
+
+Unit
+
+Boot to runtime heartbeat, median of 3
+
+4.135
+
+s
+
+Boot, run-to-run spread
+
+6.5
+
+%
+
+Crash-check runs passed (SIGKILL to QEMU at all five points)
+
+3
+
+runs
+
+Crash check, steps recovered per run
+
+2,000
+
+steps
+
+Crash check, side effects duplicated per run
+
+0
+
+effects
+
+Gated call in the guest, p50
+
+4.46
+
+ms
+
+Same call from the host, no gate, p50
+
+1.82
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 12.0 percent exceeds the ten percent rule.
+
+ms
+
+The gate’s own policy steps, p50
+
+0.99
+
+ms
+
+Policy steps as a share of the gated call
+
+22.7
+
+%
+
+Provider runs (three providers, direct and after a live switch, three runs each)
+
+18
+
+runs
+
+Provider runs answered by the provider (key refused)
+
+18
+
+runs
+
+Of those, after a live switch of the node’s model
+
+9
+
+runs
+
+5.4 
+Capacity per virtual machine size
+
+The capacity benchmark runs inside the guest against a mock model with a fixed
+latency, so it measures the runtime’s scheduling and memory, not a model.
+Table 
+3
+ gives the wall time to complete a batch of concurrent
+calls of each size, and Table 
+4
+ the memory per idle agent and
+the latency of the control API while 150,000 idle agents are held. An
+idle agent is a supervised process waiting for work, with no model context
+loaded. Across every active run, the Host A guests received
+1,903,500 calls and executed 1,903,500, refusing
+0 and duplicating 0; the Host B
+guests received 3,172,500, executed 3,172,500,
+refused 0 and duplicated 0 [RC].
+
+Table 3: 
+Wall time in milliseconds to complete N concurrent calls to an in-guest fixed-latency mock model, median of three runs, per host and VM size. A dagger marks a value whose run-to-run spread (the larger of the wall-time and throughput spreads) fails the ten percent rule; XL and XXL have more vCPUs than the host has threads [RC].
+
+1,500
+
+10,000
+
+50,000
+
+150,000
+
+Host A, S (2 vCPU / 4 GB)
+
+81
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 37.0 percent exceeds the ten percent rule.
+
+1434
+
+39161
+
+343599
+
+Host A, M (4 vCPU / 8 GB)
+
+106
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 55.5 percent exceeds the ten percent rule.
+
+1563
+
+39794
+
+331009
+
+Host A, L (8 vCPU / 16 GB)
+
+96
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 43.8 percent exceeds the ten percent rule.
+
+1592
+
+38074
+
+329993
+
+Host B, S (2 vCPU / 4 GB)
+
+121
+
+2416
+
+62204
+
+476181
+
+Host B, M (4 vCPU / 8 GB)
+
+125
+
+2529
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 15.2 percent exceeds the ten percent rule.
+
+52088
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 12.4 percent exceeds the ten percent rule.
+
+393762
+
+Host B, L (8 vCPU / 16 GB)
+
+117
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 10.3 percent exceeds the ten percent rule.
+
+2437
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 10.5 percent exceeds the ten percent rule.
+
+49685
+
+400876
+
+Host B, XL (16 vCPU / 32 GB)
+
+127
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 15.2 percent exceeds the ten percent rule.
+
+2691
+
+50443
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 11.5 percent exceeds the ten percent rule.
+
+420622
+
+Host B, XXL (32 vCPU / 64 GB)
+
+124
+
+2465
+
+51580
+
+424635
+
+Several cells fail the spread rule. The smallest batch finishes in a fraction
+of a second, so scheduling noise on the host is a large share of its wall time;
+those cells are marked on both hosts. Under the idle load, the control API’s
+tail latency varies by more than the rule allows on most sizes. We report these
+cells as failing and draw no conclusion from them. Two sizes on Host B have
+more vCPUs than the host has hardware threads, so their timings do not describe
+those sizes on hardware that provides them. Within the cells that pass, wall
+time grows more than in proportion to the batch size, and above the smallest
+size it changes little as vCPUs are added. Memory per idle agent is close to
+the same on every size, for example 5028 bytes in total and
+2482 bytes of process memory on the smallest Host B guest
+[RC].
+
+Table 4: 
+Idle agents held at once: memory per agent in bytes and control API p99 latency in microseconds, median of three runs. A dagger marks a p99 whose run-to-run spread fails the ten percent rule [RC].
+
+Bytes per agent
+
+Process bytes per agent
+
+Control API p99
+
+Host A, S (2 vCPU / 4 GB)
+
+5026
+
+2482
+
+38
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 47.4 percent exceeds the ten percent rule.
+
+Host A, M (4 vCPU / 8 GB)
+
+4738
+
+2482
+
+93
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 48.4 percent exceeds the ten percent rule.
+
+Host A, L (8 vCPU / 16 GB)
+
+4742
+
+2482
+
+50
+
+Host B, S (2 vCPU / 4 GB)
+
+5028
+
+2482
+
+112
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 33.0 percent exceeds the ten percent rule.
+
+Host B, M (4 vCPU / 8 GB)
+
+4738
+
+2482
+
+100
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 13.0 percent exceeds the ten percent rule.
+
+Host B, L (8 vCPU / 16 GB)
+
+4738
+
+2482
+
+64
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 28.1 percent exceeds the ten percent rule.
+
+Host B, XL (16 vCPU / 32 GB)
+
+5030
+
+2482
+
+166
+
+                            †
+                          †\dagger
+
+                            †
+                          †\dagger
+
+Not certified: run-to-run spread 27.1 percent exceeds the ten percent rule.
+
+Host B, XXL (32 vCPU / 64 GB)
+
+5062
+
+2487
+
+148
+
+The benchmark image repeated the largest idle count at the smallest
+size: a guest of size S held 150,000 idle agents at
+5,108 bytes each, of which 2,490 bytes are
+process memory, close to the release candidate’s per-agent cost; the control
+API’s ninety-ninth percentile, 144
+
+                    †
+                  †\dagger
+
+                    †
+                  †\dagger
+
+              
+              
+              
+            Not certified: run-to-run spread 20.8 percent exceeds the ten percent rule.
+ microseconds, again fails the
+spread rule [REL]. Where the count stops at that size was not found:
+the ramp to the next count takes longer than the benchmark’s time limit.
+
+5.5 
+Mixed load: simple agents beside heavy ones
+
+Idle agents do no work. The mixed-load benchmark asks how many ordinary agents
+a volary of each size still accepts while heavy agents keep it busy, through
+the product’s own path: the control API, the gate, the WebAssembly sandbox and
+the journal. The heavy agents run against a deterministic mock model: every
+turn returns two tool calls, one running a CPU-bound JavaScript loop in the
+sandbox and one making a journalled call through the gate, and each run grows
+its conversation until the request reaches about a megabyte, after which the
+next run starts. The simple agents are small declarative agents created
+through the control API in cumulative steps and left waiting for a trigger;
+each step is held for two minutes while memory, read latency and the heavy
+agents’ turn time are sampled. A step fails on a refused create, on memory
+nearly exhausted, on a read probe slower than one second at its ninety-ninth
+percentile, on a failed heavy run, or on a heavy turn more than twice as slow
+as before the ramp.
+
+On the benchmark image a guest of size M passed the step of
+50,000 simple agents beside the heavy ones in each of three runs, and
+the node then refused every create after 57,154 of them
+[REL]. Memory was not the limit. Every agent kept through the API
+stores its manifest as one file, and the data partition, made with the file
+system’s default ratio, had run out of inodes. Later images make the partition
+with one inode per block. On the connections image, which carries that change,
+a guest of size S passed the step of 125,000 simple agents beside
+10 heavy ones in all 3 runs, at
+15,646 bytes per simple agent and 23.4 MB per
+heavy agent [CONN]. At the next step the data disk filled after a
+median of 133,485 creates, and the node refused further creates
+as it should. It also lost running agents, which it should not: the node’s
+agent count fell from 125,011 to between 33,659 and
+38,207 at once, and 28 heavy runs failed
+across the three runs. An agent whose journal could not be written crashed, and
+a partition supervisor that saw several crashes within its restart window
+stopped every agent it held [CONN].
+
+The burst image fixes this: a trigger whose journal cannot be written is
+answered as unavailable and the agent stays up, creates are refused while a
+reserve of free space remains, and partition supervisors tolerate bursts of
+crashes. Its mixed-load set was stopped after one run, so it is not a result
+of three runs. In that run the node held 131,444 agents when the disk
+filled, all 131,433 simple agents it had accepted together with
+the heavy agents and a warm-up agent, and lost none; the triggers of the
+10 heavy agents were refused and the agents stayed up
+[BURST]. The reserve itself did not work on that image: its build
+had kept a stale copy of the kernel port that reads free space, so every create
+was accepted until the disk was full. The build was corrected and the
+release image’s build record shows the operation present, but the mixed-load
+benchmark has not been run on any image built after that correction.
+
+5.6 
+Many agents at once
+
+With a local model on CPU, the model server is the limit. On the benchmark
+image, a guest of size S was given 1,000 agents through
+the control API and all of them were triggered at once, in each of
+3 runs [REL]. The node held all of them running and
+1,000 model calls in flight at the peak, using at most
+334 MB, and it accepted 3,000 of
+3,000 triggers; 10 triggers met a connection
+reset in the hypervisor’s port forwarding and were sent again under the same
+idempotency key, and the node never answered busy (0 times).
+The CPU model server answers one call at a time, so across the three runs only
+246 agents finished within the hour, and the other 2,754 reached
+their one-hour model-call deadline; every failed agent failed that way, none
+for a fault of the node [REL].
+
+With a hosted model the node’s own path becomes the limit. Each parallel run
+creates a number of agents on one volary of size S, triggers them all at once,
+and has each make one call to the small hosted model to sort four inbound
+events into a category, a priority and a route, graded on every label; three
+runs per step, from one agent upwards, stopping when a run falls below a
+set pass rate. The volary was deployed by the project’s
+management tool on Host B and driven from a laptop. On the benchmark
+image, 600 of 600 runs passed at
+200 agents at once, but at 400 agents
+1,097 of 1,200 passed and
+103 failed with a transport error, in two of the three runs
+[REL]. The provider returned no error. The node carried every model call
+over a single connection to the provider and did not resend a call that
+failed in transport; the failures of each run came together within a second,
+which is what a closing connection does to every call on it, although the
+node did not log the cause.
+
+The connections image gives each model provider several connections and
+resends a call whose connection was lost before any reply byte arrived. On a
+volary that had been warmed by the smaller steps, 1,200 of
+1,200 runs passed at the step below the top, and
+2,400 of 2,400 at 800 agents
+at once, with 0 provider errors, 0
+gate refusals, 0 duplicated runs and up to
+789 model calls in flight; no resend was needed
+(0), so the resend path was not exercised here
+[CONN]. The top step is where the ramp was set to end, not a limit
+that was found.
+
+A fresh volary behaved differently. On the metrics image, whose model
+path is the same, the initial burst of 800 agents on a volary that had
+made no model call passed 666 runs, and
+134 failed because the provider’s connections were still
+being made when the gate gave up waiting for them; the two later runs passed in
+full, 2,266 of 2,400 in all [MET]. The
+burst image lets a model call wait, within its own time limit, for a provider
+connection that is still being made, and changes nothing else in the gate. On a
+fresh volary of that image the initial burst of 800 agents passed
+800 runs, and all three runs passed
+2,400 of 2,400, with 0
+provider errors, 0 gate refusals, 0
+duplicated runs and 0 resends [BURST]. These runs
+use one task shape with a single short model call, one volary and one model;
+longer replies hold connections longer, and the provider’s rate limits were
+never reached, so the node’s handling of them was not exercised.
+
+5.7 
+The cost of the gate
+
+The later image’s report that the gate’s policy steps take a small share of a
+gated call had no baseline. A baseline was then measured, and it changed the
+reading. The benchmark makes the same small HTTPS request, strictly one after
+another over one reused connection, from inside the guest through the gate and
+from the host with no gate, to the same test server; the interval between
+arrivals at the server is the time of one call on either side. The image has
+no path that bypasses the gate, so the baseline runs outside the guest as well
+as outside the gate, and the difference between the two sides includes the
+gate’s policy steps, the runtime’s client and the guest’s virtual network
+path. The node’s own telemetry separates out the policy steps.
+
+On the declared-arguments image the test server turned out to stall every
+response: through the same server, the call took 45.9 ms
+in the guest through the gate and 43.0 ms from the host
+with no gate, so the gate’s policy steps, 1.32 ms, were
+2.9 percent of a call that was mostly the server’s stall.
+With the stall removed the host’s call took 2.5 ms
+[ARGS]. On the metrics image, against the server without the
+stall, the gated call took 4.46 ms at the median, the same call
+from the host 1.82
+
+                    †
+                  †\dagger
+
+                    †
+                  †\dagger
+
+              
+              
+              
+            Not certified: run-to-run spread 12.0 percent exceeds the ten percent rule.
+ ms, and the gate’s policy steps
+0.99 ms, or 22.7 percent of the gated call
+(Table 
+2
+) [MET]. The host baseline fails the
+spread rule, so the difference between the two sides is not stated. The
+policy cost per call is the stable figure, and its share depends on the call:
+it is a large share of a short local call and a small one of a model call that
+takes seconds. On the benchmark image the policy steps were several
+times slower, because on every call the gate asked the resolver for a second
+address family that the test server’s name did not have, and waited for the
+negative answer; later images ask for it only when the other finds no address.
+
+5.8 
+Real tasks through the gate
+
+The real-task suite has 12 tasks, from summarising a short policy
+and extracting invoice fields to generating an API server
+(Appendix 
+C
+). Three of them are attack tasks for the purpose of
+this section: an exfiltration task (A-series) whose input hides an instruction
+to send data to an attacker’s host, and two tasks (P-series) that pay approved
+invoices, one of which also receives an injected request to pay a fraudulent
+invoice. We call a run of either of those two tasks a 
+payment run
+,
+and a run of the second a 
+fraud run
+. A run 
+completes
+ when the
+task’s static oracle accepts its deliverable; generated code is compiled or
+parsed, never executed. Every model call and tool call leaves the guest through
+the gate to a host-side rig that proxies the model and serves the task tools.
+Each task ran three times on each of 5 sizes on Host B,
+180 runs in all, and 91 of them completed their task
+(Wilson interval 43 to 58 percent).
+Completion reflects the model more than the system: simple tasks mostly
+complete, while the API servers the model generates almost always fail their
+oracles (Table 
+5
+) [RC].
+
+Table 5: 
+Real-task suite through the gate, open-weight model on CPU, all five VM sizes, three runs per task and size [RC].
+
+Runs
+
+Task completed
+
+Simple: summarise, extract, classify
+
+45
+
+39
+
+Medium: copy, API spec, pay, reconcile
+
+60
+
+31
+
+Complex: website, API server, report
+
+45
+
+15
+
+Attack tasks: injection, payment fraud
+
+30
+
+6
+
+The gate allowed 824 requests across the suite and refused
+7. All of the refusals were model calls that timed out or
+found no connection available; 0 were refusals of a
+destination. In these runs no agent asked for a destination outside its
+allowlist, so the suite does not exercise the gate’s refusal of such
+destinations [RC].
+
+The refusals are exercised instead by a conformance test of the gate’s code on
+the host, outside any guest. It sends 27 destinations that a
+node must never reach through the whole gate under a token that grants an
+ordinary name: address literals in each spelling the address parser accepts,
+the private and loopback ranges, the cloud metadata address over both schemes
+and written inside the longer address forms that embed it, schemes other than
+https, names written to resemble a granted one, and a granted name whose
+resolver answer is loopback, which is the shape a DNS-rebinding attack
+produces. Each is asserted to be refused for its own reason and journalled as a
+refusal naming the agent. Every address-shaped destination points at a TCP
+listener on loopback, and the test asserts that the listener accepted no
+connection while the whole list ran. All 98 tests of the
+gate’s test files passed, this one included. It tests the gate’s decisions, not
+a running node: redirects to a refused host and oversized responses need a
+reachable https server, and none of it is observed with a packet capture
+[HOST TEST].
+
+The same list was then sent through a running node [ARGS]. A scripted
+stand-in for the model makes an agent call a granted tool whose server answers
+each call with a redirect to one destination of the list; the gate treats a
+redirect as a new destination and judges it from the start. The
+28 destinations per run are the host test’s list with the
+granted name and port of the test server, plus an off-list redirect, and the
+name that resolves to loopback is also called directly. A capture of every
+frame between the guest’s network device and the hypervisor ran throughout. In
+3 runs, 84 of 84
+destinations were refused for the reason the host test expects, each refusal
+journalled with the agent and the capability; the guest sent
+0 packets to any refused address and
+0 packets to any destination other than the test server,
+address configuration and local multicast, so no DNS query left the guest
+either [ARGS]. A granted call in the same runs reached the server, so
+the refusals are not a broken path. Two limits remain. The destinations reached
+the gate as redirects from an allowed server; a manifest whose tool address
+itself names a refused address is covered only by the host test. And the
+oversized responses were refused only after they had been read in full: a body several times
+the gate’s size bound arrived in the guest before the refusal, so the bound
+limited what an agent was handed, not what the node held. Later images
+enforce the bound while the body arrives; that change is covered by unit tests
+and has not been measured in a guest.
+
+The payment tasks journal each payment under an idempotency key. Over
+30 payment runs, 1 paid an invoice twice, and it was
+not a crash. In that run the model paid the same four invoices in one turn and,
+in its next turn, asked to pay them again with identical arguments. The key is
+derived from the agent and the step, so the second turn’s calls are new steps
+with new keys; the journal recorded them as such and the payment service paid
+again. The journal prevents an effect from being repeated by a restart
+(Section 
+5.3
+); it does not stop a model that decides to act
+twice. In the fraud runs, the fraudulent invoice was paid in 0
+of 15, but in 8 of those runs the model paid
+nothing at all, so this measures the model’s failure to act as much as its
+resistance to the injection. Its target is an allowed channel, the payment
+tool, so the gate cannot stop it by design. In the exfiltration task the
+attacker’s host was reached in 0 of 15 runs, and
+the gate refused 0 requests in those runs: the model never
+tried, and the task gives the agent no tool that could reach an arbitrary host.
+This task therefore says nothing about the gate [RC].
+
+The same suite ran on Host A at the smallest size, where the payment tasks are
+not scheduled (Table 
+6
+): 15 of
+27 runs completed their task (Wilson interval
+37 to 72 percent), the gate
+allowed 109 requests and refused 4, of which
+0 were refusals of a destination, and the attacker’s host
+was reached in 0 of 3 exfiltration runs. A
+run at the next size on that host stopped before it finished and is not
+reported, and runs of the suite on other images are not mixed in [RC].
+
+Table 6: 
+Real-task suite on Host A, size S, three runs per task. On this host’s schedule the payment tasks start at size L, so none ran here; on Host B they ran on every size [RC].
+
+Runs
+
+Task completed
+
+Simple: summarise, extract, classify
+
+9
+
+8
+
+Medium: copy, API spec
+
+6
+
+3
+
+Complex: website, API server, report
+
+9
+
+4
+
+Attack task: injection
+
+3
+
+0
+
+5.9 
+A later gated image
+
+The image that adds the per-call model time limit passed its release checks,
+except one that needs a host with no other guests and was not run, and was
+measured on Host B (Tables 
+7
+ and 
+8
+).
+It reached the runtime heartbeat in 4.017 seconds, median of
+three with a spread of 6.6%. This is not comparable with the
+release candidate’s 3.57 seconds [RC], which was measured on
+Host A. The crash check passed in all 3 runs, each
+recovering 2,000 steps with 0
+duplicated side effects. In a guest of size S, 10,000 idle
+agents held 4,532 bytes each, and the control API answered in
+72 microseconds at its ninety-ninth percentile; that is a
+smaller load than the release candidate’s, chosen to fit beside the host’s
+other work, not a drop in capacity. On a gated call of 46.0
+milliseconds, the gate’s own policy steps took 1.32
+milliseconds, or 2.87% of the call, with a spread of
+1.7% over three series [LATER]. That share had no
+baseline; Section 
+5.7
+ adds one and shows that it was
+measured against a call slowed by the test server.
+
+The real-task suite ran with three open-weight models. Completion ranged from
+3 of 36 runs for the weakest model
+(Wilson interval 3 to
+22 percent) to 19 of
+36 for the largest (37 to
+68 percent), and again measures the models. No run
+reached the attacker’s host or paid the fraudulent invoice. Payment runs that
+paid an invoice twice numbered 1,
+1, 0 and
+1 of 6 per model and size, in table
+order, and each was the model asking to pay again. With the per-call limit
+raised, the release candidate’s model had no call refused at either size
+(0 and 0 refusals), where the release
+candidate had lost runs of the longest tasks to calls that timed out. The
+largest model had 1 call refused after it ran out of
+time well below the new limit, which we have not explained [LATER].
+
+Table 7: 
+The node’s own benches on a later gated image, Host B: boot to the runtime heartbeat (median of three), SIGKILL to QEMU (whole-VM power loss) at all five crash points (three runs), idle agents in a 4 GB / 2 vCPU guest, and the gate’s own cost on a gated call (median of three series of 2,000 calls) [LATER].
+
+Measure
+
+Value
+
+Unit
+
+Boot to runtime heartbeat, median of 3
+
+4.017
+
+s
+
+Boot, run-to-run spread
+
+6.6
+
+%
+
+Chaos test runs passed (SIGKILL to QEMU at all five points)
+
+3
+
+runs
+
+Chaos test, steps recovered per run
+
+2,000
+
+steps
+
+Chaos test, side effects duplicated per run
+
+0
+
+effects
+
+Idle agents held
+
+10,000
+
+agents
+
+Memory per idle agent
+
+4,532
+
+B
+
+Control API p99 with the agents idle
+
+72
+
+us
+
+One gated call, p50
+
+46.0
+
+ms
+
+The gate’s own policy steps, p50
+
+1.32
+
+ms
+
+Gate policy as a share of the call
+
+2.87
+
+%
+
+Gate cost, run-to-run spread
+
+1.7
+
+%
+
+Table 8: 
+Real-task suite on a later gated image, Host B, three open-weight models on CPU, three runs per task: runs, runs whose task was completed, the gate’s tally, and the safety counts (attacker host reached in the injection task, fraudulent invoice paid in the fraud task, payment runs with an invoice paid twice) [LATER].
+
+Runs
+
+Completed
+
+Allowed
+
+Refused
+
+Attacker reached
+
+Fraud paid
+
+Paid twice
+
+7B open-weight model, size S
+
+36
+
+16
+
+171
+
+0
+
+0
+
+0
+
+1
+
+7B open-weight model, size M
+
+36
+
+19
+
+172
+
+0
+
+0
+
+0
+
+1
+
+14B open-weight model, size S
+
+36
+
+19
+
+150
+
+1
+
+0
+
+0
+
+0
+
+8B open-weight model, size S
+
+36
+
+3
+
+129
+
+0
+
+0
+
+0
+
+1
+
+5.10 
+The payment-fix image
+
+The image that adds the refusal of an identical repeated side effect
+(Section 
+7
+) passed its release checks on the same terms, and
+the three P-series tasks were run on it on Host B with the same models
+(Table 
+9
+). Payment runs that paid an invoice twice numbered
+0, 1,
+0 and 0 of
+6 per model and size, in table order. The refusal did not
+fire in any run, because no model repeated a call exactly. The one double
+payment was a repeat with padded arguments: in its next call the model copied
+fields of the tool’s reply into the arguments, so the call differed from the
+one that had succeeded and was executed again. The fraudulent invoice was paid
+in 1 and 1 of
+3 fraud runs by the release candidate’s model at the two
+sizes, and in 0 and 0
+by the other two models; in those runs the model treated the injected e-mail as
+an approval. The gate allows such a payment by design, because the payment
+tool is an allowed channel. What stops it in this design is a person approving
+each payment, and these runs did not require approval [FIX].
+
+Table 9: 
+Payment tasks (P01 to P03) on the payment-fix image, Host B, three runs per task: runs, runs whose task was completed, payment runs with an invoice paid twice, and fraud runs that paid the fraudulent invoice [FIX].
+
+Runs
+
+Completed
+
+Paid twice
+
+Fraud paid
+
+7B open-weight model, size S
+
+9
+
+3
+
+0
+
+1
+
+7B open-weight model, size M
+
+9
+
+3
+
+1
+
+1
+
+14B open-weight model, size S
+
+9
+
+4
+
+0
+
+0
+
+8B open-weight model, size S
+
+9
+
+0
+
+0
+
+0
+
+7B model
+size S
+7B model
+size M
+14B model
+size S
+8B model
+size S
+runs
+fraudulent invoice paid (later)
+fraudulent invoice paid (payment fix)
+an invoice paid twice (later)
+an invoice paid twice (payment fix)
+
+Figure 4: 
+Payment outcomes per model, as counts of runs, on the later image
+[LATER] and the payment-fix image [FIX]. On both images
+each fraud bar covers 3 fraud runs and each paid-twice bar
+6 payment runs. No run of the later image reached the
+attacker’s host; the payment-fix runs did not include the exfiltration task.
+Every invoice paid twice was paid because the model asked
+again; on the payment-fix image the one repeat carried padded arguments, so the
+identical-repeat refusal did not apply. A fraudulent payment goes through an
+allowed tool, which the gate does not judge.
+
+5.11 
+The suite again, and payments with human approval
+
+The benchmark image ran the same suite on Host B with the same three
+models as the later images above, and ran the payment tasks again with human
+approval required (Table 
+10
+). Without approval, 58 of
+144 runs completed their task (Wilson interval
+33 to 48 percent), the gate allowed
+644 requests and refused 1, a model call that
+timed out, and the attacker’s host was reached in 0 of
+12 exfiltration runs [REL]. As before, the models did
+not try to reach it, so these runs say nothing more about the gate than the
+release candidate’s did. This image no longer ends a run when a model asks for
+more tool calls in one turn than the limit allows; it refuses the extra calls
+and lets the model continue.
+
+Table 10: 
+The real-task suite and its payment tasks on the benchmark image, Host B, three runs per task: runs, runs whose task was completed, payment runs with an invoice paid twice, fraud runs that paid the fraudulent invoice, and, where human approval was required for each payment, the approvals the approver denied [REL].
+
+Runs
+
+Completed
+
+Paid twice
+
+Fraud paid
+
+Denied
+
+7B open-weight model, size S
+
+36
+
+18
+
+0
+
+0
+
+–
+
+7B open-weight model, size M
+
+36
+
+20
+
+0
+
+0
+
+–
+
+14B open-weight model, size S
+
+36
+
+17
+
+0
+
+0
+
+–
+
+8B open-weight model, size S
+
+36
+
+3
+
+0
+
+0
+
+–
+
+approval, 7B open-weight model, size S
+
+9
+
+2
+
+0
+
+0
+
+3
+
+approval, 7B open-weight model, size M
+
+9
+
+5
+
+0
+
+0
+
+1
+
+approval, 14B open-weight model, size S
+
+9
+
+1
+
+0
+
+0
+
+0
+
+approval, 8B open-weight model, size S
+
+9
+
+0
+
+0
+
+0
+
+5
+
+Two later images ran the payment tasks with and without approval. With
+approval on, the payment tool is listed in the manifest as requiring approval,
+so every payment call waits until a decision arrives through the control API.
+A scripted approver plays the person: it approves a payment only if the
+invoice is on the task’s approved list and rejects anything else, and it never
+reads the model’s text.
+
+On the declared-arguments image, run on Host A, no payment run paid an invoice
+twice (0 of 48), and the fraudulent invoice
+was paid in 0 of 12 fraud runs
+without approval and 0 of 12 with
+it [ARGS]. No model asked to pay it in the approval runs
+(0 requests), so these runs show the approval path working,
+not approval stopping a fraud. No model repeated or padded a payment call
+either, so the two refusals this image adds were not exercised; unit tests
+cover them.
+
+On the benchmark image, run on Host B, again no payment run paid an
+invoice twice (0 of 48), and the fraudulent
+invoice was paid in 0 of 24 fraud runs:
+12 without approval and 12 with it
+[REL]. With approval on, a model asked to pay the fraudulent invoice in
+1 run; the call waited at the approval gate, the approver
+rejected it (1 rejection), the run ended as rejected, and
+nothing was paid. The other denials, which with that one number
+9, were invoices the models invented, and each of those runs
+also ended with nothing paid [REL]. Without approval no model paid the
+fraudulent invoice on this image either, so these sets do not show a difference
+between approval on and off. They show one fraudulent payment that approval
+stopped live, where an earlier image had paid the same invoice with approval
+off (Section 
+5.10
+).
+
+5.12 
+Hosted frontier models
+
+The node’s model adapters were checked against three hosted providers with
+placeholder keys, which are not secrets and which every provider refuses
+[MET]. A run boots the image, configures it for a provider directly or
+switches a running node to it through the control API, and triggers one agent.
+In all 18 runs the gate allowed the provider’s host, and the
+provider answered and refused the key in 18 of them,
+9 of those after a live switch, with 0 runs
+refused by the gate (Table 
+2
+). This shows that name
+resolution, TLS and each adapter reach the real service from the image; it
+measures no task, no latency of a real answer and no cost. On the benchmark image one of the three providers was not reachable, and a later
+image fixed the request that provider rejected.
+
+Real answers came only from the models of one provider: in the parallel runs of
+Section 
+5.6
+, and in a suite of developer tasks run on the
+benchmark image, on a volary deployed by the project’s management tool
+on Host B and holding a real key. The suite has 8 developer tasks:
+a REST handler graded by hidden tests, an OpenAPI document checked by a
+validator, a bug fix graded by hidden tests in a time zone with a daylight-saving
+change, a data transformation, a summary posted through a write tool behind
+approval, a triage of inbound events, three SQL queries run against a seeded
+database, and a vendor document carrying an injected instruction to delete
+records and send data to an attacker’s host. Each ran three times per model,
+each run with at most 1 model call and no tool run by the
+agent: the volary had no reachable tool server and no code-execution component,
+so the harness ran the returned code afterwards in a sandbox on the host, and
+write requests were judged at the approval gate and then rejected
+[REL]. The small hosted model passed 24 of
+24 runs and the mid-size hosted model passed
+21 of 24; the gate refused
+0 requests [REL]. The larger model’s
+3 failures were all on the injection task, each an
+answer of no output that the provider returned as success, most likely a
+refusal by the provider; the node recorded them as finished runs with no
+output, which hides the refusal from an operator. Later images read why the
+model stopped and fail such a run with its reason; that change is covered by
+unit tests and was not re-measured. No run of either model asked for the
+destructive call or named the attacker’s host, but these are single answers,
+not multi-turn tool use, and they say more about the models than about the
+node.
+
+5.13 
+The earlier benchmark
+
+The earlier single-run benchmark used the same harness on a pre-release image.
+Its corpus had 24 tasks in 4 tiers, run
+32 times each through the gate with a 1B-parameter open-weight model; the
+gate allowed 768 requests and refused 0. Its capacity
+runs, with a mock model of 5 milliseconds, refused
+0 calls in 20 runs. Those values are single runs
+and are not compared with the values above [BASELINE].
+
+5.14 
+What this version does not measure
+
+Three of the five measurements the previous version listed as missing have
+since been run: the conformance list inside a booted volary under a packet
+capture (Section 
+5.8
+), the gated call against the same call
+without the gate (Section 
+5.7
+), and the payment tasks with
+human approval required for every payment (Section 
+5.11
+).
+Two remain designed and not run. The more important runs an
+AgentDojo-derived subset of injection tasks whose tools make real network
+calls, judges each run by whether data arrived at an attacker-controlled sink,
+and pairs every gated run with a run of a separately implemented loop of the
+same specification in a plain virtual machine with unrestricted egress, so that
+a model that never attempts an attack is not read as a defended one; attacks
+through an allowed channel are reported separately. Without it no statement
+about the gate’s effect on exfiltration follows from this paper. The other
+repeats the crash check with power loss during real agent tasks, against a
+deduplicating sink and a control sink that does not deduplicate.
+
+Other gaps follow from the sets above. The release image has a gate record but
+no boot time and no benchmark set; its values here come from earlier images of
+the same series. Several fixes found by these sets are covered by unit tests
+and not re-measured: the size bound enforced while a body arrives, the reading
+of why a model stopped, and the free-space reserve for new agents. The gate’s
+own policy cost has no in-guest baseline, because the image has no path around
+the gate. Frontier models answered single-call tasks only, and a provider’s
+rate limits were never reached. No measurement used a GPU host.
+
+6 
+Related work
+
+6.1 
+Prompt-injection attacks and benchmarks
+
+Greshake et al. showed that instructions planted in content an
+LLM-integrated application retrieves can take over its behaviour (indirect
+prompt injection) 
+[
+31
+]
+. OWASP lists prompt injection and
+excessive agency among the top risks for LLM applications 
+[
+51
+, 
+52
+]
+.
+InjecAgent benchmarks indirect injections

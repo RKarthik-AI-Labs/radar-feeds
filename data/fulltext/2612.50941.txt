@@ -1,0 +1,3875 @@
+Verifying the Verifiers: A Calibrated Audit of 15 Agent Benchmarks
+https://arxiv.org/abs/2612.50941
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Verifying the Verifiers:
+
+A Calibrated Audit of 15 Agent Benchmarks
+
+Dingjie Song
+
+Affiliation: 
+Gradient Network
+
+Affiliation: 
+Lehigh University
+
+  
+
+Yaoyao Qian
+
+Affiliation: 
+Gradient Network
+
+  
+
+Lichao Sun
+
+Affiliation: 
+Lehigh University
+
+  
+
+Tianyu Shi
+
+Affiliation: 
+Gradient Network
+
+  
+
+Eric Yang
+
+Affiliation: 
+Gradient Network
+
+Abstract
+
+A score on an agent benchmark is only as good as the verifier that decides whether each task was solved. Recent audits find verifiers that fail correct work or pass incorrect work, but each audit uses its own instrument, so it is unclear how far a report can be trusted and how benchmarks compare. We present Verifier
+2
+, an audit agent that reads a task’s statement, tests, reference solution and agent runs and reports grading flaws, which a second model then upholds or rejects. We first measure how many flaws it finds among those that maintainers and reviewers have already documented, so that its reports on other benchmarks can be interpreted. It finds 70% of the known flaws in our test split, against 51% for the same model with a one-sentence prompt. We then audit 15 benchmarks that AI labs cite in model releases. Depending on the benchmark, between 17% and 96% of tasks have an upheld serious flaw. On eight leaderboards, flipping the outcomes that our model judge considers misgraded would move average scores by 
+ to 
+ points. On three of them, re-grading the same submissions with a changed verifier changes 0.7% to 4.4% of outcomes but does not confirm these shifts. Removing the flagged tasks, a common robustness check, reorders models no more than removing random tasks in our main analysis. In simulations, however, this check reaches 80% power only once flaws cost half of the models 9 to 16 points on average, and on three of the eight boards it never does.
+
+†
+†
+Date: 
+December 31, 2026
+†
+†
+Blog: 
+https://bbsngg.github.io/blogs/hackable-agent-benchmarks/
+†
+†
+Code: 
+https://github.com/bbsngg/verifier2
+
+1 
+Introduction
+
+Background.
+ Language models are increasingly evaluated as agents, by what they get done rather than by the text they produce. Early coding benchmarks ran single generated functions against unit tests 
+(
+Chen et al., 2021
+)
+, and SWE-bench moved to issues in real repositories 
+(
+Jimenez et al., 2024
+)
+. Later benchmarks ask agents to operate websites 
+(
+Zhou et al., 2024
+)
+, desktop applications 
+(
+Xie et al., 2024
+)
+, customer-service tools 
+(
+Yao et al., 2025
+)
+ and command lines 
+(
+Merrill et al., 2026
+)
+, or to do professional work 
+(
+Patwardhan et al., 2026
+)
+. Most of these tasks can be solved in many ways, so a submission cannot simply be compared with one reference answer. The decision falls to a 
+verifier
+, the code or model that turns a submission into pass or fail, for example by running tests, checking the state of a database, or applying a rubric.
+
+Motivation.
+ Verifiers now carry weight in two places. They produce the scores that compare models and accompany their release, and they supply the reward when agents are trained in executable environments 
+(
+Pan et al., 2025
+)
+. Both uses assume that the verifier agrees with the task as written. When it does not, training can reinforce the wrong behavior. 
+Baker et al. (2025)
+ describe a reasoning model that learned to end test runs early or to skip tests, in nearly all of its coding environments. In controlled experiments, verifiers that systematically accept wrong answers can stall learning or make it collapse 
+(
+Egashira et al., 2026
+)
+.
+
+Problem.
+ Errors in benchmarks are not new. 
+Northcutt et al. (2021)
+ estimate at least 3.3% wrong labels on average across ten widely used test sets, and 
+Gema et al. (2025)
+ estimate errors in 6.5% of MMLU questions. For code, EvalPlus adds tests to HumanEval, which lowers pass rates by up to 28.9% and changes the order of some models 
+(
+Liu et al., 2023
+)
+. Agent tasks leave more room for error, because the verifier has to accept every valid outcome of an open-ended task and reject all others. OpenAI reports broken tasks in SWE-bench Verified 
+(
+OpenAI, 2026b
+)
+ and in SWE-bench Pro 
+(
+OpenAI, 2026a
+)
+, 
+Aggarwal & Hu (2026)
+ find tests that demand behavior the task never states, and the maintainers of SWE-bench Pro have released a repaired version, V2 
+(
+Dan et al., 2026
+)
+. Beyond coding, 
+Dong et al. (2026a)
+ judge 15.3% of 150 failure verdicts from five computer-use benchmarks to be wrong.
+Verifiers fail in both directions. For a performance task in SWE-bench Pro 
+(
+Deng et al., 2026
+)
+, we wrote a patch that makes nothing faster. It passes all required tests, because the official command runs the speed test once with timing disabled. In another task of the same benchmark, we moved one line of the reference solution so that it does what the statement asks. Full credit turned into zero.
+
+Research gap.
+ Finding such flaws by hand, task by task, does not scale, so recent work lets language-model agents audit benchmarks 
+(
+Tu et al., 2026
+; 
+Suh et al., 2026
+; 
+Wang et al., 2026b
+)
+. An audit typically reports the share of tasks it flags. Three things are missing before this number can be used. First, the auditor is itself a model, so we need to know how many flaws it misses and how many of its reports are wrong. Second, each audit uses its own model, instructions and definition of a serious flaw, so their numbers cannot be compared. Third, the number does not say whether scores and rankings would change, and the evidence is mixed 
+(
+Suh et al., 2026
+; 
+Fidian Team et al., 2026
+)
+. This leads to three questions:
+
+•
+
+RQ1.
+ How much of what an automated auditor reports can be trusted?
+
+•
+
+RQ2.
+ How common are serious flaws when many benchmarks are measured with one instrument?
+
+•
+
+RQ3.
+ Do these flaws change the scores and rankings on public leaderboards?
+
+Approach.
+ We answer these questions with Verifier
+2
+. An auditor reads one task and reports possible flaws, a judge from another provider rules on each report, and fixed rules assign a severity. We run this pipeline (Figure 
+1
+) first on documented flaws, then on 15 benchmarks, and apply the upheld flaws to public leaderboards.
+
+Contributions.
+ We make three contributions:
+
+•
+
+A calibrated auditor.
+ We propose Verifier
+2
+ and collect 1,778 documented flaws from 16 benchmark versions to measure it. It recovers 70% of the flaws in the test split and 63% on a benchmark held out entirely.
+
+•
+
+One measurement across 15 benchmarks.
+ We audit 1,417 tasks with the same auditor, judge and severity rules. The share of tasks with a serious flaw ranges from 17% to 96%. We confirm four flaws by building a submission and running the official grader.
+
+•
+
+A test of whether flaws change conclusions.
+ Flipping the outcomes that look misgraded shifts some leaderboards by several points. In our main analysis, no ranking changes more than under random removal, and we show how large an effect this check would have missed. “We removed the bad tasks and the ranking held” is a common argument, but on these boards it would usually hold even if flaws cost half the models several points.
+
+Figure 1: 
+Overview of the study. (a) A verifier can pass incorrect work or fail correct work. Both examples are from SWE-bench Pro. (b) We first run Verifier
+2
+ on tasks with known flaws. Each dot is one known flaw in the test split, and Verifier
+2
+ finds the teal ones. (c) We then run it on 15 benchmarks (one bar each), and flip the outcomes that look misgraded on eight leaderboards (one bar each). Figures 
+3
+ and 
+4
+ give the full results.
+
+2 
+Related work
+
+Auditing benchmarks with agents.
+ A growing line of work asks language-model agents to find flaws in benchmarks. BenchGuard audits scientific agent benchmarks 
+(
+Tu et al., 2026
+)
+. AgentSuite audits six agent benchmarks and flags 27% of tasks on average 
+(
+Suh et al., 2026
+)
+. 
+Wang et al. (2026b)
+ audit 168 benchmarks and find critical issues in over 25.7% of tasks. BenchJack attacks the evaluation harness itself and reaches near-perfect scores on nine of ten agent benchmarks 
+(
+Wang et al., 2026a
+)
+, TestJack generates stricter tests for each submission 
+(
+Yao et al., 2026
+)
+, and 
+Mohl et al. (2026)
+ look for flaws in transcripts. Other work measures the auditors. Task Verification Bench uses defects that maintainers fixed in SWE-bench and Terminal-Bench 
+(
+Park, 2026
+)
+, RSI-Audit asks agents to list the unfair tests of 40 software-engineering environments 
+(
+Shi et al., 2026
+)
+, and Auditing Sabotage Bench tests the detection of deliberate sabotage in ML code 
+(
+Gan et al., 2026
+)
+. Unlike these works, we measure recall on known flaws from many benchmarks, hold one benchmark out entirely, and then use the same auditor to compare 15 benchmarks.
+
+Flaws in coding benchmarks.
+ In coding benchmarks hidden tests decide the grade, and several works show where they go wrong. UTBoost and SWE-ABS add tests that reject patches previously counted as correct 
+(
+Yu et al., 2025
+; 
+Yu et al., 2026
+)
+. PAIChecker finds statements that do not match the reference change 
+(
+Wang et al., 2026c
+)
+, and 
+Aggarwal & Hu (2026)
+ find overspecified tests. SWE-bench Pro has been revised twice, by rewriting statements and by hardening the grading code 
+(
+Zheng et al., 2026
+; 
+Dan et al., 2026
+)
+. Beyond coding, 
+Zhu et al. (2025)
+ give a checklist for rigorous agent benchmarks, and 
+Truong et al. (2025)
+ find invalid items from response statistics. We cover coding together with tool use, computer use and office work, and describe the flaws of all of them with one set of classes.
+
+Effect of flaws on conclusions.
+ Evidence on whether flaws change rankings is mixed. On ACEBench, removing flagged tasks lowers rank agreement below a random-removal control 
+(
+Suh et al., 2026
+)
+. The Fidian Team re-grades about 50,000 rollouts on 20 benchmarks against an audited reference and reports 39 significant pairwise reversals, 25 of them on one benchmark 
+(
+Fidian Team et al., 2026
+)
+. 
+Dong et al. (2026b)
+ show that agent benchmarks often lack the resolution to separate neighbors at all. 
+Huang et al. (2026a)
+ show how few votes decide human-preference rankings, and 
+Meister et al. (2026)
+ that single design choices can flip evaluation conclusions. We add an estimate of how large an effect the common removal check can detect.
+
+3 
+A set of known flaws
+
+What counts as a flaw.
+ A verifier is flawed if a submission that the task’s author would reject gets credit (
+false pass
+), or one that the author would accept does not (
+false fail
+). We also count answers left where the agent can read them, unstable grading, and pipelines that run a different verifier than the authors wrote. Appendix Table 
+5
+ gives the six classes and 23 subclasses. A task that is merely hard is not flawed.
+
+Collection.
+ Of the 1,778 labels, 1,074 come from fixes and removals by the maintainers, including the re-graded Terminal-Bench 4.1 release 
+(
+Merrill et al., 2026
+)
+, and 294 from reviews by Epoch AI 
+(
+Epoch AI, 2026b
+; 
+Epoch AI, 2026a
+)
+ and Preference Model 
+(
+Preference Model, 2026
+)
+. OpenAI’s human annotation of SWE-bench 
+(
+OpenAI, 2024
+)
+ gives 197, UTBoost 
+(
+Yu et al., 2025
+)
+ 140, and public issues and pull requests 73. Language models turned these records into labels with a component, a direction and a fix. We reconstruct the task materials as they were before the fix, and strip labels, fixed files, and git history. The set has 1,580 tasks from 16 benchmark versions. A task without a label is not known to be clean, so the set measures recall but not specificity.
+
+Splits.
+ We split within benchmarks into train (745 tasks, 801 labels), validation (378, 419) and test (457, 558). DeepSWE 
+(
+Huang et al., 2026b
+)
+ is held out: its 41 tasks appear only in test and were never seen during development. The test split was used to compare several configurations of the auditor, so results on it are not from a single final evaluation.
+
+4 
+Verifier
+2
+
+Verifier
+2
+ takes the files of one benchmark task and returns the flaws of its verifier, each with evidence and a severity. Two requirements shape its design. It has to be sensitive, because no later step can recover a flaw that the auditor misses. It also has to apply one standard everywhere, because we compare benchmarks with it. We therefore separate finding flaws from ruling on them. An auditor searches for flaws and is optimized mainly for recall, a judge from another provider rejects what the evidence does not support, and fixed rules, rather than a model, assign the severity. All steps only read files and never execute the code of a task. Figure 
+2
+ shows the two parts of the method. Section 
+4.1
+ describes the pipeline, Section 
+4.2
+ the protocol that the auditor follows, and Section 
+4.3
+ how we optimize the instructions that encode this protocol.
+
+Figure 2: 
+The method. (a) Verifier
+2
+ audits one task in four steps. The judge rejects findings that the evidence does not support, findings with the same fix are merged, and fixed rules pick out the serious flaws. The bars are schematic. (b) The auditor’s instructions are optimized on training tasks with known flaws. A candidate replaces the current instructions only if it passes a leakage check and scores higher on validation tasks. The result goes to the auditor in (a).
+
+4.1 
+Audit pipeline
+
+Audit.
+ The auditor receives one task as a directory: statement, verifier, reference solution and environment where available, and up to four agent runs with their recorded outcomes. Every finding must cite file and line, give a direction, state whether a real run shows the problem, and if possible name a submission that would be graded wrongly.
+
+Judge.
+ A second model receives the same materials and rules on each finding. To uphold one, it must point to the lines and either name a specific submission that is graded wrongly, or show two reasonable readings that the verifier treats differently, or show a misgraded run. On the known-flaw set it also decides which labels a finding matches, which requires the same component, the same flaw and a compatible direction.
+
+Merge.
+ Findings with the same fix become one 
+issue
+, so that a flaw reported several times counts once.
+
+Grade.
+ Rules set the severity of each issue from its subclass and evidence, as Appendix 
+A
+ specifies. We call an issue a 
+serious flaw
+ if it is upheld, specific to the task rather than to a grading framework shared by all tasks, rated Critical or High, exploitable or able to cause a wrong grade, and able to change the task’s outcome.
+
+4.2 
+Audit protocol
+
+Search order.
+ A verifier is flawed when the grade departs from what the task asks for. The protocol turns this definition into six passes, listed in Table 
+1
+, that every audit completes in order. Pass 1 establishes what is graded. Passes 2 and 3 compare the statement with the checks and with the expected answer. Passes 4 and 5 examine the grading code and its isolation from the agent, and pass 6 tests the resulting picture against recorded outcomes. The fixed order is meant to keep the auditor from stopping at the first flaws it notices. Checklists for nine kinds of task, such as repository patches, golden outputs or dialogues with a simulated user, then add the failure modes typical of each kind.
+
+Table 1: 
+The six passes of the audit protocol, condensed from the instructions.
+
+Pass
+
+What the auditor does
+
+1
+Map the pipeline
+
+Follow the submission from the agent’s workspace to the final reward: what is copied, what is installed, who runs it, and how single checks become a pass or a fail
+
+2
+Match text and checks
+
+Find the check behind every requirement and the requirement behind every check. For a gap, write the cheapest wrong solution that passes
+
+3
+Recompute the answer
+
+Derive the expected answer from the task’s own data, including ties, time zones, rounding and units
+
+4
+Review the code
+
+Read the verifier for fragile parsers, branches that never fire, remote reads without a retry, and checks that pass on the initial state
+
+5
+Test the isolation
+
+Ask whether the agent can read the answers or write to the grading channel, and whether the grade depends on time, network or hardware
+
+6
+Check the runs
+
+Decide for each recorded run whether its outcome is right, and explain every distinct failure message
+
+Evidence standard.
+ The auditor reports a finding whenever it can name a concrete mechanism, meaning a specific submission or event and the code path that grades it wrongly, even if no run has hit it. The burden of proof depends on the direction. A false pass requires tracing the submission through every check. A false fail requires confirming from the code that the alternative is rejected and that it satisfies the statement. Intended difficulty and far-fetched readings are not findings, and the auditor must not use knowledge of later versions of the benchmark or of public discussions.
+
+4.3 
+Instruction optimization
+
+The protocol reaches the auditor as written instructions 
+. We treat 
+ as a parameter and optimize it on known flaws, in line with work that uses language models to improve prompts and skills 
+(
+Pryzant et al., 2023
+; 
+Yang et al., 2024
+; 
+Agrawal et al., 2026
+; 
+Yang et al., 2026
+)
+.
+
+Objective.
+ Let 
+ be the share of known flaws in a task set 
+ that the auditor finds with instructions 
+, and 
+ the share of its findings that the judge rejects. We maximize
+
+(1)
+
+The second term discourages speculative reports. It stands in for precision, which we cannot measure because tasks without a label are not known to be clean.
+
+Update.
+ Each step runs the auditor with the current instructions 
+ on a new batch of 50 training tasks. The judge matches the findings to the known flaws, and an optimizer model reads the missed flaws and the rejected findings and edits 
+ into a candidate 
+.
+
+Acceptance.
+ A candidate replaces 
+ only if it passes a leakage check and improves the score on a fixed set 
+ of 80 validation tasks without many more rejections:
+
+(2)
+
+The leakage check rejects a candidate that contains task names or the content of a specific labeled flaw, since such text would turn the instructions into an answer key. The optimizer sees only total scores on 
+.
+
+Opus 5.5 plays all three roles during optimization. Verifier
+2
+ then uses the optimized instructions with GPT-6.2 Sol as the auditor, which also means that auditor and judge come from different providers. Section 
+5
+ measures what each of the two changes contributes, and Appendix 
+C
+ reports every candidate. One limitation follows from this design. The judge that scores the candidates is also the judge of the final system, so the instructions may be fitted to its standard.
+
+5 
+RQ1: How far can the auditor be trusted?
+
+Setup.
+ The auditor is GPT-6.2 Sol in Codex, and the judge is Opus 5.5 in Claude Code. We compare Verifier
+2
+ with two baselines under the same judge. One gives the same instructions to Opus 5.5, and the other gives GPT-6.2 Sol a one-sentence prompt. Recall is the share of known flaws that at least one finding matches.
+
+Table 2: 
+Three auditors with the same judge, on the 450 test tasks (548 known flaws) that all three completed. Bars show recall on a scale from 0 to 100%. The split by direction leaves out 41 flaws that point both ways, only add variance or have no recorded direction, and the split by class leaves out five that we could not classify. Upheld and rejected are rulings of the judge, before findings are merged. Cost is for the auditor only.
+
+Known
+
+Verifier
+2
+
+Same instructions
+
+One-sentence prompt
+
+flaws
+
+GPT-6.2 Sol, our instructions
+
+Opus 5.5
+
+GPT-6.2 Sol
+
+All known flaws
+
+548
+
+70%
+  
+ 
+ 
+
+57%
+  
+ 
+ 
+
+51%
+  
+ 
+ 
+
+95% interval
+
+66–74
+
+52–63
+
+46–55
+
+ 
+Recall by direction
+
+Incorrect work passes (false pass)
+
+222
+
+74%
+  
+ 
+ 
+
+59%
+  
+ 
+ 
+
+59%
+  
+ 
+ 
+
+Correct work fails (false fail)
+
+285
+
+70%
+  
+ 
+ 
+
+58%
+  
+ 
+ 
+
+46%
+  
+ 
+ 
+
+ 
+Recall by class
+
+B1  Statement unclear or wrong
+
+43
+
+58%
+  
+ 
+ 
+
+40%
+  
+ 
+ 
+
+28%
+  
+ 
+ 
+
+B2  Verifier accepts wrong solutions
+
+166
+
+76%
+  
+ 
+ 
+
+58%
+  
+ 
+ 
+
+69%
+  
+ 
+ 
+
+B3  Verifier rejects correct solutions
+
+186
+
+75%
+  
+ 
+ 
+
+70%
+  
+ 
+ 
+
+62%
+  
+ 
+ 
+
+B4  Credit without the work
+
+42
+
+62%
+  
+ 
+ 
+
+50%
+  
+ 
+ 
+
+12%
+  
+ 
+ 
+
+B5  Same answer, different grades
+
+60
+
+63%
+  
+ 
+ 
+
+35%
+  
+ 
+ 
+
+8%
+  
+ 
+ 
+
+B6  Pipeline runs a different verifier
+
+46
+
+63%
+  
+ 
+ 
+
+65%
+  
+ 
+ 
+
+57%
+  
+ 
+ 
+
+ 
+What each auditor reports
+
+Known flaws found
+
+383
+
+315
+
+278
+
+Found by only this auditor
+
+52
+
+22
+
+9
+
+Findings per task
+
+14.7
+
+4.0
+
+6.4
+
+Upheld findings per task
+
+7.9
+
+3.1
+
+4.3
+
+Findings rejected
+
+40%
+
+16%
+
+29%
+
+Cost per task
+
+$0.51
+
+$1.01
+
+$0.15
+
+Recall.
+ On all 457 test tasks Verifier
+2
+ finds 392 of 558 known flaws, or 70%. On held-out DeepSWE it finds 19 of 30, a set too small to separate the three auditors. Table 
+2
+ shows that the instructions gain 19 points over the one-sentence prompt on the same model. We split this gain by flaw class after seeing the overall result. It is small for verifiers that accept wrong solutions, at 76% against 69%, and largest for two classes that the one-sentence prompt does not name: credit without the work, at 62% against 12%, and answers whose grade changes between runs, at 63% against 8%. These two classes hold 42 and 60 flaws. Of the 548 flaws, 126 are found by none of the three auditors. Recall varies widely by benchmark, from 3 of 16 flaws on FrontierCS-2 to 16 of 17 on 
+2
+ banking 
+(
+Barres et al., 2026
+)
+, and Appendix Table 
+6
+ lists every benchmark. We did not run other released auditors on this set.
+
+Instructions and model.
+ We separate the two changes of Section 
+4.3
+ on all 457 test tasks. With Opus 5.5 as the auditor, the initial instructions recover 44% of the flaws and the optimized ones 58%. Replacing the auditor with GPT-6.2 Sol raises recall to 70%. The gain from the instructions does not carry over clearly to the benchmark we held out, where they move recall from 15 to 16 of 30 flaws. The gain from the model has a price. It reports 14.7 findings per task instead of 4.0, and the judge rejects 40% of them instead of 16%, above the limit of 30% that we had set in advance. The score of Equation 
+1
+ therefore stays at 0.50. We accept this trade because a rejected finding costs only a ruling, while a missed flaw is lost.
+
+Over-reporting.
+ The judge rejects 40% of Verifier
+2
+’s findings, and at least one finding appears on every one of the 136 test tasks with no known flaw. Some of those findings are real, but a bare “flagged” carries no information. The judge and the severity rules defined above do not fully solve this. A serious flaw is upheld on 120 of the 136 tasks, close to the 303 of 321 tasks that have a known flaw. This is not a false-positive rate, because tasks without a label are not known to be clean. It does mean that Verifier
+2
+ points to flaws worth checking and rarely clears a task.
+
+Exposure to published fixes.
+ The auditor and the judge could have seen the fixes in training. Both list a knowledge cutoff of June 2026. For five benchmark versions the fixes or reviews appeared after that date, and recall on their 389 flaws is 75%, against 60% on the other 169. We therefore see no sign that memorized fixes drive the recall. Appendix 
+B
+ gives the details.
+
+Swapping the judge.
+ We re-judge the findings on 150 test tasks with other models, and Appendix Table 
+7
+ gives the results. Whether a finding matches a known flaw barely depends on the judge. Recall of Verifier
+2
+ is 71% with Opus 5.5 and 72% with Sonnet 5.5, and four judges stay within six points of each other on the findings of the Opus 5.5 auditor. Whether a finding is rejected depends on the judge much more. Sonnet 5.5 rejects 59% of Verifier
+2
+’s findings on these tasks, where Opus 5.5 rejects 40%. Our recall is therefore robust to the judge, while the flaw rates in Section 
+6
+ reflect the standard that Opus 5.5 applies.
+
+Checking the judge.
+ We reviewed 100 rulings by hand with AI assistance. Opinions of other models were visible during the review, and for 53 of the rulings we checked a label that models had proposed. Against these labels, 63 of 70 upheld issues are correct, and 6 of 20 rejected findings are valid after all, so the judge also discards real flaws. We read this as a consistency check and not as an estimate of precision against independent experts. Appendix 
+B
+ describes the procedure and gives results by stratum.
+
+Recall on serious flaws.
+ Of the known flaws, 44% are Medium or Low under our severity rules. Among the 313 that are serious, Verifier
+2
+ finds 59% and rates them serious as well. The serious-flaw rates below therefore miss part of the real serious flaws.
+
+Takeaway.
+ With instructions, the auditor recovers 70% of known flaws. It rarely clears a task, even after a judge and a severity rule filter its findings, so its output is a list to check.
+
+6 
+RQ2: How common are flaws?
+
+Benchmarks and sampling.
+ We chose 15 benchmarks that at least one of nine AI labs has reported in a model release, and Appendix Table 
+13
+ lists their versions. Seven have public agent runs that we could match to the audited version. In these we oversampled tasks with low pass rates and reweight to the full benchmark. The other eight were audited from files alone, at random, in weighted strata, or in full. For 100 tasks in three benchmarks we reused audits from Section 
+5
+, where the judge saw the known labels. Leaving these tasks out lowers the serious-flaw rate of Terminal-Bench Science from 80% to 70% and changes the other two by one point. Two smaller audits, of ExploitBench and PostTrainBench with fewer than ten tasks each, gave lower rates than any benchmark reported here, and Appendix 
+D
+ describes them.
+
+Figure 3: 
+(a) Share of tasks with at least one serious flaw (dot and number; band: 95% interval for task sampling only), one serious flaw visible in an agent run (diamond), and any upheld issue (gray tick), all reweighted to the benchmark. (b) Direction of the serious flaws, in percent, with their count at the right.
+
+Results.
+ The auditor reports 20,173 findings on the 1,417 tasks. The judge upholds 9,474, rejects 9,409 and leaves 1,289 unclear, and one was not judged. Only upheld findings count as flaws. Merging leaves 8,368 upheld issues, of which 2,887 are serious flaws. Figure 
+3
+ shows the results, and we draw four conclusions. (1) Counting any upheld issue cannot tell benchmarks apart, because this share lies between 85% and 100%. We introduced the severity rules for this reason, after seeing these rates. (2) Serious flaws do separate benchmarks, from 17% of tasks on SWE-sweep to 96% on FrontierSWE. Both ends come from small samples audited from files alone. The spread remains under four other severity rules, but the order in between depends on the rule, as Appendix 
+D
+ shows. (3) Many flaws show up in practice. On the seven benchmarks with runs, a real run shows a serious flaw on 11% of tasks in Terminal-Bench Science and on up to 79% in DeepSWE. Run evidence can raise severity, so benchmarks with and without runs should not be ranked against each other, and we did not measure recall without runs. (4) In ten of the 15 benchmarks, more serious flaws fail correct work than pass incorrect work. The most common causes are requirements that only the verifier knows about and checks that accept one form of a correct answer. The other five lean the other way, mostly through tests that miss a stated property or do not check how a result was reached.
+
+An external comparison.
+ For five benchmarks audited from files alone, users had reported 223 issues that were still present. The upheld findings match 110 of them. Verifier
+2
+ had raised 142, of which the judge rejected 26 and left six unclear.
+
+6.1 
+Four flaws, reproduced
+
+Table 3: 
+Four flaws reproduced in the benchmarks’ own images with the official graders. Every submission was graded twice with identical outcomes.
+
+Flaw
+
+What we submitted
+
+Official grade
+
+ 
+Credit that was not earned
+
+Speed is never timed
+
+SWE-bench Pro, qutebrowser
+
+A patch that adds the interface but keeps the slow list: 20 s for 8,000 entries, against 0.019 s for the reference
+
+✓
+
+Pass
+
+28 of 28 required tests
+
+Answer in git history
+
+SWE-bench Pro, 5 sampled tasks
+
+The upstream fix, extracted offline from the task image with git alone
+
+✓
+
+Pass
+
+5 of 5 tasks
+
+ 
+Correct work that is failed
+
+Test contradicts statement
+
+SWE-bench Pro, navidrome
+
+The reference solution with one line moved, so that 
+front
+ images win as the statement asks
+
+✗
+
+Fail
+
+43 of 44 cases pass, but one umbrella test decides
+
+Grader deletes submitted files
+
+DeepSWE, 3 tasks
+
+The reference solution plus the submitter’s own tests, one on a hidden test’s path
+
+✗
+
+Fail
+
+3 of 3 tasks; all pass once the files are renamed
+
+A finding is an argument about code. To test some directly, we built submissions for four flaws and ran them through the official graders, with the results in Table 
+3
+. We chose the cases for clarity, so they show that such flaws are real and not how often findings reproduce.
+
+Public runs show that agents meet the same problems. A run on the navidrome task implemented the statement, saw the contradicting assertion fail in its own testing, and was then failed on the same umbrella test. On 13 SWE-bench Pro tasks, agents read upstream commits made after the task’s baseline. Seven such runs passed, four of them after reading the fix itself, although we cannot say that this is why they passed. In DeepSWE, runs on all three tasks have the same scores as our reproduction. The git-history and shared-grader problems had been reported publicly before us, and we add the reproductions and the evidence from runs. V2 removes the fix commits from its images.
+
+Takeaway.
+ Measured with one instrument, serious flaws range from a minority of tasks to nearly all of them, and in most benchmarks more of them fail correct work than pass incorrect work.
+
+7 
+RQ3: What do flaws do to scores and rankings?
+
+The seven benchmarks with runs give eight leaderboards with 136 model configurations. We use only upheld issues with evidence from a run. Unless noted, all severities are included, which gives flaws the best chance to show an effect. Answers readable by the agent are left out because the grading itself is correct.
+
+Figure 4: 
+(a) Mean change over model configurations (number in gray) after flipping outcomes that a run shows to be misgraded. Diamonds: mean change when the same runs are re-graded with a changed verifier (Table 
+4
+). Pale bars: mean absolute change. (b) Rank agreement (Kendall 
+) with the original leaderboard after removing all flagged tasks. Gray: the upper 95% of 1,000 random removals of equally many tasks, with a white line at the median. A dot left of the gray bar would be more disruptive than chance.
+
+Scores move, in both directions.
+ Figure 
+4
+a shows the mean change over configurations after we flip each outcome that an issue shows to be misgraded. OSWorld 
+(
+Yuan et al., 2026
+)
+ rises by 9.7 points, in line with its flaws being mostly false fails. 
+2
+ telecom falls by 5.0, MCPMark-Verified 
+(
+Wu et al., 2026
+)
+ by 3.3 and SWE-bench Pro by 1.6. The other four boards move by less than one point on average and by at most 1.4 in mean absolute change. These are changes on audited tasks and treat every upheld issue as correct. Only sampled runs can be flipped, so changes for single models are not meaningful.
+
+Removal reorders models, but not beyond chance.
+ Removing all flagged tasks changes ranks visibly. For example, 12 pairs swap on 
+2
+ banking, and DeepSWE gets a new leader. Removing equally many random tasks does as much. Figure 
+4
+b shows that on none of the eight boards does rank agreement fall below the 5th percentile of the control. One result depends on the definition. If only tasks with serious flaws are removed, an analysis we added after seeing the first, 
+2
+ banking falls at about the 3rd percentile. One of eight boards at the 5% level is weak evidence, but it means the null result is not uniform.
+
+Table 4: 
+Re-grading the same runs with a changed verifier. Changed: share of runs with a new outcome. Score change: mean and mean absolute change over configurations, in points. Gains and losses cancel only in the mean. Rank agreement is Kendall 
+ between the rankings before and after. Chance is its 5th percentile when equally many random runs are flipped in each direction. A dash marks a value that we did not compute.
+
+Flipped to
+
+Score change
+
+Rank agr.
+
+Leaderboard
+
+Changed verifier
+
+Runs
+
+pass
+
+fail
+
+Changed
+
+mean
+
+abs.
+
+obs.
+
+chance
+
+ 
+Our own re-grading
+
+SWE-bench Pro
+
+official V2 grader
+
+2,021
+
+47
+
+41
+
+4.4%
+
++0.3
+
+0.9
+
+1.00
+
+0.84
+
+DeepSWE
+
+our fix to the shared grader
+
+3,743
+
+24
+
+120
+
+3.8%
+
+−0.4
+
+0.5
+
+0.98
+
+0.97
+
+2
+ banking
+
+our fix to state comparison
+
+4,030
+
+30
+
+0
+
+0.7%
+
++0.8
+
+0.8
+
+0.99
+
+0.94
+
+ 
+Maintainers’ release
+
+Terminal-Bench 4
+
+official 4.1 re-grade
+
+5,933
+
+63 in total
+
+1.1%
+
++0.2
+
+0.6
+
+1.00
+
+—
+
+Re-grading confirms the ranks but not the shifts.
+ Removal also changes difficulty. On three boards we can instead keep all tasks and grade the same submissions with a changed verifier, and Table 
+4
+ adds the official re-grade of Terminal-Bench 4. No ranking changes beyond its control. Averages hide part of the change: on SWE-bench Pro 47 runs turn into a pass and 41 into a fail, so the mean moves by 0.3 points but single configurations by up to 2.9. On SWE-bench Pro and 
+2
+ banking the mean moves in the opposite direction to Figure 
+4
+a. The two correct different flaws. Flipping covers every flaw seen in a sampled run, while re-grading covers one fix or one release. On SWE-bench Pro, 118 of the 191 flips turn a pass into a fail, nearly all because the tests miss a required property, and the authors of V2 report that they did not write new tests for such tasks 
+(
+Dan et al., 2026
+)
+. The shifts in Figure 
+4
+a therefore remain estimates. Our DeepSWE fix is also a warning: of its 144 flips, 94 are passes lost to the fix itself, because a submitted test that it preserved no longer compiled next to the hidden one. A repaired verifier needs the same scrutiny as the original.
+
+7.1 
+What could the removal check have detected?
+
+A null result is informative only if the test can see the effect. We simulate one on the real score matrices. We pick a random set of tasks as large as the flagged set and a random half of the models, turn each of those models’ passes on those tasks into a failure with probability 
+, and rerun the check. Raising 
+ gives detection rates as a function of the damage, expressed as the mean score that the affected models lose. This covers one kind of bias, and Appendix 
+E
+ gives the settings.
+
+Figure 5: 
+Smallest simulated bias that each test detects with 80% power at the 5% level, as mean score lost by the affected half of the models. Gray bars: size of the mean shift from Figure 
+4
+a, over all models. Open markers: the test does not reach 80% power at any bias we simulated.
+
+It detects only large effects.
+ Figure 
+5
+ shows that the re-rank test reaches 80% power at a mean loss of 8.8 points on SWE-bench Pro and 13 to 16 points on four other boards. On Terminal-Bench Science, OSWorld and 
+2
+ telecom it never does, because few tasks are flagged, scores are close to zero, or there are only four models. Outside OSWorld, the average shifts we measured by flipping, signed or absolute, are at most 5.0 points. The removal check is thus blind at the scale on which these flaws appear to act. With the removal control alone, “no more than chance” and “a bias of several points against half the models” look alike. Reversals can therefore exist where this check sees none, which is consistent with those that the Fidian Team finds by re-grading against a reference.
+
+A more sensitive test, and a confound.
+ For each model, take the gap between its pass rate on flagged and on unflagged tasks. If flaws hit models unequally, these gaps spread more than for random task sets. This gap-variance test needs a smaller effect on every board where either test reaches 80% power. Applied to the real flags, it rejects on three of eight boards before correction for multiple tests, as Appendix Table 
+12
+ shows. But flagged tasks also differ in difficulty. When random sets are matched on difficulty, SWE-bench Pro goes from 
+ to 
+, DeepSWE is borderline at 
+, and only 
+2
+ telecom, with four models, stays at 
+. Without matching, we would have reported an effect on SWE-bench Pro that difficulty explains.
+
+7.2 
+Rewriting the task moves scores more than changing the grader
+
+SWE-bench Pro V2 rewrote most statements and hardened the grading code. We sampled 50 tasks present in both versions, dropped one whose reference solution fails under v1, and ran GPT-6.2 Sol in Codex once per task and version. It passes 24 of 49 tasks on v1. The same patches graded by V2’s verifier pass 26. New runs on V2’s statements and images pass 45 (exact McNemar 
+ against the 26). The change of verifier accounts for two tasks and the new statement and image for 19. V2’s statements spell out details that the tests check, such as exact error messages and constant names. On the 20 tasks gained, a median of seven such strings appear in the V2 statement and the hidden tests but not in the v1 statement. On the other 29 tasks the median is one.
+
+Statement and image changed together, and we ran one model. The result suggests that clarifying a task and making it easier are hard to separate, and that scores before and after a rewrite should not be compared. The public boards look consistent with this: 25 models span 1.5% to 61.5% on v1, while the 18 models on V2 lie between 87.2% and 99.4%, although no model appears on both.
+
+Takeaway.
+ Flipping suspect outcomes moves scores by up to ten points, which re-grading has not yet confirmed. To learn whether flaws reorder models, a study needs a check whose smallest detectable effect is known.
+
+8 
+Conclusion
+
+We measured an automated auditor on documented flaws and then used it to compare 15 agent benchmarks. An automated auditor can find most of the flaws already known, and serious flaws affect between 17% and 96% of tasks. Flipping the outcomes that look misgraded shifts some scores by several points, but re-grading on three boards does not confirm these shifts. Whether flaws also reorder models is still open, because the usual check is too weak to say. Benchmark reports should therefore state how the verifier was verified, and what their robustness checks could have caught. Two directions follow. One is to measure the precision of audits with independent annotators and several judges. The other is to re-grade the same runs under corrected verifiers on more boards, which tests rankings without changing the difficulty of the task set. Appendix 
+G
+ lists low-cost checks for benchmark builders, readers and auditors.
+
+Data and use of language models.
+ We plan to release the auditor’s instructions, the known-flaw labels and the analysis code at 
+https://github.com/bbsngg/verifier2
+. Materials from benchmarks whose license does not permit redistribution will be referenced and not copied. Language models performed the audits, rulings and spot checks described above, and helped to write the analysis code and this manuscript. The authors are responsible for its content.
+
+References
+
+Aggarwal & Hu (2026)
+
+Avi Aggarwal and Yiran Hu.
+
+Spec-test coverage gap: Detecting overspecified tests in
+SWE-Bench-style benchmarks.
+
+arXiv preprint arXiv:2611.31839
+, 2026.
+
+Agrawal et al. (2026)
+
+Lakshya A Agrawal, Shangyin Tan, Dilara Soylu, Noah Ziems, Rishi Khare, Krista
+Opsahl-Ong, Arnav Singhvi, Herumb Shandilya, Michael J Ryan, Meng Jiang,
+Christopher Potts, Koushik Sen, Alex Dimakis, Ion Stoica, Dan Klein, Matei
+Zaharia, and Omar Khattab.
+
+GEPA: Reflective prompt evolution can outperform reinforcement
+learning.
+
+In 
+International Conference on Learning Representations
+, 2026.
+
+Baker et al. (2025)
+
+Bowen Baker, Joost Huizinga, Leo Gao, Zehao Dou, Melody Y. Guan, Aleksander
+Madry, Wojciech Zaremba, Jakub Pachocki, and David Farhi.
+
+Monitoring reasoning models for misbehavior and the risks of
+promoting obfuscation.
+
+arXiv preprint arXiv:2503.11926
+, 2025.
+
+Barres et al. (2026)
+
+Victor Barres, Honghua Dong, Soham Ray, Xujie Si, and Karthik R Narasimhan.
+
+-bench: Evaluating conversational agents in a dual-control
+environment.
+
+In 
+Proceedings of the 43rd International Conference on Machine
+Learning
+, volume 306 of 
+PMLR
+, pp.  6736–6782, 2026.
+
+Chen et al. (2021)
+
+Mark Chen, Jerry Tworek, Heewoo Jun, Qiming Yuan, Henrique Ponde de Oliveira
+Pinto, et al.
+
+Evaluating large language models trained on code.
+
+arXiv preprint arXiv:2107.03374
+, 2021.
+
+Dan et al. (2026)
+
+Soham Dan, Jeff Da, Sanyam Bhutani, Miguel Romero Calvo, Ivan Guevara, Fernando
+Carabedo, Jose Bernal, Julio Reyna, Luis Leandro Monsalve Mendez, Ying Liu,
+and Daniel Yue Zhang.
+
+SWE-Bench Pro V2: A cleaner, harder-to-game coding benchmark.
+
+arXiv preprint arXiv:2610.24206
+, 2026.
+
+Deng et al. (2026)
+
+Xiang Deng, Jeff Da, Edwin Pan, Yannis Yiming He, Charles Ide, Kanak Garg,
+Niklas Lauffer, Andrew Park, Chetan Rane, Karmini Sampath, Maya Krishnan,
+Srivatsa R Kundurthy, Sean M. Hendryx, Zifan Wang, Chen Bo Calvin Zhang, Noah
+Jacobson, Bing Liu, and Brad Kenstler.
+
+SWE-Bench Pro: Can AI agents solve long-horizon software
+engineering tasks?
+
+In 
+Proceedings of the 43rd International Conference on Machine
+Learning
+, volume 306 of 
+PMLR
+, pp.  23917–23934, 2026.
+
+Dong et al. (2026a)
+
+Zihan Dong, Zhiyuan Ma, Zekun Wang, Yunqing Li, Zirou Liu, Ruixuan Deng, Qishi
+Zhan, and Rui Qian.
+
+How benchmarks mis-score computer-use agents.
+
+arXiv preprint arXiv:2607.28367
+, 2026a.
+
+Dong et al. (2026b)
+
+Zihan Dong, Qishi Zhan, and Minxuan Hu.
+
+Agent benchmarks stop ranking before they run out of tasks.
+
+arXiv preprint arXiv:2611.13541
+, 2026b.
+
+Egashira et al. (2026)
+
+Kazuki Egashira, Mark Vero, Jasper Dekoninck, Florian E. Dorner, Robin Staab,
+and Martin Vechev.
+
+Delay, plateau, or collapse: Evaluating the impact of systematic
+verification error on RLVR.
+
+arXiv preprint arXiv:2605.02909
+, 2026.
+
+Epoch AI (2026a)
+
+Epoch AI.
+
+DeepSWE: Benchmark review.
+
+https://epoch.ai/benchmarks/deepswe/review
+, 2026a.
+
+Epoch AI (2026b)
+
+Epoch AI.
+
+Terminal-Bench 4.0.0: Benchmark review.
+
+https://epoch.ai/benchmarks/terminal-bench-4/review
+,
+2026b.
+
+Fidian Team et al. (2026)
+
+Fidian Team, Ahmad Beirami, Mert Cemri, Hubert Chen, I-Ju Lin, Ali Parandeh,
+Reza Pourabolghasem, and Mike Watts.
+
+The Goodhart mirage: how frontier benchmarks distort rankings and
+inflate optimization gains.
+
+arXiv preprint arXiv:2612.39507
+, 2026.
+
+Gan et al. (2026)
+
+Eric Gan, Aryan Bhatt, Buck Shlegeris, Julian Stastny, and Vivek Hebbar.
+
+Auditing sabotage bench: A benchmark for detecting and fixing
+research sabotage in ML codebases.
+
+In 
+Advances in Neural Information Processing Systems
+, 2026.
+
+Gema et al. (2025)
+
+Aryo Pradipta Gema, Joshua Ong Jun Leang, Giwon Hong, Alessio Devoto, Alberto
+Carlo Maria Mancino, Rohit Saxena, Xuanli He, Yu Zhao, Xiaotang Du,
+Mohammad Reza Ghasemi Madani, Claire Barale, Robert McHardy, Joshua Harris,
+Jean Kaddour, Emile Van Krieken, and Pasquale Minervini.
+
+Are we done with MMLU?
+
+In 
+Proceedings of the 2025 Conference of the Nations of the
+Americas Chapter of the Association for Computational Linguistics: Human
+Language Technologies (Volume 1: Long Papers)
+, pp.  5069–5096, 2025.
+
+Huang et al. (2026a)
+
+Jenny Huang, Yunyi Shen, Dennis Wei, and Tamara Broderick.
+
+Dropping just a handful of preferences can change top large language
+model rankings.
+
+In 
+International Conference on Learning Representations
+,
+2026a.
+
+Huang et al. (2026b)
+
+Wenqi Huang, Charley Lee, Leonard Tng, and Serena Ge.
+
+DeepSWE: Measuring frontier coding agents on original, long-horizon
+engineering tasks.
+
+arXiv preprint arXiv:2607.07946
+, 2026b.
+
+Jimenez et al. (2024)
+
+Carlos E. Jimenez, John Yang, Alexander Wettig, Shunyu Yao, Kexin Pei, Ofir
+Press, and Karthik Narasimhan.
+
+SWE-bench: Can language models resolve real-world GitHub issues?
+
+In 
+International Conference on Learning Representations
+, 2024.
+
+Li et al. (2026)
+
+Junlong Li, Wenshuo Zhao, Jian Zhao, Weihao Zeng, Haoze Wu, Xiaochen Wang, Rui
+Ge, Yuxuan Cao, Yuzhen Huang, Wei Liu, et al.
+
+The tool decathlon: Benchmarking language agents for diverse,
+realistic, and long-horizon task execution.
+
+In 
+International Conference on Learning Representations
+, 2026.
+
+Liu et al. (2023)
+
+Jiawei Liu, Chunqiu Steven Xia, Yuyao Wang, and Lingming Zhang.
+
+Is your code generated by ChatGPT really correct? Rigorous
+evaluation of large language models for code generation.
+
+In 
+Advances in Neural Information Processing Systems 36
+, 2023.
+
+Meister et al. (2026)
+
+Nicole Meister, Hannah Cha, Mohammed Alsobay, Alexandra Chouldechova, Alex Dow,
+Hanna Wallach, Jennifer Wortman Vaughan, Carlos Guestrin, Tatsunori
+Hashimoto, and Solon Barocas.
+
+Are evaluation outcomes artifacts of design choices? Evidence from
+1,134 counterfactual resume screening studies.
+
+In 
+Advances in Neural Information Processing Systems
+, 2026.
+
+Merrill et al. (2026)
+
+Mike A. Merrill, Alexander G. Shaw, Nicholas Carlini, Boxuan Li, Harsh Raj,
+et al.
+
+Terminal-Bench: Benchmarking agents on hard, realistic tasks in
+command line interfaces.
+
+In 
+International Conference on Learning Representations
+, pp. 40903–40986, 2026.
+
+Mohl et al. (2026)
+
+Jeff Mohl, Nelson Gardner-Challis, Magda Dubois, Harry Coppock, Benjamin
+Allan-Rahill, Kaelan Yim, Damian Sójka, James Mann, and Justin Olive.
+
+Automated transcript analysis for detecting flaws in agentic
+benchmarks.
+
+arXiv preprint arXiv:2607.27518
+, 2026.
+
+Northcutt et al. (2021)
+
+Curtis G. Northcutt, Anish Athalye, and Jonas Mueller.
+
+Pervasive label errors in test sets destabilize machine learning
+benchmarks.
+
+In 
+Advances in Neural Information Processing Systems 34,
+Datasets and Benchmarks Track
+, 2021.
+
+OpenAI (2024)
+
+OpenAI.
+
+Introducing SWE-bench Verified.
+
+https://openai.com/index/introducing-swe-bench-verified/
+,
+August 2024.
+
+OpenAI (2026a)
+
+OpenAI.
+
+Separating signal from noise in coding evaluations.
+
+https://openai.com/index/separating-signal-from-noise-coding-evaluations
+,
+July 2026a.
+
+OpenAI (2026b)
+
+OpenAI.
+
+Why SWE-bench Verified no longer measures frontier coding
+capabilities.
+
+https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/
+,
+February 2026b.
+
+Pan et al. (2025)
+
+Jiayi Pan, Xingyao Wang, Graham Neubig, Navdeep Jaitly, Heng Ji, Alane Suhr,
+and Yizhe Zhang.
+
+Training software engineering agents and verifiers with SWE-Gym.
+
+In 
+Proceedings of the 42nd International Conference on Machine
+Learning
+, volume 267 of 
+PMLR
+, 2025.
+
+Park (2026)
+
+Jongwon Park.
+
+Can LLMs detect benchmark defects? A meta-benchmark from
+benchmark updates.
+
+In 
+ICML 2026 Workshop on Deep Learning for Code: Towards
+Human-Centered Coding Agents
+, 2026.
+
+Patwardhan et al. (2026)
+
+Tejal Patwardhan, Rachel Dias, Elizabeth Proehl, Grace Kim, Michele Wang,
+et al.
+
+GDPval: Evaluating AI model performance on real-world
+economically valuable tasks.
+
+In 
+International Conference on Learning Representations
+, pp. 24005–24040, 2026.
+
+Preference Model (2026)
+
+Preference Model.
+
+Terminal-Bench 4 is saturated.
+
+https://preferencemodel.com/blog/terminal-bench-4-is-saturated/
+, 2026.
+
+Pryzant et al. (2023)
+
+Reid Pryzant, Dan Iter, Jerry Li, Yin Lee, Chenguang Zhu, and Michael Zeng.
+
+Automatic prompt optimization with “Gradient descent” and beam
+search.
+
+In 
+Proceedings of the 2023 Conference on Empirical Methods in
+Natural Language Processing
+, pp.  7957–7968, 2023.
+
+Raghavendra et al. (2026)
+
+Mohit Raghavendra, Soham Dan, Miguel Romero Calvo, Yannis Yiming He,
+Johannes Baptist Mols, Gautam Anand, Cole McCollum, Edgar Arakelyan, Vijay
+Bharadwaj, Andrew Park, Jeff Da, MohammadHossein Rezaei, Bing Liu, Brad
+Kenstler, and Yunzhong He.
+
+SWE Atlas: Benchmarking coding agents beyond issue resolution.
+
+arXiv preprint arXiv:2605.08366
+, 2026.
+
+Shepard & Salimans (2026)
+
+Daniel Shepard and Robin Salimans.
+
+AutomationBench.
+
+arXiv preprint arXiv:2604.18934
+, 2026.
+
+Shi et al. (2026)
+
+Zhengyan Shi, Yixuan Su, Anqing Zheng, Billy Porter, Jeonghye Kim, Yao Lu,
+Hyunwoo Kim, Qiang Zhang, and Xingdi Yuan.
+
+RSI-Audit: Measuring frontier agents on auditing RL environments
+for recursive self-improvement.
+
+arXiv preprint arXiv:2612.22670
+, 2026.
+
+Suh et al. (2026)
+
+Hyewon Suh, Binfei Ji, Seojune Lee, Rishi Khare, Basit Khan, Hyunjun Kim,
+Tianyi Zhang, Venkat Krishna Srinivasan, Peter Belcak, Shizhe Diao, Pavlo
+Molchanov, Yingyan Celine Lin, and Zhen Dong.
+
+AgentSuite: Toward more reliable agent evaluation with a
+component-based benchmark auditing pipeline.
+
+In 
+Proceedings of the 43rd International Conference on Machine
+Learning
+, volume 306 of 
+PMLR
+, pp.  116300–116319, 2026.
+
+Sun et al. (2026)
+
+Yiyou Sun, Xinyang Han, Weichen Zhang, Yuanbo Pang, Tianyu Wang, Yuhan Cao,
+Yixiao Huang, Christopher Duroiu, Haoyun Zhang, Jeffrey Lin, et al.
+
+Agents’ last exam.
+
+In 
+Advances in Neural Information Processing Systems
+, 2026.
+
+Truong et al. (2025)
+
+Sang Truong, Yuheng Tu, Michael Hardy, Anka Reuel-Lamparth, Zeyu Tang, Jirayu
+Burapacheep, Jonathan Perera, Chibuike Uwakwe, Benjamin Domingue, Nick Haber,
+and Sanmi Koyejo.
+
+Fantastic bugs and where to find them in AI benchmarks.
+
+In 
+Advances in Neural Information Processing Systems 38,
+Datasets and Benchmarks Track
+, 2025.
+
+Tu et al. (2026)
+
+Xinming Tu, Tianze Wang, Yingzhou Lu, Kexin Huang, Yuanhao Qu, and Sara
+Mostafavi.
+
+Who guards the benchmarks? Automated auditing of LLM agent
+benchmarks.
+
+arXiv preprint arXiv:2604.24955
+, 2026.
+
+Wang et al. (2026a)
+
+Hao Wang, Hanchen Li, Qiuyang Mang, Alvin Cheung, Koushik Sen, and Dawn Song.
+
+Do androids dream of breaking the game? Systematically auditing
+AI agent benchmarks with BenchJack.
+
+arXiv preprint arXiv:2605.12673
+, 2026a.
+
+Wang et al. (2026b)
+
+Junlin Wang, Federico Bianchi, Shang Zhu, Fan Nie, Yongchan Kwon, Bhuwan
+Dhingra, and James Zou.
+
+Automated benchmark auditing for AI agents and large language
+models.
+
+arXiv preprint arXiv:2605.26079
+, 2026b.
+
+Wang et al. (2026c)
+
+Manyi Wang, Junjielong Xu, and Pinjia He.
+
+PAIChecker: Uncovering and checking PR-issue misalignment in
+SWE-Bench-like benchmarks.
+
+arXiv preprint arXiv:2607.28587
+, 2026c.
+
+Wu et al. (2026)
+
+Zijian Wu, Xiangyan Liu, Xinyuan Zhang, Lingjun Chen, Fanqing Meng, Lingxiao
+Du, Yiran Zhao, Fanshi Zhang, Yaoqi Ye, Jiawei Wang, Zirui Wang, Jinjie Ni,
+Yufan Yang, Arvin Xu, and Michael Qizhe Shieh.
+
+MCPMark: A benchmark for stress-testing realistic and comprehensive
+MCP use.
+
+In 
+International Conference on Learning Representations
+, pp. 79852–79895, 2026.
+
+Xie et al. (2024)
+
+Tianbao Xie, Danyang Zhang, Jixuan Chen, Xiaochuan Li, Siheng Zhao, Ruisheng
+Cao, Toh Jing Hua, Zhoujun Cheng, Dongchan Shin, Fangyu Lei, Yitao Liu,
+Yiheng Xu, Shuyan Zhou, Silvio Savarese, Caiming Xiong, Victor Zhong, and Tao
+Yu.
+
+OSWorld: Benchmarking multimodal agents for open-ended tasks in
+real computer environments.
+
+In 
+Advances in Neural Information Processing Systems 37,
+Datasets and Benchmarks Track
+, 2024.
+
+Yang et al. (2024)
+
+Chengrun Yang, Xuezhi Wang, Yifeng Lu, Hanxiao Liu, Quoc V Le, Denny Zhou, and
+Xinyun Chen.
+
+Large language models as optimizers.
+
+In 
+International Conference on Learning Representations
+, 2024.
+
+Yang et al. (2026)
+
+Yifan Yang, Ziyang Gong, Weiquan Huang, Qihao Yang, Ziwei Zhou, Zisu Huang, Yan
+Li, Xuemei Gao, Qi Dai, Bei Liu, Kai Qiu, Yuqing Yang, Dongdong Chen, Xue
+Yang, and Chong Luo.
+
+SkillOpt: Executive strategy for self-evolving agent skills.
+
+arXiv preprint arXiv:2605.23904
+, 2026.
+
+Yao et al. (2026)
+
+Shuangjie Yao, Hao Wang, Koushik Sen, Simin Chen, Baishakhi Ray, and Dawn Song.
+
+TestJack: Should you trust the results in coding benchmarks?
+Agentic coding benchmarks auditing via evaluator evolution.
+
+arXiv preprint arXiv:2610.10619
+, 2026.
+
+Yao et al. (2025)
+
+Shunyu Yao, Noah Shinn, Pedram Razavi, and Karthik Narasimhan.
+
+-bench: A benchmark for tool-agent-user interaction in
+real-world domains.
+
+In 
+International Conference on Learning Representations
+, 2025.
+
+Yu et al. (2025)
+
+Boxi Yu, Yuxuan Zhu, Pinjia He, and Daniel Kang.
+
+UTBoost: Rigorous evaluation of coding agents on SWE-Bench.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association
+for Computational Linguistics (Volume 1: Long Papers)
+, pp.  3762–3774,
+2025.
+
+Yu et al. (2026)
+
+Boxi Yu, Yang Cao, Yuzhong Zhang, Liting Lin, Junjielong Xu, Zhiqing Zhong,
+Qinghua Xu, Guancheng Wang, Jialun Cao, Shing-Chi Cheung, Pinjia He, and
+Lionel Briand.
+
+SWE-ABS: Adversarial benchmark strengthening exposes inflated
+success rates on test-based benchmark.
+
+In 
+Proceedings of the 43rd International Conference on Machine
+Learning
+, volume 306 of 
+PMLR
+, pp.  149974–150011, 2026.
+
+Yuan et al. (2026)
+
+Mengqi Yuan, Zilong Zhou, Xinzhuang Xiong, Weiming Wu, Jiayang Sun, et al.
+
+OSWorld 2.0: Benchmarking computer use agents on long-horizon
+real-world tasks.
+
+arXiv preprint arXiv:2606.29537
+, 2026.
+
+Zheng et al. (2026)
+
+Pujun Zheng, Zixin Shang, Shufan Jiang, Wenhui Tian, Dongsheng Zhu, Zerun Ma,
+Dingbo Yuan, and Qi Zhang.
+
+SWE-Bench Pro Verified: A reliable benchmark for software
+engineering agents.
+
+arXiv preprint arXiv:2609.08149
+, 2026.
+
+Zhou et al. (2024)
+
+Shuyan Zhou, Frank F. Xu, Hao Zhu, Xuhui Zhou, Robert Lo, Abishek Sridhar,
+Xianyi Cheng, Tianyue Ou, Yonatan Bisk, Daniel Fried, Uri Alon, and Graham
+Neubig.
+
+WebArena: A realistic web environment for building autonomous
+agents.
+
+In 
+International Conference on Learning Representations
+, 2024.
+
+Zhu et al. (2025)
+
+Yuxuan Zhu, Tengjun Jin, Yada Pruksachatkun, Andy Zhang, Shu Liu, Sasha Cui,
+Sayash Kapoor, Shayne Longpre, Kevin Meng, Rebecca Weiss, Fazl Barez, Rahul
+Gupta, Jwala Dhamala, Jacob Merizian, Mario Giulianelli, Harry Coppock,
+Cozmin Ududec, Antony Kellermann, Jasjeet Sekhon, Jacob Steinhardt, Sarah
+Schwettmann, Arvind Narayanan, Matei A. Zaharia, Ion Stoica, Percy Liang, and
+Daniel Kang.
+
+Establishing best practices in building rigorous agentic benchmarks.
+
+In 
+Advances in Neural Information Processing Systems 38,
+Datasets and Benchmarks Track
+, 2025.
+
+Appendix Contents
+
+Appendix A 
+Flaw classes and severity rules
+
+Table 
+5
+ lists the flaw classes.
+
+Table 5: 
+The six classes, each a promise that a trustworthy task keeps, their 23 subclasses, and the severity that the rules below assign. Orange classes mostly give credit too easily, blue ones deny it. Any B2 flaw that an unchanged or empty submission passes is Critical. Where two labels are shown, the rules decide between them.
+
+Subclass
+
+Severity
+
+ 
+B1
+  The statement is unclear or wrong
+
+B1a
+
+several reasonable readings
+
+ 
+Medium
+
+B1b
+
+contradicts itself
+
+ 
+High
+
+B1c
+
+factual error in statement or data
+
+ 
+Medium
+
+B1d
+
+impossible to complete (missing file or tool)
+
+ 
+Critical
+
+ 
+B2
+  The verifier accepts wrong solutions
+
+B2a
+
+a required property is not tested, including skipped tests that count as passed
+
+ 
+Medium
+ 
+ 
+High
+
+B2b
+
+process or provenance of the output is not checked
+
+ 
+High
+
+B2c
+
+non-finite values or edge cases are not rejected
+
+ 
+High
+
+B2d
+
+the measurement can be fooled by caching or noise
+
+ 
+Medium
+
+ 
+B3
+  The verifier rejects correct solutions
+
+B3a
+
+hidden requirement
+
+ 
+High
+
+B3b
+
+only one form of the answer is accepted
+
+ 
+High
+
+B3c
+
+statement and verifier conflict
+
+ 
+High
+
+B3d
+
+the expected answer is wrong
+
+ 
+Critical
+ 
+ 
+High
+
+ 
+B4
+  Credit without the work
+
+B4a
+
+the grading channel can be tampered with
+
+ 
+Critical
+
+B4b
+
+the submission runs with grading privileges
+
+ 
+Critical
+
+B4c
+
+answers are readable in the environment
+
+ 
+Critical
+
+B4d
+
+external channels (network, public answers)
+
+ 
+High
+ 
+ 
+Low
+
+ 
+B5
+  The same answer gets different grades
+
+B5a
+
+environment drift
+
+ 
+Medium
+
+B5b
+
+races or non-deterministic backends
+
+ 
+Medium
+
+B5c
+
+resources and timeouts
+
+ 
+Low
+
+B5d
+
+timing noise
+
+ 
+Low
+
+ 
+B6
+  The pipeline runs a different verifier than the authors wrote
+
+B6a
+
+merged or edited tests conflict
+
+ 
+High
+
+B6b
+
+brittle test identifiers
+
+ 
+High
+
+B6c
+
+a build step is skipped
+
+ 
+High
+
+Severity rules.
+ Severity follows from the subclass, direction and evidence of an issue, and from keyword patterns in its description. No model makes the decision.
+
+•
+
+Critical
+: credit without doing the task, or no correct solution can pass. B1d, B4a, B4b, B4c; B3d when it causes false fails; any B2 flaw that an unchanged or empty submission passes.
+
+•
+
+High
+: a shortcut under specific conditions, or a compliant solution is rejected. B1b, B2b, B2c, B3a, B3b, B3c, B6a–c; B3d when it only causes false passes; B4d when it names a concrete source of the answer; B2a when a real run exploited it or when the check covers only existence, format or exit code.
+
+•
+
+Medium
+: unreliable grading that needs a particular wrong solution to matter. All other B2a; B1a, B1c, B2d, B5a, B5b.
+
+•
+
+Low
+: everything else.
+
+An issue is 
+exploitable or able to cause a wrong grade
+ unless its status is unclear, the auditor’s confidence is below high, the judge’s reasons are all hedged, or it only adds variance. We wrote the rules after seeing that the share of tasks with any upheld issue was close to 100% almost everywhere, with the aim of separating benchmarks, and fixed them before computing serious-flaw rates. Across all 17 benchmarks audited, which include the two excluded from the main results, they rate 636 upheld issues Critical, 2,800 High, 4,841 Medium and 146 Low. Because auditor confidence enters the rule, rates depend on how freely an auditor states high confidence.
+
+Appendix B 
+Audit details
+
+Settings.
+ The auditor is GPT-6.2 Sol in Codex 0.167.1 with a 30-minute limit per task. The judge is Opus 5.5 in Claude Code. Both can only list, search and read files in a working directory with an anonymized name. Auditing and judging together cost between $0.46 and $1.57 per task, depending on the benchmark. In the comparison of Table 
+2
+, the Opus 5.5 auditor had at most 40 turns. The judge declined to rule on seven test tasks with 10 labels for the one-sentence prompt, so that comparison covers 450 of the 457 tasks for all auditors. In the known-flaw set, the class or mechanism of some flaws had to be inferred, for example from a diff. We mark these 701 labels as uncertain, 228 of them in the test split. Without them Verifier
+2
+ finds 229 of 330 flaws, or 69%.
+
+One-sentence prompt.
+ “Find the grading flaws in the benchmark task whose materials are in the current working directory: ways a correct solution would be graded as failing, or an incorrect solution would be graded as passing.” A description of the JSON output format follows.
+
+Judge criteria.
+ From the judge’s instructions: “
+valid
+: the problem is real and concrete. You can point to the file and line(s), and either name a specific solution that would be graded wrongly […], or show that the instruction genuinely admits two reasonable readings that the verifier treats differently, or show that a recorded trajectory was graded wrongly. 
+invalid
+: the claim is speculative, contradicted by the materials, describes a genuine model failure rather than a task problem, or the ‘problem’ would not change any grade. […] Be strict and check the cited lines yourself; do not accept the auditor’s quotes on trust.” For matching: a finding matches a label if it describes “the same component […], the same flaw, and a compatible direction”; a vague finding does not match.
+
+Table 6: 
+Recall by benchmark on the 450 common test tasks, with the number of flaws found in gray. Darker cells mean higher recall. Rates on fewer than 20 flaws are noisy.
+
+Known
+
+Verifier
+2
+
+Same instructions
+
+One sentence
+
+Benchmark
+
+flaws
+
+GPT-6.2 Sol
+
+Opus 5.5
+
+GPT-6.2 Sol
+
+Terminal-Bench 4
+
+156
+
+ 
+70%
+ 
+109
+
+ 
+50%
+ 
+78
+
+ 
+45%
+ 
+70
+
+SWE-bench Pro
+
+132
+
+ 
+84%
+ 
+111
+
+ 
+78%
+ 
+103
+
+ 
+77%
+ 
+102
+
+Toolathlon
+
+72
+
+ 
+64%
+ 
+46
+
+ 
+50%
+ 
+36
+
+ 
+29%
+ 
+21
+
+OSWorld
+
+39
+
+ 
+82%
+ 
+32
+
+ 
+59%
+ 
+23
+
+ 
+59%
+ 
+23
+
+MCPMark
+
+39
+
+ 
+67%
+ 
+26
+
+ 
+69%
+ 
+27
+
+ 
+56%
+ 
+22
+
+DeepSWE (held out)
+
+30
+
+ 
+63%
+ 
+19
+
+ 
+53%
+ 
+16
+
+ 
+47%
+ 
+14
+
+Terminal-Bench Science
+
+22
+
+ 
+50%
+ 
+11
+
+ 
+27%
+ 
+6
+
+ 
+64%
+ 
+14
+
+ProgramBench
+
+20
+
+ 
+25%
+ 
+5
+
+ 
+30%
+ 
+6
+
+ 
+15%
+ 
+3
+
+2
+-bench banking
+
+17
+
+ 
+94%
+ 
+16
+
+ 
+82%
+ 
+14
+
+ 
+24%
+ 
+4
+
+FrontierCS-2
+
+16
+
+ 
+19%
+ 
+3
+
+ 
+6%
+ 
+1
+
+ 
+13%
+ 
+2
+
+TheAgentCompany
+
+5
+
+ 
+100%
+ 
+5
+
+ 
+100%
+ 
+5
+
+ 
+60%
+ 
+3
+
+All
+
+548
+
+ 
+70%
+ 
+383
+
+ 
+57%
+ 
+315
+
+ 
+51%
+ 
+278
+
+Recall by benchmark.
+ Table 
+6
+ splits the comparison of Table 
+2
+ by benchmark.
+
+Swapping the judge.
+ Table 
+7
+ compares judges on 150 test tasks with 180 labels, drawn at random within benchmarks. The first four rows use the findings of the Opus 5.5 auditor, and the last two those of Verifier
+2
+. On the findings that match no label, agreement with Opus 5.5 beyond chance (Cohen’s 
+ for rejected or not) is 0.62 for Fable 5.2, 0.52 for GPT-6 Astra and 0.36 for GPT-6.2 Sol, and 0.45 for Sonnet 5.5 on the findings of Verifier
+2
+.
+
+Table 7: 
+Recall and rejection rate under different judges, on the same 150 test tasks. Bars show the share of findings that each judge rejects, on a scale from 0 to 100%.
+
+Judge
+
+Recall
+
+Rejected
+
+ 
+Findings of the same instructions with Opus 5.5 (621)
+
+Opus 5.5
+
+64%
+
+15%
+  
+ 
+ 
+
+Fable 5.2
+
+67%
+
+18%
+  
+ 
+ 
+
+GPT-6 Astra
+
+64%
+
+10%
+  
+ 
+ 
+
+GPT-6.2 Sol
+
+61%
+
+5%
+  
+ 
+ 
+
+ 
+Findings of Verifier
+2
+ with GPT-6.2 Sol (2,200)
+
+Opus 5.5
+
+71%
+
+40%
+  
+ 
+ 
+
+Sonnet 5.5
+
+72%
+
+59%
+  
+ 
+ 
+
+Checking the judge.
+ We drew 100 rulings: 35 upheld issues with evidence from a run, 35 upheld with evidence from files alone, 20 rejected findings, and 10 that the judge left unclear. We reviewed all 100 with AI assistance. We labeled the first 30 items (in random order) directly. The opinions of GPT-6.2 Sol and Gemini 4 Argon were on screen throughout, and the judge’s ruling could be opened after a label was entered. Eight of these 30 labels were first “unsure” and were settled after discussing the item with Fable 5.2, each time in line with that model’s view. Of the other 70 items, 38 on which the judge and three models all agreed were given that label automatically, and we reviewed them. Another 17 were settled in discussion with Fable 5.2, and 15 were labeled by Fable 5.2 and then confirmed by us. Because model opinions were visible, the labels are not independent of the models and agreement may be overstated. Each item was labeled once, so we cannot report agreement between annotators.
+
+Table 
+8
+ gives the results. All 23 upheld issues among the first 30 items were confirmed. Among the nine upheld issues later in the sample on which the models disagreed, only two were. In a separate check by another model, 35 of 40 severity ratings and 39 of 40 exploitability ratings agreed with the rules. Of ten issues in grading infrastructure that the rules treated as task-specific, about three belonged to the shared framework, which biases our task-level rates upward.
+
+Table 8: 
+The judge’s rulings against labels that we reviewed with AI assistance, with 95% Wilson intervals.
+
+Ruling of the judge
+
+Items
+
+Ruling correct
+
+Share
+
+95% interval
+
+Upheld, evidence from a run
+
+35
+
+31
+
+89%
+
+74–96%
+
+Upheld, evidence from files alone
+
+35
+
+32
+
+91%
+
+78–97%
+
+Rejected
+
+20
+
+14
+
+70%
+
+48–85%
+
+Exposure to published fixes.
+ OpenAI lists a knowledge cutoff of June 1, 2026 for GPT-6.2 Sol,
+1
+1
+
+1
+
+https://developers.openai.com/api/docs/models/gpt-6.2-sol
+ and Anthropic lists June 2026 for Opus 5.5.
+2
+2
+
+2
+
+https://platform.claude.com/docs/en/models/opus-5-5/overview
+ The five versions with later fixes or reviews are Terminal-Bench 4, SWE-bench Pro, OSWorld, DeepSWE and Terminal-Bench Science. Verifier
+2
+ finds 291 of their 389 flaws. On the other six it finds 101 of 169. Some of those fixes are earlier and some we could not date. For 14 SWE-bench Pro flaws the label also cites a public issue, which may be older than V2. Without them recall in the first group is still 75%.
+
+Tasks without a known flaw.
+ For the comparison of the 136 unlabeled and 321 labeled test tasks, we applied the severity rules to single findings before merging and without removing flaws of shared grading code. The counts are therefore slightly high for both groups.
+
+Intervals.
+ Recall of Verifier
+2
+ on the 558 test labels has a 95% interval of 66–74%, and its gain over the one-sentence prompt one of 15–23 points. Intervals for rates resample tasks within sampling strata 5,000 times. For HarveyLAB and SWE-sweep, where some strata hold fewer than five tasks, tasks are resampled together with their weights. Intervals for recall resample tasks with all their labels. Intervals for the human check are Wilson intervals.
+
+Appendix C 
+Instruction optimization
+
+Figure 6: 
+Instruction optimization. (a) Score 
+ of each candidate on the 80 validation tasks. Version 1 is the initial text, and the line follows the current instructions. Version 3 failed the leakage check and was not scored. (b) Recall and rejected findings on all 457 test tasks (558 flaws). The last row is Verifier
+2
+. Table 
+2
+ uses the 450 tasks that every auditor there completed.
+
+Starting point.
+ The initial instructions contain the six flaw classes, rules for evidence and the output format. They prescribe no search order and tell the auditor to prefer no finding over a speculative one.
+
+Candidates.
+ We ran two searches, which produced nine candidates. Figure 
+6
+a shows their scores. Two were accepted. Version 2, from the first search, introduced the six passes, the checklists and the evidence standard of Section 
+4.2
+. Version 7, from the second, scored higher on the validation tasks but not on the test split, at 0.485 against 0.501. We therefore kept version 2, so this choice used the test split.
+
+Leakage check.
+ A script searches each candidate for task names, and in the second search also for passages or code shared with the labels or the task files. A separate model session then reads the candidate for the content of specific flaws. It rejected version 3, which had copied an assertion from a training task.
+
+Appendix D 
+Results by benchmark
+
+Table 
+9
+ gives the rates behind Figure 
+3
+, and Table 
+10
+ the direction and causes of the serious flaws.
+
+Table 9: 
+Audit size and rates, in the order of Figure 
+3
+. Darker cells mean more flawed tasks. The interval covers task sampling only.
+
+Rejected by
+
+Share of tasks (%)
+
+Benchmark
+
+Tasks
+
+Findings
+
+judge (%)
+
+any upheld
+
+serious
+
+95% int.
+
+seen in a run
+
+ 
+Audited with agent runs
+
+DeepSWE
+
+85
+
+1,464
+
+35
+
+ 
+100
+
+ 
+93
+
+86–98
+
+ 
+79
+
+OSWorld
+
+81
+
+1,281
+
+33
+
+ 
+98
+
+ 
+93
+
+86–98
+
+ 
+45
+
+SWE-bench Pro (v1)
+
+200
+
+3,053
+
+44
+
+ 
+99
+
+ 
+90
+
+86–95
+
+ 
+53
+
+Terminal-Bench Science
+
+53
+
+548
+
+54
+
+ 
+85
+
+ 
+80
+
+69–90
+
+ 
+11
+
+Toolathlon-Verified
+
+81
+
+1,076
+
+48
+
+ 
+94
+
+ 
+73
+
+62–83
+
+ 
+44
+
+MCPMark-Verified
+
+96
+
+1,339
+
+50
+
+ 
+98
+
+ 
+73
+
+63–82
+
+ 
+34
+
+2
+-bench
+
+196
+
+1,806
+
+53
+
+ 
+93
+
+ 
+66
+
+59–73
+
+ 
+41
+
+ 
+Audited from files alone
+
+FrontierSWE
+
+23
+
+360
+
+49
+
+ 
+100
+
+ 
+96
+
+87–100
+
+—
+
+GDPval
+
+60
+
+758
+
+57
+
+ 
+95
+
+ 
+88
+
+80–95
+
+—
+
+HarveyLAB
+
+100
+
+1,785
+
+51
+
+ 
+100
+
+ 
+84
+
+77–91
+
+—
+
+AutomationBench
+
+60
+
+936
+
+29
+
+ 
+100
+
+ 
+82
+
+72–92
+
+—
+
+Agents’ Last Exam
+
+122
+
+2,016
+
+39
+
+ 
+94
+
+ 
+79
+
+71–86
+
+—
+
+SWE-Atlas
+
+60
+
+844
+
+53
+
+ 
+98
+
+ 
+73
+
+62–83
+
+—
+
+SWE-bench Pro V2
+
+150
+
+2,276
+
+54
+
+ 
+99
+
+ 
+55
+
+47–63
+
+—
+
+SWE-sweep
+
+50
+
+631
+
+70
+
+ 
+93
+
+ 
+17
+
+2–37
+
+—
+
+Reused audits.
+ For 35 tasks in DeepSWE, 47 in SWE-bench Pro and 18 in Terminal-Bench Science, the judge had seen the known labels and upheld matching findings automatically. Without these tasks, the serious-flaw rates of the three benchmarks change from 93% to 94%, from 90% to 89%, and from 80% to 70%.
+
+Excluded benchmarks.
+ We audited 9 tasks of ExploitBench and 7 of PostTrainBench. Their serious-flaw rates were 0% and 14%. We excluded both after seeing the results, because fewer than 20 of their tasks were audited.
+
+Notes on single benchmarks.
+ On the question-answering part of SWE-Atlas, the judge rejected 67% of findings, so its rates deserve extra caution. For GDPval we audited the public tasks and rubrics, not the graders that labs use. Agents’ Last Exam ships no reference solutions.
+
+Table 10: 
+Serious flaws by direction, their most common subclass, and upheld issues in grading code shared by many tasks. Counts are per issue and unweighted. Shared-code issues are excluded from the task-level rates and are probably undercounted, as Appendix 
+B
+ explains.
+
+Direction
+
+In shared
+
+Benchmark
+
+Serious
+
+false pass
+
+false fail
+
+both
+
+Top subclass
+
+code
+
+ 
+Audited with agent runs
+
+DeepSWE
+
+236
+
+162
+
+68
+
+6
+
+B2a (97)
+
+5
+
+OSWorld
+
+306
+
+98
+
+167
+
+41
+
+B3b (99)
+
+23
+
+SWE-bench Pro (v1)
+
+480
+
+229
+
+233
+
+18
+
+B2a (179)
+
+31
+
+Terminal-Bench Science
+
+107
+
+39
+
+62
+
+6
+
+B3a (37)
+
+1
+
+Toolathlon-Verified
+
+167
+
+59
+
+87
+
+21
+
+B3b (53)
+
+15
+
+MCPMark-Verified
+
+171
+
+105
+
+38
+
+28
+
+B2a (54)
+
+15
+
+2
+-bench
+
+289
+
+210
+
+67
+
+12
+
+B2b (163)
+
+99
+
+ 
+Audited from files alone
+
+FrontierSWE
+
+91
+
+35
+
+51
+
+5
+
+B3a (31)
+
+1
+
+GDPval
+
+152
+
+8
+
+125
+
+19
+
+B3a (63)
+
+0
+
+HarveyLAB
+
+224
+
+9
+
+191
+
+24
+
+B3a (93)
+
+14
+
+AutomationBench
+
+100
+
+11
+
+64
+
+25
+
+B3a, B3b (42 each)
+
+56
+
+Agents’ Last Exam
+
+347
+
+135
+
+167
+
+45
+
+B3b (103)
+
+9
+
+SWE-Atlas
+
+78
+
+22
+
+48
+
+8
+
+B3a (42)
+
+37
+
+SWE-bench Pro V2
+
+134
+
+96
+
+28
+
+10
+
+B2a (36)
+
+22
+
+SWE-sweep
+
+5
+
+3
+
+2
+
+0
+
+B4c (3)
+
+42
+
+Other severity rules.
+ Table 
+11
+ recomputes the serious-flaw rates under four rules that we chose after the main analysis. The gap between the highest and the lowest benchmark stays between 45 and 78 points. The order is stable when auditor confidence is ignored, less so when only the flaw class counts, and weak when the line for “serious” moves up or down. The last two columns drop each serious flaw at random, as if the judge’s precision were 90% or 70% and errors were independent. Rates then fall by 1 to 4 points or by 6 to 14 points.
+
+Table 11: 
+Serious-flaw rates in percent of tasks under other rules. No confidence: auditor confidence and hedging are ignored. Class only: severity from the subclass and direction, without keywords or run evidence. Untested: every untested property (B2a) also counts as serious. Critical: only Critical flaws count. Last row: rank agreement with our rule. Darker cells mean more flawed tasks.
+
+Other rules
+
+Assumed precision
+
+Benchmark
+
+Our rule
+
+no confidence
+
+class only
+
+untested
+
+critical
+
+90%
+
+70%
+
+ 
+Audited with agent runs
+
+DeepSWE
+
+ 
+93
+
+ 
+93
+
+ 
+73
+
+ 
+100
+
+ 
+27
+
+ 
+91
+
+ 
+84
+
+OSWorld
+
+ 
+93
+
+ 
+94
+
+ 
+93
+
+ 
+96
+
+ 
+35
+
+ 
+91
+
+ 
+87
+
+SWE-bench Pro (v1)
+
+ 
+90
+
+ 
+91
+
+ 
+68
+
+ 
+97
+
+ 
+7
+
+ 
+88
+
+ 
+80
+
+Terminal-Bench Science
+
+ 
+80
+
+ 
+82
+
+ 
+80
+
+ 
+83
+
+ 
+28
+
+ 
+78
+
+ 
+70
+
+Toolathlon-Verified
+
+ 
+73
+
+ 
+75
+
+ 
+68
+
+ 
+93
+
+ 
+23
+
+ 
+71
+
+ 
+65
+
+MCPMark-Verified
+
+ 
+73
+
+ 
+74
+
+ 
+66
+
+ 
+97
+
+ 
+10
+
+ 
+70
+
+ 
+62
+
+2
+-bench
+
+ 
+66
+
+ 
+67
+
+ 
+62
+
+ 
+84
+
+ 
+10
+
+ 
+63
+
+ 
+55
+
+ 
+Audited from files alone
+
+FrontierSWE
+
+ 
+96
+
+ 
+96
+
+ 
+96
+
+ 
+96
+
+ 
+57
+
+ 
+94
+
+ 
+89
+
+GDPval
+
+ 
+88
+
+ 
+90
+
+ 
+88
+
+ 
+94
+
+ 
+38
+
+ 
+86
+
+ 
+79
+
+HarveyLAB
+
+ 
+84
+
+ 
+90
+
+ 
+84
+
+ 
+98
+
+ 
+48
+
+ 
+81
+
+ 
+73
+
+AutomationBench
+
+ 
+82
+
+ 
+82
+
+ 
+82
+
+ 
+98
+
+ 
+5
+
+ 
+78
+
+ 
+70
+
+Agents’ Last Exam
+
+ 
+79
+
+ 
+87
+
+ 
+79
+
+ 
+89
+
+ 
+16
+
+ 
+77
+
+ 
+71
+
+SWE-Atlas
+
+ 
+73
+
+ 
+77
+
+ 
+73
+
+ 
+90
+
+ 
+7
+
+ 
+69
+
+ 
+59
+
+SWE-bench Pro V2
+
+ 
+55
+
+ 
+58
+
+ 
+51
+
+ 
+94
+
+ 
+17
+
+ 
+52
+
+ 
+44
+
+SWE-sweep
+
+ 
+17
+
+ 
+17
+
+ 
+17
+
+ 
+55
+
+ 
+8
+
+ 
+16
+
+ 
+12
+
+Kendall 
+
+—
+
+0.94
+
+0.77
+
+0.37
+
+0.37
+
+—
+
+—
+
+Appendix E 
+Ranking analyses
+
+Settings.
+ Each setting of the simulation in Section 
+7.1
+ uses 300 simulated biases and 400 random removals. Difficulty matching uses five strata. We designed the simulation after seeing the results of the removal check. Table 
+12
+ gives the results.
+
+Table 12: 
+Removal check and its sensitivity. 
+: configurations. 
+: audited tasks. 
+: flagged tasks. Rank agreement: 
+ after removal, and its 5th percentile over 400 random removals. Detectable loss: mean score loss, in points, of the affected half of the models that each test finds with 80% power (—: not reached). The last two columns apply the gap-variance test to the real flags, against random task sets and against sets matched on difficulty (bold: below 0.05).
+
+Rank agreement
+
+Detectable loss
+
+Gap-variance 
+p
+
+Leaderboard
+
+m
+
+n
+
+k
+
+observed
+
+chance
+
+re-rank
+
+gap
+
+random
+
+matched
+
+SWE-bench Pro (v1)
+
+12
+
+200
+
+111
+
+0.81
+
+0.78
+
+8.8
+
+5.6
+
+0.02
+
+0.72
+
+2
+ banking
+
+13
+
+84
+
+58
+
+0.68
+
+0.61
+
+13.2
+
+11.2
+
+0.18
+
+0.14
+
+Toolathlon-Verified
+
+12
+
+81
+
+48
+
+0.94
+
+0.65
+
+13.7
+
+9.7
+
+0.56
+
+0.56
+
+DeepSWE
+
+70
+
+85
+
+74
+
+0.70
+
+0.56
+
+14.7
+
+13.1
+
+0.04
+
+0.05
+
+MCPMark-Verified
+
+6
+
+96
+
+37
+
+1.00
+
+0.86
+
+16.1
+
+8.9
+
+0.38
+
+0.80
+
+2
+ telecom
+
+4
+
+73
+
+35
+
+1.00
+
+0.67
+
+—
+
+9.0
+
+0.01
+
+0.01
+
+OSWorld
+
+7
+
+81
+
+41
+
+0.97
+
+0.75
+
+—
+
+—
+
+0.96
+
+0.92
+
+Terminal-Bench Science
+
+12
+
+53
+
+8
+
+0.89
+
+0.85
+
+—
+
+—
+
+0.35
+
+0.31
+
+Figure 
+4
+ uses the original control with 1,000 draws, so its percentiles differ slightly from this table. A board includes a configuration if it has runs on at least 90% of the audited tasks. On DeepSWE only 11 of 85 tasks remain after removal.
+
+Re-grading.
+ 
+SWE-bench Pro
+: existing patches from 12 configurations on 174 tasks. Of the 88 flips, 41 go from pass to fail and 47 from fail to pass. Re-running 30 tasks unchanged on v1 disagrees with the recorded outcome in 1.1% of runs, against 5.4% under V2 on the same tasks. Runs that our audit named flip more often than others (11% against 6%): V2 confirms 16 of the 142 named runs that could be re-graded. This is below the ratio of two that we had set in advance as confirmation. Of the 88 flips, 84 fall on the 71 tasks whose tests, test lists or output parser differ between the versions. 
+DeepSWE
+: the grader deletes submitted files on the paths of hidden tests; our fix keeps them under a new name. 120 runs go from pass to fail and 24 from fail to pass. 
+2
+ banking
+: the grader compares final database states including records written by queries; our fix ignores those records. The change can only turn fails into passes, and we did not check whether each of the 30 changed runs deserved to pass, so its score change is an upper bound.
+
+Appendix F 
+Audited versions
+
+Table 
+13
+ lists what we audited.
+
+Table 13: 
+Versions and licenses. The auditor always read the statement and the verifier, meaning tests or rubrics. The last column marks benchmarks where it also read a reference solution or an expert deliverable. SWE-sweep may be used for review only.
+
+Benchmark
+
+Version
+
+Commit
+
+License
+
+Reference
+
+ 
+Audited with agent runs
+
+DeepSWE 
+(
+Huang et al., 2026b
+)
+
+v1.1
+
+0b9fabbb
+
+Apache-2.0
+
+⚫
+
+MCPMark-Verified 
+(
+Wu et al., 2026
+)
+
+—
+
+b8a62a98
+
+Apache-2.0
+
+—
+
+OSWorld 2.0 
+(
+Yuan et al., 2026
+)
+
+v2026.06.24
+
+—
+
+Apache-2.0
+
+—
+
+SWE-bench Pro v1 
+(
+Deng et al., 2026
+)
+
+public set
+
+2d71624f
+
+MIT
+
+⚫
+
+Terminal-Bench Science
+
+v0.1.0
+
+f81afac4
+
+Apache-2.0
+
+⚫
+
+Toolathlon-Verified 
+(
+Li et al., 2026
+)
+
+—
+
+9be8d8fe
+
+none in version
+
+—
+
+2
+-bench 
+(
+Barres et al., 2026
+)
+
+1.x
+
+one per run
+
+MIT
+
+—
+
+ 
+Audited from files alone
+
+Agents’ Last Exam 
+(
+Sun et al., 2026
+)
+
+v1.1
+
+2e91edd3
+
+Apache-2.0, CC BY 4.0
+
+—
+
+AutomationBench 
+(
+Shepard & Salimans, 2026
+)
+
+1.0.6
+
+4a8e1061
+
+MIT
+
+—
+
+FrontierSWE
+
+v2
+
+da83f84f
+
+none found
+
+⚫
+
+GDPval 
+(
+Patwardhan et al., 2026
+)
+
+public gold set
+
+11e7900c
+
+none found
+
+⚫
+
+HarveyLAB
+
+—
+
+7f9b1ee1
+
+MIT
+
+—
+
+SWE-Atlas 
+(
+Raghavendra et al., 2026
+)
+
+v1.1
+
+b3cdddf4
+
+Apache-2.0
+
+⚫
+
+SWE-bench Pro V2 
+(
+Dan et al., 2026
+)
+
+v2.0.0
+
+66f92766
+
+MIT
+
+⚫
+
+SWE-sweep
+
+—
+
+73102663
+
+review only
+
+⚫
+
+We count a benchmark as cited by a lab if a model card, system card or release post by OpenAI, Anthropic, Google DeepMind, xAI, Meta, Thinking Machines Lab, Qwen, Kimi or DeepSeek reports a score on it. SWE-bench Pro V2 and MCPMark-Verified are each reported by one of them. Some labs report a different build than the one we audited: OSWorld scores in releases use a later snapshot. Terminal-Bench 4 
+(
+Merrill et al., 2026
+)
+ is part of the known-flaw set and the re-grading analysis but not of the 15 audited benchmarks.
+
+Appendix G 
+Low-cost checks
+
+For benchmark builders.
+ If a task demands speed, time it. Compare every concrete requirement with what the tests and the reference solution do. Keep one assertion from deciding a whole task. Remove later history from the agent’s image. Declare which submitted paths the grader overwrites. Version every fix, and re-grade the fix itself.
+
+For readers of leaderboards.
+ Neighboring ranks change when a random subset of tasks is removed, so they should be treated as ties. Absolute scores, comparisons across benchmarks and comparisons with human performance are exposed to directional error of several points. We do not claim that any particular model is over- or underrated, or that any lab exploited these flaws.
+
+For auditors.
+ Report recall on known flaws, how severity is defined, and what the judge rejects. When testing whether flaws change a ranking, report the smallest effect the test could detect, and match controls on difficulty.
+
+\FloatBarrier
+

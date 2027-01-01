@@ -1,0 +1,3448 @@
+The First Tap Is Personal: Stage-Aware Personalization for Small Mobile GUI Agents
+https://arxiv.org/abs/2612.49894
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+The First Tap Is Personal:
+
+Stage-Aware Personalization for Small Mobile GUI Agents
+
+Jiaxing Zhao, Qian Zha, Jifeng Hu, Shaoteng Liu, Hanwen Wang
+
+  
+
+Yuzhen Lei, Shuangxue Liu, Haoran Zhang, Hongbin Xie, Xuan Song
+
+Affiliation: 
+Jilin University  Northwestern Polytechnical University  Peking University
+{zhaojx9921,chaqian9923,leiyz25,sxliu25}@mails.jlu.edu.cn
+  
+{jifenghu,wanghanwen,songxuan}@jlu.edu.cnliushaoteng@live.com
+  
+h.zhang@pku.edu.cn
+  
+12131108@mail.sustech.edu.cn
+  
+*
+Corresponding authors.
+
+Abstract
+
+Personal mobile agents receive vague requests such as “check the feed” or “play the newest episode”, whose meaning depends on this specific user’s habits.
+Existing personalization either injects user history at every step, costing thousands of prompt tokens, or encodes it into per-user weights, which we find often fails to recover what the user means.
+Analyzing real users’ logs on 
+AndroidIntent
+, we show that the personalization gap of a 4B agent concentrates almost entirely at step 0: once the request is resolved, agents with and without personal context act equally well.
+We present 
+MiniMe
+, which separates what is personal in a log from what is shared: one hindsight relabeling pass turns each episode into a vague request that trains shared weights to act under ambiguity, and into explicit evidence that a stage-gated policy reads only at step 0.
+On 
+AndroidIntent
+, 
+MiniMe
+ reaches 50.95 user-macro cumulative success rate using 724 prompt tokens per step, outperforming all twelve same-backbone baselines, including retrieval requiring 4.3
+ the context, and matching or approaching cloud frontier models given the same retrieval.
+It runs 5.4
+ faster per step than retrieval, stays lossless under 4-bit quantization (51.30 vs. 44.88 for quantized retrieval), and transfers across Qwen3-VL-8B, Qwen2.5-VL-3B, and InternVL3.5-4B; its first-step accuracy carries over to a second benchmark without retraining; replacing a user’s history with another user’s erases the gain, confirming genuine user-specific personalization. Code: 
+https://github.com/BaiCubed/MiniMe
+.
+
+1 
+Introduction
+
+Mobile GUI agents are moving onto the phone itself, where a small vision-language model reads the screen and acts for one specific person.
+Real users do not speak in benchmark instructions: they say “look at the updates”, “play the newest podcast episode”, or “order the usual”, and correct execution depends on habits recorded only in their own interaction history 
+(
+Lyu et al., 2026
+; 
+Yang et al., 2026
+)
+.
+On 
+AndroidIntent
+, the same backbone drops from 52.9 to 26.6 cumulative success rate (CSR) when full instructions are replaced by the vague ones users actually issue 
+(
+Lyu et al., 2026
+)
+.
+For an on-device model, personalization therefore has to be both accurate and cheap.
+
+Figure 1: 
+The two halves of a personalized episode on 
+AndroidIntent
+ (
+ Qwen3-VL-4B-Instruct). Bubble area is proportional to prompt tokens per step. Context and memory methods get the first step right but act poorly afterwards; fine-tuned methods do the opposite; 
+MiniMe
+ leads on both. Diagnosis details in Appendix 
+A
+.
+
+Existing approaches follow two routes, both of which treat every step in an episode alike.
+Context-based methods retrieve or summarize past episodes into the prompt at 
+every
+ step 
+(
+Lyu et al., 2026
+; 
+Lewis et al., 2020
+; 
+Salemi et al., 2024
+)
+, consuming 2.5k–8.5k prompt tokens per step on a 4B backbone.
+Parametric methods compress history into per-user adapters 
+(
+Tan et al., 2024b
+; 
+Cao et al., 2026
+)
+; their context cost is constant, yet on vague instructions they get the first step right only 46% of the time (against 72% for retrieval).
+Neither route asks a more basic question: within a mobile task, which steps actually require personal history, and which are already determined by the current screen?
+
+Figure 2: 
+The first tap is personal. What a vague request means differs from user to user, and step 0, which settles it, carries 45% of the task score. A context agent re-reads history at every step; a weights-only agent often gets the first tap wrong; 
+MiniMe
+ recalls a few of the user’s past episodes only at step 0 and relies on weights afterwards.
+
+A mobile GUI episode naturally splits into two stages with opposite information demands.
+The opening tap (step 0) commits the agent to one reading of the request, and this choice is highly personal and visually underspecified: nothing on the home screen tells whether “check the trending list” means Zhihu, Weibo, or Baidu Tieba for this user.
+That one-to-many mapping must come from personal history, and a wrong reading derails the episode at its entry point.
+Once the request is resolved, however, the situation reverses: over 90% of subsequent steps are navigation and control actions (
+click
+, 
+swipe
+, 
+wait
+, 
+finish
+) governed by the current screen layout and shared UI conventions across users.
+Re-injecting thousands of tokens of past logs at every later step therefore adds little signal.
+Step-level analysis on 
+AndroidIntent
+ confirms this split (Figure 
+1
+; numbers in Table 
+6
+, Appendix 
+A
+): at step 0, weights-only personalization lags retrieval by 26 points and names apps the user has never opened in 24.1% of episodes; after step 0, every task-adapted agent reaches 35.7–36.4 step success with or without personal context, whereas unadapted context agents stay at 19–22.
+
+This asymmetry makes personalization an allocation problem.
+A logged episode mixes a 
+fact
+ about its user (what a vague request stands for) with a 
+skill
+ common to all users (how to carry it out on the screen), and existing methods push both through a single channel.
+
+MiniMe
+ (Figure 
+2
+) separates them at the source.
+One hindsight relabeling pass gives every episode two views: a vague request that hides the user-specific details, which trains shared weights to act under ambiguity, and an explicit request with the preference behind it, which serves as evidence for the one decision that needs the fact.
+A stage-gated policy exposes this evidence only at step 0.
+The two views work together: with the same recall, an adapter trained on the original instructions scores 2.46 points lower.
+
+MiniMe
+ thus matches retrieval at the first step and fine-tuned models at all later ones with 724 prompt tokens per step, and its lead over retrieval also holds under unweighted step accuracy (
+8.86 points).
+
+Our contributions are:
+
+•
+
+A step-level diagnosis on real user logs showing that personalization bottlenecks at the visually underspecified first step, while later steps depend on task adaptation.
+
+•
+
+MiniMe
+, which uses one relabeling pass to split each log into training signal for shared weights and evidence for a stage-gated policy, at 724 prompt tokens per step.
+
+•
+
+Evaluation across twelve same-backbone baselines, five backbones from two families, and a second benchmark, yielding 5.4
+ speedup over retrieval, lossless 4-bit quantization, and cloud parity.
+
+2 
+Related Work
+
+Personalized GUI agents.
+
+Real-user datasets such as 
+AndroidIntent
+ 
+(
+Lyu et al., 2026
+)
+ and 
+FingerTip-20K
+ 
+(
+Yang et al., 2026
+)
+, together with interactive benchmarks 
+(
+Chen et al., 2026b
+; 
+Lin et al., 2026b
+; 
+Ning et al., 2026
+)
+, consistently report that personalization, not navigation, is where agents fail.
+Most methods are training-free: HIM-Agent builds hierarchical intent memory 
+(
+Lyu et al., 2026
+)
+, IFRAgent rewrites vague queries with SOP libraries 
+(
+Wu et al., 2025
+)
+, and self-evolving agents store shortcuts or workflows 
+(
+Wang et al., 2025b
+; 
+Wang et al., 2025c
+)
+.
+Training-based work learns one model for all users, either a pooled LoRA 
+(
+Yang et al., 2026
+)
+ or preference-conditioned DPO 
+(
+Lin et al., 2026a
+)
+.
+These methods treat every step alike; 
+MiniMe
+ spends user evidence only at the step that needs it and relies on weights elsewhere.
+
+Parametric personalization.
+
+One-PEFT-per-user adaptation was introduced for text generation by OPPU 
+(
+Tan et al., 2024b
+)
+, and later work shares pieces or compresses users into prefixes and soft prompts 
+(
+Tan et al., 2024a
+; 
+Cao et al., 2026
+; 
+Das et al., 2026
+; 
+Li, 2026
+)
+.
+
+Deng (2026)
+ find that weights capture behavioral tendencies but not missing facts, which retrieval handles better.
+Our diagnosis adds a GUI-specific instance of this asymmetry: per-user weights only partly learn what a vague request refers to, while recalling a few past episodes at step 0 closes that gap.
+
+Learning from interaction logs.
+
+Hindsight relabeling turns achieved outcomes into instructions 
+(
+Zhang et al., 2023
+)
+, and reverse task synthesis builds GUI training data from explored trajectories 
+(
+Sun et al., 2025
+)
+.
+Experience internalization collapses when trained on its own outputs 
+(
+Chen et al., 2026a
+)
+, and on-device continual adaptation has been studied as a systems problem 
+(
+Liu et al., 2026
+; 
+Shao et al., 2026
+)
+.
+
+MiniMe
+ applies relabeling with a different target: the teacher writes the 
+vague
+ request a user would actually say, so that preference must be recovered from the user’s history rather than from the instruction.
+
+3 
+MiniMe
+
+Figure 3: 
+Overview of 
+MiniMe
+. (a) Relabeling gives a logged episode 
+ a training view (vague request) and an evidence view. (b) LoRA in every linear layer of the decoder holds the skill. (c) The stage gate admits the five recalled records 
+ only at 
+. (d) Fact and skill meet at the first tap; the weights carry the rest.
+
+Problem.
+
+Each user 
+ has a chronological log 
+ of episodes 
+, where 
+ is an instruction, 
+ a screenshot and 
+ a GUI action.
+The log is split in time into history, validation and test episodes, and 
+MiniMe
+ may train and index on history only.
+Given a new vague request 
+, the agent acts with a policy
+
+(1)
+
+where 
+ are the user’s weights and 
+ is personal context.
+The gate in Eq. (
+1
+) (Figure 
+3
+c) allocates the two kinds of knowledge in a log: the personal fact 
+ enters only at step 0, and the shared skill in 
+ carries the rest.
+We train all actions with the token-level cross-entropy of the JSON action,
+
+.
+
+Hindsight intent relabeling.
+
+Logged episodes come with the instruction an annotator wrote, which often names the app and slot values that a user would leave implicit.
+A 32B teacher 
+ (Qwen3-VL-32B-Instruct-AWQ) reads each history episode and returns
+
+: a vague request at the abstraction level a user would speak, an explicit request, and a short principle describing the preference shown.
+The actions are copied verbatim from the log; the teacher never writes trajectories.
+Let 
+ be the app name and slot values that 
+ should omit.
+A verification loop flags 
+ if it contains any term of 
+ (lexical check) or if the teacher, asked as a judge, finds a leaked term; flagged requests are rewritten by the teacher for up to three rounds, and any term that survives is removed deterministically.
+After verification, residual lexical leakage is 1 in 15,528 episodes.
+The outputs form two views of one episode: 
+ supervises the weights, which cannot read the answer off the instruction and must learn to act under ambiguity, while 
+ and 
+ state the resolved intent and become the evidence recalled at step 0.
+
+Shared intent adapter.
+
+Users are split into three folds 
+.
+For users in fold 
+, a LoRA adapter 
+(
+Hu et al., 2022
+)
+ 
+ (rank 64) is trained on the relabeled history of the other two folds,
+
+(2)
+
+and merged into the backbone 
+, giving 
+.
+It never sees data of the users it is evaluated on.
+
+Step-0 episode recall.
+
+Each relabeled history episode becomes one compact record
+
+and the records of one user form a BM25 index 
+(
+Robertson and Zaragoza, 2009
+)
+.
+At step 0, 
+ returns the five records with the highest BM25 score for the current request and inserts them right before the request in the prompt.
+Each record is a whole past episode, so the model sees what this user meant by similar words, and the prompt length does not grow with the log.
+
+Personal adapter with fallback.
+
+On top of 
+, each user optionally receives a rank-8 LoRA 
+ trained for 60 steps on the user’s most recent 100 history episodes with
+
+(3)
+
+where 
+ is the language-modeling loss of generating the user’s principles 
+, 
+ is the action loss on general AndroidControl episodes 
+(
+Li et al., 2024
+)
+ that preserves GUI skills, and 
+.
+At inference the user’s weights are 
+ with
+
+:
+a larger scale is used only if it strictly improves the user’s validation CSR, and 
+ falls back to the shared adapter.
+This provides a low-risk refinement: when recall is unavailable, per-user adaptation adds 5.3–7.0 points on validation; when step-0 recall is active, it can even be omitted for zero per-user parameter storage without sacrificing accuracy (Appendix 
+E
+).
+
+4 
+Experimental Setup
+
+Data and protocol.
+
+We use 
+AndroidIntent
+ 
+(
+Lyu et al., 2026
+)
+, whose user logs come from 
+FingerTip-20K
+ 
+(
+Yang et al., 2026
+)
+.
+Each user’s log is split chronologically into history, validation and test episodes (13,975 / 1,553 / 775 in total); test episodes use the official vague instructions (in Chinese) and contain 7,915 steps.
+Users are divided into three folds; every shared component is trained on the other two folds, so no test user contributes to any shared weight.
+All architectural choices, adapter scales, and hyperparameters are selected strictly on the validation split (Appendix 
+B
+).
+
+Metrics.
+
+The primary metric is 
+AndroidIntent
+’s cumulative success rate (CSR), a step-success average with exponentially decaying weights (
+) that emphasize early steps, averaged over users.
+We also report corpus-level CSR, step success after step 0 (SSR
+>0
+), step-0 app accuracy (App@0) and prompt tokens per step.
+An 
+open_app
+ action is correct when the predicted and gold app names match as substrings in either direction; Appendix 
+G
+ also reports a strict rule with an alias table.
+Comparisons use paired sign-flip permutation tests over users with Holm correction within each family (Appendix 
+B
+).
+
+Baselines.
+
+All baselines run on the same backbone and the same user history.
+
+Context:
+ zero-shot, LLM-Profile, Full-History and RAG top-
+ from the 
+AndroidIntent
+ protocol 
+(
+Lyu et al., 2026
+)
+.
+
+Memory and experience agents:
+ HIM-Agent 
+(
+Lyu et al., 2026
+)
+, Mobile-Agent-E 
+(
+Wang et al., 2025b
+)
+ and AWM 
+(
+Wang et al., 2025c
+)
+.
+
+Trained:
+ the 
+FingerTip-20K
+ pooled LoRA trained on original instructions 
+(
+Yang et al., 2026
+)
+, OPPU 
+(
+Tan et al., 2024b
+)
+, TAP-PER 
+(
+Cao et al., 2026
+)
+, TIPO 
+(
+Lin et al., 2026a
+)
+ and IFRAgent 
+(
+Wu et al., 2025
+)
+.
+We also report HIM-Agent on the 8B backbone of its original paper and, as a cloud upper-bound reference rather than a baseline, two frontier API models (GPT-6.2-astra and GPT-6-luna) with and without the same RAG top-
+ retrieval and prompt.
+RAG top-
+ retrieves the five most similar records at every step from the same relabeled index that 
+MiniMe
+ uses at step 0.
+Baselines keep the few-shot tool-call prompts of their implementations, which score higher for every baseline than our JSON action protocol (Appendix 
+G
+).
+Reproduction details are in Appendix 
+C
+.
+
+Backbones.
+
+The main backbone is Qwen3-VL-4B-Instruct.
+To test scale and model family, we repeat 
+MiniMe
+ and five training-free baselines (zero-shot, HIM-Agent, Full-History, Mobile-Agent-E and RAG top-
+) on four more GUI-capable backbones: Qwen3-VL-2B and -8B, Qwen2.5-VL-3B, and InternVL3.5-4B 
+(
+Wang et al., 2025a
+)
+.
+On Qwen backbones the baselines use Qwen3-VL’s tool-call format; on InternVL3.5 they use a family-neutral protocol, a JSON action prompt with grammar-constrained decoding capped at 96 tokens.
+
+Implementation.
+
+Inference uses vLLM 
+(
+Kwon et al., 2023
+)
+ with multi-LoRA serving and greedy decoding.
+Adapters are trained on one NVIDIA A40.
+Latency is measured end to end, including retrieval, at batch size 1 on an exclusive A40 over 200 steps, repeated twice.
+Hyperparameters are listed in Appendix 
+D
+.
+
+5 
+Results
+
+Method
+
+Source
+
+Venue
+
+CSR
+
+Corpus CSR
+
+SSR
+>0
+
+App@0
+
+Tok/step
+
+ 
+Qwen3-VL-4B-Instruct backbone unless noted
+
+ 
+Benchmark protocols of 
+Lyu et al. (2026)
+
+Zero-shot
+
+–
+
+–
+
+23.32
+
+20.29
+
+20.55
+
+19.10
+
+2,104
+ 
+ 
+
+LLM-Profile
+
+–
+
+–
+
+36.12
+
+34.24
+
+20.28
+
+50.19
+
+2,923
+ 
+ 
+
+Full-History
+
+–
+
+–
+
+44.27
+
+42.93
+
+19.27
+
+70.45
+
+8,446
+ 
+ 
+
+RAG top-
+
+Lewis et al. (2020)
+
+NeurIPS’20
+
+47.72
+
+45.41
+
+21.09
+
+72.00
+
+3,131
+ 
+ 
+
+ 
+Memory and experience agents
+
+HIM-Agent
+
+Lyu et al. (2026)
+
+ACL’26
+
+37.41
+
+38.67
+
+20.48
+
+56.52
+
+2,552
+ 
+ 
+
+HIM-Agent (
+ 8B)
+
+Lyu et al. (2026)
+
+ACL’26
+
+39.91
+
+41.95
+
+22.04
+
+62.19
+
+2,385
+ 
+ 
+
+Mobile-Agent-E
+
+Wang et al. (2025b)
+
+arXiv’25
+
+44.51
+
+43.17
+
+17.96
+
+69.94
+
+3,239
+ 
+ 
+
+IFRAgent
+
+Wu et al. (2025)
+
+arXiv’25
+
+47.72
+
+46.44
+
+16.78
+
+77.29
+
+2,781
+ 
+ 
+
+AWM
+
+Wang et al. (2025c)
+
+ICML’25
+
+32.59
+
+30.48
+
+20.31
+
+42.97
+
+2,555
+ 
+ 
+
+ 
+Trained personalization
+
+FingerTip LoRA
+
+Yang et al. (2026)
+
+ICLR’26
+
+29.34
+
+27.73
+
+34.37
+
+26.58
+
+636
+ 
+ 
+
+OPPU
+
+Tan et al. (2024b)
+
+EMNLP’24
+
+34.02
+
+34.30
+
+35.78
+
+36.77
+
+636
+ 
+ 
+
+TAP-PER
+
+Cao et al. (2026)
+
+EMNLP’26 (F)
+
+40.48
+
+39.22
+
+36.09
+
+47.74
+
+670
+ 
+ 
+
+TIPO
+
+Lin et al. (2026a)
+
+arXiv’26
+
+39.44
+
+39.86
+
+35.25
+
+50.71
+
+779
+ 
+ 
+
+Cloud upper-bound reference (API models; RAG uses the same retrieval as RAG top-
+)
+
+ 
+GPT-6.2-astra + RAG
+
+OpenAI
+
+API
+
+52.87
+
+52.56
+
+29.30
+
+76.52
+
+2,775
+ 
+ 
+
+ 
+GPT-6-luna + RAG
+
+OpenAI
+
+API
+
+50.50
+
+49.03
+
+24.90
+
+75.48
+
+2,775
+ 
+ 
+
+ 
+GPT-6.2-astra zero-shot
+
+OpenAI
+
+API
+
+30.19
+
+31.12
+
+25.48
+
+33.55
+
+1,866
+ 
+ 
+
+ 
+GPT-6-luna zero-shot
+
+OpenAI
+
+API
+
+19.12
+
+19.52
+
+20.77
+
+9.55
+
+1,866
+ 
+ 
+
+ 
+Ours
+
+MiniMe
+
+–
+
+–
+
+50.95
+ +3.23
+
+50.66
+ +4.22
+
+36.16
+ +0.07
+
+72.52
+
+724
+ 
+ 
+
+Table 1: 
+Main results on the 
+AndroidIntent
+ test set (775 episodes, 7,915 steps). CSR: user-macro cumulative success rate (primary); SSR
+>0
+: step success after step 0; App@0: step-0 app accuracy; Tok/step: prompt tokens per step. 
+Underline
+: best published baseline per column; subscript: gain of 
+MiniMe
+ over it. (F): Findings. Cloud models are a reference, not baselines; their token counts are reported by the API and include image and formatting tokens. Per-user comparisons and 
+-values are in Appendix 
+B
+.
+
+Figure 4: 
+User-macro CSR (left) and prompt tokens per step (right) on the 
+AndroidIntent
+ test set (Qwen3-VL-4B). 
+MiniMe
+ reaches the highest CSR with a quarter of the context of the next-best methods.
+
+Figure 5: 
+Step-0 behavior of 
+MiniMe
+ and RAG top-
+ on the 
+AndroidIntent
+ test set (4B). (a) Step-0 app accuracy when the five recalled records contain the user’s app (recall hit), do not contain it (recall miss), or the app is new to the user; shares of episodes below the groups. (b) Causes of step-0 failures. (c) Two requests where recall points 
+MiniMe
+ to the user’s app.
+
+Main results.
+
+MiniMe
+ reaches 50.95 CSR (Table 
+1
+, Figure 
+4
+), outperforming all twelve baselines on the same backbone.
+The strongest baselines, RAG top-
+ and IFRAgent, reach 47.72 with roughly 3k tokens per step; 
+MiniMe
+ scores 3.23 points higher using a quarter of the context, winning on 68% of users against RAG top-
+ (
+) and on corpus CSR by 
+4.22 over IFRAgent and 
+5.25 over RAG top-
+.
+Against the remaining ten same-backbone baselines the margin is 6.4–21.6 points, and it surpasses HIM-Agent on an 8B backbone by 11.0 points.
+The gain decomposes exactly as our diagnosis predicts, making 
+MiniMe
+ the only method that leads on both halves of an episode: its step-0 app accuracy matches context retrieval (72.52 vs. 72.00 for RAG top-
+), while its post-step-0 step success matches fine-tuned models (36.16 vs. 35.78–36.09 for OPPU and TAP-PER), far ahead of context methods (17.96–21.09; Figure 
+1
+).
+Compared with cloud frontier references given the same retrieval, our 4B 
+MiniMe
+ slightly outperforms GPT-6-luna (50.95 vs. 50.50) and stays within 1.9 points of GPT-6.2-astra (52.87), with no statistically significant gap after Holm correction even when cloud reasoning effort is increased (Appendix 
+G
+); without retrieval, the cloud models drop to 30.19 and 19.12.
+Notably, 
+MiniMe
+ is substantially more accurate after the first step than every cloud configuration (36.16 vs. at most 29.30 SSR
+>0
+).
+These gains hold consistently across independent training seeds and widen further to 
+6.47 points (
+) on the validation split (Appendices 
+B
+ and 
+G
+).
+
+Variant
+
+CSR
+
+95% CI
+
+Tok
+
+MiniMe
+
+50.95
+
+–
+
+–
+
+724
+
+ 
+Remove one module
+
+ step-0 recall
+
+37.28
+
+13.67
+
+[
+16.97, 
+10.39]
+
+636
+
+ adapters
+
+46.86
+
+4.09
+
+[
+6.93, 
+1.09]
+
+2,192
+
+ relabeling
+
+49.37
+
+1.58
+
+[
+3.08, 
+0.02]
+
+724
+
+Table 2: 
+Ablations on the 
+AndroidIntent
+ test set. 
+: change in user-macro CSR, with a 95% paired bootstrap interval. 
+ adapters: the plain backbone, in its own prompt format, with the same recalled episodes. Per-component rows are in Appendix 
+E
+.
+
+Ablations.
+
+The stage gate rests on one claim: the personal fact decides the first step, and the shared skill decides the rest.
+The ablations test each half (Table 
+2
+).
+Without the recalled evidence, step-0 app accuracy falls from 72.52 to 46.45 while later steps hold (36.16 vs. 35.99 SSR
+>0
+), costing 13.67 points.
+Without the trained weights, the pattern reverses: given the same evidence, the plain backbone opens the right app almost as often (71.48), but later steps fall to 20.32, costing 4.09 points.
+Neither source can stand in for the other.
+Relabeling is what fits the weights to the gate: trained on the original instructions, which often name the app, the adapters lose 1.58 points even with the same evidence.
+
+ Qwen3-VL
+
+ 2.5-VL
+
+ InternVL3.5
+
+Method
+
+2B
+
+4B
+
+8B
+
+3B
+
+4B
+
+Zero-shot
+
+25.77
+
+23.32
+
+24.03
+
+20.80
+
+10.84
+
+HIM-Agent
+
+29.86
+
+37.41
+
+39.91
+
+29.43
+
+7.79
+
+Full-History
+
+38.45
+
+44.27
+
+47.65
+
+32.91
+
+20.22
+
+Mobile-Agent-E
+
+40.53
+
+44.51
+
+45.09
+
+34.39
+
+39.28
+
+RAG top-
+
+39.36
+
+47.72
+
+46.58
+
+37.72
+
+40.09
+
+MiniMe
+
+36.68
+
+50.95
+
+52.31
+
+49.22
+
+50.45
+
+Table 3: 
+User-macro CSR across backbones and model families on the 
+AndroidIntent
+ test set (all 7,915 steps). 
+Underline
+: best baseline per backbone. From 3B upward across both Qwen and InternVL families, 
+MiniMe
+ outperforms every baseline by 
+3.2 to 
+11.5 points. InternVL3.5 baselines use the family-neutral output protocol.
+
+Other backbones.
+
+MiniMe
+ carries over to GUI-capable backbones of different scales, generations, and families (Table 
+3
+).
+On Qwen3-VL-8B it reaches 52.31, 4.66 points above the strongest baseline; on the older Qwen2.5-VL-3B it reaches 49.22, outperforming RAG top-
+ by 11.50 points as purely context-based prompting degrades more sharply on smaller, earlier models.
+On InternVL3.5-4B from a distinct model family, 
+MiniMe
+ achieves 50.45, leading RAG top-
+ by 10.36 points.
+On the smallest 2B backbone, 
+MiniMe
+ reaches 36.68 using only a quarter of the context, well above zero-shot (
+10.9) and HIM-Agent (
+6.8) while approaching full-context retrieval; on the other four it leads every baseline.
+
+Transfer to another benchmark.
+
+MiniMe
+ also carries over to User FingerTip 
+(
+Wang et al., 2026
+)
+ without retraining (Table 
+4
+).
+It opens the right app for 72.46% of the requests, 8.70 points above RAG top-
+ with a third of its input tokens, and 7.6–8.6 points above the trained methods.
+Given another user’s history, accuracy drops to 41.03, so here too the gain comes from the user’s own records (Appendix 
+H
+).
+
+Method
+
+App accuracy
+
+Tok/request
+
+Zero-shot
+
+9.30
+ 
+ 
+
+63.15
+
+2,091
+ 
+ 
+
+AWM
+
+55.86
+ 
+ 
+
+16.60
+∗
+
+2,314
+ 
+ 
+
+LLM-Profile
+
+63.40
+ 
+ 
+
+9.05
+∗
+
+2,221
+ 
+ 
+
+RAG top-
+
+63.75
+ 
+ 
+
+8.70
+∗
+
+2,258
+ 
+ 
+
+TAP-PER
+
+63.81
+ 
+ 
+
+8.64
+∗
+
+650
+ 
+ 
+
+TIPO
+
+64.90
+ 
+ 
+
+7.56
+∗
+
+661
+ 
+ 
+
+Full-History
+
+70.20
+ 
+ 
+
+2.26
+
+2,499
+ 
+ 
+
+MiniMe
+
+72.46
+ 
+ 
+
+–
+
+767
+ 
+ 
+
+Table 4: 
+Transfer to User FingerTip: app-selection accuracy (%, user-macro) and input tokens on 737 requests. 
+: lead of 
+MiniMe
+ (
+∗
+: significant after Holm correction). Icons as in Table 
+1
+. Selected baselines; protocol and full comparison in Appendix 
+H
+.
+
+Efficiency.
+
+MiniMe
+ adds the five recalled records to one step per episode, keeping its prompt at a constant 724 tokens per step regardless of history length (23% of RAG top-
+ and 9% of Full-History).
+At batch size 1, a step of 
+MiniMe
+ takes 320 ms at the median (p90 500 ms), against 1.73 s for RAG top-
+ (5.4
+ faster) and 2.54 s for Full-History (8.0
+).
+Two design choices drive this speedup: a compact JSON action of about 12 tokens versus about 85 for the baselines’ tool-call format, and step-0-only recall, which alone runs 15% faster than every-step retrieval under the identical backbone and output format while halving the prompt (737 vs. 1,431 tokens; Appendix 
+G
+).
+Even at step 0, the prompt of 
+MiniMe
+ is half the length of RAG top-
+ (1,524 vs. 3,015 tokens).
+Per-user storage is 33.2 MB (a 33.1 MB adapter plus a 0.12 MB recall index on average, 0.33 MB at most), or just 0.12 MB when deploying without per-user weights (Appendix 
+E
+).
+Under on-device quantization, 
+MiniMe
+ retains full accuracy (50.65 with FP8 and 51.30 with 4-bit NF4), whereas 4-bit RAG top-
+ drops 2.84 points to 44.88, widening the lead of 
+MiniMe
+ to 
+6.42 points.
+
+6 
+Analysis
+
+Whose history?
+
+The step-0 records must come from the user.
+Recalling the same number of records from another user’s history drops CSR to 36.52, and recalling from all users pooled drops it to 36.87, both at the level of using no records at all (37.28).
+Choosing the user’s records at random (43.54) or taking the most recent ones (42.48) recovers about half of the gain, so similarity to the current request matters as well (Appendix 
+F
+).
+
+When does recall help?
+
+For 78.5% of test episodes, the five recalled records contain the app the user opened (62.2% for the top record alone); 4.3% of episodes open an app absent from the user’s history.
+When recall contains the right app, 
+MiniMe
+ chooses it in 87.3% of cases (Figure 
+5
+a); when it does not, accuracy falls to 20.9%, close to RAG top-
+ in the same groups (86.0% and 21.6%).
+The gain over RAG top-
+ is spread across users: its per-user correlation with history length, number of distinct apps and share of new apps is close to zero (Spearman 
+ between 
+ and 
+; Figure 
+7
+).
+For one user’s request “play the newest podcast episode”, the recalled records point to WeChat, NetEase Music and Bilibili; 
+MiniMe
+ picks NetEase Music, while RAG top-
+, reading the same history at every step, picks WeChat (Figure 
+5
+c).
+
+How much history?
+
+We retrain the per-user adapter and rebuild the recall index on only the user’s most recent episodes (Figure 
+6
+b): with just 20 episodes 
+MiniMe
+ reaches 48.13, already above RAG top-
+ reading the full history (47.72), and with 40 it comes within 1.4 points of using the full log.
+Replacing a quarter of the records with other users’ episodes costs only 1.74 points, and replacing half costs 3.19.
+
+Figure 6: 
+Sensitivity of 
+MiniMe
+ on the 
+AndroidIntent
+ test set (4B). (a) Records recalled at step 0 (star: default). (b) Most recent episodes kept, in the index only or also for the per-user adapter. Dashed: RAG top-
+.
+
+How many records?
+
+MiniMe
+ is robust to the number of recalled records (Figure 
+6
+a): a single record already reaches 49.26, above RAG top-
+ reading five at every step, and three to ten records stay within 1.1 points of the default without a significant difference (Appendix 
+F
+), reaching 52.01 with ten at 813 tokens per step.
+We use five because this setting beat three on the validation split (48.91 vs. 47.73) and equals the depth of RAG top-
+; it was fixed before these test runs.
+What matters in a record is how a similar request was resolved: dropping the action summaries leaves CSR at 51.77 (Table 
+8
+).
+
+Does personalization erode general skills?
+
+On 500 steps of AndroidControl 
+(
+Li et al., 2024
+)
+, the personalized models reach a step success of 44.7 on average against 42.2 for the original backbone, and an action-type accuracy of 76.9 against 68.4, so general GUI ability is kept (Table 
+10
+).
+
+How far from explicit instructions?
+
+With vague requests, 
+MiniMe
+ (50.95) is far above the zero-shot backbone given the explicit instruction (27.13); with explicit instructions it reaches 63.17, so clearer requests still help.
+
+Is recall needed after step 0?
+
+Repeating the recalled records at later steps does not help: recall at steps 0–1, 0–2 and every step gives 50.70, 50.56 and 50.55 while raising the prompt to 812–1,635 tokens per step.
+By action type, every-step retrieval helps only on 
+swipe
+ and hurts 
+wait
+ and 
+type
+ (Table 
+5
+).
+
+Step 
+0 action (
+)
+
+click
+
+swipe
+
+wait
+
+finish
+
+type
+
+(3,252)
+
+(1,416)
+
+(1,075)
+
+(775)
+
+(460)
+
+MiniMe
+
+22.6
+
+58.3
+
+42.7
+
+23.4
+
+81.3
+
+Shared adapter only
+
+21.9
+
+57.4
+
+44.1
+
+23.6
+
+83.7
+
+Shared adapter + RAG
+
+23.6
+
+65.0
+
+35.7
+
+22.3
+
+76.1
+
+RAG top-
+
+23.1
+
+1.6
+
+20.5
+
+30.3
+
+54.6
+
+Table 5: 
+Step success after step 0 by gold action type on the 
+AndroidIntent
+ test set (4B). “+ RAG” retrieves at every step.
+
+Can step 0 be fixed after prediction?
+
+Because weights-only agents often name unseen apps (Table 
+6
+), one alternative is post-hoc correction.
+Snapping the predicted app to the most similar app in the user’s history raises corpus CSR from 36.7 to 38.0, and snapping to the top BM25 match raises it to 42.9; both remain far below 
+MiniMe
+ (50.66), which reads the recalled episodes while deciding.
+
+Remaining errors.
+
+Of the 213 step-0 failures of 
+MiniMe
+, 49.8% occur when recall misses the app, 36.2% when recall contains it but the model picks another, and 14.1% on apps new to the user (Figure 
+5
+b); only 0.5% lack an 
+open_app
+ action, versus 8.8% for RAG top-
+.
+After step 0, 34.6% of failures have the right action type with wrong arguments, and top confusions are 
+click
+swipe
+ and 
+finish
+click
+ (Table 
+9
+), a matter of grounding.
+
+7 
+Conclusion
+
+Personalizing a small mobile GUI agent does not require personal context at every step.
+On real user logs, the gap between weight-based and retrieval-based personalization concentrates at the first step; recalling five past episodes there closes it, while weights handle the rest.
+
+MiniMe
+ outperforms all twelve same-backbone baselines at 724 prompt tokens per step and runs 5.4
+ faster than retrieval with its shorter context and compact output.
+Stage-aware use of personal evidence is a simple principle for agents whose first decision is the most personal.
+
+Limitations
+
+Our evaluation is offline: each step is scored on logged trajectories, so effects of early mistakes on later screens are not measured.
+Both benchmarks contain Chinese requests; other languages and platforms remain to be studied.
+Training and latency measurements use a server GPU rather than a phone.
+Finally, 
+MiniMe
+ targets the choice of app and does not improve visual grounding inside it.
+
+References
+
+Bai 
+et al.
+ (2025)
+
+S. Bai, Y. Cai, R. Chen, K. Chen, X. Chen, Z. Cheng, L. Deng, W. Ding, C. Gao, C. Ge, W. Ge, Z. Guo, Q. Huang, J. Huang, F. Huang, B. Hui, S. Jiang, Z. Li, M. Li, M. Li, K. Li, Z. Lin, J. Lin, X. Liu, J. Liu, C. Liu, Y. Liu, D. Liu, S. Liu, D. Lu, R. Luo, C. Lv, R. Men, L. Meng, X. Ren, X. Ren, S. Song, Y. Sun, J. Tang, J. Tu, J. Wan, P. Wang, P. Wang, Q. Wang, Y. Wang, T. Xie, Y. Xu, H. Xu, J. Xu, Z. Yang, M. Yang, J. Yang, A. Yang, B. Yu, F. Zhang, H. Zhang, X. Zhang, B. Zheng, H. Zhong, J. Zhou, F. Zhou, J. Zhou, Y. Zhu, and K. Zhu
+
+Qwen3-VL technical report
+.
+
+arXiv preprint arXiv:2511.21631
+.
+
+Cited by: 
+Appendix A
+.
+
+Cao 
+et al.
+ (2026)
+
+H. Cao, F. Zhang, J. Yao, Y. Zheng, C. Zhao, L. Hao, Y. Wei, W. Ni, H. Fu, Y. Sun, and X. Mo
+
+Beyond retrieval: learning compact user representations for scalable LLM personalization
+.
+
+In 
+Findings of the Association for Computational Linguistics: EMNLP 2026
+,
+
+pp. 44707–44726
+.
+
+Note: 
+arXiv:2606.04547
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§4
+,
+
+Table 1
+.
+
+Chen 
+et al.
+ (2026a)
+
+J. Chen, W. Yang, S. Fan, W. Nie, C. Sun, S. Zheng, Y. Hu, L. Pan, K. Zeng, and Y. Lin
+
+Rethinking continual experience internalization for self-evolving LLM agents
+.
+
+arXiv preprint arXiv:2606.04703
+.
+
+Cited by: 
+§2
+.
+
+Chen 
+et al.
+ (2026b)
+
+T. Chen, Z. Lu, Z. Xu, G. Shao, S. Zhao, F. Tang, Y. Du, K. Song, Y. Liu, Y. Yan, W. Zhang, X. Tan, W. Lu, J. Xiao, Y. Zhuang, and Y. Shen
+
+KnowU-Bench: towards interactive, proactive, and personalized mobile agent evaluation
+.
+
+arXiv preprint arXiv:2604.08455
+.
+
+Cited by: 
+§2
+.
+
+Das 
+et al.
+ (2026)
+
+D. Das, A. Amballa, Y. M. Saidutta, V. Srinivasan, V. Kulkarni, and S. Chappidi
+
+Latent personal memory: represent personal memory as dynamic soft prompts
+.
+
+arXiv preprint arXiv:2606.20911
+.
+
+Cited by: 
+§2
+.
+
+Deng (2026)
+
+Y. Deng
+
+Substrate asymmetry in user-side memory: a diagnostic framework
+.
+
+arXiv preprint arXiv:2606.11712
+.
+
+Cited by: 
+§2
+.
+
+Hu 
+et al.
+ (2022)
+
+E. J. Hu, Y. Shen, P. Wallis, Z. Allen-Zhu, Y. Li, S. Wang, L. Wang, and W. Chen
+
+LoRA: low-rank adaptation of large language models
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Note: 
+arXiv:2106.09685
+
+Cited by: 
+§3
+.
+
+Kwon 
+et al.
+ (2023)
+
+W. Kwon, Z. Li, S. Zhuang, Y. Sheng, L. Zheng, C. H. Yu, J. E. Gonzalez, H. Zhang, and I. Stoica
+
+Efficient memory management for large language model serving with PagedAttention
+.
+
+In 
+Proceedings of the 29th Symposium on Operating Systems Principles (SOSP)
+,
+
+pp. 611–626
+.
+
+Note: 
+arXiv:2309.06180
+
+Cited by: 
+§4
+.
+
+Lewis 
+et al.
+ (2020)
+
+P. Lewis, E. Perez, A. Piktus, F. Petroni, V. Karpukhin, N. Goyal, H. Küttler, M. Lewis, W. Yih, T. Rocktäschel, S. Riedel, and D. Kiela
+
+Retrieval-augmented generation for knowledge-intensive NLP tasks
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS)
+,
+
+Note: 
+arXiv:2005.11401
+
+Cited by: 
+§1
+,
+
+Table 1
+.
+
+Li (2026)
+
+B. Li
+
+User as engram: internalizing per-user memory as local parametric edits
+.
+
+arXiv preprint arXiv:2606.19172
+.
+
+Cited by: 
+§2
+.
+
+Li 
+et al.
+ (2024)
+
+W. Li, W. Bishop, A. Li, C. Rawles, F. Campbell-Ajala, D. Tyamagundlu, and O. Riva
+
+On the effects of data scale on UI control agents
+.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track
+,
+
+Note: 
+arXiv:2406.03679
+
+Cited by: 
+§3
+,
+
+§6
+.
+
+Lin 
+et al.
+ (2026a)
+
+Z. Lin, J. Li, D. Xu, S. Pan, Y. Shi, Y. Liu, Y. Min, and Y. Yao
+
+Mobile GUI agent privacy personalization with trajectory induced preference optimization
+.
+
+arXiv preprint arXiv:2604.11259
+.
+
+Cited by: 
+§2
+,
+
+§4
+,
+
+Table 1
+.
+
+Lin 
+et al.
+ (2026b)
+
+Z. Lin, D. Xu, J. Li, S. Pan, J. Feng, Y. Sun, J. Li, L. Liu, and Y. Yao
+
+Diagnosing personalization failures in mobile GUI agents
+.
+
+arXiv preprint arXiv:2610.30573
+.
+
+Cited by: 
+§2
+.
+
+Liu 
+et al.
+ (2026)
+
+X. Liu, J. Li, Z. Wang, Y. Ji, Z. Zhu, Q. Hu, Z. Wang, R. Gu, S. Zhong, and C. Tian
+
+LOCAL: enabling learning on-device contiguously for agent LLMs
+.
+
+arXiv preprint arXiv:2608.15241
+.
+
+Cited by: 
+§2
+.
+
+Lyu 
+et al.
+ (2026)
+
+Y. Lyu, G. Chen, R. Shao, W. Guan, and L. Nie
+
+PersonalAlign: hierarchical implicit intent alignment for personalized GUI agent with long-term user-centric records
+.
+
+In 
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 36074–36089
+.
+
+Note: 
+arXiv:2601.09636
+
+Cited by: 
+Table 16
+,
+
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§4
+,
+
+§4
+,
+
+Table 1
+,
+
+Table 1
+,
+
+Table 1
+.
+
+Ning 
+et al.
+ (2026)
+
+Y. Ning, R. Cheng, S. Ghosh, P. Duan, H. Lin, A. Sundararajan, S. Pandey, H. Sun, J. Nichols, and E. Schoop
+
+iPrefBench: a user-centric benchmark for personalized mobile use agents
+.
+
+arXiv preprint arXiv:2610.34735
+.
+
+Cited by: 
+§2
+.
+
+Robertson and Zaragoza (2009)
+
+S. Robertson and H. Zaragoza
+
+The probabilistic relevance framework: BM25 and beyond
+.
+
+Foundations and Trends in Information Retrieval
+ 
+3
+ (
+4
+), 
+pp. 333–389
+.
+
+Cited by: 
+§3
+.
+
+Salemi 
+et al.
+ (2024)
+
+A. Salemi, S. Mysore, M. Bendersky, and H. Zamani
+
+LaMP: when large language models meet personalization
+.
+
+In 
+Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 7370–7392
+.
+
+Note: 
+arXiv:2304.11406
+
+Cited by: 
+§1
+.
+
+Shao 
+et al.
+ (2026)
+
+Y. Shao, S. Bian, J. Guo, J. Jiang, Z. Dong, H. Mao, D. Yang, and S. Han
+
+Deep personalization: continuous context observation for local proactive agents
+.
+
+arXiv preprint arXiv:2611.13457
+.
+
+Cited by: 
+§2
+.
+
+Sun 
+et al.
+ (2025)
+
+Q. Sun, K. Cheng, Z. Ding, C. Jin, Y. Wang, F. Xu, Z. Wu, C. Jia, L. Chen, Z. Liu, B. Kao, G. Li, J. He, Y. Qiao, and Z. Wu
+
+OS-Genesis: automating GUI agent trajectory construction via reverse task synthesis
+.
+
+In 
+Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 5555–5579
+.
+
+Note: 
+arXiv:2412.19723
+
+Cited by: 
+§2
+.
+
+Tan 
+et al.
+ (2024a)
+
+Z. Tan, Z. Liu, and M. Jiang
+
+Personalized pieces: efficient personalized large language models through collaborative efforts
+.
+
+In 
+Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing (EMNLP)
+,
+
+pp. 6459–6475
+.
+
+Note: 
+arXiv:2406.10471
+
+Cited by: 
+§2
+.
+
+Tan 
+et al.
+ (2024b)
+
+Z. Tan, Q. Zeng, Y. Tian, Z. Liu, B. Yin, and M. Jiang
+
+Democratizing large language models via personalized parameter-efficient fine-tuning
+.
+
+In 
+Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing (EMNLP)
+,
+
+pp. 6476–6491
+.
+
+Note: 
+arXiv:2402.04401
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§4
+,
+
+Table 1
+.
+
+Wang 
+et al.
+ (2026)
+
+S. Wang, C. Liu, G. Loo, L. Zheng, K. Wei, H. Yan, X. Zeng, J. Zhang, and Y. Tian
+
+Me-Agent: a personalized mobile agent with two-level user habit learning for enhanced interaction
+.
+
+In 
+Findings of the Association for Computational Linguistics: ACL 2026
+,
+
+pp. 24206–24222
+.
+
+Note: 
+arXiv:2601.20162
+
+Cited by: 
+Appendix H
+,
+
+§5
+.
+
+Wang 
+et al.
+ (2025a)
+
+W. Wang, Z. Gao, L. Gu, H. Pu, L. Cui, X. Wei, Z. Liu, L. Jing, S. Ye, J. Shao, Z. Wang, Z. Chen, H. Zhang, G. Yang, H. Wang, Q. Wei, J. Yin, W. Li, E. Cui, G. Chen, Z. Ding, C. Tian, Z. Wu, J. Xie, Z. Li, B. Yang, Y. Duan, X. Wang, Z. Hou, H. Hao, T. Zhang, S. Li, X. Zhao, H. Duan, N. Deng, B. Fu, Y. He, Y. Wang, C. He, B. Shi, J. He, Y. Xiong, H. Lv, L. Wu, W. Shao, K. Zhang, H. Deng, B. Qi, J. Ge, Q. Guo, W. Zhang, S. Zhang, M. Cao, J. Lin, K. Tang, J. Gao, H. Huang, Y. Gu, C. Lyu, H. Tang, R. Wang, H. Lv, W. Ouyang, L. Wang, M. Dou, X. Zhu, T. Lu, D. Lin, J. Dai, W. Su, B. Zhou, K. Chen, Y. Qiao, W. Wang, and G. Luo
+
+InternVL3.5: advancing open-source multimodal models in versatility, reasoning, and efficiency
+.
+
+arXiv preprint arXiv:2508.18265
+.
+
+Cited by: 
+§4
+.
+
+Wang 
+et al.
+ (2025b)
+
+Z. Wang, H. Xu, J. Wang, X. Zhang, M. Yan, J. Zhang, F. Huang, and H. Ji
+
+Mobile-Agent-E: self-evolving mobile assistant for complex tasks
+.
+
+arXiv preprint arXiv:2501.11733
+.
+
+Cited by: 
+§2
+,
+
+§4
+,
+
+Table 1
+.
+
+Wang 
+et al.
+ (2025c)
+
+Z. Z. Wang, J. Mao, D. Fried, and G. Neubig
+
+Agent workflow memory
+.
+
+In 
+Proceedings of the 42nd International Conference on Machine Learning (ICML)
+,
+
+Proceedings of Machine Learning Research
+, Vol. 
+267
+, 
+pp. 63897–63911
+.
+
+Note: 
+arXiv:2409.07429
+
+Cited by: 
+§2
+,
+
+§4
+,
+
+Table 1
+.
+
+Wu 
+et al.
+ (2025)
+
+Z. Wu, H. Huang, Y. Yang, Y. Song, X. Lou, W. Liu, W. Zhang, J. Wang, and Z. Zhang
+
+Quick on the uptake: eliciting implicit intents from human demonstrations for personalized mobile-use agents
+.
+
+arXiv preprint arXiv:2508.08645
+.
+
+Cited by: 
+§2
+,
+
+§4
+,
+
+Table 1
+.
+
+Yang 
+et al.
+ (2026)
+
+Q. Yang, H. Li, H. Zhao, X. Yan, J. Ding, F. Xu, and Y. Li
+
+FingerTip 20K: a benchmark for proactive and personalized mobile LLM agents
+.
+
+In 
+International Conference on Learning Representations (ICLR)
+,
+
+Note: 
+arXiv:2507.21071
+
+Cited by: 
+§1
+,
+
+§2
+,
+
+§4
+,
+
+§4
+,
+
+Table 1
+.
+
+Zhang 
+et al.
+ (2023)
+
+T. Zhang, F. Liu, J. Wong, P. Abbeel, and J. E. Gonzalez
+
+The wisdom of hindsight makes language models better instruction followers
+.
+
+In 
+Proceedings of the 40th International Conference on Machine Learning (ICML)
+,
+
+Note: 
+arXiv:2302.05206
+
+Cited by: 
+§2
+.
+
+Appendix A 
+Detailed Step-Level Diagnosis
+
+This appendix expands on the step-level diagnosis summarized in Figure 
+1
+ (§
+1
+); Table 
+6
+ gives the numbers.
+We compare three personalization paradigms on a 4B backbone (Qwen3-VL-4B-Instruct; 
+Bai et al., 2025
+): context-based benchmark protocols, weights-only adapters, and a hybrid adding every-step retrieval to our shared adapter.
+The same two-stage separation appears independently on the validation split used for design (Appendix 
+B
+); Table 
+6
+ reports the 
+AndroidIntent
+ test split (775 episodes, 7,915 steps; §
+4
+) so every number aligns directly with Table 
+1
+.
+
+Method
+
+App@0
+
+New@0
+
+SSR
+>0
+
+CSR
+
+Tok/step
+
+ 
+Context, no task adapter
+
+Zero-shot
+
+19.1
+
+–
+
+20.6
+
+23.3
+
+2,104
+
+HIM-Agent
+
+56.5
+
+–
+
+20.5
+
+37.4
+
+2,552
+
+Full-History
+
+70.5
+
+–
+
+19.3
+
+44.3
+
+8,446
+
+RAG top-
+
+72.0
+
+5.0
+
+21.1
+
+47.7
+
+3,131
+
+ 
+Weights only
+
+Shared adapter
+
+36.7
+
+35.7
+
+36.0
+
+33.9
+
+636
+
++ per-user
+
+46.3
+
+24.1
+
+36.1
+
+37.5
+
+636
+
+ 
+Hybrid
+
+Adapter + RAG
+
+74.6
+
+3.0
+
+36.4
+
+52.6
+
+1,635
+
+Table 6: 
+Step-level diagnosis on 
+AndroidIntent
+ (
+ Qwen3-VL-4B-Instruct; protocol in §
+4
+, summarized in Figure 
+1
+). App@0: step-0 app accuracy; New@0: share of predictions naming an app absent from the user’s history (gold absent: 4.3%); SSR
+>0
+: post-step-0 step success; CSR: user-macro cumulative success rate.
+
+Weights lose the episode at step 0.
+
+Per-user weights raise step-0 app accuracy over the shared adapter from 36.7 to 46.3, yet remain 26 points below RAG top-
+.
+The failure is not only a wrong choice among the user’s apps: 24.1% of its step-0 predictions name an app the user has never opened (35.7% for the shared adapter alone), although the gold app is missing from history in only 4.3% of episodes; retrieval-based agents do so in only 3.0–5.0%.
+Because opening the wrong app derails the task from its entry point (and step 0 also carries 45% of the CSR weight on an average 10.2-step trajectory), this single decision explains most of the gap between the two families.
+
+Personal context does not change later steps.
+
+After step 0, step success is governed by task training rather than personal context.
+The three agents built on the shared adapter reach 36.0, 36.1, and 36.4 with no personal knowledge, per-user weights, and every-step retrieved history, respectively; the four unadapted context agents stay between 19.3 and 21.1, from a 2k-token zero-shot prompt to an 8k-token full history.
+The hybrid thus spends 1,635 tokens at every step (2.6
+ the weights-only cost) for a 0.4-point gain after step 0.
+The pattern holds without the exponential weighting of CSR (unweighted step success after step 0 is 31.9–35.0 with a task adapter and 21.3–23.4 without; Table 
+13
+) and per action type: over 91% of post-step-0 actions are screen-driven navigation or control steps, and even on 
+type
+ actions carrying user text, every-step retrieval lowers accuracy (76.1 vs. 83.7 without it; Table 
+5
+).
+
+Appendix B 
+Statistical Tests and Experimental Protocol
+
+For each comparison we compute per-user CSR differences (
+) and run a two-sided paired sign-flip permutation test (100,000 permutations) with a 95% paired bootstrap interval; Holm correction is applied within each pre-registered family.
+The comparison with RAG top-
+ is the single pre-registered primary hypothesis and is not corrected.
+Against RAG top-
+, 
+MiniMe
+ gains 
+3.23 points (95% CI [
+0.00, 
+6.24], 
+; 56/2/24 users better/tied/worse).
+Against TIPO and IFRAgent, 
+MiniMe
+ gains 
+11.51 (CI [
+8.09, 
+15.03]) and 
+3.23 (CI [
+0.22, 
+6.13]), with Holm-adjusted 
+ and 
+ over these two rows.
+Against the cloud references, with Holm correction over the seven cloud rows of Tables 
+1
+ and 
+15
+, the differences are 
+1.92 (GPT-6.2-astra + RAG; CI [
+4.90, 
+0.87]; 36/1/45 users) and 
+0.45 (GPT-6-luna + RAG; CI [
+2.45, 
+3.14]), both with 
+, alongside 
+20.76 and 
+31.83 over the two zero-shot cloud models (
+).
+Against the remaining nine published baselines, gains range from 
+6.44 (Mobile-Agent-E) to 
+21.61 (FingerTip LoRA), all with Holm-adjusted 
+.
+On other backbones, Holm correction is applied over the five baselines of each backbone; all differences in Table 
+3
+ on Qwen3-VL-4B and -8B, Qwen2.5-VL-3B, and InternVL3.5-4B are significant, and on Qwen3-VL-2B the gains over HIM-Agent and zero-shot are significant.
+
+Validation selection.
+
+All architectural decisions, adapter scales, and hyperparameters were selected strictly on a validation split matching the test format (628 episodes, strictly disjoint from test).
+On this validation split, 
+MiniMe
+ achieved the highest CSR among candidate designs (48.91), outperforming RAG top-
+ by 
+6.47 points (95% CI [
+4.57, 
+8.46], 
+; 60/0/22 users) and matching every-step retrieval on the shared adapter (48.79) at 43% of its token cost.
+
+Appendix C 
+Baseline Reproduction
+
+All baselines share one evaluation harness, action space and backbone; prompts follow the original papers, adapted to the harness’s action format.
+The 8B zero-shot and HIM-Agent results reuse the logs of the official 8B setting.
+Full-History uses a 16,384-token context on 8B and 8,192 tokens elsewhere.
+On InternVL3.5-4B, the family-neutral protocol (JSON action prompt, grammar-constrained decoding, 96-token cap) passed a validation pilot in which 0.20% of outputs reached the cap.
+The cloud reference uses GPT-6.2-astra and GPT-6-luna through the OpenAI Batch API with the RAG top-
+ retrieval and prompt of the family-neutral protocol, the current screenshot resized to the API’s high-detail limits (short side at most 768, long side at most 2,048 pixels), output constrained to the action space by a strict JSON schema, and the lowest available reasoning effort.
+The parametric baselines (FingerTip LoRA, OPPU, TAP-PER) require per-backbone training and were run on 4B only.
+
+Appendix D 
+Implementation Details
+
+Shared intent adapter: LoRA rank 64, 
+, learning rate 
+, 300 steps, batch size 1 with 8 gradient-accumulation steps, at most 35 recent episodes per training user.
+Personal adapter: rank 8, 60 steps, most recent 
+ episodes, auxiliary loss weights 
+, AndroidControl replay.
+Step-0 episode recall: BM25 over the user’s relabeled history records, top 5, full action summaries, step 0 only.
+Relabeling: the teacher follows the language of the logged instruction, so 46.8% of the vague requests are in Chinese and the rest in English (37.6 characters on average), while the test requests are all Chinese and shorter (8.7 characters); after self-verification, 1 of 15,528 relabeled requests still names the app or a slot value.
+Cost on one A40: relabeling about 3 GPU-minutes per user; the per-user adapter 4.4 GPU-minutes per user on average (6.0 GPU-hours in total).
+
+Appendix E 
+Per-Component Ablations
+
+Table 
+7
+ disaggregates the three-module ablation of Table 
+2
+ into individual components.
+Step-0 recall (
+13.67, 
+), the shared intent adapter (
+4.09, 
+), and hindsight relabeling (
+2.46, 
+) all yield statistically significant improvements on both validation and test.
+Meanwhile, although the per-user adapter adds 5.3–7.0 points when history recall is absent and improves validation CSR (
+0.73), once step-0 recall supplies the user’s app its test-set difference is statistically indistinguishable from zero (
+1.45, 
+).
+This directly reinforces our central finding: once step 0 is grounded by recall, shared task weights suffice for in-app execution, enabling practitioners to omit per-user adapters entirely for zero per-user parameter storage (0.12 MB recall index only) when deployment footprint is critical.
+
+Variant
+
+CSR
+
+95% CI
+
+Val 
+
+MiniMe
+
+50.95
+
+–
+
+–
+
+–
+
+ step-0 recall
+
+37.28
+
+13.67
+
+[
+16.97, 
+10.39]
+
+9.19
+
+ both adapters
+
+46.86
+
+4.09
+
+[
+6.93, 
+1.09]
+
+7.46
+
+ relabeling
+‡
+
+48.49
+
+2.46
+
+[
+4.32, 
+0.63]
+
+3.64
+
+ per-user adapter
+
+52.40
+
+1.45
+
+[
+0.15, 
+3.32]
+
+0.73
+
+ fallback
+
+51.17
+
+0.22
+
+[
+0.76, 
+1.30]
+
+0.30
+
+Table 7: 
+Per-component ablations on the test set. Holm-adjusted 
+ for the first five rows: 
+0.001, 0.023, 0.028, 0.21, 0.69. Val 
+: the same change on the validation split. Removing the shared adapter also removes the per-user adapter built on it (the plain backbone uses its own prompt). 
+‡
+Shared adapter trained on original instructions; the relabeling row of Table 
+2
+ also retrains the per-user adapter on them.
+
+Appendix F 
+Analysis Runs
+
+Table 
+8
+ lists the descriptive analysis runs on the test set (
+MiniMe
+ frozen; no correction for multiple comparisons).
+For the number of recalled records, 
+, 
+ and 
+ do not differ significantly from the default of five (
+0.90, 
+0.32 and 
+1.06 points; 
+, 
+ and 
+), while a single record is 1.69 points lower (
+).
+
+Setting
+
+CSR
+
+App@0
+
+Tok
+
+MiniMe
+ (
+, own history)
+
+50.95
+
+72.52
+
+724
+
+ 
+Whose history and which records
+
+another user’s history
+
+36.52
+
+42.84
+
+726
+
+all users pooled
+
+36.87
+
+41.03
+
+724
+
+random own records
+
+43.54
+
+56.52
+
+733
+
+most recent own records
+
+42.48
+
+56.00
+
+731
+
+ 
+Recall index budget (adapters fixed)
+
+last 5 episodes
+
+42.54
+
+57.16
+
+731
+
+last 10 episodes
+
+45.14
+
+61.68
+
+728
+
+last 20 episodes
+
+47.65
+
+67.23
+
+724
+
+last 40 episodes
+
+49.53
+
+69.16
+
+723
+
+25% records replaced
+
+49.21
+
+69.29
+
+724
+
+50% records replaced
+
+47.76
+
+67.48
+
+723
+
+ 
+Recall design
+
+49.26
+
+69.16
+
+654
+
+50.05
+
+71.74
+
+689
+
+51.27
+
+73.29
+
+778
+
+52.01
+
+74.84
+
+813
+
+recall at steps 0–1
+
+50.70
+
+72.77
+
+812
+
+recall at every step
+
+50.55
+
+72.52
+
+1,635
+
+records without actions
+
+51.77
+
+73.03
+
+648
+
+first 2 actions
+
+50.70
+
+71.48
+
+658
+
+first 4 actions
+
+50.30
+
+72.00
+
+666
+
+Table 8: 
+Analysis runs on the 
+AndroidIntent
+ test set (user-macro CSR). These settings were not used to select 
+MiniMe
+.
+
+Failure after step 0 (gold 
+ predicted)
+
+Share
+
+same type, wrong arguments
+
+34.6%
+
+click
+ 
+ 
+swipe
+
+9.7%
+
+finish
+ 
+ 
+click
+
+7.4%
+
+wait
+ 
+ 
+click
+
+6.6%
+
+click
+ 
+ 
+wait
+
+6.1%
+
+swipe
+ 
+ 
+click
+
+6.0%
+
+wait
+ 
+ 
+swipe
+
+4.8%
+
+click
+ 
+ 
+type
+
+4.6%
+
+Table 9: 
+Most frequent failure types of 
+MiniMe
+ after step 0 on the 
+AndroidIntent
+ test set (4,558 failed steps).
+
+Figure 7: 
+Sorted per-user CSR difference (
+MiniMe
+ minus RAG top-
+) on 
+AndroidIntent
+; Spearman 
+ with history length, app count, and new-app share is 
+, 
+, 
+.
+
+Model
+
+SSR
+
+Type acc.
+
+Qwen3-VL-4B
+
+42.2
+
+68.4
+
+Shared adapter (3 folds)
+
+41.4–43.8
+
+74.4–78.2
+
+MiniMe
+ (deployed scale)
+
+44.7
+
+76.9
+
+MiniMe
+ (scale 1)
+
+45.3
+
+77.0
+
+Table 10: 
+General GUI ability on AndroidControl (500 steps; 
+MiniMe
+ rows average over all users’ models).
+
+Appendix G 
+Additional Results
+
+All results in this section use the test split and Qwen3-VL-4B unless noted, with user-level paired permutation tests (100,000 permutations) and 95% bootstrap intervals.
+
+Training seeds.
+
+Retraining all adapters with two additional random seeds confirms consistent gains over RAG top-
+ and every other same-backbone baseline, winning on 57–68% of users across all three seeds (mean 49.84 
+ 0.97; Table 
+11
+).
+
+Seed
+
+CSR
+
+95% CI
+
+W/T/L
+
+42 (main)
+
+50.95
+
+3.23
+
+[
+0.00, 
+6.24]
+
+56/2/24
+
+43
+
+49.28
+
+1.56
+
+[
+0.97, 
+4.16]
+
+47/3/32
+
+44
+
+49.28
+
+1.57
+
+[
+1.62, 
+4.63]
+
+49/3/30
+
+Table 11: 
+MiniMe
+ trained with three seeds on the 
+AndroidIntent
+ test set. 
+: difference to RAG top-
+ (47.72).
+
+Output protocol of the baselines.
+
+Run with the JSON action prompt and constrained decoding of 
+MiniMe
+, every baseline scores lower than with its few-shot tool-call prompt (Table 
+12
+); without few-shot examples, zero-shot and HIM-Agent never emit 
+open_app
+ at step 0. Table 
+1
+ therefore reports the more favorable few-shot protocol.
+
+Baseline
+
+Few-shot
+
+JSON
+
+MiniMe
+ 
+ JSON
+
+RAG top-
+
+47.72
+
+41.58
+
+9.37
+
+Mobile-Agent-E
+
+44.51
+
+40.34
+
+10.61
+
+Full-History
+
+44.27
+
+25.34
+
+25.61
+
+HIM-Agent
+
+37.41
+
+10.74
+
+40.21
+
+Zero-shot
+
+23.32
+
+11.70
+
+39.25
+
+Table 12: 
+Baselines under their few-shot prompts (used in Table 
+1
+) and the JSON protocol of 
+MiniMe
+ (CSR). 
+: 
+MiniMe
+ minus the JSON row, all with Holm-adjusted 
+.
+
+Unweighted step success.
+
+Table 
+13
+ repeats the diagnosis of Table 
+6
+ without the exponential weighting of CSR, confirming the same stage-aware separation (complementing the per-action breakdown in Table 
+5
+).
+
+Method
+
+All steps
+
+Step 0
+
+Steps 
+0
+
+MiniMe
+
+38.93
+
+72.55
+
+33.74
+
+Shared adapter + RAG
+
+40.64
+
+75.85
+
+35.02
+
+Shared adapter only
+
+34.71
+
+36.15
+
+33.77
+
+Shared + per-user, no context
+
+35.41
+
+46.44
+
+33.26
+
+RAG top-
+
+30.07
+
+74.11
+
+23.38
+
+Full-History
+
+27.68
+
+70.00
+
+21.26
+
+HIM-Agent
+
+25.81
+
+52.58
+
+22.07
+
+Zero-shot
+
+22.96
+
+19.74
+
+23.10
+
+Table 13: 
+Unweighted per-step success (user-macro) on the 
+AndroidIntent
+ test set (4B); 
+MiniMe
+ leads RAG top-
+ by 8.86 points (
+).
+
+Latency under one output format.
+
+Controlling for both backbone and output format (shared adapter with JSON actions), recalling only at step 0 takes 326 ms per step at the median (p90 499 ms, 737 prompt tokens), compared to 382–389 ms (p90 522–545 ms, 1,431 tokens) for every-step retrieval across the same 200 steps at batch size 1 on an A40, yielding a 15% wall-clock speedup and 49% prompt reduction from stage-aware recall alone.
+
+Strict app matching.
+
+Under a stricter normalized exact-match rule with a fixed alias table (lowercasing, stripping whitespace and trailing “app”, resolving known brand aliases), every method drops 2–3 points due to minor wording variations in app names (Table 
+14
+).
+
+MiniMe
+ retains the top CSR (48.95), staying 
+2.80 points above RAG top-
+ and widening its lead over IFRAgent from 
+3.23 to 
+4.41 (
+).
+
+Substring (main)
+
+Strict + aliases
+
+Method
+
+App@0
+
+CSR
+
+App@0
+
+CSR
+
+MiniMe
+
+72.52
+
+50.95
+
+68.26
+
+48.95
+
+RAG top-
+
+72.00
+
+47.72
+
+68.65
+
+46.15
+
+IFRAgent
+
+77.29
+
+47.72
+
+71.74
+
+44.54
+
+Table 14: 
+App matching rules on the 
+AndroidIntent
+ test set (4B). Under strict normalized matching, 
+MiniMe
+ stays first, leading RAG top-
+ by 
+2.80 and widening its margin over IFRAgent to 
+4.41 (
+).
+
+Reasoning effort of cloud models.
+
+Increasing the reasoning effort of cloud frontier models does not widen their edge over our 4B 
+MiniMe
+ (Table 
+15
+): GPT-6.2-astra changes by only 0.02 points at high effort, while GPT-6-luna drops by 1.48–1.72 points.
+After Holm correction across all cloud configurations, no retrieval-augmented cloud model significantly outperforms 
+MiniMe
+.
+
++ RAG
+
+Effort
+
+CSR
+
+SSR
+>0
+
+App@0
+
+astra
+
+low
+
+52.87
+
+29.30
+
+76.52
+
+1.92
+
+astra
+
+high
+
+52.89
+
+29.40
+
+77.29
+
+1.94
+
+luna
+
+none
+
+50.50
+
+24.90
+
+75.48
+
+0.45
+
+luna
+
+low
+
+48.78
+
+23.17
+
+73.81
+
+2.17
+
+luna
+
+medium
+
+49.02
+
+23.54
+
+73.29
+
+1.93
+
+Table 15: 
+Cloud references with RAG across reasoning efforts on the 
+AndroidIntent
+ test set. 
+: 
+MiniMe
+ minus the row; none of the retrieval-augmented cloud models significantly exceeds 
+MiniMe
+ after Holm correction.
+
+Appendix H 
+Transfer to User FingerTip
+
+User FingerTip 
+(
+Wang et al., 2026
+)
+ pairs instructions with the app each user opened.
+Its test instructions are public for two users only, so we rebuild the app-ambiguous type (Type I) from the released histories by the paper’s definition: the app name is removed from an instruction, and the user’s other 14 records are the history.
+This gives 737 requests from 52 users.
+The users belong to the same pool as those of 
+AndroidIntent
+, so each user is scored with the fold weights whose training excluded that user; six users whose records do not match the same-numbered 
+AndroidIntent
+ user are left out.
+All methods read the same records on the 
+AndroidIntent
+ home screen, and an answer counts when it opens the app the user used (exact match after a fixed alias map).
+
+MiniMe
+ uses the shared adapter and step-0 recall; the per-user adapter needs GUI trajectories, which this benchmark does not contain.
+Table 
+16
+ compares seven same-backbone baselines from Table 
+1
+, along with Zero-shot and a most-frequent-app reference.
+
+Method
+
+App acc.
+
+ [95% CI]
+
+Tok
+
+Most frequent app
+
+23.13
+
+49.33 [
+42.31, 
+55.97]
+
+–
+
+–
+
+Zero-shot
+
+9.30
+
+63.15 [
+56.98, 
+69.17]
+
+–
+
+2,091
+
+ 
+Benchmark protocols of 
+Lyu et al. (2026)
+
+LLM-Profile
+
+63.40
+
+9.05 [
+5.08, 
+13.44]
+
+0.001
+
+2,221
+
+RAG top-
+
+63.75
+
+8.70 [
+5.70, 
+11.70]
+
+0.001
+
+2,258
+
+Full-History
+
+70.20
+
+2.26 [
+1.54, 
+5.88]
+
+0.25
+
+2,499
+
+ 
+Memory and experience agents
+
+HIM-Agent
+†
+
+33.16
+
+39.30 [
+34.06, 
+44.55]
+
+0.001
+
+2,174
+
+AWM
+
+55.86
+
+16.60 [
+11.93, 
+21.31]
+
+0.001
+
+2,314
+
+ 
+Trained personalization
+
+TAP-PER
+
+63.81
+
+8.64 [
+3.78, 
+13.63]
+
+0.003
+
+650
+
+TIPO
+
+64.90
+
+7.56 [
+3.18, 
+11.77]
+
+0.003
+
+661
+
+ 
+Ours
+
+MiniMe
+
+72.46
+
+–
+
+–
+
+767
+
+another user’s history
+
+41.03
+
+31.43 [
+26.31, 
+36.65]
+
+–
+
+766
+
+Table 16: 
+All methods on User FingerTip (app-selection accuracy, %, user-macro). 
+: 
+MiniMe
+ minus the row, with a 95% paired bootstrap interval; 
+: paired permutation test, adjusted over the seven baselines; Tok: input tokens per request. 
+Underline
+: best baseline. 
+†
+Retrieves only clusters of at least three records, which 14-record histories rarely form.
+

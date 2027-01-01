@@ -1,0 +1,2839 @@
+Which "Post-Quantum"? Measuring What Password Managers' Post-Quantum Claims Protect
+https://arxiv.org/abs/2612.50981
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Which “Post-Quantum”? Measuring What Password Managers’ Post-Quantum Claims Protect
+
+Animesh Shaw
+
+Affiliation: 
+Independent researcher
+
+Abstract
+
+Password managers now advertise “post-quantum” protection, but a vault has many cryptographic surfaces and an announcement rarely says which one it covers. We define a benchmark for such claims and report a first baseline. The benchmark fixes what to measure: two passive capture sources (a recorder of traffic and a thief of the server’s store), ten vault surfaces, a key-graph model that says what each source obtains once classical private keys can be computed from public keys, a coding rubric with evidence grades, and a vocabulary that names the surface a claim covers. A reference implementation re-runs it: a checker that tests the model’s propositions and every pattern it relies on (26 tests, including 3,000 random graphs per proposition, and a fault-injection check), builds a key graph per product from the coded evidence, and generates the product lists and counts used in this paper; and a TLS probe. The December 2026 baseline covers 18 products. Hybrid key exchange is accepted by 27 of 28 probed endpoints of the coded products, often without any vendor claim. Private vault keys are reached through a classical public key in the designs of 1Password, Proton Pass, NordPass, Passbolt, Padloc and Apple (the NordPass entry rests on grade-C evidence), so a stolen store is exposed whatever the master password. Of seven products that keep private vaults on a server under symmetric keys only, five still document or implement such a path for recovery (two of them by inference). A post-quantum wrapping added beside a classical one protects nothing, and nothing done later protects data already captured.
+
+I 
+Introduction
+
+A large fault-tolerant quantum computer running Shor’s algorithm 
+[
+1
+]
+ would break RSA and elliptic-curve cryptography, and published resource estimates keep falling 
+[
+2
+, 
+3
+]
+. Data captured today can be decrypted then. Password managers hold unusually long-lived secrets, and several vendors have announced post-quantum changes 
+[
+4
+, 
+5
+, 
+6
+, 
+7
+, 
+8
+]
+. The announcements mean different things: a new TLS key exchange, a new signature algorithm on passkeys, or a new way of wrapping stored keys. A user cannot tell which of their data a given announcement protects, and two announcements cannot be compared.
+
+Public articles have made several of the underlying points for a handful of products 
+[
+9
+, 
+10
+, 
+11
+]
+. What is missing is a way to 
+measure
+ claims that others can repeat as products change: a fixed definition of what to look at, a rubric for the evidence, and code that turns the evidence into statements without hand-written tables. This paper provides that, and applies it once. It is a measurement methodology with a dated dataset, not new theory; over the public articles it adds a fixed definition, graded and sourced evidence across 18 products, and code that keeps the paper’s statements tied to that evidence.
+
+Contributions.
+
+•
+
+A benchmark definition
+ (Section 
+III
+): two capture sources, ten surfaces, a small key-graph model with the closure an adversary obtains after the quantum point, a coding rubric with evidence grades, and a claim vocabulary.
+
+•
+
+A reference implementation
+ (Section 
+IV
+): a checker that tests the model and recomputes this paper’s per-product statements from the coded data, and a TLS probe. The product lists, exposure counts and transport counts in the text are generated from the data.
+
+•
+
+A December 2026 baseline
+ for 18 products, with sources and grades per entry, and the findings it supports (Sections 
+V
+ and 
+VI
+).
+
+The benchmark ranks no product and searches for no vulnerabilities. It measures the scope of protection.
+
+II 
+Background
+
+Shor’s algorithm recovers an RSA or elliptic-curve private key from the public key. Grover’s algorithm 
+[
+12
+]
+ gives only a quadratic speed-up for exhaustive search; NIST’s view is that symmetric primitives with at least 128 bits of security need not be replaced in this migration 
+[
+13
+]
+. ML-KEM and ML-DSA are standardised as FIPS 203 and 204 
+[
+14
+, 
+15
+]
+, with guidance on KEMs and hybrid combiners in SP 800-227 
+[
+16
+]
+; the TLS group 
+X25519MLKEM768
+ is specified in 
+[
+17
+]
+. The X-Wing hybrid KEM 
+[
+18
+, 
+19
+]
+ and post-quantum HPKE 
+[
+20
+]
+ are still drafts.
+
+What matters here is only 
+when
+ a private key can be computed from a classical public key. We write 
+ for that time; a mathematical advance against the same assumptions would have the same effect. Vaults derive keys from a master password with PBKDF2, scrypt or Argon2 
+[
+21
+, 
+22
+, 
+23
+]
+. Human-chosen passwords can often be guessed offline 
+[
+24
+]
+, a classical problem that post-quantum algorithms do not change. Some designs mix in a high-entropy device secret, such as 1Password’s Secret Key 
+[
+25
+]
+, which removes guessing from the attacker’s options.
+
+III 
+The Benchmark
+
+III-A
+ 
+Model: keys, wrappings and views
+
+A vault is a set of ciphertexts. Some protect user data; the others are 
+wrappings
+, whose plaintext is a key. Opening a ciphertext needs a set of keys: usually one, but several where a design combines or nests them, and then all are needed. A design may also hold several wrappings of the same key, and then any one suffices. Keys are symmetric, password-derived (with or without a device secret), or private keys matching a classical or post-quantum public key.
+
+An adversary has a 
+view
+: the ciphertexts, public keys and verifiers it holds, and any keys it has copied that a server keeps in usable form. Its 
+closure
+ 
+ is the smallest set that contains the view and is closed under three rules: (i) after 
+, the private key of every classical public key in the closure is in the closure; (ii) a password-derived key is in the closure if its password can be guessed offline against something in the closure and any device secret it mixes in is known; (iii) the plaintext of a ciphertext in the closure is in the closure if every key it needs is. A secret is 
+exposed
+ if it is in 
+. The adversary needs both the public key and the wrapping; a public key it never sees gives it nothing.
+
+Proposition 1
+ 
+(monotonicity)
+.
+
+If 
+ then 
+.
+
+Proposition 2
+ 
+(adding and requiring)
+.
+
+Adding a wrapping of a key never removes that key from the closure. A key stays out of the closure only if every wrapping of it in the view needs at least one key outside the closure.
+
+Both follow from the closure being a least fixed point; the benchmark’s value is in what they rule out. A post-quantum wrapping placed 
+beside
+ a classical one protects nothing until the classical one is gone, while a post-quantum or symmetric key required 
+together with
+ the classical one protects the data. Table 
+I
+ lists the patterns, each of which the implementation tests.
+
+TABLE I: 
+Ways to reach a vault key, for an adversary after 
+ who holds the server’s store. Each row is a test in the reference implementation.
+
+Wrapping pattern
+
+Outcome
+
+Symmetric key held only by users
+
+Not reached through this path.
+
+Password-derived key
+
+Guessing; no option if a device secret is mixed in.
+
+Classical public key
+
+Exposed, whatever the password.
+
+Post-quantum or hybrid 
+beside
+ classical
+
+Exposed, through the classical wrapping.
+
+Post-quantum or hybrid 
+replacing
+ classical
+
+Not reached through this path.
+
+Classical 
+and
+ a secret not in the view, both required
+
+Not exposed; only guessable if that secret is weak.
+
+III-B
+ 
+Two capture sources
+
+The recorder
+ stores traffic between clients and servers. After 
+ it removes the layers it can break: classical TLS is one, a hybrid TLS session is not, and an application-layer encryption inside TLS falls only if its key is itself derivable. 
+The store thief
+ obtains a copy of the server’s data at one or more moments, through breach, insider access, backups or compulsion 
+[
+26
+]
+; we assume it can read the store. Active adversaries (a malicious server 
+[
+27
+]
+, or forgery after 
+) and compromised devices are out of the benchmark’s scope.
+
+Observation 1
+.
+
+Transport migration changes what a recorder obtains from later sessions and nothing a store thief obtains. Neither source contains the other: a recording holds history (items since deleted, wrappings since replaced, key transfers the server relayed and did not keep), a stolen store holds completeness.
+
+Observation 2
+.
+
+If a chain of wrappings, none of which needs a key the adversary lacks, leads from a classical public key in the view to a secret, the secret is exposed whatever the strength of the master password or device secret.
+
+Observation 3
+.
+
+Ciphertext already captured stays exposed (Proposition 1). Adding a post-quantum wrapping, deleting the old one, or re-keying changes only what can be captured afterwards; for stored credentials the remaining remedy is to change them at the service that accepts them.
+
+Observation 4
+.
+
+Any password-wrapped key in the view tests password guesses, so removing a password hash from the login exchange does not remove that test.
+
+III-C
+ 
+Surfaces
+
+Table 
+II
+ lists the ten surfaces the benchmark codes, with the label a claim about each should carry.
+
+TABLE II: 
+Vault surfaces, what a quantum-capable recorder or store thief gains there, and the claim label (Section 
+III-E
+).
+
+Surface
+
+Gain after 
+
+Label
+
+V1 Item encryption
+
+Nothing for 256-bit symmetric keys
+
+–
+
+V2 Personal vault-key wrapping
+
+Everything, where a classical public-key wrap exists
+
+PQ-W
+
+V3 Sharing, organisation keys
+
+Every shared item
+
+PQ-S
+
+V4 Recovery, alternative unlock
+
+Keys released or wrapped with classical public keys
+
+PQ-R
+
+V5 Device enrolment
+
+Relayed key transfers (recorder), stored ones (thief)
+
+PQ-E
+
+V6 Login
+
+Password tests; SRP verifiers at registration
+
+PQ-A
+
+V7 Transport
+
+Whatever crosses the wire (recorder)
+
+PQ-T
+
+V8 Backups, exports
+
+Old wrappings survive
+
+as V2–V4
+
+V9 Authenticity
+
+Forgery after 
+, not decryption
+
+PQ-I
+
+V10 Stored private credentials
+
+Attacked at the service, not in the vault
+
+–
+
+III-D
+ 
+Coding rubric
+
+The unit is a product and a surface. For wrappings the rubric records whether the key is reached only symmetrically (S), through a classical public key (PK), or through a post-quantum or hybrid public key (PQ); 
+opt
+ marks an optional path, – an absent or inapplicable feature, and ? a point that could not be determined. A blank is never read as absence. For recovery and alternative unlock (V4), PK means at least one server-side path releases the vault key, or material that opens it from what the server holds, through a classical public key; paths that also need material kept only on a user’s device do not count. A path counts only if what it releases opens the server-held vault: Dashlane’s administrator recovery wraps to administrators’ RSA keys but releases a key that opens only data kept on the user’s device, so it is coded S, while Apple’s escrow releases a keybag that opens the synced keychain, so it is coded PK. The baseline codes V2, V3, V4, V6 and V7; V5 and V8 could not be established consistently and are not coded. A coded path is one the vendor documents or ships; the rubric does not measure how often it is enabled.
+
+Each entry carries the grade of the evidence behind it: 
+A
+ observed, in public source code at a named commit or in the benchmark’s own measurement; 
+B
+ vendor technical documentation (white papers, help pages, maintainers’ statements) or a peer-reviewed independent analysis; 
+C
+ marketing, press or other secondary material, including vendor documents available only as a third party’s copy. An entry that rests on inference (from code, shared clients or related documentation) rather than a direct statement is marked 
+ and graded B.
+
+III-E
+ 
+Claim vocabulary
+
+A claim should name its surface: 
+PQ-T
+ transport, 
+PQ-W
+ wrapping of personal vault keys, 
+PQ-S
+ sharing and organisation keys, 
+PQ-R
+ recovery and alternative unlock, 
+PQ-E
+ device enrolment, 
+PQ-A
+ authentication, 
+PQ-I
+ signatures and integrity. With the label go the algorithm and whether it is hybrid, the date, the clients covered, and whether it applies to existing data or only to new data. “PQ-T, hybrid X25519MLKEM768, web clients since March 2026” can be checked; “post-quantum protection” cannot.
+
+IV 
+Reference Implementation
+
+Checker.
+ A Python program (standard library only) implements the closure as a least fixed point. Its 26 tests check the implementation against the model; they cover each rule and its edge cases (a public key never seen gives nothing; guessing needs something to test against; a nested ciphertext joins the view when opened), every row of Table 
+I
+, Proposition 1 and both parts of Proposition 2 on 3,000 random graphs each, and Observation 1 for both sources with classical and hybrid TLS. Three deliberate faults in the implementation (hybrid keys treated as breakable; a ciphertext that opens when any rather than all of its keys are known; the device-secret condition dropped) are each detected by a fault-injection script that ships with the artefact.
+
+From evidence to statements.
+ For each product the checker builds a graph from its coded cells by uniform rules: one user, one sharing member and one recovery party, with public keys in the store. A device secret counts only where the vendor documents one mixed into the key that protects the vault; in our baseline that is 1Password’s Secret Key alone. Where a cell names an optional or claimed post-quantum path, two scenarios are computed: the post-quantum wrapping beside the classical one, and replacing it. The program writes Table 
+IV
+ and the product lists and counts used in the abstract and Sections 
+V
+–
+VI
+; a test reads this paper’s source and fails if they differ from the data, so the text cannot drift from the coding. The graphs add no evidence beyond the cells: this is a consistency check of the coding, not a test of vendors’ clients. The template can miss paths a real design has, so it can understate exposure but not overstate it, unless a cell is wrong.
+
+TLS probe.
+ The probe makes TLS 1.3 handshakes with OpenSSL 3.5 to public host names of the vendors, offering (i) 
+X25519MLKEM768
+ and 
+X25519
+ together, (ii) 
+X25519MLKEM768
+ alone, and (iii) classical groups alone as a control. A host accepts the hybrid group if it negotiates it in (ii). This shows what a server or its content-delivery network accepts, not what any vendor’s client offers.
+
+Re-running.
+ A new run re-collects sources, edits the cell file, and runs the probe and the checker; the tables and counts follow. Collection is passive: no accounts, no installed clients.
+
+V 
+Baseline, December 2026
+
+Scope.
+ We coded password managers that are publicly available, publish security documentation and are established (a commercial offering or a widely used project), 18 in all, between 10 and 12 December 2026. Server-side secrets managers and browser-built managers other than Apple’s and Google’s are out of scope, as is the author’s own product. Table 
+III
+ gives the coding.
+
+TABLE III: 
+Coding of 18 products, 12 December 2026. TLS: hosts accepting hybrid TLS of hosts probed. V2: how a private vault’s key is reached; V3: sharing and organisation keys; V4: recovery and alternative unlock (the classical public-key exposure on at least one server-side path, where enabled); V6: what login sends or proves. S symmetric only; PK classical public key; PQ post-quantum or hybrid; opt optional; ? not determined; – not applicable or not measured. Superscripts: evidence grade; 
+ inferred.
+
+Product
+
+TLS
+
+V2 Vault key
+
+V3 Sharing
+
+V4 Recovery, alternative unlock
+
+V6 Login
+
+1Password
+
+3/3 
+A
+
+PK RSA-2048 
+B
+
+PK RSA-2048 
+B
+
+PK RSA-2048 
+B
+
+SRP + device secret 
+B
+
+Keeper
+
+2/2 
+A
+
+S 
+B
+
+PK ECC; RSA legacy 
+A
+
+PK RSA-2048, P-256 
+B
+
+hash (PBKDF2) 
+B
+
+Dashlane
+
+2/2 
+A
+
+S 
+B
+
+PK RSA-2048 
+B
+
+S 
+B
+
+OPAQUE + device key 
+B
+
+Bitwarden
+
+4/4 
+A
+
+S 
+A
+
+PK RSA-2048 
+A
+
+PK RSA-2048 
+A
+
+hash 
+A
+
+Vaultwarden
+
+–
+
+S
+†
+ 
+B
+
+PK
+†
+ 
+B
+
+PK RSA-2048
+†
+ 
+B
+
+hash
+†
+ 
+B
+
+Proton Pass
+
+3/3 
+A
+
+PK X25519 
+A
+; PQ opt
+†
+ 
+B
+
+PK; PQ opt
+†
+ 
+B
+
+PK Curve25519 
+A
+
+SRP 
+A
+
+NordPass
+
+2/2 
+A
+
+PK X25519 
+C
+
+PK X25519 
+C
+
+PK X25519 
+C
+
+?
+
+LastPass
+
+1/1 
+A
+
+S 
+B
+
+PK RSA-2048 
+B
+
+PK RSA-2048 
+B
+
+hash 
+B
+
+KeePassXC
+
+–
+
+S 
+A
+
+–
+
+–
+
+–
+
+Enpass
+
+–
+
+S 
+B
+
+PK RSA-3072 
+B
+
+PK RSA-3072 
+B
+
+–
+
+RoboForm
+
+0/1 
+A
+
+S 
+B
+
+PK RSA-2048 
+B
+
+PK RSA-2048
+†
+ 
+B
+
+hash (PBKDF2) 
+B
+
+Passbolt
+
+–
+
+PK ECC or RSA 
+A
+
+PK ECC or RSA 
+A
+
+PK RSA-4096 
+A
+
+OpenPGP key 
+A
+
+Psono
+
+1/1 
+A
+
+S 
+A
+
+PK X25519 
+A
+
+S 
+A
+
+hash (scrypt) 
+A
+
+Padloc
+
+2/2 
+A
+
+PK RSA-2048 
+A
+
+PK RSA-2048 
+A
+
+S 
+A
+
+SRP 
+A
+
+Zoho Vault
+
+3/3 
+A
+
+?
+
+PK RSA 
+B
+
+PK RSA 
+B
+
+?
+
+Apple Passwords
+
+2/2 
+A
+
+PK P-384 
+A
+
+?
+
+PK (HSM) and code 
+B
+
+–
+
+Google PM
+
+2/2 
+A
+
+?
+
+?
+
+PK P-256 
+A
+
+?
+
+heylogin
+
+–
+
+PQ claimed 
+C
+
+PQ claimed 
+C
+
+?
+
+device key 
+C
+
+Notes. Keeper V4 combines emergency access (grade B) with administrator account transfer (grade A, inferred). Dashlane: administrator recovery releases only data kept on the user’s device. Vaultwarden is a server that uses Bitwarden’s clients, so its wrappings follow theirs. Proton Pass post-quantum keys are an account opt-in, off by default, inferred from client code. NordPass entries rest on a 2023 white paper available only as a third party’s copy. KeePassXC and Enpass keep no vault on a vendor server. Apple: iCloud Keychain sync; escrow uses SRP, and its keybag is wrapped with both the device passcode and a hardware-module public key. heylogin: from its December 2026 announcement, added after the transport measurement.
+
+Transport.
+ 29 of the 30 probed hosts of 15 vendors (13 of the coded products and two uncoded projects, Passky and Locke Identity) accepted 
+X25519MLKEM768
+ on 12 December 2026 when offered it alone, and each of those also selected it when it was offered with X25519; of the 28 hosts of coded products, 27 accepted it. The exception, 
+online.roboform.com
+, does not accept the hybrid group: it negotiated only P-256, which the combined probe did not offer. The accepting hosts include those of NordPass, Zoho Vault, Psono and Padloc, for which we found no post-quantum statement: content-delivery networks and platforms enable the group by default 
+[
+28
+]
+. Application-layer protection goes further in one design: Keeper’s open-source Commander client wraps a per-session transmission key with ML-KEM-1024 combined with ECDH P-256, but drops to ECDH alone on several error paths, on older Python versions and on server host names it does not recognise, some of them without any message 
+[
+29
+]
+.
+
+Stored keys.
+ A private vault’s key is reached through a classical public key in the documented or inspected designs of 1Password, Proton Pass, NordPass, Passbolt, Padloc and Apple. Sharing is classical public-key encryption almost everywhere we could determine it. Recovery and unlock add a classical public-key path to most products, including five of the seven that keep symmetric-only private vaults on a vendor’s server. Table 
+IV
+ gives the outcome the checker computes for a store thief after 
+.
+
+TABLE IV: 
+Store thief after 
+, computed from Table 
+III
+ by the checker. “+ rec.”: where a classical public-key recovery or unlock path is enabled. Weak pw: the master password can be guessed. “no”: not exposed; “no PK”: no public-key recovery path coded. Keys a server keeps in usable form (Psono under single sign-on) are outside these columns. Grades: private / recovery / shared. Enpass and KeePassXC keep no vault on a vendor’s server; their store is the user’s own file or sync storage.
+
+Product
+
+Scenario
+
+Private, strong pw
+
++ recovery on
+
+Private, weak pw
+
+Shared
+
+Grades
+
+1Password
+
+default
+
+exposed
+
+exposed
+
+exposed
+
+exposed
+
+B/B/B
+
+Keeper
+
+default
+
+no
+
+exposed
+
+exposed
+
+exposed
+
+B/B/A
+
+Dashlane
+
+default
+
+no
+
+no PK path
+
+exposed
+
+exposed
+
+B/B/B
+
+Bitwarden
+
+default
+
+no
+
+exposed
+
+exposed
+
+exposed
+
+A/A/A
+
+Vaultwarden
+
+default
+
+no
+
+exposed
+
+exposed
+
+exposed
+
+B/B/B
+
+Proton Pass
+
+default
+
+exposed
+
+exposed
+
+exposed
+
+exposed
+
+A/A/B
+
+Proton Pass
+
+pq-beside
+
+exposed
+
+exposed
+
+exposed
+
+exposed
+
+A/A/B
+
+Proton Pass
+
+pq-replacing
+
+no
+
+exposed
+
+exposed
+
+exposed
+
+A/A/B
+
+NordPass
+
+default
+
+exposed
+
+exposed
+
+exposed
+
+exposed
+
+C/C/C
+
+LastPass
+
+default
+
+no
+
+exposed
+
+exposed
+
+exposed
+
+B/B/B
+
+KeePassXC
+
+default
+
+no
+
+no feature
+
+exposed
+
+n/a
+
+A/A/?
+
+Enpass
+
+default
+
+no
+
+exposed
+
+exposed
+
+exposed
+
+B/B/B
+
+RoboForm
+
+default
+
+no
+
+exposed
+
+exposed
+
+exposed
+
+B/B/B
+
+Passbolt
+
+default
+
+exposed
+
+exposed
+
+exposed
+
+exposed
+
+A/A/A
+
+Psono
+
+default
+
+no
+
+no PK path
+
+exposed
+
+exposed
+
+A/A/A
+
+Padloc
+
+default
+
+exposed
+
+no PK path
+
+exposed
+
+exposed
+
+A/A/A
+
+Zoho Vault
+
+default
+
+?
+
+?
+
+?
+
+?
+
+?/B/B
+
+Apple Passwords
+
+default
+
+exposed
+
+exposed
+
+exposed
+
+?
+
+A/B/?
+
+Google PM
+
+default
+
+?
+
+?
+
+?
+
+?
+
+?/A/?
+
+heylogin
+
+default
+
+?
+
+?
+
+?
+
+?
+
+C/C/C
+
+heylogin
+
+pq-beside
+
+exposed
+
+?
+
+?
+
+exposed
+
+C/C/C
+
+heylogin
+
+pq-replacing
+
+no
+
+?
+
+?
+
+no
+
+C/C/C
+
+Announcements.
+ Table 
+V
+ lists what vendors have said or shipped about post-quantum change; “none found” records an unsuccessful search, not proof of absence. Table 
+VI
+ lists new or small projects that advertise post-quantum protection, which we did not code. Shipped changes concern mostly transport, signatures and passkeys.
+
+TABLE V: 
+Post-quantum statements and shipped changes, 12 December 2026.
+
+Vendor
+
+Statement or change (surface)
+
+1Password
+
+Hybrid TLS: web March, native clients September 2026 (T). ML-DSA passkeys, stable November (I). Migration “target” 2027 
+[
+4
+, 
+5
+, 
+30
+, 
+31
+]
+.
+
+Keeper
+
+Hybrid wrapping of the transmission key from November 2025 (T) 
+[
+6
+, 
+29
+]
+.
+
+Dashlane
+
+2022 sharing prototype, not shipped. December 2026: hybrid on a server-side link (T, partial). ML-DSA passkeys 
+[
+32
+, 
+33
+, 
+34
+, 
+35
+]
+.
+
+Bitwarden
+
+ML-DSA account keys for new accounts (I); hybrid ML-KEM for sharing planned 2027 (S) 
+[
+8
+, 
+36
+]
+.
+
+Vaultwarden
+
+ML-DSA account state on the main branch, not in release 1.37.5 
+[
+37
+]
+.
+
+Proton
+
+Post-quantum keys opt-in for Mail, May 2026; Pass client code honours it (W, S; inferred) 
+[
+38
+, 
+39
+]
+.
+
+LastPass
+
+Post-quantum protection of website connections (T); no dates 
+[
+7
+]
+.
+
+Passbolt
+
+Hybrid beta third quarter 2027, default fourth quarter; key rotation first (S) 
+[
+40
+]
+.
+
+KeePassXC
+
+None in 2.8.0; a request is open and locked 
+[
+41
+, 
+42
+]
+.
+
+heylogin
+
+Hybrid wrapping of vault, account and device keys announced December 2026, expected to be fully active within two months (W, S, E) 
+[
+43
+]
+.
+
+Apple, Google
+
+Hybrid TLS in the platform or browser (T); none found for the stored vault 
+[
+44
+, 
+45
+]
+.
+
+NordPass, RoboForm, Enpass, Psono, Padloc, Zoho
+
+None found.
+
+TABLE VI: 
+New or small projects advertising post-quantum protection, not coded in Table 
+III
+.
+
+Project
+
+Claim and what we could verify
+
+Passky
+
+Hybrid sharing identities; verified in source 
+[
+46
+]
+. Login and request protection as in Appendix 
+B
+.
+
+Plaintext
+
+Hybrid sealing of vault keys and shared items; the sealing routine is verified in source 
+[
+47
+]
+.
+
+Locke
+
+Hybrid X25519 with pre-standard Kyber768 for sharing and trusted-circle recovery; private vaults are symmetric; vendor page only 
+[
+48
+]
+.
+
+PassQ
+
+ML-KEM-768 wrapping of a local vault key; product page only, source link unavailable 
+[
+49
+]
+.
+
+SealedKeys, PQCVault, PWDnow
+
+ML-KEM claimed on product pages; not examined 
+[
+50
+, 
+51
+, 
+52
+]
+.
+
+VI 
+Findings
+
+F1: Some private vaults are already on a public-key path.
+ Where each vault key is also wrapped to the user’s public key, a copy of the store together with the ability to compute that private key opens private items, however strong the master password and whatever device secret is used (Observation 2). This is a property of sound classical designs meeting a new adversary, not a defect, and transport or signature announcements do not change it.
+
+F2: Transport and storage migration protect against different captures.
+ Hybrid transport denies a recorder the history it would otherwise hold; it does nothing about a copy of the server store (Observation 1). A claim about one says nothing about the other.
+
+F3: Hybrid transport is widely accepted, often without a claim.
+ Seeing 
+X25519MLKEM768
+ on a vendor’s endpoint is therefore weak evidence that the vendor has migrated anything.
+
+F4: Whether an opt-in or announced migration protects anything turns on one unstated fact.
+ If a post-quantum wrapping replaces the classical one, a private vault leaves the public-key path; if it sits beside it, nothing changes (Proposition 2). The checker shows both outcomes for Proton Pass and heylogin (Table 
+IV
+); neither source we found says which applies. The Proton Pass client code we read makes the hybrid key primary for accounts that opt in; we could not establish whether the classical wrapping of existing vault keys is then removed. Its classical recovery path (V4) remains in either case unless opt-in changes it too.
+
+F5: Recovery reopens the public-key path.
+ Seven of the coded products keep private vaults on a vendor’s server with keys reached only symmetrically: Keeper, Dashlane, Bitwarden, Vaultwarden, LastPass, RoboForm and Psono. Five of them (Keeper, Bitwarden, LastPass and, by inference, Vaultwarden and RoboForm) document or implement a recovery or unlock path through a classical public key: emergency access, administrator recovery, device approval or single sign-on. Where such a feature is enabled, a master password does not protect the vault against a store thief after 
+. Without Vaultwarden, which reuses Bitwarden’s clients, the figure is four of six.
+
+F6: Nothing repairs captured data.
+ Plans that stop at new wrappings, or even re-keying, leave whatever was already copied exposed (Observation 3). Passbolt states this plainly 
+[
+40
+]
+; we found no vendor that asks users to change stored credentials afterwards.
+
+F7: Password strength and device secrets protect one path only.
+ They are decisive against guessing, including against a recorder’s password hashes and wrapped keys, and irrelevant where a public-key path exists (Observations 2 and 4).
+
+VII 
+Recommendations
+
+For vendors, in this order.
+
+1.
+
+Close the classical public-key path to private vaults.
+ Where a private vault’s key is wrapped to a public key, drop that wrapping, replace it with a post-quantum or hybrid one, or require in addition a symmetric secret the server does not hold. Adding a post-quantum wrapping beside the old one does nothing (Proposition 2). This affects every user, not only those who share.
+
+2.
+
+Then sharing, recovery and alternative unlock, then enrolment
+, with standard hybrids where they exist, authenticated senders, authenticated public keys and no silent downgrade.
+
+3.
+
+Say what migration cannot repair.
+ Re-key and re-encrypt, treat old backups as exposed, and after migration prompt users to rotate long-lived credentials, longest-lived first.
+
+4.
+
+Keep a per-surface inventory
+ of public-key uses, for example as a cryptographic bill of materials 
+[
+53
+]
+, and publish it.
+
+5.
+
+Scope every claim
+ with the labels above. Enable hybrid TLS, which is cheap, and describe it as transport protection.
+
+6.
+
+Version every ciphertext and wrapping
+, authenticated, so that algorithms can be replaced again.
+
+For standards bodies and evaluators.
+ Application guidance should name the store-theft case: one copy of a server store is enough, with no recording at all, and re-wrapping does not undo it. NIST IR 8547 anticipates application-specific guidance 
+[
+13
+]
+. Evaluations should test claims per surface, including backup and recovery paths, not for the presence of an algorithm name.
+
+For users and buyers.
+ Ask which surfaces a claim covers and whether existing data were migrated. Assume that anything already captured stays captured, and change long-lived credentials after a vault migrates. A strong master password and a device secret remain worth having; they do not close a public-key path.
+
+VIII 
+Open Problems
+
+•
+
+A post-quantum asymmetric PAKE that composes with device secrets
+, deployable in the login of existing vaults.
+
+•
+
+Migration at organisation scale
+ with offline clients: who re-keys, in what order, and how a client proves it was not downgraded.
+
+•
+
+Post-quantum key authenticity.
+ Key transparency and fingerprint verification with public keys and signatures of kilobytes.
+
+•
+
+Authenticated sharing without static Diffie–Hellman,
+ including what deniability is lost when signatures replace it.
+
+•
+
+Verifiable retention.
+ Whether old wrappings are gone from backups cannot be checked from outside.
+
+•
+
+A formal treatment
+ of exposure over time for end-to-end encrypted stores, with a quantum adversary and both capture sources.
+
+IX 
+Validity and Limitations
+
+Coding.
+ One coder, assisted by AI tools, coded the baseline; no inter-rater agreement is reported, and vendors had not been asked to confirm their entries. Of the five recovery paths behind F5, two are inferred, and NordPass rests on grade-C evidence. 
+Implementation.
+ The checker recomputes statements from the coding and cannot detect a wrong cell. An earlier version mis-read a login device key as a key-derivation secret; an independent review found it, and the rule is now an explicit, sourced table. 
+Measurement.
+ The probe measures what endpoints accept, from one network on one day, not what clients offer. 
+Model.
+ Primitives are ideal; side channels, implementation faults and active adversaries are out of scope. 
+Time.
+ Entries are dated and will age; that is the reason for a re-runnable benchmark rather than a one-off table.
+
+X 
+Related Work
+
+Table 
+VII
+ places prior work by the adversary it studies.
+
+TABLE VII: 
+Prior work by adversary studied. Store: theft or malicious server; Net: network; Dev: device; Q: considers a quantum adversary.
+
+Work
+
+Store
+
+Net
+
+Dev
+
+Q
+
+Browser and web password managers 
+[
+54
+, 
+55
+, 
+56
+]
+
+Vault formats and guessing-resistant vaults 
+[
+57
+, 
+58
+]
+
+Injection and covert-provider attacks 
+[
+59
+, 
+60
+]
+
+Malicious-server analysis of cloud managers 
+[
+27
+, 
+61
+]
+
+End-to-end encrypted storage: attacks and models 
+[
+62
+, 
+63
+, 
+64
+, 
+65
+, 
+66
+, 
+67
+]
+
+PQ TLS migration and measurement 
+[
+68
+, 
+69
+, 
+70
+, 
+71
+]
+
+PQ messaging 
+[
+72
+, 
+73
+, 
+74
+]
+
+PQ FIDO2 and WebAuthn 
+[
+75
+]
+
+This paper
+
+Prior work on password managers studies browsers and web managers 
+[
+54
+, 
+55
+, 
+56
+]
+, vault formats 
+[
+57
+, 
+58
+]
+, injection and covert-provider attacks 
+[
+59
+, 
+60
+]
+, and malicious servers: Scarlata et al. showed that several cloud managers’ “zero-knowledge” claims fail against one 
+[
+27
+]
+. We borrow the stance of testing claims against an explicit adversary, with a different adversary and a question of scope. Work on end-to-end encrypted storage shows that the key hierarchy decides security 
+[
+62
+, 
+65
+]
+; its formal models 
+[
+66
+, 
+67
+]
+ are a base for a proof-level version of our model. Updatable encryption 
+[
+76
+, 
+77
+]
+ makes re-keying efficient but also protects only the stored copy going forward. Post-quantum TLS deployment has been measured at Internet scale 
+[
+68
+, 
+69
+, 
+70
+]
+; our probe is deliberately small and only links vendors’ endpoints to their claims. Mosca’s inequality 
+[
+78
+]
+ frames urgency. Shorter public articles make several of our points for a few products; one demonstrates the store-theft path on a Vaultwarden database through emergency access 
+[
+9
+]
+, others compare vendor statements 
+[
+10
+, 
+11
+]
+. What we add is a repeatable measurement: the definition, the rubric and grades, code that turns evidence into statements, and a dated baseline across 18 products.
+
+XI 
+Conclusion
+
+“Post-quantum” can name many different changes to a vault, and which one matters depends on where an adversary’s copy comes from. Hybrid transport protects what is recorded from now on; only changing how stored keys are wrapped protects a server store, and only from then on. A benchmark that names surfaces, grades evidence and generates its statements from data lets claims be compared and re-checked as products change.
+
+Ethics, Competing Interests and Use of AI
+
+Collection used public documents, public source code and ordinary TLS handshakes (at most four per host, no HTTP request, no account). Vendors had not been asked to confirm their entries when this version was posted; each, Keeper included about the Commander fallback, will receive its entries, and corrections will appear in later versions. 
+Competing interests:
+ the author is the founder of QSafe Vault, a commercial password manager in development and not released at the time of writing, whose design uses a device secret and post-quantum key material, and maintains the open-source libraries quantum-safe-ts and quantum-safe-py, which implement X-Wing. That product is not coded, and readers should weigh the recommendations with this in mind. AI agents were used to find and read sources, inspect public code, run the probe, draft text and review drafts; the author checked the claims.
+
+Artefact
+
+The cell coding with grades and sources, the code observations with full commit hashes, the recovery notes, the probe and its raw output, and the checker with its tests are included as ancillary files with this arXiv record (
+anc/
+); 
+anc/README.md
+ explains how to re-run the tests, the probe and the generation of this paper’s tables and counts.
+
+Appendix A 
+Transport probes
+
+Table 
+VIII
+ lists every host probed.
+
+TABLE VIII: 
+Transport probes of 12 December 2026 (OpenSSL 3.5.10). “Both”: hybrid and X25519 offered together; “Hybrid only”; “Classical only”: control.
+
+Vendor
+
+Host
+
+Both
+
+Hybrid only
+
+Classical only
+
+1Password
+
+my.1password.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+P-256
+
+1Password
+
+my.1password.eu
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+P-256
+
+1Password
+
+my.1password.ca
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+P-256
+
+Bitwarden
+
+vault.bitwarden.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Bitwarden
+
+api.bitwarden.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Bitwarden
+
+identity.bitwarden.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Bitwarden
+
+vault.bitwarden.eu
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Dashlane
+
+app.dashlane.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Dashlane
+
+api.dashlane.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Keeper
+
+keepersecurity.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Keeper
+
+keepersecurity.eu
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+LastPass
+
+lastpass.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+NordPass
+
+app.nordpass.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+NordPass
+
+api.nordpass.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Proton Pass
+
+pass.proton.me
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Proton Pass
+
+pass-api.proton.me
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Proton Pass
+
+account.proton.me
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+RoboForm
+
+online.roboform.com
+
+failed
+
+failed
+
+P-256
+
+Psono
+
+www.psono.pw
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Padloc
+
+web.padloc.app
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Padloc
+
+api.padloc.app
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Zoho Vault
+
+vault.zoho.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Zoho Vault
+
+vault.zoho.eu
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Zoho Vault
+
+accounts.zoho.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Apple (iCloud)
+
+gateway.icloud.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Apple (iCloud)
+
+setup.icloud.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Google
+
+passwords.google.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Google
+
+accounts.google.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Passky
+
+vault.passky.org
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Locke Identity
+
+lockeidentity.com
+
+X25519MLKEM768
+
+X25519MLKEM768
+
+X25519
+
+Appendix B 
+Source-code evidence
+
+Each observation was read from public source code at the commit or tag shown, through the code host’s web interface or API, on 10 December 2026 and re-checked on 12 December 2026, except the Apple, Plaintext and second Passbolt browser-extension rows, first read on 12 December. Commit hashes are abbreviated; the artefact gives them in full. The recovery analysis (Appendix 
+C
+) was made on later commits of some of the same repositories and names its own. Table 
+IX
+ lists them.
+
+TABLE IX: 
+Source-code observations (commit hashes abbreviated; the artefact gives them in full).
+
+Repository
+
+Commit / tag (date)
+
+Observation
+
+bitwarden/sdk-internal
+
+b4467706 (2026-12-09)
+
+Only signature algorithm ML-DSA-44 (default); only public-key encryption RSA-2048 OAEP (with SHA-1); no ML-KEM in tree at this commit (primitives had landed by 
+3bc96009
+, 11 December, unused by these paths); newer accounts use an XAES-256-GCM user key with RSA-2048 and ML-DSA-44 keys; KDF defaults PBKDF2 600,000 or Argon2id 32 MiB/6/4; server hash is one PBKDF2 round over the master key
+
+dani-garcia/vaultwarden
+
+main 1139c2c3 (2026-12-09) vs. 1.37.5
+
+Signed public key and security state stored on main only; default client KDF PBKDF2
+
+Keeper-Security/Commander
+
+v18.1.12, d765a1b4 (2026-11-30)
+
+Transmission key wrapped with ML-KEM-1024 + ECDH-P256 via HKDF-SHA256 and AES-256-GCM; on encapsulation or HTTP 400/500 errors it continues with EC only (logged in some paths); skips the hybrid on Python below 3.11 and unlisted hosts; ECIES P-256; RSA-2048
+
+Dashlane/dashlane-cli
+
+0e7b8780 (2026-12-07)
+
+Argon2d or PBKDF2; AES-256-CBC with HMAC-SHA256; single sign-on tunnel using X25519 (libsodium); no PQ
+
+ProtonMail/WebClients
+
+90196cf3 (2026-12-09)
+
+Vault key encrypted to the primary user key; post-quantum opt-in makes a v6 hybrid user key primary, creates post-quantum address keys and re-encrypts accepted shared keys; default key type Curve25519; login uses SRP (
+packages/shared/lib/srp.ts
+)
+
+openpgpjs/openpgpjs
+
+main a3e64c0e (2026-12-08)
+
+Hybrid key type maps to ML-KEM-768+X25519 (encryption) and ML-DSA-65+Ed25519 (signing)
+
+keepassxreboot/keepassxc
+
+2.8.0, 1c2f23ef (2026-10-21)
+
+AES-256, Twofish, ChaCha20; Argon2d/id or AES-KDF; browser channel uses libsodium 
+crypto_box
+; no PQ
+
+passbolt/passbolt_browser_extension
+
+v5.18.1, 89a0b1ac (2026-11-18)
+
+Key type from server policy (RSA-3072 as client fallback); RSA-4096 organisation recovery key; Curve25519 metadata keys; no PQ key type
+
+passbolt/passbolt_browser_extension
+
+33975a99 (2026-12-10)
+
+Each user’s copy of a secret is OpenPGP-encrypted to that user’s public key (
+resourceCreateService.js
+); login proves possession of the private key by decrypting a server token (
+authVerifyLoginChallengeService.js
+)
+
+passbolt/passbolt_api
+
+v5.19.0
+
+Default user key policy is elliptic curve (Curve25519 and Ed25519)
+
+psono/psono-client
+
+631d36ef (2026-11-27)
+
+scrypt (
+, 
+, 
+); NaCl box (X25519) and secretbox; scrypt authentication key sent to server
+
+padloc/padloc
+
+e187bc19 (2026-12-09)
+
+PBKDF2-SHA256 1,000,000; AES-GCM; RSA-2048 OAEP-SHA-256; no PQ
+
+Rabbit-Company/PasskyAPI-JS
+
+v10.4.0, 3de83b5e (2026-12-08)
+
+X-Wing sharing identities (WebAssembly builds of RustCrypto crates); Ed25519+ML-DSA-87 dual signatures; X448+ML-KEM-1024 exchange keying a per-request MAC; Argon2id 64 MiB/3/4
+
+1Password/passkey-rs
+
+d619c625 (2026-12-07)
+
+ML-DSA-44/65/87 passkey signing keys (library only)
+
+dashlane/pqc.js
+
+last push 2024-07-31
+
+Prototype library, dormant
+
+apple-oss-distributions/Security
+
+db15acbe (2025-10-16)
+
+Keychain sync encrypts each zone’s top-level key to each peer’s P-384 public key (ECIES, 
+CKKSTLKShare.m
+)
+
+backmeupplz/plaintext
+
+82f0ae35 (2026-12-12)
+
+Sealing to another user combines X25519 and ML-KEM-768 with X-Wing’s combiner (
+core/src/crypto.rs
+)
+
+Appendix C 
+Recovery and unlock sources
+
+Sources for column V4 of Table 
+III
+, consulted on 12 December 2026 (at most four per product; the artefact holds the notes per path). Where a vendor site refused automated fetches (NordPass’s blog, RoboForm help, Dashlane support) we relied on search excerpts and graded the point C.
+
+•
+
+1Password:
+ 
+https://agilebits.github.io/security-design/
+, 
+https://support.1password.com/recovery-codes/
+, 
+https://www.1password.community/1password-at-home-31/feature-request-1password-access-after-death-legacy-contacts-1114/index14.html
+, 
+https://1password.com/blog/post-quantum-cryptography
+
+•
+
+Keeper:
+ 
+https://docs.keeper.io/enterprise-guide/keeper-encryption-model
+, 
+https://www.keepersecurity.com/features/emergency-access/
+, 
+https://github.com/Keeper-Security/Commander/blob/d765a1b4afeb495f3ca03a0283d354b62de22703/keepercommander/commands/transfer_account.py
+, 
+https://docs.keeper.io/enterprise-guide/account-transfer-policy
+
+•
+
+Dashlane:
+ 
+https://www.dashlane.com/uploads/2021/07/Dashlane-Security-Principles-Architecture-20260903.pdf
+, 
+https://github.com/Dashlane/android-apps/blob/5f197784a49c4d9f09de3793ac01e27ee71ee020/dashlane-project/modules/features/account-recovery-key/domain/src/main/java/com/dashlane/accountrecoverykey/AccountRecoveryKeyRepository.kt
+, 
+https://support.dashlane.com/hc/en-us/articles/4407179219986-Share-your-data-with-a-trusted-person
+
+•
+
+Bitwarden:
+ 
+https://github.com/bitwarden/sdk-internal/blob/3bc960095e35f0adfcfe4d24079a9cebe1b10481/crates/bitwarden-crypto/src/rsa.rs
+, 
+https://bitwarden.com/help/bitwarden-security-white-paper.md
+, 
+https://github.com/bitwarden/clients/blob/707d337e0ae7b25fe09659743cca01e063790e84/
+, 
+https://bitwarden.com/help/account-recovery.md
+
+•
+
+Vaultwarden:
+ 
+https://github.com/dani-garcia/vaultwarden/blob/37b3da1b2c76fc2ff3dbe6b56cc776b51e408f77/
+, 
+https://github.com/dani-garcia/vaultwarden/wiki/Enabling-SSO-support-using-OpenId-Connect
+
+•
+
+Proton Pass:
+ 
+https://github.com/ProtonMail/WebClients/blob/644da7ea392dc3df851b1777c9a7cba40737a643/
+, 
+https://proton.me/support/emergency-access
+, 
+https://proton.me/support/contact-data-recovery
+
+•
+
+NordPass:
+ 
+https://techsystems.us/wp-content/uploads/2024/05/NordPass_Whitepaper_2023.pdf
+, 
+https://nordpass.com/blog/introducing-emergency-access/
+
+•
+
+LastPass:
+ 
+https://support.lastpass.com/s/document-item?language=en_US&bundleId=lastpass&topicId=LastPass/FAQ_Emergency_Access.html
+, 
+https://support.lastpass.com/s/document-item?language=en_US&bundleId=lastpass&topicId=LastPass/reset-master-password-encryption.html
+, 
+https://support.lastpass.com/s/document-item?language=en_US&bundleId=lastpass&topicId=LastPass/security-bulletin-recommended-actions-business-administrator.html
+, 
+https://community.lastpass.com/kb/articles/58-set-up-all-account-recovery-options
+
+•
+
+KeePassXC:
+ 
+https://github.com/keepassxreboot/keepassxc/blob/2bc4c186808a877226d3ec5bc1ed247d0dccc70e/
+
+•
+
+Enpass:
+ 
+https://dl.enpass.io/docs/whitepaper/Enpass-Hub-Security-Whitepaper.pdf
+, 
+https://dl.enpass.io/docs/whitepaper/enpass-security-whitepaper.pdf
+
+•
+
+RoboForm:
+ 
+https://www.roboform.com/pdf/RoboForm_Security_White_Paper.pdf
+, 
+https://www.roboform.com/manual-android
+, 
+https://help.roboform.com/hc/en-us/articles/230905628-Reset-Business-User-Master-Password
+
+•
+
+Passbolt:
+ 
+https://github.com/passbolt/passbolt_browser_extension/blob/33975a9961c2383ba8911ce5bff06d3ab77e9ec7/src/all/background_page/
+, 
+https://www.passbolt.com/blog/passbolt-mobile-app-is-here
+, 
+https://community.passbolt.com/t/emergency-estate-access/14222
+, 
+https://www.passbolt.com/docs/files/security_white_paper_-_passbolt_pro_edition_v5.10_-_(march_2026_-_rev10).pdf
+
+•
+
+Psono:
+ 
+https://gitlab.com/esaqa/psono/psono-client/-/blob/631d36ef16549c214b66225ff78c9bc0bf08db38/src/js/services/
+, 
+https://doc.psono.com/user/other/emergency-codes.html
+, 
+https://doc.psono.com/admin/configuration/saml-keycloak.html
+, 
+https://doc.psono.com/admin/overview/supported-features.html
+
+•
+
+Padloc:
+ 
+https://github.com/padloc/padloc/blob/7b5204d66dd95fccb3351cb1d878da6bda4e07f8/packages/
+
+•
+
+Zoho Vault:
+ 
+https://www.zoho.com/sites/zweb/images/vault/zoho-vault-security-specifications.pdf
+, 
+https://www.zoho.com/vault/security.html
+, 
+https://help.zoho.com/portal/kb/articles/vault-emergency-access-break-glass-account
+, 
+https://help.zoho.com/portal/en/kb/vault/admin-guide/user-management/articles/clear-a-master-password
+
+•
+
+Apple Passwords / iCloud Keychain:
+ 
+https://help.apple.com/pdf/security/en_US/apple-platform-security-guide.pdf
+
+•
+
+Google Password Manager:
+ 
+https://github.com/chromium/chromium/blob/56e8c0bcb2e1500134ea825fb95c23c9e3adf2e3/
+, 
+https://support.google.com/accounts/answer/11350823
+
+•
+
+Passky:
+ 
+https://github.com/Rabbit-Company/Passky-Client/tree/db6d504eba8c6ddc637e2cc1de82a8c7b3f8ce71
+, 
+https://github.com/Rabbit-Company/Passky-Server/tree/c99305d5dafa4df0443996b64c133c90187f9914
+
+•
+
+Locke Identity:
+ 
+https://lockeidentity.com/security
+, 
+https://lockeidentity.com
+, 
+https://apps.apple.com/hn/app/locke-id-password-manager/id6476631690
+
+•
+
+PassQ:
+ 
+https://passq-app.vercel.app/
+
+References
+
+[1]
+
+P. W. Shor, “Polynomial-time algorithms for prime factorization and discrete
+logarithms on a quantum computer,” 
+SIAM Journal on Computing
+,
+vol. 26, p. 1484, 1997.
+
+[2]
+
+C. Gidney, “How to factor 2048 bit RSA integers with less than a million
+noisy qubits,” arXiv:2505.15917, May 2025.
+
+[3]
+
+R. Babbush, A. Zalcman, C. Gidney, M. Broughton, T. Khattar, H. Neven,
+T. Bergamaschi, J. Drake, and D. Boneh, “Securing elliptic curve
+cryptocurrencies against quantum vulnerabilities: Resource estimates and
+mitigations,” Cryptology ePrint Archive, Paper 2026/625, 2026,
+
+https://eprint.iacr.org/2026/625
+.
+
+[4]
+
+D. Martin, “A first step toward post-quantum security,”
+
+https://1password.com/blog/post-quantum-cryptography
+, 2026, 1Password
+blog, 31 March 2026; checked 12 December 2026.
+
+[5]
+
+——, “How we deployed post-quantum TLS without any code changes,”
+
+https://1password.com/blog/post-quantum-tls-without-code-changes
+, 2026,
+1Password blog, 21 September 2026; checked 12 December 2026.
+
+[6]
+
+Keeper Security, “Keeper encryption model,” Enterprise guide,
+
+https://docs.keeper.io/enterprise-guide/keeper-encryption-model
+, 2026,
+undated; checked 12 December 2026.
+
+[7]
+
+LastPass, “Embracing post-quantum security,” LastPass blog,
+
+https://blog.lastpass.com/posts/embracing-post-quantum-security
+, Dec.
+2026, 4 December 2026; checked 12 December 2026.
+
+[8]
+
+B. Schoolmann, “Delivering post-quantum cryptography,” Bitwarden blog,
+
+https://bitwarden.com/blog/delivering-post-quantum-cryptography/
+, Dec.
+2026, 7 December 2026; checked 12 December 2026.
+
+[9]
+
+“A quantum computer won’t need your master password,”
+
+https://dev.to/notaflightrisk/a-quantum-computer-wont-need-your-master-password-3oi6
+,
+2026, 4 December 2026. Accessed 12 December 2026.
+
+[10]
+
+“Is your password manager quantum-safe?”
+
+https://qdayiscoming.com/articles/password-manager-quantum-safe
+, 2026,
+11 November 2026. Accessed 12 December 2026.
+
+[11]
+
+“Which password managers use post-quantum encryption?”
+
+https://aisecuritytimes.com/tech/password-managers-post-quantum-encryption-compared
+,
+2026, 7 December 2026. Accessed 12 December 2026.
+
+[12]
+
+L. K. Grover, “A fast quantum mechanical algorithm for database search,” in
+
+Proceedings of the 28th Annual ACM Symposium on Theory of Computing
+(STOC)
+, 1996, pp. 212–219.
+
+[13]
+
+D. Moody, R. Perlner, A. Regenscheid, A. Robinson, and D. Cooper, “Transition
+to post-quantum cryptography standards,” NIST, NIST Internal Report IR 8547,
+Oct. 2026.
+
+[14]
+
+National Institute of Standards and Technology, “Module-lattice-based
+key-encapsulation mechanism standard,” NIST, Federal Information Processing
+Standards Publication FIPS 203, Aug. 2024.
+
+[15]
+
+——, “Module-lattice-based digital signature standard,” NIST, Federal
+Information Processing Standards Publication FIPS 204, Aug. 2024.
+
+[16]
+
+G. Alagic, E. Barker, L. Chen, D. Moody, A. Robinson, H. Silberg, and
+N. Waller, “Recommendations for key-encapsulation mechanisms,” NIST,
+Special Publication 800-227, Sep. 2025.
+
+[17]
+
+K. Kwiatkowski, P. Kampanakis, B. Westerbaan, and D. Stebila, “Post-quantum
+traditional (PQ/T) hybrid key agreement mechanisms for TLS 1.3,” RFC
+10024, Aug. 2026.
+
+[18]
+
+M. Barbosa, D. Connolly, J. D. Duarte, A. Kaiser, P. Schwabe, K. Varner, and
+B. Westerbaan, “X-Wing: The hybrid KEM you’ve been looking for,”
+
+IACR Communications in Cryptology
+, 2024, cryptology ePrint Archive,
+Paper 2024/039.
+
+[19]
+
+D. Connolly, P. Schwabe, and B. Westerbaan, “X-Wing: General-purpose hybrid
+post-quantum KEM,” Internet-Draft draft-connolly-cfrg-xwing-kem-11, Sep.
+2026, work in progress.
+
+[20]
+
+R. Barnes and D. Connolly, “Post-quantum and post-quantum/traditional hybrid
+algorithms for HPKE,” Internet-Draft draft-ietf-hpke-pq-05, Jul. 2026,
+work in progress.
+
+[21]
+
+K. Moriarty, B. Kaliski, and A. Rusch, “PKCS #5: Password-based
+cryptography specification version 2.1,” RFC 8018, Jan. 2017.
+
+[22]
+
+C. Percival and S. Josefsson, “The scrypt password-based key derivation
+function,” RFC 7914, Aug. 2016.
+
+[23]
+
+A. Biryukov, D. Dinu, D. Khovratovich, and S. Josefsson, “Argon2 memory-hard
+function for password hashing and proof-of-work applications,” RFC 9106,
+Sep. 2021.
+
+[24]
+
+J. Bonneau, “The science of guessing: Analyzing an anonymized corpus of 70
+million passwords,” in 
+IEEE Symposium on Security and Privacy
+, 2012,
+pp. 538–552.
+
+[25]
+
+1Password, “1password security design white paper, release 0.5.3,”
+
+https://agilebits.github.io/security-design/
+, Oct. 2026, 28 October
+2026; checked 12 December 2026.
+
+[26]
+
+K. Toubba, “Notice of security incident,” LastPass blog,
+
+https://blog.lastpass.com/posts/notice-of-recent-security-incident
+,
+Dec. 2022.
+
+[27]
+
+M. Scarlata, G. Torrisi, M. Backendal, and K. G. Paterson, “Zero knowledge
+(about) encryption: A comparative security analysis of three cloud-based
+password managers,” in 
+35th USENIX Security Symposium (USENIX Security
+26)
+. Baltimore, MD: USENIX
+Association, Aug. 2026, pp. 4267–4286. [Online]. Available:
+
+https://www.usenix.org/conference/usenixsecurity26/presentation/scarlata
+
+[28]
+
+B. Westerbaan, “State of the post-quantum Internet in 2025,” Cloudflare
+blog, 
+https://blog.cloudflare.com/pq-2025/
+, Oct. 2025.
+
+[29]
+
+Keeper Security, “Keeper commander v18.1.12, commit
+d765a1b4afeb495f3ca03a0283d354b62de22703,”
+
+https://github.com/Keeper-Security/Commander
+, 2026, released
+2026-11-30; keepercommander/rest_api.py, params.py, qrc/; inspected 12
+December 2026.
+
+[30]
+
+R. Léveillé, “Launching post-quantum safe passkeys,” 1Password blog,
+
+https://1password.com/blog/post-quantum-passkeys
+, Oct. 2026, 20 October
+2026; checked 12 December 2026.
+
+[31]
+
+M. Blacker and D. Martin, “What the NSA’s post-quantum guidance means for
+1Password customers,”
+
+https://1password.com/blog/what-nsas-post-quantum-guidance-means-for-1password-customers
+,
+2026, 1Password blog, 4 December 2026; checked 12 December 2026.
+
+[32]
+
+Dashlane, “Preparing for the quantum world,”
+
+https://blog.dashlane.com/preparing-for-the-quantum-world/
+, 2022, 15
+November 2022; checked 12 December 2026.
+
+[33]
+
+F. Rivain, “A July 2023 update on post-quantum work at Dashlane,”
+
+https://www.dashlane.com/blog/update-post-quantum-work-dashlane-tags-post-quantum-cryptography-cybersecurity-quantum-computing
+,
+2023, july 2023, updated 4 December 2026; checked 12 December 2026.
+
+[34]
+
+A. Yang, “An update on Dashlane’s post-quantum hardening,” Dashlane blog,
+
+https://www.dashlane.com/blog/dashlanes-post-quantum-hardening-dec-2026
+,
+Dec. 2026, 4 December 2026; checked 12 December 2026.
+
+[35]
+
+R. Islam, “Passkey updates,” Dashlane blog,
+
+https://www.dashlane.com/blog/passkey-updates
+, Dec. 2026, 9 December
+2026; ML-DSA and P-384 passkeys; checked 12 December 2026.
+
+[36]
+
+Bitwarden, “bitwarden/sdk-internal, commit
+b4467706d9e45c555f8183bc0040cdda5fc5034e,”
+
+https://github.com/bitwarden/sdk-internal
+, 2026, committed 2026-12-09;
+checked 12 December 2026.
+
+[37]
+
+Vaultwarden contributors, “dani-garcia/vaultwarden, main at commit
+1139c2c31596f2345e6689d6b7a6601b0c8c5148 and release 1.37.5,”
+
+https://github.com/dani-garcia/vaultwarden
+, 2026, main committed
+2026-12-09; 1.37.5 released 2026-11-01; checked 12 December 2026.
+
+[38]
+
+A. V. Singh, “Proton mail introduces post-quantum encryption,”
+
+https://proton.me/blog/introducing-post-quantum-encryption
+, 2026,
+proton blog, 5 May 2026, updated 4 December 2026; checked 12 December 2026.
+
+[39]
+
+Proton AG, “Protonmail/webclients, commit
+90196cf3ca48e3913f5eff4f48fc29f64854d9ff,”
+
+https://github.com/ProtonMail/WebClients
+, 2026, committed 2026-12-09;
+packages/pass/lib/crypto; checked 12 December 2026.
+
+[40]
+
+Passbolt SA, “Bringing post-quantum cryptography to passbolt,” Passbolt
+blog,
+
+https://www.passbolt.com/blog/bringing-post-quantum-cryptography-to-passbolt
+,
+Dec. 2026, 7 December 2026; checked 12 December 2026.
+
+[41]
+
+KeePassXC Team, “Keepassxc 2.8.0, tag commit
+1c2f23ef5914c0f442a00533def1689857afb5a7,”
+
+https://github.com/keepassxreboot/keepassxc
+, Oct. 2026, released
+2026-10-21; checked 12 December 2026.
+
+[42]
+
+KeePassXC project, “[Feature request] post-quantum encryption, issue
+11111,” 
+https://github.com/keepassxreboot/keepassxc/issues/11111
+,
+2024, opened 2024; open and locked; checked 12 December 2026.
+
+[43]
+
+heylogin, “NSA recommends post-quantum cryptography: heylogin is one step
+ahead,”
+
+https://www.heylogin.com/en/post/nsa-recommends-post-quantum-cryptography-heylogin-is-one-step-ahead
+,
+2026, accessed 12 December 2026.
+
+[44]
+
+Apple, “Quantum-secure cryptography in Apple operating systems,”
+
+https://support.apple.com/guide/security/quantum-secure-cryptography-apple-devices-secc7c82e533/web
+,
+2026, apple Platform Security, 28 January 2026; checked 12 December 2026.
+
+[45]
+
+D. Adrian, D. Benjamin, B. Beck, and D. O’Brien, “A new path for Kyber on
+the web,”
+
+https://security.googleblog.com/2024/09/a-new-path-for-kyber-on-web.html
+,
+Sep. 2024.
+
+[46]
+
+Rabbit Company, “Passkyapi-js v10.4.0, commit
+3de83b5e8b8a8d289a3183221477ac4a3a8a83c7,”
+
+https://github.com/Rabbit-Company/PasskyAPI-JS
+, Dec. 2026, committed
+2026-12-08; checked 12 December 2026.
+
+[47]
+
+Plaintext, “plaintext: core/src/crypto.rs,”
+
+https://github.com/backmeupplz/plaintext/blob/82f0ae350c855da27c869d373d0d7b1a15133c1b/core/src/crypto.rs
+,
+2026, accessed 12 December 2026.
+
+[48]
+
+Locke Identity, “Locke identity (product home page),”
+
+https://lockeidentity.com/
+, checked 12 December 2026.
+
+[49]
+
+PassQ, “Passq (product page),” 
+https://passq-app.vercel.app/
+, v0.7.0;
+checked 12 December 2026.
+
+[50]
+
+SealedKeys, “Quantum-resistant password manager,”
+
+https://sealedkeys.com/
+, 2026, accessed 12 December 2026.
+
+[51]
+
+PQCVault, “Post-quantum password manager,” 
+https://pqcvault.org/
+,
+2026, accessed 12 December 2026.
+
+[52]
+
+PWDnow, “Post-quantum offline password manager,”
+
+https://www.pwdnow.com/
+, 2026, accessed 12 December 2026.
+
+[53]
+
+OWASP CycloneDX, “Cryptography bill of materials (CBOM),”
+
+https://cyclonedx.org/capabilities/cbom/
+, checked 12 December 2026;
+standardised as ECMA-424.
+
+[54]
+
+D. Silver, S. Jana, D. Boneh, E. Chen, and C. Jackson, “Password managers:
+Attacks and defenses,” in 
+23rd USENIX Security Symposium (USENIX
+Security 14)
+. USENIX Association,
+2014, pp. 449–464.
+
+[55]
+
+Z. Li, W. He, D. Akhawe, and D. Song, “The emperor’s new password manager:
+Security analysis of web-based password managers,” in 
+23rd USENIX
+Security Symposium (USENIX Security 14)
+. USENIX Association, 2014, pp. 465–479.
+
+[56]
+
+S. Oesch and S. Ruoti, “That was then, this is now: A security evaluation of
+password generation, storage, and autofill in browser-based password
+managers,” in 
+29th USENIX Security Symposium (USENIX Security
+20)
+. USENIX Association, 2020, pp.
+2165–2182.
+
+[57]
+
+P. Gasti and K. B. Rasmussen, “On the security of password manager database
+formats,” in 
+Computer Security – ESORICS 2012
+, ser. LNCS, 2012,
+pp. 770–787.
+
+[58]
+
+R. Chatterjee, J. Bonneau, A. Juels, and T. Ristenpart, “Cracking-resistant
+password vaults using natural language encoders,” in 
+2015 IEEE
+Symposium on Security and Privacy
+, 2015, pp. 481–498.
+
+[59]
+
+A. Fábrega, A. Namavari, R. Agarwal, B. Nassi, and T. Ristenpart,
+“Exploiting leakage in password managers via injection attacks,” in
+
+33rd USENIX Security Symposium (USENIX Security 24)
+. USENIX Association, 2024, full version:
+arXiv:2408.07054.
+
+[60]
+
+G. Avoine, A. S. Bhati, X. Carpent, and D. Leblanc-Albarel, “On the security
+risks of covert password manager providers,” Cryptology ePrint Archive,
+Paper 2025/1278, 2025.
+
+[61]
+
+M. Scarlata, G. Torrisi, M. Backendal, and K. G. Paterson, “Zero knowledge
+(about) encryption: A comparative security analysis of four cloud-based
+password managers,” Cryptology ePrint Archive, Paper 2026/058, 2026, full
+version (adds 1Password), last revised 2026-08-12; conference version at
+USENIX Security 2026.
+
+[62]
+
+M. Backendal, M. Haller, and K. G. Paterson, “MEGA: Malleable encryption
+goes awry,” in 
+IEEE Symposium on Security and Privacy (S&P)
+, 2023,
+cryptology ePrint Archive, Paper 2022/959.
+
+[63]
+
+M. R. Albrecht, M. Haller, L. Mareková, and K. G. Paterson, “Caveat
+implementor! key recovery attacks on MEGA,” in 
+Advances in
+Cryptology – EUROCRYPT 2023
+. Springer, 2023, cryptology ePrint Archive, Paper 2023/329.
+
+[64]
+
+M. R. Albrecht, M. Backendal, D. Coppola, and K. G. Paterson, “Share with
+care: Breaking E2EE in Nextcloud,” in 
+9th IEEE European Symposium
+on Security and Privacy (EuroS&P 2024)
+, 2024, cryptology ePrint Archive,
+Paper 2024/546.
+
+[65]
+
+J. Hofmann and K. T. Truong, “End-to-end encrypted cloud storage in the wild:
+A broken ecosystem,” in 
+Proceedings of the 2024 ACM SIGSAC Conference
+on Computer and Communications Security (CCS)
+. ACM, 2024, cryptology ePrint Archive, Paper 2024/1616.
+
+[66]
+
+M. Backendal, H. Davis, F. Günther, M. Haller, and K. G. Paterson, “A
+formal treatment of end-to-end encrypted cloud storage,” in 
+Advances
+in Cryptology – CRYPTO 2024
+. Springer, 2024, full version: Cryptology ePrint Archive, Paper 2024/989.
+
+[67]
+
+J. Janneck and D. Riepel, “Secure cloud storage: Modularization, network
+adversaries and adaptive corruptions,” in 
+Advances in Cryptology –
+EUROCRYPT 2026
+. Springer, 2026, full
+version: Cryptology ePrint Archive, Paper 2026/434.
+
+[68]
+
+H. Roy, “Post-quantum TLS migration: A systematization of hybrid handshakes,
+PSKs, KeyUpdate, and certificate strategies,” Cryptology ePrint Archive,
+Paper 2026/1703, 2026.
+
+[69]
+
+K. Loizou and E. Ghadafi, “Measuring post-quantum TLS deployment across UK
+internet sectors,” arXiv:2608.02147, Aug. 2026.
+
+[70]
+
+N. Wickramasinghe, F. Li, S. Jha, and A. Shaghaghi, “Mind the gap: Policy vs
+reality in post-quantum TLS deployment,” arXiv:2607.29005, Jul. 2026,
+accepted to ACM Internet Measurement Conference (IMC) 2026.
+
+[71]
+
+V. M. Dubey and G. Varshney, “Measurement study of post-quantum readiness of
+internet: 2026,” arXiv:2606.16473, Jun. 2026.
+
+[72]
+
+E. Kret and R. Schmidt, “The PQXDH key agreement protocol,”
+
+https://signal.org/docs/specifications/pqxdh/
+, 2023, revision 3.
+
+[73]
+
+Apple Security Engineering and Architecture, “iMessage with PQ3: The new
+state of the art in quantum-secure messaging at scale,”
+
+https://security.apple.com/blog/imessage-pq3/
+, Feb. 2024.
+
+[74]
+
+K. Bhargavan, C. Jacomme, F. Kiefer, and R. Schmidt, “Formal verification of
+the PQXDH post-quantum key agreement protocol for end-to-end secure
+messaging,” in 
+33rd USENIX Security Symposium (USENIX Security
+24)
+. USENIX Association, 2024, pp.
+469–486.
+
+[75]
+
+N. Bindel, C. Cremers, and M. Zhao, “FIDO2, CTAP 2.1, and WebAuthn 2:
+Provable security and post-quantum instantiation,” in 
+2023 IEEE
+Symposium on Security and Privacy
+, 2023, pp. 1471–1490.
+
+[76]
+
+A. Everspaugh, K. G. Paterson, T. Ristenpart, and S. Scott, “Key rotation for
+authenticated encryption,” in 
+Advances in Cryptology – CRYPTO
+2017
+, ser. LNCS, 2017, pp. 98–129.
+
+[77]
+
+A. Lehmann and B. Tackmann, “Updatable encryption with post-compromise
+security,” in 
+Advances in Cryptology – EUROCRYPT 2018
+, ser. LNCS,
+2018, pp. 685–716.
+
+[78]
+
+M. Mosca, “Cybersecurity in an era with quantum computers: Will we be ready?”
+
+IEEE Security & Privacy
+, vol. 16, no. 5, pp. 38–41, 2018.
+

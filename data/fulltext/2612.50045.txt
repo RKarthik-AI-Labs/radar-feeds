@@ -1,0 +1,3609 @@
+ConCap: Constraint- and Capability-Aware Brain-Cerebellum Collaboration for Robotic Manipulation
+https://arxiv.org/abs/2612.50045
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+ConCap: Constraint- and Capability-Aware Brain–Cerebellum Collaboration for Robotic Manipulation
+
+ 
+
+Wanyou Wang
+1
+, Qichen Tan
+2,†
+, Ziyi Liu
+2
+, Sen Wang
+2
+, Jiajie Xu
+2
+, He Huang
+2
+, Min Zhang
+1
+, Zhijun Li
+1,†
+
+1
+ 
+ Harbin Institute of Technology
+  
+2
+ 
+ Soochow University
+
+†
+Corresponding authors: Qichen Tan (
+qctan@suda.edu.cn
+), Zhijun Li (
+lizhijun_os@hit.edu.cn
+)
+
+ABSTRACT
+
+Reliable hierarchical manipulation requires a high-level brain to plan around skill capabilities and a low-level cerebellum to satisfy task requirements.
+Subtask instructions alone provide an incomplete interface for this collaboration.
+We present 
+ConCap
+, a framework for constraint- and capability-aware brain–cerebellum collaboration.
+The brain expresses subtask goals, execution requirements, and successor needs as constraints on measurable spatial relations and motion states.
+A conditional capability model learned from execution trajectories estimates which requirements each skill can reliably satisfy under different start states and calling conditions.
+The intersection of task-admissible and conditional capability sets guides skill selection and handover planning, while the same constraints guide finite exploration and feedback control.
+Trajectories from exploration and regular execution update the model to inform subsequent planning, with policy weights kept frozen.
+With frozen vision-language-action policies and kinematic tools, 
+ConCap
+ achieves average task success rates of 95.8%, 94.9%, and 93.8% on LIBERO, LIBERO-PRO, and RoboCasa365, respectively.
+Across initial states 20–29, experience accumulation reduces mean exploration trials by 81.3% on LIBERO and LIBERO-PRO and 26.1% on RoboCasa365, while reducing cumulative environment steps by 17.6% and 30.3%, respectively.
+
+Figure 1
+: 
+Task constraints guide execution; conditional capabilities inform planning.
+
+(a) A tilted bowl blocks drawer closing.
+(b) Matching task-admissible (orange) and capability (blue) regions guides handovers (green); constraints guide grasp exploration and placement control, and executions update capabilities.
+
+1  
+Introduction
+
+Long-horizon robotic manipulation tasks consist of a sequence of dependent steps.
+Completing these tasks requires both high-level planning and low-level control.
+Hierarchical robot systems divide this work between a 
+brain
+ and a 
+cerebellum
+ 
+[
+1
+, 
+15
+, 
+32
+]
+.
+The brain, typically a large language or vision-language model, interprets task instructions and organizes skill execution 
+[
+36
+, 
+22
+]
+.
+The cerebellum combines vision-language-action (VLA) models for contact-rich manipulation with kinematic tools for reaching and transport 
+[
+18
+, 
+3
+, 
+30
+, 
+23
+, 
+8
+]
+.
+Recent systems compose frozen pretrained VLAs with these tools to perform longer tasks without retraining the underlying policies 
+[
+37
+, 
+22
+, 
+5
+]
+.
+Reliable composition, however, requires aligning what the task demands with what each skill can achieve under the conditions in which it is invoked.
+
+This alignment poses a bidirectional challenge.
+From planning to execution, subtask instructions communicate intended goals but may exert limited influence over the physical behavior of a VLA 
+[
+32
+, 
+11
+, 
+7
+]
+.
+Requirements such as keeping an object upright or preserving clearance for a later action must therefore become actionable beyond the instruction itself.
+From execution to planning, skill capabilities depend on the object, start state, and calling conditions 
+[
+37
+, 
+22
+]
+.
+A skill description or aggregate success rate does not tell the brain whether a particular skill can satisfy the current requirements from a candidate handover state.
+Existing work addresses important aspects of this challenge through affordance-based selection, execution feedback, and experience reuse 
+[
+1
+, 
+15
+, 
+22
+, 
+37
+]
+.
+The remaining challenge is to connect task requirements, conditional skill capabilities, and execution control through a common interface.
+
+The drawer task in 
+Fig.
+ 
+1
+(a) illustrates how placement can fail after successful grasping and transport: the bowl contacts the drawer side and tilts, obstructing closing.
+A feasible plan must account for the placement skill’s operating range at the handover 
+[
+20
+, 
+4
+]
+, and execution must leave the bowl in a state that supports closing.
+
+Our key insight is that task requirements and skill capabilities can be matched through constraints on the same measurable spatial relations and motion states.
+On the task side, these constraints specify subtask goals, requirements during execution, and conditions needed by successor steps.
+On the capability side, execution experience reveals which requirements a skill can reliably satisfy under different start states and calling conditions.
+Matching the two identifies operating requirements that are both admissible for the task and supported by the skill’s estimated capabilities.
+
+We present 
+ConCap
+, a framework for constraint- and capability-aware brain–cerebellum collaboration.
+The brain decomposes a task into a subtask graph and propagates successor requirements backward, forming a 
+task-admissible set
+ for each subtask.
+A 
+conditional capability model
+ learned from execution trajectories estimates which requirements each skill can reliably satisfy under different start states and calling conditions, defining its 
+conditional capability set
+.
+The brain uses the intersection of these sets to select feasible skills and plan handovers within their reliable operating ranges, while the cerebellum uses feedback control to make only the adjustments required to satisfy the same constraints.
+In 
+Fig.
+ 
+1
+(b), this intersection guides a transport-to-placement handover that supports upright placement and leaves room for closing.
+When relevant experience is sparse, task constraints guide finite exploration within task-admissible regions, and trajectories from exploration and regular execution update the capability model to guide subsequent planning.
+
+We evaluate 
+ConCap
+ on LIBERO 
+[
+25
+]
+, LIBERO-PRO 
+[
+40
+]
+, and RoboCasa365 
+[
+28
+]
+, using frozen manipulation policies and kinematic tools.
+Average task success rates are 95.8%, 94.9%, and 93.8%, respectively.
+Across initial states 20–29, experience accumulation reduces mean exploration trials by 81.3% on LIBERO and LIBERO-PRO and 26.1% on RoboCasa365, and cumulative environment steps by 17.6% and 30.3%, respectively.
+Ablations examine the roles of conditional capabilities and constraint-aware execution, while drawer opening and closing on an R1 Pro robot with a frozen ACT policy 
+[
+38
+]
+ demonstrate physical deployment.
+
+Our contributions are threefold:
+
+•
+
+We introduce a shared constraint interface for brain–cerebellum collaboration, matching task-admissible requirements with conditional capabilities to guide skill selection and handover planning.
+
+•
+
+We develop a conditional capability model learned from execution trajectories, with constraint-guided finite exploration and feedback control, so task requirements guide execution and accumulated experience informs planning.
+
+•
+
+We evaluate 
+ConCap
+ on three simulation benchmarks and a real robot, demonstrating high task success and constraint satisfaction, with fewer exploration trials and environment steps during experience reuse.
+
+2  
+Related Work
+
+Hierarchical Robotic Manipulation.
+
+Language-model-based systems address long-horizon manipulation by organizing robot skills, incorporating execution feedback, and composing control programs 
+[
+15
+, 
+23
+]
+.
+Hi Robot pairs high-level vision-language reasoning with low-level VLA execution to interpret complex instructions and respond to situated feedback 
+[
+32
+]
+.
+CaP-X studies agents that compose perception and control primitives through code, incorporating multi-turn feedback and automatic skill synthesis 
+[
+8
+]
+.
+Harness VLA combines frozen VLA skills with analytic primitives and uses memory to guide preparation, skill invocation, and reuse of successful compositions 
+[
+37
+]
+.
+RoboHarness integrates memory retrieval, failure attribution, and execution-time intervention, consolidating execution traces into reusable priors 
+[
+22
+]
+.
+
+ConCap
+ organizes execution experience around task constraints, using conditional capabilities to inform planning and the same constraints to guide skill execution.
+
+Constraint-Based Robotic Manipulation.
+
+Grounding task requirements in spatial representations enables language-guided planning and control.
+VoxPoser constructs language-conditioned 3D value maps for motion planning 
+[
+13
+]
+, while ReKep and CoPa express manipulation requirements through relations among keypoints and object parts 
+[
+14
+, 
+12
+]
+.
+Code-as-Monitor evaluates spatio-temporal relations during execution to detect failures and trigger replanning 
+[
+39
+]
+.
+During inference, V-GPS selects candidate actions using a learned value function 
+[
+27
+]
+, and VLS uses rewards generated by vision-language models to steer trajectory sampling 
+[
+26
+]
+.
+In 
+ConCap
+, task constraints define the task-admissible set for capability matching and guide feedback corrections during execution.
+
+Skill Feasibility and Composition.
+
+Reliable skill composition requires assessing whether each skill can succeed and whether its outcome supports subsequent steps.
+SayCan combines language-based task relevance with learned affordance values to select feasible skills 
+[
+1
+]
+.
+EES estimates skill competence and its expected improvement to guide autonomous practice for future tasks 
+[
+19
+]
+.
+For multi-step execution, Text2Motion accounts for geometric dependencies across skill sequences 
+[
+24
+]
+, while SPIN combines applicability checks, intermediate object pose sampling, and learned connectors to chain independently trained skills 
+[
+16
+]
+.
+
+ConCap
+ estimates which requirements frozen skills can reliably satisfy under different start states and calling conditions, guiding skill selection and handover planning.
+Constraint-guided finite exploration refines these estimates when relevant experience is sparse.
+
+3  
+Preliminary
+
+Task Constraints.
+
+The brain represents a manipulation task 
+ as a subtask DAG 
+.
+Each node 
+ is a skill subtask with constraints 
+ covering its goal, execution requirements, and conditions for successor subtasks.
+A constraint 
+ specifies a measurable state quantity 
+, its admissible range 
+, and the execution phase 
+ in which it must hold.
+An execution satisfies 
+ when 
+ remains within 
+ throughout 
+.
+
+Let 
+ denote a candidate combination of operating requirements, expressed as spatial and motion ranges over relevant execution phases.
+Let 
+ and 
+ denote the execution processes and outcomes satisfying 
+ and the constraints of node 
+, respectively.
+The task-admissible set is
+
+(1)
+
+It contains candidate requirements whose satisfaction fulfills the subtask constraints.
+
+Conditional Capability.
+
+A skill implementation 
+ can be a frozen manipulation policy or a kinematic tool.
+Its capability depends on the start state 
+, including relevant robot and object states, input 
+, and calling conditions 
+, such as the stopping rule and execution budget.
+We use 
+ for the probability that implementation 
+ completes its subtask and satisfies requirements 
+.
+For fixed 
+ and a reliability threshold 
+, the conditional capability set and its corresponding starting regions are
+
+(2)
+
+Thus, 
+ describes the requirements a skill can reliably satisfy from 
+, and 
+ gives the starting states from which it can satisfy 
+.
+
+Learning from Execution Feedback.
+
+The true capability 
+ is unknown.
+After 
+ calls, the available experience is 
+, where 
+ records the execution process and outcome.
+The capability model uses comparable records to estimate 
+ and approximate 
+ and 
+.
+Trajectories from exploration and regular execution update the estimates, while the skill policies remain frozen.
+
+Brain–Cerebellum Interface.
+
+For a candidate skill 
+ at state 
+, the brain selects requirements that are both admissible for the task and supported by the skill, 
+, using the learned capability estimates.
+A handover state is the start state established for the next skill through preceding execution or preparation.
+For a dependency 
+, let 
+ and 
+ denote the planned successor implementation and operating requirements.
+The preceding subtask should establish 
+ to support the successor skill. The cerebellum executes the selected skills under the same task constraints.
+
+4  
+Method
+
+Figure 2
+: 
+Overview of 
+ConCap
+.
+
+The brain matches task-admissible requirements (orange) with conditional capabilities (blue) to select skills and plan handovers (green).
+Task constraints guide finite exploration and cerebellum execution; trajectories update the capability model for subsequent planning.
+
+ConCap
+ enables bidirectional brain–cerebellum collaboration via task constraints and conditional capabilities (
+Fig.
+ 
+2
+).
+We first introduce task constraint formulation (
+Sec.
+ 
+4.1
+) and conditional capability learning from execution trajectories (
+Sec.
+ 
+4.2
+), followed by constraint–capability matching for skill selection, handover planning and finite exploration (
+Sec.
+ 
+4.3
+), and constraint-aware feedback control for cerebellar execution (
+Sec.
+ 
+4.4
+).
+We then describe the complete collaboration procedure (
+Sec.
+ 
+4.5
+).
+
+4.1  Constraint-Guided Task Planning
+
+The brain decomposes the task into a subtask DAG based on the task goals and current observations.
+For each node, the brain expresses the subtask goal and execution requirements as constraints specifying admissible spatial and motion ranges (
+e.g
+.
+, placement regions, object tilt ranges, and approach speed limits).
+The brain forms the task-admissible set 
+ from combinations of operating requirements that satisfy all constraints of the node.
+
+Propagating Successor Requirements.
+
+The brain propagates successor requirements backward so that each subtask establishes suitable conditions for subsequent execution.
+For a planned handover from node 
+ to its successor 
+, let 
+ denote the operating requirements of successor 
+ and 
+ its planned skill implementation.
+The starting regions from which 
+ can reliably satisfy 
+ specify the conditions that the preceding subtask must establish:
+
+(3)
+
+where 
+ is the state when subtask 
+ completes.
+This additional constraint refines the task-admissible set of 
+ to include the starting requirements of 
+.
+
+Refining the Plan During Execution.
+
+Before executing each subtask, the brain uses current observations and conditional capabilities to refine skill selection and handover planning (
+Sec.
+ 
+4.3
+).
+It can add preparation or auxiliary steps, adjust the skill sequence within a subtask, or revise remaining subtasks and dependencies while preserving the overall task goal and necessary constraints.
+Changes to successor skills or handover requirements are propagated backward to update the corresponding constraints of preceding nodes.
+
+4.2  Conditional Capability Learning
+
+ConCap
+ learns a conditional capability model by evaluating execution trajectories against task constraints.
+Each trajectory records the relevant spatial relations and motion states during skill execution, together with the start state, input, calling conditions, and outcome.
+Spatial relations are expressed in the reference object’s frame, allowing experience retrieval across scenes with comparable operating conditions.
+
+For a query 
+, the model retrieves recorded executions of implementation 
+ with compatible calling conditions and nearby object-relative states.
+An execution is successful for this query if it completes the skill and satisfies all applicable requirements in 
+.
+Each retrieved execution is weighted by its normalized start-state distance from the query,
+
+,
+where 
+ is the recorded start state, 
+ is an object-relative position or angular difference, and 
+ is its normalization scale.
+We use 
+ for 
+ and zero otherwise, with repeated executions from the same initial condition sharing their contribution.
+Let 
+, 
+, and 
+ denote the weighted totals of successful, failed, and unknown outcomes, respectively.
+An outcome remains unknown when the available measurements are insufficient to determine success or failure.
+The conditional capability estimate is
+
+(4)
+
+The model reports the contributing executions and their outcomes alongside the estimate. Queries without comparable experience return 
+unknown
+.
+
+As trajectories from exploration and regular execution accumulate, the model updates local capability estimates and refines the conditional capability set using the reliability threshold 
+.
+It answers forward queries about whether a skill can satisfy the task requirements under given conditions, and inverse queries about the starting regions from which those requirements can be reliably satisfied.
+
+4.3  Constraint–Capability Matching
+
+Skill Selection.
+
+For each candidate implementation 
+ and start state 
+, the brain considers operating requirements in 
+.
+Forward queries evaluate candidate inputs and calling conditions, while inverse queries identify alternative starting regions for the same requirements.
+The resulting skill, input, and handover choices account for both the current subtask and its successor requirements.
+
+Capability-Guided Handover.
+
+For a candidate implementation 
+, input 
+, calling conditions 
+, and operating requirements 
+, the capability model identifies reliable starting regions.
+Kinematic tools then determine which states can be reached through preparation that satisfies the task constraints:
+
+(5)
+
+The brain selects a handover state within 
+ and prepares the robot accordingly.
+When the current state already satisfies the selected handover conditions, the skill can begin directly.
+For held objects, preparation uses the measured grasp relation to convert object-relative handover states into end-effector targets.
+After preparation, the model is queried again using the actual start state and selected calling conditions to determine whether to execute the skill, adjust preparation, or consider another implementation.
+
+Constraint-guided Exploration.
+
+When relevant experience is sparse, the brain conducts finite exploration within starting regions permitted by the task constraints.
+Candidate conditions are derived from the task requirements and current observations, focusing on relevant object parts, positions, distances, and approach directions.
+Kinematic tools establish feasible preparation states, and the selected skills are then invoked from the actual reached states.
+Relevant implementations are compared under the same task requirements, with each trial retaining its start state, input, and calling conditions.
+After each trial, the brain uses constraint satisfaction and observed skill behavior to choose the next change in starting conditions or skill implementation.
+
+4.4  Constraint-Aware Execution Control
+
+The cerebellum executes the selected skills under the same task constraints used for planning and capability matching.
+The controller compares the measured spatial relations and motion states with their admissible ranges.
+It also uses the current state and the measured effects of previous actions to estimate how the next action will affect constraint satisfaction.
+Native actions that meet the currently applicable constraints are executed directly, preserving the skill’s learned behavior.
+
+When a constraint is violated or the estimated effect of an action indicates a violation, the controller applies a bounded correction to the native action:
+
+(6)
+
+where 
+ is the native action, 
+ is the applied action, and 
+ specifies the allowed correction range for implementation 
+.
+The correction adjusts only the motion or gripper commands needed to satisfy the applicable constraints.
+For example, object tilt requirements guide rotational corrections, approach speed limits regulate motion along the approach direction, and holding requirements guide gripper control.
+The controller evaluates the combined correction against the applicable constraints and checks its effect through subsequent measurements.
+
+When bounded corrections are insufficient to satisfy these constraints, the brain uses the current state and affected constraints to reconsider skill selection and handover planning (
+Sec.
+ 
+4.3
+).
+It then adjusts the preparation or selects another skill, refining the remaining task plan when necessary (
+Sec.
+ 
+4.1
+).
+
+4.5  Brain-Cerebellum Collaboration
+
+Brain planning and matching.
+
+The brain constructs 
+ and estimates conditional
+capabilities from 
+.
+For each subtask, successor starting requirements refine
+
+ and 
+ (lines 5–7), making current execution
+account for later steps.
+Matching jointly selects 
+ so that
+
+ meets both task and capability requirements
+and 
+ is reachable (line 8).
+When a supported match is unavailable, task constraints guide finite
+exploration of alternative start states or skill implementations
+(lines 9–10).
+
+Cerebellum execution and feedback.
+
+The cerebellum prepares the handover and rechecks capability from
+the measured state 
+ (lines 13–15).
+Failed handover or capability checks return control to planning.
+Execution applies bounded corrections when needed to satisfy active
+constraints (line 16).
+The recorded call updates 
+ and 
+, while measured
+completion and constraint satisfaction update 
+ and
+
+ (lines 17–18), so subsequent decisions incorporate
+the observed execution results.
+
+Algorithm 1
+ 
+ Brain–cerebellum collaboration in 
+ConCap
+ 
+
+1:
+
+2:
+
+Task/constraint status; updated 
+
+3:
+
+4:
+
+5:
+
+while
+ unfinished nodes and continuation permitted 
+do
+
+6:
+
+  
+ ready node; 
+ measured state
+
+7:
+
+  
+Brain.Refine
+(
+)
+
+8:
+
+  
+
+9:
+
+  Recompute 
+
+10:
+
+  
+
+11:
+
+    
+
+12:
+
+  
+if
+ no supported match and exploration permitted 
+then
+
+13:
+
+   
+
+14:
+
+  
+end
+ 
+if
+
+15:
+
+  
+if
+ no candidate: refine or terminate; 
+continue
+
+16:
+
+  
+
+17:
+
+  Store preparation in 
+; query 
+
+18:
+
+  
+if
+ handover unmet or support lost: 
+continue
+
+19:
+
+  
+
+20:
+
+    
+
+21:
+
+  Record 
+ in 
+; update 
+
+22:
+
+  Update 
+ from 
+ and 
+
+23:
+
+end
+ 
+while
+
+24:
+
+return
+ task status, 
+
+5  
+Experiments
+
+We address four questions.
+
+Q1:
+ Does 
+ConCap
+ improve task success and constraint satisfaction while reducing execution cost (
+Sec.
+ 
+5.2
+)?
+
+Q2:
+ Does the conditional capability model improve skill selection and handover planning (
+Sec.
+ 
+5.3
+)?
+
+Q3:
+ How do task constraints affect exploration efficiency and constraint satisfaction during execution (
+Sec.
+ 
+5.4
+)?
+
+Q4:
+ Does constraint- and capability-aware collaboration improve the reliability and efficiency of real-world skill execution (
+Sec.
+ 
+5.5
+)?
+
+5.1  Experimental Setup
+
+Benchmarks.
+
+We evaluate 40 standard LIBERO tasks 
+[
+25
+]
+ and 37 Task and 40 Swap variants from LIBERO-PRO 
+[
+40
+]
+, covering the Spatial, Object, Goal, and LIBERO-10 suites.
+Each task uses its official instruction and goal from initial states 20–29, totaling 1,170 evaluations.
+On RoboCasa365 
+[
+28
+]
+, we evaluate 18 atomic, 16 seen-composite, and 16 unseen-composite tasks at each initial state (20–29), totaling 500 evaluations.
+Detailed experimental settings are provided in 
+Sec.
+ 
+B.1
+.
+
+Models and tools.
+
+GPT-6 Sol 
+[
+29
+]
+, with reasoning effort set to 
+high
+, serves as the brain for task planning and key execution decisions.
+The simulation cerebellum uses frozen 
+ 
+[
+30
+]
+, MolmoAct2 
+[
+6
+]
+, and SmolVLA 
+[
+33
+]
+ for LIBERO and LIBERO-PRO, and frozen Awomo-0.5I 
+[
+2
+]
+ and Robotics-1 
+[
+35
+]
+ for RoboCasa.
+It also includes tools for inverse kinematics, motion planning, and gripper control.
+Real-world experiments use an R1 Pro robot with an Action Chunking with Transformers (ACT) policy 
+[
+38
+]
+ (
+Sec.
+ 
+5.5
+).
+
+Baselines.
+
+Policy-based methods
+ include native pretrained policies and VLS 
+[
+26
+]
+, which steers frozen policies during inference.
+
+Collaborative methods
+ include Harness VLA 
+[
+37
+]
+, CaP-Agent0 
+[
+8
+]
+, HarnessPAI 
+[
+5
+]
+, Robo-Harness K1 
+[
+21
+]
+, HexaShell 
+[
+9
+]
+, and Auriga 
+[
+34
+]
+, which orchestrate policies or control tools through high-level reasoning.
+For RoboCasa, HarnessPAI covers atomic tasks, and HexaShell is evaluated with and without task skills.
+We use published results under their original checkpoints, task coverage, and experience settings (
+Tab.
+ 
+1
+).
+
+Metrics.
+
+Task success rate (SR) follows the official goal criterion.
+Stable success rate (SSR) additionally requires the goal to persist through final observation, while constraint success rate (CSR) requires completion with all active task constraints satisfied.
+We report environment steps (Step.), policy requests (Policy), brain requests (Dec.), and exploration trials (Expl.) to measure efficiency, including preparation and unsuccessful attempts.
+
+5.2  Main Results
+
+Table 1: 
+Task success (%) on LIBERO, LIBERO-PRO, and RoboCasa365.
+ Baselines use their published settings; 
+ConCap
+ is evaluated across initial states 20–29. Best values are bold.
+
+(a) LIBERO and LIBERO-PRO
+
+LIBERO
+
+LIBERO-PRO
+
+Method
+
+Sp.
+
+Obj.
+
+Goal
+
+L10
+
+Sp.-T
+
+Sp.-S
+
+Obj.-T
+
+Obj.-S
+
+Goal-T
+
+Goal-S
+
+L10-T
+
+L10-S
+
+Policy-based methods
+
+ 
+a
+ 
+[
+30
+, 
+37
+]
+
+99.0
+
+96.0
+
+97.0
+
+89.0
+
+42.0
+
+59.0
+
+71.0
+
+78.0
+
+45.0
+
+42.0
+
+49.0
+
+14.0
+
+MolmoAct2
+‡
+ 
+[
+6
+, 
+10
+]
+
+97.8
+
+100.0
+
+97.8
+
+93.2
+
+0.4
+
+23.0
+
+0.0
+
+47.2
+
+12.0
+
+29.0
+
+–
+
+–
+
+SmolVLA
+b
+ 
+[
+33
+]
+
+90.0
+
+96.0
+
+92.0
+
+71.0
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+–
+
+VLS
+c
+ 
+[
+26
+]
+
+–
+
+–
+
+–
+
+–
+
+54.0
+
+42.0
+
+41.0
+
+45.0
+
+33.5
+
+38.0
+
+25.5
+
+15.5
+
+Collaborative methods
+
+CaP-Agent0 
+[
+8
+]
+
+–
+
+–
+
+–
+
+–
+
+14.0
+
+11.8
+
+18.2
+
+21.8
+
+16.8
+
+25.6
+
+–
+
+–
+
+H-VLA
+d,†
+ 
+[
+37
+]
+
+97.0
+
+100.0
+
+94.0
+
+93.0
+
+94.0
+
+80.0
+
+88.0
+
+90.0
+
+87.0
+
+87.0
+
+71.0
+
+62.0
+
+H-VLA
+e,†
+ 
+[
+37
+]
+
+–
+
+–
+
+–
+
+–
+
+100.0
+
+98.0
+
+100.0
+
+99.0
+
+88.0
+
+99.0
+
+85.0
+
+72.0
+
+HarnessPAI 
+[
+5
+]
+
+97.2
+
+100.0
+
+97.2
+
+–
+
+95.2
+
+93.8
+
+99.2
+
+98.6
+
+97.8
+
+94.6
+
+–
+
+–
+
+RH-K1
+g
+ 
+[
+21
+]
+
+–
+
+–
+
+–
+
+–
+
+90.0
+
+73.3
+
+93.3
+
+80.0
+
+56.7
+
+70.0
+
+–
+
+–
+
+HexaShell
+-
+ 
+[
+9
+]
+
+–
+
+–
+
+–
+
+–
+
+92.5
+
+87.0
+
+84.0
+
+92.0
+
+68.0
+
+76.0
+
+62.2
+
+70.0
+
+HexaShell
++
+ 
+[
+9
+]
+
+–
+
+–
+
+–
+
+–
+
+96.3
+
+97.0
+
+100.0
+
+96.0
+
+100.0
+
+99.0
+
+96.7
+
+94.0
+
+ConCap
+
+93.0
+
+100.0
+
+92.0
+
+98.0
+
+95.0
+
+94.0
+
+100.0
+
+99.0
+
+94.0
+
+91.0
+
+98.9
+
+88.0
+
+(b) RoboCasa365
+
+Method
+
+Atom.
+
+Seen
+
+Unseen
+
+All
+
+Policy-based methods
+
+ 
+a
+ 
+[
+31
+]
+
+39.6
+
+7.1
+
+1.2
+
+16.9
+
+RLDX-1
+h
+ 
+[
+17
+, 
+31
+]
+
+67.6
+
+27.9
+
+8.5
+
+36.0
+
+Robotics-1 
+[
+35
+]
+
+80.2
+
+57.1
+
+32.1
+
+57.4
+
+Awomo-0.5I 
+[
+2
+, 
+31
+]
+
+86.5
+
+58.8
+
+45.2
+
+64.4
+
+Collaborative methods
+
+H-VLA
+d,†
+ 
+[
+37
+]
+
+80.0
+
+47.5
+
+15.0
+
+48.8
+
+H-VLA
+e,†
+ 
+[
+37
+]
+
+87.8
+
+43.8
+
+42.5
+
+59.2
+
+H-VLA
+f,†
+ 
+[
+37
+]
+
+92.2
+
+61.3
+
+13.8
+
+57.2
+
+HarnessPAI 
+[
+5
+]
+
+92.2
+
+–
+
+–
+
+–
+
+HexaShell
+-
+ 
+[
+9
+]
+
+65.6
+
+50.6
+
+61.0
+
+59.3
+
+HexaShell
++
+ 
+[
+9
+]
+
+91.1
+
+85.0
+
+80.0
+
+85.6
+
+Auriga 
+[
+34
+]
+
+92.2
+
+67.5
+
+57.5
+
+73.2
+
+ConCap
+
+96.7
+
+92.5
+
+91.9
+
+93.8
+
+H-VLA: Harness VLA; RH-K1: Robo-Harness K1; Sp./Obj.: Spatial/Object; T/S: Task/Swap; Atom.: atomic; Seen/Unseen: composite tasks; All: overall.
+
+: RLinf SFT (LIBERO/PRO), leaderboard (RoboCasa); 
+: 0.45B; 
+: 
+ LeRobot; 
+: Opus-4.7/GPT-6 Astra/GPT-5.5; 
+: Gemini; 
+: with/without task skills.
+
+: task-specific memory on LIBERO/PRO; 
+: SPARK evaluation 
+[
+10
+]
+; 
+: RoboCasa leaderboard checkpoint; –: not reported in the cited setting.
+
+Constraint-guided exploration.
+
+Constraint-guided exploration across ten initial states (20–29) provides successful and failed trajectories for capability learning, informing subsequent skill selection and handover planning.
+During finite exploration, the brain selects candidate handover poses based on task constraints and current capability estimates, and kinematic tools prepare the robot accordingly.
+Candidate models are compared from the same prepared state, with trial feedback guiding changes in object-relative position, distance, or approach direction within the task-admissible region.
+
+Task success.
+
+ConCap
+ achieves average SRs of 95.8%, 94.9%, and 93.8% on LIBERO, LIBERO-PRO, and RoboCasa365, respectively (
+Tab.
+ 
+1
+).
+On long-horizon L10-T and L10-S tasks, 
+ConCap
+ reaches 98.9% and 88.0% SR, compared with the reported 85.0% and 72.0% of Harness VLA with GPT-6 Astra.
+On RoboCasa365, atomic tasks achieve 96.7% SR, while seen and unseen composite tasks reach 92.5% and 91.9% SR, respectively.
+For such sequences, completing one subtask must also establish suitable conditions for the next.
+Backward propagation incorporates these successor requirements into earlier subtasks, while conditional capabilities guide the choice of compatible skills and handover states.
+
+Table 2
+: 
+Completion, constraint satisfaction, and execution cost across initial states 20–29.
+ Rates (%) and mean costs by suite and task group.
+
+Suite
+
+SR
+
+SSR
+
+CSR
+
+Step.
+
+Expl.
+
+LIBERO
+
+Spatial
+
+93.0
+
+88.0
+
+63.0
+
+213.3
+
+1.13
+
+Object
+
+100.0
+
+100.0
+
+96.0
+
+226.9
+
+0.54
+
+Goal
+
+92.0
+
+90.0
+
+73.0
+
+355.5
+
+1.58
+
+LIBERO-10
+
+98.0
+
+88.0
+
+66.0
+
+472.8
+
+1.69
+
+Overall
+
+95.8
+
+91.5
+
+74.5
+
+317.4
+
+1.24
+
+Pro T
+
+Spatial
+
+95.0
+
+95.0
+
+88.8
+
+243.7
+
+0.16
+
+Object
+
+100.0
+
+100.0
+
+100.0
+
+246.8
+
+0.06
+
+Goal
+
+94.0
+
+92.0
+
+89.0
+
+352.6
+
+0.93
+
+LIBERO-10
+
+98.9
+
+98.9
+
+90.0
+
+560.7
+
+1.10
+
+Overall
+
+97.0
+
+96.5
+
+92.2
+
+351.6
+
+0.57
+
+Suite / group
+
+SR
+
+SSR
+
+CSR
+
+Step.
+
+Expl.
+
+Pro S
+
+Spatial
+
+94.0
+
+93.0
+
+84.0
+
+231.1
+
+0.22
+
+Object
+
+99.0
+
+99.0
+
+98.0
+
+240.9
+
+0.19
+
+Goal
+
+91.0
+
+89.0
+
+72.0
+
+415.7
+
+1.12
+
+LIBERO-10
+
+88.0
+
+76.0
+
+64.0
+
+577.1
+
+1.04
+
+Overall
+
+93.0
+
+89.3
+
+79.5
+
+360.7
+
+0.64
+
+RoboCasa365
+
+Atomic
+
+96.7
+
+96.7
+
+91.7
+
+430.0
+
+5.01
+
+Seen
+
+92.5
+
+89.4
+
+62.5
+
+2061.0
+
+9.14
+
+Unseen
+
+91.9
+
+86.9
+
+70.0
+
+2177.3
+
+9.45
+
+Overall
+
+93.8
+
+91.2
+
+75.4
+
+1500.1
+
+7.72
+
+Constraint satisfaction.
+
+On LIBERO-PRO, 
+ConCap
+ achieves CSRs of 92.2% on Task variants and 79.5% on Swap variants (
+Tab.
+ 
+2
+).
+Changed goals introduce different execution requirements, while relocated objects alter the conditions under which skills must satisfy them.
+These results support using task constraints to guide both preparation and execution: capability matching selects suitable starting conditions, and feedback control addresses deviations as the state changes.
+On RoboCasa, SSR reaches 91.2% and CSR reaches 75.4%, extending the evaluation to holding, placement, release, and preservation requirements across composite tasks.
+Using the same constraints in planning and control keeps these requirements active beyond skill selection.
+CSR remains below SSR, indicating that stable goal completion still leaves additional execution requirements to address.
+
+Section
+ 
+5.4
+ examines the effects of control on these requirements.
+
+Execution efficiency and experience accumulation.
+
+LIBERO-10 requires the most execution steps in all three LIBERO groups, while Goal and LIBERO-10 require more exploration than Object and Spatial (
+Tab.
+ 
+2
+).
+On RoboCasa, composite tasks require more exploration trials and execution steps than atomic tasks, reflecting the need for intermediate subtasks to satisfy execution requirements and establish suitable conditions for subsequent skills.
+
+Figure
+ 
+3
+ shows how exploration trials and execution cost change as experience accumulates across initial states 20–29.
+Across tasks in LIBERO and LIBERO-PRO, mean exploration trials and cumulative environment steps decrease by 81.3% and 17.6%, respectively, from state 20 to state 29.
+Exploration declines most during the early initial states, particularly on Pro T and Pro S, while environment steps fluctuate around lower levels in later executions.
+On RoboCasa, the corresponding reductions are 26.1% and 30.3%, with intermediate fluctuations indicating that different starting conditions still require additional exploration and preparation.
+As execution experience accumulates, the conditional capability model is updated to guide subsequent skill selection and handover planning, allowing the brain to reuse supported operating conditions and direct further exploration toward unresolved requirements.
+Handover preparation costs are analyzed in 
+Sec.
+ 
+B.2
+.
+
+Figure 3
+: 
+Execution cost and exploration across initial states.
+
+Each curve shows the mean for one benchmark group across initial states 20–29.
+
+5.3  Conditional Capability and Experience Reuse
+
+We evaluate whether conditional capability estimates identify when skills can meet task requirements, how these estimates improve with experience, and how they inform skill selection and handover planning.
+
+Predicting constraint satisfaction.
+
+We update the conditional capability model using LIBERO and LIBERO-PRO trajectories from initial states 20–24 and evaluate its predictions on calls from states 25–29.
+Overall AUROC is 0.806 and expected calibration error (ECE) is 0.068, with numerical estimates available for 94.1% of queries.
+
+Figure
+ 
+4
+ shows the prediction distributions by atomic skills.
+Successful grasping and placement calls concentrate at higher predicted probabilities for both VLA and kinematic implementations, while unsuccessful calls extend toward lower values.
+The separation between successful and unsuccessful calls indicates that the capability model captures differences in feasibility under the evaluated operating conditions.
+By conditioning its estimates on the starting state and operating requirements, the model gives the brain a basis for comparing candidate implementations and handover states under the current task constraints.
+
+Learning from accumulated experience.
+
+For fixed skill executions from initial states 27–29, 
+Tab.
+ 
+3
+ reports how predictions change as experience from states 20 through 26 is added.
+Prediction coverage increases from 54.7% to 88.5%, AUROC improves from 0.630 to 0.800, and ECE decreases from 0.198 to 0.039.
+Overall AUROC and coverage improve at each history level, and both grasp and placement reach their highest AUROC with experience through state 26.
+More candidate operating conditions therefore receive experience-based assessments, and estimated probabilities agree more closely with observed constraint-satisfying outcomes.
+As the underlying policies remain frozen, trajectory accumulation refines the external capability model used to evaluate skills and starting regions for subsequent planning.
+
+Figure 4
+: 
+Capability prediction distributions by atomic skill (initial states 20–29).
+
+Successful calls complete the skill and satisfy its requirements. Success and failure distributions are normalized separately.
+
+Table 3: 
+Prediction quality and coverage with experience from successive initial states.
+ Evaluated on fixed skill executions from states 27–29. Best values are bold.
+
+Overall
+
+Policy AUROC
+
+Prior states
+
+AUROC
+
+ECE
+
+Grasp
+
+Place
+
+Cov. (%)
+
+20
+
+0.630
+
+0.198
+
+0.517
+
+0.730
+
+54.7
+
+20–22
+
+0.695
+
+0.104
+
+0.632
+
+0.753
+
+72.3
+
+20–24
+
+0.731
+
+0.066
+
+0.631
+
+0.781
+
+82.1
+
+20–26
+
+0.800
+
+0.039
+
+0.686
+
+0.843
+
+88.5
+
+Capability-guided skill selection and handover.
+
+For the ablation studies, we separately remove prior execution experience or withhold capability estimates, while keeping task knowledge and frozen models the same.
+The 
+Ablated
+ variant disables capability queries and learned recommendations while retaining task constraints, frozen policies, kinematic tools, exploration, and execution control.
+With conditional capabilities, overall SR increases from 90.17% to 97.01%, and CSR improves across all benchmark groups (
+Tab.
+ 
+4
+).
+Exploration trials decrease by 32.2%, and mean environment steps on the jointly completed task subset decrease by 4.94%.
+Matching task requirements with learned capability ranges guides implementation selection and handover preparation toward suitable operating conditions, reducing repeated search for compatible executions.
+
+Table 4: 
+Capability ablation.
+ Rates are percentages; costs are means. Dec.: brain requests.
+
+Bench.
+
+Method
+
+SR
+
+SSR
+
+CSR
+
+Step.
+
+Policy
+
+Dec.
+
+Expl.
+
+LIBERO
+
+Ablated
+
+92.5
+
+91.3
+
+65.0
+
+638.65
+
+30.94
+
+29.18
+
+6.91
+
+ConCap
+
+100.0
+
+98.8
+
+80.0
+
+625.06
+
+36.83
+
+22.00
+
+4.03
+
+Pro T
+
+Ablated
+
+89.2
+
+89.2
+
+66.2
+
+750.36
+
+45.16
+
+28.16
+
+6.61
+
+ConCap
+
+94.6
+
+94.6
+
+73.0
+
+712.23
+
+40.88
+
+18.68
+
+4.66
+
+Pro S
+
+Ablated
+
+88.8
+
+85.0
+
+67.5
+
+747.52
+
+42.69
+
+28.70
+
+7.43
+
+ConCap
+
+96.3
+
+93.8
+
+72.5
+
+692.54
+
+49.60
+
+21.58
+
+5.53
+
+5.4  Constraint-Guided Exploration and Execution
+
+Constraint-guided exploration.
+
+Finite exploration increases CSR from 83.5% for the first prepared candidate to 99.1% (
+Tab.
+ 
+5
+), recovering most conditions in which the initial candidate fails to complete the goal with all constraints satisfied.
+
+Figure
+ 
+6
+ compares the first prepared candidate with the full exploration sequence by skill and requirement under the same goal and constraints.
+Contact-part grasping illustrates this process, with CSR increasing from 16.7% to 100% in an average of 2.42 trials, whereas every grasp evaluated for approach direction succeeds on the first trial.
+When contact falls outside the required part, its measured location guides changes to the handover position or skill implementation.
+The original requirements remain fixed across trials, so the improvement reflects finding execution conditions that satisfy both the subtask goal and its constraints.
+Across the skill and constraint combinations in 
+Fig.
+ 
+6
+, the first candidate already meets the goal and requirements in 91.2% of conditions, rising to 98.9% after exploration.
+
+Comparison with Random Search.
+
+Random Search samples candidate poses independently within the prescribed ranges, while 
+ConCap
+ uses task constraints to select candidate handover states and skill implementations (
+Tab.
+ 
+5
+).
+Across the 115 evaluated conditions, 
+ConCap
+ achieves 99.1% CSR in 215 environment steps on average, compared with 34.8% in 517 steps for Random Search.
+For grasping, pushing, articulation, and transfer, 
+ConCap
+ finds executions that meet the goal and its constraints more often and in fewer steps on average.
+For placement, 
+ConCap
+ meets the requirements in all evaluated conditions, compared with 20% for Random Search, at a higher mean cost (215 
+vs
+.
+ 170 steps).
+Guided by task constraints and execution feedback, 
+ConCap
+ finds skill implementations and handover conditions with higher requirement satisfaction and lower overall exploration cost.
+
+Table 5: 
+Exploration outcomes for first prepared candidate (First), Random Search (RS), and 
+ConCap
+.
+ CSR (%) and mean environment steps, including unsuccessful attempts; First uses 1.00 trial by definition. Overall includes transfer. Best values are bold.
+
+CSR (%)
+
+Step.
+
+Skill
+
+Cond.
+
+First
+
+RS
+
+ConCap
+
+First
+
+RS
+
+ConCap
+
+Trials (
+ConCap
+)
+
+Grasp
+
+36
+
+69.4
+
+47.2
+
+100.0
+
+95.9
+
+774.3
+
+220.8
+
+1.50
+
+Place
+
+30
+
+86.7
+
+20.0
+
+100.0
+
+168.7
+
+170.4
+
+214.7
+
+1.23
+
+Push
+
+13
+
+84.6
+
+0.0
+
+92.3
+
+271.8
+
+666.8
+
+414.5
+
+1.46
+
+Articulate
+
+24
+
+95.8
+
+45.8
+
+100.0
+
+125.5
+
+391.7
+
+140.1
+
+1.04
+
+Transfer
+
+12
+
+–
+
+50.0
+
+100.0
+
+–
+
+700.8
+
+129.7
+
+–
+
+Overall
+
+115
+
+83.5
+
+34.8
+
+99.1
+
+142.6
+
+517.1
+
+214.8
+
+1.30
+
+Constraint-aware execution.
+
+For VLA calls, control increases SR from 50.0% to 63.8% and CSR from 48.3% to 58.6% (
+Fig.
+ 
+6
+).
+Grasp control helps complete lifting and maintain holding, with 95.5% of VLA control steps executed without correction.
+Placement requires more sustained corrections during approach and supported release.
+In pushing, additional goal completions still violate the speed requirement, leaving CSR unchanged.
+The distinction between SR and CSR thus reveals whether an adjustment achieves the goal together with its execution requirements.
+
+Execution cost.
+
+Additional exploration raises requirement satisfaction at the cost of further preparation and execution (
+Tab.
+ 
+5
+).
+For control, grasping combines higher completion with fewer environment steps, whereas placement uses more steps for approach regulation and release.
+Across VLA calls, mean steps increase from 92.5 to 134.8.
+The cost and native-action results distinguish occasional corrections from sustained intervention, explaining why execution costs vary across skills.
+A per-requirement breakdown of control performance is provided in 
+Sec.
+ 
+B.3
+.
+
+Figure 5
+: 
+Exploration by skill and requirement.
+
+Bars show CSR for the first prepared candidate and 
+ConCap
+; dashed line shows 
+ConCap
+’s mean trials (right axis).
+
+Figure 6
+: 
+Execution control by skill.
+
+Costs include failures; (d) shows 
+ConCap
+ native actions. Articulate uses kinematic tools.
+
+Constraint feedback in exploration and execution.
+
+Figure
+ 
+7
+ illustrates representative execution trajectories using grasp keyframes and measured lift height over time.
+
+Figure
+ 
+7
+(a) shows exploration for grasping a mug by its handle.
+The first MolmoAct2 call lifts the mug through contact at the rim, leaving the handle-contact requirement unmet.
+Using this feedback, the brain places the mug back on the table and changes the handover position and wrist orientation to approach the handle.
+The next grasp uses the same MolmoAct2 policy and lifts the mug with handle contact, satisfying both requirements.
+The contact constraint directs exploration toward a suitable handover pose, allowing the same frozen skill to achieve the required contact while preserving the lifting goal.
+
+Figure
+ 
+7
+(b) compares the lift-height trajectories of native and controlled book grasping from the same starting state.
+From the same starting state, the native 
+ skill fails to lift the book and briefly loses its hold.
+When the book is held but the proposed motion opposes lifting, the controller corrects the vertical action component, preserving the native rotation and gripper commands.
+The controlled call maintains its hold and reaches the 4 cm lift target in 2.55 s.
+Here, the measured state and task requirements determine a local correction that enables the ongoing skill to complete, without another preparation or skill call.
+
+Figure 7
+: 
+Execution trajectories with constraint feedback.
+
+(a) MolmoAct2 initially grasps the mug by its rim. After handover pose adjustment, the same policy grasps the handle as required.
+(b) Native and controlled book grasping from the same start. Keyframes and measured lift height show completion with vertical action correction.
+
+5.5  Real-World Skill Execution
+
+Task completion.
+
+With the same frozen ACT policy, 
+ConCap
+ completes drawer opening and closing in 10/10 trials (100%), compared with 2/10 (20%) for native ACT (
+Tab.
+ 
+6
+).
+Native failures occur during handle engagement, drawer extraction, and stalled closing.
+Among trials with a completed opening, ACT subsequently closes the drawer in 2 of 6 trials, compared with 10 of 10 for 
+ConCap
+.
+The completion results show that preparing the policy’s starting conditions and adjusting execution can improve its use across the tested initial states.
+
+Table 6: 
+Drawer opening-and-closing trials on the R1 Pro robot.
+ Time is in seconds. Corrections: number of inward correction intervals during closing. A dash indicates that the sequence was not completed.
+
+Native ACT
+
+ConCap
+
+State
+
+Trial
+
+Result
+
+Time
+
+Result
+
+Time
+
+Corrections
+
+0
+
+1
+
+Detached
+
+–
+
+Success
+
+86.8
+
+3
+
+2
+
+Detached
+
+–
+
+Success
+
+86.4
+
+1
+
+1
+
+1
+
+No opening
+
+–
+
+Success
+
+141.2
+
+4
+
+2
+
+No opening
+
+–
+
+Success
+
+86.8
+
+4
+
+2
+
+1
+
+Success
+
+49.6
+
+Success
+
+81.1
+
+0
+
+2
+
+Partial opening
+
+–
+
+Success
+
+81.8
+
+0
+
+3
+
+1
+
+Success
+
+53.6
+
+Success
+
+82.1
+
+0
+
+2
+
+Partial opening
+
+–
+
+Success
+
+81.3
+
+1
+
+4
+
+1
+
+Closing stalled
+
+–
+
+Success
+
+92.2
+
+5
+
+2
+
+Detached
+
+–
+
+Success
+
+86.2
+
+3
+
+Handover and constraint-aware control.
+
+Conditional capability knowledge guides the choice of starting conditions for ACT, while handover planning accounts for the conditions needed by closing after opening (
+Fig.
+ 
+9
+).
+During closing, the controller uses the remaining displacement and measured motion to identify insufficient inward progress.
+It corrects the relevant motion component and checks the resulting progress before returning control to ACT.
+Specifically, the fingertip feedback, computed from joint measurements, tracks the remaining travel along the pushing direction, while head images and an RGB-D reference frame estimate the drawer’s physical extension.
+In state 0, trial 1, 
+ConCap
+ prepares a push contact and applies three intervals of inward correction, beginning at about 6.7 s (
+Fig.
+ 
+9
+).
+In this trial, the controller corrects inward motion in 32.3% of closing control cycles, while the remaining cycles follow the base ACT routine.
+By observed closure at 17.0 s, the estimated drawer extension falls from about 13 cm to near its initial closed position, and the image after arm retreat confirms that the gripper has closed the drawer.
+
+Figure 8
+: 
+Drawer execution.
+ ACT (top), 
+ConCap
+ (bottom). Blue outlines mark handovers.
+
+Figure 9
+: 
+Closing feedback in state 0, trial 1.
+
+Head frames show handover, pushing, closure, and retreat. Blue curve: remaining fingertip travel; orange squares: drawer extension; blue bands: three inward correction intervals; green dashed: arrival tolerance; dotted: closure at 17.0 s.
+
+Execution time.
+
+Among completed trials, 
+ConCap
+ takes 
+ s versus 
+ s for native ACT (mean 
+ SD), including preparation and corrections.
+The additional handover preparation and closing corrections enable more trials to complete the full opening-and-closing task.
+Physical setup details and representative ACT failure modes are provided in 
+Appendix
+ 
+C
+.
+
+6  
+Conclusion
+
+We presented 
+ConCap
+, a framework for brain–cerebellum collaboration through task constraints and conditional capabilities.
+Constraints guide skill selection, handover planning, exploration, and feedback control, while execution experience refines conditional capabilities for subsequent planning.
+Average task success rates reach 95.8%, 94.9%, and 93.8% on LIBERO, LIBERO-PRO, and RoboCasa365, respectively.
+Across initial states 20–29, experience accumulation reduces mean exploration trials by 81.3% on LIBERO and LIBERO-PRO and 26.1% on RoboCasa365, and cumulative environment steps by 17.6% and 30.3%, respectively.
+
+References
+
+[1]
+
+Michael Ahn et al.
+
+Do as I can, not as I say: Grounding language in robotic affordances.
+
+In 
+Conference on Robot Learning (CoRL)
+, 2022.
+
+[2]
+
+Awomo-WAM Team.
+
+Awomo-0.5 technical report.
+
+Technical report, Awomo-WAM Team, 2026.
+
+[3]
+
+Kevin Black et al.
+
+: A vision-language-action flow model for general robot control.
+
+In 
+Robotics: Science and Systems (RSS)
+, 2025.
+
+[4]
+
+Yuanpei Chen, Chen Wang, Li Fei-Fei, and C. Karen Liu.
+
+Sequential dexterity: Chaining dexterous policies for long-horizon manipulation.
+
+In 
+Conference on Robot Learning (CoRL)
+, 2023.
+
+[5]
+
+Darwin Agent Team.
+
+HarnessPAI: An evolving harness for physical AI.
+
+arXiv preprint arXiv:2609.29166
+, 2026.
+
+[6]
+
+Haoquan Fang, Jiafei Duan, et al.
+
+MolmoAct2: Action reasoning models for real-world deployment.
+
+arXiv preprint arXiv:2605.02881
+, 2026a.
+
+[7]
+
+Y. Fang et al.
+
+When vision overrides language: Evaluating and mitigating counterfactual failures in VLAs.
+
+arXiv preprint arXiv:2602.17659
+, 2026b.
+
+[8]
+
+Letian Fu, Justin Yu, Karim El-Refai, et al.
+
+CaP-X: A framework for benchmarking and improving coding agents for robot manipulation.
+
+arXiv preprint arXiv:2603.22435
+, 2026.
+
+[9]
+
+Hongcheng Gao, Jianshu Zeng, Alex Zhou, Shijia Ge, Xuan Shangguan, Yazhe Wang, Yexing Wan, Zelin Zheng, Jay Zhu, Xiping Li, Di Wu, Yongli Wang, Lingyu He, Zhiqi Jia, Sihang Wu, and Xiao He.
+
+HexaShell: A universal harness for robot coding agents in simulation and the real world.
+
+arXiv preprint arXiv:2610.23479
+, 2026.
+
+[10]
+
+Bryce Grant, Aryeh Rothenberg, Logan Senning, Zonghe Chua, Zach Patterson, and Peng Wang.
+
+Sequential planning via anchored robotic keypoints.
+
+arXiv preprint arXiv:2606.30613
+, 2026.
+
+[11]
+
+J. Hu et al.
+
+What matters in orchestrating robot policies: A systematic study of hierarchical VLA agents.
+
+arXiv preprint arXiv:2606.10267
+, 2026.
+
+[12]
+
+Haoxu Huang, Fanqi Lin, Yingdong Hu, Shengjie Wang, and Yang Gao.
+
+CoPa: General robotic manipulation through spatial constraints of parts with foundation models.
+
+In 
+IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)
+, 2024a.
+
+[13]
+
+Wenlong Huang, Chen Wang, Ruohan Zhang, Yunzhu Li, Jiajun Wu, and Li Fei-Fei.
+
+VoxPoser: Composable 3D value maps for robotic manipulation with language models.
+
+In 
+Conference on Robot Learning (CoRL)
+, 2023.
+
+[14]
+
+Wenlong Huang, Chen Wang, Yunzhu Li, Ruohan Zhang, and Li Fei-Fei.
+
+ReKep: Spatio-temporal reasoning of relational keypoint constraints for robotic manipulation.
+
+In 
+Conference on Robot Learning (CoRL)
+, 2024b.
+
+[15]
+
+Wenlong Huang et al.
+
+Inner monologue: Embodied reasoning through planning with language models.
+
+In 
+Conference on Robot Learning (CoRL)
+, 2022.
+
+[16]
+
+Haewon Jung, Donguk Lee, Haecheol Park, JunHyeop Kim, and Beomjoon Kim.
+
+SPIN: Distilling Skill-RRT for long-horizon prehensile and non-prehensile manipulation.
+
+In 
+Proceedings of The 9th Conference on Robot Learning
+, pages 1311–1351. PMLR, 2025.
+
+[17]
+
+Dongyoung Kim, Huiwon Jang, Myungkyu Koo, Suhyeok Jang, Taeyoung Kim, Beomjun Kim, et al.
+
+RLDX-1 technical report.
+
+arXiv preprint arXiv:2605.03269
+, 2026.
+
+[18]
+
+Moo Jin Kim et al.
+
+OpenVLA: An open-source vision-language-action model.
+
+In 
+Conference on Robot Learning (CoRL)
+, 2024.
+
+[19]
+
+Nishanth Kumar, Tom Silver, Willie McClinton, Linfeng Zhao, Stephen Proulx, Tomás Lozano-Pérez, Leslie Pack Kaelbling, and Jennifer Barry.
+
+Practice makes perfect: Planning to learn skill parameter policies.
+
+In 
+Robotics: Science and Systems (RSS)
+, 2024.
+
+[20]
+
+Youngwoon Lee, Joseph J. Lim, Anima Anandkumar, and Yuke Zhu.
+
+Adversarial skill chaining for long-horizon robot manipulation via terminal state regularization.
+
+In 
+Conference on Robot Learning (CoRL)
+, 2021.
+
+[21]
+
+Zexi Li, Yehang Zhang, Wenqian Li, Haojian Huang, Chenxu Wang, Shiyuan Deng, Yangkai Wei, Tianyi Zhang, Binghui Xie, Bohan Zhou, Yifan Chang, Kaiwen Zhou, Ying-Cong Chen, James Cheng, and Yinchuan Li.
+
+Robo-Harness K1: Harnessing robot-use agents via perception augmentation.
+
+arXiv preprint arXiv:2609.29389
+, 2026a.
+
+[22]
+
+Z. Li et al.
+
+RoboHarness: A memory-augmented policy harness for vision-language-action model robustness via in-context adaptation.
+
+In 
+IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)
+, 2026b.
+
+[23]
+
+Jacky Liang et al.
+
+Code as policies: Language model programs for embodied control.
+
+In 
+IEEE International Conference on Robotics and Automation (ICRA)
+, 2023.
+
+[24]
+
+Kevin Lin, Christopher Agia, Toki Migimatsu, Marco Pavone, and Jeannette Bohg.
+
+Text2Motion: From natural language instructions to feasible plans.
+
+arXiv preprint arXiv:2303.12153
+, 2023.
+
+[25]
+
+Bo Liu et al.
+
+LIBERO: Benchmarking knowledge transfer for lifelong robot learning.
+
+In 
+Advances in Neural Information Processing Systems (NeurIPS) Datasets and Benchmarks Track
+, 2023.
+
+[26]
+
+S. Liu et al.
+
+VLS: Steering pretrained robot policies via vision-language models.
+
+arXiv preprint arXiv:2602.03973
+, 2026.
+
+[27]
+
+Mitsuhiko Nakamoto, Oier Mees, Aviral Kumar, and Sergey Levine.
+
+Steering your generalists: Improving robotic foundation models via value guidance.
+
+In 
+Conference on Robot Learning (CoRL)
+, 2024.
+
+[28]
+
+Soroush Nasiriany, Sepehr Nasiriany, Abhiram Maddukuri, and Yuke Zhu.
+
+RoboCasa365: A large-scale simulation framework for training and benchmarking generalist robots.
+
+In 
+International Conference on Learning Representations (ICLR)
+, 2026.
+
+[29]
+
+OpenAI.
+
+GPT-6 Sol.
+
+Model documentation, 2026.
+
+[30]
+
+Physical Intelligence.
+
+: a vision-language-action model with open-world generalization.
+
+arXiv preprint arXiv:2504.16054
+, 2025.
+
+[31]
+
+RoboCasa Team.
+
+RoboCasa365 leaderboard.
+
+Accessed November 16, 2026, 2026.
+
+[32]
+
+Lucy Xiaoyang Shi et al.
+
+Hi robot: Open-ended instruction following with hierarchical vision-language-action models.
+
+In 
+International Conference on Machine Learning (ICML)
+, 2025.
+
+[33]
+
+Mustafa Shukor et al.
+
+SmolVLA: A vision-language-action model for affordable and efficient robotics.
+
+arXiv preprint arXiv:2506.01844
+, 2025.
+
+[34]
+
+Chengcheng Wang, Yuheng Shi, Siyu Xu, Yutong Wang, Jinjing Zhao, Chenghao Xia, et al.
+
+Auriga technical report: A task-agnostic agent harness for zero-shot embodied manipulation.
+
+arXiv preprint arXiv:2611.01112
+, 2026.
+
+[35]
+
+Xiaomi Robotics Team, Jun Guo, Piaopiao Jin, Jason Li, Peiyan Li, Yingyan Li, Futeng Liu, Wanli Peng, Optimus Qin, Yifei Su, et al.
+
+Xiaomi-Robotics-1: Scaling vision-language-action models with over 100k hours of real-world trajectories.
+
+arXiv preprint arXiv:2607.15330
+, 2026.
+
+[36]
+
+S. Yoon et al.
+
+RoboBRIDGE: A modular framework for bridging policies to robust real-world robotic agents.
+
+In 
+IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)
+, 2026.
+
+[37]
+
+Y. Zhang et al.
+
+Harness VLA: Steering frozen VLAs into reliable manipulation primitives via memory-guided agents.
+
+arXiv preprint arXiv:2607.08448
+, 2026.
+
+[38]
+
+Tony Z. Zhao, Vikash Kumar, Sergey Levine, and Chelsea Finn.
+
+Learning fine-grained bimanual manipulation with low-cost hardware.
+
+In 
+Proceedings of Robotics: Science and Systems
+, 2023.
+
+[39]
+
+Enshen Zhou et al.
+
+Code-as-monitor: Constraint-aware visual programming for reactive and proactive robotic failure detection.
+
+In 
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)
+, 2025a.
+
+[40]
+
+X. Zhou et al.
+
+LIBERO-PRO: Towards robust and fair evaluation of vision-language-action models beyond memorization.
+
+arXiv preprint arXiv:2510.03827
+, 2025b.
+
+ConCap: Constraint- and Capability-Aware Brain–Cerebellum Collaboration for Robotic Manipulation
+
+Supplementary Material
+
+This supplement is organized into three parts complementing the main paper.
+
+Appendix
+ 
+A
+ presents empirical observations on frozen VLAs that motivate 
+ConCap
+’s shared constraint interface.
+
+Appendix
+ 
+B
+ documents the simulation evaluation protocol together with extended diagnostics on handover preparation cost and per-requirement execution control.
+
+Appendix
+ 
+C
+ provides hardware setup details, evaluation criteria, and representative baseline failures for the real-world R1 Pro experiments.
+
+Appendix A 
+Empirical Motivation and Observations
+
+Reliable brain–cerebellum collaboration requires aligning task requirements with conditional skill capabilities.
+The brain needs to know which requirements a skill can reliably satisfy under different start states and calling conditions to select skills and plan handovers.
+The cerebellum needs these requirements to guide preparation and execution as the state changes.
+We examine these two needs through variations in skill behavior and constraint satisfaction, then explain how a shared constraint interface connects planning and execution.
+
+A.1  Planning with Conditional Skill Capabilities
+
+The brain needs to estimate whether a skill implementation can complete the subtask and satisfy its operating requirements from the proposed start state.
+We compare 
+ 
+[
+30
+]
+, MolmoAct2 
+[
+6
+]
+, and SmolVLA 
+[
+33
+]
+ in eight bowl and cup grasping conditions, using the same start state, instruction, stopping rule and requirements for each comparison.
+
+Figure
+ 
+S2
+(a) shows that, from the same prepared start, different policies may satisfy both the grasping goal and the requirements, complete the grasp while violating a requirement, or fail to grasp the object.
+The brain therefore needs to select a skill implementation based on the task goal and constraints.
+
+Starting conditions also affect the execution of a fixed policy.
+
+Figure
+ 
+S2
+(b) compares 
+’s grasping steps from two prepared heights, keeping the instruction unchanged and matching the initial state and lateral offset.
+Starting at 12 rather than 20 cm above the bowl requires fewer policy steps in 14 of the 17 comparisons.
+The brain needs to consider the starting conditions when selecting a skill, since preparation affects whether and how efficiently the selected policy completes the subtask.
+
+These observations motivate accounting for task requirements and starting conditions in skill selection and handover planning.
+In 
+ConCap
+, conditional capability estimates provide this basis by estimating whether a candidate skill can complete the subtask and satisfy its requirements from the proposed handover state.
+
+A.2  Maintaining Task Requirements during Execution
+
+The cerebellum should achieve the subtask goal while satisfying the execution requirements and conditions needed by successor steps.
+The contact results in 
+Fig.
+ 
+S2
+(a) illustrate the need to evaluate task completion and satisfaction of the specified constraints.
+We ask 
+ to grasp a bowl or butter package on the side nearer to or farther from the robot base, using 15 initial states and three sampling seeds per object.
+The policy completes the grasping task in every trial, but contact matches the requested side in 35 of 90 near-side calls and 53 of 90 far-side calls.
+Contacts retain object-dependent preferences under both instructions.
+In the outlined comparisons in 
+Fig.
+ 
+S2
+(b), MolmoAct2 successfully grasps the bowl from both above and the 
+ side at five initial states.
+Only four of these ten grasps also satisfy the contact constraint, which requires all contacts to lie within the upper region shaded in the bowl diagram.
+These results indicate the need to check whether contact satisfies the task requirements alongside task completion.
+In 
+ConCap
+, expressing the requested contact as a measurable constraint gives preparation, exploration, and execution a common criterion for satisfying this requirement.
+
+Figure S1
+: 
+Skill capabilities and starting conditions.
+
+(a) Grasp goal and constraint outcomes for three policies from common starts.
+(b) Policy steps to grasp from two prepared heights. Lines link runs with the same initial state and lateral offset. 
+ marks a failed grasping trial.
+
+Figure S2
+: 
+Task requirements and observed execution behavior.
+
+(a) Contact offsets for the bowl (circles) and butter package (triangles). Shading marks the requested side.
+(b) MolmoAct2 grasp outcomes from different starting directions. Checks indicate grasp completion with all contacts in the shaded region.
+
+Satisfying task constraints during execution, such as maintaining a grasp while moving an object and establishing support during placement, is closely related to task completion.
+In 
+Tab.
+ 
+S1
+, calls with recorded violations of process constraints have a goal completion rate of 18.4%, compared with 75.5% for calls without such violations.
+This difference motivates using task constraints to monitor execution and guide corrections that help the cerebellum complete the subtask.
+In 
+ConCap
+, the cerebellum checks measured states against the applicable constraints and applies bounded corrections to the motion or gripper commands that require adjustment.
+When these corrections are insufficient, the brain revisits skill selection and handover planning.
+
+Table S1
+: 
+Process constraint violations and subtask goal completion.
+
+LIBERO and LIBERO-PRO VLA calls with process measurements and known goal outcomes. Each call appears once. Goal is the completion rate (%). Overall includes transport.
+
+No violation
+
+Violation
+
+Skill
+
+Calls
+
+Goal
+
+Calls
+
+Goal
+
+Grasp
+
+568
+
+85.4
+
+34
+
+29.4
+
+Place
+
+330
+
+66.1
+
+47
+
+17.0
+
+Push
+
+13
+
+23.1
+
+18
+
+0.0
+
+Articulate
+
+39
+
+30.8
+
+13
+
+23.1
+
+Overall
+
+952
+
+75.5
+
+114
+
+18.4
+
+A.3  Constraints for Brain–Cerebellum Collaboration
+
+These observations show the brain’s need to assess which requirements a skill can satisfy under given conditions and the cerebellum’s need to check and adjust execution against those requirements.
+Capability evaluation and execution feedback therefore need consistent criteria for requirement satisfaction.
+In 
+ConCap
+, constraints on the same measurable spatial relations and motion states provide these criteria.
+On the task side, the constraints specify subtask goals, execution requirements, and conditions needed by successor steps.
+On the capability side, the model learned from execution trajectories estimates which requirements a skill can reliably satisfy under different start states and calling conditions.
+In 
+ConCap
+, the intersection of task-admissible and conditional capability sets guides skill selection and handover planning.
+The same constraints guide finite exploration when relevant experience is sparse and feedback control during execution.
+Trajectories from exploration and regular execution update the capability model to inform subsequent planning, while policy weights remain frozen.
+
+Appendix B 
+Evaluation Protocol and Extended Diagnostics
+
+This section documents the simulation evaluation protocol (
+Sec.
+ 
+B.1
+) and provides fine-grained diagnostics supplementing 
+Secs.
+ 
+5.2
+ and 
+5.4
+: a breakdown of handover preparation cost (
+Sec.
+ 
+B.2
+) and a per-requirement analysis of constraint-aware execution control (
+Sec.
+ 
+B.3
+).
+
+B.1  Evaluation Setup and Execution Protocol
+
+Benchmarks.
+
+We evaluate all 40 standard LIBERO 
+[
+25
+]
+ tasks and the 37 Task and 40 Swap variants of LIBERO-PRO 
+[
+40
+]
+ using their official instructions and goal criteria across initial states 20–29.
+The RoboCasa365 
+[
+28
+]
+ evaluation covers 18 atomic, 16 seen-composite, and 16 unseen-composite tasks over the same initial-state range (20–29).
+
+Initial skill descriptions.
+
+We organize atomic skills into reaching, grasping, transport, placement, pushing, articulation, and retreat, with additional platform-specific operations such as navigation.
+Each skill is initialized with a textual description of its invocation interface, completion conditions, and general operating guidance.
+The brain is also provided with skills describing how to interpret task goals, organize subtasks and successor requirements, conduct finite exploration, and consolidate execution experience.
+These general instructions are shared across scenes, while the brain determines the specific operating conditions from the task goals, constraints, and current observations.
+
+Exploration and handover.
+
+During finite exploration, the brain derives candidate handover conditions from task constraints and current observations, focusing on relevant object parts, positions, distances, approach directions, and successor requirements.
+Kinematic tools establish feasible preparation states, and candidate skill implementations, including different frozen policies, are evaluated from the actual reached states under the same task requirements.
+After each trial, constraint satisfaction and observed skill behavior guide the next adjustment to the handover conditions or skill implementation.
+Once a candidate completes the subtask with its requirements satisfied, execution proceeds to the subsequent subtasks.
+
+Experience accumulation.
+
+We begin at initial state 20 with the textual skill descriptions above and an empty pool of execution records for capability learning.
+Trajectories from finite exploration and regular execution, including successful and failed calls, update the conditional capability model.
+After offline consolidation, experience collected at earlier initial states is available for skill selection and handover planning at subsequent initial states.
+The accumulated capability estimates can also be shared across tasks with comparable operating conditions, while policy weights remain frozen.
+
+Metrics and execution cost.
+
+Task success rate (SR) follows the official goal criterion.
+Stable success rate (SSR) additionally requires the goal to persist through final observation, while constraint success rate (CSR) requires completion with all active task constraints satisfied.
+To accommodate exploration and handover preparation, we allow execution beyond the official horizon 
+.
+
+Table
+ 
+2
+ reports mean steps and exploration trials across initial states 20–29, including preparation, unsuccessful execution, recovery, and observation.
+
+B.2  Handover Preparation Cost
+
+To clarify how total execution steps in 
+Tab.
+ 
+2
+ are distributed across execution phases, we analyze the time required to establish skill handover states across initial states 20–29.
+Preparation involves translation, reorientation, and joint motion, accounting for 25.3%–28.0% of execution time across LIBERO and the two LIBERO-PRO groups (
+Tab.
+ 
+S2
+).
+Across these benchmarks, mean preparation steps decrease by 9.7% from state 20 to state 29, with the largest reduction on Pro T.
+On RoboCasa, preparation requires 511.5 steps on average and accounts for 34.1% of execution time, with composite tasks requiring more preparation for successive handovers than atomic tasks.
+These costs reflect the physical adjustments needed to establish the starting conditions identified through capability matching.
+
+Table S2
+: 
+Preparation cost and execution-time allocation.
+ Mean preparation steps and time shares (%) across initial states 20–29.
+
+Bench / group
+
+Prep. Step.
+
+Prep.
+
+Move
+
+Skill
+
+Other
+
+LIBERO/PRO
+
+LIBERO
+
+80.1
+
+25.3
+
+38.3
+
+29.9
+
+6.5
+
+Pro T
+
+94.0
+
+26.9
+
+41.7
+
+25.6
+
+5.8
+
+Pro S
+
+98.2
+
+28.0
+
+40.1
+
+25.9
+
+6.0
+
+Overall
+
+90.7
+
+26.8
+
+40.0
+
+27.1
+
+6.1
+
+RoboCasa365
+
+Atomic
+
+103.8
+
+24.1
+
+26.6
+
+44.6
+
+4.7
+
+Seen
+
+767.2
+
+37.2
+
+36.4
+
+24.5
+
+1.8
+
+Unseen
+
+728.9
+
+33.5
+
+31.7
+
+33.8
+
+1.1
+
+Overall
+
+511.5
+
+34.1
+
+33.2
+
+31.0
+
+1.8
+
+B.3  Control Breakdown by Requirement
+
+Complementing the skill-level control results in 
+Fig.
+ 
+6
+, 
+Tab.
+ 
+S3
+ compares native skill execution with 
+ConCap
+ from the same starting states under common stopping rules, grouped by the active requirement.
+The comparison examines how corrections to the relevant motion or gripper commands affect skill completion, constraint satisfaction, and execution cost.
+
+Holding corrections increase both SR and CSR from 75.0% to 91.7% while reducing total steps.
+Maintaining the hold preserves the state needed to complete lifting, allowing the skill to continue toward its goal.
+For placement, approach-speed control raises both rates from 18.2% to 45.5%, with additional steps spent regulating motion before release.
+Tilt correction also improves placement completion at a higher execution cost.
+These results connect the benefit of control to the requirement being enforced, with sustained placement adjustments requiring more steps than holding corrections.
+
+In pushing, control increases goal completion, while CSR remains at 8.3% because the additional completions exceed the speed limit.
+Grasp tilt is satisfied under both methods.
+Constraint-aware control therefore improves execution when the corrected motion or gripping behavior enables the skill to complete its goal within the required conditions.
+
+Table S3
+: 
+Control by requirement.
+ Rates are percentages. Step. totals include observation and failures.
+
+Native
+
+ConCap
+
+Requirement
+
+SR
+
+CSR
+
+Step.
+
+SR
+
+CSR
+
+Step.
+
+Grasp tilt
+
+100.0
+
+100.0
+
+1262
+
+100.0
+
+100.0
+
+1253
+
+Grasp holding
+
+75.0
+
+75.0
+
+1504
+
+91.7
+
+91.7
+
+1031
+
+Place tilt
+
+36.4
+
+36.4
+
+664
+
+45.5
+
+45.5
+
+1364
+
+Place speed
+
+18.2
+
+18.2
+
+424
+
+45.5
+
+45.5
+
+2101
+
+Push speed
+
+16.7
+
+8.3
+
+1509
+
+33.3
+
+8.3
+
+2069
+
+Appendix C 
+Real-World Experimental Setup and Failure Analysis
+
+This section provides the physical setup, evaluation criteria, handover implementation, and representative baseline failure modes supplementing the R1 Pro results in 
+Sec.
+ 
+5.5
+.
+
+C.1  Robot Setup and Evaluation Protocol
+
+Robot and task.
+
+We use the right arm and parallel-jaw gripper of an R1 Pro robot
+to open and then close the upper drawer of a tabletop cabinet.
+Each trial starts with the drawer closed.
+We vary the cabinet placement to change the handle’s position
+relative to the robot and evaluate each method twice at each
+of five placements (
+Fig.
+ 
+S4
+).
+
+Shared policy and baseline.
+
+Both methods use the same frozen ACT checkpoint 
+[
+38
+]
+,
+which takes head and wrist RGB images, arm joint positions,
+and gripper opening as input.
+Native ACT executes from the initial robot state.
+In 
+ConCap
+, the brain prepares a handover state before each
+opening or closing call, and constraint feedback guides
+corrections during execution.
+
+Outcomes and timing.
+
+The opening target is at least 70% of the drawer’s 18.5 cm
+travel, while closing requires at most 40% residual opening.
+We assess opening and closing from head-camera recordings
+and operator judgments, checking that the drawer remains
+seated in the cabinet.
+We record the full sequence time and the opening and closing
+times separately.
+
+C.2  Handover Control and Representative Failures
+
+Object-relative handovers.
+
+The brain identifies the handle and drawer front from the head-camera
+image and uses depth to estimate their positions and the inward
+direction.
+Kinematic tools then establish the starting conditions for ACT.
+For opening, the gripper approaches the handle with its jaws aligned
+for grasping.
+After opening, 
+ConCap
+ retreats and observes the handle again before
+preparing a closed-gripper contact for pushing.
+
+Closing feedback.
+
+During closing, the controller monitors the remaining inward
+distance and the progress measured from robot joint feedback.
+When the drawer has not reached the closing target and inward
+progress stalls, it applies a bounded correction along the
+closing direction.
+The resulting motion is checked before control returns to ACT.
+
+Representative ACT failures.
+
+Native ACT failures occur at different stages, including insufficient opening, drawer detachment, and stalled closing (
+Fig.
+ 
+S4
+).
+The stage results highlight the importance of establishing conditions for the next skill as well as completing the current one.
+In 
+ConCap
+, observing the drawer after opening and preparing a new push contact adapts the closing call to the state actually produced by the preceding execution.
+
+Figure S3
+: 
+Physical setup and initial states.
+
+(a,b) Head and wrist views before 
+ConCap
+’s opening preparation in state 2, trial 2.
+(c) The five placements in 
+Tab.
+ 
+6
+, with the same head-image crop.
+
+Figure S4
+: 
+Representative ACT failures.
+
+(a) The drawer stays closed (state 1, trial 1).
+(b) The drawer detaches after gripper release (state 4, trial 2).
+(c) Closing stalls with the drawer open (state 4, trial 1).
+
