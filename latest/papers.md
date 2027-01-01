@@ -1,10 +1,10 @@
-# Paper candidates — 2026-12-31 (IST)
+# Paper candidates — 2027-01-01 (IST)
 
-Generated 2026-12-31 08:31 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 24 new topic matches · 8 other new cs.IR · 83 seen in earlier runs.
+Generated 2027-01-01 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 21 new topic matches · 0 other new cs.IR · 40 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
-## New papers matching your topics (24), highest score first
+## New papers matching your topics (21), highest score first
 
 ### The Weather Alibi: Cross-Carrier Causal Auditing of Airline "Weather" and Unmatched "ATC/NAS" Attribution in U.S. Federal Aviation Filings
 - arXiv 2612.48713v1 · v1 2026-12-30 15:58 UTC · cs.CY
@@ -19,7 +19,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 ### Query Expansion with Knowledge Graphs via Activation Steering in Dense Retrievers
 - arXiv 2612.47634v1 · v1 2026-12-30 03:03 UTC · cs.AI, cs.CL, cs.IR
 - Authors: Seungwon Ha, Mujeen Sung, Donghee Choi
-- Topics: Query fan-out · score 10 · found via cs.AI, cs.CL, cs.IR
+- Topics: Query fan-out · score 10 · found via cs.AI, cs.CL
 - Link: https://arxiv.org/abs/2612.47634
 - arXiv comment: To be submitted to SIGIR 2027
 - Full text: not stored: license is by-nc-sa, which does not allow redistribution; read it on arXiv
@@ -36,16 +36,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 > As large language models (LLMs) advance in contextual reasoning, publicly released unstructured texts containing sensitive information, such as clinical notes, industrial logs, and social media posts, face growing inference-time privacy risks, demanding reliable measurement of text obfuscation efficacy and residual leakage. However, existing auditing methods, including surface matching, black-box LLM judges, and dense representation probes, generalize poorly to unseen obfuscators or open-vocabulary secrets and fail to provide interpretable localization of the semantic concepts or text spans driving exposure. We present PrivSpec, an interpretable privacy auditing framework built on pretrained sparse autoencoders (SAEs) that combines format-aligned counterfactual controls with privacy-specificity weighting to isolate secret-related sparse concepts while suppressing background context and positional sink noise without manual rules. Reusing the same frozen features and weights in a single forward pass, PrivSpec applies unsupervised log-compressed aggregation to jointly output risk scores and annotation-free token-level attribution for compliance review and targeted remediation. Across two independent auditing backbones and multilingual benchmarks, PrivSpec improves open-vocabulary risk ranking by up to 6.5 percentage points in ROC-AUC over regularized dense linear probes and achieves up to 0.947 ROC-AUC under zero-retraining transfer to unseen obfuscators while avoiding the score collapse of supervised probes. Its token-level attribution also improves implicit quasi-identifier localization by 12.8 percentage points over dense projection and guides iterative redaction to reduce attack success rate on compromised texts from 100% to 35%-55%, while its risk scoring attains 80%-90% high-risk triage precision under a 10% review budget.
 
-### Rethinking Visual Document Retrieval with Agentic Search using Learned Sparse Representations
-- arXiv 2612.48794v1 · v1 2026-12-30 16:32 UTC · cs.IR
-- Authors: Tz-Huan Hsu, Jimmy Lin
-- Topics: Query fan-out · score 10 · found via cs.IR
-- Link: https://arxiv.org/abs/2612.48794
-- arXiv comment: 9 pages, 3 tables
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
-
-> Visual document retrieval is dominated by dense retrievers that map textual queries and page images into a shared embedding space for semantic matching. While learned sparse retrievers may offer greater search efficiency and require less storage than their dense counterparts, a substantial gap in one-shot retrieval effectiveness remains. Motivated by prior findings that more capable agents can narrow the effectiveness gap between lexical and dense retrieval in textual agentic search, we ask: Is learned sparse retrieval with inverted indexes sufficient for agentic search over visual documents? We extend Piika, a BM25-based search agent for text, to retrieve page images from an inverted index of learned sparse representations and to crop them for fine-grained inspection. We show that Piika with GPT-6.1-Terra and V-SPLADE-Efficient is competitive with strong one-shot dense baselines on ViDoRe v1 and surpasses them on the more challenging ViDoRe v2 and out-of-distribution query sets. Piika achieves its largest gains over one-shot V-SPLADE-Efficient on sets containing non-English queries, where the effectiveness gap between sparse and dense retrieval is widest. Overall, our results suggest that learned sparse retrieval with inverted indexes is sufficient for effective agentic search over visual documents.
-
 ### Red-Teaming Reasoning Monitors by Compressing Hidden Scratchpads
 - arXiv 2612.47859v1 · v1 2026-12-30 06:27 UTC · cs.AI, cs.CR
 - Authors: Matan Shtepel, Andrew Ilyas
@@ -56,9 +46,9 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 > One of the most promising defenses against misaligned AI systems is to detect when they misbehave by monitoring their reasoning. Evaluating the robustness of reasoning monitors requires eliciting AI models to perform covert, misaligned actions that can be used to stress-test monitors. Thus far, existing methods (e.g., prompt optimization, finetuning) largely fail at eliciting successful evasion at a level greater than plain prompting. In this paper, we study the landscape of unmonitorability elicitations. We propose Scratchpad Compression, an RL-based method that achieves substantially higher successful evasion scores than all other elicitations we test, allowing for more effective red-teaming of misbehavior monitors.
 
 ### FrontierScholar: Mapping Scientific Progress to Navigate Research Frontiers
-- arXiv 2612.48820v1 · v1 2026-12-30 16:40 UTC · cs.CL, cs.IR
+- arXiv 2612.48820v1 · v1 2026-12-30 16:40 UTC · cs.IR, cs.CL
 - Authors: Angqing Jiang, Jianlyu Chen, Changxiong Liu, Peisheng Jin et al.
-- Topics: Citation & source selection, Query fan-out · score 9 · found via cs.CL, cs.IR
+- Topics: Citation & source selection, Query fan-out · score 9 · found via cs.CL
 - Link: https://arxiv.org/abs/2612.48820
 - arXiv comment: 19 pages, 5 figures
 - Full text: not stored: license is by-nc-sa, which does not allow redistribution; read it on arXiv
@@ -107,7 +97,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 ### From Pretrained LLMs to Industrial Generative Retrieval: Adaptation, Personalization, and Efficiency
 - arXiv 2612.48404v1 · v1 2026-12-30 13:07 UTC · cs.AI, cs.CL, cs.IR
 - Authors: Zida Liang, Shuhang Chen, Wencai Ye, Chaoyi Wang et al.
-- Topics: Brand/product recommendation, Ads · score 8 · found via cs.AI, cs.CL, cs.IR, search abs:"advertising" AND abs:"large language model"
+- Topics: Brand/product recommendation, Ads · score 8 · found via cs.AI, cs.CL, search abs:"advertising" AND abs:"large language model"
 - Link: https://arxiv.org/abs/2612.48404
 - arXiv comment: Project page: https://github.com/Greek-Guardian/KADllm
 - Full text: data/fulltext/2612.48404.txt
@@ -221,53 +211,19 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 > Diffusion classifiers (DCs) classify based on class-conditional reconstruction errors and have demonstrated promising robustness to test-time adversarial attacks. However, their robustness to training-time poisoning has been unexplored beyond specific settings. In this work, we initiate a systematic study of the robustness of DCs to data poisoning. We first evaluate DCs against targeted clean-label, backdoor, and indiscriminate poisoning attacks using accuracy-matched ResNets as a baseline. We find that both targeted clean-label and backdoor attacks are considerably less successful when applied to DCs fine-tuned from clean checkpoints, and indiscriminate poisoning is also less successful in both white-box and black-box (ResNet-to-DC transfer) settings. On the other hand, DCs do not exhibit the same level of resistance to random label flipping, since in this scenario the corrupted labels cannot be eliminated through denoising. Second, we examine why DCs are more robust against poisoning. We find that poisoning causes much smaller shifts in the decision margins of DCs than in ResNets, even though DCs do not have wider clean margins. We also offer evidence that this smaller margin shift cannot be fully explained by stochastic gradient obfuscation. Third, inspired by these findings, we propose DiffPoison, a targeted clean-label attack designed specifically for the DC's reconstruction-based decision mechanism. DiffPoison achieves representation collisions across multiple U-Net layers, at different noise levels. We test DiffPoison across datasets and DC architectures. With 2% poisoned CIFAR-10 training data at $\ell_\infty=16/255$, it flips 28/50 targets, whereas existing targeted clean-label attacks succeed on at most 7/50 targets. Furthermore, on CIFAR-100, at the attack budget of $\ell_\infty=16/255$, it flips 28/50 targets, compared to at most 20/50 for other attacks.
 
-### Reproducing Three Knowledge Tracing Models
-- arXiv 2612.48888v1 · v1 2026-12-30 17:10 UTC · cs.LG, cs.CY, cs.IR
-- Authors: Haiwei Yu
-- Topics: Clicks & measurement · score 3 · found via cs.IR
-- Link: https://arxiv.org/abs/2612.48888
-- arXiv comment: 10 pages, 2 figures, 13 tables
-- Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
+## Other new cs.IR papers, title only (0)
 
-> Offline AUC is informative only if a model cannot see the answer that it is asked to predict. We rerun three recent knowledge tracing (KT) models from released code, KeenKT, FINER and DenoiseKT, with sparseKT and AT-DKT as anchors from IR venues, and trace three routes by which an answer reaches its own prediction. Network: two paths in KeenKT read the current and later answers. Retrained with both closed, KeenKT loses its lead over AKT on ASSISTments 2015 (9.32 points published, 19.92 in our runs, -0.64 after the repair) and on ASSISTments 2009; the maintainers have since closed both paths. Lookup: FINER's precomputed lookup depends on the current answer. On its bundled data, FINER falls from 8.44 points above DKT to 0.19 below when retrained without this dependence, and its own case table shows the matching pattern on five of six datasets. Sibling rows: on EdNet, scoring every concept row instead of each question once raises AUC by 26.61-28.31 points, mostly because the rows repeat the answer. Directions reproduce more often than scores: 13 of 16 published gains match in direction, and five of eight score checks lie within one point (post hoc), one of them within two seed SDs. No paper states its protocol fully enough for an exact comparison. The three gains that changed sign under our tuning, DenoiseKT's on NIPS34, were published as at most 0.13 points. A prefix audit of untrained networks finds the network paths but not the cached lookup. We give one check per route, for KT and for recommenders with cached features.
-
-### RoboDB: Retrieval-Augmented Robot In-Context Learning from Internet Demonstrations
-- arXiv 2612.48582v1 · v1 2026-12-30 14:57 UTC · cs.RO, cs.IR
-- Authors: Wenqi Jiang, Qi Wen
-- Topics: RAG (generic) · score 2 · found via cs.IR
-- Link: https://arxiv.org/abs/2612.48582
-- Full text: data/fulltext/2612.48582.txt
-
-> Frontier models such as GPT-6 Astra and Claude Opus 5.6 have shown strong robotics capabilities, controlling real robots directly without robot-specific training. While they already perform well on simple tasks, recent work shows that on more complex tasks they benefit from in-context learning with demonstrations of the same task, collected beforehand on the same robot in the same scene. In this paper, we show that robots can instead benefit from experience retrieved from internet-scale robot data, an approach we call Robot RAG. Specifically, we build RoboDB, a database that cleans and indexes robot episodes from more than 11K datasets on Hugging Face. At execution time, a robot-use agent (RUA) queries RoboDB with its task instruction and a photo of its scene, and selects the useful ones among the retrieved episodes, which were recorded on other robots. It then reasons about how this experience carries over to its own scene before it acts. On several real-world tasks with an SO-101 arm, demonstrations retrieved from the internet significantly improve task success, from 47% to 67%, and raise the mean progress score from 70 to 84.
-
-## Other new cs.IR papers, title only (8)
-- ATLAS - Actionable Topic Learning At Scale: Distilling LLM Expertise into Actionable Insights — https://arxiv.org/abs/2612.47363
-- Reason2Vec: Dense Retrievers Can Teach Themselves with LLM Reasoning — https://arxiv.org/abs/2612.47471
-- SparseMem: LLM-Free Sparse Retrieval for Long-Term Conversational Agent Memory — https://arxiv.org/abs/2612.47959
-- Choosing Pseudonym Scope for Text Deduplication — https://arxiv.org/abs/2612.47996
-- Replacing Serial Denoising with Parallel Mixtures for Generative Recommendation — https://arxiv.org/abs/2612.48268
-- CMR: Content-Anchored Selective Memory Retrieval for Long-Sequence Recommendation — https://arxiv.org/abs/2612.48366
-- Simeron Recall pairs dual-plane retrieval with encrypted and one-bit memory — https://arxiv.org/abs/2612.48768
-- Learning What to Keep: Online Semantic Retention for Long-Horizon LLM Contexts — https://arxiv.org/abs/2612.48925
-
-## Already listed on an earlier day, still inside the look-back window (83)
+## Already listed on an earlier day, still inside the look-back window (40)
 - Don't Summarize, Tether: Breaking Epistemic Decoupling in Long-Horizon Search Agent — https://arxiv.org/abs/2612.44278 (score 18)
 - Context-Slot Priors in AI Source Selection for AEO and GEO: Controlled Measurements on One Model — https://arxiv.org/abs/2612.45621 (score 18)
-- The Company You Keep: Modeling Product Context for Search Advertising Image Generation — https://arxiv.org/abs/2612.44931 (score 15)
 - Decision Models in Web Crawling: A Case Study on Low-Resource Languages — https://arxiv.org/abs/2612.43458 (score 13)
 - Zero-Click News: How Evolving Search Interfaces Shape News Seeking — https://arxiv.org/abs/2612.44610 (score 11)
-- When Images Speak with Titles: Cooperative Diffusion and Autoregressive Models for Multimodal Advertisement Generation — https://arxiv.org/abs/2612.44930 (score 11)
-- What Makes Robot Motion Hesitant? Producing and Perceiving Hesitancy in Robotic Manipulators — https://arxiv.org/abs/2612.43010 (score 10)
-- Will This Answer Survive More Search? Forecasting Evidence Fragility in Generative Search — https://arxiv.org/abs/2612.44877 (score 10)
 - What Does a Training Token Buy? Contextual Information Gain Beyond Perplexity Across Open Model Suites — https://arxiv.org/abs/2612.45730 (score 10)
 - EmbleMR: Gaze-Gesture Multimodal Interaction with Real-World Objects in Mixed Reality — https://arxiv.org/abs/2612.45946 (score 10)
-- Focal Credit Assignment for Ultra Long-Horizon Agentic Reinforcement Learning — https://arxiv.org/abs/2612.37570 (score 9)
 - Explainable Multiclass Classification of Hematological Malignancies with Quantitative Attribution Analysis — https://arxiv.org/abs/2612.46177 (score 9)
 - Data Poisoning That Accelerates Hardware Fatigue in Data-Centric Robot Learning — https://arxiv.org/abs/2612.46278 (score 9)
 - SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models — https://arxiv.org/abs/2612.46406 (score 9)
 - Intrinsic Dimension of text embeddings as a criterion for LLM model benchmarking — https://arxiv.org/abs/2612.46511 (score 9)
-- Helpful to the User, Harmless to Others? A Live-Service Benchmark for Helpful and Harmless Web Agents When the Two Conflict — https://arxiv.org/abs/2612.39754 (score 8)
-- VERDICT: Verification-based Diagnosis via Causal Topology for Multi-Agent Failure Attribution — https://arxiv.org/abs/2612.43098 (score 8)
 - Same Website, Different Implementations: Rethinking Robustness of Web Agents — https://arxiv.org/abs/2612.43324 (score 8)
 - Responsible Consumption as an Information and Communication Problem for Search Engines — https://arxiv.org/abs/2612.43558 (score 8)
 - TickCUA: A Real-Time Computer-Use Agent with 0.2M Parameters — https://arxiv.org/abs/2612.44286 (score 8)
@@ -279,16 +235,10 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Structural-Content Decoupled Graph Neural Network for Efficient Web Agent World Modeling — https://arxiv.org/abs/2612.46670 (score 8)
 - A Comparative Study of Recommendation Algorithms for E-commerce Under Data Sparsity — https://arxiv.org/abs/2612.46741 (score 8)
 - EchoCUA: Accelerating Computer-Use Agents with Lossless Speculation on Tokens and Screenshots — https://arxiv.org/abs/2612.47105 (score 8)
-- Do Adversarially Robust Models Produce Better Explanations? An Empirical Study of Spatial Grounding and Explanation Stability — https://arxiv.org/abs/2612.42755 (score 7)
-- The Shape of Robustness: Understanding and Mitigating Corpus Poisoning Through Embedding Geometry — https://arxiv.org/abs/2612.42831 (score 7)
 - Should Chinese Open-Weight Language Models Be Trusted in Production? A Controlled Comparison of Five Chinese and Five US Models — https://arxiv.org/abs/2612.45073 (score 7)
 - For Whom the Skill Tolls: Disability and the Unaided Baseline in Artificial Intelligence Deskilling Research — https://arxiv.org/abs/2612.45664 (score 7)
 - Beyond Attack Success Rates: Understanding and Evaluating Cross-Agent Attacks with MASRange — https://arxiv.org/abs/2612.45723 (score 7)
 - Domain-Specific Attacks are Necessary for Measuring Agent Robustness — https://arxiv.org/abs/2612.45896 (score 7)
-- GRAM: Geometric Relational Action Model for Robotic Manipulation — https://arxiv.org/abs/2612.40603 (score 6)
-- CRANE: Training-Free Robot Manipulation with a VLM Agent, One Wrist Camera, and One Demonstration per Object — https://arxiv.org/abs/2612.42946 (score 6)
-- Who Guards the Guardrail? Stress-Testing Step-Level Agent Monitors against Prompt Injection — https://arxiv.org/abs/2612.43005 (score 6)
-- Evaluating the Robustness of MCP Vulnerability Patches Against Tool-Poisoning Attacks — https://arxiv.org/abs/2612.43034 (score 6)
 - DexTacMimic: Toward Long-Horizon Dexterous Manipulation via Touch World Modeling — https://arxiv.org/abs/2612.43260 (score 6)
 - Auditing Prosodic Faithfulness in Audio-LLM Speech Emotion Explanations — https://arxiv.org/abs/2612.43503 (score 6)
 - CalIF: Semantic Steering for Prompt Injection Security with Probabilistic Guarantees — https://arxiv.org/abs/2612.43636 (score 6)
@@ -304,12 +254,3 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Delete-to-Deceive: Weaponizing Prompt Injection Sanitizers in LLM Agents — https://arxiv.org/abs/2612.46389 (score 6)
 - When Do LLM Agents Reproduce Human Social Structure? An Identifiability Audit of Generative Social Simulators — https://arxiv.org/abs/2612.46719 (score 6)
 - RoboX: Scaffolding End-to-End Training for Robot Manipulation Agents — https://arxiv.org/abs/2612.46910 (score 6)
-- SAGE-I: Salience-Aware, Geometry-Free Compression of Multi-Vector Document Indexes — https://arxiv.org/abs/2612.42790 (score 5)
-- Auditing RAG and Agent-Memory Evaluations with Measured Error Rates — https://arxiv.org/abs/2612.43880 (score 5)
-- Weaving the Web at Scale: A Data Probing Study on Document Relations for Long-Context and Beyond — https://arxiv.org/abs/2612.44256 (score 5)
-- TitleBridge: Recovering Missing Documents for Two-Hop Retrieval with Title Mentions — https://arxiv.org/abs/2612.45681 (score 5)
-- LIMUNE: Likelihood-Integrated Multi-Scale Neighbour Embedding for Local and Global Structure — https://arxiv.org/abs/2612.45805 (score 5)
-- ClaimPilot: An Agentic System for Auditable Healthcare Claims Anomaly Investigation — https://arxiv.org/abs/2612.45895 (score 4)
-- Small Vectors, Lost Meaning: Why Embedding Compression Reverses Fine-Grained Decisions that Benchmarks Miss — https://arxiv.org/abs/2612.43014 (score 1)
-- Retrieval Layers: Fast End-to-End Retrieval with Sparse Attention — https://arxiv.org/abs/2612.44477 (score 1)
-- The Surface-Similarity Bias in Mind and Machine: A Two-Stage Test of Analogical Retrieval in Criminal Intelligence Reports — https://arxiv.org/abs/2612.46721 (score 1)
