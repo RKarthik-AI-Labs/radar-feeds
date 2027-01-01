@@ -1,6 +1,6 @@
 # News candidates — 2027-01-01 (IST)
 
-Generated 2027-01-01 07:43 UTC. Showing 198 items first seen in the last 18 h or published in the last 30 h; 148 older items from the 3-day window are only in news.json.
+Generated 2027-01-01 08:28 UTC. Showing 197 items first seen in the last 18 h or published in the last 30 h; 147 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -18,7 +18,8 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2027-01-01 04:30 UTC] 2026 Year in Review, Reconsidered: Reach and Reader Behavior vs. Bots, AI Crawlers, and Attacks — igor´sLAB — (Google News link; search the headline) · Crawl
 - [2026-12-31 12:20 UTC] Copyright preemption — PPC Land — https://ppc.land/copyright-preemption/ · Crawl
 
-### Ads (13)
+### Ads (14)
+- [2027-01-01 07:47 UTC] No grade, no sponsored ad: Amazon's new junk food rule for the UAE — PPC Land — https://ppc.land/no-grade-no-sponsored-ad-amazons-new-junk-food-rule-for-the-uae/ · Brand/product recommendation, Ads
 - [2027-01-01 07:44 UTC] Some clicks on Amazon ads come too early to count. Nobody pays for them — PPC Land — https://ppc.land/some-clicks-on-amazon-ads-come-too-early-to-count-nobody-pays-for-them/ · Ads
 - [2026-12-31 18:30 UTC] The Next Advertising Gold Rush Took Shape Around Artificial Intelligence — Roastbrief US — (Google News link; search the headline) · Ads
 - [2026-12-31 14:32 UTC] Oura doubled its ad bill to $207m. Its IPO price is still a blank — PPC Land — https://ppc.land/oura-doubled-its-ad-bill-to-207m-its-ipo-price-is-still-a-blank/ · Ads
@@ -45,21 +46,21 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-31 07:01 UTC] Gratis workshop over slimmer zoeken met AI in Hellevoetsluis — Algemeen Dagblad — https://www.ad.nl/voorne-aan-zee/gratis-workshop-over-slimmer-zoeken-met-ai-in-hellevoetsluis~aff4bb6b/ · GEO/AEO
 - [2026-12-31 02:38 UTC] Design the Planet Launches AI Search Visibility Services for Regional Businesses — KTBS 3 — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO · +1 other hits
 
-### Model & lab launches (news search) (63)
-- [2027-01-01 06:26 UTC] SpaceXSI Launches Grok 5, Betting Big on AI Engineering and Coding Capabilities: Elon Musk Says It Is 'Not Nerfed' in a Swipe at Anthropic — NewsBreak: Local News & Alerts — (Google News link; search the headline)
+### Model & lab launches (news search) (61)
+- [2027-01-01 07:49 UTC] Not Even Google is Safe from Cyberattacks: Hackers Steal Code Linked to Two Gemini AI Models — Convergence Now — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
+- [2027-01-01 06:26 UTC] SpaceXSI Launches Grok 5, Betting Big on AI Engineering and Coding Capabilities: Elon Musk Says It Is 'Not Nerfed' in a Swipe at Anthropic — NewsBreak: Local News & Alerts — (Google News link; search the headline) · +1 other hits
 - [2027-01-01 06:24 UTC] SpaceX Launches Grok 5 Beta With Strong Engineering Scores - SpaceX (NASDAQ:SPCX) — Benzinga — (Google News link; search the headline)
 - [2027-01-01 04:25 UTC] After Two Privacy Incidents, Anthropic Launches Full Audit, Pledges to Disclose Vendor Relationships and Data Collection Principles — BigGo Finance — (Google News link; search the headline) · Brand/product recommendation
 - [2027-01-01 04:04 UTC] SpaceXSI launches Grok 5 in beta, says it beats rival models on SpaceX and Tesla engineering tests — The Economic Times — (Google News link; search the headline)
 - [2027-01-01 03:39 UTC] Anthropic CTO Apologizes for Claude Privacy Lapses and Launches Audits — Unite.AI — (Google News link; search the headline)
 - [2027-01-01 03:14 UTC] SpaceX launches Grok 5 beta: Elon Musk claims AI model beats Claude Opus 5.6 in engineering tests — Livemint — (Google News link; search the headline) · GEO/AEO
-- [2027-01-01 03:13 UTC] Anthropic Discloses Erroneous Sharing of Claude Data With Sift — Unite.AI — https://www.unite.ai/anthropic-discloses-erroneous-sharing-of-claude-data-with-sift/ · Brand/product recommendation · +1 other hits
+- [2027-01-01 03:13 UTC] Anthropic Discloses Erroneous Sharing of Claude Data With Sift — Unite.AI — (Google News link; search the headline)
 - [2027-01-01 02:30 UTC] Who makes Grok 5? SpaceX's AI arm, once xAI and now called SpaceX Super Intelligence — Nacionale — (Google News link; search the headline)
 - [2027-01-01 00:54 UTC] Grok 5 enters limited beta with a 50% API discount — CEO Economy — (Google News link; search the headline)
 - [2027-01-01 00:53 UTC] Claude 5.6 Gives Shorter, Less Informative Replies in Test — The Defiant — (Google News link; search the headline)
 - [2027-01-01 00:29 UTC] Can you use Grok 5 yet? Only in a beta: apply, or use it on the Ultra plan, reportedly; no public release date — Nacionale — (Google News link; search the headline)
 - [2027-01-01 00:13 UTC] Mistral CEO says AI’s measurable GDP boost is still “close to zero” — Digg — (Google News link; search the headline) · (already listed on an earlier day)
 - [2027-01-01 00:00 UTC] OpenAI will fund 14 more Axios Local launches. Who pays to keep them going? — Tomorrow's Publisher — (Google News link; search the headline)
-- [2026-12-31 23:50 UTC] Artificial Analysis finds Claude Opus 5.6 and Sonnet 5.6 warmer but less informative — Crypto Briefing — (Google News link; search the headline)
 - [2026-12-31 23:47 UTC] OpenAI says Codex bug sent code changes with analytics off — عرب هاردوير — (Google News link; search the headline)
 - [2026-12-31 23:30 UTC] Grok 5 ranks fourth on Artificial Analysis index, behind only Anthropic and OpenAI models — Arageek — (Google News link; search the headline) · GEO/AEO
 - [2026-12-31 23:03 UTC] Musk: xAI Trains in BF16 Now, Next Run Targets MXFP8 and NVFP4 — basenor — https://www.basenor.com/blogs/news/musk-xai-trains-in-bf16-now-next-run-targets-mxfp8-and-nvfp4
@@ -71,10 +72,9 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-31 20:44 UTC] Weeks Ahead Of Expected Anthropic IPO, DeepSeek Launches Autonomous Coding Agent To Take On Claude Code — Stocktwits — (Google News link; search the headline)
 - [2026-12-31 20:31 UTC] Gemini 3.8 Flash moves to full price in 2027 — عرب هاردوير — (Google News link; search the headline)
 - [2026-12-31 19:29 UTC] OpenAI Disables Codex Analytics Feature After Git Diff Uploads — Unite.AI — (Google News link; search the headline)
+- [2026-12-31 19:14 UTC] SpaceXSI launches Grok 5 beta: Elon Musk claims AI model beats Claude Opus 5.6 in Tesla and SpaceX engineering tests — Mint on MSN — https://www.msn.com/en-in/news/other/spacexsi-launches-grok-5-beta-elon-musk-claims-ai-model-beats-claude-opus-56-in-tesla-and-spacex-engineering-tests/ar-AA2kHHNL · GEO/AEO
 - [2026-12-31 19:11 UTC] Mistral 5 Flash Runs on 128GB Ryzen AI Mini PC at 5.82 Tokens per Second Using SSD Streaming — Windows Forum — (Google News link; search the headline)
-- [2026-12-31 18:50 UTC] Claude iOS app purchases failed for two hours on Dec. 31, Anthropic says — MLQ.ai — (Google News link; search the headline)
-- [2026-12-31 18:36 UTC] Google unveils Gemini Titanium, says testers found over 100 zero-days in 48 hours — Digg — (Google News link; search the headline)
-- [2026-12-31 18:00 UTC] DeepSeek trains AI model using Huawei, Nvidia chips — New Age BD — (Google News link; search the headline) · GEO/AEO
+- [2026-12-31 18:00 UTC] DeepSeek trains AI model using Huawei, Nvidia chips — New Age BD — (Google News link; search the headline) · GEO/AEO · +1 other hits
 - [2026-12-31 16:04 UTC] Grok 5 Training Started December 12, Musk Confirms on New Year's Eve — basenor — https://www.basenor.com/blogs/news/grok-5-training-started-december-12-musk-confirms-on-new-years-eve
 - [2026-12-31 15:14 UTC] Cybersecurity Stocks Rally as Google and Anthropic Face AI Hacking Threats — Yahoo Finance — (Google News link; search the headline)
 - [2026-12-31 14:57 UTC] Grok 5 hits 60 on AA Intelligence Index, behind OpenAI, Anthropic — aiweekly — https://aiweekly.co/alerts/grok-5-hits-60-on-aa-intelligence-index-behind-openai-anthropic · GEO/AEO
@@ -82,10 +82,9 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-31 14:00 UTC] OpenAI hints at a breakthrough, plus a new AI image model and robotics company — YouTube on MSN — https://www.msn.com/en-us/news/other/openai-hints-at-a-breakthrough-plus-a-new-ai-image-model-and-robotics-company/vi-AA2kHXYk
 - [2026-12-31 13:48 UTC] Gemini 4 Carbon drives a Tesla to the finish line, GPT-6 Astra does not — Pasquale Pillitteri — (Google News link; search the headline)
 - [2026-12-31 13:32 UTC] What Is Grok AI? Free Tier, Grok 4.7 and Prices (2026) — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-31 13:13 UTC] Musk says Grok 5 maxed out Starship test-failure evaluations — Crypto Briefing — https://cryptobriefing.com/musk-grok-5-maxed-starship-evaluations/
+- [2026-12-31 13:11 UTC] Moonshot AI Price Today | MOONSHOT Live Price, Chart & Market Cap — OKX — (Google News link; search the headline) · +1 other hits
 - [2026-12-31 13:04 UTC] Anthropic Claude Sent Chat Titles to Sift: Enterprise Code Audit — Howl.Link — (Google News link; search the headline)
 - [2026-12-31 12:04 UTC] Anthropic Class Action Lawsuit Over Hidden Claude Desktop Device Check — ClashReport — (Google News link; search the headline)
-- [2026-12-31 11:57 UTC] River AI says four people built a 2.66 trillion parameter model for $7.5M — Startup Fortune — https://startupfortune.com/river-ai-says-four-people-built-a-266-trillion-parameter-model-for-75m/
 - [2026-12-31 11:49 UTC] Xing4.1-Flash vs Kimi K3.2 Flash: 44 vs 33, Open vs Closed — OrcaRouter — (Google News link; search the headline)
 - [2026-12-31 11:44 UTC] Xing4.1-Flash vs DeepSeek V4.1 Flash: The 1017 Problem — OrcaRouter — (Google News link; search the headline)
 - [2026-12-31 11:02 UTC] Alibaba releases Qwen-Audio-4, three voice AI models for live talk, ASR and TTS — Pasquale Pillitteri — (Google News link; search the headline) · GEO/AEO
@@ -93,18 +92,18 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-31 09:59 UTC] RoboColiseum II Featured in OpenAI's Robotics Evaluation of GPT-Ada — PR Newswire — https://www.prnewswire.com/news-releases/robocoliseum-ii-featured-in-openais-robotics-evaluation-of-gpt-ada-302976429.html
 - [2026-12-31 09:52 UTC] DeepSeek trains frontier AI model on mixed Huawei–Nvidia hardware, bridging a two-decade software divide — Daily Observer — https://www.observerbd.com/news/617524 · GEO/AEO · +1 other hits
 - [2026-12-31 09:33 UTC] OpenAI's Jony Ive Donut, Apple Smart Glasses Target 2027 — AI Weekly — (Google News link; search the headline)
+- [2026-12-31 08:40 UTC] The Price of Keeping a Picture Intact With Qwen — yespress.io — (Google News link; search the headline)
 - [2026-12-31 08:32 UTC] Alibaba Qwen Releases Qwen-Audio-4 Live, ASR and TTS Voice Models — MarkTechPost — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-31 06:28 UTC] Protoface Engineers Achieve the Cheapest DeepSeek V4.1 Flash API Through Inference Optimization — The Columbus Dispatch — https://www.tennessean.com/press-release/story/277149/protoface-engineers-achieve-the-cheapest-deepseek-v4-1-flash-api-through-inference-optimization/ · (already listed on an earlier day) · +1 other hits
-- [2026-12-31 05:08 UTC] Not Even Google is Safe from Cyberattacks: Hackers Steal Code Linked to Two Gemini AI Models — Convergence Now — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2026-12-31 04:13 UTC] Muse Spark Open vs DeepSeek V4.1 Pro: Real Models Only — OrcaRouter — (Google News link; search the headline)
+- [2026-12-31 03:37 UTC] Hackers break into Google Gemini’s AI testing environment: Here’s what they stole — The Indian Express — (Google News link; search the headline)
 - [2026-12-31 03:32 UTC] Alibaba's new AI model can edit images 500 times — NewsBytes — https://www.newsbytesapp.com/news/science/alibaba-launches-ai-model-that-can-edit-images-500-times/story · (already listed on an earlier day) · GEO/AEO
 - [2026-12-31 02:57 UTC] Google’s Gemini Breach Exposes the Battle for AI Secrets — varindia — (Google News link; search the headline) · (already listed on an earlier day)
-- [2026-12-31 02:02 UTC] Gemini Live may soon tap through Android apps for you - GSMArena.com news — GSMArena.com — (Google News link; search the headline) · (already listed on an earlier day)
 - [2026-12-30 22:25 UTC] Pentagon says China's military sought DeepSeek and Alibaba AI models — MLQ.ai — (Google News link; search the headline) · GEO/AEO
 - [2026-12-30 21:01 UTC] AI Labs Now Decide What Their Customers Are Allowed To Build — Forbes — https://www.forbes.com/sites/janakirammsv/2026/12/31/ai-labs-now-decide-what-their-customers-are-allowed-to-build/ · GEO/AEO
 - [2026-12-30 16:00 UTC] xAI introduces new Grok 5 model for coding, engineering and knowledge work; Available in beta — The Tech Outlook — https://www.thetechoutlook.com/new-release/software-apps/xai-introduces-new-grok-5-model-for-coding-engineering-and-knowledge-work-available-in-beta/
-- [2026-12-30 11:54 UTC] Alibaba launches Qwen-Image-3.5 with support for 500 image edits, multilingual text generation — https://www.indiagazette.com/ — (Google News link; search the headline)
 - [2026-12-30 10:56 UTC] SpaceX reportedly used Anthropic's AI models to train Grok — Engadget on MSN — https://www.msn.com/en-us/news/other/spacex-reportedly-used-anthropics-ai-models-to-train-grok/ar-AA2kDEum · GEO/AEO
+- [2026-12-30 10:43 UTC] Alibaba Qwen Releases Qwen-Image-3.5 for 100+ Round Image Editing — MarkTechPost — (Google News link; search the headline)
 - [2026-12-30 10:08 UTC] Alphabet calls the Gemini code theft "material" but won't say whether model weights were stolen too — The Decoder — (Google News link; search the headline)
 - [2026-12-30 09:42 UTC] Google confirms attacker stole Gemini 4 Hydrogen and more — Notebookcheck — (Google News link; search the headline)
 - [2026-12-30 09:10 UTC] Alibaba says its new AI can edit an image 100 times without spoiling it — The Next Web — https://thenextweb.com/news/alibaba-qwen-image-ai-editing-model
@@ -117,15 +116,13 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-31 01:04 UTC] 5 Ways AI Changed What B2B Companies Get Paid For — PYMNTS.com — https://www.pymnts.com/news/b2b-payments/2026/5-ways-ai-changed-what-b2b-companies-get-paid-for/
 - [2026-12-31 00:53 UTC] AI Coding Agents: How They Might Transform Software Development — Analytics Insight — https://www.analyticsinsight.net/artificial-intelligence/ai-coding-agents-how-they-might-transform-software-development
 
-### Sites with no usable feed (via Google News site: search) (8)
+### Sites with no usable feed (via Google News site: search) (6)
 - [2027-01-01 04:48 UTC] Which companies IPO before 2028? — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2027-01-01 01:04 UTC] Perplexity AI — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2027-01-01 00:27 UTC] Pedevco Q3 Loss Widens, Revenue Rises — Perplexity — (Google News link; search the headline) · GEO/AEO
+- [2026-12-31 15:55 UTC] SES AI Corporation Stock Price: Quote, Forecast, Splits & News (SES) — Perplexity — (Google News link; search the headline) · GEO/AEO
 - [2026-12-31 15:14 UTC] CompanyCam — Perplexity — (Google News link; search the headline) · GEO/AEO
-- [2026-12-31 05:19 UTC] - Perplexity — Perplexity — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO · +1 other hits
-- [2026-12-31 02:19 UTC] - Search Engine Land — Search Engine Land — (Google News link; search the headline) · (already listed on an earlier day) · +1 other hits
 - [2026-12-31 01:22 UTC] People — AI at Meta — (Google News link; search the headline)
-- [2026-12-30 08:00 UTC] 3rd largest company end of 2027? — Perplexity — (Google News link; search the headline) · GEO/AEO
 
 ## Other items from source feeds
 
@@ -150,7 +147,9 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-31 19:35 UTC] The US gets a warrant to acquire up to 10% of ASI, which won an $875M FAA contract in June to build AI air traffic tools and was valued at $3B in September (Andrew Tangel/Wall Street Journal) — Techmeme — https://www.techmeme.com/261231/p17#a261231p17
 - [date unknown] Read post : Introducing Grok 5 — xAI News — https://x.ai/news/grok-5
 
-### SEO / search press (76)
+### SEO / search press (78)
+- [2027-01-01 07:50 UTC] Amazon won't count a display ad on its store until half is on screen — PPC Land — https://ppc.land/amazon-wont-count-a-display-ad-on-its-store-until-half-is-on-screen/
+- [2027-01-01 07:45 UTC] Teachers' data left in eight hours. i-Scream Media acted nine months later — PPC Land — https://ppc.land/teachers-data-left-in-eight-hours-i-scream-media-acted-nine-months-later/
 - [2027-01-01 07:37 UTC] Game: Nobody notices the automation until a number goes missing — PPC Land — https://ppc.land/game-nobody-notices-the-automation-until-a-number-goes-missing/
 - [2027-01-01 07:32 UTC] Amazon sets campaign health at 98% of budget spent, and keeps the gauge — PPC Land — https://ppc.land/amazon-sets-campaign-health-at-98-of-budget-spent-and-keeps-the-gauge/
 - [2026-12-31 19:02 UTC] Google New Year's Day 2027 Doodle — Search Engine Roundtable — https://www.seroundtable.com/new-years-day-2027-google-logo-42881.html

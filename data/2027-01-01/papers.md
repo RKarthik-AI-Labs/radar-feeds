@@ -1,7 +1,7 @@
 # Paper candidates — 2027-01-01 (IST)
 
-Generated 2027-01-01 07:43 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 26 new topic matches · 14 other new cs.IR · 99 seen in earlier runs.
+Generated 2027-01-01 08:28 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 26 new topic matches · 14 other new cs.IR · 97 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (26), highest score first
@@ -272,7 +272,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - EasyMem: Making Long-Term Conversational Memory Easier for Smaller Language Models — https://arxiv.org/abs/2612.50633
 - Private Vector Search for Cloud-Native Databases — https://arxiv.org/abs/2612.50804
 
-## Already listed on an earlier day, still inside the look-back window (99)
+## Already listed on an earlier day, still inside the look-back window (97)
 - Don't Summarize, Tether: Breaking Epistemic Decoupling in Long-Horizon Search Agent — https://arxiv.org/abs/2612.44278 (score 18)
 - Context-Slot Priors in AI Source Selection for AEO and GEO: Controlled Measurements on One Model — https://arxiv.org/abs/2612.45621 (score 18)
 - The Company You Keep: Modeling Product Context for Search Advertising Image Generation — https://arxiv.org/abs/2612.44931 (score 15)
