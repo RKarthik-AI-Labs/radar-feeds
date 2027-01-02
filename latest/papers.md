@@ -1,7 +1,7 @@
 # Paper candidates — 2027-01-02 (IST)
 
-Generated 2027-01-02 07:15 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 1 new topic matches · 0 other new cs.IR · 124 seen in earlier runs.
+Generated 2027-01-02 07:47 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 1 new topic matches · 0 other new cs.IR · 123 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
 ## New papers matching your topics (1), highest score first
@@ -17,7 +17,7 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 
 ## Other new cs.IR papers, title only (0)
 
-## Already listed on an earlier day, still inside the look-back window (124)
+## Already listed on an earlier day, still inside the look-back window (123)
 - Context-Slot Priors in AI Source Selection for AEO and GEO: Controlled Measurements on One Model — https://arxiv.org/abs/2612.45621 (score 18)
 - From Brand Preference to Position Bias: How Marketing Claims Reshape LLM Product Recommendations — https://arxiv.org/abs/2612.49494 (score 16)
 - The Company You Keep: Modeling Product Context for Search Advertising Image Generation — https://arxiv.org/abs/2612.44931 (score 15)
@@ -42,7 +42,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Red-Teaming Reasoning Monitors by Compressing Hidden Scratchpads — https://arxiv.org/abs/2612.47859 (score 9)
 - FrontierScholar: Mapping Scientific Progress to Navigate Research Frontiers — https://arxiv.org/abs/2612.48820 (score 9)
 - RegBench: Source-Grounded Benchmarks for Regulatory Cross-Reference Reasoning — https://arxiv.org/abs/2612.49873 (score 9)
-- 'Deshi Ad Studio': A Participatory AI Tool for Culturally Grounded Advertisement Making — https://arxiv.org/abs/2612.44419 (score 8)
 - Language as an Attack Surface: Defending Multilingual RAG Against Language-Allocation Poisoning — https://arxiv.org/abs/2612.44789 (score 8)
 - Preference elicitation without a fixed method: inferring a multi-criteria method and its parameters with a prior-data fitted network — https://arxiv.org/abs/2612.45468 (score 8)
 - Deleted Rare Successes: Importance-Ratio Masking and Knowledge Collapse in Agentic RL — https://arxiv.org/abs/2612.45716 (score 8)

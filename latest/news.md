@@ -1,6 +1,6 @@
 # News candidates — 2027-01-02 (IST)
 
-Generated 2027-01-02 07:15 UTC. Showing 204 items first seen in the last 18 h or published in the last 30 h; 96 older items from the 3-day window are only in news.json.
+Generated 2027-01-02 07:47 UTC. Showing 205 items first seen in the last 18 h or published in the last 30 h; 96 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -23,7 +23,8 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2027-01-01 19:31 UTC] User-agent string — PPC Land — https://ppc.land/user-agent-string/ · Crawl
 - [2027-01-01 04:30 UTC] 2026 Year in Review, Reconsidered: Reach and Reader Behavior vs. Bots, AI Crawlers, and Attacks — igor´sLAB — (Google News link; search the headline) · (already listed on an earlier day) · Crawl
 
-### Ads (22)
+### Ads (24)
+- [2027-01-02 07:39 UTC] Running ChatGPT Ads? Your Click Price Limit Ends This Month — Agency Reporter — (Google News link; search the headline) · Ads
 - [2027-01-02 05:27 UTC] Transparency and Consent Framework — PPC Land — https://ppc.land/transparency-and-consent-framework/ · Ads
 - [2027-01-02 05:19 UTC] Campaign recall — PPC Land — https://ppc.land/campaign-recall/ · Ads
 - [2027-01-02 05:14 UTC] Out-of-home — PPC Land — https://ppc.land/out-of-home/ · Ads
@@ -40,6 +41,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2027-01-01 19:29 UTC] Category exclusivity — PPC Land — https://ppc.land/category-exclusivity/ · Ads
 - [2027-01-01 19:13 UTC] National CineMedia — PPC Land — https://ppc.land/national-cinemedia/ · Ads
 - [2027-01-01 19:12 UTC] Ad utilization — PPC Land — https://ppc.land/ad-utilization/ · Ads
+- [2027-01-01 19:11 UTC] ChatGPT Ads Reached 6,000 Brands and Still Struggle to Convert. The AI Marketing Skills 2027 Teams Need — AICERTs — (Google News link; search the headline) · (already listed on an earlier day) · Ads, Brand/product recommendation
 - [2027-01-01 19:09 UTC] Media value — PPC Land — https://ppc.land/media-value/ · Brand/product recommendation, Ads
 - [2027-01-01 19:04 UTC] Tentpole — PPC Land — https://ppc.land/tentpole/ · Brand/product recommendation, Ads
 - [2027-01-01 19:04 UTC] Social casino games — PPC Land — https://ppc.land/social-casino-games/ · Ads
@@ -72,23 +74,22 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2027-01-01 21:40 UTC] Kimi K3.2 Flash vs DeepSeek V4.1 Flash: $1.20 vs $0.60 — shattered.io — (Google News link; search the headline) · +1 other hits
 - [2027-01-01 21:12 UTC] Xai (XAI) Falls 10.6% After Iran Strike Reports Hit Crypto — ainvest — https://www.ainvest.com/news/xai-xai-falls-10-point-6-percent-after-iran-strike-reports-hit-crypto-2701/
 - [2027-01-01 21:02 UTC] DeepSeek vs ChatGPT: 2027 Comparison & Verdict — Fello AI — (Google News link; search the headline)
-- [2027-01-01 20:48 UTC] Is DeepSeek Free? Why There Is No Paid Plan to Upgrade To — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
+- [2027-01-01 20:48 UTC] Is DeepSeek Free? Why There Is No Paid Plan in 2027 — Fello AI — (Google News link; search the headline)
 - [2027-01-01 20:32 UTC] Gemini 3.8 Flash: Benchmarks, Pricing and the Real Numbers — Fello AI — (Google News link; search the headline)
 - [2027-01-01 20:30 UTC] Claude Data Privacy Anthropic Admits Sift Error — App Developer Magazine — (Google News link; search the headline)
 - [2027-01-01 20:28 UTC] Claude 6 Release Date: When Will Claude Opus 6 and Fable 6 Come Out? — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2027-01-01 20:26 UTC] ChatGPT vs Claude vs Gemini on Mac: Best Desktop App? — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
-- [2027-01-01 19:53 UTC] Anthropic admits sharing Claude chat titles, other details with fraud vendor, apologizes — Interesting Engineering — https://interestingengineering.com/ai-robotics/anthropic-claude-chat-titles-location-data-sift · Brand/product recommendation
 - [2027-01-01 18:12 UTC] Claude can now save your passwords and sign in automatically. Be very careful about allowing that. — Mashable — (Google News link; search the headline) · (already listed on an earlier day)
 - [2027-01-01 16:31 UTC] Anthropic Shared Claude Chat Titles With Fraud Vendor for Over Two Years — Gadget Review — (Google News link; search the headline) · Brand/product recommendation
 - [2027-01-01 16:11 UTC] DeepSeek V4.1 Flash passed 17 more coding attempts with Pi checks — Kingy AI — https://kingy.ai/blog/deepseek-v4-1-flash-pi-modulator/ · +1 other hits
 - [2027-01-01 16:01 UTC] SpaceXSI launches Grok 5 in beta narrowing the gap with OpenAI and Anthropic — The Decoder — (Google News link; search the headline) · +2 other hits
 - [2027-01-01 16:00 UTC] Claude Titles Reached Sift Since 2024, 0 Full Chats — shattered.io — https://shattered.io/claude-chat-titles-sift-anthropic-since-2024-zero-full-chats-jan-2/ · Brand/product recommendation
+- [2027-01-01 16:00 UTC] Claude vs ChatGPT for Everyday Use: 4 Exits by Jan. 15 — shattered.io — https://shattered.io/claude-vs-chatgpt-everyday-use-four-chatgpt-exits-by-jan-15-jan-2/
 - [2027-01-01 16:00 UTC] Grok 5 Beta Launches With Low-Cost AI Strategy — India News Network — https://www.indianewsnetwork.com/en/grok-5-beta-launches-low-cost-ai-strategy-20270102
 - [2027-01-01 16:00 UTC] Taking on Chinese Open-Source Models! Ex-xAI Engineering Lead Strikes Out on His Own to Build River-1-Base, Rivaling DeepSeek — mashdigi — https://mashdigi.com/intl/en/river-1-base-ai-model-deepseek-rival/ · GEO/AEO
 - [2027-01-01 15:29 UTC] Elon Musk Unleashes Grok 5, His Most Powerful AI Yet, and It Undercuts Rivals on Cost — Latin Times — https://www.latintimes.com/grok-5-beta-ai-model-cost-performance-603819
-- [2027-01-01 14:36 UTC] Anthropic says some Claude user data was 'unintentionally' sent to a fraud detection vendor — Engadget — https://www.engadget.com/2361715/anthropic-claude-user-data-unintentionally-sent-to-a-fraud-detection-vendor/ · Brand/product recommendation
 - [2027-01-01 14:31 UTC] Moonshot launches Kimi Life Science plugin with 20 research skills and 10+ biomedical databases — OpenTools — (Google News link; search the headline)
-- [2027-01-01 14:03 UTC] Anthropic Launches Claude 3D Builds to Turn Text Prompts into 3D Printable Models — 3D Printing Industry — (Google News link; search the headline)
+- [2027-01-01 14:03 UTC] Anthropic Launches Claude 3D Builds to Turn Text Prompts into 3D Printable Models — 3D Printing Industry — https://3dprintingindustry.com/news/anthropic-launches-claude-3d-builds-to-turn-text-prompts-into-3d-printable-models-290761/ · +1 other hits
 - [2027-01-01 12:50 UTC] Grok 5 scores 60 in independent tests, fourth behind Anthropic and OpenAI — MLQ.ai — (Google News link; search the headline)
 - [2027-01-01 12:47 UTC] Anthropic launches privacy review after two data collection incidents — Israel National News — (Google News link; search the headline)
 - [2027-01-01 12:29 UTC] ICYMI: Alibaba launched Qwen-Image-3.5 image editing model — TestingCatalog AI News — https://www.testingcatalog.com/icymi-alibaba-launched-qwen-image-3-5-image-editing-model/ · +1 other hits
@@ -97,23 +98,24 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2027-01-01 10:46 UTC] SpaceX to Allow Grok Use for Competing AI Models, Still Prohibits Model Distillation — kucoin — https://www.kucoin.com/news/flash/spacex-to-allow-grok-use-for-competing-ai-models-still-prohibits-model-distillation · GEO/AEO
 - [2027-01-01 10:45 UTC] Gemini 3.8 Flash API prices double from January 1, 2027 — Pasquale Pillitteri — (Google News link; search the headline)
 - [2027-01-01 10:37 UTC] Grok 5 launches in beta, who can try it and what it costs — Pasquale Pillitteri — (Google News link; search the headline)
+- [2027-01-01 10:32 UTC] Anthropic accidentally shared Claude chat titles for over two years — Hacked.com — https://hacked.com/news/claude-chat-titles-sift-privacy/
+- [2027-01-01 10:22 UTC] What Is Muse Spark? Meta’s New AI Strategy — TechJuice — (Google News link; search the headline) · (already listed on an earlier day)
 - [2027-01-01 09:09 UTC] Weeks Ahead Of Expected Anthropic IPO, DeepSeek Launches Autonomous Coding Agent To Take On Claude Code — Stocktwits — (Google News link; search the headline) · (already listed on an earlier day) · +1 other hits
 - [2027-01-01 09:07 UTC] SK Hynix, Samsung Shares Dip In Korea After DeepSeek Debuts AI Tech That Uses Less Memory – Micron, SanDisk Hold Up — Stocktwits — (Google News link; search the headline)
-- [2027-01-01 08:56 UTC] Anthropic says it ‘unintentionally’ sent chat and location data to a third party — The Verge — https://www.theverge.com/ai-artificial-intelligence/1063985/anthropic-claude-chat-location-data-sift
 - [2027-01-01 07:49 UTC] Not Even Google is Safe from Cyberattacks: Hackers Steal Code Linked to Two Gemini AI Models — Convergence Now — (Google News link; search the headline) · (already listed on an earlier day) · GEO/AEO
 - [2027-01-01 07:25 UTC] Qwen-Image-3.5 Release Adds Long-Session Editing — remio — (Google News link; search the headline)
 - [2027-01-01 06:59 UTC] Meta Muse Charm Is $299, but OpenAI, Apple Lack Prices — shattered.io — https://shattered.io/meta-muse-charm-299-openai-ive-apple-glasses-no-prices-jan-1/
-- [2027-01-01 05:56 UTC] Kimi K3.2 Flash on Bedrock Expands Access — remio — (Google News link; search the headline)
 - [2027-01-01 05:31 UTC] OpenAI Banned PewDiePie. DeepSeek Helped Train His AI — ProPakistani — https://propakistani.pk/2027/01/01/openai-banned-pewdiepie-deepseek-helped-train-his-ai/ · GEO/AEO · +1 other hits
+- [2027-01-01 05:01 UTC] Mark Zuckerberg's AI chief Alexandr Wang called humans 'so stupid' at a private retreat, now he tells Meta employees: I don't believe that humans are... — The Times of India — https://timesofindia.indiatimes.com/technology/tech-news/mark-zuckerbergs-ai-chief-alexandr-wang-called-humans-so-stupid-at-a-private-retreat-now-he-tells-meta-employees-i-dont-believe-that-humans-are-/articleshow/137225277.cms
 - [2027-01-01 04:55 UTC] OpenAI Launches ChatGPT For Financial Services In Partnership With Top Brokerages, Research Firms Including Morgan Stanley, S&P — Stocktwits — (Google News link; search the headline) · (already listed on an earlier day)
 - [2027-01-01 04:04 UTC] SpaceXSI launches Grok 5 in beta, says it beats rival models on SpaceX and Tesla engineering tests — The Economic Times — (Google News link; search the headline) · (already listed on an earlier day)
 - [2027-01-01 03:39 UTC] Anthropic CTO Apologizes for Claude Privacy Lapses and Launches Audits — Unite.AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2027-01-01 03:31 UTC] Can you buy xAI stock? Not separately: Grok's maker is part of SpaceX, which trades as SPCX — Nacionale — (Google News link; search the headline)
 - [2027-01-01 03:12 UTC] What is Ajax? PewDiePie unveils his own local AI model and claims OpenAI banned him twice during its development — PRIMETIMER — https://www.primetimer.com/news/what-is-ajax-pewdiepie-unveils-his-own-local-ai-model-and-claims-openai-banned-him-twice-during-its-development · GEO/AEO
-- [2027-01-01 03:07 UTC] Alibaba Group Holding Limited | 9988.HK Stock Price & Real-time Quotes — BigGo Finance — (Google News link; search the headline)
 - [2027-01-01 02:30 UTC] Who makes Grok 5? SpaceX's AI arm, once xAI and now called SpaceX Super Intelligence — Nacionale — (Google News link; search the headline) · (already listed on an earlier day)
 - [2027-01-01 00:00 UTC] Kimi K2.5 Fake Chart Data: 28 to 81 Points (2027) — explainx.ai — (Google News link; search the headline)
-- [2026-12-31 10:03 UTC] Qwen-Image-3.5 elbows into a tie for third in Arena’s Image Edit rankings — Digg — (Google News link; search the headline)
+- [2026-12-31 12:10 UTC] Agnes 3.1 Pro launches with open weights, a Qwen base and 345 GB of GPU memory — Pasquale Pillitteri — (Google News link; search the headline)
+- [2026-12-31 11:40 UTC] Qwen-Audio-4-Live: #1 on τ-Voice 2.0, #5 on Speech-to-Speech — OrcaRouter — (Google News link; search the headline)
 - [2026-12-31 08:54 UTC] Alibaba’s Qwen Audio 4 Live alpha ranks fifth on Artificial Analysis speech-to-speech index — Crypto Briefing — (Google News link; search the headline)
 - [2026-12-31 08:00 UTC] Kimi K3.2 Flash undercuts Gemini Helium, but its default setting can rack up tokens — Buttondown — (Google News link; search the headline)
 - [2026-12-30 09:27 UTC] Musk’s Grok won a $200 million Pentagon deal days after its Hitler praise scandal — Idaho Learning News on MSN — https://www.msn.com/en-us/news/other/musk-s-grok-won-a-200-million-pentagon-deal-days-after-its-hitler-praise-scandal/ar-AA2kDqO1
@@ -139,7 +141,8 @@ Each item appears once, in the first section it matches. Dates are as reported b
 
 ## Other items from source feeds
 
-### Labs (official feeds + trackers) (17)
+### Labs (official feeds + trackers) (16)
+- [2027-01-02 07:31 UTC] Surveys, recruiters, and security execs say pay for top CISOs has risen up to 50% over the past three years as firms seek help fighting AI-related cyber threats (Joshua Franklin/Financial Times) — Techmeme — https://www.techmeme.com/270102/p4#a270102p4
 - [2027-01-02 06:35 UTC] A look at RedNote's quiet AI push, as the Chinese lifestyle app maker consolidates its internal AI teams, releases open-weight models like dots3-note, and more (South China Morning Post) — Techmeme — https://www.techmeme.com/270102/p3#a270102p3 · Brand/product recommendation
 - [2027-01-02 06:01 UTC] EU officials say they are seeking ways to adapt copyright laws to strengthen rights holders' bargaining power in negotiations with AI labs over training data (Barbara Moens/Financial Times) — Techmeme — https://www.techmeme.com/270102/p2#a270102p2
 - [2027-01-02 05:46 UTC] The Indian government grants satellite communication licenses to SpaceX Starlink, Reliance Jio, and Eutelsat OneWeb, which are now awaiting spectrum allocation (Pragya Singha Roy/Livemint) — Techmeme — https://www.techmeme.com/270102/p1#a270102p1
@@ -155,8 +158,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2027-01-01 17:35 UTC] Anthropic says it mistakenly shared Claude chat, project, and artifact titles with Sift from June 2024 to December 2026, plus mobile location data in some cases (Claude Support) — Techmeme — https://www.techmeme.com/270101/p10#a270101p10 · Brand/product recommendation
 - [2027-01-01 16:45 UTC] Incoming House Speaker Hakeem Jeffries calls for a pause on advanced AI model development "until we can center the safety of the American people and humanity" (Financial Times) — Techmeme — https://www.techmeme.com/270101/p9#a270101p9 · GEO/AEO
 - [2027-01-01 16:15 UTC] Virginia declares an emergency over "escalating cyber threats", the fifth state in Dec. to do so over cyberattacks or AI threats, and activates National Guard (Daniel Arkin/NBC News) — Techmeme — https://www.techmeme.com/270101/p8#a270101p8
-- [2027-01-01 14:01 UTC] Some US data center developers are offering cash payments and "rebates" to residents to back their projects, as well as hiring "local liaisons" to persuade them (Zehra Munir/Financial Times) — Techmeme — https://www.techmeme.com/270101/p7#a270101p7
-- [2027-01-01 01:39 UTC] Quoting Ben Collins — Simon Willison — https://simonwillison.net/2027/Jan/1/ben-collins/ · (already listed on an earlier day)
 
 ### SEO / search press (75)
 - [2027-01-02 05:29 UTC] CinemaScore — PPC Land — https://ppc.land/cinemascore/
