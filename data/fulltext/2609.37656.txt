@@ -1,0 +1,6546 @@
+Tracing the Evidence: Faithful Token Attribution Through Vision-Language Reasoning
+https://arxiv.org/abs/2609.37656
+License: CC by (redistribution permitted)
+(source: arXiv html)
+
+
+
+Tracing the Evidence: Faithful Token Attribution Through Vision-Language Reasoning
+
+Bowen Yuan
+*
+
+  
+
+Danny Wang
+*
+
+  
+
+Ruihong Qiu
+
+  
+
+Zijian Wang
+
+  
+
+Zi Huang
+
+Affiliation: 
+The University of Queensland
+
+Email: 
+{bowen.yuan,danny.wang,r.qiu,zijian.wang,helen.huang}@uq.edu.au
+
+Abstract
+
+Large vision-language models (LVLMs) exhibit strong reasoning capabilities, yet the visual and textual evidence supporting the generated responses remains difficult to identify.
+Faithful token attribution explains an LVLM’s response by assigning scores that rank image and prompt tokens by how much the model relies on them, such that removing higher-ranked tokens causes the likelihood of the generated response to drop more rapidly.
+However, existing token-attribution methods have been developed mainly for text-based language models, and our empirical study reveals two challenges when complex multimodal sources are involved.
+First, the joint image-text attribution can underrepresent visual evidence relative to text, obscuring the image regions supporting the response.
+Second, visual evidence may influence the generated response through multiple intermediate reasoning paths, while existing methods trace only a limited subset of these paths, causing important visual contributions to be underestimated.
+Motivated by these insights, we introduce 
+VTrace
+, a multimodal token-attribution framework that traces input contributions through intermediate reasoning and calibrates attribution scores across modalities.
+
+VTrace
+ constructs pairwise attributions that highlight token-specific contributions and aggregates all forward attribution paths in closed form to account for both direct and indirect contributions.
+Cross-modal calibration then rescales image and text attribution scores using modality contributions estimated from response-likelihood changes, enabling a unified ranking of input tokens.
+Evaluations against seven baselines across six visual reasoning benchmarks demonstrate the superior attribution faithfulness.
+Project page: 
+https://vtrace-attribution.github.io/
+.
+
+*
+*
+footnotetext: 
+Equal contribution.
+
+Figure 1: 
+
+Relevant visual evidence can be under-ranked in multimodal attribution.
+
+Left:
+ Top-20% attributed tokens in two examples, with color intensity indicating attribution strength. Black boxes mark the question-relevant region, enlarged below.
+
+Right:
+ (a) percentage of attributed image tokens and (b) normalized answer probability recovery across different selected token budgets.
+
+1 
+Introduction
+
+Large vision-language models (LVLMs) are increasingly capable of solving complex visual reasoning tasks by generating intermediate reasoning before arriving at a final answer 
+(
+Xu et al., 2025
+; 
+Chen et al., 2024b
+; 
+Zhang et al., 2024b
+)
+.
+However, observing the answer alone does not reveal which visual and textual evidence contributes to the answer, or how such evidence is used throughout the reasoning process 
+(
+Stan et al., 2024
+; 
+Shen, 2025
+)
+.
+Explaining these predictions requires identifying how input evidence contributes to predictions throughout the reasoning 
+(
+Pan et al., 2026
+; 
+Uppaal et al., 2026
+; 
+Deng et al., 2025
+)
+.
+Token attribution provides a way to estimate these contributions: for a generated token or a target span, token attribution assigns preceding tokens an 
+attribution score
+ reflecting the contribution to that output 
+(
+Abnar and Zuidema, 2020
+; 
+Ferrando et al., 2022b
+; 
+Achtibat et al., 2024
+)
+.
+A faithful attribution should accurately reflect how input evidence contributes to the selected tokens.
+
+Existing attribution methods typically quantify token contributions using either model-internal signals or behavioral changes under intervention.
+Internal-signal-based methods trace information propagation through transformer attention or token interactions to attribute predictions to preceding tokens 
+(
+Abnar and Zuidema, 2020
+; 
+Ferrando et al., 2022b
+; 
+Achtibat et al., 2024
+)
+, whereas perturbation-based methods measure how modifying input tokens changes the model’s output distribution 
+(
+Zhao and Shan, 2024
+)
+.
+More recent methods extend attribution to the reasoning process, with FlashTrace 
+(
+Pan et al., 2026
+)
+ tracing influence through reasoning tokens and FlowTracer 
+(
+Dong et al., 2026
+)
+ modeling answer-directed information flow across the reasoning trace.
+
+Figure 2: 
+Tracing only highly-attributed paths misses evidence that many weaker paths carry.
+
+Despite the advances, attribution in LVLM reasoning presents two challenges.
+
+1) Visual evidence generally receives lower attribution scores when image and text tokens are scored together.
+
+Our empirical analysis reveals an imbalance in joint image-text attribution, where visual evidence are underrepresented relative to text.
+Illustrated in 
+Figure
+ 
+1
+, textual tokens such as answer options often receive higher attribution scores than image patches with question-relevant visual cues.
+Consequently, relevant image patches can be ranked below less relevant text tokens, obscuring critical visual evidence that supports the model’s reasoning.
+
+2) Visual evidence can be underestimated when only some of the reasoning paths to the target are traced.
+
+Relevant visual evidence may support the target through multiple intermediate reasoning tokens.
+Shown in 
+Figure
+ 
+2
+, critical visual evidence from the officer’s cap propagates through tokens such as 
+wearing
+ and 
+badge
+. Direct attribution (a) ranks the cap only 164th among 176 image patches, while tracing the highest-attribution path (b) improves it to 51st. Aggregating all reasoning paths (c), however, raises it to 2nd, showing that limited path tracing substantially under-ranks evidence by capturing only part of its propagated contribution.
+
+To address these challenges, we introduce 
+VTrace
+, a multimodal token-attribution framework that traces visual and textual contributions through intermediate reasoning and calibrates attribution scores across modalities. To reduce the underrepresentation of visual evidence in joint image-text ranking, 
+VTrace
+ isolates token-specific contributions by removing shared components within each modality, and calibrates aggregated image and text attributions according to each modality’s effect on response likelihood. To recover visual contributions distributed across intermediate reasoning, 
+VTrace
+ constructs pairwise token attributions over the full sequence and aggregates all direct and indirect reasoning paths in closed form, tracing the accumulated contributions back to the input tokens.
+Together, our contributions are threefold:
+
+•
+
+We empirically characterize two critical limitations when extending token attribution to LVLMs: incomplete recovery of visual contributions through intermediate reasoning and underrepresentation of visual evidence in joint image-text rankings.
+
+•
+
+We propose 
+VTrace
+, which combines modality-aware pairwise attribution, closed-form path aggregation, and cross-modal calibration to trace source evidence through reasoning while making image and text attribution scores comparable.
+
+•
+
+We evaluate against seven baselines across six visual reasoning benchmarks. In joint image-text evaluation, 
+VTrace
+ improves mean RISE insertion AUC by 7.1% and reduces deletion AUC by 18.0%, demonstrating more faithful attribution with competitive computational efficiency.
+A preliminary attribution-guided post-training experiment improves the average visual reasoning performance, which suggests the potential of 
+VTrace
+ as a learning signal for LVLM reasoning.
+
+2 
+Related Work
+
+Our work builds on three lines of research.
+
+1) Token attribution:
+ Existing methods estimate which source tokens influence a target token or output span using attention aggregation (Attention Rollout, ALTI) 
+(
+Abnar and Zuidema, 2020
+; 
+Ferrando et al., 2022b
+)
+, relevance propagation (AttnLRP) 
+(
+Achtibat et al., 2024
+)
+, Hessian-based sensitivity (HETA) 
+(
+Pramanik et al., 2026
+)
+, or perturbation-based attribution (ReAGent) 
+(
+Zhao and Shan, 2024
+)
+. Graph-based approaches instead trace contribution paths, where IFR builds a graph over token states and components 
+(
+Ferrando and Voita, 2024
+)
+, FlashTrace recursively tracks attribution through generated tokens 
+(
+Pan et al., 2026
+)
+, and FlowTracer models conserved flow over an attention graph 
+(
+Dong et al., 2026
+)
+.
+
+2) Multimodal attribution:
+ Chefer et al. 
+(
+Chefer et al., 2021
+)
+ propagate relevance through self- and cross-attention to attribute multimodal predictions to their inputs. LVLM-Interpret 
+(
+Stan et al., 2024
+)
+ extends attention- and relevance-based analysis to autoregressive LVLMs, while GLIMPSE 
+(
+Shen, 2025
+)
+ aggregates gradient-weighted attention across layers and generated tokens for response-level attribution. 
+3) Attribution through LVLM reasoning:
+ Multimodal-CoT and LLaVA-CoT generate intermediate reasoning from image and text before answering 
+(
+Zhang et al., 2024b
+; 
+Xu et al., 2025
+)
+, motivating studies of whether such reasoning faithfully reflects the evidence used by the model 
+(
+Chen et al., 2024b
+; 
+Balasubramanian et al., 2025
+)
+. Existing attribution methods, however, only partially capture how multimodal evidence propagates through intermediate reasoning and do not address attribution-scale differences between image and text tokens. 
+VTrace
+ addresses both by aggregating direct and indirect influence across the reasoning trace and calibrating cross-modal attribution scores. Detailed review is in Appendix 
+B
+.
+
+3 
+Critical Challenges in Multimodal Attribution
+
+3.1 
+Preliminaries
+
+Autoregressive LVLM Generation.
+ Given an image 
+ and a text prompt 
+, an LVLM with parameters 
+ generates a response 
+ containing intermediate reasoning and a final answer:
+
+(1)
+
+Under this autoregressive process, input evidence can contribute to later predictions both directly and through intermediate reasoning tokens.
+Our goal is to attribute a selected output token or span, ranging from an individual answer token to the complete response, to its supporting input evidence by accounting for these direct and indirect contributions.
+
+Figure 3: 
+Existing methods overlook visual cues.
+
+Pairwise Token Attribution.
+
+Let 
+ denote the complete sequence of input and generated tokens, with 
+ and 
+ indexing image and prompt-text tokens, respectively.
+We estimate direct token-to-token contributions using a pairwise attribution matrix 
+, where 
+ scores the contribution from an earlier source token 
+ to a later receiver token 
+.
+To trace contributions forward through the sequence, we retain only entries with 
+ and set 
+ otherwise.
+Thus, 
+ is strictly upper triangular.
+A generated token can receive contributions from earlier tokens
+and subsequently contribute to later tokens, allowing input evidence to propagate through intermediate reasoning.
+
+Section
+ 
+4.1
+ defines how the entries of 
+ are computed.
+
+3.2 
+Visual Evidence Is Obscured by Textual Attribution
+
+In multimodal attribution, image and text tokens are jointly ranked according to their contributions, yet existing methods exhibit a strong attribution imbalanced toward text tokens. As shown in 
+Figure
+ 
+1
+ Right, existing methods select only a small fraction of image tokens among their highest-ranked tokens. This imbalance is also evident in 
+Figure
+ 
+3
+: when the model correctly counts two dogs, neither IFR nor FlashTrace includes an image patch in its top-10 tokens, while option letters, punctuation, and question tokens occupy much of the ranking.
+These observations reveal attribution imbalance that pushes important visual evidence below textual tokens in attribution, causing the resulting attribution to underrepresent the visual information in multimodal reasoning.
+In contrast, 
+VTrace
+ aligns image and text scores by their effect on response likelihood, bringing seven image patches into the top 10, producing a ranking that better reflects the visual evidence required for the answer (
+Section
+ 
+4.3
+).
+
+3.3 
+Limited Reasoning-Path Tracing Marginalizes Visual Evidence
+
+Existing attribution methods trace only direct or limited-hop contributions, making it difficult to trace distributed evidence back to its original sources.
+For instance, IFR measures direct input to answer contributions 
+(
+Ferrando and Voita, 2024
+)
+, while FlashTrace recursively propagates attribution through a limited number of reweighted reasoning steps 
+(
+Pan et al., 2026
+)
+.
+However, evidence from input tokens can be progressively integrated into subsequent generated tokens during reasoning, which in turn contribute to later predictions.
+As a result, the final prediction receives strong attribution from intermediate reasoning tokens while assigning weak attribution to the upstream visual evidence from which they originated. This is depicted in the aforementioned 
+Figure
+ 
+2
+.
+
+VTrace
+ instead aggregates evidence over all direct and indirect paths (
+Section
+ 
+4.2
+), allowing information propagated through the reasoning trace to be traced back to the crucial image and text tokens.
+
+4 
+Methodology
+
+To address these issues, 
+VTrace
+ proceeds in three stages.
+It first constructs a modality-aware pairwise attribution matrix, then aggregates direct and indirect contributions through intermediate reasoning, and finally calibrates image and text attribution scores for joint ranking.
+Figure 
+4
+ presents the framework, and Algorithm is in Appendix Algorithm 
+1
+.
+
+4.1 
+Modality-Aware Pairwise Token Attribution
+
+Tracing token-specific information.
+
+Consider layer 
+ of an LVLM with 
+ attention heads and hidden dimension 
+.
+For a receiver token 
+, the attention block produces the update 
+:
+
+(2)
+
+where 
+ is the attention weight assigned by receiver token 
+ to source token 
+, and 
+ is the output-projected value vector of 
+ at head 
+.
+
+As shown in 
+Section
+ 
+3.2
+, directly transferring token-attribution signals across modalities leads to biased multimodal attribution.
+We instead characterize a source by the information it contributes over the common component of its own modality.
+For a source 
+ in either modality, we define the modality-aware write 
+ 
+1
+1
+
+1
+
+              
+              
+              
+              
+              
+              
+              
+            We use 
+write
+ in the residual-stream sense: a component
+reads from the residual stream and contributes an update back to it 
+(
+Elhage et al., 2021
+)
+.
+ by subtracting its modality’s mean output-projected value:
+
+(3)
+
+where 
+ for 
+ and 
+ for 
+, denoting the set of input tokens belonging to the same modality as token 
+.
+This removes the modality-wise mean component from each source write, emphasizing the component that distinguishes 
+ from other tokens within the same modality.
+
+To quantify the attribution from source 
+ to receiver 
+, we measure how strongly the source-specific write aligns with the update at 
+.
+For 
+, the corresponding entry of 
+ is:
+
+(4)
+
+and 
+ otherwise. The inner product 
+ measures alignment between the source vector and the receiver-token update, while 
+ retains positive contributions. Thus, 
+ is a strictly upper-triangular matrix containing the direct pairwise token attribution weights.
+
+Figure 4: 
+
+Overview of 
+VTrace
+. 
+VTrace
+ (1) measures each pair of tokens against the average contribution of its own modality and (2) aggregates all direct and indirect paths in closed form, (3) enabling image patches and words to be faithfully ranked together.
+
+4.2 
+Compositional Multi-Hop Attribution: Direct and Indirect Contributions
+
+The pairwise attribution matrix 
+ quantifies direct contributions between source and receiver tokens. A source token 
+, however, can contribute to a later target 
+ either directly or through intermediate tokens, including generated reasoning tokens. We refer to aggregating all such direct and indirect paths as 
+compositional multi-hop
+ (CMH) attribution. 
+VTrace
+ computes CMH attribution over 
+ using a Katz-based formulation 
+(
+Katz, 1953
+)
+:
+
+(5)
+
+where 
+ is the normalized direct-attribution matrix, and 
+ weights paths by length. Here, 
+ captures direct attribution, while 
+ aggregates attribution over all length-
+ paths from 
+ to 
+. The finite path expansion admits the exact closed form:
+
+(6)
+
+The proof is in Appendix 
+C
+. Each 
+ aggregates the direct and indirect attribution from source 
+ to receiver 
+ represented by
+
+.
+
+Scoring tokens by incoming and outgoing attribution.
+
+The matrix 
+ assigns attribution to pairs of tokens. To obtain one score for each token, we consider every token 
+ that precedes the selected receiver positions 
+. Its incoming attribution is the total path attribution reaching 
+ from earlier tokens, and its outgoing attribution is the total path attribution from 
+ to the selected receivers:
+
+(7)
+
+We define the 
+uncalibrated attribution score
+ of 
+ as:
+
+This score includes paths that begin at 
+ and paths that pass through 
+ before reaching a selected receiver 
+. The added 
+ preserves the contribution of a token with no incoming attribution.
+
+4.3 
+Aligning Image and Text Attribution Scores
+
+The multi-hop stage produces an uncalibrated attribution score 
+ for each upstream token. To jointly attribute image and textual tokens, we calibrate their total attribution according to each modality’s contribution to the generated output.
+For a modality set 
+, we measure this contribution by the decrease in teacher-forced log-probability when its tokens are masked:
+
+(8)
+
+Here, 
+ replaces positions in 
+ with the model’s pad-token embedding, so 
+ measures the contribution of 
+ to the output. To account for image-text interactions, we use exact two-player Shapley values to divide their joint contribution:
+
+(9)
+
+Let 
+ be the image share. We then rescale image-token scores by:
+
+(10)
+
+and leave user-text scores unchanged.
+This matches the total image-text attribution ratio to their estimated modality contributions while preserving the ranking within each modality.
+
+Final 
+VTrace
+ attribution score.
+ For each input token 
+, the final 
+VTrace
+ attribution score is:
+
+(11)
+
+Therefore, 
+VTrace
+ uses 
+ to aggregate direct and indirect attribution from source 
+ to target 
+, and 
+ as the final cross-modal attribution score to jointly rank image and prompt-text tokens.
+
+5 
+Experiments
+
+Benchmark Datasets and Baseline Methods (Appendix 
+E
+).
+
+We conduct experiments on 6 visual reasoning benchmarks to comphrehensively evaluate our method’s capability: MMStar 
+(
+Chen et al., 2024a
+)
+, MathVista 
+(
+Lu et al., 2024
+)
+, MMMU 
+(
+Yue et al., 2024
+)
+, MMMU-pro 
+(
+Yue et al., 2025
+)
+, MathVerse 
+(
+Zhang et al., 2024a
+)
+ and VisualPuzzles 
+(
+Song et al., 2025
+)
+. They cover visually dependent understanding, mathematical reasoning, and knowledge-based visual reasoning, providing diverse settings for evaluating attribution across multimodal reasoning processes.
+We compare our method against existing attribution methods, including ReAGent 
+(
+Zhao and Shan, 2024
+)
+, HETA 
+(
+Pramanik et al., 2026
+)
+, FlowTracer 
+(
+Dong et al., 2026
+)
+, IFR 
+(
+Ferrando and Voita, 2024
+)
+, Attn Rollout 
+(
+Abnar and Zuidema, 2020
+)
+, AttnLRP 
+(
+Achtibat et al., 2024
+)
+, FlashTrace 
+(
+Pan et al., 2026
+)
+.
+
+Implementation Details.
+
+Experiments are conducted on multiple scales of Qwen3-VL 
+(
+Bai et al., 2025
+)
+ and InternVL3.5 
+(
+Wang et al., 2025
+)
+ (default Qwen3-VL-8B).
+For each sample, we generate one response containing
+intermediate reasoning and a final answer, and keep
+the response fixed across all attribution methods to ensure fairness.
+The main evaluation attributes the complete response to the input tokens. This protocol measures faithfulness to a fixed response, and 
+Table
+ 
+6
+ also evaluates regenerated reasoning and answers.
+Following prior work on attribution for reasoning models 
+(
+Pan et al., 2026
+)
+, we evaluate attribution faithfulness using RISE 
+(
+Petsiuk et al., 2018
+)
+ and MAS 
+(
+Chase Walker et al., 2024
+)
+
+insertion and deletion metrics, where tokens are ranked by attribution score and progressively removed or restored.
+Deletion measures how quickly the response degrades when highly attributed tokens are removed, while insertion measures how quickly it recovers when they are restored.
+We report both metrics under 
+image-only
+ and 
+joint
+ settings, ranking visual tokens alone or visual and textual tokens together, respectively. For an input perturbed at step 
+, we score the model using the normalized likelihood of the original generated trace 
+:
+
+where 
+ denotes the perturbed context at step 
+.
+Detailed implementation and evaluation setups are provided in Appendices 
+F
+ and 
+G
+.
+
+Table 1: 
+
+RISE attribution faithfulness
+ on Qwen3-VL-8B across six benchmarks under
+
+Image
+ and 
+Joint
+ perturbation settings.
+We report RISE insertion (
+Ins.
+, higher is better)
+and deletion (
+Del.
+, lower is better) AUC. The Image variant perturbs image patch tokens only, while Joint perturbs both image and text tokens.
+
+Best
+ and 
+Runner-up
+ are highlighted.
+
+Dataset
+
+Setting
+
+RISE
+
+ReAGent
+
+HETA
+
+FlowTracer
+
+IFR
+
+Attn Rollout
+
+AttnLRP
+
+FlashTrace
+
+VTrace
+
+MMStar
+
+Image
+
+Ins.
+
+0.505
+
+0.497
+
+0.532
+
+0.539
+
+0.539
+
+0.563
+
+0.555
+
+0.600
+
+Del.
+
+0.458
+
+0.463
+
+0.412
+
+0.409
+
+0.439
+
+0.384
+
+0.394
+
+0.352
+
+Joint
+
+Ins.
+
+0.371
+
+0.489
+
+0.506
+
+0.507
+
+0.501
+
+0.529
+
+0.554
+
+0.581
+
+Del.
+
+0.325
+
+0.245
+
+0.226
+
+0.222
+
+0.273
+
+0.219
+
+0.204
+
+0.180
+
+MathVista
+
+Image
+
+Ins.
+
+0.500
+
+0.514
+
+0.579
+
+0.591
+
+0.584
+
+0.599
+
+0.600
+
+0.662
+
+Del.
+
+0.447
+
+0.444
+
+0.368
+
+0.363
+
+0.394
+
+0.358
+
+0.354
+
+0.311
+
+Joint
+
+Ins.
+
+0.382
+
+0.467
+
+0.517
+
+0.516
+
+0.501
+
+0.512
+
+0.574
+
+0.647
+
+Del.
+
+0.345
+
+0.307
+
+0.274
+
+0.269
+
+0.331
+
+0.274
+
+0.241
+
+0.178
+
+MMMU
+
+Image
+
+Ins.
+
+0.543
+
+0.564
+
+0.595
+
+0.610
+
+0.627
+
+0.612
+
+0.618
+
+0.665
+
+Del.
+
+0.482
+
+0.480
+
+0.438
+
+0.425
+
+0.444
+
+0.419
+
+0.417
+
+0.379
+
+Joint
+
+Ins.
+
+0.368
+
+0.589
+
+0.583
+
+0.608
+
+0.604
+
+0.615
+
+0.629
+
+0.660
+
+Del.
+
+0.315
+
+0.216
+
+0.204
+
+0.195
+
+0.241
+
+0.191
+
+0.178
+
+0.159
+
+MMMU-Pro
+
+Image
+
+Ins.
+
+0.527
+
+0.542
+
+0.570
+
+0.572
+
+0.604
+
+0.593
+
+0.583
+
+0.645
+
+Del.
+
+0.472
+
+0.472
+
+0.442
+
+0.435
+
+0.444
+
+0.413
+
+0.429
+
+0.378
+
+Joint
+
+Ins.
+
+0.371
+
+0.558
+
+0.532
+
+0.539
+
+0.554
+
+0.559
+
+0.584
+
+0.619
+
+Del.
+
+0.322
+
+0.241
+
+0.242
+
+0.242
+
+0.269
+
+0.229
+
+0.212
+
+0.181
+
+MathVerse
+
+Image
+
+Ins.
+
+0.523
+
+0.565
+
+0.636
+
+0.640
+
+0.624
+
+0.610
+
+0.644
+
+0.684
+
+Del.
+
+0.454
+
+0.430
+
+0.341
+
+0.345
+
+0.384
+
+0.360
+
+0.341
+
+0.296
+
+Joint
+
+Ins.
+
+0.383
+
+0.495
+
+0.539
+
+0.540
+
+0.513
+
+0.547
+
+0.568
+
+0.606
+
+Del.
+
+0.330
+
+0.314
+
+0.279
+
+0.283
+
+0.342
+
+0.274
+
+0.241
+
+0.187
+
+VisualPuzzles
+
+Image
+
+Ins.
+
+0.456
+
+0.461
+
+0.468
+
+0.511
+
+0.525
+
+0.531
+
+0.510
+
+0.557
+
+Del.
+
+0.409
+
+0.405
+
+0.379
+
+0.354
+
+0.380
+
+0.324
+
+0.358
+
+0.309
+
+Joint
+
+Ins.
+
+0.376
+
+0.488
+
+0.477
+
+0.504
+
+0.523
+
+0.529
+
+0.530
+
+0.571
+
+Del.
+
+0.348
+
+0.288
+
+0.291
+
+0.283
+
+0.283
+
+0.255
+
+0.268
+
+0.207
+
+5.1 
+Quantitative Analysis
+
+Table 2: 
+Ablation study on different components
+
+Method
+
+Image
+
+Joint
+
+Ins. 
+
+Del. 
+
+Ins. 
+
+Del. 
+
+VTrace
+
+0.631
+
+0.327
+
+0.610
+
+0.187
+
+w/o centering
+
+0.625
+
+0.340
+
+0.599
+
+0.200
+
+w/o multi-hop
+
+0.578
+
+0.362
+
+0.470
+
+0.273
+
+w/o calibration
+
+0.631
+
+0.327
+
+0.602
+
+0.200
+
+VTrace
+ consistently outperforms existing attribution methods under both Image and Joint evaluation.
+
+As shown in 
+Table
+ 
+1
+, 
+VTrace
+ outperforms all baselines across six benchmarks. Under the Image setting, 
+VTrace
+ improves average RISE insertion by 6.8% and reduces deletion by 9.3%. Under the Joint setting, it improves insertion by 7.1% and reduces deletion by 18.0%.
+These consistent gains indicate that 
+VTrace
+ more faithfully identifies and ranks the visual and textual tokens contributing to the model response. Moreover, improvements in both insertion and deletion further show that highly ranked tokens are more effective at recovering the response when restored and disrupting it when removed.
+For clarity, the main table reports RISE only, with complete RISE and MAS results provided in Appendix 
+H.1
+.
+
+Ablation study.
+ We conduct ablation study on each component of 
+VTRACE
+, including modality centering, compositional multi-hop aggregation and cross-modal calibration.
+As reported in 
+Table
+ 
+2
+, removing each component lowers attribution faithfulness.
+Specifically, modality centering and multi-hop aggregation improve faithfulness in both variants. Calibration further improves Joint attribution while preserving the relative ranking of image tokens, complementing the token level attribution with cross-modal calibration.
+The sensitivity study and is in Appendix 
+H.2
+.
+
+Efficiency Analysis.
+
+VTrace
+ efficiently scales to full-trace attribution because it constructs the attribution matrix once and then reuses it to attribute every generated token.
+For all methods, we measure the full attribution runtime, from processing the fixed response to producing the final attribution scores.
+As a result, moving from one target span to all generated tokens adds only minimal overhead, increasing medium runtime from 0.24 s to 0.26 s (
+Figure
+ 
+6
+(a)). Notably, this efficiency is achieved without sacrificing faithfulness, where 
+Figure
+ 
+6
+(b) shows that 
+VTrace
+ attains the best faithfulness at substantially lower attribution time than baselines. Moreover, 
+VTrace
+ scales favorably in memory and runtime
+, using 31 GB at around 3,000 tokens versus 87 GB for AttnLRP (
+Figure
+ 
+6
+(c)) and remaining faster than baselines as sequence length grows (
+Figure
+ 
+6
+(d)).
+
+Figure 5: 
+Attribution faithfulness across different LVLM sizes and families.
+
+VTrace
+ consistently improves attribution faithfulness across different LVLM architectures and sizes
+. Shown in 
+Figure
+ 
+5
+, 
+VTrace
+ achieves the highest RISE insertion and lowest deletion scores on both Qwen3-VL-4B and InternVL3.5-8B across diverse benchmarks, indicating strong generalization across model families and sizes.
+Full results are in Appendix 
+H.3
+.
+
+Table 3: 
+ Attribution faithfulness on correct and incorrect model predictions over benchmarks. We compare against the strongest baseline for each metric independently.
+
+Correct Predictions
+
+Incorrect Predictions
+
+Variant
+
+Method
+
+Del. RISE 
+
+Del. MAS 
+
+Ins. RISE 
+
+Ins. MAS 
+
+Del. RISE 
+
+Del. MAS 
+
+Ins. RISE 
+
+Ins. MAS 
+
+Image
+
+Best Baseline
+
+0.377
+
+0.508
+
+0.590
+
+0.451
+
+0.424
+
+0.579
+
+0.603
+
+0.460
+
+VTrace
+
+0.333
+
+0.468
+
+0.644
+
+0.514
+
+0.398
+
+0.550
+
+0.636
+
+0.496
+
+Joint
+
+Best Baseline
+
+0.209
+
+0.338
+
+0.581
+
+0.381
+
+0.200
+
+0.323
+
+0.605
+
+0.410
+
+VTrace
+
+0.171
+
+0.235
+
+0.626
+
+0.463
+
+0.176
+
+0.241
+
+0.640
+
+0.474
+
+Table 4: 
+
+Preliminary attribution-guided learning with 
+VTrace
+ on Qwen3-VL-4B (single training run). 
+VTrace
+-guided GRPO improves the average performance.
+
+Method
+
+MMStar
+
+MathVista
+
+MMMU
+
+MathVerse
+
+MMMU-Pro
+
+HallusionBench
+
+RealWorldQA
+
+MathVision
+
+Avg.
+
+Base
+
+63.53
+
+73.30
+
+55.33
+
+56.55
+
+47.57
+
+70.87
+
+72.55
+
+41.78
+
+60.19
+
+GRPO
+
+69.53
+
+77.40
+
+61.89
+
+62.64
+
+51.68
+
+72.77
+
+72.29
+
+43.75
+
+63.99
+
++ 
+VTrace
+
+70.20
+
+77.20
+
+65.00
+
+65.13
+
+51.45
+
+73.29
+
+73.20
+
+46.71
+
+65.27
+
+VTrace
+ improves attribution faithfulness regardless of answer correctness.
+ Shown in 
+Table
+ 
+3
+, 
+VTrace
+ consistently outperforms the strongest baselines across different evaluation settings. This indicates that 
+VTrace
+ can faithfully identify influential token relationships regardless of the model’s prediction correctness. Full results are in Appendix 
+H.4
+.
+
+Table 5: 
+Answer-level attribution with regenerated reasoning and answers (higher is better). Suf. keeps only the top-ranked image patches and blurs the rest, and Nec. blurs only the top-ranked patches. @5% uses 5% of the patches. Group A pools MMStar, MathVista and MMMU (
+), and Group B pools MathVerse, MMMU-Pro and VisualPuzzles (
+).
+
+Group A
+
+Group B
+
+Method
+
+Suf. AUC
+
+Suf.@5%
+
+Nec.@5%
+
+Suf. AUC
+
+Suf.@5%
+
+Nec.@5%
+
+Random
+
+.615
+
+32.8
+
+18.2
+
+.500
+
+27.5
+
+33.5
+
+IFR
+
+.641
+
+31.8
+
+21.2
+
+.573
+
+27.5
+
+37.4
+
+FlowTracer
+
+.630
+
+32.1
+
+19.1
+
+.551
+
+27.5
+
+31.5
+
+FlashTrace
+
+.648
+
+33.1
+
+21.2
+
+.575
+
+29.0
+
+36.1
+
+AttnLRP
+
+.663
+
+38.9
+
+26.4
+
+.572
+
+29.8
+
+39.8
+
+VTrace
+
+.697
+
+42.9
+
+31.0
+
+.602
+
+30.8
+
+47.2
+
+Table 6: 
+Joint RISE before 
+ after the cross-modal calibration of 
+VTrace
+. The uncalibrated values of the four baselines and the calibrated values of 
+VTrace
+ are those of 
+Table
+ 
+1
+.
+
+MMStar
+
+MathVista
+
+MMMU
+
+Method
+
+Ins.
+
+Del.
+
+Ins.
+
+Del.
+
+Ins.
+
+Del.
+
+IFR
+
+.507
+.453
+
+.222
+.252
+
+.516
+.477
+
+.269
+.286
+
+.608
+.509
+
+.195
+.237
+
+FlashTrace
+
+.554
+.500
+
+.204
+.231
+
+.574
+.530
+
+.241
+.256
+
+.629
+.551
+
+.178
+.216
+
+FlowTracer
+
+.506
+.464
+
+.226
+.254
+
+.517
+.493
+
+.274
+.284
+
+.583
+.508
+
+.204
+.241
+
+AttnLRP
+
+.529
+.522
+
+.219
+.224
+
+.512
+.508
+
+.274
+.270
+
+.615
+.599
+
+.191
+.195
+
+IFR + multi-hop
+
+.555
+.559
+
+.198
+.193
+
+.581
+.612
+
+.227
+.195
+
+.648
+.639
+
+.175
+.174
+
+VTrace
+
+.574
+.581
+
+.182
+.180
+
+.622
+.647
+
+.198
+.178
+
+.659
+.660
+
+.159
+.159
+
+VTrace
+ identifies the image evidence for the final answer when the model regenerates its reasoning.
+
+The main metrics score a fixed response, so information removed from the image can remain available through the original reasoning.
+We therefore perturb the image and let the model regenerate both its reasoning and its final answer.
+Sufficiency keeps only the top-ranked patches and measures recovery of the original answer, and necessity blurs them and measures answer failure.
+
+Table
+ 
+6
+ shows that 
+VTrace
+ achieves the best score on every metric in both benchmark groups.
+We also replace the five reasoning tokens that 
+VTrace
+ ranks as the strongest image-to-answer relays, and six control sets of five tokens.
+On MMStar and MathVista, the replacement changes the answer about twice as often as the strongest control, while changes stay rare on MMMU (Appendix 
+H.7
+).
+
+Calibration alone does not explain the Joint gains of 
+VTrace
+.
+
+We apply the cross-modal calibration of 
+VTrace
+ to four baselines and to IFR with our multi-hop aggregation (IFR + multi-hop).
+
+Table
+ 
+6
+ shows that calibration lowers the Joint faithfulness of the raw baselines in almost every case.
+Calibration rescales image scores against text scores but keeps the order within each modality.
+It therefore promotes the image patches that a method already ranks highest, and these patches help only when the ranking is informative.
+IFR + multi-hop, which shares the edges of IFR, mostly improves after calibration, and 
+VTrace
+ still achieves the best RISE against every calibrated method.
+The Joint advantage of 
+VTrace
+ therefore comes mainly from its attribution construction, which agrees with the ablation in 
+Table
+ 
+2
+.
+
+Figure 6: 
+Efficiency analysis.
+
+Preliminary results suggest that 
+VTrace
+ can provide a learning signal for LVLM reasoning.
+
+Following 
+(
+Dong et al., 2026
+)
+, we use 
+VTrace
+ attribution for token-level credit assignment in Group Relative Policy Optimization (GRPO). As shown in 
+Table
+ 
+4
+, attribution-guided GRPO improves the average performance of Qwen3-VL-4B from 
+ to 
+ in a single training run. This exploratory result indicates a possible use of 
+VTrace
+ beyond interpretability.
+
+Figure 7: 
+Qualitative study: 
+VTrace
+ better traces reasoning tokens to key visual evidence.
+
+Figure 8: 
+Qualitative study: Attribution comparison between diverse hops and IFR.
+
+5.2 
+Qualitative Analysis
+
+VTrace
+ achieves faster recovery under insertion and sharper degradation under deletion.
+
+Elaborated in Appendix 
+H.5
+ 
+Figure
+ 
+11
+, 
+VTrace
+ achieves faster recovery under insertion and sharper degradation under deletion.
+
+Case study.
+
+VTrace
+ more clearly traces visual evidence through intermediate reasoning to the final response.
+ Evident in 
+Figure
+ 
+7
+, 
+VTrace
+ assigns stronger attribution to plant-related image patches, while the baseline focuses more on background regions. 
+VTrace
+’s token-level paths further connect plant-related reasoning tokens back to the corresponding visual patches, which the baseline largely misses.
+Notably, when top 10% tokens are recovered, image tokens account for around a quarter of 
+VTrace
+’s selected tokens, while baselines select almost none. The RISE insertion curve (bottom-right) further shows that cross-modal calibration helps 
+VTrace
+ recover response likelihood with fewer inserted tokens.
+Moreover, 
+Figure
+ 
+8
+ shows that limited-hop attribution concentrates credit on nearby reasoning tokens and misses key visual evidence (e.g., IFR), reiterating the challenge we identified in Sec 
+3.3
+. By aggregating all reasoning paths, 
+VTrace
+ traces this credit back to the image patches that support the answer. An extended analysis of the diverse hops and 
+VTrace
+ is in Appendix 
+H.6
+. Additional case studies are in Appendix 
+I
+.
+
+6 
+Conclusion
+
+In this work, we investigate faithful multimodal token attribution for LVLM reasoning, with the aim of tracing generated predictions back to the faithful visual and textual evidence that supports the generation.
+Through empirical analysis, we find that existing methods struggle with contributions propagated through intermediate reasoning and underrepresent relevant visual evidence.
+To address these challenges, we propose 
+VTrace
+, which represents token attributions in a pairwise attribution matrix and considers both direct and indirect paths. 
+VTrace
+ further calibrates image and text attribution to provide an unbiased cross-modal ranking.
+Experiments across six visual reasoning benchmarks consistently outperforms baseline methods, demonstrating that 
+VTrace
+ provides more faithful multimodal attribution while maintaining efficiency.
+
+AI use statement
+
+In this work, we used generative AI tools to assist with language polishing, literature survey, and the development of the demonstration dashboard.
+For example, generative AI was used to check whether related methods had been previously explored, and help with structuring the interface layout and rendering dashboard content.
+
+We have not used generative AI tools to design the core algorithm and methodology proposed in this work, generate synthetic datasets, develop theoretical models or conceptual frameworks, propose or refine hypotheses, design research methodology or experiments, translate content, clean or reformat datasets, support qualitative or thematic data analysis. All AI-assisted content is manually reviewed and verified.
+We take responsibility for the final content of this work, including text, claims, code and any artifacts produced with the aid of generative AI.
+
+Reproducibility statement
+
+To support reproducible research, we summarize our efforts as below:
+
+1.
+
+Baselines & Datasets.
+ All six benchmarks and all three models are publicly available. Appendix 
+E
+ describes each of the seven baselines and lists each benchmark.
+
+2.
+
+Evaluation Metrics.
+ Section 
+5
+ summarizes the RISE and MAS protocol, and Appendix 
+G
+ gives the full definitions, the perturbation schedule and the system prompt used to generate the reasoning traces.
+
+3.
+
+Implementation.
+ Section 
+4
+ defines every step of 
+VTrace
+, Appendix 
+C
+ proves the closed form, and Algorithm 
+1
+ gives the full procedure. Appendix 
+F
+ describes the experimental details, the models used, the decoding settings, the hardware, and the setup of the attribution-guided GRPO experiment.
+
+4.
+
+Source Code & Demo.
+ We provide the source code at 
+https://github.com/KeViNYuAn0314/VTRACE
+, and a demo for visualizing token attributions at 
+https://huggingface.co/spaces/DannyW618/vtrace-demo
+.
+
+Acknowledgments
+
+This research has been supported by the Australian Research Council (IH230100013, DP230101196, DP240101814, DE250100919, IE250100108).
+
+References
+
+Abnar and Zuidema (2020)
+
+S. Abnar and W. Zuidema
+
+Quantifying attention flow in transformers
+.
+
+In 
+ACL
+,
+
+Cited by: 
+§B.1
+,
+
+3rd item
+,
+
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§5
+.
+
+Achtibat 
+et al.
+ (2024)
+
+R. Achtibat, S. M. V. Hatefi, M. Dreyer, A. Jain, T. Wiegand, S. Lapuschkin, and W. Samek
+
+AttnLRP: attention-aware layer-wise relevance propagation for transformers
+.
+
+arXiv preprint arXiv:2402.05602
+.
+
+Cited by: 
+§B.1
+,
+
+4th item
+,
+
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§5
+.
+
+Bai 
+et al.
+ (2025)
+
+S. Bai, Y. Cai, R. Chen, K. Chen, X. Chen, Z. Cheng, L. Deng, W. Ding, C. Gao, C. Ge, W. Ge, Z. Guo, Q. Huang, J. Huang, F. Huang, B. Hui, S. Jiang, Z. Li, M. Li, M. Li, K. Li, Z. Lin, J. Lin, X. Liu, J. Liu, C. Liu, Y. Liu, D. Liu, S. Liu, D. Lu, R. Luo, C. Lv, R. Men, L. Meng, X. Ren, X. Ren, S. Song, Y. Sun, J. Tang, J. Tu, J. Wan, P. Wang, P. Wang, Q. Wang, Y. Wang, T. Xie, Y. Xu, H. Xu, J. Xu, Z. Yang, M. Yang, J. Yang, A. Yang, B. Yu, F. Zhang, H. Zhang, X. Zhang, B. Zheng, H. Zhong, J. Zhou, F. Zhou, J. Zhou, Y. Zhu, and K. Zhu
+
+Qwen3-vl technical report
+.
+
+External Links: 
+Link
+
+Cited by: 
+Appendix F
+,
+
+§5
+.
+
+Balasubramanian 
+et al.
+ (2025)
+
+S. Balasubramanian, S. Basu, and S. Feizi
+
+A closer look at bias and chain-of-thought faithfulness of large (vision) language models
+.
+
+In 
+EMNLP
+,
+
+Cited by: 
+§B.3
+,
+
+§2
+.
+
+Chase Walker 
+et al.
+ (2024)
+
+D. S. Chase Walker, K. Chen, and R. Ewetz
+
+Attribution quality metrics with magnitude alignment
+.
+
+In 
+IJCAI
+,
+
+Cited by: 
+§G.2.2
+,
+
+Appendix G
+,
+
+§5
+.
+
+Chefer 
+et al.
+ (2021)
+
+H. Chefer, S. Gur, and L. Wolf
+
+Generic attention-model explainability for interpreting bi-modal and encoder-decoder transformers
+.
+
+In 
+ICCV
+,
+
+Cited by: 
+§B.1
+,
+
+§B.2
+,
+
+§2
+.
+
+Chen 
+et al.
+ (2024a)
+
+L. Chen, J. Li, X. Dong, P. Zhang, Y. Zang, Z. Chen, H. Duan, J. Wang, Y. Qiao, D. Lin, and F. Zhao
+
+Are we on the right way for evaluating large vision-language models?
+.
+
+In 
+NeurIPS
+,
+
+Cited by: 
+1st item
+,
+
+§5
+.
+
+Chen 
+et al.
+ (2025)
+
+S. Chen, Y. Guo, Z. Su, Y. Li, Y. Wu, J. Chen, J. Chen, W. Wang, X. Qu, and Y. Cheng
+
+Advancing multimodal reasoning: from optimized cold start to staged reinforcement learning
+.
+
+arXiv preprint arXiv:2506.04207
+.
+
+Cited by: 
+§F.1
+.
+
+Chen 
+et al.
+ (2024b)
+
+Y. Chen, K. Sikka, M. Cogswell, H. Ji, and A. Divakaran
+
+Measuring and improving chain-of-thought reasoning in vision-language models
+.
+
+In 
+NAACL
+,
+
+Cited by: 
+§B.3
+,
+
+§1
+,
+
+§2
+.
+
+Deng 
+et al.
+ (2025)
+
+A. Deng, T. Cao, Z. Chen, and B. Hooi
+
+Words or vision: do vision-language models have blind faith in text?
+.
+
+In 
+CVPR
+,
+
+pp. 3867–3876
+.
+
+Cited by: 
+§1
+.
+
+Dong 
+et al.
+ (2026)
+
+Z. Dong, Y. Li, Y. Sun, W. Wang, Y. Luo, Z. Peng, T. Ye, C. Yang, W. Su, Y. Cheng, 
+et al.
+
+How does reasoning flow? tracing attention-induced information flow for targeted rl in llms
+.
+
+arXiv preprint arXiv:2606.10646
+.
+
+Cited by: 
+§B.1
+,
+
+6th item
+,
+
+§F.1
+,
+
+§1
+,
+
+§2
+,
+
+§5.1
+,
+
+§5
+.
+
+Elhage 
+et al.
+ (2021)
+
+N. Elhage, N. Nanda, C. Olsson, T. Henighan, N. Joseph, B. Mann, A. Askell, Y. Bai, A. Chen, T. Conerly, N. DasSarma, D. Drain, D. Ganguli, Z. Hatfield-Dodds, D. Hernandez, A. Jones, J. Kernion, L. Lovitt, K. Ndousse, D. Amodei, T. Brown, J. Clark, J. Kaplan, S. McCandlish, and C. Olah
+
+A mathematical framework for transformer circuits
+.
+
+Transformer Circuits Thread
+.
+
+Note: 
+https://transformer-circuits.pub/2021/framework/index.html
+
+Cited by: 
+footnote 1
+.
+
+Ferrando 
+et al.
+ (2022a)
+
+J. Ferrando, G. I. Gállego, B. Alastruey, C. Escolano, and M. R. Costa-jussà
+
+Towards opening the black box of neural machine translation: source and target interpretations of the transformer
+.
+
+In 
+EMNLP
+,
+
+Cited by: 
+§B.1
+.
+
+Ferrando 
+et al.
+ (2022b)
+
+J. Ferrando, G. I. Gállego, and M. R. Costa-jussà
+
+Measuring the mixing of contextual information in the transformer
+.
+
+In 
+EMNLP
+,
+
+Cited by: 
+§B.1
+,
+
+5th item
+,
+
+§1
+,
+
+§1
+,
+
+§2
+.
+
+Ferrando and Voita (2024)
+
+J. Ferrando and E. Voita
+
+Information flow routes: automatically interpreting language models at scale
+.
+
+In 
+EMNLP
+,
+
+Cited by: 
+§B.1
+,
+
+5th item
+,
+
+§H.2
+,
+
+§2
+,
+
+§3.3
+,
+
+§5
+.
+
+Guan 
+et al.
+ (2024)
+
+T. Guan, F. Liu, X. Wu, R. Xian, Z. Li, X. Liu, X. Wang, L. Chen, F. Huang, Y. Yacoob, D. Manocha, and T. Zhou
+
+Hallusionbench: an advanced diagnostic suite for entangled language hallucination and visual illusion in large vision-language models
+.
+
+In 
+CVPR
+,
+
+Cited by: 
+1st item
+.
+
+Katz (1953)
+
+L. Katz
+
+A new status index derived from sociometric analysis
+.
+
+Psychometrika
+ 
+18
+ (
+1
+), 
+pp. 39–43
+.
+
+External Links: 
+Document
+
+Cited by: 
+§4.2
+.
+
+Leng 
+et al.
+ (2025)
+
+S. Leng, J. Wang, J. Li, H. Zhang, Z. Hu, B. Zhang, Y. Jiang, H. Zhang, X. Li, L. Bing, D. Zhao, W. Lu, Y. Rong, A. Sun, and S. Lu
+
+MMR1: enhancing multimodal reasoning with variance-aware sampling and open resources
+.
+
+External Links: 
+2509.21268
+,
+
+Link
+
+Cited by: 
+§F.1
+.
+
+Lu 
+et al.
+ (2024)
+
+P. Lu, H. Bansal, T. Xia, J. Liu, C. Li, H. Hajishirzi, H. Cheng, K. Chang, M. Galley, and J. Gao
+
+MathVista: evaluating mathematical reasoning of foundation models in visual contexts
+.
+
+In 
+ICLR
+,
+
+Cited by: 
+2nd item
+,
+
+§5
+.
+
+Pan 
+et al.
+ (2026)
+
+W. Pan, Z. Liu, X. Wang, H. Yu, and X. Jia
+
+Towards long-horizon interpretability: efficient and faithful multi-token attribution for reasoning llms
+.
+
+arXiv preprint arXiv:2602.01914
+.
+
+Cited by: 
+§B.1
+,
+
+7th item
+,
+
+§G.1
+,
+
+§1
+,
+
+§1
+,
+
+§2
+,
+
+§3.3
+,
+
+§5
+,
+
+§5
+.
+
+Petsiuk 
+et al.
+ (2018)
+
+V. Petsiuk, A. Das, and K. Saenko
+
+Rise: randomized input sampling for explanation of black-box models
+.
+
+arXiv preprint arXiv:1806.07421
+.
+
+Cited by: 
+§G.2.1
+,
+
+Appendix G
+,
+
+§5
+.
+
+Pramanik 
+et al.
+ (2026)
+
+V. Pramanik, M. Maliha, N. Bastian, and S. Jha
+
+Hessian-enhanced token attribution (heta): interpreting autoregressive llms
+.
+
+In 
+ICLR
+,
+
+Cited by: 
+§B.1
+,
+
+2nd item
+,
+
+§2
+,
+
+§5
+.
+
+Shen (2025)
+
+G. Shen
+
+Glimpse: holistic cross-modal explainability for large vision-language models
+.
+
+arXiv preprint arXiv:2506.18985
+.
+
+Cited by: 
+§B.2
+,
+
+§H.9
+,
+
+§1
+,
+
+§2
+.
+
+Sheng 
+et al.
+ (2024)
+
+G. Sheng, C. Zhang, Z. Ye, X. Wu, W. Zhang, R. Zhang, Y. Peng, H. Lin, and C. Wu
+
+HybridFlow: a flexible and efficient rlhf framework
+.
+
+arXiv preprint arXiv: 2409.19256
+.
+
+Cited by: 
+§F.1
+.
+
+Song 
+et al.
+ (2025)
+
+Y. Song, T. Ou, Y. Kong, Z. Li, G. Neubig, and X. Yue
+
+VisualPuzzles: decoupling multimodal reasoning evaluation from domain knowledge
+.
+
+External Links: 
+Link
+
+Cited by: 
+6th item
+,
+
+§5
+.
+
+Stan 
+et al.
+ (2024)
+
+G. B. M. Stan, E. Aflalo, R. Y. Rohekar, A. Bhiwandiwalla, S. Tseng, M. L. Olson, Y. Gurwicz, C. Wu, N. Duan, and V. Lal
+
+LVLM-intrepret: an interpretability tool for large vision-language models
+.
+
+In 
+XAI4CV Workshop CVPR
+,
+
+Cited by: 
+§B.2
+,
+
+§1
+,
+
+§2
+.
+
+Uppaal 
+et al.
+ (2026)
+
+R. Uppaal, P. M. Htut, M. Bai, N. Pappas, Z. Qi, and S. Swamy
+
+Journey before destination: on the importance of visual faithfulness in slow thinking
+.
+
+In 
+Proceedings of the 19th Conference of the European Chapter of the Association for Computational Linguistics (Volume 1: Long Papers)
+,
+
+pp. 4147–4168
+.
+
+Cited by: 
+§1
+.
+
+Wang 
+et al.
+ (2024)
+
+K. Wang, J. Pan, W. Shi, Z. Lu, H. Ren, A. Zhou, M. Zhan, and H. Li
+
+Measuring multimodal mathematical reasoning with math-vision dataset
+.
+
+In 
+NeurIPS
+,
+
+Cited by: 
+3rd item
+.
+
+Wang 
+et al.
+ (2025)
+
+W. Wang, Z. Gao, L. Gu, H. Pu, L. Cui, X. Wei, Z. Liu, L. Jing, S. Ye, J. Shao, Z. Wang, Z. Chen, H. Zhang, G. Yang, H. Wang, Q. Wei, J. Yin, W. Li, E. Cui, G. Chen, Z. Ding, C. Tian, Z. Wu, J. Xie, Z. Li, B. Yang, Y. Duan, X. Wang, Z. Hou, H. Hao, T. Zhang, S. Li, X. Zhao, H. Duan, N. Deng, B. Fu, Y. He, Y. Wang, C. He, B. Shi, J. He, Y. Xiong, H. Lv, L. Wu, W. Shao, K. Zhang, H. Deng, B. Qi, J. Ge, Q. Guo, W. Zhang, S. Zhang, M. Cao, J. Lin, K. Tang, J. Gao, H. Huang, Y. Gu, C. Lyu, H. Tang, R. Wang, H. Lv, W. Ouyang, L. Wang, M. Dou, X. Zhu, T. Lu, D. Lin, J. Dai, W. Su, B. Zhou, K. Chen, Y. Qiao, W. Wang, and G. Luo
+
+InternVL3.5: advancing open-source multimodal models in versatility, reasoning, and efficiency
+.
+
+External Links: 
+Link
+
+Cited by: 
+Appendix F
+,
+
+§5
+.
+
+xAI (2024)
+
+xAI
+
+RealWorldQA: a benchmark for real-world spatial understanding
+.
+
+Note: 
+https://huggingface.co/datasets/xai-org/RealworldQA
+Accessed: 2026-09-18
+
+Cited by: 
+2nd item
+.
+
+Xu 
+et al.
+ (2025)
+
+G. Xu, P. Jin, Z. Wu, H. Li, Y. Song, L. Sun, and L. Yuan
+
+LLaVA-cot: let vision language models reason step-by-step
+.
+
+In 
+ICCV
+,
+
+Cited by: 
+§B.3
+,
+
+§1
+,
+
+§2
+.
+
+Yue 
+et al.
+ (2024)
+
+X. Yue, Y. Ni, T. Zheng, K. Zhang, R. Liu, G. Zhang, S. Stevens, D. Jiang, W. Ren, Y. Sun, C. Wei, B. Yu, R. Yuan, R. Sun, M. Yin, B. Zheng, Z. Yang, Y. Liu, W. Huang, H. Sun, Y. Su, and W. Chen
+
+MMMU: A massive multi-discipline multimodal understanding and reasoning benchmark for expert AGI
+.
+
+In 
+CVPR
+,
+
+Cited by: 
+4th item
+,
+
+§5
+.
+
+Yue 
+et al.
+ (2025)
+
+X. Yue, T. Zheng, Y. Ni, Y. Wang, K. Zhang, S. Tong, Y. Sun, B. Yu, G. Zhang, H. Sun, 
+et al.
+
+Mmmu-pro: a more robust multi-discipline multimodal understanding benchmark, 2025
+.
+
+URL https://arxiv. org/abs/2409.02813
+.
+
+Cited by: 
+5th item
+,
+
+§5
+.
+
+Zhang 
+et al.
+ (2024a)
+
+R. Zhang, D. Jiang, Y. Zhang, H. Lin, Z. Guo, P. Qiu, A. Zhou, P. Lu, K. Chang, Y. Qiao, P. Gao, and H. Li
+
+MATHVERSE: does your multi-modal LLM truly see the diagrams in visual math problems?
+.
+
+In 
+ECCV
+,
+
+Cited by: 
+3rd item
+,
+
+§5
+.
+
+Zhang 
+et al.
+ (2024b)
+
+Z. Zhang, A. Zhang, M. Li, H. Zhao, G. Karypis, and A. Smola
+
+Multimodal chain-of-thought reasoning in language models
+.
+
+TMLR
+.
+
+Cited by: 
+§B.3
+,
+
+§1
+,
+
+§2
+.
+
+Zhao and Shan (2024)
+
+Z. Zhao and B. Shan
+
+Reagent: a model-agnostic feature attribution method for generative language models
+.
+
+arXiv preprint arXiv:2402.00794
+.
+
+Cited by: 
+§B.1
+,
+
+1st item
+,
+
+§1
+,
+
+§2
+,
+
+§5
+.
+
+Appendix
+
+We summarize the key structure of the Appendix as follow:
+
+•
+
+Appendix
+ 
+A
+:
+ Limitations
+
+•
+
+Appendix
+ 
+B
+:
+ Extended Related Work
+
+•
+
+Appendix
+ 
+C
+:
+ Proof of 
+Equation
+ 
+6
+
+•
+
+Appendix
+ 
+D
+:
+ 
+VTrace
+ Algorithm
+
+•
+
+Appendix
+ 
+E
+:
+ Baseline & Benchmark Descriptions
+
+•
+
+Appendix
+ 
+F
+:
+ Experimental Details
+
+•
+
+Appendix
+ 
+G
+:
+ Evaluation Details
+
+•
+
+Appendix
+ 
+H
+:
+ Extended Experiments
+
+•
+
+Appendix
+ 
+I
+:
+ Case Studies
+
+Appendix A 
+Limitations
+
+While 
+VTrace
+ demonstrates strong effectiveness, several limitations remain.
+Our current evaluation focuses primarily on image-based visual reasoning, while modern LVLMs also operate in broader settings, including multi-image reasoning, long-context multimodal understanding, and longer-horizon agentic interaction. Extending 
+VTRACE
+ to these settings would further establish the generality of the proposed attribution framework.
+Another direction is to integrate attribution into model training to improve model visual reasoning behavior. Our preliminary attribution-guided learning experiments suggest that this direction is promising.
+
+Appendix B 
+Extended Related Work
+
+B.1 
+Token Attribution and Information Flow
+
+Token attribution
+ traces how source tokens contribute to the generation of a target token or output span. Existing methods differ mainly in the model signals used to define this contribution. Attention Rollout composes attention matrices across layers to capture how information is mixed between token positions throughout the network 
+(
+Abnar and Zuidema, 2020
+)
+. ALTI similarly aggregates token interactions across layers, but derives them from the attention block while accounting for residual connections and layer normalization 
+(
+Ferrando et al., 2022b
+)
+. Chefer et al. 
+(
+Chefer et al., 2021
+)
+ propose to propagate relevance through attention and residual operations, while AttnLRP extends the layer-wise relevance propagation to Transformer attention and supports attribution to both input tokens and intermediate representations 
+(
+Achtibat et al., 2024
+)
+. HETA incorporates attention and value information together with Hessian-based sensitivity and KL divergence under token masking 
+(
+Pramanik et al., 2026
+)
+.
+
+For generative models
+, attribution must additionally account for the role of previously generated tokens. A source token may affect the final prediction directly or indirectly through intermediate tokens in the generated sequence. ALTI+ study this setting in machine translation by tracing contributions from both the source sentence and the generated prefix 
+(
+Ferrando et al., 2022a
+)
+. IFR represents each prediction as a computation graph whose nodes correspond to token states and model components, allowing attribution to follow routes through internal representations 
+(
+Ferrando and Voita, 2024
+)
+.
+
+Several recent approaches 
+explicitly model indirect contribution
+ through generated tokens. FlashTrace aggregates attribution over output spans and recursively follows attribution absorbed by intermediate generated tokens through limited steps 
+(
+Pan et al., 2026
+)
+. This captures cases in which an early source influences the selected output through later reasoning tokens rather than through a single direct interaction. FlowTracer constructs an attention-based flow graph, assigns capacities to edges, reweights them according to their ability to reach the target region, and imposes local flow conservation 
+(
+Dong et al., 2026
+)
+. The resulting token-level flow scores are further used as feedback for reinforcement learning. Both methods therefore move beyond purely local attribution by considering routes through intermediate tokens. 
+VTrace
+ instead aggregates multiple forward paths between source and receiver positions, allowing direct and multi-step effects to be represented within a single computation. The resulting incoming and outgoing contributions are then used to score earlier tokens with respect to selected receiver tokens.
+
+A 
+complementary family
+ of methods 
+estimates importance through perturbation or intervention
+ rather than tracing internal connections. ReAGent repeatedly replaces subsets of input tokens and updates their importance according to changes in the model’s next-token prediction 
+(
+Zhao and Shan, 2024
+)
+. This requires only forward evaluations and does not depend on gradients or explicit access to internal attribution signals. 
+VTrace
+ separates this role from its token-level attribution computation: the pairwise attribution matrix is obtained once from cached model states, while additional forward evaluations with replaced image or prompt embeddings are used only to calibrate the relative contribution of the two input modalities. In our experiments, we further evaluate attribution faithfulness by perturbing the input tokens ranked by each method and measuring the resulting change in model prediction.
+
+B.2 
+Attribution Across Image and Text
+
+Attribution in large vision-language models introduces an additional challenge because evidence is distributed across heterogeneous visual and textual representations. A meaningful attribution must therefore identify important evidence within each modality fairly. Chefer et al. 
+(
+Chefer et al., 2021
+)
+ extend Transformer explanation methods to multimodal architectures containing self-attention, co-attention, and encoder-decoder attention, propagating relevance through the attention interactions that connect visual and textual representations. LVLM-Interpret provides attention maps, relevance maps, and causal visualizations for inspecting how large vision-language models generate responses 
+(
+Stan et al., 2024
+)
+. GLIMPSE combines gradient-weighted attention with propagation across layers and aggregation over generated tokens to identify visual and textual evidence supporting a generated response 
+(
+Shen, 2025
+)
+.
+
+B.3 
+Attribution for Reasoning LVLM
+
+Recent LVLMs increasingly generate explicit intermediate reasoning before producing a final answer. Multimodal-CoT generates a textual rationale conditioned on both image and language inputs and then uses this rationale to predict the response 
+(
+Zhang et al., 2024b
+)
+. LLaVA-CoT structures multimodal reasoning into stages including summarization, visual interpretation, logical reasoning, and conclusion, and performs search over intermediate stages during inference 
+(
+Xu et al., 2025
+)
+. These approaches make intermediate generated tokens an explicit part of the inference process rather than treating the model as producing only a final answer.
+
+Prior work has also examined whether multimodal reasoning faithfully reflects the evidence used by the model. Chen et al. 
+(
+Chen et al., 2024b
+)
+ introduce a benchmark and metrics for evaluating reasoning consistency in vision-language models. Balasubramanian et al. 
+(
+Balasubramanian et al., 2025
+)
+ study whether generated reasoning reflects visual and textual biases introduced into the input. Their results show that models are less likely to acknowledge subtle visual cues than explicit textual cues, highlighting a potential mismatch between generated explanations and the evidence that actually affects the prediction. Such findings motivate attribution methods that inspect model-internal contributions rather than relying only on the content of the generated rationale.
+
+VTrace
+ targets this setting by estimating how information propagates through multimodal generations. Given selected receiver tokens, which may correspond to reasoning steps, answer tokens, or an output span, it traces contributions from earlier image, prompt, and generated tokens through both direct and indirect paths. This provides a way to inspect which input tokens supports an intermediate reasoning step, how earlier reasoning tokens influence later ones, and which sources ultimately contribute to the final answer.
+
+Appendix C 
+Proof of Eq. 
+6
+
+Theorem 1
+ 
+(Closed-form multi-path aggregation)
+.
+
+Let 
+ be the strictly upper-triangular matrix. Define:
+
+(12)
+
+Then:
+
+(13)
+
+Proof.
+
+Because 
+ is strictly upper triangular,
+
+.
+Now consider the finite matrix geometric series and its expansion:
+
+(14)
+
+(15)
+
+Multiplying 
+ by 
+ gives:
+
+(16)
+
+Substituting the expression for 
+, we have:
+
+(17)
+
+Note that all the matching intermediate terms cancel, which leaves us with:
+
+(18)
+
+Since 
+, this reduces to:
+
+(19)
+
+Hence, we have:
+
+(20)
+
+Finally, subtracting 
+ from both sides gives:
+
+(21)
+
+as required.
+∎
+
+Appendix D 
+VTrace
+ Algorithm
+
+Algorithm 
+1
+ gives the full procedure in pseudocode.
+ Its input is the cached state of a single forward pass over the frozen trace: the value vectors, the attention weights, and the residual stream before and after each attention block.
+
+•
+
+Step 1 computes the modality-aware pairwise attribution matrix 
+ from the cached model states, as described in Section 
+4.1
+.
+
+•
+
+Step 2 normalizes 
+ to obtain 
+, computes the multi-hop attribution matrix 
+ in closed form, and scores each source token using its incoming attribution and outgoing attribution to the selected receivers, as described in Section 
+4.2
+.
+
+•
+
+Step 3 is the modality calibration of Section 
+4.3
+: three further forward passes measure the loss increase when the image, the text, or both are replaced by padding, the two modality weights are the Shapley values of this two player game, and the image scores are rescaled so that their share of the total matches the image weight while every within-modality order is left unchanged. This ensures the image and text tokens are well calibrated to be ranked fairly and faithfully.
+
+Calibration boundary conditions.
+
+Calibration is applied over image and query token positions when used in perturbation evaluation.
+Calibration is applied only when both modality contributions from 
+Equation
+ 
+9
+ and both sums of token attribution scores are positive.
+If any of the quantities is zero or negative, the original scores are maintained.
+When applied, calibration multiplies image scores by the positive factor and leaves text scores unchanged.
+The operation preserves the ranking within each modality, and matches their total attribution ratio to the estimated contribution ratio.
+
+Algorithm 1
+ 
+ 
+VTrace
+
+⬇
+
+#
+ 
+Input:
+ 
+cached
+ 
+states
+ 
+of
+ 
+one
+ 
+forward
+ 
+pass
+ 
+(V,
+ 
+a,
+ 
+x_attn,
+ 
+x_pre),
+
+#
+ 
+attention
+ 
+output
+ 
+projections
+ 
+Wo,
+ 
+receiver
+ 
+positions
+ 
+recv_pos,
+
+#
+ 
+image
+ 
+positions
+ 
+img_pos,
+ 
+user
+-
+text
+ 
+positions
+ 
+txt_pos,
+ 
+gamma
+
+#
+ 
+Output:
+ 
+VTrace
+ 
+attribution
+ 
+u_VTrace
+
+#
+ 
+1.
+ 
+Compute
+ 
+the
+ 
+modality
+-
+aware
+ 
+pairwise
+ 
+attribution
+ 
+matrix
+
+F
+[
+l
+,
+i
+,
+h
+]
+ 
+=
+ 
+V
+[
+l
+,
+i
+,
+h
+]
+ 
+@
+ 
+Wo
+[
+l
+,
+h
+]
+ 
+#
+ 
+per
+-
+head
+ 
+output
+ 
+of
+ 
+i
+
+d
+[
+l
+,
+j
+]
+ 
+=
+ 
+x_attn
+[
+l
+,
+j
+]
+ 
+-
+ 
+x_pre
+[
+l
+,
+j
+]
+
+#
+ 
+center
+ 
+within
+ 
+modality
+ 
+for
+ 
+input
+ 
+tokens
+ 
+(image
+ 
+or
+ 
+prompt
+-
+text
+ 
+tokens)
+
+F
+[
+l
+,
+i
+,
+h
+]
+ 
+-
+=
+ 
+mean_k
+(
+F
+[
+l
+,
+k
+,
+h
+],
+ 
+k
+ 
+in
+ 
+modality
+(
+i
+)),
+ 
+i
+ 
+in
+ 
+img_pos
+ 
+or
+ 
+txt_pos
+
+e
+[
+l
+,
+i
+,
+j
+]
+ 
+=
+ 
+sum_h
+(
+a
+[
+l
+,
+h
+,
+j
+,
+i
+]
+ 
+*
+ 
+dot
+(
+F
+[
+l
+,
+i
+,
+h
+],
+ 
+d
+[
+l
+,
+j
+]))
+
+W
+[
+i
+,
+j
+]
+ 
+=
+ 
+mean_l
+(
+relu
+(
+e
+[
+l
+,
+i
+,
+j
+])
+ 
+/
+ 
+(
+norm
+(
+d
+[
+l
+,
+j
+])
+ 
++
+ 
+eps
+)),
+ 
+i
+ 
+<
+ 
+j
+
+#
+ 
+2.
+ 
+Katz
+-
+based
+ 
+multi
+-
+hop
+ 
+attribution
+
+W_hat
+ 
+=
+ 
+W
+ 
+/
+ 
+(
+max
+(
+W
+)
+ 
++
+ 
+eps
+)
+
+R
+ 
+=
+ 
+inv
+(
+I
+ 
+-
+ 
+gamma
+ 
+*
+ 
+W_hat
+)
+ 
+-
+ 
+I
+
+inflow
+[
+r
+]
+ 
+=
+ 
+sum_i
+(
+R
+[
+i
+,
+r
+])
+
+outflow
+[
+r
+]
+ 
+=
+ 
+sum
+(
+R
+[
+r
+,
+j
+]
+ 
+for
+ 
+j
+ 
+in
+ 
+recv_pos
+)
+
+u
+[
+r
+]
+ 
+=
+ 
+(1
+ 
++
+ 
+inflow
+[
+r
+])
+ 
+*
+ 
+outflow
+[
+r
+]
+
+u
+[
+min
+(
+recv_pos
+):]
+ 
+=
+ 
+0
+ 
+#
+ 
+sources
+ 
+must
+ 
+precede
+ 
+the
+ 
+receivers
+
+#
+ 
+3.
+ 
+Align
+ 
+image
+ 
+and
+ 
+text
+ 
+attribution
+ 
+scores
+
+#
+ 
+damage(pos)
+ 
+=
+ 
+logp(gen
+ 
+|
+ 
+clean)
+ 
+-
+ 
+logp(gen
+ 
+|
+ 
+pad
+ 
+at
+ 
+pos)
+
+D_img
+,
+ 
+D_txt
+ 
+=
+ 
+damage
+(
+img_pos
+),
+ 
+damage
+(
+txt_pos
+)
+
+D_both
+ 
+=
+ 
+damage
+(
+img_pos
+ 
++
+ 
+txt_pos
+)
+
+phi_img
+ 
+=
+ 
+(
+D_img
+ 
++
+ 
+D_both
+ 
+-
+ 
+D_txt
+)
+ 
+/
+ 
+2
+
+phi_txt
+ 
+=
+ 
+(
+D_txt
+ 
++
+ 
+D_both
+ 
+-
+ 
+D_img
+)
+ 
+/
+ 
+2
+
+s
+ 
+=
+ 
+phi_img
+ 
+/
+ 
+(
+phi_img
+ 
++
+ 
+phi_txt
+)
+ 
+#
+ 
+image
+ 
+share
+
+lam
+ 
+=
+ 
+(
+s
+ 
+/
+ 
+(1
+ 
+-
+ 
+s
+))
+ 
+*
+ 
+(
+sum
+(
+u
+[
+txt_pos
+])
+ 
+/
+ 
+sum
+(
+u
+[
+img_pos
+]))
+
+#
+ 
+calibrate
+ 
+the
+ 
+image
+ 
+contribution
+ 
+of
+ 
+the
+ 
+attribution
+
+u_VTrace
+ 
+=
+ 
+u
+
+u_VTrace
+[
+img_pos
+]
+ 
+=
+ 
+lam
+ 
+*
+ 
+u
+[
+img_pos
+]
+
+return
+ 
+u_VTrace
+
+Appendix E 
+Baseline & Benchmark Descriptions
+
+E.1 
+Baseline Methods
+
+We compare 
+VTrace
+ with seven attribution methods:
+
+•
+
+ReAGent
+ 
+(
+Zhao and Shan, 2024
+)
+ is a perturbation method, which repeatedly replaces input tokens with plausible alternatives drawn from a masked language model and scores each token by the change this causes in the probability of the generated text.
+
+•
+
+HETA
+ 
+(
+Pramanik et al., 2026
+)
+ is a gradient method that adds second order terms from the Hessian to first order gradient attribution, so that interactions between input tokens contribute to their scores. We follow the released implementation.
+
+•
+
+Attention Rollout
+ 
+(
+Abnar and Zuidema, 2020
+)
+ composes head-averaged attention across layers. At each layer, attention is combined with the identity matrix as 
+ and row-normalized. The resulting layer products provide cumulative input-to-answer attribution.
+
+•
+
+AttnLRP
+ 
+(
+Achtibat et al., 2024
+)
+ applies layer-wise relevance propagation through attention blocks with relevance-conserving rules for softmax and attention matrix multiplication. It requires one backward pass per attributed target token, so its cost increases with response length.
+
+•
+
+IFR
+ 
+(
+Ferrando and Voita, 2024
+)
+ builds on ALTI 
+(
+Ferrando et al., 2022b
+)
+ to decompose the Transformer into token-level information flows. It measures how each token contributes to subsequent representations through attention and MLP blocks, tracing these contributions layer by layer.
+
+•
+
+FlowTracer
+ 
+(
+Dong et al., 2026
+)
+ constructs a flow network from head-averaged attention over a selected layer range and scores each input token by the flow it carries to the answer tokens.
+
+•
+
+FlashTrace
+ 
+(
+Pan et al., 2026
+)
+ uses span-wise aggregation and recursive attribution to trace importance through intermediate reasoning. At each hop, important reasoning tokens become weighted targets for the next attribution step, propagating influence backward toward the original input. Attribution across hops is then aggregated into the final input scores.
+
+E.2 
+Benchmark Statistics
+
+We evaluate our method on diverse multimodal benchmarks. These benchmarks cover a broad range of multimodal capabilities, ranging from general visual perception to knowledge understanding and mathematical problem solving.
+A brief introduction for each benchmark is provided below.
+
+•
+
+MMStar
+ 
+(
+Chen et al., 2024a
+)
+ is a vision-indispensable benchmark designed to evaluate multimodal capabilities of LVLMs while reducing the text-only shortcuts effect. It contains 1500 samples covering six core capabilities: coarse perception, fine-grained perception, instance reasoning, logical reasoning, science and technology, and mathematics.
+
+•
+
+MathVista
+ 
+(
+Lu et al., 2024
+)
+ is a benchmark for mathematical reasoning in visual contexts. Its questions cover figure question answering, geometry problem solving, math word problems, textbook question answering and visual question answering, and span seven reasoning types: algebraic, arithmetic, geometric, logical, numeric commonsense, scientific and statistical reasoning. We use the 
+testmini
+ split of 1,000 samples.
+
+•
+
+MathVerse
+ 
+(
+Zhang et al., 2024a
+)
+ evaluates visual mathematical reasoning using problems from plane geometry, solid geometry, and functions. Each problem is provided in six variants with different amounts of textual and visual information. We use the 
+testmini
+ split.
+
+•
+
+MMMU
+ 
+(
+Yue et al., 2024
+)
+ consists of college level multimodal questions collected from exams, quizzes and textbooks. It spans six disciplines: art and design, business, science, health and medicine, humanities and social science, and technology and engineering, across 30 subjects and 30 image types such as charts, diagrams, tables, chemical structures and medical images. We use the validation split of 900 samples.
+
+•
+
+MMMU-Pro
+ 
+(
+Yue et al., 2025
+)
+ extends MMMU to provide a more challenging evaluation of multimodal reasoning. It removes questions that text-only models answer correctly, expands the candidate options, and adds a vision-only setting in which the question is embedded in the image, so that answering requires reading the image.
+
+•
+
+VisualPuzzles
+ 
+(
+Song et al., 2025
+)
+ is a benchmark that decouples multimodal reasoning from domain knowledge. It contains 1,168 puzzles adapted from logical reasoning questions of the Chinese Civil Service Examination, covering five reasoning categories: algorithmic, analogical, deductive, inductive and spatial reasoning.
+
+We additionally test three visual reasoning benchmarks for our post-training experiments.
+
+•
+
+HallusionBench
+ 
+(
+Guan et al., 2024
+)
+ evaluates hallucination and visual reasoning in LVLMs using 346 images and 1,129 human-designed questions. It particularly emphasis on failures caused by visual illusion and language hallucination.
+
+•
+
+RealWorldQA
+ 
+(
+xAI, 2024
+)
+ evaluates multimodal understanding in real-world scenes. The benchmark includes anonymized vehicle-view images and other natural scenes, with questions focusing particularly on spatial relationships, object properties, and everyday visual understanding.
+
+•
+
+MathVision
+ 
+(
+Wang et al., 2024
+)
+ evaluates visual mathematical reasoning using problems from real mathematics competitions. It spans 16 mathematical disciplines and five difficulty levels, requiring models to jointly interpret visual content and perform advanced mathematical reasoning.
+
+Appendix F 
+Experimental Details
+
+Models.
+ We evaluate on the publicly released Qwen3-VL 
+(
+Bai et al., 2025
+)
+ checkpoints at 8B and 4B parameters and on InternVL3.5-8B 
+(
+Wang et al., 2025
+)
+.
+
+Reasoning Trace Generation.
+ The benchmarks provide the image, the question and the reference answer, but not the reasoning trace that we attribute. We therefore run each model once per question with greedy decoding and a budget of 2,048 max tokens, and record the full context: the image tokens, the question, the generated reasoning and the final answer. This trace is then frozen. Every attribution method is evaluated on the same trace, and every perturbation in the evaluation measures the likelihood of the same trace, so this avoids any discrepancy caused by the generated reasoning traces. For 
+VTrace
+, the decay rate 
+ by default. We highlight that we do not filter traces by answer correctness, and Table 
+3
+ reports the metrics separately for correct and incorrect predictions.
+
+Hardware.
+ All token attribution-based experiments run on a single NVIDIA RTX PRO 6000 Blackwell GPU with 96GB of memory. Post-training based experiments (e.g., GRPO) are conducted on AMD Instinct MI355X GPUs.
+
+F.1 
+Attribution-guided Learning Details
+
+We conduct the attribution-guided experiments 
+Section
+ 
+5
+ using the 
+verl
+ framework 
+Sheng et al. (2024)
+. Specifically, we fine-tune Qwen3-VL-4B-Instruct with Group Relative Policy Optimization (GRPO).
+For each training sample, we generate 
+ rollout responses with a temperature of 
+ and top-
+.
+
+The training data are constructed by combining and filtering publicly available multimodal reasoning data from MMR1-RL 
+Leng et al. (2025)
+ and the reinforcement-learning split of ReVisual-R1 
+Chen et al. (2025)
+.
+We follow the targeted-RL weighting strategy of 
+Dong et al. (2026)
+, where we use 
+VTrace
+ attribution scores to
+identify the most important response tokens. The top 
+ of response tokens are assigned a weight of 
+, while all remaining tokens retain the default weight of 
+. All models are trained for 2 epochs under the same training configuration.
+
+Appendix G 
+Evaluation Details
+
+Because there are no token-level ground-truth labels indicating which image regions or question tokens contribute to a generated reasoning trace, we evaluate attribution using perturbation-based metrics. Following prior attribution work, we use RISE 
+(
+Petsiuk et al., 2018
+)
+ and MAS 
+(
+Chase Walker et al., 2024
+)
+, considering both their deletion and insertion variants. These metrics progressively remove or restore input tokens according to their attribution scores and measure how the model’s confidence in the generated trace changes.
+
+G.1 
+Perturbation Protocol
+
+Deletable Tokens.
+ We perturb only tokens from the multimodal input. Let 
+ and 
+ denote the image-token and question-token positions, respectively. We consider two evaluation settings: 
+image
+, where only tokens in 
+ are perturbed, and 
+joint
+, where tokens in both 
+ and 
+ are perturbed. Chat-template tokens are excluded, and generated tokens are kept fixed because they constitute the reasoning trace being explained.
+
+Perturbation schedule.
+
+For image tokens, perturbation is performed in pixel space. We first construct a Gaussian-blurred version of the image and replace the image regions corresponding to selected visual tokens with their blurred counterparts. The modified image is re-encoded by the LVLM at each perturbation step. For question tokens, selected tokens are replaced with the padding token.
+
+Moreover, perturbing one token at a time would require a separate forward pass for every token. Following FlashTrace 
+(
+Pan et al., 2026
+)
+, we therefore evaluate attribution in proportional steps. Given attribution scores 
+, the 
+ deletable tokens are ranked by decreasing attribution magnitude 
+ and partitioned into 
+ approximately equal-sized groups. Each evaluation thus requires 
+ forward passes.
+
+•
+
+For 
+deletion
+, evaluation starts from the original input and progressively perturbs groups from highest to lowest attribution. A faithful attribution should therefore cause the 
+model response to decrease rapidly
+.
+
+•
+
+For 
+insertion
+, evaluation starts from the fully perturbed input and progressively restores the same groups in the same order. A faithful attribution should 
+recover the model response rapidly
+.
+
+G.2 
+Metric Definitions
+
+Let
+
+denote the length-normalised likelihood of the original generated trace under context 
+, as defined in Section 
+5
+.
+
+Let 
+ denote the ordering of the 
+ deletable tokens by decreasing attribution magnitude 
+, with attribution scores 
+. We define 
+ as the input after perturbing the first 
+ groups under this ordering, and 
+ as the fully perturbed input after restoring the first 
+ groups, for 
+. We have:
+
+We normalize each response curve between its fully perturbed and clean endpoints and enforce its expected monotonic direction:
+
+This allows the normalized responses to be bounded to 
+. We can define our metrics as:
+
+G.2.1 
+RISE
+
+RISE 
+(
+Petsiuk et al., 2018
+)
+ measures the area under the normalized perturbation curve:
+
+A faithful attribution should remove important evidence early under deletion, causing the response to decrease rapidly, and restore it early under insertion, causing the response to recover rapidly. Thus, 
+lower deletion RISE
+ and 
+higher insertion RISE
+ indicate 
+better faithfulness
+. Notably, RISE depends only on the attribution ranking and does not account for attribution magnitude.
+
+G.2.2 
+MAS
+
+Magnitude Aligned Scoring (MAS) 
+(
+Chase Walker et al., 2024
+)
+ additionally evaluates whether attribution magnitude agrees with the observed model response. Let 
+ denote the token group modified at step 
+. The fraction of attribution mass restored after insertion step 
+ is given by:
+
+while the mass remaining after deletion is
+
+The mismatch between attribution mass and model response is thus given by:
+
+MAS incorporates this mismatch into the corresponding perturbation curve:
+
+MAS therefore considers both attribution ranking and magnitude, where a faithful attribution should assign attribution mass in proportion to the observed change in model response. As with RISE, 
+lower deletion
+ and 
+higher insertion scores
+ indicate 
+better faithfulness
+. In implementation, the normalized response and MAS curves are clipped to 
+, and AUC is computed using the trapezoidal rule.
+
+G.3 
+System Prompt
+
+A fixed system prompt is used to generate reasoning traces. Specifically, the system prompt instructs the model to reason step by step over the visual evidence before providing the final answer.
+
+Prompt Template for Reasoning Trace Generation
+
+System:
+
+Look at the image carefully and reason step by step, then end with a line ’Final answer: <answer>’.
+
+User:
+
+{image}
+ 
+{question}
+
+Appendix H 
+Extended Experiments
+
+H.1 
+Main Results
+
+Table
+ 
+7
+ and 
+Table
+ 
+8
+ report the complete Image-variant and Joint-variant faithfulness results with both RISE and MAS under insertion and deletion on Qwen3-VL-8B. 
+VTrace
+ consistently outperforms the baselines for both the image and joint variants. 
+VTrace
+ improves MAS insertion scores by 9.9% and 18.4% for image and join variant respectively, and reduces the deletion scores by 7.7% and 29.6%. The results turn out 
+VTrace
+ manages to identify more faithful tokens that are important for constructing the reasoning.
+
+Table 7: 
+
+Attribution faithfulness of the 
+Image variant
+ on Qwen3-VL-8B across six benchmarks. We report RISE and MAS insertion (
+, higher is better) and deletion (
+, lower is better) AUC and misalignment scores. The Image variant perturbs image patch tokens only.
+Best results are highlighted in 
+red bold
+, and second-best
+results are highlighted in 
+blue underlining
+.
+
+Dataset
+
+Metric
+
+ReAGent
+
+HETA
+
+FlowTracer
+
+IFR
+
+Attn Rollout
+
+AttnLRP
+
+FlashTrace
+
+VTrace
+
+MMStar
+
+RISE
+
+0.505
+
+0.497
+
+0.532
+
+0.539
+
+0.539
+
+0.563
+
+0.555
+
+0.600
+
+MAS
+
+0.336
+
+0.329
+
+0.368
+
+0.384
+
+0.399
+
+0.392
+
+0.410
+
+0.460
+
+RISE
+
+0.458
+
+0.463
+
+0.412
+
+0.409
+
+0.439
+
+0.384
+
+0.394
+
+0.352
+
+MAS
+
+0.620
+
+0.625
+
+0.563
+
+0.551
+
+0.566
+
+0.547
+
+0.528
+
+0.489
+
+MathVista
+
+RISE
+
+0.500
+
+0.514
+
+0.579
+
+0.591
+
+0.584
+
+0.599
+
+0.600
+
+0.662
+
+MAS
+
+0.334
+
+0.340
+
+0.421
+
+0.449
+
+0.452
+
+0.427
+
+0.464
+
+0.535
+
+RISE
+
+0.447
+
+0.444
+
+0.368
+
+0.363
+
+0.394
+
+0.358
+
+0.354
+
+0.311
+
+MAS
+
+0.615
+
+0.607
+
+0.513
+
+0.499
+
+0.518
+
+0.521
+
+0.482
+
+0.446
+
+MMMU
+
+RISE
+
+0.543
+
+0.564
+
+0.595
+
+0.610
+
+0.627
+
+0.612
+
+0.618
+
+0.665
+
+MAS
+
+0.381
+
+0.389
+
+0.431
+
+0.461
+
+0.500
+
+0.444
+
+0.479
+
+0.536
+
+RISE
+
+0.482
+
+0.480
+
+0.438
+
+0.425
+
+0.444
+
+0.419
+
+0.417
+
+0.379
+
+MAS
+
+0.639
+
+0.643
+
+0.606
+
+0.576
+
+0.580
+
+0.582
+
+0.561
+
+0.522
+
+MMMU-Pro
+
+RISE
+
+0.527
+
+0.542
+
+0.570
+
+0.572
+
+0.604
+
+0.593
+
+0.583
+
+0.645
+
+MAS
+
+0.363
+
+0.359
+
+0.399
+
+0.422
+
+0.468
+
+0.428
+
+0.432
+
+0.511
+
+RISE
+
+0.472
+
+0.472
+
+0.442
+
+0.435
+
+0.444
+
+0.413
+
+0.429
+
+0.378
+
+MAS
+
+0.631
+
+0.639
+
+0.609
+
+0.580
+
+0.579
+
+0.569
+
+0.575
+
+0.517
+
+MathVerse
+
+RISE
+
+0.523
+
+0.565
+
+0.636
+
+0.640
+
+0.624
+
+0.610
+
+0.644
+
+0.684
+
+MAS
+
+0.359
+
+0.380
+
+0.475
+
+0.509
+
+0.498
+
+0.445
+
+0.513
+
+0.562
+
+RISE
+
+0.454
+
+0.430
+
+0.341
+
+0.345
+
+0.384
+
+0.360
+
+0.341
+
+0.296
+
+MAS
+
+0.614
+
+0.605
+
+0.500
+
+0.479
+
+0.512
+
+0.527
+
+0.476
+
+0.435
+
+VisualPuzzles
+
+RISE
+
+0.456
+
+0.461
+
+0.468
+
+0.511
+
+0.525
+
+0.531
+
+0.510
+
+0.557
+
+MAS
+
+0.296
+
+0.262
+
+0.272
+
+0.337
+
+0.354
+
+0.346
+
+0.333
+
+0.374
+
+RISE
+
+0.409
+
+0.405
+
+0.379
+
+0.354
+
+0.380
+
+0.324
+
+0.358
+
+0.309
+
+MAS
+
+0.566
+
+0.613
+
+0.582
+
+0.528
+
+0.522
+
+0.489
+
+0.537
+
+0.456
+
+Table 8: 
+
+Attribution faithfulness of the 
+Joint variant
+ on Qwen3-VL-8B across six benchmarks. The Joint variant perturbs both image and text tokens.
+
+Dataset
+
+Metric
+
+ReAGent
+
+HETA
+
+FlowTracer
+
+IFR
+
+Attn Rollout
+
+AttnLRP
+
+FlashTrace
+
+VTrace
+
+MMStar
+
+RISE
+
+0.371
+
+0.489
+
+0.506
+
+0.507
+
+0.501
+
+0.529
+
+0.554
+
+0.581
+
+MAS
+
+0.165
+
+0.277
+
+0.299
+
+0.305
+
+0.314
+
+0.314
+
+0.349
+
+0.397
+
+RISE
+
+0.325
+
+0.245
+
+0.226
+
+0.222
+
+0.273
+
+0.219
+
+0.204
+
+0.180
+
+MAS
+
+0.494
+
+0.408
+
+0.372
+
+0.364
+
+0.384
+
+0.341
+
+0.332
+
+0.246
+
+MathVista
+
+RISE
+
+0.382
+
+0.467
+
+0.517
+
+0.516
+
+0.501
+
+0.512
+
+0.574
+
+0.647
+
+MAS
+
+0.186
+
+0.268
+
+0.316
+
+0.324
+
+0.327
+
+0.304
+
+0.377
+
+0.497
+
+RISE
+
+0.345
+
+0.307
+
+0.274
+
+0.269
+
+0.331
+
+0.274
+
+0.241
+
+0.178
+
+MAS
+
+0.521
+
+0.494
+
+0.435
+
+0.427
+
+0.464
+
+0.422
+
+0.379
+
+0.246
+
+MMMU
+
+RISE
+
+0.368
+
+0.589
+
+0.583
+
+0.608
+
+0.604
+
+0.615
+
+0.629
+
+0.660
+
+MAS
+
+0.170
+
+0.394
+
+0.393
+
+0.429
+
+0.450
+
+0.421
+
+0.436
+
+0.503
+
+RISE
+
+0.315
+
+0.216
+
+0.204
+
+0.195
+
+0.241
+
+0.191
+
+0.178
+
+0.159
+
+MAS
+
+0.468
+
+0.356
+
+0.343
+
+0.323
+
+0.334
+
+0.294
+
+0.292
+
+0.215
+
+MMMU-Pro
+
+RISE
+
+0.371
+
+0.558
+
+0.532
+
+0.539
+
+0.554
+
+0.559
+
+0.584
+
+0.619
+
+MAS
+
+0.166
+
+0.348
+
+0.338
+
+0.351
+
+0.379
+
+0.349
+
+0.384
+
+0.446
+
+RISE
+
+0.322
+
+0.241
+
+0.242
+
+0.242
+
+0.269
+
+0.229
+
+0.212
+
+0.181
+
+MAS
+
+0.477
+
+0.401
+
+0.403
+
+0.402
+
+0.377
+
+0.355
+
+0.350
+
+0.246
+
+MathVerse
+
+RISE
+
+0.383
+
+0.495
+
+0.539
+
+0.540
+
+0.513
+
+0.547
+
+0.568
+
+0.606
+
+MAS
+
+0.193
+
+0.297
+
+0.337
+
+0.345
+
+0.345
+
+0.331
+
+0.350
+
+0.434
+
+RISE
+
+0.330
+
+0.314
+
+0.279
+
+0.283
+
+0.342
+
+0.274
+
+0.241
+
+0.187
+
+MAS
+
+0.489
+
+0.508
+
+0.438
+
+0.447
+
+0.485
+
+0.416
+
+0.375
+
+0.254
+
+VisualPuzzles
+
+RISE
+
+0.376
+
+0.488
+
+0.477
+
+0.504
+
+0.523
+
+0.529
+
+0.530
+
+0.571
+
+MAS
+
+0.187
+
+0.264
+
+0.260
+
+0.303
+
+0.323
+
+0.321
+
+0.319
+
+0.366
+
+RISE
+
+0.348
+
+0.288
+
+0.291
+
+0.283
+
+0.283
+
+0.255
+
+0.268
+
+0.207
+
+MAS
+
+0.494
+
+0.487
+
+0.479
+
+0.459
+
+0.430
+
+0.400
+
+0.434
+
+0.292
+
+H.2 
+Hyperparameter Sensitivity Study
+
+Figure 9: 
+Sensitivity analysis for 
+VTrace
+ to the decay rate 
+.
+
+Figure 10: 
+Sensitivity analysis for IFR to the decay rate 
+.
+
+We conduct sensitivity study for decay rate 
+. As shown in 
+Figure
+ 
+9
+, 
+ achieves the strongest performance across benchmarks, indicating that propagating attribution through intermediate tokens helps recover source evidence missed by direct attribution.
+To examine whether the proposed multihop aggregation generalizes beyond 
+VTrace
+, we additionally apply it to the baseline method IFR 
+Ferrando and Voita (2024)
+. As shown in 
+Figure
+ 
+10
+, IFR exhibits a similar sensitivity pattern, with the strongest overall performance around 
+. The results indicate that the proposed multi-hop aggregation can also enhance existing attribution methods.
+
+H.3 
+Full Results on Generalizability Across LVLM Families and Sizes
+
+We report the complete attribution results on InternVL3.5-2B, Qwen3-VL-4B, and InternVL3.5-8B in 
+Tables
+ 
+9
+, 
+10
+ and 
+11
+. The evaluation includes both RISE and MAS scores under the Image and Joint variant. Across different LVLM families and model scales, 
+VTRACE
+ consistently outperforms the baseline attribution methods and demonstrates strong generalizability.
+
+Table 9: 
+
+Attribution faithfulness on 
+Qwen3-VL-4B
+.
+
+Dataset
+
+Metric
+
+ReAGent
+
+HETA
+
+FlowTracer
+
+IFR
+
+Attn Rollout
+
+AttnLRP
+
+FlashTrace
+
+VTrace
+
+Image variant
+
+MMStar
+
+RISE
+
+0.531
+
+0.531
+
+0.531
+
+0.525
+
+0.555
+
+0.575
+
+0.539
+
+0.614
+
+MAS
+
+0.382
+
+0.364
+
+0.368
+
+0.376
+
+0.421
+
+0.419
+
+0.399
+
+0.482
+
+RISE
+
+0.480
+
+0.453
+
+0.454
+
+0.462
+
+0.452
+
+0.418
+
+0.447
+
+0.386
+
+MAS
+
+0.631
+
+0.620
+
+0.614
+
+0.609
+
+0.586
+
+0.577
+
+0.587
+
+0.531
+
+MathVerse
+
+RISE
+
+0.490
+
+0.600
+
+0.612
+
+0.611
+
+0.618
+
+0.596
+
+0.617
+
+0.673
+
+MAS
+
+0.321
+
+0.434
+
+0.453
+
+0.474
+
+0.498
+
+0.438
+
+0.483
+
+0.553
+
+RISE
+
+0.411
+
+0.294
+
+0.288
+
+0.285
+
+0.313
+
+0.290
+
+0.277
+
+0.230
+
+MAS
+
+0.570
+
+0.425
+
+0.415
+
+0.398
+
+0.417
+
+0.422
+
+0.388
+
+0.345
+
+VisualPuzzles
+
+RISE
+
+0.470
+
+0.463
+
+0.441
+
+0.445
+
+0.514
+
+0.521
+
+0.457
+
+0.551
+
+MAS
+
+0.319
+
+0.267
+
+0.247
+
+0.256
+
+0.350
+
+0.335
+
+0.270
+
+0.379
+
+RISE
+
+0.425
+
+0.381
+
+0.406
+
+0.405
+
+0.379
+
+0.345
+
+0.398
+
+0.321
+
+MAS
+
+0.556
+
+0.599
+
+0.624
+
+0.616
+
+0.528
+
+0.519
+
+0.602
+
+0.470
+
+Joint variant
+
+MMStar
+
+RISE
+
+0.335
+
+0.510
+
+0.503
+
+0.503
+
+0.491
+
+0.516
+
+0.526
+
+0.548
+
+MAS
+
+0.149
+
+0.310
+
+0.300
+
+0.301
+
+0.326
+
+0.314
+
+0.317
+
+0.369
+
+RISE
+
+0.289
+
+0.192
+
+0.181
+
+0.183
+
+0.240
+
+0.169
+
+0.166
+
+0.157
+
+MAS
+
+0.417
+
+0.311
+
+0.296
+
+0.304
+
+0.329
+
+0.249
+
+0.274
+
+0.214
+
+MathVerse
+
+RISE
+
+0.323
+
+0.533
+
+0.550
+
+0.554
+
+0.480
+
+0.534
+
+0.559
+
+0.579
+
+MAS
+
+0.142
+
+0.345
+
+0.344
+
+0.356
+
+0.326
+
+0.328
+
+0.333
+
+0.398
+
+RISE
+
+0.248
+
+0.195
+
+0.171
+
+0.173
+
+0.305
+
+0.174
+
+0.148
+
+0.116
+
+MAS
+
+0.403
+
+0.310
+
+0.260
+
+0.266
+
+0.414
+
+0.245
+
+0.229
+
+0.198
+
+VisualPuzzles
+
+RISE
+
+0.355
+
+0.505
+
+0.464
+
+0.481
+
+0.514
+
+0.520
+
+0.489
+
+0.546
+
+MAS
+
+0.174
+
+0.281
+
+0.243
+
+0.260
+
+0.328
+
+0.313
+
+0.259
+
+0.344
+
+RISE
+
+0.320
+
+0.236
+
+0.262
+
+0.261
+
+0.243
+
+0.229
+
+0.234
+
+0.188
+
+MAS
+
+0.446
+
+0.405
+
+0.446
+
+0.443
+
+0.360
+
+0.361
+
+0.395
+
+0.265
+
+Table 10: 
+
+Attribution faithfulness on 
+InternVL3.5-2B
+.
+
+Dataset
+
+Metric
+
+ReAGent
+
+HETA
+
+FlowTracer
+
+IFR
+
+Attn Rollout
+
+AttnLRP
+
+FlashTrace
+
+VTrace
+
+Image variant
+
+MMStar
+
+RISE
+
+0.523
+
+0.639
+
+0.592
+
+0.614
+
+0.659
+
+0.618
+
+0.635
+
+0.694
+
+MAS
+
+0.348
+
+0.492
+
+0.459
+
+0.486
+
+0.554
+
+0.477
+
+0.520
+
+0.588
+
+RISE
+
+0.478
+
+0.381
+
+0.411
+
+0.388
+
+0.387
+
+0.384
+
+0.372
+
+0.327
+
+MAS
+
+0.650
+
+0.533
+
+0.547
+
+0.524
+
+0.510
+
+0.532
+
+0.499
+
+0.461
+
+MathVerse
+
+RISE
+
+0.405
+
+0.653
+
+0.623
+
+0.659
+
+0.680
+
+0.616
+
+0.672
+
+0.709
+
+MAS
+
+0.245
+
+0.512
+
+0.487
+
+0.540
+
+0.581
+
+0.478
+
+0.561
+
+0.601
+
+RISE
+
+0.310
+
+0.181
+
+0.193
+
+0.173
+
+0.198
+
+0.173
+
+0.165
+
+0.139
+
+MAS
+
+0.443
+
+0.265
+
+0.293
+
+0.266
+
+0.306
+
+0.261
+
+0.266
+
+0.239
+
+VisualPuzzles
+
+RISE
+
+0.464
+
+0.562
+
+0.511
+
+0.512
+
+0.599
+
+0.544
+
+0.534
+
+0.641
+
+MAS
+
+0.260
+
+0.368
+
+0.328
+
+0.322
+
+0.449
+
+0.356
+
+0.355
+
+0.492
+
+RISE
+
+0.401
+
+0.322
+
+0.370
+
+0.360
+
+0.327
+
+0.321
+
+0.343
+
+0.256
+
+MAS
+
+0.588
+
+0.488
+
+0.542
+
+0.547
+
+0.450
+
+0.478
+
+0.517
+
+0.372
+
+Joint variant
+
+MMStar
+
+RISE
+
+0.469
+
+0.714
+
+0.677
+
+0.682
+
+0.686
+
+0.694
+
+0.706
+
+0.707
+
+MAS
+
+0.254
+
+0.548
+
+0.505
+
+0.516
+
+0.580
+
+0.518
+
+0.541
+
+0.585
+
+RISE
+
+0.372
+
+0.191
+
+0.204
+
+0.199
+
+0.241
+
+0.192
+
+0.194
+
+0.189
+
+MAS
+
+0.587
+
+0.321
+
+0.339
+
+0.333
+
+0.316
+
+0.308
+
+0.327
+
+0.291
+
+MathVerse
+
+RISE
+
+0.481
+
+0.765
+
+0.741
+
+0.749
+
+0.728
+
+0.763
+
+0.759
+
+0.799
+
+MAS
+
+0.252
+
+0.626
+
+0.603
+
+0.618
+
+0.642
+
+0.627
+
+0.610
+
+0.722
+
+RISE
+
+0.358
+
+0.200
+
+0.199
+
+0.195
+
+0.250
+
+0.175
+
+0.172
+
+0.153
+
+MAS
+
+0.581
+
+0.311
+
+0.305
+
+0.298
+
+0.321
+
+0.263
+
+0.271
+
+0.209
+
+VisualPuzzles
+
+RISE
+
+0.433
+
+0.668
+
+0.605
+
+0.603
+
+0.668
+
+0.613
+
+0.631
+
+0.690
+
+MAS
+
+0.217
+
+0.477
+
+0.409
+
+0.413
+
+0.550
+
+0.417
+
+0.434
+
+0.557
+
+RISE
+
+0.350
+
+0.221
+
+0.254
+
+0.249
+
+0.242
+
+0.219
+
+0.237
+
+0.193
+
+MAS
+
+0.556
+
+0.351
+
+0.409
+
+0.403
+
+0.310
+
+0.332
+
+0.385
+
+0.256
+
+Table 11: 
+
+Attribution faithfulness on 
+InternVL3.5-8B
+.
+
+Dataset
+
+Metric
+
+ReAGent
+
+HETA
+
+FlowTracer
+
+IFR
+
+Attn Rollout
+
+AttnLRP
+
+FlashTrace
+
+VTrace
+
+Image variant
+
+MMStar
+
+RISE
+
+0.529
+
+0.684
+
+0.637
+
+0.679
+
+0.681
+
+0.646
+
+0.694
+
+0.726
+
+MAS
+
+0.364
+
+0.570
+
+0.506
+
+0.572
+
+0.580
+
+0.517
+
+0.592
+
+0.633
+
+RISE
+
+0.479
+
+0.344
+
+0.365
+
+0.338
+
+0.370
+
+0.367
+
+0.325
+
+0.303
+
+MAS
+
+0.643
+
+0.475
+
+0.505
+
+0.462
+
+0.491
+
+0.509
+
+0.447
+
+0.426
+
+MathVerse
+
+RISE
+
+0.421
+
+0.718
+
+0.695
+
+0.732
+
+0.733
+
+0.662
+
+0.742
+
+0.753
+
+MAS
+
+0.298
+
+0.620
+
+0.579
+
+0.632
+
+0.624
+
+0.545
+
+0.648
+
+0.661
+
+RISE
+
+0.322
+
+0.170
+
+0.174
+
+0.157
+
+0.174
+
+0.189
+
+0.154
+
+0.144
+
+MAS
+
+0.456
+
+0.260
+
+0.248
+
+0.284
+
+0.331
+
+0.269
+
+0.270
+
+0.251
+
+VisualPuzzles
+
+RISE
+
+0.415
+
+0.565
+
+0.494
+
+0.543
+
+0.622
+
+0.540
+
+0.550
+
+0.617
+
+MAS
+
+0.256
+
+0.414
+
+0.330
+
+0.399
+
+0.508
+
+0.372
+
+0.408
+
+0.487
+
+RISE
+
+0.379
+
+0.278
+
+0.345
+
+0.304
+
+0.270
+
+0.278
+
+0.296
+
+0.239
+
+MAS
+
+0.529
+
+0.404
+
+0.512
+
+0.455
+
+0.378
+
+0.404
+
+0.438
+
+0.353
+
+Joint variant
+
+MMStar
+
+RISE
+
+0.400
+
+0.727
+
+0.700
+
+0.715
+
+0.537
+
+0.693
+
+0.708
+
+0.760
+
+MAS
+
+0.184
+
+0.583
+
+0.548
+
+0.578
+
+0.361
+
+0.532
+
+0.543
+
+0.657
+
+RISE
+
+0.286
+
+0.135
+
+0.130
+
+0.123
+
+0.245
+
+0.132
+
+0.101
+
+0.103
+
+MAS
+
+0.457
+
+0.212
+
+0.204
+
+0.193
+
+0.341
+
+0.194
+
+0.157
+
+0.149
+
+MathVerse
+
+RISE
+
+0.457
+
+0.786
+
+0.775
+
+0.780
+
+0.673
+
+0.760
+
+0.794
+
+0.854
+
+MAS
+
+0.272
+
+0.675
+
+0.675
+
+0.685
+
+0.540
+
+0.639
+
+0.681
+
+0.800
+
+RISE
+
+0.354
+
+0.190
+
+0.181
+
+0.173
+
+0.331
+
+0.182
+
+0.147
+
+0.116
+
+MAS
+
+0.513
+
+0.278
+
+0.266
+
+0.254
+
+0.456
+
+0.266
+
+0.217
+
+0.168
+
+VisualPuzzles
+
+RISE
+
+0.376
+
+0.648
+
+0.578
+
+0.603
+
+0.586
+
+0.588
+
+0.576
+
+0.666
+
+MAS
+
+0.181
+
+0.470
+
+0.407
+
+0.447
+
+0.420
+
+0.401
+
+0.359
+
+0.531
+
+RISE
+
+0.304
+
+0.189
+
+0.223
+
+0.208
+

@@ -1,10 +1,10 @@
-# Paper candidates — 2027-01-01 (IST)
+# Paper candidates — 2027-01-02 (IST)
 
-Generated 2027-01-01 08:51 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
-Totals: 26 new topic matches · 14 other new cs.IR · 97 seen in earlier runs.
+Generated 2027-01-02 01:11 UTC. NEW = first seen by the fetcher in the last 18 h (both morning runs).
+Totals: 27 new topic matches · 14 other new cs.IR · 89 seen in earlier runs.
 Abstracts are copied from arXiv. Full text (where saved) is in the repo at the path shown.
 
-## New papers matching your topics (26), highest score first
+## New papers matching your topics (27), highest score first
 
 ### From Brand Preference to Position Bias: How Marketing Claims Reshape LLM Product Recommendations
 - arXiv 2612.49494v1 · v1 2026-12-30 23:45 UTC · cs.IR
@@ -63,6 +63,15 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Full text: data/fulltext/2612.50941.txt
 
 > A score on an agent benchmark is only as good as the verifier that decides whether each task was solved. Recent audits find verifiers that fail correct work or pass incorrect work, but each audit uses its own instrument, so it is unclear how far a report can be trusted and how benchmarks compare. We present Verifier$^2$, an audit agent that reads a task's statement, tests, reference solution and agent runs and reports grading flaws, which a second model then upholds or rejects. We first measure how many flaws it finds among those that maintainers and reviewers have already documented, so that its reports on other benchmarks can be interpreted. It finds 70% of the known flaws in our test split, against 51% for the same model with a one-sentence prompt. We then audit 15 benchmarks that AI labs cite in model releases. Depending on the benchmark, between 17% and 96% of tasks have an upheld serious flaw. On eight leaderboards, flipping the outcomes that our model judge considers misgraded would move average scores by -5.0 to +9.7 points. On three of them, re-grading the same submissions with a changed verifier changes 0.7% to 4.4% of outcomes but does not confirm these shifts. Removing the flagged tasks, a common robustness check, reorders models no more than removing random tasks in our main analysis. In simulations, however, this check reaches 80% power only once flaws cost half of the models 9 to 16 points on average, and on three of the eight boards it never does.
+
+### Tracing the Evidence: Faithful Token Attribution Through Vision-Language Reasoning
+- arXiv 2609.37656 · v1 2026-12-30 00:00 UTC · 
+- Authors: Bowen Yuan, Danny Wang, Ruihong Qiu, Zijian Wang et al.
+- Topics: Citation & source selection, RAG (generic) · score 9 · found via HF daily papers
+- Link: https://arxiv.org/abs/2609.37656
+- Full text: data/fulltext/2609.37656.txt
+
+> Large vision-language models (LVLMs) exhibit strong reasoning capabilities, yet the visual and textual evidence supporting the generated responses remains difficult to identify. Faithful token attribution explains an LVLM's response by assigning scores that rank image and prompt tokens by how much the model relies on them, such that removing higher-ranked tokens causes the likelihood of the generated response to drop more rapidly. However, existing token-attribution methods have been developed mainly for text-based language models, and our empirical study reveals two challenges when complex multimodal sources are involved. First, the joint image-text attribution can underrepresent visual evidence relative to text, obscuring the image regions supporting the response. Second, visual evidence may influence the generated response through multiple intermediate reasoning paths, while existing methods trace only a limited subset of these paths, causing important visual contributions to be underestimated. Motivated by these insights, we introduce VTrace, a multimodal token-attribution framework that traces input contributions through intermediate reasoning and calibrates attribution scores across modalities. VTrace constructs pairwise attributions that highlight token-specific contributions and aggregates all forward attribution paths in closed form to account for both direct and indirect contributions. Cross-modal calibration then rescales image and text attribution scores using modality contributions estimated from response-likelihood changes, enabling a unified ranking of input tokens. Evaluations against seven baselines across six visual reasoning benchmarks demonstrate the superior attribution faithfulness. Project page: https://vtrace-attribution.github.io/.
 
 ### RegBench: Source-Grounded Benchmarks for Regulatory Cross-Reference Reasoning
 - arXiv 2612.49873v1 · v1 2026-12-31 06:15 UTC · cs.AI
@@ -199,9 +208,9 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 > Reliable hierarchical manipulation requires a high-level brain to plan around skill capabilities and a low-level cerebellum to satisfy task requirements. Subtask instructions alone provide an incomplete interface for this collaboration. We present ConCap, a framework for constraint- and capability-aware brain-cerebellum collaboration. The brain expresses subtask goals, execution requirements, and successor needs as constraints on measurable spatial relations and motion states. A conditional capability model learned from execution trajectories estimates which requirements each skill can reliably satisfy under different start states and calling conditions. The intersection of task-admissible and conditional capability sets guides skill selection and handover planning, while the same constraints guide finite exploration and feedback control. Trajectories from exploration and regular execution update the model to inform subsequent planning, with policy weights kept frozen. With frozen vision-language-action policies and kinematic tools, ConCap achieves average task success rates of 95.8%, 94.9%, and 93.8% on LIBERO, LIBERO-PRO, and RoboCasa365, respectively. Across initial states 20-29, experience accumulation reduces mean exploration trials by 81.3% on LIBERO and LIBERO-PRO and 26.1% on RoboCasa365, while reducing cumulative environment steps by 17.6% and 30.3%, respectively.
 
 ### ARM-FAT: Adaptive veRtex Mixup Federated Adversarial Training Against Adversarial Attacks
-- arXiv 2612.51060v1 · v1 2026-12-31 18:17 UTC · cs.LG, cs.CR
+- arXiv 2612.51060v1 · v1 2026-12-31 18:17 UTC · cs.CR, cs.LG
 - Authors: Eyüpcan Çelik, Mehmet Kemal Güllü
-- Topics: Manipulation · score 6 · found via cs.CR
+- Topics: Manipulation · score 6 · found via HF daily papers, cs.CR
 - Link: https://arxiv.org/abs/2612.51060
 - Full text: not stored: license is arxiv-default, which does not allow redistribution; read it on arXiv
 
@@ -272,12 +281,11 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - EasyMem: Making Long-Term Conversational Memory Easier for Smaller Language Models — https://arxiv.org/abs/2612.50633
 - Private Vector Search for Cloud-Native Databases — https://arxiv.org/abs/2612.50804
 
-## Already listed on an earlier day, still inside the look-back window (97)
+## Already listed on an earlier day, still inside the look-back window (89)
 - Don't Summarize, Tether: Breaking Epistemic Decoupling in Long-Horizon Search Agent — https://arxiv.org/abs/2612.44278 (score 18)
 - Context-Slot Priors in AI Source Selection for AEO and GEO: Controlled Measurements on One Model — https://arxiv.org/abs/2612.45621 (score 18)
 - The Company You Keep: Modeling Product Context for Search Advertising Image Generation — https://arxiv.org/abs/2612.44931 (score 15)
 - The Weather Alibi: Cross-Carrier Causal Auditing of Airline "Weather" and Unmatched "ATC/NAS" Attribution in U.S. Federal Aviation Filings — https://arxiv.org/abs/2612.48713 (score 14)
-- Decision Models in Web Crawling: A Case Study on Low-Resource Languages — https://arxiv.org/abs/2612.43458 (score 13)
 - Zero-Click News: How Evolving Search Interfaces Shape News Seeking — https://arxiv.org/abs/2612.44610 (score 11)
 - When Images Speak with Titles: Cooperative Diffusion and Autoregressive Models for Multimodal Advertisement Generation — https://arxiv.org/abs/2612.44930 (score 11)
 - Will This Answer Survive More Search? Forecasting Evidence Fragility in Generative Search — https://arxiv.org/abs/2612.44877 (score 10)
@@ -292,7 +300,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Intrinsic Dimension of text embeddings as a criterion for LLM model benchmarking — https://arxiv.org/abs/2612.46511 (score 9)
 - Red-Teaming Reasoning Monitors by Compressing Hidden Scratchpads — https://arxiv.org/abs/2612.47859 (score 9)
 - FrontierScholar: Mapping Scientific Progress to Navigate Research Frontiers — https://arxiv.org/abs/2612.48820 (score 9)
-- Responsible Consumption as an Information and Communication Problem for Search Engines — https://arxiv.org/abs/2612.43558 (score 8)
 - TickCUA: A Real-Time Computer-Use Agent with 0.2M Parameters — https://arxiv.org/abs/2612.44286 (score 8)
 - 'Deshi Ad Studio': A Participatory AI Tool for Culturally Grounded Advertisement Making — https://arxiv.org/abs/2612.44419 (score 8)
 - Language as an Attack Surface: Defending Multilingual RAG Against Language-Allocation Poisoning — https://arxiv.org/abs/2612.44789 (score 8)
@@ -315,8 +322,6 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - For Whom the Skill Tolls: Disability and the Unaided Baseline in Artificial Intelligence Deskilling Research — https://arxiv.org/abs/2612.45664 (score 7)
 - Beyond Attack Success Rates: Understanding and Evaluating Cross-Agent Attacks with MASRange — https://arxiv.org/abs/2612.45723 (score 7)
 - Domain-Specific Attacks are Necessary for Measuring Agent Robustness — https://arxiv.org/abs/2612.45896 (score 7)
-- Auditing Prosodic Faithfulness in Audio-LLM Speech Emotion Explanations — https://arxiv.org/abs/2612.43503 (score 6)
-- CalIF: Semantic Steering for Prompt Injection Security with Probabilistic Guarantees — https://arxiv.org/abs/2612.43636 (score 6)
 - XMan-VLA: Training and Execution Recipes for Everyday Humanoid Manipulation — https://arxiv.org/abs/2612.44350 (score 6)
 - Forged Proprioception: Measurement-Forgery Prompt Injection in Vision-Language-Action Policies — https://arxiv.org/abs/2612.44514 (score 6)
 - ActBridge Agent: Task-Agnostic Code-as-Action for Bimanual Manipulation — https://arxiv.org/abs/2612.44558 (score 6)
@@ -329,14 +334,12 @@ Abstracts are copied from arXiv. Full text (where saved) is in the repo at the p
 - Delete-to-Deceive: Weaponizing Prompt Injection Sanitizers in LLM Agents — https://arxiv.org/abs/2612.46389 (score 6)
 - When Do LLM Agents Reproduce Human Social Structure? An Identifiability Audit of Generative Social Simulators — https://arxiv.org/abs/2612.46719 (score 6)
 - RoboX: Scaffolding End-to-End Training for Robot Manipulation Agents — https://arxiv.org/abs/2612.46910 (score 6)
-- TOWER: A Physically Grounded Benchmark for Contact-Rich, Long-Horizon Bimanual Manipulation — https://arxiv.org/abs/2612.47800 (score 6)
 - xSleep-RAG: Retrieval-Augmented Generation for Explainable Sleep Foundation Models — https://arxiv.org/abs/2612.47513 (score 6)
 - Quantisation Preserves Accuracy, Not Resistance to Pressure: A Four-Check Audit of Quantised Language Models — https://arxiv.org/abs/2612.47715 (score 6)
 - Controller-Poisoning Denial-of-Service Attacks and Defenses for Adaptive Free-Space Quantum Key Distribution — https://arxiv.org/abs/2612.47911 (score 6)
 - PreMo: Decoding Motion Trajectory from Frozen Vision Language Models for Robot Manipulation — https://arxiv.org/abs/2612.47921 (score 6)
 - Better Pass@k, Worse Decisions: Identifiability and Auditing of Verifier-Guided Selection — https://arxiv.org/abs/2612.48338 (score 6)
 - How Robust are Diffusion Classifiers to Data Poisoning Attacks? — https://arxiv.org/abs/2612.48958 (score 6)
-- Auditing RAG and Agent-Memory Evaluations with Measured Error Rates — https://arxiv.org/abs/2612.43880 (score 5)
 - Weaving the Web at Scale: A Data Probing Study on Document Relations for Long-Context and Beyond — https://arxiv.org/abs/2612.44256 (score 5)
 - TitleBridge: Recovering Missing Documents for Two-Hop Retrieval with Title Mentions — https://arxiv.org/abs/2612.45681 (score 5)
 - LIMUNE: Likelihood-Integrated Multi-Scale Neighbour Embedding for Local and Global Structure — https://arxiv.org/abs/2612.45805 (score 5)
