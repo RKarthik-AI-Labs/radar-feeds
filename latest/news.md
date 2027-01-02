@@ -1,6 +1,6 @@
 # News candidates — 2027-01-02 (IST)
 
-Generated 2027-01-02 06:59 UTC. Showing 203 items first seen in the last 18 h or published in the last 30 h; 97 older items from the 3-day window are only in news.json.
+Generated 2027-01-02 07:15 UTC. Showing 204 items first seen in the last 18 h or published in the last 30 h; 96 older items from the 3-day window are only in news.json.
 Each item appears once, in the first section it matches. Dates are as reported by the source ("date unknown" = page with no date).
 
 ## By priority topic
@@ -23,7 +23,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2027-01-01 19:31 UTC] User-agent string — PPC Land — https://ppc.land/user-agent-string/ · Crawl
 - [2027-01-01 04:30 UTC] 2026 Year in Review, Reconsidered: Reach and Reader Behavior vs. Bots, AI Crawlers, and Attacks — igor´sLAB — (Google News link; search the headline) · (already listed on an earlier day) · Crawl
 
-### Ads (21)
+### Ads (22)
 - [2027-01-02 05:27 UTC] Transparency and Consent Framework — PPC Land — https://ppc.land/transparency-and-consent-framework/ · Ads
 - [2027-01-02 05:19 UTC] Campaign recall — PPC Land — https://ppc.land/campaign-recall/ · Ads
 - [2027-01-02 05:14 UTC] Out-of-home — PPC Land — https://ppc.land/out-of-home/ · Ads
@@ -45,6 +45,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2027-01-01 19:04 UTC] Social casino games — PPC Land — https://ppc.land/social-casino-games/ · Ads
 - [2027-01-01 19:01 UTC] FCA register — PPC Land — https://ppc.land/fca-register/ · Ads
 - [2027-01-01 19:00 UTC] Telemedicine — PPC Land — https://ppc.land/telemedicine/ · Ads
+- [2026-12-31 08:00 UTC] Measured - Advertising Incrementality Tests — yespress.io — (Google News link; search the headline) · Ads
 
 ### Search / AEO / GEO (6)
 - [2027-01-02 01:30 UTC] Ecer.com Advances E-E-A-T Strategies Following Google's December Core Update — PR Newswire — https://www.prnewswire.com/news-releases/ecercom-advances-e-e-a-t-strategies-following-googles-december-core-update-302977236.html · +1 other hits
@@ -57,6 +58,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 ### Model & lab launches (news search) (61)
 - [2027-01-02 05:07 UTC] Data Left AI Apps Beyond What Users Agreed To. Anthropic and OpenAI Are Deleting It — Wowtale — (Google News link; search the headline)
 - [2027-01-02 04:55 UTC] SpaceX Accused of Training Grok on Claude Outputs as Musk Pushes Back — Wowtale — (Google News link; search the headline)
+- [2027-01-02 03:00 UTC] DeepSeek Harness v0.4.1-alpha.2 Adds Image Search, Session Deletion, and Sidebar Editing — news.lavx.hu — (Google News link; search the headline)
 - [2027-01-02 01:36 UTC] OpenAI, Anthropic, and Meta Just Went All In on Voice AI. Here's What That Means for SoundHound AI in 2027. — The Globe and Mail — https://www.msn.com/en-us/technology/artificial-intelligence/openai-anthropic-and-meta-just-went-all-in-on-voice-ai-here-s-what-that-means-for-soundhound-ai-in-2027/ar-AA2kJ5tM · +1 other hits
 - [2027-01-02 01:27 UTC] OpenAI releases AI agent wedding photos and investigation findings — Mashable — (Google News link; search the headline) · (already listed on an earlier day)
 - [2027-01-02 00:33 UTC] Mistral CEO says AI’s measurable GDP boost is still “close to zero” — Digg — (Google News link; search the headline) · (already listed on an earlier day)
@@ -70,7 +72,7 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2027-01-01 21:40 UTC] Kimi K3.2 Flash vs DeepSeek V4.1 Flash: $1.20 vs $0.60 — shattered.io — (Google News link; search the headline) · +1 other hits
 - [2027-01-01 21:12 UTC] Xai (XAI) Falls 10.6% After Iran Strike Reports Hit Crypto — ainvest — https://www.ainvest.com/news/xai-xai-falls-10-point-6-percent-after-iran-strike-reports-hit-crypto-2701/
 - [2027-01-01 21:02 UTC] DeepSeek vs ChatGPT: 2027 Comparison & Verdict — Fello AI — (Google News link; search the headline)
-- [2027-01-01 20:48 UTC] Is DeepSeek Free? Why There Is No Paid Plan in 2027 — Fello AI — (Google News link; search the headline)
+- [2027-01-01 20:48 UTC] Is DeepSeek Free? Why There Is No Paid Plan to Upgrade To — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
 - [2027-01-01 20:32 UTC] Gemini 3.8 Flash: Benchmarks, Pricing and the Real Numbers — Fello AI — (Google News link; search the headline)
 - [2027-01-01 20:30 UTC] Claude Data Privacy Anthropic Admits Sift Error — App Developer Magazine — (Google News link; search the headline)
 - [2027-01-01 20:28 UTC] Claude 6 Release Date: When Will Claude Opus 6 and Fable 6 Come Out? — Fello AI — (Google News link; search the headline) · (already listed on an earlier day)
@@ -114,7 +116,6 @@ Each item appears once, in the first section it matches. Dates are as reported b
 - [2026-12-31 10:03 UTC] Qwen-Image-3.5 elbows into a tie for third in Arena’s Image Edit rankings — Digg — (Google News link; search the headline)
 - [2026-12-31 08:54 UTC] Alibaba’s Qwen Audio 4 Live alpha ranks fifth on Artificial Analysis speech-to-speech index — Crypto Briefing — (Google News link; search the headline)
 - [2026-12-31 08:00 UTC] Kimi K3.2 Flash undercuts Gemini Helium, but its default setting can rack up tokens — Buttondown — (Google News link; search the headline)
-- [2026-12-31 07:04 UTC] Former DeepSeek researcher takes charge of DeepRoute.ai’s next-generation driving models — TechNode — (Google News link; search the headline)
 - [2026-12-30 09:27 UTC] Musk’s Grok won a $200 million Pentagon deal days after its Hitler praise scandal — Idaho Learning News on MSN — https://www.msn.com/en-us/news/other/musk-s-grok-won-a-200-million-pentagon-deal-days-after-its-hitler-praise-scandal/ar-AA2kDqO1
 
 ### B2B buyer AI / adoption (3)
